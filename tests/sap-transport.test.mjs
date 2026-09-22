@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { writeFile, mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { startFakeSap } from "./helpers/fake-sap.mjs";
+import {
+  loadServices,
+  sapRequest,
+  resetSession,
+  UNREACHABLE_MESSAGE,
+  NON_JSON_MESSAGE,
+} from "../server/sap.mjs";
+
+// Only the "password unset" case (and any malformed-config case) needs a real config file on
+// disk — it is loadServices() itself under test. Every test that exercises sapRequest() uses
+// fake.service directly (Ruling B), never a temp sap-services.json.
+async function passwordUnsetRegistry(base) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "las-sap-"));
+  const file = path.join(dir, "services.json");
+  await writeFile(
+    file,
+    JSON.stringify({
+      auth: { t: { kind: "basic", user: "u", passwordEnv: "LAS_TEST_SAP_PASSWORD" } },
+      services: {
+        bp: { kind: "odata", auth: "t", client: "100", base, timeoutMs: 1500 },
+      },
+    }),
+  );
+  return file;
+}
+
+test("a write fetches a CSRF token first and retries once on 403", async () => {
+  const fake = await startFakeSap({ rejectFirstWrite: true });
+  try {
+    resetSession(fake.service.key);
+    const res = await sapRequest(fake.service, "POST", "A_BusinessPartner", "", { x: 1 });
+    assert.equal(res.status, 201);
+    assert.equal(fake.state.csrfFetches, 2, "fetched, rejected, refetched");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("an unreachable service reports 502 and never leaks the host", async () => {
+  // Port 1 is reserved and refuses immediately. Shaped like startFakeSap()'s service, but
+  // constructed as a literal (Ruling D) rather than via a temp registry.
+  const unreachable = {
+    key: "bp-unreachable",
+    base: "http://127.0.0.1:1",
+    client: "100",
+    authHeader: "Basic test",
+    rejectUnauthorized: false,
+    timeoutMs: 500,
+  };
+  resetSession(unreachable.key);
+  const res = await sapRequest(unreachable, "GET", "A_BusinessPartner", "$format=json");
+  assert.equal(res.status, 502, "502 is the only status meaning never completed");
+  assert.equal(res.body.error.message.value, UNREACHABLE_MESSAGE);
+  const serialized = JSON.stringify(res.body);
+  assert.doesNotMatch(serialized, /127\.0\.0\.1/, "must not leak the address");
+  assert.doesNotMatch(serialized, /ECONN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH/, "must not leak a Node error code");
+});
+
+test("a non-JSON body is replaced with a fixed sentence", async () => {
+  const fake = await startFakeSap({
+    rawBody: { status: 500, body: "<html>SAP logon vhnlqds4ap01</html>" },
+  });
+  try {
+    resetSession(fake.service.key);
+    const res = await sapRequest(fake.service, "GET", "A_BusinessPartner", "$format=json");
+    assert.equal(res.body.error.message.value, NON_JSON_MESSAGE);
+    assert.doesNotMatch(JSON.stringify(res.body), /vhnlqds4ap01/);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a service whose password is unset is unavailable, not fatal", async () => {
+  delete process.env.LAS_TEST_SAP_PASSWORD;
+  const file = await passwordUnsetRegistry("http://127.0.0.1:1");
+  const bp = loadServices(file).get("bp");
+  assert.ok(bp.unavailable, "marked unavailable");
+  assert.match(bp.unavailable, /LAS_TEST_SAP_PASSWORD/);
+});

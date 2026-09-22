@@ -1,0 +1,27 @@
+{
+  "$comment": [
+    "Backend registry for LAS. One entry per reachable backend.",
+    "No secret belongs in this file. 'passwordEnv' names an environment variable;",
+    "a service whose variable is unset is marked unavailable, not fatal.",
+    "The host resolves only on the NIIF network (hosts entry 10.40.1.33) and only",
+    "while the VPN tunnel is up; off the tunnel every request reports status 502."
+  ],
+  "auth": {
+    "sap-ds4": {
+      "kind": "basic",
+      "systemId": "DS4_100_NIIF",
+      "user": "FS_DEV3",
+      "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
+    }
+  },
+  "services": {
+    "bp": {
+      "kind": "odata",
+      "auth": "sap-ds4",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/API_BUSINESS_PARTNER",
+      "description": "API_BUSINESS_PARTNER (OData V2) — business partner and FI customer creation"
+    }
+  }
+}

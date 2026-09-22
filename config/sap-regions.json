@@ -1,0 +1,22 @@
+{
+  "$comment": [
+    "LAS free-text state -> SAP region key (T005S, country IN).",
+    "Seeded only with codes observed in live DS4 address data on 2026-09-19.",
+    "These are SAP region keys, NOT GST state codes: Maharashtra is 13 in SAP and 27",
+    "in a GSTIN. An unlisted state fails loudly rather than defaulting, because a wrong",
+    "region silently lands master data in the wrong tax jurisdiction. Complete this from",
+    "T005S before go-live. Delhi is intentionally absent: regions 30 and 33 both appear",
+    "with Delhi city names on DS4 and FI has not confirmed which is correct."
+  ],
+  "regions": {
+    "Gujarat": "06",
+    "Haryana": "07",
+    "Karnataka": "10",
+    "Madhya Pradesh": "12",
+    "Maharashtra": "13",
+    "Rajasthan": "20",
+    "Tamil Nadu": "22",
+    "Uttar Pradesh": "24",
+    "Telangana": "36"
+  }
+}
