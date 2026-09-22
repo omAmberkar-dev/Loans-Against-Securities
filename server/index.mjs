@@ -3,16 +3,21 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { seed } from "./seed.mjs";
 import {
   command,
   snapshot,
   stressTest,
   migrate,
+  audit,
   DomainError,
 } from "./domain.mjs";
-import { prepareCommand } from "./customer-sap.mjs";
+import {
+  prepareCommand,
+  effectiveSapMode,
+  sapModeWarning,
+} from "./customer-sap.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.LAS_DATA_DIR || path.join(root, "data");
 mkdirSync(dataDir, { recursive: true });
@@ -24,6 +29,37 @@ if (!db.prepare("SELECT id FROM workspace WHERE id=1").get())
   db.prepare("INSERT INTO workspace VALUES(1,?)").run(JSON.stringify(seed()));
 const read = () =>
   JSON.parse(db.prepare("SELECT state FROM workspace WHERE id=1").get().state);
+/* A ROLLBACK can itself fail — SQLite auto-rolls back on SQLITE_FULL or SQLITE_BUSY, so
+   the statement then finds no transaction open. That must never replace the error that
+   caused the rollback, nor skip the orphan record that follows it. */
+function rollbackQuietly() {
+  try {
+    db.exec("ROLLBACK");
+  } catch (rollbackError) {
+    console.error(
+      "ROLLBACK failed (SQLite may have rolled back already):",
+      rollbackError?.message || String(rollbackError),
+    );
+  }
+}
+/* One audit row, in its own short transaction, for events that happen outside command():
+   a live SAP attempt that failed, and a SAP customer that exists while the local approval
+   did not commit. The snapshot is deliberately NOT migrated — this path only appends a row
+   and must not persist a migration (and its customer-code allocation) as a side effect. */
+function recordAudit(u, action, entity, detail) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const s = read();
+    audit(s, u, action, entity, detail);
+    db.prepare("UPDATE workspace SET state=? WHERE id=1").run(
+      JSON.stringify(s),
+    );
+    db.exec("COMMIT");
+  } catch (writeError) {
+    rollbackQuietly();
+    throw writeError;
+  }
+}
 const roles = ["maker", "checker", "operations", "auditor", "admin"];
 const salt = randomBytes(16);
 const passwordHash = scryptSync(
@@ -81,7 +117,7 @@ const server = http.createServer(async (req, res) => {
     if (route === "/api/health")
       return send(res, 200, {
         status: "ok",
-        mode: "simulation",
+        mode: effectiveSapMode(),
         database: "sqlite",
       });
     if (route === "/api/login" && req.method === "POST") {
@@ -160,12 +196,34 @@ const server = http.createServer(async (req, res) => {
            about to change — every pre-upgrade "Verified" customer would pass the check here,
            be created in SAP, then be promoted to "Ops approved" by migrate() and rejected.
            Migrating this throwaway parse has no persistence side effect: it is discarded. */
-        const pre = await prepareCommand(
-          migrate(read()),
-          u,
-          b.action,
-          b.payload || {},
-        );
+        let pre;
+        try {
+          pre = await prepareCommand(
+            migrate(read()),
+            u,
+            b.action,
+            b.payload || {},
+          );
+        } catch (e) {
+          /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
+             outside any transaction and has no writer; this side owns the database. */
+          if (b.action === "customerOpsApprove" && effectiveSapMode() === "live") {
+            try {
+              recordAudit(
+                u,
+                "SAP_CUSTOMER_FAILED",
+                b.payload?.id || "Workspace",
+                e.message,
+              );
+            } catch (auditError) {
+              console.error(
+                "Could not record SAP_CUSTOMER_FAILED:",
+                auditError?.message || String(auditError),
+              );
+            }
+          }
+          throw e;
+        }
         db.exec("BEGIN IMMEDIATE");
         try {
           const s = read();
@@ -176,34 +234,39 @@ const server = http.createServer(async (req, res) => {
           db.exec("COMMIT");
           return send(res, 200, { ok: true, ...result });
         } catch (e) {
-          db.exec("ROLLBACK");
           /* SAP committed but the local transaction did not (another request moved the
              customer, or a later validation in command() failed). That SAP customer is
              real and permanent — SAP can block or archive a business partner but never
-             delete one — so it must never be invisible to LAS. Record it in its own
-             short transaction before the error propagates. Per the controller ruling on
+             delete one — so it must never be invisible to LAS. Per the controller ruling on
              this task, only the audit row is written; no field is added to the customer
              record, since that field appears nowhere in the design's data model and
-             migrate() does not cover it. */
+             migrate() does not cover it.
+
+             The number goes to the log FIRST, before the rollback and before any write:
+             pre.sapCustomer exists only in this process's memory, and a disk-full database
+             would otherwise lose the only record that a real business partner was made. */
+          const detail = pre?.sapCustomer
+            ? `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`
+            : "";
+          if (pre?.sapCustomer)
+            console.error(
+              `SAP_CUSTOMER_ORPHANED customer=${b.payload?.id || "unknown"} businessPartner=${pre.sapCustomer}: ${detail}`,
+            );
+          rollbackQuietly();
           if (pre?.sapCustomer) {
             try {
-              db.exec("BEGIN IMMEDIATE");
-              const s = read();
-              s.audit.unshift({
-                id: `AUD-${randomUUID().slice(0, 8).toUpperCase()}`,
-                at: new Date().toISOString(),
-                actor: u.username,
-                action: "SAP_CUSTOMER_ORPHANED",
-                entity: b.payload?.id || "Workspace",
-                detail: `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`,
-              });
-              db.prepare("UPDATE workspace SET state=? WHERE id=1").run(
-                JSON.stringify(s),
+              recordAudit(
+                u,
+                "SAP_CUSTOMER_ORPHANED",
+                b.payload?.id || "Workspace",
+                detail,
               );
-              db.exec("COMMIT");
-            } catch {
+            } catch (auditError) {
               // A failure recording the orphan must never mask the original error.
-              db.exec("ROLLBACK");
+              console.error(
+                "Could not record SAP_CUSTOMER_ORPHANED:",
+                auditError?.message || String(auditError),
+              );
             }
           }
           throw e;
@@ -258,8 +321,17 @@ const server = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
-server.listen(Number(process.env.PORT || 3016), "127.0.0.1", () =>
+server.listen(Number(process.env.PORT || 3016), "127.0.0.1", () => {
+  /* The banner names the mode the code will actually take, not the raw variable: SAP_MODE
+     is matched exactly, so "Live" or "live " are simulation and must not read as live.
+     A value that is neither is called out rather than silently downgraded. */
+  const warning = sapModeWarning();
+  if (warning) console.warn(`WARNING: ${warning}`);
   console.log(
-    `LAS Central running at http://127.0.0.1:${process.env.PORT || 3016} · simulation`,
-  ),
-);
+    `LAS Central running at http://127.0.0.1:${process.env.PORT || 3016} · ${effectiveSapMode()}${
+      effectiveSapMode() === "live"
+        ? " · LIVE SAP: approvals create real, undeletable business partners"
+        : ""
+    }`,
+  );
+});

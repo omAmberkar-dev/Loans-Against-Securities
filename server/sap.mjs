@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { request as httpsRequest } from 'node:https';
 import { request as httpRequest } from 'node:http';
 
@@ -17,9 +17,13 @@ function authHeaderFor(name,auth){
  * Reads config/sap-services.json. A malformed registry throws here, at startup: a typo must
  * not surface later as a confusing failure on a checker's first click. A service whose secret
  * is absent is kept but marked unavailable, so one missing password disables one backend
- * rather than stopping DSA from running in simulation.
+ * rather than stopping LAS from running in simulation.
  */
-export function loadServices(configPath=resolve('config/sap-services.json')){
+/* Resolved against this module, not the process CWD: starting the server from another
+   directory must not turn live mode into an opaque 500. SAP_SERVICES_CONFIG overrides it
+   (tests point it at a fake gateway; an operator can point it at an alternative registry). */
+const DEFAULT_SERVICES_CONFIG=fileURLToPath(new URL('../config/sap-services.json',import.meta.url));
+export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT_SERVICES_CONFIG){
   const raw=JSON.parse(readFileSync(configPath,'utf8'));
   const authDefs=raw.auth??{},serviceDefs=raw.services??{},headers=new Map(),services=new Map();
   if(!Object.keys(serviceDefs).length)throw new Error(`${configPath} defines no services.`);
@@ -50,8 +54,8 @@ const WRITE_METHODS=new Set(['POST','PATCH','PUT','DELETE']);
 
 /** Browser-safe stand-ins for text that would otherwise carry the SAP hostname, IP, cookie or
  *  logon page into an HTTP response body (spec, Connection behaviour). The raw text is logged. */
-export const UNREACHABLE_MESSAGE='The request to SAP did not complete (network, TLS or timeout). The connection detail is in the DSA server log.';
-export const NON_JSON_MESSAGE='SAP answered with a response DSA could not read. The response is in the DSA server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
+export const UNREACHABLE_MESSAGE='The request to SAP did not complete (network, TLS or timeout). The connection detail is in the LAS server log.';
+export const NON_JSON_MESSAGE='SAP answered with a response LAS could not read. The response is in the LAS server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
 
 function sessionFor(key){
   let session=sessions.get(key);

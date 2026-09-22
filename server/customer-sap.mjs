@@ -130,9 +130,23 @@ export function sapErrorMessage(body) {
   return "SAP rejected the customer creation without a readable message. Check the SAP Gateway error log (/IWFND/ERROR_LOG).";
 }
 
+/*
+ * The single place that decides whether LAS talks to SAP. SAP_MODE is matched exactly, so
+ * "Live" or "live " are simulation — effectiveSapMode() reports what that comparison
+ * actually yields, and sapModeWarning() names a value that is neither, so a typo cannot
+ * silently mean simulation. /api/health and the startup banner both read these.
+ */
+export const effectiveSapMode = () =>
+  process.env.SAP_MODE === "live" ? "live" : "simulation";
+export function sapModeWarning() {
+  const raw = process.env.SAP_MODE;
+  if (raw === undefined || raw === "" || raw === "live" || raw === "simulation") return "";
+  return `SAP_MODE is set to ${JSON.stringify(raw)}, which is neither "live" nor "simulation". LAS is running in SIMULATION and will not write to SAP.`;
+}
+
 let registry;
 export function sapCustomerService(configPath) {
-  if (process.env.SAP_MODE !== "live") return undefined;
+  if (effectiveSapMode() !== "live") return undefined;
   const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
   const service = services.get("bp");
   if (!service)
