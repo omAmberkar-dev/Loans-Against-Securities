@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
-import { buildCustomerPayload, createCustomer, regionFor } from "../server/customer-sap.mjs";
+import {
+  buildCustomerPayload,
+  createCustomer,
+  regionFor,
+  prepareCommand,
+} from "../server/customer-sap.mjs";
+import { seed } from "../server/seed.mjs";
+import { command } from "../server/domain.mjs";
 
 const org = {
   id: "CUS-4A2F9C11",
@@ -148,5 +158,153 @@ test("a timeout on create reconciles to the committed business partner rather th
     assert.equal(fake.state.posts.length, 0, "the hung write never resolves into state.posts");
   } finally {
     await fake.close();
+  }
+});
+
+/*
+ * prepareCommand tests below. Repeated here rather than shared with tests/policy.test.mjs
+ * on purpose — the two files are read independently, and this fixture only needs to walk
+ * a customer to "Verified" in a state whose SAP region is mapped (config/sap-regions.json
+ * holds exactly nine states; Maharashtra is one of them).
+ */
+function verifiedCustomerFixture(s) {
+  const maker = { username: "maker", role: "maker" };
+  const checker = { username: "checker", role: "checker" };
+  const r = command(s, maker, "customerCreate", {
+    name: "Sap Wire Test Ltd",
+    pan: "AAACS1234Q",
+    type: "Corporate",
+    email: "sapwire@example.com",
+    phone: "9876500099",
+    address: "3 Wire Street",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400002",
+    dematBank: "Wire Bank",
+    dpId: "IN300099",
+    dematId: "10000099",
+  });
+  command(s, maker, "customerDedupe", { id: r.id });
+  for (const type of ["PAN", "Address proof", "COI", "MOA"])
+    command(s, maker, "documentAdd", {
+      id: r.id,
+      name: `${type}.pdf`,
+      type,
+      mime: "application/pdf",
+      content: Buffer.from("%PDF-1.4 test").toString("base64"),
+    });
+  command(s, maker, "customerSubmit", { id: r.id });
+  command(s, checker, "customerApprove", { id: r.id });
+  return s.customers.find((c) => c.id === r.id);
+}
+
+// Points a temporary sap-services.json registry at a fake SAP so prepareCommand can be
+// exercised in "live" mode without ever reaching the real DS4/100 host. A short timeoutMs
+// keeps the hangPost concurrency test fast rather than waiting out the 30s production default.
+function fakeSapConfig(fake) {
+  const dir = mkdtempSync(path.join(tmpdir(), "las-sap-test-"));
+  const file = path.join(dir, "sap-services.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      auth: {
+        "sap-ds4": {
+          kind: "basic",
+          systemId: "TEST",
+          user: "test",
+          passwordEnv: "SAP_DS4_100_NIIF_PASSWORD",
+        },
+      },
+      services: {
+        bp: {
+          kind: "odata",
+          auth: "sap-ds4",
+          client: "100",
+          tlsVerify: false,
+          timeoutMs: 300,
+          base: fake.base,
+        },
+      },
+    }),
+  );
+  return file;
+}
+
+test("simulation mode opens no socket and returns no SAP result", async () => {
+  process.env.SAP_MODE = "simulation";
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    const pre = await prepareCommand(
+      s,
+      { username: "ops", role: "operations" },
+      "customerOpsApprove",
+      { id: c.id },
+    );
+    assert.equal(pre, undefined, "no SAP call in simulation");
+  } finally {
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+test("prepareCommand is a no-op for every other action, even in live mode", async () => {
+  process.env.SAP_MODE = "live";
+  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    const pre = await prepareCommand(
+      s,
+      { username: "ops", role: "operations" },
+      "customerOpsReject",
+      { id: c.id, reason: "not relevant here" },
+    );
+    assert.equal(pre, undefined);
+  } finally {
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+test("live mode without a password refuses rather than falling back", async () => {
+  process.env.SAP_MODE = "live";
+  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    await assert.rejects(
+      () =>
+        prepareCommand(
+          s,
+          { username: "ops", role: "operations" },
+          "customerOpsApprove",
+          { id: c.id },
+        ),
+      /not configured|SAP_DS4_100_NIIF_PASSWORD/i,
+    );
+  } finally {
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+test("a second concurrent approval is refused while one is in flight", async () => {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap({ hangPost: true });
+  const configPath = fakeSapConfig(fake);
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    const u = { username: "ops", role: "operations" };
+    const first = prepareCommand(s, u, "customerOpsApprove", { id: c.id }, configPath);
+    await assert.rejects(
+      () => prepareCommand(s, u, "customerOpsApprove", { id: c.id }, configPath),
+      /already in progress/i,
+    );
+    fake.state.hangPost = false;
+    await first.catch(() => {});
+  } finally {
+    await fake.close();
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    process.env.SAP_MODE = "simulation";
   }
 });

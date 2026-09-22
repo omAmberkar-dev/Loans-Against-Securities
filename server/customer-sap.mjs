@@ -226,3 +226,56 @@ export async function createCustomer(customer, service) {
   }
   throw new DomainError(sapErrorMessage(res.body));
 }
+
+/*
+ * Guards a customer for the duration of an in-flight SAP creation. Deliberately a
+ * per-process, in-memory Set rather than a persisted flag: LAS runs as a single Node
+ * process, and unlike a persisted marker this clears itself on restart, so a crash
+ * mid-call can never wedge a customer permanently. A persisted claim would need its own
+ * expiry logic and would trade this problem for a worse one. If LAS is ever run
+ * multi-process, this must become a database-level claim.
+ */
+const inFlight = new Set();
+
+/**
+ * Runs the slow, outward-facing part of a command BEFORE the SQLite transaction opens.
+ * `command()` is synchronous and runs inside BEGIN IMMEDIATE; holding that open across a
+ * 30-second SAP round trip would block every other writer.
+ *
+ * Returns undefined for every action that does not talk to SAP, and in simulation mode,
+ * so the caller's fast path is unchanged.
+ */
+export async function prepareCommand(s, u, action, b, configPath) {
+  if (action !== "customerOpsApprove") return undefined;
+  const service = sapCustomerService(configPath);
+  if (!service) return undefined;
+
+  const customer = s.customers.find((c) => c.id === b.id);
+  if (!customer) throw new DomainError("Record not found.", 404);
+  // Re-check the gate before spending a SAP call. command() checks it again inside the
+  // transaction, because another request may have moved the customer meanwhile; this
+  // check here only avoids a pointless round trip for the common case.
+  if (customer.status !== "Verified")
+    throw new DomainError("Customer must be verified by a checker first.");
+
+  // Claim before the network call: two overlapping approvals (a double-click on a slow
+  // SAP call is the realistic trigger) would otherwise both pass the checks above and
+  // both reach SAP, creating two business partners for one LAS customer.
+  if (inFlight.has(b.id))
+    throw new DomainError(
+      "SAP customer creation is already in progress for this customer.",
+      409,
+    );
+  inFlight.add(b.id);
+  try {
+    return await createCustomer(customer, service);
+  } catch (error) {
+    // This runs outside any transaction and has no writer available to it, so the
+    // failure cannot be appended to the audit here — log it and let the caller
+    // (server/index.mjs) see the rejection reach the HTTP layer unchanged.
+    console.error(`SAP_CUSTOMER_FAILED ${b.id}: ${error.message}`);
+    throw error;
+  } finally {
+    inFlight.delete(b.id);
+  }
+}

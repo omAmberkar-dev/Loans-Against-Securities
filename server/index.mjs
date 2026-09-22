@@ -3,9 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { seed } from "./seed.mjs";
 import { command, snapshot, stressTest, DomainError } from "./domain.mjs";
+import { prepareCommand } from "./customer-sap.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.LAS_DATA_DIR || path.join(root, "data");
 mkdirSync(dataDir, { recursive: true });
@@ -143,10 +144,16 @@ const server = http.createServer(async (req, res) => {
       }
       if (route === "/api/command" && req.method === "POST") {
         const b = await body(req);
+        /* The SAP call happens here, before the transaction opens: command() is
+           synchronous and runs inside BEGIN IMMEDIATE, and holding a SQLite write
+           transaction open across a network round trip would block every other writer.
+           prepareCommand returns undefined for every action that does not talk to SAP,
+           so this is a no-op for the request path other commands take. */
+        const pre = await prepareCommand(read(), u, b.action, b.payload || {});
         db.exec("BEGIN IMMEDIATE");
         try {
           const s = read();
-          const result = command(s, u, b.action, b.payload || {});
+          const result = command(s, u, b.action, b.payload || {}, pre);
           db.prepare("UPDATE workspace SET state=? WHERE id=1").run(
             JSON.stringify(s),
           );
@@ -154,6 +161,35 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ok: true, ...result });
         } catch (e) {
           db.exec("ROLLBACK");
+          /* SAP committed but the local transaction did not (another request moved the
+             customer, or a later validation in command() failed). That SAP customer is
+             real and permanent — SAP can block or archive a business partner but never
+             delete one — so it must never be invisible to LAS. Record it in its own
+             short transaction before the error propagates. Per the controller ruling on
+             this task, only the audit row is written; no field is added to the customer
+             record, since that field appears nowhere in the design's data model and
+             migrate() does not cover it. */
+          if (pre?.sapCustomer) {
+            try {
+              db.exec("BEGIN IMMEDIATE");
+              const s = read();
+              s.audit.unshift({
+                id: `AUD-${randomUUID().slice(0, 8).toUpperCase()}`,
+                at: new Date().toISOString(),
+                actor: u.username,
+                action: "SAP_CUSTOMER_ORPHANED",
+                entity: b.payload?.id || "Workspace",
+                detail: `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`,
+              });
+              db.prepare("UPDATE workspace SET state=? WHERE id=1").run(
+                JSON.stringify(s),
+              );
+              db.exec("COMMIT");
+            } catch {
+              // A failure recording the orphan must never mask the original error.
+              db.exec("ROLLBACK");
+            }
+          }
           throw e;
         }
       }

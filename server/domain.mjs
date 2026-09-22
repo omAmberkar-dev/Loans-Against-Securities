@@ -870,6 +870,14 @@ export function command(s, u, action, b, pre) {
       c.status = "Ops approved";
       c.opsApprovedBy = u.username;
       c.sapCustomer = pre?.sapCustomer || `SIM-C-${c.id}`;
+      if (pre?.sapCustomer)
+        audit(
+          s,
+          u,
+          "SAP_CUSTOMER_CREATED",
+          c.id,
+          `${pre.sapCustomer}${pre.adopted ? " (existing partner adopted)" : ""}`,
+        );
       break;
     }
     case "customerOpsReject": {

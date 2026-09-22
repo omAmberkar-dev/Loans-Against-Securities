@@ -58,7 +58,7 @@ The login page has role buttons to populate local demonstration credentials. `LA
 - `server/domain.mjs` owns lending calculations and state transitions. `server/schedule.mjs` owns calendar dates and principal schedules. `server/seed.mjs` contains explicitly illustrative data, not live prices or verified customer records.
 - `migrate` in `server/domain.mjs` fills in policy fields that a workspace saved by an earlier version will not carry, guarded by `policyVersion`. Bump `POLICY_VERSION` when adding a field older workspaces lack, or they will read it as undefined.
 - `GET /api/scenario?shock=N` is a read-only what-if over the whole book. It runs no transaction, and the shock is clamped to ±90 rather than rejected.
-- Server environment: `PORT` (default 3016), `LAS_DATA_DIR` (default `data`), `LAS_DEMO_PASSWORD`.
+- Server environment: `PORT` (default 3016), `LAS_DATA_DIR` (default `data`), `LAS_DEMO_PASSWORD`, `SAP_MODE` (`simulation` by default — operations approval writes a local `SIM-C-` reference; set to `live` to create a real SAP business partner), `SAP_DS4_100_NIIF_PASSWORD` (the DS4/100 service password; required only in `live` mode, and only reachable over the NIIF VPN — see `config/sap-services.json` and `docs/SAP-INTEGRATION.md`).
 
 Close the server before copying `data/las.sqlite` for a consistent simple backup, or use SQLite's online backup API. Do not copy only the main DB file during an active WAL transaction. Neither the DSA database nor the source workbook is modified.
 
