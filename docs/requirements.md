@@ -6,7 +6,7 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 
 | Worksheet / source | Implemented application area | Notes |
 | --- | --- | --- |
-| LAS Process A3:C9 | Customer onboarding | Basic identity, GST/PAN/TAN/LEI fields, uploaded documents, dedupe, approval and simulated SAP business partner reference. API verification is not connected. |
+| LAS Process A3:C9 | Customer onboarding | Basic identity, GST/PAN/TAN/LEI fields, uploaded documents, dedupe, checker verification (allocates a LAS customer code, `LASC-000001` upward) and a separate operations approval stage. Operations approval creates the SAP customer: a local `SIM-C-` reference by default, or a live SAP business partner via `API_BUSINESS_PARTNER` under `SAP_MODE=live` (see [SAP-INTEGRATION.md](SAP-INTEGRATION.md)). Individual (natural-person) customers cannot yet be created in live mode — the SAP business partner grouping for that case is unconfirmed, so the app refuses rather than guesses; organisation customers are unaffected. |
 | LAS Process E3:F14 | Collections and servicing | Receipts, allocation, EOD, TDS, principal prepayment, collateral additions, invoices, closure, waiver and refund requests. |
 | LAS Process H3:I12 | Collateral & pledges, risk | Creation/linkage, pledge references, expiry drafts, additions, valuation, return/release and controlled sale realization. Customer document storage also permits Collateral documents. |
 | LAS Process K3:M10 | Securities master | Equity and mutual funds plus insurance, FD and guarantee asset categories. No FD/guarantee lending value is invented. |

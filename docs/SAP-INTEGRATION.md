@@ -1,0 +1,198 @@
+# SAP integration boundary
+
+## Current implemented behavior
+
+Customer onboarding follows a four-eyes flow: `Draft` → `In review` (maker submits) →
+`Verified` (checker verifies KYC; this is where the LAS customer code, `LASC-000001` and
+upward, is allocated) → `Ops approved` (operations approves; this is where the SAP
+customer is created). The operations approver must be neither the maker (`createdBy`)
+nor the checker (`verifiedBy`) — enforced in `customerOpsApprove` in `server/domain.mjs`.
+
+A LAS customer carries two separate identifiers:
+
+- `customerCode` — LAS's own commercial identifier, allocated at checker verification,
+  independent of SAP.
+- `sapCustomer` — the SAP business partner number, allocated at operations approval.
+
+`SAP_MODE` controls what operations approval does:
+
+- `simulation` (the default) — `sapCustomer` is stamped locally as `SIM-C-<id>`. No
+  network call is made.
+- `live` — `server/customer-sap.mjs` posts a deep-insert create to SAP's
+  `API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
+  becomes the real SAP business partner number SAP returns (or the number of an existing
+  partner, if one is adopted — see Idempotency below). `live` without a configured
+  service or an unset password fails with a 503 error; it never silently falls back to
+  simulation.
+
+Audit actions recorded for this: `SAP_CUSTOMER_CREATED` (customer created or an existing
+one adopted), `SAP_CUSTOMER_FAILED` (logged server-side; the caller sees the HTTP
+rejection), and `SAP_CUSTOMER_ORPHANED` (SAP committed the business partner but the
+local LAS transaction did not — e.g. another request moved the customer, or a later
+validation failed — so the real, permanent SAP business partner is recorded in the audit
+trail even though no field on the customer record points at it).
+
+**Nothing in this document claims the live path has been exercised against DS4 with a
+real write.** The 2026-09-22 probe described below was read-only. Every automated test
+runs against a local fake SAP server (`tests/helpers/fake-sap.mjs`). Customer creation
+against DS4 is implemented and unit-tested against that fake, not verified end to end
+against the real system.
+
+## Verified target system
+
+```
+https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/API_BUSINESS_PARTNER
+NIIF DS4, client 100, OData V2, basic auth, self-signed TLS
+```
+
+Configured in `config/sap-services.json` as service `bp`. Authentication is basic, as
+technical user `FS_DEV3`, with the password read from `SAP_DS4_100_NIIF_PASSWORD` and
+never stored in the repository (`server/sap.mjs`). TLS verification is off
+(`tlsVerify: false`) because the host presents a self-signed certificate.
+
+### Reachability
+
+The hostname `vhnlqds4ap01.sap.niififl.in` resolves only through a `hosts` entry
+pointing at `10.40.1.33`, and only while the NIIF VPN tunnel is up. Off the tunnel,
+every request to this service reports HTTP status 502 (`server/sap.mjs` treats 502 as
+the sole "request never completed" status — every other status means SAP answered).
+There is no automatic fallback to simulation when the tunnel is down; a `live`-mode
+request off the VPN simply fails.
+
+## Probe findings, 2026-09-22
+
+A read-only probe of DS4/100 established the following, copied from spec section 1.1 of
+the design that produced this task:
+
+- `A_Customer` is declared `sap:creatable="false"` in the service metadata. A customer
+  cannot be created directly; it exists only as a deep insert on `A_BusinessPartner`
+  through the `to_Customer` navigation property, with `to_CustomerCompany` nested inside
+  that.
+- Customer role: `FLCU00`.
+- Business partner grouping / account group for organisations: `7000`.
+- Company code: `1000`.
+- Reconciliation account: `106040`.
+- Tax types: PAN as `IN2`, GSTIN as `IN3`.
+- No bank node is sent. LAS holds demat account details for a customer, not a bank
+  account, so there is nothing to map to `to_BankDetail`.
+- No sales-area data is sent. These are FI-only customers; the design does not create a
+  sales view.
+
+**`1000` (company code) and `106040` (reconciliation account) are observed values read
+back from DS4 on the probe date. They are not an approved FI design.** They are recorded
+here, and in a comment at the top of `server/customer-sap.mjs`, so that anyone reviewing
+a live create knows to treat them as provisional pending FI sign-off, not as a
+finance-approved chart-of-accounts mapping.
+
+## Payload shape
+
+Built by `buildCustomerPayload` in `server/customer-sap.mjs`:
+
+- `BusinessPartnerCategory`: `"1"` for an individual, `"2"` for an organisation.
+- `BusinessPartnerGrouping`: the organisation grouping `7000` for organisations; for
+  individuals, see "Open item 1" below — live creation of individuals is refused before
+  this is ever sent.
+- Name: `FirstName`/`LastName` for an individual; for an organisation, the name is split
+  across the four 40-character `OrganizationBPName1..4` fields SAP provides.
+- `SearchTerm1` and `BusinessPartnerIDByExtSystem`: both set to the LAS customer id,
+  truncated to 20 characters (SAP's cap on that field) — see Idempotency below.
+- `CorrespondenceLanguage`: `"EN"`.
+- `to_BusinessPartnerRole`: role `FLCU00`.
+- `to_BusinessPartnerAddress`: country `IN`, `Region` from `regionFor(state)` (see
+  "Open item 2" below), city, postal code, street, plus one default email and one
+  default mobile number.
+- `to_BusinessPartnerTax`: PAN under `IN2`, and GSTIN under `IN3` when present.
+- `to_Customer.to_CustomerCompany`: `CompanyCode: "1000"`,
+  `ReconciliationAccount: "106040"`.
+
+## Idempotency and failure contract
+
+The LAS customer id travels in `BusinessPartnerIDByExtSystem` (truncated to 20
+characters, the same truncation on both the write and the dedupe-query side, so a
+mismatch can never make the query silently miss a match that exists). Before every
+create, `findByExternalId` queries `A_BusinessPartner` filtered on that field:
+
+- No match → proceed to create.
+- Exactly one match → adopt it; report the existing SAP business partner number rather
+  than creating a duplicate.
+- More than one match → throw. The idempotency design assumes at most one business
+  partner per LAS id; if that invariant has already been broken (a hand-created BP, or a
+  partially completed earlier run), LAS refuses to guess which one is correct and names
+  all of them in the error.
+- The dedupe query itself failing (any non-200, including a transport-level 502) also
+  throws, rather than being treated as "no match" — letting a failed check fall through
+  to a create would duplicate customers whenever SAP was merely unreachable.
+
+On a create call, status 201 is success. Status 502 (the request never completed) is
+handled by re-querying `findByExternalId` rather than by blindly reposting — SAP may
+have committed the create even though the response was lost, and a blind retry could
+create a duplicate business partner. If that re-query also finds nothing, the create is
+reported as failed with a note that the customer may already exist and should be
+verified before retrying. Any other status is reported using the human-readable message
+SAP returns (or a generic message pointing at `/IWFND/ERROR_LOG` if SAP's error body has
+no readable message).
+
+A per-process, in-memory claim (`inFlight` in `server/customer-sap.mjs`) prevents two
+overlapping approval requests for the same customer from both reaching SAP — for
+example a double-click on a slow SAP call. This is deliberately not a persisted lock:
+LAS runs as a single Node process, and an in-memory claim clears itself on restart
+instead of needing its own expiry logic. If LAS is ever run as more than one process,
+this must become a database-level claim.
+
+## Open item 1: individual customers cannot be created in live SAP
+
+Of the 22 natural-person business partners observed on DS4, none carries a customer
+role. That means there is no observed `BusinessPartnerGrouping` for an individual
+customer to copy — unlike the organisation grouping `7000`, which is directly observed.
+
+`server/customer-sap.mjs` defines `PERSON_GROUPING = "3000"` as an inference (the
+grouping natural-person business partners use generally, and what a sibling application
+uses for individual *vendors* — a different role) and a separate flag,
+`PERSON_GROUPING_CONFIRMED = false`. `createCustomer` checks this flag before any
+network call and refuses outright for `customer.type === "Individual"` with a 501 error
+naming this document. Organisation customers are unaffected.
+
+**What closes this:** SAP business partners can be blocked or archived but never
+deleted, so creating an individual customer under a guessed grouping is not reversible.
+Closing this requires the SAP team to confirm the correct `BusinessPartnerGrouping` for
+an individual FI customer on DS4/100. Once confirmed, the one-line change is setting
+`PERSON_GROUPING_CONFIRMED = true` in `server/customer-sap.mjs` (and updating
+`PERSON_GROUPING` first if the confirmed value differs from `3000`).
+
+## Open item 2: `config/sap-regions.json` is incomplete by design
+
+`Region` on the SAP address is an SAP T005S region key, **not** a GST state code —
+Maharashtra is `13` in SAP and `27` in a GSTIN. `config/sap-regions.json` maps LAS's
+free-text state field to these SAP keys, and currently holds exactly nine states,
+seeded only from what was observed in live DS4 address data on the probe date:
+
+| State | SAP region |
+| --- | --- |
+| Gujarat | 06 |
+| Haryana | 07 |
+| Karnataka | 10 |
+| Madhya Pradesh | 12 |
+| Maharashtra | 13 |
+| Rajasthan | 20 |
+| Tamil Nadu | 22 |
+| Uttar Pradesh | 24 |
+| Telangana | 36 |
+
+A state not in this table fails loudly (`regionFor` throws a `DomainError`) rather than
+defaulting to something — a wrong region would silently land master data in the wrong
+tax jurisdiction. A customer in any state not listed above cannot be created in live
+mode until someone adds that state's key from T005S.
+
+Delhi is deliberately absent. Both region `30` and region `33` appear against Delhi city
+names in DS4 address data, and FI has not confirmed which is the correct key, so
+guessing has been avoided rather than resolved.
+
+## Official documentation consulted
+
+The authoritative source for the payload shape above was the target service's own
+`$metadata` on DS4/100, read during the probe, not published SAP documentation. No
+create has been exercised against DS4 in this application; where behavior above depends
+on how SAP responds to a real write (for example the exact idempotency and 502
+semantics), it is inferred from `server/sap.mjs`'s general transport contract and from
+the equivalent, already-write-tested vendor-creation path in the sibling DSA
+application, not from a write performed by this application.

@@ -79,6 +79,6 @@ The production build is verified. The credit-policy features above were exercise
 
 ## Workbook decisions and live integrations
 
-See [requirements.md](docs/requirements.md) for worksheet traceability, conflicts and assumptions. See [integrations.md](docs/integrations.md) for live connection requirements. All financial operations in this build are local simulations; no money, orders, messages or SAP postings leave the app.
+See [requirements.md](docs/requirements.md) for worksheet traceability, conflicts and assumptions. See [integrations.md](docs/integrations.md) for live connection requirements. All financial operations in this build are local simulations, with one exception: operations approval of a verified customer creates a real SAP business partner when `SAP_MODE=live` (see [SAP-INTEGRATION.md](docs/SAP-INTEGRATION.md)). No money, orders, messages or SAP journal postings leave the app.
 
 Before production use, supply approved business policies and provider API contracts, implement/validate the adapters, replace shared demo users with enterprise identity, harden secrets and document storage, and perform integration and business acceptance testing. Legal agreement execution, real KYC verification, payment settlement and regulatory classifications are not claimed by this local build.
