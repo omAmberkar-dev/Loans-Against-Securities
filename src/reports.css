@@ -170,3 +170,11 @@
     width: 100%;
   }
 }
+
+/* The explanatory line under a master-data status table: why the product differs from
+   the workbook, or why a table is deliberately empty. */
+.status-note {
+  margin: 14px 20px 4px;
+  max-width: 78ch;
+  line-height: 1.6;
+}

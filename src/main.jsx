@@ -58,6 +58,7 @@ import "./shell.css";
 import "./reports.css";
 import { Login } from "./login";
 import { Reports } from "./reports";
+import { MasterData } from "./master-data";
 const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["customers", "Customer onboarding", Users],
@@ -66,7 +67,7 @@ const NAV = [
   ["loans", "Loans & drawdowns", WalletCards],
   ["collections", "Collections & invoicing", Landmark],
   ["risk", "Margin & risk monitor", Activity],
-  ["securities", "Securities master", Layers],
+  ["masterdata", "Master data", Layers],
   ["accounting", "SAP accounting", Building2],
   ["reports", "Reports & audit", BarChart3],
   ["settings", "Settings & integrations", Settings],
@@ -82,8 +83,8 @@ const DESC = {
   loans: "Manage facilities, approve drawdowns and track each loan tranche.",
   collections: "Record receipts, allocate dues and manage interest invoicing.",
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
-  securities:
-    "Maintain approved securities, valuation prices and SAP class identifiers.",
+  masterdata:
+    "Approved securities, and every status code this workspace runs on.",
   accounting: "Review balanced accounting entries and simulated SAP postings.",
   reports:
     "Explore portfolio reports, workflow history and workbook requirements.",
@@ -1889,6 +1890,20 @@ function App() {
       </>
     );
   }
+  /* Master data hosts the existing securities screen as its first tree item, so the
+     securities master keeps its own code and simply gains a home alongside the status
+     tables rather than being duplicated. `tab` is the shared sub-navigation state the
+     reports tree already uses. */
+  function masterdata() {
+    return (
+      <MasterData
+        data={data}
+        view={tab}
+        setView={setTab}
+        securitiesScreen={securities}
+      />
+    );
+  }
   function reports() {
     return (
       <Reports
@@ -2951,7 +2966,7 @@ function App() {
     loans,
     collections,
     risk,
-    securities,
+    masterdata,
     accounting,
     reports,
     settings,
