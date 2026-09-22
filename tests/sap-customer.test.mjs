@@ -139,6 +139,12 @@ test("a timeout on create reconciles to the committed business partner rather th
     const r = await createCustomer(org, fake.service);
     assert.equal(r.adopted, true);
     assert.equal(r.sapCustomer, "300000777");
+    // state.posts is only pushed on a completed 201, so with hangPost every write attempt
+    // (the original and any buggy repost alike) skips it — posts.length===0 would stay
+    // green even if createCustomer reposted on 502 instead of reconciling by GET. writes
+    // increments on every write attempt before the early return, so it is the assertion
+    // that actually distinguishes "one POST, recovered by GET" from "reposted".
+    assert.equal(fake.state.writes, 1, "exactly one POST attempt; recovery must be a GET, not a repost");
     assert.equal(fake.state.posts.length, 0, "the hung write never resolves into state.posts");
   } finally {
     await fake.close();
