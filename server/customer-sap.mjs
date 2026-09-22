@@ -1,0 +1,228 @@
+import { readFileSync } from "node:fs";
+import { DomainError } from "./domain.mjs";
+import { loadServices, sapRequest } from "./sap.mjs";
+
+/*
+ * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
+ * read-only probe. These are OBSERVED values, not an approved FI design — see
+ * docs/SAP-INTEGRATION.md. Changing any of them changes which number range, account
+ * group and reconciliation account a real customer is created under.
+ */
+const COMPANY = { CompanyCode: "1000", ReconciliationAccount: "106040" };
+const CUSTOMER_ROLE = "FLCU00";
+const ORGANISATION_GROUPING = "7000";
+/*
+ * UNCONFIRMED. Of 22 natural-person business partners on DS4, none carries a customer
+ * role, so there is no observed grouping for an individual customer. 3000 is what person
+ * BPs use generally and what the DSA application uses for individual *vendors*, but that
+ * is an inference about a different role. An SAP business partner can be blocked or
+ * archived and never deleted, so creating an individual under a guessed grouping is not
+ * reversible. Live creation of individuals is refused until the SAP team confirms this,
+ * at which point delete the refusal in createCustomer.
+ */
+export const PERSON_GROUPING = "3000";
+export const PERSON_GROUPING_CONFIRMED = false;
+
+let regions;
+export function loadRegions(configPath) {
+  if (configPath) return parseRegions(readFileSync(configPath, "utf8"), configPath);
+  if (!regions)
+    regions = parseRegions(
+      readFileSync(new URL("../config/sap-regions.json", import.meta.url), "utf8"),
+      "config/sap-regions.json",
+    );
+  return regions;
+}
+function parseRegions(raw, label) {
+  const parsed = JSON.parse(raw).regions;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Object.keys(parsed).length)
+    throw new Error(`${label} must define a non-empty "regions" object of state -> SAP region key.`);
+  for (const [state, key] of Object.entries(parsed))
+    if (typeof key !== "string" || !key.trim())
+      throw new Error(`${label}: state "${state}" has no SAP region key.`);
+  // State is free text on the LAS form, so match on a trimmed, case-folded key. An
+  // unlisted state still fails loudly — the omissions in that file are deliberate.
+  return new Map(Object.entries(parsed).map(([s, k]) => [s.trim().toLowerCase(), k]));
+}
+
+export function regionFor(state) {
+  const key = String(state ?? "").trim();
+  const region = loadRegions().get(key.toLowerCase());
+  if (!region)
+    throw new DomainError(
+      `State "${key}" is not mapped to an SAP region. Add it to config/sap-regions.json from T005S.`,
+    );
+  return region;
+}
+
+/* The LAS customer id exactly as it is written to — and filtered on — in
+   BusinessPartnerIDByExtSystem, which SAP caps at 20 characters. Both sides must use
+   this same value: writing a truncated id while filtering on the full one would make
+   the dedupe query never match, so every retry would create a duplicate customer. */
+export const externalId = (id) => String(id ?? "").slice(0, 20);
+
+const str = (v) => String(v ?? "").trim();
+
+/** Splits a name across the four 40-character organisation name fields SAP provides. */
+function organisationNames(name) {
+  const out = {};
+  for (let i = 0; i < 4; i++) {
+    const part = name.slice(i * 40, (i + 1) * 40);
+    if (part) out[`OrganizationBPName${i + 1}`] = part;
+  }
+  return out;
+}
+
+export function buildCustomerPayload(customer) {
+  const isPerson = customer.type === "Individual";
+  const name = str(customer.name);
+  const [first, ...rest] = name.split(/\s+/);
+  const tax = [{ BPTaxType: "IN2", BPTaxNumber: str(customer.pan) }];
+  if (str(customer.gst)) tax.push({ BPTaxType: "IN3", BPTaxNumber: str(customer.gst) });
+  return {
+    BusinessPartnerCategory: isPerson ? "1" : "2",
+    BusinessPartnerGrouping: isPerson ? PERSON_GROUPING : ORGANISATION_GROUPING,
+    ...(isPerson
+      ? { FirstName: first.slice(0, 40), LastName: (rest.join(" ") || first).slice(0, 40) }
+      : organisationNames(name)),
+    SearchTerm1: externalId(customer.id),
+    BusinessPartnerIDByExtSystem: externalId(customer.id),
+    CorrespondenceLanguage: "EN",
+    to_BusinessPartnerRole: { results: [{ BusinessPartnerRole: CUSTOMER_ROLE }] },
+    to_BusinessPartnerAddress: {
+      results: [
+        {
+          Country: "IN",
+          Region: regionFor(customer.state),
+          CityName: str(customer.city).slice(0, 40),
+          PostalCode: str(customer.pincode).slice(0, 10),
+          StreetName: str(customer.address).slice(0, 60),
+          Language: "EN",
+          to_EmailAddress: {
+            results: [
+              { EmailAddress: str(customer.email).slice(0, 241), IsDefaultEmailAddress: true },
+            ],
+          },
+          to_MobilePhoneNumber: {
+            results: [
+              {
+                DestinationLocationCountry: "IN",
+                PhoneNumber: str(customer.phone).slice(0, 30),
+                IsDefaultPhoneNumber: true,
+              },
+            ],
+          },
+        },
+      ],
+    },
+    to_BusinessPartnerTax: { results: tax },
+    to_Customer: { to_CustomerCompany: { results: [{ ...COMPANY }] } },
+  };
+}
+
+export function sapErrorMessage(body) {
+  const error = body?.error;
+  const details = error?.innererror?.errordetails;
+  if (Array.isArray(details) && details.length && details[0]?.message)
+    return String(details[0].message);
+  const value = error?.message?.value ?? error?.message;
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return "SAP rejected the customer creation without a readable message. Check the SAP Gateway error log (/IWFND/ERROR_LOG).";
+}
+
+let registry;
+export function sapCustomerService(configPath) {
+  if (process.env.SAP_MODE !== "live") return undefined;
+  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const service = services.get("bp");
+  if (!service)
+    throw new DomainError('SAP service "bp" is not defined in config/sap-services.json', 503);
+  if (service.unavailable)
+    throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
+  return service;
+}
+
+/*
+ * Looks up the business partner already carrying this LAS customer id. Returns the
+ * BusinessPartner number, or null when SAP answered with no matching row.
+ *
+ * A failed query (any non-200, including a 502 transport failure) THROWS rather than
+ * returning null: "the query failed" must never be treated as "the customer does not
+ * exist", or a failed dedupe check would fall through to a duplicate-creating POST.
+ */
+async function findByExternalId(customerId, service) {
+  const id = externalId(customerId);
+  const literal = id.replace(/'/g, "''");
+  const query = `$filter=BusinessPartnerIDByExtSystem eq '${encodeURIComponent(literal)}'&$select=BusinessPartner&$format=json`;
+  const res = await sapRequest(service, "GET", "A_BusinessPartner", query);
+  if (res.status !== 200)
+    throw new DomainError(
+      `Could not check whether this customer already exists in SAP: ${sapErrorMessage(res.body)}`,
+      503,
+    );
+  const results = res.body?.d?.results ?? [];
+  // The idempotency design rests on "one LAS id => at most one business partner". If a
+  // hand-created BP or a partially completed earlier run has broken that, picking one
+  // arbitrarily would report success against a customer nobody chose. Stop and name both.
+  if (results.length > 1)
+    throw new DomainError(
+      `SAP holds ${results.length} business partners for LAS customer ${id} (${results
+        .map((r) => r.BusinessPartner)
+        .join(", ")}). Resolve the duplicate in SAP before retrying — LAS will not choose between them.`,
+      409,
+    );
+  return results[0]?.BusinessPartner ?? null;
+}
+
+/**
+ * Creates the SAP customer for a LAS customer, exactly once.
+ *
+ * Idempotency: the LAS customer id travels in BusinessPartnerIDByExtSystem, so an
+ * uncertain outcome is resolved by asking SAP what it committed rather than by
+ * reposting. This is why a timeout is safe — a blind retry could create a duplicate.
+ */
+export async function createCustomer(customer, service) {
+  if (customer.type === "Individual" && !PERSON_GROUPING_CONFIRMED)
+    throw new DomainError(
+      "The SAP business partner grouping for an individual customer is not confirmed, so LAS will not create one. Confirm the grouping with the SAP team (see docs/SAP-INTEGRATION.md), then enable it in server/customer-sap.mjs. Organisations are unaffected.",
+      501,
+    );
+
+  const existing = await findByExternalId(customer.id, service);
+  if (existing) return { sapCustomer: String(existing), adopted: true };
+
+  const res = await sapRequest(
+    service,
+    "POST",
+    "A_BusinessPartner",
+    "",
+    buildCustomerPayload(customer),
+  );
+
+  if (res.status === 201) {
+    const number = res.body?.d?.BusinessPartner;
+    if (!number)
+      throw new DomainError(
+        "SAP returned 201 without a business partner number in the response body",
+        500,
+      );
+    return { sapCustomer: String(number), adopted: false };
+  }
+
+  // The request never completed. SAP may or may not have committed; ask rather than
+  // repost. A failed reconciliation must not be read as "nothing was committed" either.
+  if (res.status === 502) {
+    let committed = null;
+    try {
+      committed = await findByExternalId(customer.id, service);
+    } catch {
+      committed = null;
+    }
+    if (committed) return { sapCustomer: String(committed), adopted: true };
+    throw new DomainError(
+      `SAP could not be reached: ${sapErrorMessage(res.body)} A customer may already have been created in SAP — verify before retrying.`,
+      503,
+    );
+  }
+  throw new DomainError(sapErrorMessage(res.body));
+}
