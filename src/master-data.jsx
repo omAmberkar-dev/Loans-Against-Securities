@@ -31,6 +31,27 @@ const PROPOSAL = [
   ["70", "Disbursement", ALIGNED],
 ];
 
+/*
+ * Sheet4 A9:F13 — "Loan Master". The workbook's own "LTV% From"/"LTV% To" columns are
+ * mislabelled: they hold dates, and the end date (1999-04-01) precedes the start date
+ * (2026-04-01), so they were never usable as a validity range and are not imported.
+ * `SAP Prod Type` disagrees with the Customizing sheet, which is the conflict this
+ * product resolves in favour of 23A while keeping Sheet4's value visible.
+ */
+const LOAN_MASTER = [
+  ["LAS01", "Credit Line - Regular", "20A", 12],
+  ["LAS02", "Credit Line - Tranche-based", "20B", 12],
+  ["LAS03", "Term Loan", "20C", 12],
+];
+
+/* Sheet4 A15:F19 — "LTV Table", as a fraction in the workbook (0.5 = 50%). `key` is the
+   settings field the live percentage is read from, so this table cannot go stale. */
+const LTV_TABLE = [
+  ["LS01", "Equity Shares", "20A", 50, "equityLtv", "Equity"],
+  ["LS02", "Equity MF", "20B", 50, "equityMfLtv", "Equity MF"],
+  ["LS03", "Debt MF", "20C", 90, "debtLtv", "Debt MF"],
+];
+
 /* Sheet4 A38:B45 — "LAS Loan Status". The workbook keeps loan state, margin state and
    collateral state in one coded list; this product holds them as three separate fields,
    so every concept exists but none carries the workbook's code. */
@@ -204,6 +225,8 @@ const TREE = [
     id: "workbook",
     label: "Workbook · Sheet4",
     items: [
+      ["loanMaster", "Loan master"],
+      ["ltv", "LTV table"],
       ["proposal", "Proposal status · pre-disbursement"],
       ["loan", "LAS loan status"],
       ["margin", "Margin call status"],
@@ -287,6 +310,93 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
     switch (selected) {
       case "securities":
         return securitiesScreen();
+      case "loanMaster": {
+        const rows = LOAN_MASTER.map(([code, type, sheetSap, rate]) => {
+          const p = (data.products || []).find((x) => x.id === code);
+          return {
+            id: code,
+            code,
+            workbook: type,
+            sheetSap,
+            productSap: p ? p.sap : "—",
+            rate: `${rate}%`,
+            liveRate: p ? `${p.rate}%` : "—",
+            alignment: !p ? ABSENT : p.rate === rate ? ALIGNED : PARTIAL,
+          };
+        });
+        return panel(
+          "Loan master",
+          "Workbook Sheet4 A9:F13",
+          [
+            { key: "code", label: "Code" },
+            { key: "workbook", label: "Loan type", wrap: true },
+            { key: "sheetSap", label: "SAP product · Sheet4" },
+            { key: "productSap", label: "SAP product · LAS Central" },
+            { key: "rate", label: "Rate · Sheet4" },
+            { key: "liveRate", label: "Rate · LAS Central" },
+            {
+              key: "alignment",
+              label: "Alignment",
+              render: (r) => (
+                <span className={alignmentClass(r.alignment)}>
+                  {r.alignment}
+                </span>
+              ),
+            },
+          ],
+          rows,
+          "Loan master",
+          "Sheet4 gives the SAP product type as 20A/20B/20C while the Customizing sheet gives 23A/23B/23C. This product posts 23A and keeps Sheet4's value beside it, because the live SAP mapping is not yet approved. Sheet4's 'LTV% From' and 'LTV% To' columns are mislabelled — they hold dates, and the end date precedes the start date, so they are not imported as a validity range. The loan master itself is seeded and is not editable in the application.",
+        );
+      }
+      case "ltv": {
+        const rows = LTV_TABLE.map(([code, type, sap, pct, key]) => {
+          const live = data.settings?.[key];
+          return {
+            id: code,
+            code,
+            workbook: type,
+            sheetSap: sap,
+            sheet: `${pct}%`,
+            live: live === undefined ? "—" : `${live}%`,
+            alignment: live === pct ? ALIGNED : PARTIAL,
+          };
+        });
+        /* Insurance carries a lending value in this product but appears nowhere in
+           Sheet4's LTV table; it comes from LAS Process B12:C16. */
+        rows.push({
+          id: "insurance",
+          code: "—",
+          workbook: "Insurance (surrender value)",
+          sheetSap: "—",
+          sheet: "Not in Sheet4",
+          live: `${data.settings?.insuranceLtv ?? "—"}%`,
+          alignment: "Added by this product",
+        });
+        return panel(
+          "LTV table",
+          "Workbook Sheet4 A15:F19 · live percentages read from the current policy settings",
+          [
+            { key: "code", label: "Code" },
+            { key: "workbook", label: "Collateral type", wrap: true },
+            { key: "sheetSap", label: "SAP product · Sheet4" },
+            { key: "sheet", label: "LTV · Sheet4" },
+            { key: "live", label: "LTV · LAS Central" },
+            {
+              key: "alignment",
+              label: "Alignment",
+              render: (r) => (
+                <span className={alignmentClass(r.alignment)}>
+                  {r.alignment}
+                </span>
+              ),
+            },
+          ],
+          rows,
+          "LTV table",
+          "These are the initial lending values, which cap drawing. Each asset class also carries a maintenance level a configurable number of points above it, which is where a margin call begins. An administrator maintains all of these in Settings, so the LAS Central column shows what this workspace is actually running — not a copy of the workbook.",
+        );
+      }
       case "proposal":
         return panel(
           "Proposal status · pre-disbursement",

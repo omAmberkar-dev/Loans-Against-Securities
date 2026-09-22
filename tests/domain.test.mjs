@@ -119,7 +119,12 @@ function tx(s, u, a, b) {
 test("workbook equity and debt margins calculate per security", () => {
   const s = seed();
   assert.equal(valuation(s, "P2026-001").eligible, 2730000);
-  assert.equal(valuation(s, "P2026-002").eligible, 3264000);
+  // One Debt MF line: 1,200 units x 3,200 = 38.40 L of market value, admitted at the
+  // debt-MF lending value. Derived, so a policy change does not need this edited.
+  assert.equal(
+    valuation(s, "P2026-002").eligible,
+    1200 * 3200 * (s.settings.debtLtv / 100),
+  );
   // 26.5 L against a 25.74 L maintenance value. The 6.7 L gap to the 19.8 L drawing
   // power is not a call: that band is the buffer the facility is entitled to use.
   assert.equal(valuation(s, "P2026-003").shortfall, 76000);

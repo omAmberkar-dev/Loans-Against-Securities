@@ -179,7 +179,7 @@ export function seed() {
     counters: { customerCode: 3 },
     settings: {
       company: "Fourth Signal",
-      debtLtv: 85,
+      debtLtv: 90,
       equityLtv: 50,
       equityMfLtv: 50,
       insuranceLtv: 80,

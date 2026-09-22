@@ -10,7 +10,7 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 | LAS Process E3:F14 | Collections and servicing | Receipts, allocation, EOD, TDS, principal prepayment, collateral additions, invoices, closure, waiver and refund requests. |
 | LAS Process H3:I12 | Collateral & pledges, risk | Creation/linkage, pledge references, expiry drafts, additions, valuation, return/release and controlled sale realization. Customer document storage also permits Collateral documents. |
 | LAS Process K3:M10 | Securities master | Equity and mutual funds plus insurance, FD and guarantee asset categories. No FD/guarantee lending value is invented. |
-| LAS Process B12:C16 | Settings | Equity 50%, equity MF 50%, debt MF 85%, insurance 80% of surrender value. |
+| LAS Process B12:C16 | Settings | Equity 50%, equity MF 50%, insurance 80% of surrender value. Debt MF follows Sheet4 at 90% — see conflict 1. |
 | LAS Process B18:C21 | Integration readiness | CCC/Posidex, KYC, NSDL/CDSL and FS DataBridge connection requirements documented. |
 | Discussion Notes A2:D21 | Applications, loan register and receipts | Separate loan per tranche for LAS02, revolving balance for LAS01; FIFO and proportional principal methods; sanction summaries and notice drafts. |
 | Customizing A3:K16 | Products, securities and accounting | Loan SAP product 23A, collateral 23B/23C conceptual mapping; five class IDs 400000–400004. Initial executable journal mappings include 1230 interest, 1106 disbursement and 1110 principal receipt. |
@@ -25,7 +25,7 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 
 ## Conflicts resolved for the local implementation
 
-1. **Debt mutual fund LTV:** LAS Process C15 says 85%; Sheet4 D19 says 90%. Initial policy is 85%, explicitly configurable by admin. It is a project assumption, not a statement of applicable regulation.
+1. **Debt mutual fund LTV:** LAS Process C15 says 85%; Sheet4 D19 says 90%. Sheet4 is taken as authoritative and the shipped policy is **90%**, explicitly configurable by admin. A workspace saved while the policy was 85% keeps that value — migration does not overwrite a lending policy an administrator may have set deliberately. It is a project assumption, not a statement of applicable regulation.
 2. **SAP product codes:** Customizing uses 23A for loans, 23B mutual funds and 23C equity. Sheet4 uses 20A/B/C for product/asset entries. The UI shows 23A for all three loan products and preserves the Sheet4 alternatives in the mapping table. Final live SAP mapping requires approval.
 3. **Invalid source validity periods:** Sheet4 E11:F19 contains 2026 start dates and 1999 end dates, despite LTV percentage labels. These were not imported as active validity ranges. Current eligibility uses explicit security approval, current price date and collateral expiry.
 4. **Customer/tranche cardinality:** Discussion Notes says both one customer = one tranche and multi-tranche working capital. The implemented model permits multiple facilities per customer, one loan per LAS02 drawdown, one revolving loan for LAS01, and one disbursement for LAS03.

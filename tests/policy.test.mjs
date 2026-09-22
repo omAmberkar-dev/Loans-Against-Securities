@@ -246,7 +246,10 @@ test("above the Group 1 threshold, non-Group 1 shares carry no cover", () => {
   // And it is a rule about listed shares, not about funds.
   const fund = seed();
   fund.securities[5].group = "Group 3";
-  assert.equal(valuation(fund, "P2026-002").eligible, 3264000);
+  assert.equal(
+    valuation(fund, "P2026-002").eligible,
+    1200 * 3200 * (fund.settings.debtLtv / 100),
+  );
 });
 
 test("mandate presentation needs approval, then settles and allocates", () => {
@@ -410,7 +413,11 @@ test("a checker verification allocates the customer code but no SAP customer", (
   assert.equal(c.status, "Verified");
   assert.equal(c.verifiedBy, "checker");
   assert.match(c.customerCode, /^LASC-\d{6}$/);
-  assert.equal(c.sapCustomer, "", "SAP creation belongs to the operations stage");
+  assert.equal(
+    c.sapCustomer,
+    "",
+    "SAP creation belongs to the operations stage",
+  );
 });
 
 test("only operations and admin may approve onboarding", () => {
@@ -418,7 +425,8 @@ test("only operations and admin may approve onboarding", () => {
     const s = seed();
     const c = verifiedCustomer(s);
     assert.throws(
-      () => command(s, { username: "x", role }, "customerOpsApprove", { id: c.id }),
+      () =>
+        command(s, { username: "x", role }, "customerOpsApprove", { id: c.id }),
       /role cannot perform/i,
       `${role} must not approve`,
     );
@@ -460,7 +468,9 @@ test("operations may reject with a reason, returning the customer to draft", () 
   const after = s.customers.find((x) => x.id === c.id);
   assert.equal(after.status, "Draft");
   assert.ok(
-    s.audit.some((a) => a.action === "customerOpsReject" && /illegible/.test(a.detail)),
+    s.audit.some(
+      (a) => a.action === "customerOpsReject" && /illegible/.test(a.detail),
+    ),
     "the reason is recorded",
   );
 });
@@ -469,7 +479,8 @@ test("an operations rejection requires a reason", () => {
   const s = seed();
   const c = verifiedCustomer(s);
   assert.throws(
-    () => command(s, operations, "customerOpsReject", { id: c.id, reason: "no" }),
+    () =>
+      command(s, operations, "customerOpsReject", { id: c.id, reason: "no" }),
     /reason/i,
   );
 });
