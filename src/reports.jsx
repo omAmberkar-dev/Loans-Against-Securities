@@ -82,18 +82,22 @@ export function Reports({
   const selected = TREE.flatMap((g) => g.items).some(([id]) => id === report)
     ? report
     : "customers";
-  const customerName = (pid) =>
+  const customerOf = (pid) =>
     data.customers.find(
       (c) => c.id === data.proposals.find((p) => p.id === pid)?.customerId,
-    )?.name || pid;
+    );
+  const customerName = (pid) => customerOf(pid)?.name || pid;
+  const customerCode = (pid) => customerOf(pid)?.customerCode || "—";
   const invoices = data.invoices.map((r) => ({
     ...r,
     customer: customerName(r.proposalId),
+    customerCode: customerCode(r.proposalId),
     kind: r.kind || "Interest",
   }));
   const receipts = data.receipts.map((r) => ({
     ...r,
     customer: customerName(r.proposalId),
+    customerCode: customerCode(r.proposalId),
     allocated: (r.allocations || []).reduce((a, x) => a + x.amount, 0),
   }));
   /* Equity only, and only pledges the depository has actually confirmed — a pledge
@@ -111,6 +115,7 @@ export function Reports({
         name: sec?.name,
         type: sec?.type,
         customer: cust?.name,
+        customerCode: cust?.customerCode || "—",
         pan: cust?.pan,
         value: c.quantity * (sec?.price || 0),
       };
@@ -127,6 +132,7 @@ export function Reports({
   const ltv = data.proposals.map((p) => ({
     id: p.id,
     customer: customerName(p.id),
+    customerCode: customerCode(p.id),
     ...data.valuations[p.id],
     status: data.valuations[p.id].shortfall > 0 ? "Margin call" : "Regular",
   }));
@@ -141,6 +147,7 @@ export function Reports({
     return {
       id: c.id,
       name: c.name,
+      customerCode: c.customerCode || "—",
       status: c.status,
       loans: loans.length,
       principal: loans.reduce((a, l) => a + l.principal, 0),
@@ -190,6 +197,7 @@ export function Reports({
       cols: [
         { key: "id", label: "Invoice reference" },
         { key: "customer", label: "Customer" },
+        { key: "customerCode", label: "Customer code" },
         { key: "kind", label: "Type" },
         { key: "date", label: "Invoice date" },
         { key: "due", label: "Due date" },
@@ -208,6 +216,7 @@ export function Reports({
       cols: [
         { key: "id", label: "Receipt reference" },
         { key: "customer", label: "Customer" },
+        { key: "customerCode", label: "Customer code" },
         { key: "date", label: "Receipt date" },
         { key: "reference", label: "Bank reference" },
         amount("amount", "Cash received"),
@@ -252,6 +261,7 @@ export function Reports({
       cols: [
         { key: "id", label: "Facility" },
         { key: "customer", label: "Customer" },
+        { key: "customerCode", label: "Customer code" },
         amount("market", "Market value"),
         amount("limit", "Drawing power"),
         amount("maintenanceEligible", "Maintenance value"),
@@ -278,6 +288,7 @@ export function Reports({
         { key: "isin", label: "ISIN" },
         { key: "name", label: "Security" },
         { key: "customer", label: "Borrower" },
+        { key: "customerCode", label: "Customer code" },
         { key: "pan", label: "PAN" },
         { key: "proposalId", label: "Facility" },
         { key: "quantity", label: "Quantity pledged" },
@@ -310,6 +321,7 @@ export function Reports({
       cols: [
         { key: "name", label: "Customer" },
         { key: "id", label: "Customer ID" },
+        { key: "customerCode", label: "Customer code" },
         status,
         { key: "loans", label: "Loans" },
         amount("principal", "Principal"),

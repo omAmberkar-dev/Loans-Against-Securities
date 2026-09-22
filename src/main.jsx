@@ -180,6 +180,11 @@ function App() {
     security = (id) => data.securities.find((s) => s.id === id),
     product = (id) => data.products.find((p) => p.id === id),
     customerName = (pid) => customer(proposal(pid)?.customerId)?.name || pid;
+  const customerFor = (pid) => customer(proposal(pid)?.customerId),
+    customerCodeOf = (pid) => customerFor(pid)?.customerCode || "—";
+  // Mirrors server/domain.mjs's kycDone: KYC has cleared once a customer is
+  // Verified, whether or not operations has finalised the onboarding yet.
+  const kycDone = (s) => s === "Verified" || s === "Ops approved";
   const options = (rows, label = "name") =>
     rows.map((r) => ({ value: r.id, label: r[label] || r.id }));
   const facilities = data.proposals.filter((p) => [70, 80].includes(p.stage));
@@ -379,6 +384,7 @@ function App() {
   const proposalRows = data.proposals.map((p) => ({
     ...p,
     name: customer(p.customerId)?.name,
+    customerCode: customer(p.customerId)?.customerCode || "—",
     product: product(p.productId)?.name,
     status: data.stages[p.stage],
     eligible: data.valuations[p.id].eligible,
@@ -396,6 +402,7 @@ function App() {
       ...c,
       name: security(c.securityId)?.name,
       customer: customerName(c.proposalId),
+      customerCode: customerCodeOf(c.proposalId),
       type: security(c.securityId)?.type,
       value: c.quantity * security(c.securityId)?.price,
       eligibleValue: priced?.eligibleValue || 0,
@@ -404,6 +411,7 @@ function App() {
   const loanRows = data.loans.map((l) => ({
     ...l,
     name: customerName(l.proposalId),
+    customerCode: customerCodeOf(l.proposalId),
     product: product(proposal(l.proposalId)?.productId)?.name,
     outstanding: l.principal + l.interest + l.accrued,
     risk:
@@ -421,6 +429,7 @@ function App() {
         </>
       ),
     },
+    { key: "customerCode", label: "Customer code" },
     { key: "product", label: "Product" },
     {
       key: "requested",
@@ -447,6 +456,16 @@ function App() {
   ];
   const cc = [
     { key: "id", label: "Customer ID" },
+    {
+      key: "customerCode",
+      label: "Customer code",
+      render: (r) => r.customerCode || "—",
+    },
+    {
+      key: "sapCustomer",
+      label: "SAP customer",
+      render: (r) => r.sapCustomer || "—",
+    },
     {
       key: "name",
       label: "Customer",
@@ -485,6 +504,7 @@ function App() {
         </>
       ),
     },
+    { key: "customerCode", label: "Customer code" },
     { key: "product", label: "Product" },
     {
       key: "principal",
@@ -532,6 +552,7 @@ function App() {
       ),
     },
     { key: "customer", label: "Customer" },
+    { key: "customerCode", label: "Customer code" },
     { key: "quantity", label: "Quantity" },
     { key: "value", label: "Market value (₹)", render: (r) => num(r.value) },
     {
@@ -837,10 +858,14 @@ function App() {
             <b>{data.customers.length}</b> Total customers
           </span>
           <span>
+            <b>{data.customers.filter((c) => kycDone(c.status)).length}</b> KYC
+            verified
+          </span>
+          <span>
             <b>
               {data.customers.filter((c) => c.status === "Verified").length}
             </b>{" "}
-            KYC verified
+            Awaiting operations approval
           </span>
           <span>
             <b>
@@ -868,7 +893,7 @@ function App() {
           <Table
             cols={cc}
             rows={customerRows}
-            filters={["Draft", "In review", "Verified"]}
+            filters={["Draft", "In review", "Verified", "Ops approved"]}
             filterKey="status"
             name="Customers"
             onRow={(r) => setModal({ type: "customer", id: r.id })}
@@ -1031,6 +1056,7 @@ function App() {
                     </>
                   ),
                 },
+                { key: "customerCode", label: "Customer code" },
                 {
                   key: "amount",
                   label: "Cash received (₹)",
@@ -1057,6 +1083,7 @@ function App() {
               ]}
               rows={data.receipts.map((r) => ({
                 ...r,
+                customerCode: customerCodeOf(r.proposalId),
                 allocated: (r.allocations || []).reduce(
                   (a, x) => a + x.amount,
                   0,
@@ -1095,6 +1122,7 @@ function App() {
                   label: "Customer",
                   render: (r) => customerName(r.proposalId),
                 },
+                { key: "customerCode", label: "Customer code" },
                 { key: "kind", label: "Type" },
                 { key: "date", label: "Invoice date" },
                 {
@@ -1128,6 +1156,7 @@ function App() {
               ]}
               rows={data.invoices.map((i) => ({
                 ...i,
+                customerCode: customerCodeOf(i.proposalId),
                 kind: i.kind || "Interest",
               }))}
               name="Invoices"
@@ -1148,7 +1177,7 @@ function App() {
                           options: options(
                             data.customers.filter(
                               (c) =>
-                                c.status === "Verified" &&
+                                kycDone(c.status) &&
                                 !data.mandates.some(
                                   (m) =>
                                     m.customerId === c.id &&
@@ -1180,6 +1209,7 @@ function App() {
                     label: "Customer",
                     render: (r) => customer(r.customerId)?.name,
                   },
+                  { key: "customerCode", label: "Customer code" },
                   { key: "umrn", label: "UMRN" },
                   { key: "bank", label: "Sponsor bank" },
                   {
@@ -1218,7 +1248,10 @@ function App() {
                       ),
                   },
                 ]}
-                rows={data.mandates}
+                rows={data.mandates.map((m) => ({
+                  ...m,
+                  customerCode: customer(m.customerId)?.customerCode || "—",
+                }))}
                 name="Mandates"
               />
               <p className="panel-note">
@@ -1239,6 +1272,7 @@ function App() {
                     label: "Customer",
                     render: (r) => customerName(r.proposalId),
                   },
+                  { key: "customerCode", label: "Customer code" },
                   { key: "invoiceId", label: "Invoice" },
                   { key: "umrn", label: "UMRN" },
                   {
@@ -1294,7 +1328,10 @@ function App() {
                       ),
                   },
                 ]}
-                rows={data.presentations}
+                rows={data.presentations.map((p) => ({
+                  ...p,
+                  customerCode: customerCodeOf(p.proposalId),
+                }))}
                 name="Presentations"
               />
               <p className="panel-note">
@@ -1374,6 +1411,7 @@ function App() {
       .map((p) => ({
         id: p.id,
         name: customer(p.customerId)?.name,
+        customerCode: customer(p.customerId)?.customerCode || "—",
         ...data.valuations[p.id],
         status: data.valuations[p.id].shortfall > 0 ? "Margin call" : "Regular",
       }));
@@ -1434,6 +1472,7 @@ function App() {
               cols={[
                 { key: "id", label: "Facility" },
                 { key: "name", label: "Customer" },
+                { key: "customerCode", label: "Customer code" },
                 {
                   key: "market",
                   label: "Market value (₹)",
@@ -1497,6 +1536,7 @@ function App() {
                   label: "Customer",
                   render: (r) => customerName(r.proposalId),
                 },
+                { key: "customerCode", label: "Customer code" },
                 {
                   key: "shortfall",
                   label: "Shortfall (₹)",
@@ -1525,7 +1565,10 @@ function App() {
                   render: (r) => <Badge>{r.status}</Badge>,
                 },
               ]}
-              rows={data.margins}
+              rows={data.margins.map((m) => ({
+                ...m,
+                customerCode: customerCodeOf(m.proposalId),
+              }))}
               name="Margin calls"
               onRow={(r) => setModal({ type: "margin", id: r.id })}
             />
@@ -1535,6 +1578,7 @@ function App() {
             concentration={data.concentration}
             scenarios={data.scenarios}
             customerName={customerName}
+            customerCodeOf={customerCodeOf}
             issuerOf={(id) => security(id)?.issuer || "—"}
           />
         ) : tab === "sales" ? (
@@ -1550,6 +1594,7 @@ function App() {
                   label: "Customer",
                   render: (r) => customerName(r.proposalId),
                 },
+                { key: "customerCode", label: "Customer code" },
                 {
                   key: "security",
                   label: "Security",
@@ -1572,6 +1617,7 @@ function App() {
               ]}
               rows={data.sales.map((s) => ({
                 ...s,
+                customerCode: customerCodeOf(s.proposalId),
                 security: security(
                   data.collateral.find((c) => c.id === s.collateralId)
                     ?.securityId,
@@ -2040,6 +2086,10 @@ function App() {
       body = (
         <>
           <div className="detail-heading">
+            {c.customerCode && (
+              <span className="mono">Code {c.customerCode}</span>
+            )}
+            {c.sapCustomer && <span className="mono">SAP {c.sapCustomer}</span>}
             <Badge>{c.status}</Badge>
             <Badge>{c.dedupe}</Badge>
           </div>
@@ -2052,7 +2102,14 @@ function App() {
             ["Demat bank", c.dematBank],
             ["DP ID", c.dpId],
             ["Demat account", c.dematId],
-            ["SAP reference", c.sapRef],
+            ["Customer code", c.customerCode],
+            ["SAP customer", c.sapCustomer],
+            ["Verified by", c.verifiedBy],
+            ["Operations approval", c.opsApprovedBy],
+            [
+              "City / State / Pincode",
+              [c.city, c.state, c.pincode].filter(Boolean).join(" / "),
+            ],
             [
               "GST / TAN / LEI",
               [c.gst, c.tan, c.lei].filter(Boolean).join(" / "),
@@ -2077,7 +2134,7 @@ function App() {
               </p>
             )}
           </div>
-          {maker && c.status !== "Verified" && (
+          {maker && ["Draft", "In review"].includes(c.status) && (
             <DocumentUpload
               customerId={c.id}
               onSave={(v) => act("documentAdd", v, false)}
@@ -3017,7 +3074,13 @@ function App() {
  * of order, so each one carries the shock it answered and a late reply for a shock the
  * operator has already moved off is dropped rather than painted.
  */
-function StressPanel({ concentration, scenarios, customerName, issuerOf }) {
+function StressPanel({
+  concentration,
+  scenarios,
+  customerName,
+  customerCodeOf,
+  issuerOf,
+}) {
   const [shock, setShock] = useState(-20);
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -3086,6 +3149,7 @@ function StressPanel({ concentration, scenarios, customerName, issuerOf }) {
                   label: "Customer",
                   render: (r) => customerName(r.id),
                 },
+                { key: "customerCode", label: "Customer code" },
                 {
                   key: "outstanding",
                   label: "Outstanding (₹)",
@@ -3130,7 +3194,10 @@ function StressPanel({ concentration, scenarios, customerName, issuerOf }) {
                   ),
                 },
               ]}
-              rows={shown.facilities}
+              rows={shown.facilities.map((f) => ({
+                ...f,
+                customerCode: customerCodeOf(f.id),
+              }))}
             />
           </>
         )}
