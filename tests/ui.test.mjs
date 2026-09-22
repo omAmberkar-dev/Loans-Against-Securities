@@ -124,7 +124,7 @@ test("React screens render and application form persists through the API boundar
   Object.getOwnPropertyDescriptor(
     dom.window.HTMLSelectElement.prototype,
     "value",
-  ).set.call(filter, "Verified");
+  ).set.call(filter, "Ops approved");
   filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   await until(
     () =>

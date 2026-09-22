@@ -86,12 +86,20 @@ export function seed() {
     dematBank: "HDFC Bank",
     dpId: "DEMO-DP",
     dematId: `DEMO000${i + 1}`,
-    status: i < 3 ? "Verified" : "Draft",
+    status: i < 3 ? "Ops approved" : "Draft",
     createdBy: "seed",
     createdAt: today,
     documents: [],
     dedupe: i < 3 ? "Clear" : "Pending",
-    sapRef: i < 3 ? `SIM-BP-100${i + 1}` : "",
+    customerCode: i < 3 ? `LASC-${String(i + 1).padStart(6, "0")}` : "",
+    sapCustomer: i < 3 ? `SIM-C-100${i + 1}` : "",
+    verifiedBy: i < 3 ? "seed-checker" : "",
+    opsApprovedBy: i < 3 ? "seed-operations" : "",
+    city: ["Mumbai", "Bengaluru", "Ahmedabad", "Pune", "Surat"][i % 5],
+    state: ["Maharashtra", "Karnataka", "Gujarat", "Maharashtra", "Gujarat"][
+      i % 5
+    ],
+    pincode: ["400001", "560001", "380001", "411001", "395003"][i % 5],
   }));
   const proposals = [
     ["P2026-001", "C0001", "LAS01", 2000000, 80],
@@ -165,7 +173,10 @@ export function seed() {
   return {
     version: 1,
     // Matches POLICY_VERSION in domain.mjs; see `migrate` there.
-    policyVersion: 2,
+    policyVersion: 3,
+    /* Seeded past the three codes the seed itself allocates, so the first customer
+       created in the UI does not collide with a seeded one. */
+    counters: { customerCode: 3 },
     settings: {
       company: "Fourth Signal",
       debtLtv: 85,

@@ -10,6 +10,7 @@ import {
   today,
   round,
   saleQuote,
+  migrate,
 } from "../server/domain.mjs";
 
 test("sale estimate covers the maintenance gap, not the whole drawing-power gap", () => {
@@ -353,6 +354,9 @@ test("customer dedupe, document prerequisites and independent approval", () => {
     email: "test@example.com",
     phone: "9999999999",
     address: "Test address",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400001",
     dematBank: "Bank",
     dpId: "D1",
     dematId: "UNIQUE1",
@@ -397,4 +401,119 @@ test("auditor cannot mutate settings, valuations or financial data", () => {
     /role/,
   );
   assert.throws(() => tx(s, maker, "settingsSave", s.settings), /role/);
+});
+test("a workspace saved before the customer code fields loads and migrates", () => {
+  const s = seed();
+  // Force the shape an older workspace had: no counters, sapRef not sapCustomer,
+  // Verified as the terminal onboarding status.
+  delete s.counters;
+  s.policyVersion = 2;
+  s.customers = [
+    {
+      id: "CUS-OLD00001",
+      name: "Legacy Holdings",
+      pan: "AAACL1234M",
+      type: "Corporate",
+      email: "legacy@example.com",
+      phone: "9876500001",
+      address: "1 Old Street",
+      gst: "",
+      tan: "",
+      lei: "",
+      dematBank: "Legacy Bank",
+      dpId: "IN300001",
+      dematId: "10000001",
+      status: "Verified",
+      dedupe: "Clear",
+      documents: [],
+      createdBy: "maker",
+      createdAt: today(),
+      sapRef: "SIM-BP-9999",
+    },
+  ];
+
+  migrate(s);
+  const c = s.customers[0];
+
+  assert.equal(s.policyVersion, 3);
+  assert.equal(c.sapCustomer, "SIM-BP-9999", "sapRef carries over");
+  assert.equal(c.sapRef, undefined, "sapRef is removed, not left alongside");
+  assert.equal(
+    c.status,
+    "Ops approved",
+    "Verified is promoted past the new gate",
+  );
+  assert.equal(c.opsApprovedBy, "migrated");
+  assert.match(c.customerCode, /^LASC-\d{6}$/, "a code is allocated");
+  assert.equal(c.city, "");
+  assert.equal(c.state, "");
+  assert.equal(c.pincode, "");
+});
+test("migration allocates a distinct code only to customers past verification", () => {
+  const s = seed();
+  s.policyVersion = 2;
+  delete s.counters;
+  for (const c of s.customers) {
+    delete c.customerCode;
+    // Restore the pre-migration shape: Verified was the terminal onboarding status.
+    if (c.status === "Ops approved") c.status = "Verified";
+  }
+
+  migrate(s);
+  const coded = s.customers.filter((c) => c.customerCode);
+  assert.ok(coded.length > 0, "verified customers receive a code");
+  assert.equal(
+    new Set(coded.map((c) => c.customerCode)).size,
+    coded.length,
+    "no duplicate codes",
+  );
+  for (const c of s.customers)
+    if (c.status === "Draft")
+      assert.equal(c.customerCode, "", "a draft has not earned a code");
+});
+test("a new customer captures city, state and pincode", () => {
+  const s = seed();
+  const maker = { username: "maker", role: "maker" };
+  const r = command(s, maker, "customerCreate", {
+    name: "Probe Industries",
+    pan: "AAACP1234N",
+    type: "Corporate",
+    email: "probe@example.com",
+    phone: "9876500002",
+    address: "4 New Street",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400001",
+    dematBank: "Probe Bank",
+    dpId: "IN300002",
+    dematId: "10000002",
+  });
+  const c = s.customers.find((x) => x.id === r.id);
+  assert.equal(c.city, "Mumbai");
+  assert.equal(c.state, "Maharashtra");
+  assert.equal(c.pincode, "400001");
+  assert.equal(c.customerCode, "", "no code until a checker verifies");
+  assert.equal(c.sapCustomer, "", "no SAP customer until operations approves");
+});
+test("a pincode must be six digits", () => {
+  const s = seed();
+  const maker = { username: "maker", role: "maker" };
+  assert.throws(
+    () =>
+      command(s, maker, "customerCreate", {
+        name: "Bad Pincode Ltd",
+        pan: "AAACB1234P",
+        type: "Corporate",
+        email: "bad@example.com",
+        phone: "9876500003",
+        address: "9 Wrong Street",
+        city: "Mumbai",
+        state: "Maharashtra",
+        pincode: "4000",
+        dematBank: "Bank",
+        dpId: "IN300003",
+        dematId: "10000003",
+      }),
+    /six-digit/i,
+  );
 });

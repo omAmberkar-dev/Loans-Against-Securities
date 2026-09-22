@@ -57,6 +57,10 @@ const own = (u, r) =>
     u.username !== r.createdBy,
     "Maker and checker must be different users.",
   );
+/* Gates that only care whether KYC is done accept "Ops approved" too: it is a later
+   stage than "Verified" for the same customer (see `migrate`), never a different or
+   lesser one, so nothing that already passed the KYC gate should be blocked by it. */
+const kycDone = (status) => status === "Verified" || status === "Ops approved";
 /*
  * Workspaces created before a policy field existed still load, so every new setting
  * is filled in from the shipped defaults rather than read as undefined — an undefined
@@ -67,7 +71,15 @@ const DEFAULTS = seed().settings;
 /* Bumped whenever a field is added that older workspaces will not carry. The marker
    lets `migrate` be called from the hot paths — `valuation` runs once per facility per
    snapshot — and still cost one comparison after the first pass. */
-export const POLICY_VERSION = 2;
+export const POLICY_VERSION = 3;
+/* The customer's own business identifier, sequential because people read it out and
+   quote it — unlike `id()`, which is random and stays the internal key and the SAP
+   idempotency token. The counter lives in the workspace so the allocation is inside
+   whichever transaction is already open, and two customers cannot take one code. */
+function allocateCustomerCode(s) {
+  s.counters.customerCode += 1;
+  return `LASC-${String(s.counters.customerCode).padStart(6, "0")}`;
+}
 export function migrate(s) {
   if (s.policyVersion === POLICY_VERSION) return s;
   for (const [k, v] of Object.entries(DEFAULTS))
@@ -83,6 +95,26 @@ export function migrate(s) {
   for (const sec of s.securities) {
     if (sec.issuer === undefined) sec.issuer = sec.name;
     if (sec.group === undefined) sec.group = "Group 1";
+  }
+  if (!s.counters) s.counters = { customerCode: 0 };
+  if (s.counters.customerCode === undefined) s.counters.customerCode = 0;
+  for (const c of s.customers) {
+    if (c.sapCustomer === undefined) c.sapCustomer = c.sapRef ?? "";
+    delete c.sapRef;
+    /* "Verified" was the end of onboarding before the operations gate existed. A
+       workspace saved then has customers that no historical user could have walked
+       through a stage that did not exist, so they are promoted rather than stranded. */
+    if (c.status === "Verified") {
+      c.status = "Ops approved";
+      c.opsApprovedBy ??= "migrated";
+    }
+    c.verifiedBy ??= "";
+    c.opsApprovedBy ??= "";
+    for (const k of ["city", "state", "pincode"])
+      if (c[k] === undefined) c[k] = "";
+    if (!c.customerCode)
+      c.customerCode =
+        c.status === "Ops approved" ? allocateCustomerCode(s) : "";
   }
   s.policyVersion = POLICY_VERSION;
   return s;
@@ -694,6 +726,7 @@ export function command(s, u, action, b) {
         "Enter a valid email.",
       );
       check(/^\d{10}$/.test(b.phone || ""), "Enter a 10-digit phone number.");
+      check(/^\d{6}$/.test(b.pincode || ""), "Enter a six-digit pincode.");
       const c = {
         id: id("CUS"),
         name: text(b.name, "Customer name"),
@@ -702,6 +735,9 @@ export function command(s, u, action, b) {
         email: b.email,
         phone: b.phone,
         address: text(b.address, "Address"),
+        city: text(b.city, "City"),
+        state: text(b.state, "State"),
+        pincode: b.pincode,
         gst: b.gst || "",
         tan: b.tan || "",
         lei: b.lei || "",
@@ -713,6 +749,10 @@ export function command(s, u, action, b) {
         documents: [],
         createdBy: u.username,
         createdAt: today(),
+        customerCode: "",
+        sapCustomer: "",
+        verifiedBy: "",
+        opsApprovedBy: "",
       };
       s.customers.push(c);
       entity = c.id;
@@ -947,7 +987,7 @@ export function command(s, u, action, b) {
         p.feeReference = b.reference;
       }
       if (p.stage === 40)
-        check(c.status === "Verified", "Customer KYC approval is pending.");
+        check(kycDone(c.status), "Customer KYC approval is pending.");
       if (p.stage === 50) {
         check(b.reference, "Record the signed agreement reference.");
         p.agreement = true;
@@ -969,7 +1009,7 @@ export function command(s, u, action, b) {
         "Complete sanction, KYC, agreement and pledge first.",
       );
       check(
-        find(s.customers, p.customerId).status === "Verified" &&
+        kycDone(find(s.customers, p.customerId).status) &&
           p.agreement &&
           p.feePaid,
         "Onboarding prerequisites are incomplete.",
@@ -1055,10 +1095,7 @@ export function command(s, u, action, b) {
      */
     case "mandateRegister": {
       const c = find(s.customers, b.customerId);
-      check(
-        c.status === "Verified",
-        "Register a mandate for a verified customer.",
-      );
+      check(kycDone(c.status), "Register a mandate for a verified customer.");
       check(
         !s.mandates.some(
           (m) =>
