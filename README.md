@@ -1,0 +1,83 @@
+# LAS Central
+
+A locally running, full-stack Loan Against Securities application built from **D3 BBP Working File - Loan Against Securities.xlsx**, with the Fourth Signal logo, Inter typography, blue palette, sidebar layout and light/dark styling of the reference DSA application.
+
+## Run
+
+Requires Node.js 24.13 or newer and npm.
+
+```powershell
+npm.cmd install
+npm.cmd run build
+npm.cmd start
+```
+
+Open **http://127.0.0.1:3016**. On Windows, double-click **Start LAS.cmd** after installing dependencies. Development: `npm.cmd run dev`, then http://127.0.0.1:5176.
+
+| Demo user | Password | Access |
+| --- | --- | --- |
+| maker | LasDemo!2026 | Customers, applications, pledge requests, receipts, servicing requests, EOD |
+| checker | LasDemo!2026 | Independent KYC, sanction, pledge, drawdown and servicing approval |
+| auditor | LasDemo!2026 | Read-only operations, reports and audit |
+| admin | LasDemo!2026 | Policy/security maintenance and workflow actions; cannot approve own requests |
+
+The login page has role buttons to populate local demonstration credentials. `LAS_DEMO_PASSWORD` can override the server password; when overridden, type that password instead of using the demo buttons. The app binds to loopback only. This is a local simulation, not a production identity or banking platform.
+
+## Included workflows
+
+- Customer details, PAN uniqueness, local PAN/demat dedupe, PDF/image document uploads and downloads, maker submission and checker verification.
+- Regular revolving credit lines, tranche-based credit lines, and term loans. Applications follow workbook stages 10, 20, 30, 31, 40, 50, 60 and 70 before becoming active.
+- Credit assessment against eligible collateral, sanction approval, fee and agreement references, downloadable sanction summaries.
+- Securities/class master, eligibility, manual market price/NAV updates, price-date checks, collateral addition, pledge confirmation and controlled release.
+- Drawing power capped by sanction and eligible collateral, pending drawdown reservations, approval-time revalidation, regular-line top-ups and independent tranche creation.
+- Independently approved sanction-limit revisions, including checks against pending drawdowns and current exposure.
+- Daily simple interest on outstanding principal using Actual/365. Calendar-based maturity and monthly equal-principal installment schedules or bullet repayment. Prepayments reduce scheduled principal FIFO.
+- Operator-initiated invoices and monthly/quarterly billing on EOD. Invoices consolidate all tranches for a facility. Missed billing dates produce one catch-up invoice through the EOD date; no historical backdated invoice reconstruction.
+- Cash receipts, TDS limited to billed interest, duplicate bank-reference detection, independent receipt allocation, interest-first then FIFO/proportional principal allocation, unallocated balances and reviewed refunds/waivers.
+- Two-level lending value. Each asset class carries an *initial* LTV, which caps drawing, and a *maintenance* level a configurable number of points above it, which is where a margin call starts. The band between them absorbs ordinary price movement instead of turning it into a call on every facility drawn to its limit.
+- Concentration caps on the share of a collateral pool any one security, or any one issuer, may cover. Excess market value is written down before LTV is applied, so the initial and maintenance values shrink together. Shipped disabled (100%) because the illustrative pools hold one or two lines each; set a real policy number on a diversified book.
+- SEBI Group 1 enforcement: above a configurable sanction threshold, listed shares outside Group 1 carry no cover. Mutual fund liens are unaffected, the rule being about shares.
+- Daily collateral valuation and margin monitoring with a graded cure ladder — a breach is given fewer working days the worse it is, measured as the shortfall against the facility's maintenance value. A deepening breach pulls the deadline in; a partial recovery does not hand the time back. Customer notice drafts, repayment/additional-pledge cures and controlled sale stages. A sale quote covers the maintenance gap rather than liquidating back to the drawing power. Sale realization is allocated to principal as specified by the workbook.
+- Depository pledge lifecycle following CDSL's published LAS flow: borrower consent, holdings verified, pledge requested, borrower OTP, awaiting DP approval, then lender confirmation — or DP rejection. Collateral carries no drawing power until that final approval is confirmed.
+- Collateral substitution as one reviewed decision that settles both legs together and validates the position after the swap, so the facility is never exposed between them and the approver sees what is replacing what.
+- Penal interest: a configurable spread added to the contract rate for each day a facility is in default, decided per day so a facility that falls overdue mid-period is only penalised for those days.
+- e-NACH mandates registered by a maker and activated by a checker. End-of-day presents due invoices against active mandates; a checker records the sponsor bank's outcome, which either books and allocates a receipt or raises the configured return charge as its own invoice.
+- Portfolio stress testing and book-level concentration: a uniform price shock re-prices every facility and reports which are newly breached, alongside pledged cover by security and by issuer across the whole book.
+- Regulatory reporting: an exchange pledge intimation extract of confirmed equity pledges, and a concentration report against the configured caps.
+- EOD accrual, billing, numeric days past due, collateral-expiry reminder drafts and run history. Same-date EOD and repeated allocations are rejected.
+- Balanced local accounting journals, simulated SAP posting references, reports, CSV exports, search, sorting, pagination and server-recorded audit history.
+- Facility closure only after principal, interest, collateral, pending requests and unapplied customer funds are cleared.
+
+## Data and architecture
+
+- React 19 + Vite frontend; locally bundled Inter font and DSA source logo.
+- Node HTTP API with role enforcement, HttpOnly SameSite session cookies, password hash comparison, request-size limits, same-origin mutation checks and login throttling.
+- SQLite persistence in `data/las.sqlite`; journal mode WAL. Each business command runs in a transaction and rolls back completely on validation failure. A transaction serializes changes to the local workspace snapshot.
+- Uploaded documents are stored inside the local SQLite state, excluded from ordinary state responses, and served through authenticated downloads. Current limit: 2 MB per document. Intended for a small local demonstration, not high-volume production storage.
+- `server/domain.mjs` owns lending calculations and state transitions. `server/schedule.mjs` owns calendar dates and principal schedules. `server/seed.mjs` contains explicitly illustrative data, not live prices or verified customer records.
+- `migrate` in `server/domain.mjs` fills in policy fields that a workspace saved by an earlier version will not carry, guarded by `policyVersion`. Bump `POLICY_VERSION` when adding a field older workspaces lack, or they will read it as undefined.
+- `GET /api/scenario?shock=N` is a read-only what-if over the whole book. It runs no transaction, and the shock is clamped to ±90 rather than rejected.
+- Server environment: `PORT` (default 3016), `LAS_DATA_DIR` (default `data`), `LAS_DEMO_PASSWORD`.
+
+Close the server before copying `data/las.sqlite` for a consistent simple backup, or use SQLite's online backup API. Do not copy only the main DB file during an active WAL transaction. Neither the DSA database nor the source workbook is modified.
+
+## Validation
+
+```powershell
+npm.cmd test
+npm.cmd run build
+```
+
+Tests exercise lending caps, stale collateral, independent approvals, receipt allocation and rounding, TDS, release controls, accrual idempotency, margin cures, calendar dates, billing, schedules, expiry drafts, HTTP sessions, rollback and persistence across a server restart.
+
+`tests/policy.test.mjs` covers the credit-policy rules specifically: the initial/maintenance split and the price movement it absorbs, every cure band and its boundary, the tighten-only cure deadline, concentration write-downs by security and by issuer, penal interest charged only for the days in default, atomic substitution and its rollback, depository rejection, the Group 1 threshold, mandate presentation and return, stress testing, book concentration, and loading a workspace saved before any of these fields existed.
+
+An in-memory React DOM test also renders every main screen, saves a new application through the API boundary, and opens its details. An end-to-end domain test covers a new term-loan application through repayment, release and closure. These are automated functional checks, not a visual browser review.
+
+The production build is verified. The credit-policy features above were exercised against a running server over the HTTP API — pledge lifecycle gating, mandate registration and activation, concentration write-down, and the settings validation that rejects an issuer cap tighter than the security cap or cure bands that are out of order. The browser connector was unavailable when those screens were added, so the new risk, mandate and pledge-lifecycle views have automated render coverage but no visual acceptance review.
+
+## Workbook decisions and live integrations
+
+See [requirements.md](docs/requirements.md) for worksheet traceability, conflicts and assumptions. See [integrations.md](docs/integrations.md) for live connection requirements. All financial operations in this build are local simulations; no money, orders, messages or SAP postings leave the app.
+
+Before production use, supply approved business policies and provider API contracts, implement/validate the adapters, replace shared demo users with enterprise identity, harden secrets and document storage, and perform integration and business acceptance testing. Legal agreement execution, real KYC verification, payment settlement and regulatory classifications are not claimed by this local build.

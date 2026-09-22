@@ -1,0 +1,1045 @@
+[
+  {
+    "name": "LAS Process",
+    "rows": [
+      {
+        "row": 1,
+        "cells": {
+          "A": "Loan Against Securities"
+        }
+      },
+      {
+        "row": 3,
+        "cells": {
+          "A": "Customer Onboarding",
+          "E": "Customer/Loan Servicing",
+          "H": "Collateral Management",
+          "K": "Collateral Master"
+        }
+      },
+      {
+        "row": 4,
+        "cells": {
+          "A": "#",
+          "B": "Description",
+          "C": "Process",
+          "E": "#",
+          "F": "Description",
+          "H": "#",
+          "I": "Description",
+          "K": "#",
+          "L": "Description"
+        }
+      },
+      {
+        "row": 5,
+        "cells": {
+          "A": "1",
+          "B": "Capture Basic Data",
+          "C": "Name Address",
+          "E": "1",
+          "F": "Receipt Updation",
+          "H": "1",
+          "I": "Collateral Creation",
+          "K": "1",
+          "L": "Shares",
+          "M": "LAS"
+        }
+      },
+      {
+        "row": 6,
+        "cells": {
+          "A": "2",
+          "B": "Capture Additional Data",
+          "C": "GST, PAN, TAN & LEI",
+          "E": "2",
+          "F": "Receipt Appropriation",
+          "H": "2",
+          "I": "Link Collateral to Loan/Customer",
+          "K": "2",
+          "L": "Mutual Funds",
+          "M": "LAS"
+        }
+      },
+      {
+        "row": 7,
+        "cells": {
+          "A": "3",
+          "B": "Upload Documents",
+          "C": "PAN, COI, MOA, DMS to be updated",
+          "E": "3",
+          "F": "EOD Limit Monitoring",
+          "H": "3",
+          "I": "Update Collateral Documents"
+        }
+      },
+      {
+        "row": 8,
+        "cells": {
+          "A": "4",
+          "B": "Dedupe Check",
+          "C": "CCC Check & Generation - Posidex",
+          "E": "4",
+          "F": "TDS Collection",
+          "H": "4",
+          "I": "E-Mail Alert on Expiry of Collateral",
+          "K": "3",
+          "L": "Fixed Deposits"
+        }
+      },
+      {
+        "row": 9,
+        "cells": {
+          "A": "5",
+          "B": "Create Customer in SAP",
+          "C": "Creation of Customer",
+          "E": "5",
+          "F": "Principal Repayment",
+          "H": "5",
+          "I": "Addition of New Collateral",
+          "K": "4",
+          "L": "Bank Gaurantee"
+        }
+      },
+      {
+        "row": 10,
+        "cells": {
+          "E": "6",
+          "F": "Addition of Collateral ",
+          "H": "6",
+          "I": "Valuation of Collateral",
+          "K": "5",
+          "L": "Insurance"
+        }
+      },
+      {
+        "row": 11,
+        "cells": {
+          "E": "7",
+          "F": "Invoice Generation",
+          "H": "7",
+          "I": "Sell Collateral"
+        }
+      },
+      {
+        "row": 12,
+        "cells": {
+          "B": "Collateral Value",
+          "E": "8",
+          "F": "Termination of Loan Contract",
+          "H": "8",
+          "I": "Collateral Receipt - Due Allocation"
+        }
+      },
+      {
+        "row": 13,
+        "cells": {
+          "B": "Equity",
+          "C": "Upto 50% of Market Value",
+          "E": "9",
+          "F": "Wavier "
+        }
+      },
+      {
+        "row": 14,
+        "cells": {
+          "B": "Equity Mutual Funds",
+          "C": "Upto 50% of Market Value",
+          "E": "10",
+          "F": "Refund "
+        }
+      },
+      {
+        "row": 15,
+        "cells": {
+          "B": "Debt Mutual Funds",
+          "C": "Upto 85% of Market Value"
+        }
+      },
+      {
+        "row": 16,
+        "cells": {
+          "B": "Insurance",
+          "C": "Upto 80% of Surrender Value"
+        }
+      },
+      {
+        "row": 18,
+        "cells": {
+          "B": "APIs"
+        }
+      },
+      {
+        "row": 19,
+        "cells": {
+          "B": "CCC, GST, PAN, TAN & LEI",
+          "C": "Customer Details"
+        }
+      },
+      {
+        "row": 20,
+        "cells": {
+          "B": "NSDL/CDSL",
+          "C": "Pledging Details"
+        }
+      },
+      {
+        "row": 21,
+        "cells": {
+          "B": "FS DataBridge",
+          "C": "Equity & MF Valuation"
+        }
+      }
+    ],
+    "images": 0
+  },
+  {
+    "name": "Discussion Notes",
+    "rows": [
+      {
+        "row": 2,
+        "cells": {
+          "A": "1 Tranche = 1 Loan",
+          "D": "Table for Loan Master & Class ID Master"
+        }
+      },
+      {
+        "row": 3,
+        "cells": {
+          "A": "Collection Allocation",
+          "D": "Create 1 Product for Debt & 1 for Equity "
+        }
+      },
+      {
+        "row": 4,
+        "cells": {
+          "A": "FIFO",
+          "D": "Proposal Creation Screen"
+        }
+      },
+      {
+        "row": 5,
+        "cells": {
+          "A": "Invoice Report",
+          "D": "List of Proposals"
+        }
+      },
+      {
+        "row": 6,
+        "cells": {
+          "A": "Collection Allocation againste Int & Prin",
+          "D": "Shorter LAS Sanction Letters"
+        }
+      },
+      {
+        "row": 7,
+        "cells": {
+          "A": "Development",
+          "D": "Screen for Initiate Pledge"
+        }
+      },
+      {
+        "row": 8,
+        "cells": {
+          "A": "New Product Type",
+          "D": "Margin Call - Mail to be sent to Customer"
+        }
+      },
+      {
+        "row": 9,
+        "cells": {
+          "D": "Demat Account of the Lender"
+        }
+      },
+      {
+        "row": 10,
+        "cells": {
+          "A": "1 Customer = 1 Tranche",
+          "D": "Algo for Propotional"
+        }
+      },
+      {
+        "row": 11,
+        "cells": {
+          "A": "Disbursment - Limits Table",
+          "D": "Email to Broker "
+        }
+      },
+      {
+        "row": 12,
+        "cells": {
+          "D": "Customer Onboarding  Different Portal"
+        }
+      },
+      {
+        "row": 14,
+        "cells": {
+          "A": "Sanction "
+        }
+      },
+      {
+        "row": 15,
+        "cells": {
+          "A": "Collateral"
+        }
+      },
+      {
+        "row": 16,
+        "cells": {
+          "A": "Sanction \n"
+        }
+      },
+      {
+        "row": 17,
+        "cells": {
+          "A": "-Product Types Corporate Loans - Same as NIIF IFL"
+        }
+      },
+      {
+        "row": 18,
+        "cells": {
+          "A": "-Term Loans \n- WC (Mutli Tranche - Shares)\n- WC (Single Tranche)"
+        }
+      },
+      {
+        "row": 19,
+        "cells": {
+          "A": "Separate Limit Table"
+        }
+      },
+      {
+        "row": 20,
+        "cells": {
+          "A": "Check TMF Server"
+        }
+      },
+      {
+        "row": 21,
+        "cells": {
+          "A": "-LAS\n-Shares - Top 5 Shares (ICICI, RIL,SBI,HDFC, BHarti Airtel)\nColl Received)\nColl Return & Sale\n-Mutual Funds (Collateral) - 5 Mutual Funds (3 Debt & 3 Equity)\nColl Received)\nColl Return & Sale"
+        }
+      }
+    ],
+    "images": 0
+  },
+  {
+    "name": "Customizing",
+    "rows": [
+      {
+        "row": 3,
+        "cells": {
+          "A": "Loan Against Securities - Set-Up",
+          "J": "23B"
+        }
+      },
+      {
+        "row": 4,
+        "cells": {
+          "A": "Product Type",
+          "B": "Description",
+          "C": "Transaction Type",
+          "D": "Description",
+          "E": "Condition Type",
+          "F": "Description",
+          "G": "Flow Type",
+          "H": "Description",
+          "J": "Class ID",
+          "K": "Description"
+        }
+      },
+      {
+        "row": 5,
+        "cells": {
+          "A": "LAS",
+          "B": "Facility - Loan Against Sec",
+          "J": "400000",
+          "K": "HDFC Bank"
+        }
+      },
+      {
+        "row": 6,
+        "cells": {
+          "A": "23A",
+          "B": "Loan Txn: LAS",
+          "C": "100",
+          "D": "Loan: Drawdown",
+          "E": "1230",
+          "F": "Loan: Interest Due",
+          "G": "1106",
+          "H": "Loan Given: Disbursement",
+          "J": "400001",
+          "K": "Reliance Industries"
+        }
+      },
+      {
+        "row": 7,
+        "cells": {
+          "A": "23A",
+          "B": "Loan Txn: LAS",
+          "C": "100",
+          "D": "Loan: Drawdown",
+          "E": "1160",
+          "F": "Loan: Final Repayment",
+          "G": "1118",
+          "H": "Loan Given: Drawdown",
+          "J": "400002",
+          "K": "ICICI Bank"
+        }
+      },
+      {
+        "row": 8,
+        "cells": {
+          "A": "23A",
+          "B": "Loan Txn: LAS",
+          "C": "100",
+          "D": "Loan: Drawdown",
+          "E": "1130",
+          "F": "Instalment repayment",
+          "G": "1110",
+          "H": "Loan: Principal Repayment",
+          "J": "400003",
+          "K": "State Bank of India"
+        }
+      },
+      {
+        "row": 9,
+        "cells": {
+          "A": "23A",
+          "B": "Loan Txn: LAS",
+          "C": "100",
+          "D": "Loan: Drawdown",
+          "E": "1140",
+          "F": "Annuity repayment",
+          "J": "400004",
+          "K": "Bharti Airtel"
+        }
+      },
+      {
+        "row": 10,
+        "cells": {
+          "A": "23A",
+          "B": "Loan Txn: LAS",
+          "C": "100",
+          "D": "Loan: Drawdown",
+          "E": "1150",
+          "F": "Interest capitalization"
+        }
+      },
+      {
+        "row": 11,
+        "cells": {
+          "A": "23B",
+          "B": "Collateral: Mutual Funds",
+          "C": "100",
+          "D": "LAS: Coll Received"
+        }
+      },
+      {
+        "row": 12,
+        "cells": {
+          "A": "23B",
+          "B": "Collateral: Mutual Funds",
+          "C": "200",
+          "D": "LAS: Coll Returned"
+        }
+      },
+      {
+        "row": 13,
+        "cells": {
+          "A": "23B",
+          "B": "Collateral: Mutual Funds",
+          "C": "210",
+          "D": "LAS: Coll Sold"
+        }
+      },
+      {
+        "row": 14,
+        "cells": {
+          "A": "23C",
+          "B": "Collateral: Equity",
+          "C": "100",
+          "D": "LAS: Coll Received"
+        }
+      },
+      {
+        "row": 15,
+        "cells": {
+          "A": "23C",
+          "B": "Collateral: Equity",
+          "C": "200",
+          "D": "LAS: Coll Returned"
+        }
+      },
+      {
+        "row": 16,
+        "cells": {
+          "A": "23C",
+          "B": "Collateral: Equity",
+          "C": "210",
+          "D": "LAS: Coll Sold"
+        }
+      }
+    ],
+    "images": 0
+  },
+  {
+    "name": "Links",
+    "rows": [
+      {
+        "row": 2,
+        "cells": {
+          "A": "Links"
+        }
+      },
+      {
+        "row": 3,
+        "cells": {
+          "A": "www.swiffylabs.com/las"
+        }
+      },
+      {
+        "row": 4,
+        "cells": {
+          "A": "https://www.tatacapital.com/loan-against-securities.html"
+        }
+      },
+      {
+        "row": 5,
+        "cells": {
+          "A": "https://www.bajajfinserv.in/rbi-guidelines-loan-against-securities#:~:text=Loan%2Dto%2Dvalue%20ratio%20(,case%20of%20collateral%20value%20declines."
+        }
+      },
+      {
+        "row": 6,
+        "cells": {
+          "A": "https://upstox.com/learning-center/share-market/rbis-financial-roadmap-guidelines-for-loans-against-securities/"
+        }
+      }
+    ],
+    "images": 0
+  },
+  {
+    "name": "Sheet4",
+    "rows": [
+      {
+        "row": 1,
+        "cells": {
+          "A": "Loan Against Securities",
+          "L": "Loan Application"
+        }
+      },
+      {
+        "row": 2,
+        "cells": {
+          "B": "Facility",
+          "C": "Sanction based on Customer Eligibility & LTV",
+          "L": "Proposal Date",
+          "M": "2026-07-01 00:00:00"
+        }
+      },
+      {
+        "row": 3,
+        "cells": {
+          "A": "LAS Products"
+        }
+      },
+      {
+        "row": 4,
+        "cells": {
+          "A": "1",
+          "B": "Credit Line - Regular",
+          "C": "Revolving Drawdowns & Repayments with Monthly Interest; Interest only on actual utlization",
+          "L": "Customer Details"
+        }
+      },
+      {
+        "row": 5,
+        "cells": {
+          "A": "2",
+          "B": "Credit Line - Tranche-based ",
+          "C": "Each drawdown is a tranche; monthly interest on all tranches with single invoice; repayments allocated to tranches on FIFO basis",
+          "L": "Customer Code",
+          "M": "C0001"
+        }
+      },
+      {
+        "row": 6,
+        "cells": {
+          "A": "3",
+          "B": "Term Loan",
+          "C": "Monthly or Quarterly Interest; Installment or Bulllet Repayments",
+          "L": "Customer Name",
+          "M": "Anil Gupta"
+        }
+      },
+      {
+        "row": 7,
+        "cells": {
+          "L": "Customer Type",
+          "M": "Individual"
+        }
+      },
+      {
+        "row": 8,
+        "cells": {
+          "L": "Customer Status",
+          "M": "KYC Pending"
+        }
+      },
+      {
+        "row": 9,
+        "cells": {
+          "A": "Loan Master"
+        }
+      },
+      {
+        "row": 10,
+        "cells": {
+          "A": "Code",
+          "B": "Loan Types",
+          "C": "SAP Prod Type",
+          "D": "Int Rate %",
+          "E": "LTV% From",
+          "F": "LTV% To",
+          "L": "Loan Application Details"
+        }
+      },
+      {
+        "row": 11,
+        "cells": {
+          "A": "LAS01",
+          "B": "Credit Line - Regular",
+          "C": "20A",
+          "D": "0.12",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00",
+          "L": "Loan Type",
+          "M": "Credit Line - Regular"
+        }
+      },
+      {
+        "row": 12,
+        "cells": {
+          "A": "LAS02",
+          "B": "Credit Line - Tranche-based ",
+          "C": "20B",
+          "D": "0.12",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00",
+          "L": "Rquested Amount",
+          "M": "2000000"
+        }
+      },
+      {
+        "row": 13,
+        "cells": {
+          "A": "LAS03",
+          "B": "Term Loan",
+          "C": "20C",
+          "D": "0.12",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00"
+        }
+      },
+      {
+        "row": 14,
+        "cells": {
+          "L": "Collateral Details"
+        }
+      },
+      {
+        "row": 15,
+        "cells": {
+          "A": "LTV Table",
+          "L": "Collateral Type",
+          "M": "Equity Shares"
+        }
+      },
+      {
+        "row": 16,
+        "cells": {
+          "A": "Code",
+          "B": "Collateral Type",
+          "C": "SAP Prod Type",
+          "D": "LTV %",
+          "E": "LTV% From",
+          "F": "LTV% To",
+          "L": "Collateral Value",
+          "M": "=P24"
+        }
+      },
+      {
+        "row": 17,
+        "cells": {
+          "A": "LS01",
+          "B": "Equity Shares",
+          "C": "20A",
+          "D": "0.5",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00",
+          "L": "LTV %",
+          "M": "0.5"
+        }
+      },
+      {
+        "row": 18,
+        "cells": {
+          "A": "LS02",
+          "B": "Equity MF",
+          "C": "20B",
+          "D": "0.5",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00",
+          "L": "Max Loan Amt",
+          "M": "=M16*M17"
+        }
+      },
+      {
+        "row": 19,
+        "cells": {
+          "A": "LS03",
+          "B": "Debt MF",
+          "C": "20C",
+          "D": "0.9",
+          "E": "2026-04-01 00:00:00",
+          "F": "1999-04-01 00:00:00"
+        }
+      },
+      {
+        "row": 20,
+        "cells": {
+          "L": "ISIN",
+          "M": "Scrip Name",
+          "N": "Qty",
+          "O": "Price ",
+          "P": "Amt"
+        }
+      },
+      {
+        "row": 21,
+        "cells": {
+          "A": "Pre-requisites in SAP",
+          "K": "Drop Down",
+          "L": "INAA123",
+          "M": "Reliance Eq",
+          "N": "1000",
+          "O": "1500",
+          "P": "=N21*O21"
+        }
+      },
+      {
+        "row": 22,
+        "cells": {
+          "A": "Master",
+          "B": "Issuers",
+          "L": "INAA124",
+          "M": "SBI Eq",
+          "N": "2000",
+          "O": "2500",
+          "P": "=N22*O22"
+        }
+      },
+      {
+        "row": 23,
+        "cells": {
+          "A": "Master",
+          "B": "Class ID",
+          "C": "ISIN's Eligible for LAS to be identified in Class ID Master",
+          "L": "INAA125",
+          "M": "Bharti Airtel Eq",
+          "N": "3000",
+          "O": "1200",
+          "P": "=N23*O23"
+        }
+      },
+      {
+        "row": 24,
+        "cells": {
+          "A": "Market Data",
+          "B": "NSE/AMFI Prices (From FSDB)",
+          "L": "Total",
+          "P": "=SUM(P21:P23)"
+        }
+      },
+      {
+        "row": 25,
+        "cells": {
+          "A": "Customising",
+          "B": "Product Type & Accounting Customising"
+        }
+      },
+      {
+        "row": 26,
+        "cells": {
+          "L": "Demat Account Details"
+        }
+      },
+      {
+        "row": 27,
+        "cells": {
+          "A": "Proposal Status: Pre-Disbursement",
+          "L": "Demat Bank",
+          "M": "HDFC Bank"
+        }
+      },
+      {
+        "row": 28,
+        "cells": {
+          "A": "Code",
+          "B": "Description",
+          "C": "Notes",
+          "L": "DP ID",
+          "M": "DP1234"
+        }
+      },
+      {
+        "row": 29,
+        "cells": {
+          "A": "10",
+          "B": "Loan Application Created",
+          "C": "Application needs customer code & Security Details for Assessment",
+          "L": "Customer ID",
+          "M": "CID3345"
+        }
+      },
+      {
+        "row": 30,
+        "cells": {
+          "A": "20",
+          "B": "Credit Assessment",
+          "C": "No customer level assessment required as long as securities are in elgible list (TBC)"
+        }
+      },
+      {
+        "row": 31,
+        "cells": {
+          "A": "30",
+          "B": "Sanction",
+          "C": "Sanction will List Key T&C including Interest Rate ",
+          "F": "Sample",
+          "L": "Proposal Saved with Proposal No"
+        }
+      },
+      {
+        "row": 32,
+        "cells": {
+          "A": "31",
+          "B": "Fee Collection",
+          "C": "Screen & Receipt/Email for Fee Invoice & Collection "
+        }
+      },
+      {
+        "row": 33,
+        "cells": {
+          "A": "40",
+          "B": "KYC Checks",
+          "C": "Offline or Online Journey"
+        }
+      },
+      {
+        "row": 34,
+        "cells": {
+          "A": "50",
+          "B": "Agreement",
+          "C": "Docusign"
+        }
+      },
+      {
+        "row": 35,
+        "cells": {
+          "A": "60",
+          "B": "Pledge Completed ",
+          "C": "APIs available for Demat Accounts",
+          "E": "NSDL",
+          "F": "CDSL",
+          "G": "Note: Steps for MF not in Demat Form are slightly different",
+          "K": "See here"
+        }
+      },
+      {
+        "row": 36,
+        "cells": {
+          "A": "70",
+          "B": "Disbursement",
+          "C": "Screen to be common for any Loan in QUAD"
+        }
+      },
+      {
+        "row": 38,
+        "cells": {
+          "A": "LAS Loan Status",
+          "D": "Margin Call Status"
+        }
+      },
+      {
+        "row": 39,
+        "cells": {
+          "A": "Code",
+          "B": "Description",
+          "D": "Code",
+          "E": "Description"
+        }
+      },
+      {
+        "row": 40,
+        "cells": {
+          "A": "10",
+          "B": "Disbursement Completed",
+          "D": "10",
+          "E": "Notification Sent to Customer",
+          "G": "(3 Options)"
+        }
+      },
+      {
+        "row": 41,
+        "cells": {
+          "A": "20",
+          "B": "Regular: Loan Amt < LTV",
+          "D": "20",
+          "E": "Repayment Done: Loan < LTV"
+        }
+      },
+      {
+        "row": 42,
+        "cells": {
+          "A": "30",
+          "B": "Margin Call: Loan Amt > LTV",
+          "D": "30",
+          "E": "Additional Pledge: Loan < LTV"
+        }
+      },
+      {
+        "row": 43,
+        "cells": {
+          "A": "40",
+          "B": "Loan Repaid",
+          "D": "40",
+          "E": "Securities Sale Initiated"
+        }
+      },
+      {
+        "row": 44,
+        "cells": {
+          "A": "50",
+          "B": "Pledge/Lien Released",
+          "D": "50",
+          "E": "Securities Sale Realization: Loan < LTV"
+        }
+      },
+      {
+        "row": 45,
+        "cells": {
+          "A": "60",
+          "B": "Loan Closed"
+        }
+      },
+      {
+        "row": 46,
+        "cells": {
+          "D": "Sale of Securities Workflow: If no customer action within 3 working days"
+        }
+      },
+      {
+        "row": 47,
+        "cells": {
+          "A": "Loan Status: Regulatory",
+          "D": "Code",
+          "E": "Description"
+        }
+      },
+      {
+        "row": 48,
+        "cells": {
+          "A": "Code",
+          "B": "Description",
+          "D": "10",
+          "E": "Invocation Transfer Pledged Securities to Lenders Demat Account"
+        }
+      },
+      {
+        "row": 49,
+        "cells": {
+          "A": "10",
+          "B": "Regular",
+          "D": "20",
+          "E": "Send Sale Order to Approved Broker (Qty based on Shortfall Calculation & CMP)"
+        }
+      },
+      {
+        "row": 50,
+        "cells": {
+          "A": "20",
+          "B": "SMA 1",
+          "D": "30",
+          "E": "Broker Note / Confirmation received"
+        }
+      },
+      {
+        "row": 51,
+        "cells": {
+          "A": "30",
+          "B": "SMA 2",
+          "D": "40",
+          "E": "Transfer Shares from Lender Demat to Broker Demat (T)"
+        }
+      },
+      {
+        "row": 52,
+        "cells": {
+          "A": "40",
+          "B": "SMA 3",
+          "D": "50",
+          "E": "Receive Funds from Broker (T+2)"
+        }
+      },
+      {
+        "row": 53,
+        "cells": {
+          "D": "60",
+          "E": "Receipt Allocation against Principal"
+        }
+      },
+      {
+        "row": 55,
+        "cells": {
+          "A": "Reports"
+        }
+      },
+      {
+        "row": 56,
+        "cells": {
+          "A": "List of Applications"
+        }
+      },
+      {
+        "row": 57,
+        "cells": {
+          "A": "LIst of Customers with Status"
+        }
+      },
+      {
+        "row": 58,
+        "cells": {
+          "A": "List of Approved ISINs (with filters for Type)"
+        }
+      },
+      {
+        "row": 59,
+        "cells": {
+          "A": "Daily LTV Report with"
+        }
+      }
+    ],
+    "images": 0
+  },
+  {
+    "name": "Work flow",
+    "rows": [],
+    "images": 1
+  },
+  {
+    "name": "Process",
+    "rows": [],
+    "images": 1
+  }
+]

@@ -1,0 +1,400 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seed } from "../server/seed.mjs";
+import {
+  command,
+  valuation,
+  accrue,
+  businessDate,
+  snapshot,
+  today,
+  round,
+  saleQuote,
+} from "../server/domain.mjs";
+
+test("sale estimate covers the maintenance gap, not the whole drawing-power gap", () => {
+  // P2026-003 is 26.5 L drawn against a 39.6 L pool: 6.7 L past its drawing power but
+  // only 76 K past the maintenance value. Selling to cure the call therefore needs
+  // 121 units, not the 745 it would take to get back inside the drawing power — each
+  // unit sold raises 1,800 but also removes 1,170 of cover, so it nets 630.
+  const quote = saleQuote(seed(), "P2026-003", "COL004");
+  assert.equal(quote.quantity, 121);
+  assert.equal(quote.proceeds, 217800);
+  assert.equal(quote.projectedShortfall, 0);
+});
+const maker = { username: "maker", role: "maker" },
+  checker = { username: "checker", role: "checker" },
+  admin = { username: "admin", role: "admin" };
+
+test("complete new application to disbursement, repayment, release and closure", () => {
+  const s = seed();
+  const p = tx(s, maker, "proposalCreate", {
+    customerId: "C0001",
+    productId: "LAS03",
+    requested: 500000,
+    rate: 12,
+    tenure: 12,
+    frequency: "Monthly",
+    repayment: "Installment",
+  });
+  const c = tx(s, maker, "collateralAdd", {
+    proposalId: p.id,
+    securityId: "SEC02",
+    quantity: 1000,
+    depository: "NSDL",
+    reference: "NEW-PLEDGE",
+    expiry: "2030-01-01",
+  });
+  tx(s, maker, "proposalAdvance", { id: p.id });
+  tx(s, maker, "proposalAdvance", { id: p.id });
+  tx(s, checker, "proposalAdvance", { id: p.id });
+  tx(s, maker, "proposalAdvance", { id: p.id, reference: "FEE" });
+  tx(s, maker, "proposalAdvance", { id: p.id });
+  tx(s, maker, "proposalAdvance", { id: p.id, reference: "AGREEMENT" });
+  assert.throws(
+    () => tx(s, maker, "proposalAdvance", { id: p.id }),
+    /Confirmed pledges/,
+  );
+  assert.throws(
+    () => tx(s, checker, "collateralConfirm", { id: c.id }),
+    /depository pledge steps/,
+  );
+  tx(s, maker, "pledgeAdvance", { id: c.id });
+  tx(s, maker, "pledgeAdvance", { id: c.id, reference: "OTP-1" });
+  tx(s, maker, "pledgeAdvance", { id: c.id });
+  tx(s, checker, "collateralConfirm", { id: c.id });
+  tx(s, maker, "proposalAdvance", { id: p.id });
+  const draw = tx(s, maker, "drawdownRequest", {
+    proposalId: p.id,
+    amount: 500000,
+    reference: "BANK",
+  });
+  tx(s, checker, "requestDecide", { id: draw.id, decision: "Approve" });
+  const l = s.loans.find((l) => l.proposalId === p.id);
+  assert.equal(l.schedule.length, 12);
+  assert.equal(l.principal, 500000);
+  const r = tx(s, maker, "receiptCreate", {
+    proposalId: p.id,
+    amount: 500000,
+    principal: true,
+    reference: "FINAL",
+  });
+  tx(s, checker, "receiptAllocate", { id: r.id });
+  const release = tx(s, maker, "releaseRequest", {
+    proposalId: p.id,
+    collateralId: c.id,
+    reference: "Final release",
+  });
+  tx(s, checker, "requestDecide", { id: release.id, decision: "Approve" });
+  tx(s, checker, "closeLoan", { id: p.id });
+  assert.equal(s.proposals.find((x) => x.id === p.id).stage, 90);
+  assert.equal(s.loans.find((x) => x.id === l.id).status, "Closed");
+});
+test("limit revision is independently reviewed and reserves pending drawdowns", () => {
+  const s = seed();
+  const revision = tx(s, maker, "limitRequest", {
+    proposalId: "P2026-001",
+    amount: 1850000,
+    reference: "Reduce limit",
+  });
+  tx(s, maker, "drawdownRequest", {
+    proposalId: "P2026-001",
+    amount: 100000,
+    reference: "PENDING",
+  });
+  assert.throws(
+    () =>
+      tx(s, checker, "requestDecide", { id: revision.id, decision: "Approve" }),
+    /pending draws/,
+  );
+  assert.equal(s.proposals[0].sanction, 2000000);
+});
+function tx(s, u, a, b) {
+  const next = structuredClone(s);
+  const r = command(next, u, a, b);
+  Object.assign(s, next);
+  return r;
+}
+test("workbook equity and debt margins calculate per security", () => {
+  const s = seed();
+  assert.equal(valuation(s, "P2026-001").eligible, 2730000);
+  assert.equal(valuation(s, "P2026-002").eligible, 3264000);
+  // 26.5 L against a 25.74 L maintenance value. The 6.7 L gap to the 19.8 L drawing
+  // power is not a call: that band is the buffer the facility is entitled to use.
+  assert.equal(valuation(s, "P2026-003").shortfall, 76000);
+  assert.equal(valuation(s, "P2026-003").drawShortfall, 670000);
+});
+test("pending, stale, ineligible and expired collateral cannot support drawing", () => {
+  const s = seed();
+  assert.equal(valuation(s, "P2026-004").eligible, 0);
+  assert.equal(valuation(s, "P2026-004", false).eligible, 1960000);
+  s.securities[1].priceDate = "2020-01-01";
+  s.collateral[1].expiry = "2020-01-01";
+  assert.equal(valuation(s, "P2026-001").eligible, 0);
+});
+test("drawdown reserves pending requests and blocks overdraw", () => {
+  const s = seed();
+  tx(s, maker, "drawdownRequest", {
+    proposalId: "P2026-001",
+    amount: 150000,
+    reference: "TEST",
+  });
+  assert.throws(
+    () =>
+      tx(s, maker, "drawdownRequest", {
+        proposalId: "P2026-001",
+        amount: 60000,
+        reference: "TEST2",
+      }),
+    /drawing power/,
+  );
+  assert.equal(s.requests.length, 1);
+});
+test("maker cannot approve and administrator cannot self approve", () => {
+  const s = seed();
+  let r = tx(s, admin, "drawdownRequest", {
+    proposalId: "P2026-001",
+    amount: 100000,
+    reference: "T",
+  });
+  assert.throws(
+    () => tx(s, admin, "requestDecide", { id: r.id, decision: "Approve" }),
+    /different users/,
+  );
+  assert.throws(
+    () => tx(s, maker, "requestDecide", { id: r.id, decision: "Approve" }),
+    /role/,
+  );
+});
+test("drawdown rechecks collateral at approval and rolls back failed changes", () => {
+  const s = seed();
+  const r = tx(s, maker, "drawdownRequest", {
+    proposalId: "P2026-001",
+    amount: 100000,
+    reference: "T",
+  });
+  s.securities[1].eligible = false;
+  assert.throws(
+    () => tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" }),
+    /no longer available/,
+  );
+  assert.equal(s.requests[0].status, "Pending");
+  assert.equal(s.journals.length, 0);
+});
+test("regular credit line increases existing loan and posts balanced journal", () => {
+  const s = seed();
+  const r = tx(s, maker, "drawdownRequest", {
+    proposalId: "P2026-001",
+    amount: 100000,
+    reference: "T",
+  });
+  tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
+  assert.equal(s.loans.length, 3);
+  assert.equal(s.loans[0].principal, 1900000);
+  assert.equal(s.journals[0].amount, 100000);
+  assert.throws(
+    () => tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" }),
+    /already/,
+  );
+});
+test("tranche credit line creates an independent loan", () => {
+  const s = seed();
+  const r = tx(s, maker, "drawdownRequest", {
+    proposalId: "P2026-002",
+    amount: 100000,
+    reference: "T",
+  });
+  tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
+  assert.equal(s.loans.filter((l) => l.proposalId === "P2026-002").length, 2);
+});
+test("daily accrual is idempotent and uses actual/365", () => {
+  const s = seed(),
+    l = s.loans[0];
+  l.lastAccrued = new Date(Date.parse(today()) - 10 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  accrue(s, today());
+  assert.equal(l.accrued, round((1800000 * 0.12 * 10) / 365));
+  accrue(s, today());
+  assert.equal(l.accrued, round((1800000 * 0.12 * 10) / 365));
+});
+test("invoice moves accrued interest without double counting exposure", () => {
+  const s = seed();
+  s.loans[0].accrued = 5000;
+  const before = valuation(s, "P2026-001").outstanding;
+  tx(s, maker, "invoice", { proposalId: "P2026-001" });
+  assert.equal(s.loans[0].interest, 5000);
+  assert.equal(s.loans[0].accrued, 0);
+  assert.equal(valuation(s, "P2026-001").outstanding, before);
+  assert.throws(
+    () => tx(s, maker, "invoice", { proposalId: "P2026-001" }),
+    /No unbilled/,
+  );
+});
+test("receipt allocates interest then FIFO principal with TDS", () => {
+  const s = seed();
+  s.loans[0].accrued = 1000;
+  tx(s, maker, "invoice", { proposalId: "P2026-001" });
+  const r = tx(s, maker, "receiptCreate", {
+    proposalId: "P2026-001",
+    amount: 1900,
+    tds: 100,
+    principal: true,
+    reference: "BANK1",
+  });
+  tx(s, checker, "receiptAllocate", { id: r.id });
+  assert.equal(s.invoices[0].balance, 0);
+  assert.equal(s.loans[0].interest, 0);
+  assert.equal(s.loans[0].principal, 1799000);
+  assert.equal(s.receipts[0].unallocated, 0);
+  assert.equal(
+    s.receipts[0].allocations.reduce((a, x) => a + x.amount, 0),
+    2000,
+  );
+});
+test("TDS cannot be applied to principal and invalid allocation rolls back", () => {
+  const s = seed();
+  const r = tx(s, maker, "receiptCreate", {
+    proposalId: "P2026-001",
+    amount: 100,
+    tds: 500,
+    principal: true,
+    reference: "BANK2",
+  });
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id: r.id }), /TDS/);
+  assert.equal(s.receipts[0].status, "Pending");
+  assert.equal(s.loans[0].principal, 1800000);
+});
+test("duplicate bank references and repeated allocations are rejected", () => {
+  const s = seed();
+  const b = {
+    proposalId: "P2026-001",
+    amount: 100,
+    principal: true,
+    reference: "BANK3",
+  };
+  const r = tx(s, maker, "receiptCreate", b);
+  assert.throws(() => tx(s, maker, "receiptCreate", b), /already/);
+  tx(s, checker, "receiptAllocate", { id: r.id });
+  assert.throws(
+    () => tx(s, checker, "receiptAllocate", { id: r.id }),
+    /already/,
+  );
+});
+test("proportional allocation conserves exact receipt cents", () => {
+  const s = seed();
+  s.settings.allocation = "Proportional";
+  s.loans.push({ ...s.loans[0], id: "SECOND", principal: 900000 });
+  const r = tx(s, maker, "receiptCreate", {
+    proposalId: "P2026-001",
+    amount: 100,
+    principal: true,
+    reference: "PROP",
+  });
+  tx(s, checker, "receiptAllocate", { id: r.id });
+  assert.equal(
+    s.receipts[0].allocations.reduce((a, x) => a + x.amount, 0),
+    100,
+  );
+  assert.equal(s.receipts[0].unallocated, 0);
+});
+test("release cannot create shortfall", () => {
+  const s = seed();
+  const r = tx(s, maker, "releaseRequest", {
+    proposalId: "P2026-001",
+    collateralId: "COL001",
+    reference: "release",
+  });
+  assert.throws(
+    () => tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" }),
+    /shortfall/,
+  );
+  assert.equal(s.collateral[0].status, "Pledged");
+});
+test("margin scan is repeat safe; repayment resolves breach", () => {
+  const s = seed();
+  tx(s, maker, "eod", { date: today() });
+  assert.equal(s.margins.length, 1);
+  assert.equal(s.margins[0].shortfall, 76000);
+  assert.throws(() => tx(s, maker, "eod", { date: today() }), /already/);
+  const r = tx(s, maker, "receiptCreate", {
+    proposalId: "P2026-003",
+    amount: 300000,
+    principal: true,
+    reference: "CURE",
+  });
+  tx(s, checker, "receiptAllocate", { id: r.id });
+  assert.equal(s.margins[0].status, "Resolved");
+});
+test("working-day cure excludes weekends and configured holidays", () => {
+  assert.equal(businessDate("2026-09-18", 3), "2026-09-23");
+  assert.equal(businessDate("2026-09-18", 3, ["2026-09-21"]), "2026-09-24");
+});
+test("sale cannot start before cure deadline or against unrelated collateral", () => {
+  const s = seed();
+  tx(s, maker, "eod", { date: today() });
+  assert.throws(
+    () =>
+      tx(s, maker, "saleCreate", {
+        marginId: s.margins[0].id,
+        collateralId: "COL004",
+        quantity: 1,
+        broker: "Broker",
+      }),
+    /cure period/,
+  );
+});
+test("customer dedupe, document prerequisites and independent approval", () => {
+  const s = seed();
+  const r = tx(s, maker, "customerCreate", {
+    name: "Test Customer",
+    pan: "ABCDE1234F",
+    type: "Individual",
+    email: "test@example.com",
+    phone: "9999999999",
+    address: "Test address",
+    dematBank: "Bank",
+    dpId: "D1",
+    dematId: "UNIQUE1",
+  });
+  tx(s, maker, "customerDedupe", { id: r.id });
+  assert.throws(() => tx(s, maker, "customerSubmit", { id: r.id }), /Upload/);
+  for (const type of ["PAN", "Address proof"])
+    tx(s, maker, "documentAdd", {
+      id: r.id,
+      type,
+      name: "sample.pdf",
+      mime: "application/pdf",
+      content: Buffer.from("%PDF-1.4 test").toString("base64"),
+    });
+  tx(s, maker, "customerSubmit", { id: r.id });
+  tx(s, checker, "customerApprove", { id: r.id });
+  assert.equal(s.customers.at(-1).status, "Verified");
+  assert.equal(snapshot(s).customers.at(-1).documents[0].content, undefined);
+});
+test("close is blocked until all obligations and pledges are cleared", () => {
+  const s = seed();
+  assert.throws(
+    () => tx(s, checker, "closeLoan", { id: "P2026-001" }),
+    /Clear principal/,
+  );
+  s.loans[0].principal = 0;
+  assert.throws(
+    () => tx(s, checker, "closeLoan", { id: "P2026-001" }),
+    /Release all/,
+  );
+  s.collateral
+    .filter((c) => c.proposalId === "P2026-001")
+    .forEach((c) => (c.status = "Released"));
+  tx(s, checker, "closeLoan", { id: "P2026-001" });
+  assert.equal(s.proposals[0].stage, 90);
+});
+test("auditor cannot mutate settings, valuations or financial data", () => {
+  const s = seed();
+  assert.throws(
+    () =>
+      tx(s, { username: "auditor", role: "auditor" }, "eod", { date: today() }),
+    /role/,
+  );
+  assert.throws(() => tx(s, maker, "settingsSave", s.settings), /role/);
+});
