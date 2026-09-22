@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { DomainError } from "./domain.mjs";
+import { DomainError, checkOpsApprovalAllowed } from "./domain.mjs";
 import { loadServices, sapRequest } from "./sap.mjs";
 
 /*
@@ -252,6 +252,12 @@ export async function prepareCommand(s, u, action, b, configPath) {
 
   const customer = s.customers.find((c) => c.id === b.id);
   if (!customer) throw new DomainError("Record not found.", 404);
+  /* Authorisation BEFORE the irreversible write. command() runs these same two checks,
+     but only after this function has already created the business partner — and an SAP
+     business partner can be blocked or archived, never deleted. Without this, any signed-in
+     user (an auditor, or the maker who created the customer) could force permanent SAP
+     master data into existence and only then be told their role cannot do it. */
+  checkOpsApprovalAllowed(u, customer);
   // Re-check the gate before spending a SAP call. command() checks it again inside the
   // transaction, because another request may have moved the customer meanwhile; this
   // check here only avoids a pointless round trip for the common case.
@@ -270,9 +276,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
   try {
     return await createCustomer(customer, service);
   } catch (error) {
-    // This runs outside any transaction and has no writer available to it, so the
-    // failure cannot be appended to the audit here — log it and let the caller
-    // (server/index.mjs) see the rejection reach the HTTP layer unchanged.
+    // This runs outside any transaction and has no writer available to it, so the audit
+    // row for the failure is written by the caller (server/index.mjs), which owns the
+    // database. Log it here and let the rejection reach the HTTP layer unchanged.
     console.error(`SAP_CUSTOMER_FAILED ${b.id}: ${error.message}`);
     throw error;
   } finally {

@@ -465,7 +465,9 @@ function journal(s, entity, amount, debit, credit, flow) {
     mode: "Simulation",
   });
 }
-function audit(s, u, action, entity, detail = "") {
+/* Exported so server/index.mjs writes its out-of-band rows (SAP_CUSTOMER_FAILED,
+   SAP_CUSTOMER_ORPHANED) with the same id format and shape as every other audit row. */
+export function audit(s, u, action, entity, detail = "") {
   s.audit.unshift({
     id: id("AUD"),
     at: new Date().toISOString(),
@@ -608,7 +610,7 @@ function allocate(s, r) {
     journal(s, r.id, r.tds, "TDS receivable", "Customer clearing", "TDS");
   marginScan(s);
 }
-const permissions = {
+export const permissions = {
   customerCreate: ["maker", "admin"],
   customerDedupe: ["maker", "admin"],
   customerSubmit: ["maker", "admin"],
@@ -645,6 +647,24 @@ const permissions = {
   closeLoan: ["checker", "admin"],
   journalPost: ["checker", "admin"],
 };
+/*
+ * The authorisation half of customerOpsApprove, callable BEFORE the transaction opens.
+ * An SAP business partner can be blocked or archived but never deleted, so the role and
+ * four-eyes rules must be enforced before the SAP write, not only inside command() after
+ * it. server/customer-sap.mjs calls this; command() repeats both checks unchanged, and
+ * that repetition is deliberate defence in depth. The role list itself is not duplicated:
+ * both paths read `permissions`.
+ */
+export function checkOpsApprovalAllowed(u, c) {
+  check(
+    permissions.customerOpsApprove.includes(u.role),
+    "Your role cannot perform this action.",
+  );
+  check(
+    u.username !== c.createdBy && u.username !== c.verifiedBy,
+    "Maker, checker and operations approver must be different users.",
+  );
+}
 export function command(s, u, action, b, pre) {
   check(
     permissions[action]?.includes(u.role),

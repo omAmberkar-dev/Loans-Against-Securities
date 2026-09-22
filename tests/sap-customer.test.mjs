@@ -11,7 +11,7 @@ import {
   prepareCommand,
 } from "../server/customer-sap.mjs";
 import { seed } from "../server/seed.mjs";
-import { command } from "../server/domain.mjs";
+import { command, migrate } from "../server/domain.mjs";
 
 const org = {
   id: "CUS-4A2F9C11",
@@ -300,8 +300,124 @@ test("a second concurrent approval is refused while one is in flight", async () 
       () => prepareCommand(s, u, "customerOpsApprove", { id: c.id }, configPath),
       /already in progress/i,
     );
-    fake.state.hangPost = false;
-    await first.catch(() => {});
+    // The 409 alone does not prove the second call stopped before SAP: it would also be
+    // thrown after a write. The point of the in-flight claim is that ONE business partner
+    // exists for one LAS customer, so assert the write count, and assert that the first
+    // call still completes — recovering the partner the hung POST committed, by GET.
+    const r = await first;
+    assert.equal(fake.state.writes, 1, "the refused approval must never reach SAP");
+    assert.equal(r.sapCustomer, "300000777");
+    assert.equal(r.adopted, true, "recovered by reconciliation, not by a repost");
+    assert.equal(fake.state.posts.length, 0, "the hung write never resolves into state.posts");
+  } finally {
+    await fake.close();
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+/*
+ * C1 and C2 regression guards. Both assert fake.state.writes === 0: an SAP business
+ * partner can be blocked or archived but never deleted, so "the command was refused" is
+ * not enough — it must be refused BEFORE the irreversible write, not after it. Each of
+ * these reached SAP before the fix.
+ */
+test("an unauthorised role is refused before anything reaches SAP", async () => {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap();
+  const configPath = fakeSapConfig(fake);
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    for (const role of ["auditor", "maker", "checker"])
+      await assert.rejects(
+        () =>
+          prepareCommand(
+            s,
+            { username: role, role },
+            "customerOpsApprove",
+            { id: c.id },
+            configPath,
+          ),
+        /role cannot perform this action/i,
+        `${role} must not be able to create an SAP customer`,
+      );
+    assert.equal(fake.state.writes, 0, "no SAP write for an unauthorised caller");
+  } finally {
+    await fake.close();
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+test("the maker or checker of a customer cannot also approve it into SAP", async () => {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap();
+  const configPath = fakeSapConfig(fake);
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    // The fixture's maker and checker, now wearing the operations role.
+    for (const username of [c.createdBy, c.verifiedBy])
+      await assert.rejects(
+        () =>
+          prepareCommand(
+            s,
+            { username, role: "operations" },
+            "customerOpsApprove",
+            { id: c.id },
+            configPath,
+          ),
+        /must be different users/i,
+        `${username} must not be able to create an SAP customer for their own record`,
+      );
+    assert.equal(fake.state.writes, 0, "no SAP write when four eyes are not satisfied");
+  } finally {
+    await fake.close();
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
+test("a pre-upgrade workspace is migrated before prepareCommand judges the status", async () => {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap();
+  const configPath = fakeSapConfig(fake);
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    /* A workspace saved before the operations gate existed: policyVersion 2, and a
+       customer left at "Verified", which was the end of onboarding then. migrate()
+       promotes exactly that customer to "Ops approved". */
+    s.policyVersion = 2;
+    c.status = "Verified";
+    c.opsApprovedBy = "";
+    c.customerCode = "";
+    assert.equal(
+      c.status,
+      "Verified",
+      "the raw stored status that server/index.mjs must not hand to prepareCommand",
+    );
+    await assert.rejects(
+      () =>
+        prepareCommand(
+          migrate(s),
+          { username: "ops", role: "operations" },
+          "customerOpsApprove",
+          { id: c.id },
+          configPath,
+        ),
+      /verified by a checker first/i,
+    );
+    assert.equal(c.status, "Ops approved", "migrate() promoted the pre-upgrade customer");
+    assert.equal(
+      fake.state.writes,
+      0,
+      "an un-migrated snapshot would have created a real business partner here",
+    );
   } finally {
     await fake.close();
     delete process.env.SAP_DS4_100_NIIF_PASSWORD;

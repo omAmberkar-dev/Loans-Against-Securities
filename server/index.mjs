@@ -5,7 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { seed } from "./seed.mjs";
-import { command, snapshot, stressTest, DomainError } from "./domain.mjs";
+import {
+  command,
+  snapshot,
+  stressTest,
+  migrate,
+  DomainError,
+} from "./domain.mjs";
 import { prepareCommand } from "./customer-sap.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.LAS_DATA_DIR || path.join(root, "data");
@@ -149,7 +155,17 @@ const server = http.createServer(async (req, res) => {
            transaction open across a network round trip would block every other writer.
            prepareCommand returns undefined for every action that does not talk to SAP,
            so this is a no-op for the request path other commands take. */
-        const pre = await prepareCommand(read(), u, b.action, b.payload || {});
+        /* The snapshot is migrated first. command() migrates inside the transaction, so an
+           un-migrated read here would let prepareCommand judge a status the transaction is
+           about to change — every pre-upgrade "Verified" customer would pass the check here,
+           be created in SAP, then be promoted to "Ops approved" by migrate() and rejected.
+           Migrating this throwaway parse has no persistence side effect: it is discarded. */
+        const pre = await prepareCommand(
+          migrate(read()),
+          u,
+          b.action,
+          b.payload || {},
+        );
         db.exec("BEGIN IMMEDIATE");
         try {
           const s = read();
