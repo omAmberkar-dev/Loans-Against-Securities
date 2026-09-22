@@ -64,13 +64,13 @@ h3 {
   color: var(--navy);
 }
 h1 {
-  font-size: 24px;
+  font-size: 23px;
   letter-spacing: -0.65px;
   font-weight: 750;
   margin-bottom: 8px;
 }
 h2 {
-  font-size: 21px;
+  font-size: 18px;
   letter-spacing: -0.35px;
 }
 h3 {
@@ -82,6 +82,15 @@ small {
   font-size: 11px;
   color: var(--muted);
 }
+.mono,
+code {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+}
+.mono {
+  font-size: 11px;
+}
 svg {
   flex-shrink: 0;
 }
@@ -92,7 +101,7 @@ input,
 select,
 textarea {
   width: 100%;
-  min-height: 36px;
+  min-height: 32px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
@@ -203,7 +212,7 @@ textarea {
 }
 .brand small {
   display: block;
-  font-size: 9px;
+  font-size: 10px;
   margin-top: 5px;
   font-weight: 550;
   letter-spacing: 0.15px;
@@ -211,7 +220,7 @@ textarea {
 .workspace-label {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   padding: 2px 24px 12px;
 }
@@ -244,7 +253,7 @@ textarea {
 }
 .sidebar nav button b {
   margin-left: auto;
-  font-size: 9px;
+  font-size: 10px;
   background: #d8e9ff;
   border-radius: 4px;
   padding: 2px 5px;
@@ -258,7 +267,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 7px;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
 }
 .workspace-state > span {
@@ -273,10 +282,10 @@ textarea {
   background: #37aa88;
 }
 .workspace-state .badge {
-  font-size: 8px;
+  font-size: 10px;
 }
 .sidebar-bottom p {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
   color: var(--muted);
   margin: 9px 0 17px;
@@ -309,7 +318,7 @@ textarea {
 }
 .profile small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 4px;
 }
 .main {
@@ -368,7 +377,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .simulation b {
   font-weight: 650;
@@ -381,7 +390,7 @@ textarea {
   align-items: center;
   gap: 5px;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 11px;
 }
 .content {
   padding: 32px 28px 14px;
@@ -444,7 +453,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -512,7 +521,7 @@ textarea {
 .stat > small {
   display: block;
   margin-top: 8px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .panel {
   border: 1px solid var(--line);
@@ -534,7 +543,7 @@ textarea {
   margin-bottom: 5px;
 }
 .panel-head p {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--muted);
   margin: 0;
   line-height: 1.5;
@@ -548,7 +557,7 @@ textarea {
   margin-bottom: 20px;
 }
 .legend {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -581,12 +590,12 @@ textarea {
   padding: 3px 0;
 }
 .exposure-row > span {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 550;
 }
 .exposure-row small {
   display: block;
-  font-size: 9px;
+  font-size: 10px;
   margin-top: 5px;
   font-weight: 400;
 }
@@ -616,7 +625,7 @@ textarea {
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .panel-summary b {
@@ -649,7 +658,7 @@ textarea {
 }
 .attention small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 7px;
 }
 .pipeline {
@@ -682,7 +691,7 @@ textarea {
   border: 1px solid #d9e6f5;
   border-radius: 50%;
   background: var(--sunk);
-  font-size: 9px;
+  font-size: 10px;
   color: #6f91b9;
 }
 .pipeline span.last {
@@ -696,7 +705,7 @@ textarea {
   font-weight: 650;
 }
 .pipeline small {
-  font-size: 9px;
+  font-size: 10px;
 }
 .composition {
   display: flex;
@@ -726,7 +735,7 @@ textarea {
   color: var(--navy);
 }
 .donut small {
-  font-size: 8px;
+  font-size: 10px;
   margin-top: 5px;
 }
 .composition > div + div {
@@ -737,7 +746,7 @@ textarea {
   align-items: center;
   gap: 7px;
   margin: 12px 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .composition p i {
@@ -774,18 +783,18 @@ textarea {
 .search input {
   padding-left: 32px;
   min-height: 31px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .table-tools select {
   width: auto;
   min-width: 130px;
   min-height: 31px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .table-count {
   margin-left: auto;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .table-wrap {
@@ -796,14 +805,14 @@ table {
   border-collapse: collapse;
   text-align: left;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
 }
 th {
-  padding: 12px 16px;
+  padding: 9px 14px;
   background: var(--sunk);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
 }
 th button {
@@ -819,7 +828,7 @@ th svg {
   opacity: 0.6;
 }
 td {
-  padding: 15px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
@@ -828,7 +837,7 @@ td {
    one line tall and the row height does not change from column to column. */
 td small {
   display: inline;
-  font-size: 10px;
+  font-size: 11px;
   margin-left: 7px;
 }
 td small::before {
@@ -857,7 +866,7 @@ tbody tr:hover {
   justify-content: space-between;
   padding: 11px 16px;
   border-top: 1px solid var(--line);
-  font-size: 9px;
+  font-size: 10px;
   color: var(--muted);
 }
 .table-footer > div {
@@ -871,7 +880,7 @@ tbody tr:hover {
   border: 1px solid var(--line);
   padding: 5px 9px;
   border-radius: 4px;
-  font-size: 9px;
+  font-size: 10px;
 }
 .badge {
   display: inline-flex;
@@ -879,7 +888,7 @@ tbody tr:hover {
   gap: 5px;
   padding: 5px 7px;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 550;
   white-space: nowrap;
 }
@@ -914,7 +923,7 @@ tbody tr:hover {
 .empty small {
   display: block;
   margin-top: 10px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .tabs {
   display: flex;
@@ -1018,7 +1027,7 @@ tbody tr:hover {
   text-align: center;
   gap: 8px;
   padding: 0 4px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .pledge-flow li::before {
@@ -1135,14 +1144,14 @@ tbody tr:hover {
   display: block;
   line-height: 1.7;
   margin-top: 8px;
-  font-size: 10px;
+  font-size: 11px;
   min-height: 34px;
 }
 .report-card > span {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--blue);
   margin-top: 15px;
 }
@@ -1181,7 +1190,7 @@ tbody tr:hover {
 .settings-grid small {
   display: block;
   margin-bottom: 7px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .settings-grid b {
   font-size: 13px;
@@ -1207,7 +1216,7 @@ tbody tr:hover {
   gap: 8px;
 }
 .integration p {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.7;
   margin: 9px 0 0;
@@ -1241,7 +1250,7 @@ tbody tr:hover {
   display: flex;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   padding: 7px 0 8px;
 }
 .overlay {
@@ -1327,7 +1336,7 @@ tbody tr:hover {
   color: #c77374;
 }
 .field small {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 .field textarea {
@@ -1340,7 +1349,7 @@ tbody tr:hover {
   margin: 25px 0;
 }
 .details-grid dt {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   margin-bottom: 6px;
 }
@@ -1357,7 +1366,7 @@ tbody tr:hover {
 }
 .detail-heading > span:last-child:not(.badge) {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .journey {
@@ -1393,10 +1402,10 @@ tbody tr:hover {
   border: 1px solid var(--line);
   border-radius: 50%;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .journey small {
-  font-size: 9px;
+  font-size: 10px;
   max-width: 85px;
   line-height: 1.5;
 }
@@ -1426,7 +1435,7 @@ tbody tr:hover {
 }
 .detail-stats small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   margin-bottom: 9px;
 }
 .detail-stats b {
@@ -1459,7 +1468,7 @@ tbody tr:hover {
 .timeline small {
   display: block;
   margin-top: 5px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .document-list {
   display: grid;
@@ -1492,7 +1501,7 @@ tbody tr:hover {
   margin: 15px 0;
 }
 .upload-form input[type="file"] {
-  font-size: 10px;
+  font-size: 11px;
   padding: 7px;
 }
 .notification-body {
@@ -1580,7 +1589,7 @@ tbody tr:hover {
   padding: 55px 0 65px;
 }
 .kicker {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 2.2px;
   color: #b9d9f4;
 }
@@ -1617,7 +1626,7 @@ tbody tr:hover {
 }
 .pitch-benefits small {
   color: #adceed;
-  font-size: 10px;
+  font-size: 11px;
 }
 .login-flow {
   display: flex;
@@ -1631,7 +1640,7 @@ tbody tr:hover {
 }
 .login-flow span {
   color: #89b7e5;
-  font-size: 10px;
+  font-size: 11px;
 }
 .login-flow b {
   display: block;
@@ -1652,7 +1661,7 @@ tbody tr:hover {
   justify-content: space-between;
   gap: 15px;
   color: #b3d1ed;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 1px;
 }
 .login-pitch footer span {
@@ -1771,7 +1780,7 @@ tbody tr:hover {
   justify-content: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   margin-top: 24px;
 }
 :root[data-theme="dark"] {
@@ -1876,7 +1885,7 @@ tbody tr:hover {
     margin-left: 218px;
   }
   .sidebar nav button {
-    font-size: 10.5px;
+    font-size: 11.5px;
     gap: 9px;
   }
   .brand {
@@ -1886,7 +1895,7 @@ tbody tr:hover {
     font-size: 16px;
   }
   .brand small {
-    font-size: 8px;
+    font-size: 10px;
   }
   .content {
     padding: 25px 20px;
@@ -1905,13 +1914,13 @@ tbody tr:hover {
     padding: 17px 14px;
   }
   .stat > div > span {
-    font-size: 10px;
+    font-size: 11px;
   }
   .stat strong {
     font-size: 23px;
   }
   .stat > small {
-    font-size: 9px;
+    font-size: 10px;
   }
   .dashboard-grid {
     grid-template-columns: 1.3fr 1fr;
@@ -1925,7 +1934,7 @@ tbody tr:hover {
     gap: 12px;
   }
   .exposure-row > span {
-    font-size: 9px;
+    font-size: 10px;
   }
   .composition {
     gap: 16px;
@@ -1941,7 +1950,7 @@ tbody tr:hover {
     font-size: 12px;
   }
   .composition p {
-    font-size: 9px;
+    font-size: 10px;
   }
   .integration-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -2012,11 +2021,11 @@ tbody tr:hover {
     gap: 3px;
   }
   .breadcrumb {
-    font-size: 10px;
+    font-size: 11px;
     gap: 6px;
   }
   .simulation {
-    font-size: 9px;
+    font-size: 10px;
     align-items: flex-start;
   }
   .simulation button {
@@ -2109,7 +2118,7 @@ tbody tr:hover {
     min-width: 65px;
   }
   .journey small {
-    font-size: 8px;
+    font-size: 10px;
   }
   .login {
     grid-template-columns: 1fr;
@@ -2128,11 +2137,11 @@ tbody tr:hover {
     padding: 17px;
   }
   .panel-head .button {
-    font-size: 10px;
+    font-size: 11px;
     padding: 7px 10px;
   }
   .page-footer {
-    font-size: 8px;
+    font-size: 10px;
     gap: 10px;
   }
   .composition {
