@@ -1,6 +1,6 @@
 import React from "react";
 import { WalletCards, CheckCircle2, FileText, Activity } from "lucide-react";
-import { Panel, Table, Badge, num, compact } from "./ui";
+import { Panel, Table, Badge, num, compact, date, dateTime } from "./ui";
 import { WorkbookCoverage } from "./workbook-coverage";
 
 const TREE = [
@@ -199,8 +199,18 @@ export function Reports({
         { key: "customer", label: "Customer" },
         { key: "customerCode", label: "Customer code" },
         { key: "kind", label: "Type" },
-        { key: "date", label: "Invoice date" },
-        { key: "due", label: "Due date" },
+        {
+          key: "date",
+          label: "Invoice date",
+          render: (r) => date(r.date),
+          export: (r) => date(r.date),
+        },
+        {
+          key: "due",
+          label: "Due date",
+          render: (r) => date(r.due),
+          export: (r) => date(r.due),
+        },
         amount("amount", "Invoice amount"),
         amount("balance", "Outstanding"),
         status,
@@ -217,7 +227,12 @@ export function Reports({
         { key: "id", label: "Receipt reference" },
         { key: "customer", label: "Customer" },
         { key: "customerCode", label: "Customer code" },
-        { key: "date", label: "Receipt date" },
+        {
+          key: "date",
+          label: "Receipt date",
+          render: (r) => date(r.date),
+          export: (r) => date(r.date),
+        },
         { key: "reference", label: "Bank reference" },
         amount("amount", "Cash received"),
         amount("tds", "TDS"),
@@ -241,7 +256,12 @@ export function Reports({
         { key: "issuer", label: "Issuer" },
         { key: "group", label: "SEBI group" },
         { key: "price", label: "Price / NAV (₹)", render: (r) => num(r.price) },
-        { key: "priceDate", label: "Valuation date" },
+        {
+          key: "priceDate",
+          label: "Valuation date",
+          render: (r) => date(r.priceDate),
+          export: (r) => date(r.priceDate),
+        },
       ],
       rows: data.securities.filter((s) => s.eligible),
       filters: ["type", "group", "issuer"],
@@ -343,7 +363,7 @@ export function Reports({
         {
           key: "at",
           label: "Timestamp",
-          render: (r) => new Date(r.at).toLocaleString("en-IN"),
+          render: (r) => dateTime(r.at),
         },
         { key: "actor", label: "User" },
         { key: "action", label: "Action" },
@@ -361,7 +381,12 @@ export function Reports({
         { key: "recipient", label: "Recipient" },
         { key: "subject", label: "Subject" },
         { key: "entity", label: "Concerns" },
-        { key: "createdAt", label: "Prepared" },
+        {
+          key: "createdAt",
+          label: "Prepared",
+          render: (r) => date(r.createdAt),
+          export: (r) => date(r.createdAt),
+        },
         status,
       ],
       rows: data.notifications,

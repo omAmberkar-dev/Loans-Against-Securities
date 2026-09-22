@@ -31,6 +31,9 @@ const number = (v, min = 0, max = 1e12) => {
 export const round = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 const id = (p) => `${p}-${randomUUID().slice(0, 8).toUpperCase()}`;
 export const today = () => new Date().toISOString().slice(0, 10);
+/* Dates are stored and compared as ISO so string ordering stays correct; text that a
+   customer reads shows DD-MM-YYYY. `date` above is the ISO validator, hence the name. */
+const shown = (iso) => String(iso).split("-").reverse().join("-");
 const date = (v) => {
   check(
     /^\d{4}-\d{2}-\d{2}$/.test(v || "") &&
@@ -882,7 +885,10 @@ export function command(s, u, action, b, pre) {
      */
     case "customerOpsApprove": {
       const c = find(s.customers, b.id);
-      check(c.status === "Verified", "Customer must be verified by a checker first.");
+      check(
+        c.status === "Verified",
+        "Customer must be verified by a checker first.",
+      );
       check(
         u.username !== c.createdBy && u.username !== c.verifiedBy,
         "Maker, checker and operations approver must be different users.",
@@ -902,7 +908,10 @@ export function command(s, u, action, b, pre) {
     }
     case "customerOpsReject": {
       const c = find(s.customers, b.id);
-      check(c.status === "Verified", "Only a verified customer can be rejected here.");
+      check(
+        c.status === "Verified",
+        "Only a verified customer can be rejected here.",
+      );
       check(
         text(b.reason, "Rejection reason").length >= 5,
         "Enter a rejection reason of at least five characters.",
@@ -1601,7 +1610,7 @@ export function command(s, u, action, b, pre) {
               find(s.proposals, c.proposalId).customerId,
             ).email,
             subject: "Collateral expiry reminder",
-            body: `Collateral ${c.id} expires ${c.expiry}. Review cover and arrange renewal or replacement.`,
+            body: `Collateral ${c.id} expires ${shown(c.expiry)}. Review cover and arrange renewal or replacement.`,
             status: "Draft · not sent",
             createdAt: asOf,
           });
@@ -1740,7 +1749,7 @@ export function command(s, u, action, b, pre) {
         recipient: find(s.customers, find(s.proposals, m.proposalId).customerId)
           .email,
         subject: "Margin shortfall notice",
-        body: `Please restore drawing power for ${m.proposalId}. Shortfall INR ${m.shortfall}. Due ${m.due}. Repay or provide additional eligible collateral.`,
+        body: `Please restore drawing power for ${m.proposalId}. Shortfall INR ${m.shortfall}. Due ${shown(m.due)}. Repay or provide additional eligible collateral.`,
         status: "Draft · not sent",
         createdAt: today(),
       });

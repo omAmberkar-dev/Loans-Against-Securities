@@ -46,6 +46,8 @@ import {
   num,
   compact,
   day,
+  date,
+  dateTime,
   download,
   csv,
 } from "./ui";
@@ -453,7 +455,12 @@ function App() {
       label: "Outstanding (₹)",
       render: (r) => num(r.outstanding),
     },
-    { key: "createdAt", label: "Raised" },
+    {
+      key: "createdAt",
+      label: "Raised",
+      render: (r) => date(r.createdAt),
+      export: (r) => date(r.createdAt),
+    },
     { key: "status", label: "Stage", render: (r) => <Badge>{r.status}</Badge> },
   ];
   const cc = [
@@ -533,7 +540,12 @@ function App() {
       label: "Penal charged (₹)",
       render: (r) => (r.penalCharged ? num(r.penalCharged) : "—"),
     },
-    { key: "maturity", label: "Matures" },
+    {
+      key: "maturity",
+      label: "Matures",
+      render: (r) => date(r.maturity),
+      export: (r) => date(r.maturity),
+    },
     { key: "dpd", label: "DPD" },
     {
       key: "risk",
@@ -566,9 +578,10 @@ function App() {
     {
       key: "expiry",
       label: "Expires",
+      // Compared as ISO, shown as DD-MM-YYYY.
       render: (r) => (
         <span className={r.expiry <= day() ? "danger-text" : ""}>
-          {r.expiry}
+          {date(r.expiry)}
         </span>
       ),
     },
@@ -599,7 +612,12 @@ function App() {
       ),
     },
     { key: "amount", label: "Amount (₹)", render: (r) => num(r.amount) },
-    { key: "createdAt", label: "Raised" },
+    {
+      key: "createdAt",
+      label: "Raised",
+      render: (r) => date(r.createdAt),
+      export: (r) => date(r.createdAt),
+    },
     { key: "reference", label: "Reason / reference" },
     { key: "createdBy", label: "Maker" },
     {
@@ -1075,7 +1093,12 @@ function App() {
                   label: "Unallocated (₹)",
                   render: (r) => num(r.unallocated),
                 },
-                { key: "date", label: "Received" },
+                {
+                  key: "date",
+                  label: "Received",
+                  render: (r) => date(r.date),
+                  export: (r) => date(r.date),
+                },
                 { key: "reference", label: "Bank reference" },
                 {
                   key: "status",
@@ -1126,7 +1149,12 @@ function App() {
                 },
                 { key: "customerCode", label: "Customer code" },
                 { key: "kind", label: "Type" },
-                { key: "date", label: "Invoice date" },
+                {
+                  key: "date",
+                  label: "Invoice date",
+                  render: (r) => date(r.date),
+                  export: (r) => date(r.date),
+                },
                 {
                   key: "due",
                   label: "Due date",
@@ -1136,7 +1164,7 @@ function App() {
                         r.balance > 0 && r.due < day() ? "danger-text" : ""
                       }
                     >
-                      {r.due}
+                      {date(r.due)}
                     </span>
                   ),
                 },
@@ -1224,7 +1252,12 @@ function App() {
                     label: "Per-debit ceiling (₹)",
                     render: (r) => num(r.maxAmount),
                   },
-                  { key: "createdAt", label: "Registered" },
+                  {
+                    key: "createdAt",
+                    label: "Registered",
+                    render: (r) => date(r.createdAt),
+                    export: (r) => date(r.createdAt),
+                  },
                   {
                     key: "approvedBy",
                     label: "Activated by",
@@ -1554,13 +1587,23 @@ function App() {
                   label: "Breach severity",
                   render: (r) => (r.severity ?? "—") + "%",
                 },
-                { key: "opened", label: "Opened" },
+                {
+                  key: "opened",
+                  label: "Opened",
+                  render: (r) => date(r.opened),
+                  export: (r) => date(r.opened),
+                },
                 {
                   key: "cureDays",
                   label: "Cure window",
                   render: (r) => (r.cureDays ?? "—") + " working days",
                 },
-                { key: "due", label: "Cure date" },
+                {
+                  key: "due",
+                  label: "Cure date",
+                  render: (r) => date(r.due),
+                  export: (r) => date(r.due),
+                },
                 {
                   key: "status",
                   label: "Status",
@@ -1604,7 +1647,12 @@ function App() {
                 },
                 { key: "quantity", label: "Quantity" },
                 { key: "broker", label: "Broker" },
-                { key: "createdAt", label: "Initiated" },
+                {
+                  key: "createdAt",
+                  label: "Initiated",
+                  render: (r) => date(r.createdAt),
+                  export: (r) => date(r.createdAt),
+                },
                 { key: "settlementDate", label: "Settlement date" },
                 {
                   key: "proceeds",
@@ -1637,7 +1685,12 @@ function App() {
             <Table
               cols={[
                 { key: "id", label: "Run ID" },
-                { key: "date", label: "Business date" },
+                {
+                  key: "date",
+                  label: "Business date",
+                  render: (r) => date(r.date),
+                  export: (r) => date(r.date),
+                },
                 { key: "actor", label: "Run by" },
                 {
                   key: "invoiced",
@@ -1711,7 +1764,12 @@ function App() {
                 label: "Price / NAV (₹)",
                 render: (r) => num(r.price),
               },
-              { key: "priceDate", label: "Valuation date" },
+              {
+                key: "priceDate",
+                label: "Valuation date",
+                render: (r) => date(r.priceDate),
+                export: (r) => date(r.priceDate),
+              },
               { key: "issuer", label: "Issuer" },
               {
                 key: "ltv",
@@ -1806,7 +1864,12 @@ function App() {
                 render: (r) => num(r.amount),
               },
               { key: "flow", label: "Flow / condition" },
-              { key: "date", label: "Entry date" },
+              {
+                key: "date",
+                label: "Entry date",
+                render: (r) => date(r.date),
+                export: (r) => date(r.date),
+              },
               {
                 key: "sapRef",
                 label: "SAP reference",
@@ -2206,7 +2269,7 @@ function App() {
         <>
           <div className="detail-heading">
             <Badge>{data.stages[p.stage]}</Badge>
-            <span>Created {p.createdAt}</span>
+            <span>Created {date(p.createdAt)}</span>
           </div>
           <div className="journey">
             {stageIds.map((n, i) => (
@@ -2269,7 +2332,12 @@ function App() {
             cols={[
               { key: "loanId", label: "Loan / tranche" },
               { key: "number", label: "Installment" },
-              { key: "due", label: "Due date" },
+              {
+                key: "due",
+                label: "Due date",
+                render: (r) => date(r.due),
+                export: (r) => date(r.due),
+              },
               {
                 key: "amount",
                 label: "Principal due (₹)",
@@ -2423,10 +2491,10 @@ function App() {
             ["Quantity", c.quantity],
             ["Market price", money(s.price)],
             ["Market value", money(s.price * c.quantity)],
-            ["Price date", s.priceDate],
+            ["Price date", date(s.priceDate)],
             ["Depository", c.depository],
             ["Pledge reference", c.reference],
-            ["Expiry", c.expiry],
+            ["Expiry", date(c.expiry)],
             ["Maker", c.createdBy],
             ...(c.otpReference ? [["Borrower OTP", c.otpReference]] : []),
             ...(c.rejectionReason ? [["DP reason", c.rejectionReason]] : []),
@@ -2577,7 +2645,7 @@ function App() {
             ["Amount", money(r.amount)],
             ["Maker", r.createdBy],
             ["Reference", r.reference],
-            ["Created", r.createdAt],
+            ["Created", date(r.createdAt)],
             ["Checker", r.approvedBy],
             ["Reason", r.reason],
           ])}
@@ -2633,8 +2701,8 @@ function App() {
           <Badge>{i.status}</Badge>
           {details([
             ["Borrower", customerName(i.proposalId)],
-            ["Invoice date", i.date],
-            ["Due date", i.due],
+            ["Invoice date", date(i.date)],
+            ["Due date", date(i.due)],
             ["Amount", money(i.amount)],
             ["Balance", money(i.balance)],
           ])}
@@ -2645,7 +2713,7 @@ function App() {
           onClick={() =>
             download(
               i.id + ".txt",
-              `LAS CENTRAL — INTEREST INVOICE\nSIMULATION\n${i.id}\nCustomer: ${customerName(i.proposalId)}\nFacility: ${i.proposalId}\nDate: ${i.date}\nDue: ${i.due}\nInterest: ${money(i.amount)}\nBalance: ${money(i.balance)}`,
+              `LAS CENTRAL — INTEREST INVOICE\nSIMULATION\n${i.id}\nCustomer: ${customerName(i.proposalId)}\nFacility: ${i.proposalId}\nDate: ${date(i.date)}\nDue: ${date(i.due)}\nInterest: ${money(i.amount)}\nBalance: ${money(i.balance)}`,
             )
           }
         >
@@ -2664,8 +2732,8 @@ function App() {
           {details([
             ["Shortfall", money(m.shortfall)],
             ["Actual LTV", m.ltv + "%"],
-            ["Opened", m.opened],
-            ["Cure deadline", m.due],
+            ["Opened", date(m.opened)],
+            ["Cure deadline", date(m.due)],
           ])}
           <div className="notice amber">
             Restore cover with a repayment or additional eligible pledge. Sale
@@ -2763,7 +2831,7 @@ function App() {
             ["Quantity", s.quantity],
             ["Broker", s.broker],
             ["Maker", s.createdBy],
-            ["Settlement date", s.settlementDate],
+            ["Settlement date", date(s.settlementDate)],
             ["Proceeds", money(s.proceeds)],
           ])}
           <p className="muted">
@@ -2824,7 +2892,7 @@ function App() {
         ["Class ID", s.classId],
         ["Type", s.type],
         ["Price", money(s.price)],
-        ["Price date", s.priceDate],
+        ["Price date", date(s.priceDate)],
         ["Eligibility", s.eligible ? "Approved" : "Inactive"],
       ]);
     }

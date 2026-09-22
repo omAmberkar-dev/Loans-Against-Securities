@@ -27,6 +27,26 @@ export const compact = (n) =>
       ? `₹${(n / 1e5).toFixed(2)} L`
       : money(n);
 export const day = () => new Date().toISOString().slice(0, 10);
+/*
+ * Dates are DISPLAYED as DD-MM-YYYY and stored, sent and compared as ISO YYYY-MM-DD.
+ * That split is deliberate, not an oversight: server/domain.mjs compares dates as plain
+ * strings — `c.expiry >= today()`, the accrual cursor, the margin cure deadline — which
+ * only orders correctly while the stored value is ISO. Formatting on the way out is the
+ * only safe place to do this.
+ *
+ * Accepts a bare date or a full ISO timestamp (the audit trail stores the latter), and
+ * hands back anything it does not recognise untouched rather than inventing a date.
+ */
+export const date = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof v === "string" ? v : "");
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : v || "—";
+};
+/* The same value with the clock kept, for the audit trail. */
+export const dateTime = (v) => {
+  if (typeof v !== "string") return "—";
+  const [d, rest] = v.split("T");
+  return rest ? `${date(d)} ${rest.slice(0, 5)}` : date(d);
+};
 export async function api(path, payload) {
   const r = await fetch("/api" + path, {
     credentials: "same-origin",

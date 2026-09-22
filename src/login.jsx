@@ -125,22 +125,25 @@ export function Login({ onLogin }) {
           </div>
         </div>
         <div className="pitch-body">
-          <span className="login-kicker">Connected Securities Lending</span>
+          <span className="login-kicker">Loan Against Securities</span>
           <h1>
-            Simpler Lending.
+            Unlock liquidity.
             <br />
-            Stronger Portfolios.
+            Keep the portfolio intact.
           </h1>
           <p>
-            Guide every customer from application to disbursement. Bring
-            document reviews, collateral monitoring and loan servicing into one
-            connected workspace.
+            A borrower pledges shares or mutual fund units and draws against
+            them instead of selling. LAS Central prices that collateral every
+            day, sets drawing power from it, carries the pledge through the
+            depository, and services the loan to closure.
           </p>
           <div className="login-benefits">
             {[
-              ["Guided", "Save & Resume"],
-              ["Visible", "Track Every Stage"],
-              ["Controlled", "Maker–Checker Reviews"],
+              /* The headline word is set at 22px, so it stays one short token and
+                 the substance goes in the line beneath it. */
+              ["Collateral", "Drawing power from daily LTV"],
+              ["Depository", "NSDL & CDSL pledge lifecycle"],
+              ["Independent", "Maker, checker and operations"],
             ].map(([title, detail]) => (
               <div key={title}>
                 <b>{title}</b>
@@ -149,13 +152,13 @@ export function Login({ onLogin }) {
             ))}
           </div>
           <div className="login-flow">
-            <p>From Application To Loan Servicing</p>
+            <p>From onboarding to closure</p>
             <ol>
               {[
-                ["01", "Apply", "Capture Customer Details"],
-                ["02", "Verify", "Review Required Documents"],
-                ["03", "Pledge", "Confirm Eligible Securities"],
-                ["04", "Disburse", "Approve & Service Loans"],
+                ["01", "Onboard", "KYC, dedupe and SAP customer"],
+                ["02", "Sanction", "Limit against eligible cover"],
+                ["03", "Pledge", "Depository confirms the cover"],
+                ["04", "Service", "Draw, bill, monitor margin, close"],
               ].map(([n, t, d]) => (
                 <li key={n}>
                   <i aria-hidden="true" />
@@ -168,9 +171,9 @@ export function Login({ onLogin }) {
           </div>
           <div className="login-capabilities">
             {[
-              ["Onboarding", ["Progress Checklists", "Saved Applications"]],
-              ["Collateral", ["Approved Securities", "Daily LTV Monitoring"]],
-              ["Servicing", ["Receipt Allocation", "Approval History"]],
+              ["Onboarding", ["Document review", "Operations sign-off"]],
+              ["Collateral", ["Approved securities", "Daily LTV monitoring"]],
+              ["Servicing", ["Receipt allocation", "Margin and closure"]],
             ].map(([group, items]) => (
               <div key={group}>
                 <b>{group}</b>
@@ -245,19 +248,21 @@ export function Login({ onLogin }) {
             <span>Local demonstration</span>
             <p>Choose a role to explore the workflow.</p>
             <div>
-              {["maker", "checker", "operations", "auditor", "admin"].map((role) => (
-                <button
-                  type="button"
-                  className={username === role ? "active" : ""}
-                  onClick={() => {
-                    setUsername(role);
-                    setPassword("LasDemo!2026");
-                  }}
-                  key={role}
-                >
-                  {role}
-                </button>
-              ))}
+              {["maker", "checker", "operations", "auditor", "admin"].map(
+                (role) => (
+                  <button
+                    type="button"
+                    className={username === role ? "active" : ""}
+                    onClick={() => {
+                      setUsername(role);
+                      setPassword("LasDemo!2026");
+                    }}
+                    key={role}
+                  >
+                    {role}
+                  </button>
+                ),
+              )}
             </div>
             <small>
               Demo password: <code>LasDemo!2026</code>
