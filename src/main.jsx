@@ -174,6 +174,8 @@ function App() {
     );
   const maker = ["maker", "admin"].includes(user.role),
     checker = ["checker", "admin"].includes(user.role),
+    // Mirrors permissions.customerOpsApprove / customerOpsReject in server/domain.mjs.
+    operations = ["operations", "admin"].includes(user.role),
     admin = user.role === "admin";
   const customer = (id) => data.customers.find((c) => c.id === id),
     proposal = (id) => data.proposals.find((p) => p.id === id),
@@ -2161,6 +2163,30 @@ function App() {
             <Button onClick={() => run("customerApprove", { id: c.id })}>
               Approve customer
             </Button>
+          )}
+          {/* The operations gate. In live mode approving here creates the customer in
+              SAP, which cannot be undone, so it is offered only on a verified customer
+              and only to operations (or admin), exactly as the server permits it. */}
+          {operations && c.status === "Verified" && (
+            <>
+              <Button
+                secondary
+                onClick={() =>
+                  form(
+                    "Reject customer",
+                    "customerOpsReject",
+                    [nf("reason", "Rejection reason")],
+                    {},
+                    { id: c.id },
+                  )
+                }
+              >
+                Reject for operations
+              </Button>
+              <Button onClick={() => run("customerOpsApprove", { id: c.id })}>
+                Approve for operations
+              </Button>
+            </>
           )}
           {maker && (
             <Button secondary onClick={newProposal}>
