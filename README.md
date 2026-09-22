@@ -17,7 +17,8 @@ Open **http://127.0.0.1:3016**. On Windows, double-click **Start LAS.cmd** after
 | Demo user | Password | Access |
 | --- | --- | --- |
 | maker | LasDemo!2026 | Customers, applications, pledge requests, receipts, servicing requests, EOD |
-| checker | LasDemo!2026 | Independent KYC, sanction, pledge, drawdown and servicing approval |
+| checker | LasDemo!2026 | Independent KYC verification, sanction, pledge, drawdown and servicing approval |
+| operations | LasDemo!2026 | Operations acceptance of onboarded customers; creates the SAP customer |
 | auditor | LasDemo!2026 | Read-only operations, reports and audit |
 | admin | LasDemo!2026 | Policy/security maintenance and workflow actions; cannot approve own requests |
 

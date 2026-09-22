@@ -613,6 +613,8 @@ const permissions = {
   customerDedupe: ["maker", "admin"],
   customerSubmit: ["maker", "admin"],
   customerApprove: ["checker", "admin"],
+  customerOpsApprove: ["operations", "admin"],
+  customerOpsReject: ["operations", "admin"],
   documentAdd: ["maker", "admin"],
   proposalCreate: ["maker", "admin"],
   proposalAdvance: ["maker", "checker", "admin"],
@@ -643,7 +645,7 @@ const permissions = {
   closeLoan: ["checker", "admin"],
   journalPost: ["checker", "admin"],
 };
-export function command(s, u, action, b) {
+export function command(s, u, action, b, pre) {
   check(
     permissions[action]?.includes(u.role),
     "Your role cannot perform this action.",
@@ -844,7 +846,42 @@ export function command(s, u, action, b) {
       own(u, c);
       check(c.status === "In review", "Customer must be in review.");
       c.status = "Verified";
-      c.sapRef = `SIM-BP-${c.id}`;
+      c.verifiedBy = u.username;
+      /* The code is the customer's own commercial identifier and is allocated here,
+         not at creation: a draft that never passes KYC should not consume one. */
+      if (!c.customerCode) c.customerCode = allocateCustomerCode(s);
+      break;
+    }
+    /*
+     * The operations team's own acceptance, independent of the credit checker's KYC
+     * review. This is the stage that creates the customer in SAP; `pre` carries the
+     * result of that call, which `prepare` in server/index.mjs made before the
+     * transaction opened, because a 30-second network round trip must not be held
+     * inside BEGIN IMMEDIATE. In simulation `pre` is undefined and a local reference
+     * is written instead.
+     */
+    case "customerOpsApprove": {
+      const c = find(s.customers, b.id);
+      check(c.status === "Verified", "Customer must be verified by a checker first.");
+      check(
+        u.username !== c.createdBy && u.username !== c.verifiedBy,
+        "Maker, checker and operations approver must be different users.",
+      );
+      c.status = "Ops approved";
+      c.opsApprovedBy = u.username;
+      c.sapCustomer = pre?.sapCustomer || `SIM-C-${c.id}`;
+      break;
+    }
+    case "customerOpsReject": {
+      const c = find(s.customers, b.id);
+      check(c.status === "Verified", "Only a verified customer can be rejected here.");
+      check(
+        text(b.reason, "Rejection reason").length >= 5,
+        "Enter a rejection reason of at least five characters.",
+      );
+      c.status = "Draft";
+      c.dedupe = "Pending";
+      c.verifiedBy = "";
       break;
     }
     case "proposalCreate": {

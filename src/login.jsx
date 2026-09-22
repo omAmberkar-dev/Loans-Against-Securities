@@ -245,7 +245,7 @@ export function Login({ onLogin }) {
             <span>Local demonstration</span>
             <p>Choose a role to explore the workflow.</p>
             <div>
-              {["maker", "checker", "auditor", "admin"].map((role) => (
+              {["maker", "checker", "operations", "auditor", "admin"].map((role) => (
                 <button
                   type="button"
                   className={username === role ? "active" : ""}

@@ -370,3 +370,129 @@ test("a workspace saved before these policies existed still loads", () => {
   tx(legacy, maker, "eod", { date: today() });
   assert.ok(Array.isArray(legacy.presentations));
 });
+
+const operations = { username: "ops", role: "operations" };
+
+function verifiedCustomer(s) {
+  const maker = { username: "maker", role: "maker" };
+  const checker = { username: "checker", role: "checker" };
+  const r = command(s, maker, "customerCreate", {
+    name: "Gate Test Ltd",
+    pan: "AAACG1234Q",
+    type: "Corporate",
+    email: "gate@example.com",
+    phone: "9876500010",
+    address: "2 Gate Street",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400001",
+    dematBank: "Gate Bank",
+    dpId: "IN300010",
+    dematId: "10000010",
+  });
+  command(s, maker, "customerDedupe", { id: r.id });
+  for (const type of ["PAN", "Address proof", "COI", "MOA"])
+    command(s, maker, "documentAdd", {
+      id: r.id,
+      name: `${type}.pdf`,
+      type,
+      mime: "application/pdf",
+      content: Buffer.from("%PDF-1.4 test").toString("base64"),
+    });
+  command(s, maker, "customerSubmit", { id: r.id });
+  command(s, checker, "customerApprove", { id: r.id });
+  return s.customers.find((c) => c.id === r.id);
+}
+
+test("a checker verification allocates the customer code but no SAP customer", () => {
+  const s = seed();
+  const c = verifiedCustomer(s);
+  assert.equal(c.status, "Verified");
+  assert.equal(c.verifiedBy, "checker");
+  assert.match(c.customerCode, /^LASC-\d{6}$/);
+  assert.equal(c.sapCustomer, "", "SAP creation belongs to the operations stage");
+});
+
+test("only operations and admin may approve onboarding", () => {
+  for (const role of ["maker", "checker", "auditor"]) {
+    const s = seed();
+    const c = verifiedCustomer(s);
+    assert.throws(
+      () => command(s, { username: "x", role }, "customerOpsApprove", { id: c.id }),
+      /role cannot perform/i,
+      `${role} must not approve`,
+    );
+  }
+});
+
+test("operations approval completes onboarding", () => {
+  const s = seed();
+  const c = verifiedCustomer(s);
+  command(s, operations, "customerOpsApprove", { id: c.id });
+  const after = s.customers.find((x) => x.id === c.id);
+  assert.equal(after.status, "Ops approved");
+  assert.equal(after.opsApprovedBy, "ops");
+  assert.equal(after.sapCustomer, `SIM-C-${c.id}`);
+});
+
+test("the maker and the verifying checker may not approve as operations", () => {
+  for (const username of ["maker", "checker"]) {
+    const s = seed();
+    const c = verifiedCustomer(s);
+    assert.throws(
+      () =>
+        command(s, { username, role: "operations" }, "customerOpsApprove", {
+          id: c.id,
+        }),
+      /different users|four eyes/i,
+      `${username} must not approve their own work`,
+    );
+  }
+});
+
+test("operations may reject with a reason, returning the customer to draft", () => {
+  const s = seed();
+  const c = verifiedCustomer(s);
+  command(s, operations, "customerOpsReject", {
+    id: c.id,
+    reason: "Address proof is illegible",
+  });
+  const after = s.customers.find((x) => x.id === c.id);
+  assert.equal(after.status, "Draft");
+  assert.ok(
+    s.audit.some((a) => a.action === "customerOpsReject" && /illegible/.test(a.detail)),
+    "the reason is recorded",
+  );
+});
+
+test("an operations rejection requires a reason", () => {
+  const s = seed();
+  const c = verifiedCustomer(s);
+  assert.throws(
+    () => command(s, operations, "customerOpsReject", { id: c.id, reason: "no" }),
+    /reason/i,
+  );
+});
+
+test("onboarding cannot skip the checker", () => {
+  const s = seed();
+  const maker = { username: "maker", role: "maker" };
+  const r = command(s, maker, "customerCreate", {
+    name: "Skip Ltd",
+    pan: "AAACS1234R",
+    type: "Corporate",
+    email: "skip@example.com",
+    phone: "9876500011",
+    address: "3 Skip Street",
+    city: "Pune",
+    state: "Maharashtra",
+    pincode: "411001",
+    dematBank: "Skip Bank",
+    dpId: "IN300011",
+    dematId: "10000011",
+  });
+  assert.throws(
+    () => command(s, operations, "customerOpsApprove", { id: r.id }),
+    /verified/i,
+  );
+});

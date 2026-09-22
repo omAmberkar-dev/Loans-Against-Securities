@@ -17,7 +17,7 @@ if (!db.prepare("SELECT id FROM workspace WHERE id=1").get())
   db.prepare("INSERT INTO workspace VALUES(1,?)").run(JSON.stringify(seed()));
 const read = () =>
   JSON.parse(db.prepare("SELECT state FROM workspace WHERE id=1").get().state);
-const roles = ["maker", "checker", "auditor", "admin"];
+const roles = ["maker", "checker", "operations", "auditor", "admin"];
 const salt = randomBytes(16);
 const passwordHash = scryptSync(
   process.env.LAS_DEMO_PASSWORD || "LasDemo!2026",
