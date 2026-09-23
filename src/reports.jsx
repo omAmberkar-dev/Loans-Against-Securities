@@ -1,5 +1,12 @@
-import React from "react";
-import { WalletCards, CheckCircle2, FileText, Activity } from "lucide-react";
+import React, { useState } from "react";
+import {
+  WalletCards,
+  CheckCircle2,
+  FileText,
+  Activity,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { Panel, Table, Badge, num, compact, date, dateTime } from "./ui";
 import { WorkbookCoverage } from "./workbook-coverage";
 
@@ -79,6 +86,27 @@ export function Reports({
   collateralColumns,
   open,
 }) {
+  /* The report list is a rail, not a page: on a wide report (the audit trail, the LTV
+     report) the table wants the width more than the reader wants the menu, so the rail
+     folds to a strip. The choice is the reader's and is remembered per browser; a
+     storage failure (private window, blocked site data) just means it is not. */
+  const [railOpen, setRailOpen] = useState(() => {
+    try {
+      return localStorage.getItem("las.reportRail") !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  const toggleRail = () => {
+    setRailOpen((open) => {
+      try {
+        localStorage.setItem("las.reportRail", open ? "closed" : "open");
+      } catch {
+        /* Not remembering the choice is not a reason to refuse it. */
+      }
+      return !open;
+    });
+  };
   const selected = TREE.flatMap((g) => g.items).some(([id]) => id === report)
     ? report
     : "customers";
@@ -454,8 +482,25 @@ export function Reports({
           </button>
         ))}
       </div>
-      <div className="report-layout">
+      <div className={"report-layout" + (railOpen ? "" : " rail-closed")}>
         <nav className="report-tree" aria-label="Reports">
+          <button
+            type="button"
+            className="rail-toggle"
+            onClick={toggleRail}
+            aria-expanded={railOpen}
+            aria-label={
+              railOpen ? "Hide the report list" : "Show the report list"
+            }
+            title={railOpen ? "Hide the report list" : "Show the report list"}
+          >
+            {railOpen ? (
+              <PanelLeftClose size={15} />
+            ) : (
+              <PanelLeftOpen size={15} />
+            )}
+            <span>Reports</span>
+          </button>
           {TREE.map((group) => (
             <div className="report-group" key={group.id}>
               <span className="report-group-label">{group.label}</span>

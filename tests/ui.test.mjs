@@ -166,12 +166,27 @@ test("React screens render and application form persists through the API boundar
   dom.window.location.hash = "reports";
   await until(() => doc.querySelector(".report-tree"));
   assert.equal(doc.querySelectorAll(".report-group").length, 6);
-  for (const button of [...doc.querySelectorAll(".report-tree button")]) {
+  /* The report links only — the rail also carries its own collapse control, which is
+     exercised below. */
+  for (const button of [...doc.querySelectorAll(".report-tree li button")]) {
     button.click();
     await until(() => button.getAttribute("aria-current") === "true");
     assert.ok(doc.querySelector(".report-body .panel"));
   }
-  [...doc.querySelectorAll(".report-tree button")]
+  // The rail folds to a strip and comes back, and the report keeps its place either way.
+  const railToggle = doc.querySelector(".report-tree .rail-toggle");
+  assert.ok(railToggle, "report rail has no collapse control");
+  railToggle.click();
+  await until(() => doc.querySelector(".report-layout.rail-closed"));
+  assert.equal(railToggle.getAttribute("aria-expanded"), "false");
+  assert.ok(
+    doc.querySelector(".report-body .panel"),
+    "the report disappeared when the rail was collapsed",
+  );
+  railToggle.click();
+  await until(() => !doc.querySelector(".report-layout.rail-closed"));
+  assert.equal(railToggle.getAttribute("aria-expanded"), "true");
+  [...doc.querySelectorAll(".report-tree li button")]
     .find((b) => b.textContent === "List of customers · with status")
     .click();
   await until(() =>
@@ -396,7 +411,11 @@ test("operations approves and rejects a verified customer from the customer moda
       doc.querySelector("[role=dialog] .error")?.textContent || "",
     ),
   );
-  assert.equal(customer().status, "Verified", "a refused rejection must not move the customer");
+  assert.equal(
+    customer().status,
+    "Verified",
+    "a refused rejection must not move the customer",
+  );
 
   // The same form with a real reason returns the customer to the maker.
   Object.getOwnPropertyDescriptor(

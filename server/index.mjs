@@ -11,6 +11,7 @@ import {
   stressTest,
   migrate,
   audit,
+  resetWorkspace,
   DomainError,
 } from "./domain.mjs";
 import {
@@ -172,8 +173,14 @@ const server = http.createServer(async (req, res) => {
           },
         );
       }
+      /* The SAP mode travels with the workspace so every screen can say the same thing
+         about it. It is not part of the workspace state — it is how this server was
+         started — so it is attached here rather than inside snapshot(). */
       if (route === "/api/state" && req.method === "GET")
-        return send(res, 200, snapshot(read()));
+        return send(res, 200, {
+          ...snapshot(read()),
+          mode: effectiveSapMode(),
+        });
       /* Read-only what-if. A GET with no side effects, so it needs no transaction and
          no CSRF check; the shock is clamped rather than rejected so a slider can never
          produce an error the operator has to dismiss. */
@@ -207,7 +214,10 @@ const server = http.createServer(async (req, res) => {
         } catch (e) {
           /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
              outside any transaction and has no writer; this side owns the database. */
-          if (b.action === "customerOpsApprove" && effectiveSapMode() === "live") {
+          if (
+            b.action === "customerOpsApprove" &&
+            effectiveSapMode() === "live"
+          ) {
             try {
               recordAudit(
                 u,
@@ -269,6 +279,36 @@ const server = http.createServer(async (req, res) => {
               );
             }
           }
+          throw e;
+        }
+      }
+      /*
+       * Administrator reset. Not a command(): it is not part of any workflow, needs no
+       * maker/checker separation, and deletes across every collection at once — routing it
+       * through the workflow engine would only disguise what it is. The typed confirmation
+       * is required server-side as well as in the dialog, so nothing can reset the
+       * workspace by accident, including a stray request.
+       */
+      if (route === "/api/admin/reset" && req.method === "POST") {
+        if (u.role !== "admin")
+          throw new DomainError(
+            "Only an administrator can reset the workspace.",
+            403,
+          );
+        const b = await body(req);
+        if (b.confirm !== "RESET")
+          throw new DomainError("Type RESET to confirm the workspace reset.");
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          const s = migrate(read());
+          const removed = resetWorkspace(s, u);
+          db.prepare("UPDATE workspace SET state=? WHERE id=1").run(
+            JSON.stringify(s),
+          );
+          db.exec("COMMIT");
+          return send(res, 200, { ok: true, removed });
+        } catch (e) {
+          rollbackQuietly();
           throw e;
         }
       }

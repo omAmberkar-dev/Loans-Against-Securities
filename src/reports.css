@@ -13,6 +13,40 @@
   border-radius: 9px;
   padding: 14px 10px;
 }
+/* The rail's own control. It stays put when the rail folds, so the strip that remains
+   is the way back — there is no other affordance to find. */
+.rail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.rail-toggle:hover {
+  background: var(--hover);
+  color: var(--navy);
+}
+.rail-closed .report-tree {
+  padding: 10px 6px;
+}
+.rail-closed .rail-toggle {
+  justify-content: center;
+  margin-bottom: 0;
+  padding: 7px 6px;
+}
+.rail-closed .rail-toggle span,
+.rail-closed .report-group {
+  display: none;
+}
 .report-group + .report-group {
   margin-top: 14px;
   padding-top: 14px;
@@ -78,6 +112,9 @@
   color: #0f5aa8;
   font-weight: 700;
   box-shadow: inset 2px 0 0 var(--blue);
+}
+.report-layout.rail-closed {
+  grid-template-columns: 42px minmax(0, 1fr);
 }
 .report-body {
   min-width: 0;
@@ -147,7 +184,8 @@
   }
 }
 @media (max-width: 850px) {
-  .report-layout {
+  .report-layout,
+  .report-layout.rail-closed {
     grid-template-columns: 1fr;
   }
   .report-tree {
@@ -155,6 +193,21 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
+  }
+  .rail-toggle {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+  .rail-closed .report-tree {
+    display: block;
+    padding: 8px 10px;
+  }
+  .rail-closed .rail-toggle {
+    justify-content: flex-start;
+    padding: 6px 9px;
+  }
+  .rail-closed .rail-toggle span {
+    display: inline;
   }
   .report-group + .report-group {
     margin-top: 0;

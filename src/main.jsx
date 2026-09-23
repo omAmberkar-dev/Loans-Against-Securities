@@ -31,6 +31,7 @@ import {
   Search,
   Eye,
   EyeOff,
+  Trash2,
 } from "lucide-react";
 import logo from "./fs-logo.png";
 import {
@@ -91,6 +92,83 @@ const DESC = {
   settings: "Configure lending policies and review external service readiness.",
 };
 const nf = (name, label, extra = {}) => ({ name, label, ...extra });
+/*
+ * The administrator's reset, in its own dialog because it is the only action in the
+ * product that destroys data an operator cannot recreate by working. The confirmation is
+ * typed rather than clicked — a second button is just another button, and this one cannot
+ * be undone — and the server insists on the same word, so the dialog is a courtesy to the
+ * administrator rather than the control itself.
+ */
+function ResetWorkspace({ onClose, onDone }) {
+  const [confirm, setConfirm] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api("/admin/reset", { confirm });
+      const removed = Object.values(r.removed).reduce((a, b) => a + b, 0);
+      onDone(
+        `Workspace reset · ${removed} record${removed === 1 ? "" : "s"} removed`,
+      );
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title="Reset workspace data"
+      subtitle="Administrator only · this cannot be undone"
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <div className="modal-body">
+          <div className="notice amber">
+            <AlertTriangle size={18} />
+            <span>
+              Every customer, application, pledge, loan, invoice, receipt,
+              margin call, mandate, journal, notification and end-of-day run is
+              removed, and customer codes start again at LASC-000001.
+            </span>
+          </div>
+          <p className="reset-keeps">
+            <b>Kept:</b> the loan products and their SAP product types, the
+            securities master, the lending policy and every other master table,
+            and the audit trail — which records this reset and what it removed.
+            A customer already created in SAP stays in SAP: a business partner
+            can be blocked or archived there, never deleted.
+          </p>
+          <Field
+            label="Type RESET to confirm"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="RESET"
+            autoComplete="off"
+            spellCheck="false"
+            required
+          />
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+        </div>
+        <footer className="modal-foot">
+          <Button secondary type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button danger disabled={busy || confirm !== "RESET"}>
+            <Trash2 size={15} />
+            {busy ? "Resetting…" : "Reset workspace"}
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null),
@@ -2056,7 +2134,9 @@ function App() {
               [
                 "SAP S/4HANA",
                 "Business partners, loan contracts & accounting",
-                "Simulation",
+                data.mode === "live"
+                  ? "Live · business partner API"
+                  : "Simulation",
               ],
               [
                 "NSDL / CDSL",
@@ -2125,6 +2205,32 @@ function App() {
             name="Product mappings"
           />
         </Panel>
+        {admin && (
+          <Panel
+            title="Danger zone"
+            subtitle="Administrator only"
+            className="danger-panel"
+          >
+            <div className="danger-zone">
+              <div>
+                <b>Reset workspace data</b>
+                <p>
+                  Clears every customer, application, pledge, loan, invoice,
+                  receipt, margin call, mandate, journal, notification and
+                  end-of-day run, so the workspace can be worked through from
+                  nothing. The master tables stay: loan products and their SAP
+                  product types, the securities master, the lending policy and
+                  the status tables. The audit trail is append-only and is kept,
+                  with the reset recorded in it.
+                </p>
+              </div>
+              <Button danger onClick={() => setModal({ type: "reset" })}>
+                <Trash2 size={15} />
+                Reset workspace
+              </Button>
+            </div>
+          </Panel>
+        )}
       </>
     );
   }
@@ -2134,6 +2240,17 @@ function App() {
       setError("");
     };
     if (!modal) return null;
+    if (modal.type === "reset")
+      return (
+        <ResetWorkspace
+          onClose={close}
+          onDone={async (message) => {
+            await reload();
+            setModal(null);
+            setNotice(message);
+          }}
+        />
+      );
     if (modal.type === "form")
       return (
         <Modal title={modal.title} onClose={close}>
@@ -3100,11 +3217,28 @@ function App() {
             <span className="avatar">{user.username[0].toUpperCase()}</span>
           </div>
         </header>
-        <div className="simulation">
-          <ShieldCheck size={14} />
+        {/* What this workspace does to the world outside it. In live mode an operations
+            approval creates a real, undeletable business partner in S/4HANA, so the
+            banner says so in its own words rather than reassuring the reader. */}
+        <div className={"simulation" + (data.mode === "live" ? " live" : "")}>
+          {data.mode === "live" ? (
+            <AlertTriangle size={14} />
+          ) : (
+            <ShieldCheck size={14} />
+          )}
           <span>
-            <b>Simulation workspace</b> · Illustrative data. SAP, depositories,
-            market feeds and payments are not connected.
+            {data.mode === "live" ? (
+              <>
+                <b>SAP live</b> · Approving a customer creates a real business
+                partner in S/4HANA, which can be blocked but never deleted.
+                Depositories, market feeds and payments remain simulated.
+              </>
+            ) : (
+              <>
+                <b>Simulation workspace</b> · Illustrative data. SAP,
+                depositories, market feeds and payments are not connected.
+              </>
+            )}
           </span>
           <button onClick={() => go("settings")}>
             View setup <ArrowUpRight size={13} />

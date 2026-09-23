@@ -81,9 +81,14 @@ export function Badge({ children }) {
     </span>
   );
 }
-export function Button({ children, secondary = false, ...p }) {
+export function Button({ children, secondary = false, danger = false, ...p }) {
   return (
-    <button className={"button" + (secondary ? " secondary" : "")} {...p}>
+    <button
+      className={
+        "button" + (secondary ? " secondary" : "") + (danger ? " danger" : "")
+      }
+      {...p}
+    >
       {children}
     </button>
   );
@@ -136,6 +141,18 @@ export function download(name, text, type = "text/plain") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 }
+/*
+ * A money column, right-aligned and set in tabular numerals so the digits line up down
+ * the column. Detected from the header rather than declared per column: every amount
+ * column in this application carries its unit as "(₹)" in the label, which is also what
+ * tells a reader the cell is a figure. `numeric: true` marks a column that is a figure
+ * without being an amount (a count, a rate); `numeric: false` opts one out.
+ */
+const numeric = (c) => c.numeric ?? /\(₹\)/.test(c.label);
+/*
+ * A row opens from its first cell — the id, reference or name that identifies it. There
+ * is no separate "View" column: the same click, in the place the eye already is.
+ */
 export function Table({
   cols,
   rows,
@@ -250,8 +267,9 @@ export function Table({
           <thead>
             <tr>
               {cols.map((c) => (
-                <th key={c.key}>
+                <th key={c.key} className={numeric(c) ? "numeric" : undefined}>
                   <button
+                    className={numeric(c) ? "numeric" : undefined}
                     onClick={() =>
                       setSort({
                         key: c.key,
@@ -264,16 +282,26 @@ export function Table({
                   </button>
                 </th>
               ))}
-              {onRow && <th />}
             </tr>
           </thead>
           <tbody>
             {list.slice(current * 8, current * 8 + 8).map((r, i) => (
               <tr key={r.id || i}>
                 {cols.map((c, j) => (
-                  <td key={c.key} className={c.wrap ? "wrap" : undefined}>
+                  <td
+                    key={c.key}
+                    className={
+                      [numeric(c) && "numeric", c.wrap && "wrap"]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                  >
                     {j === 0 && onRow ? (
-                      <button className="table-link" onClick={() => onRow(r)}>
+                      <button
+                        className="table-link"
+                        aria-label={"Open " + (r.name || r.id || "record")}
+                        onClick={() => onRow(r)}
+                      >
                         {c.render ? c.render(r) : r[c.key]}
                       </button>
                     ) : c.render ? (
@@ -283,17 +311,6 @@ export function Table({
                     )}
                   </td>
                 ))}
-                {onRow && (
-                  <td>
-                    <button
-                      className="table-link"
-                      aria-label={"Open " + (r.name || r.id)}
-                      onClick={() => onRow(r)}
-                    >
-                      View →
-                    </button>
-                  </td>
-                )}
               </tr>
             ))}
           </tbody>
@@ -301,7 +318,10 @@ export function Table({
             <tfoot>
               <tr>
                 {cols.map((c, index) => (
-                  <td key={c.key}>
+                  <td
+                    key={c.key}
+                    className={numeric(c) ? "numeric" : undefined}
+                  >
                     {index === 0
                       ? "Filtered total"
                       : c.total
@@ -314,7 +334,6 @@ export function Table({
                         : ""}
                   </td>
                 ))}
-                {onRow && <td />}
               </tr>
             </tfoot>
           )}
@@ -484,6 +503,8 @@ export function Form({
               ) : (
                 <input
                   type={f.type || "text"}
+                  /* Figures are entered right-aligned, the way they are read back. */
+                  className={f.type === "number" ? "amount" : undefined}
                   step={f.step || "any"}
                   min={f.min}
                   max={f.max}

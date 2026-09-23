@@ -32,11 +32,10 @@ local LAS transaction did not — e.g. another request moved the customer, or a 
 validation failed — so the real, permanent SAP business partner is recorded in the audit
 trail even though no field on the customer record points at it).
 
-**Nothing in this document claims the live path has been exercised against DS4 with a
-real write.** The 2026-09-22 probe described below was read-only. Every automated test
-runs against a local fake SAP server (`tests/helpers/fake-sap.mjs`). Customer creation
-against DS4 is implemented and unit-tested against that fake, not verified end to end
-against the real system.
+**The live path has now been exercised against DS4 with a real write.** See "Live
+verification, 2026-09-23" below. Automated tests still run against a local fake SAP
+server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
+repeatable in CI, because each run creates a permanent business partner.
 
 ## Verified target system
 
@@ -83,6 +82,35 @@ back from DS4 on the probe date. They are not an approved FI design.** They are 
 here, and in a comment at the top of `server/customer-sap.mjs`, so that anyone reviewing
 a live create knows to treat them as provisional pending FI sign-off, not as a
 finance-approved chart-of-accounts mapping.
+
+## Live verification, 2026-09-23
+
+An organisation customer was created end to end through the product itself — maker
+creates, checker verifies, operations approves — with `SAP_MODE=live` and the NIIF tunnel
+up. Nothing was posted by hand; the write was the application's own `customerOpsApprove`.
+
+| | |
+| --- | --- |
+| LAS customer | `CUS-2D3A987E` · Fourth Signal Test Trading Pvt Ltd · `LASC-000005` |
+| SAP business partner | **700000655** (category `2`, grouping `7000`) |
+| Roles | `FLCU00` |
+| Company code | `1000`, reconciliation account `106040` |
+| Tax | `IN2` = `AAACF0601K` |
+| External id | `BusinessPartnerIDByExtSystem` = `CUS-2D3A987E`, as LAS wrote it |
+| Created by | `FS_DEV3` |
+
+Sequence observed in the server log: dedupe `GET A_BusinessPartner` (200, no rows) → CSRF
+fetch (200) → deep-insert `POST A_BusinessPartner` (201 in 3.8 s). The record was then
+read back from SAP — business partner, roles, customer company and tax number all match
+what was sent. That partner is permanent: SAP can block or archive a business partner,
+never delete one.
+
+Two earlier attempts in the same session failed at the dedupe query with a transport
+failure (502, logged as "did not complete") while a standalone probe from the same machine
+succeeded seconds later, so the tunnel drops intermittently. LAS behaved as the contract
+requires: it refused to read "the query failed" as "the customer does not exist", created
+nothing, and recorded `SAP_CUSTOMER_FAILED` for both attempts. A retry then created
+exactly one partner.
 
 ## Payload shape
 
@@ -151,6 +179,15 @@ uses for individual *vendors* — a different role) and a separate flag,
 `PERSON_GROUPING_CONFIRMED = false`. `createCustomer` checks this flag before any
 network call and refuses outright for `customer.type === "Individual"` with a 501 error
 naming this document. Organisation customers are unaffected.
+
+A read of DS4 on 2026-09-23 sharpens this gap rather than closing it: of the natural-person
+business partners on that system, those in grouping `3000` carry `FLVN00` — the vendor role
+the sibling DSA application creates, and the precedent behind the `3000` inference — and the
+only person outside that grouping carries a treasury role. No natural person on DS4 carries
+`FLCU00`. The DSA precedent is therefore evidence that `3000` is a working grouping for a
+*person*, not that it is the right one for a person who is a *customer*: the customer account
+group SAP derives from the grouping is what settles that, and it is FI configuration rather
+than something a caller can assert.
 
 **What closes this:** SAP business partners can be blocked or archived but never
 deleted, so creating an individual customer under a guessed grouping is not reversible.

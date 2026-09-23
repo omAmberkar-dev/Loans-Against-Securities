@@ -141,6 +141,79 @@ test("HTTP authentication, authorization, persistence and transaction rollback",
       (await req("state", null, m)).data.collateral[0].status,
       "Pledged",
     );
+    /*
+     * The administrator reset. What it keeps matters as much as what it removes: the
+     * products and their SAP product types, the securities master, the lending policy
+     * and the audit trail are the workspace's configuration and its record, not its work.
+     */
+    const a = (
+      await req("login", { username: "admin", password: "LasDemo!2026" })
+    ).cookie;
+    const before = (await req("state", null, a)).data;
+    assert.ok(before.customers.length && before.loans.length);
+    assert.equal(
+      (await req("admin/reset", { confirm: "RESET" }, m)).status,
+      403,
+      "a maker must not be able to reset the workspace",
+    );
+    assert.equal(
+      (await req("admin/reset", { confirm: "reset" }, a)).status,
+      400,
+      "the confirmation is exact",
+    );
+    const reset = await req("admin/reset", { confirm: "RESET" }, a);
+    assert.equal(reset.status, 200);
+    assert.equal(reset.data.removed.customers, before.customers.length);
+    const after = (await req("state", null, a)).data;
+    for (const kind of [
+      "customers",
+      "proposals",
+      "collateral",
+      "loans",
+      "requests",
+      "receipts",
+      "invoices",
+      "margins",
+      "mandates",
+      "journals",
+      "notifications",
+      "runs",
+    ])
+      assert.equal(after[kind].length, 0, `${kind} survived the reset`);
+    assert.equal(after.products.length, before.products.length);
+    assert.equal(after.products[0].sap, before.products[0].sap);
+    assert.equal(after.securities.length, before.securities.length);
+    assert.deepEqual(after.settings, before.settings);
+    assert.equal(after.counters.customerCode, 0);
+    assert.equal(after.audit[0].action, "WORKSPACE_RESET");
+    assert.ok(
+      after.audit.length > 1,
+      "the audit trail is append-only and must survive a reset",
+    );
+    // A reset workspace still works: the first customer after it starts the codes again.
+    const fresh = await req(
+      "command",
+      {
+        action: "customerCreate",
+        payload: {
+          name: "Post Reset Holdings Pvt Ltd",
+          type: "Corporate",
+          pan: "AAACP1234Q",
+          email: "post.reset@example.com",
+          phone: "9000000001",
+          address: "1 Test Road",
+          city: "Mumbai",
+          state: "Maharashtra",
+          pincode: "400001",
+          dematBank: "HDFC Bank",
+          dpId: "IN300476",
+          dematId: "TESTDEMAT01",
+        },
+      },
+      m,
+    );
+    assert.equal(fresh.status, 200);
+    await req("logout", {}, a);
     await req("logout", {}, m);
     assert.equal((await req("state", null, m)).status, 401);
   } finally {
