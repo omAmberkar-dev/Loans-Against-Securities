@@ -101,7 +101,6 @@ export function workflowForms(workspace) {
           submit: false,
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
-        nf("productId", "Loan type", { options: options(data.products) }),
         nf("requested", "Requested amount (₹)", {
           type: "amount",
           min: 1,
@@ -157,7 +156,8 @@ export function workflowForms(workspace) {
         }),
       ],
       {},
-      {},
+      // Not a form field: every application is a loan against securities.
+      { productId: "LAS" },
       (r) => setModal({ type: "proposal", id: r.id }),
       3,
     );

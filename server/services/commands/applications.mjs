@@ -42,7 +42,10 @@ export const applicationCommands = {
   proposalCreate(s, u, b) {
     let entity;
     const c = find(s.customers, b.customerId),
-      prod = find(s.products, b.productId),
+      /* The form sends the fixed loan type "LAS"; it resolves to the regular
+         revolving credit line, the default loan against securities. A specific
+         product id is still accepted from other callers. */
+      prod = find(s.products, b.productId === "LAS" ? "LAS01" : b.productId),
       startDate = optDate(b.startDate),
       endDate = optDate(b.endDate);
     check(
