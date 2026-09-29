@@ -93,7 +93,7 @@ function fromProposal(s, p) {
     CompanyCode: p.companyCode,
     SanctionNumber: p.sanctionNo,
     LAN: p.lan,
-    BusinessPartner: c?.sapCustomer || p.customerId,
+    BusinessPartner: p.partner || c?.sapCustomer || p.customerId,
     BusinessPartnerDescription: p.partnerDesc || c?.name || "",
     ProductType: p.productType,
     ProductCategory: p.productCategory,

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
+import { lasSancService, prepareApplication } from "./lookups.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -120,14 +121,17 @@ export function buildCustomerPayload(customer) {
   };
 }
 
-export function sapErrorMessage(body) {
+export function sapErrorMessage(
+  body,
+  fallback = "SAP rejected the customer creation without a readable message. Check the SAP Gateway error log (/IWFND/ERROR_LOG).",
+) {
   const error = body?.error;
   const details = error?.innererror?.errordetails;
   if (Array.isArray(details) && details.length && details[0]?.message)
     return String(details[0].message);
   const value = error?.message?.value ?? error?.message;
   if (typeof value === "string" && value.trim()) return value.trim();
-  return "SAP rejected the customer creation without a readable message. Check the SAP Gateway error log (/IWFND/ERROR_LOG).";
+  return fallback;
 }
 
 /*
@@ -260,6 +264,9 @@ const inFlight = new Set();
  * so the caller's fast path is unchanged.
  */
 export async function prepareCommand(s, u, action, b, configPath) {
+  // The loan application reads SAP's customer and company code lists (lookups.mjs).
+  if (action === "proposalCreate")
+    return prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
   if (action !== "customerOpsApprove") return undefined;
   const service = sapCustomerService(configPath);
   if (!service) return undefined;
@@ -277,6 +284,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
   // check here only avoids a pointless round trip for the common case.
   if (customer.status !== "Verified")
     throw new DomainError("Customer must be verified by a checker first.");
+  /* A customer raised from a loan application is already an SAP business partner
+     (proposalCreate links it by BP number). Creating another would duplicate it. */
+  if (customer.sapCustomer) return { sapCustomer: customer.sapCustomer, adopted: true };
 
   // Claim before the network call: two overlapping approvals (a double-click on a slow
   // SAP call is the realistic trigger) would otherwise both pass the checks above and

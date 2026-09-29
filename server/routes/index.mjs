@@ -10,6 +10,10 @@ import { downloadDocument } from "../controllers/document.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import {
+  getBusinessPartners,
+  getCompanyCodes,
+} from "../controllers/sap-lookup.controller.mjs";
+import {
   getScenario,
   getState,
 } from "../controllers/workspace.controller.mjs";
@@ -22,6 +26,8 @@ export const routes = [
   { method: "GET", path: "/api/state", handler: getState },
   { method: "GET", path: "/api/scenario", handler: getScenario },
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
+  { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
+  { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "POST", path: "/api/command", handler: runCommand },
   { method: "POST", path: "/api/admin/reset", handler: reset },
   { method: "GET", prefix: "/api/documents/", handler: downloadDocument },

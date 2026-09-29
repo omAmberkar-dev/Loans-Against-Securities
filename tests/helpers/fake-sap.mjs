@@ -27,6 +27,10 @@ export async function startFakeSap(options={}){
       res.writeHead(200,{'x-csrf-token':state.token,'Set-Cookie':'SAP_SESSIONID_DS4_100=abc; path=/'});
       return res.end('{}');
     }
+    // `sets: { companyCodeSet: rows | { status, body } }` serves an entity set of the LAS
+    // sanction service: an array as its d.results, an object verbatim with its status.
+    const set=state.sets?.[url.pathname.split('/').pop()];
+    if(req.method==='GET'&&set)return Array.isArray(set)?json(200,{d:{results:set}}):json(set.status,set.body);
     if(req.method==='GET'){
       const filter=url.searchParams.get('$filter')||'';
       // The literal may itself contain OData-escaped quotes ('' for a literal '), so capture

@@ -48,16 +48,32 @@ test("React screens render and application form persists through the API boundar
   );
   const state = seed();
   const user = { username: "maker", role: "maker" };
+  /* SAP's two pick lists as /api/sap/* hands them over, and the confirmation
+     prepareCommand would make from them before proposalCreate runs. */
+  const SAP_CODES = [
+    { code: "1000", name: "NIIF IFL" },
+    { code: "2000", name: "NIIF Infra" },
+  ];
+  const SAP_PARTNERS = [
+    { partner: "1000000001", name: "Ravi Kumar", category: "1", customerType: "Individual" },
+    { partner: "1000000042", name: "Acme Infra Ltd", category: "2", customerType: "Organization" },
+    { partner: "0300000123", name: "ABC Infrastructure Pvt. Ltd.", category: "2", customerType: "Organization" },
+  ];
+  let sent;
   dom.window.fetch = async (url, init) => {
     let data;
     try {
       if (url === "/api/me") data = { user };
       else if (url === "/api/state") data = snapshot(state);
       else if (url === "/api/sanctions") data = readSanctions(state);
+      else if (url === "/api/sap/company-codes") data = { records: SAP_CODES };
+      else if (url === "/api/sap/business-partners") data = { records: SAP_PARTNERS };
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
-        data = command(next, user, b.action, b.payload);
+        const bp = SAP_PARTNERS.find((p) => p.partner === b.payload.partner);
+        if (b.action === "proposalCreate") sent = b.payload;
+        data = command(next, user, b.action, b.payload, bp && { businessPartner: bp });
         Object.assign(state, next);
       } else throw new Error("Unknown API path");
       return { ok: true, json: async () => data };
@@ -227,7 +243,6 @@ test("React screens render and application form persists through the API boundar
   newApp.click();
   await until(() => doc.querySelector("[role=dialog]"));
   const form = doc.querySelector("[role=dialog] form");
-  const selects = form.querySelectorAll("select");
   const set = (el, value) => {
     const proto =
       el.tagName === "SELECT"
@@ -245,29 +260,47 @@ test("React screens render and application form persists through the API boundar
       (f) => f.querySelector("span").textContent.replace(" *", "") === label,
     );
   const control = (label) => field(label).querySelector("input,select");
-  set(selects[0], "C0001");
+  // Both lists come from SAP when the form opens; nothing is listed from the local master.
+  await until(
+    () =>
+      control("Company code").options.length === 3 &&
+      control("Customer").options.length === 4,
+  );
+  assert.deepEqual(
+    [...control("Customer").options].slice(1).map((o) => o.value),
+    ["1000000001", "1000000042", "0300000123"],
+  );
+  // Leading zeros are dropped from what is shown, never from the value.
+  assert.equal(
+    control("Customer").options[3].textContent,
+    "300000123 – ABC Infrastructure Pvt. Ltd.",
+  );
+  set(control("Customer"), "1000000042");
   await pause();
   // Company code leads the form, then the one "Customer" field and its type.
   const labels = [...form.querySelectorAll(".field > span")].map((s) =>
     s.textContent.replace(" *", ""),
   );
   assert.deepEqual(labels.slice(0, 3), ["Company code", "Customer", "Customer type"]);
-  for (const gone of ["Customer ID", "Customer code", "Customer name", "Customer status"])
+  for (const gone of ["Customer ID", "Customer code", "Customer name", "Customer status", "Loan type", "Collateral category"])
     assert.ok(!labels.includes(gone), `${gone} should not be a label`);
-  // Code and name read together, open or closed; the code is the value submitted.
-  assert.equal(control("Customer").value, "C0001");
+  // BP number and name read together; the BP number is the value submitted.
+  assert.equal(control("Customer").value, "1000000042");
   assert.equal(
     control("Customer").selectedOptions[0].textContent,
-    "C0001 – Anil Gupta",
+    "1000000042 – Acme Infra Ltd",
   );
   assert.ok(!field("Customer").querySelector("span[aria-hidden]"));
-  // The customer type comes from the customer master, read-only.
-  assert.equal(control("Customer type").value, "Individual");
+  // The customer type follows the business partner's SAP category, read-only.
+  assert.equal(control("Customer type").value, "Organization");
   assert.ok(control("Customer type").readOnly);
+  set(control("Customer"), "1000000001");
+  await pause();
+  assert.equal(control("Customer type").value, "Individual");
+  set(control("Customer"), "1000000042");
+  await pause();
   // Three fields to a row, in its own grid.
   assert.ok(form.querySelector(".form-grid").classList.contains("cols-3"));
-  set(selects[1], "LAS01");
-  await pause();
   set(control("Requested amount (₹)"), "1L");
   await pause();
   // Leaving the field rewrites the shorthand as the figure, in the field itself.
@@ -276,7 +309,7 @@ test("React screens render and application form persists through the API boundar
   );
   await pause();
   assert.equal(control("Requested amount (₹)").value, "1,00,000");
-  // Penal interest is a percentage, optional, capped at the server's 50%.
+  // Penal interest is a percentage, required, capped at the server's 50%.
   const penal = control("Penal interest (%)");
   set(penal, "60");
   await pause();
@@ -296,13 +329,12 @@ test("React screens render and application form persists through the API boundar
   assert.deepEqual(sections, {
     "Customer and application details": ["Company code", "Customer", "Customer type"],
     "Loan application details": [
-      "Loan type",
       "Requested amount (₹)",
       "Start date",
       "End date",
       "Penal interest (%)",
     ],
-    "Collateral details": ["Collateral value (₹)", "Max loan amount (₹)"],
+    "Collateral details": ["Collateral value (₹)", "LTV (%)", "Max loan amount (₹)"],
   });
   assert.deepEqual(
     [...form.querySelectorAll("h3")].map((h) => h.textContent),
@@ -315,11 +347,9 @@ test("React screens render and application form persists through the API boundar
   assert.equal(form.querySelectorAll(".field").length, 10);
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
-  // No company code is assumed: it starts empty and must be a valid SAP code.
+  // No company code is assumed: it starts empty, and each shows with its SAP name.
   assert.equal(control("Company code").value, "");
-  set(control("Company code"), "12345");
-  await pause();
-  assert.match(field("Company code").textContent, /Up to 4 letters or digits/);
+  assert.equal(control("Company code").options[2].textContent, "2000 – NIIF Infra");
   set(control("Company code"), "2000");
   await pause();
   assert.ok(!field("Proposal date"));
@@ -386,13 +416,31 @@ test("React screens render and application form persists through the API boundar
   // neither is typed.
   assert.equal(control("Collateral value (₹)").value, "₹69,00,000");
   assert.equal(control("Max loan amount (₹)").value, "₹29,10,000");
+  assert.equal(control("LTV (%)").value, "42.17%");
+  assert.ok(control("LTV (%)").readOnly);
   assert.ok(control("Collateral value (₹)").readOnly);
   assert.ok(control("Max loan amount (₹)").readOnly);
   form.dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true }),
   );
   await until(() => state.proposals.length === 7);
+  // The BP number, never its name, and loan type LAS with no loan type input.
+  assert.equal(sent.partner, "1000000042");
+  assert.equal(sent.loanType, "LAS");
+  assert.equal(sent.customerId, undefined);
+  assert.equal(sent.productId, undefined);
+  assert.equal(state.proposals[0].partner, "1000000042");
+  assert.equal(state.proposals[0].partnerDesc, "Acme Infra Ltd");
+  assert.equal(state.proposals[0].customerType, "Organization");
+  assert.equal(state.proposals[0].loanType, "LAS");
+  assert.equal(state.proposals[0].productId, "LAS01");
+  // An unlinked partner becomes a draft LAS customer carrying the BP number.
+  const linked = state.customers.find((c) => c.id === state.proposals[0].customerId);
+  assert.equal(linked.sapCustomer, "1000000042");
+  assert.equal(linked.type, "Corporate");
+  assert.equal(linked.status, "Draft");
   // Only plain numbers reach the API.
+  assert.equal(typeof sent.requested, "number");
   assert.equal(state.proposals[0].requested, 100000);
   assert.equal(state.proposals[0].companyCode, "2000");
   assert.equal(state.proposals[0].penalCharges, 2);
@@ -636,6 +684,56 @@ test("operations approves and rejects a verified customer from the customer moda
   assert.equal(customer().opsApprovedBy, "operations");
   // Simulation writes a local reference; live mode writes the real SAP number here.
   assert.match(customer().sapCustomer, /^SIM-C-/);
+  assert.deepEqual(errors, []);
+  dom.window.close();
+});
+
+/* No fallback list: when SAP cannot answer, the form says why and will not save. */
+test("the application form shows an SAP list failure and refuses to save", async () => {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", (e) => errors.push(e.message));
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="root"></div></body></html>',
+    { url: "http://localhost/#overview", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc },
+  );
+  const state = seed();
+  const user = { username: "maker", role: "maker" };
+  const commands = [];
+  dom.window.fetch = async (url) => {
+    const ok = (data) => ({ ok: true, json: async () => data });
+    if (url === "/api/me") return ok({ user });
+    if (url === "/api/state") return ok(snapshot(state));
+    if (url === "/api/sanctions") return ok(readSanctions(state));
+    if (url === "/api/sap/company-codes") return ok({ records: [] });
+    if (url === "/api/sap/business-partners")
+      return { ok: false, json: async () => ({ error: "SAP could not be reached, so the customer list could not be loaded." }) };
+    if (url === "/api/command") commands.push(url);
+    return { ok: false, json: async () => ({ error: "Unknown API path" }) };
+  };
+  dom.window.eval(await appBundle());
+  const doc = dom.window.document;
+  const until = async (fn) => {
+    for (let i = 0; i < 50; i++) {
+      if (fn()) return;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    throw new Error("DOM state not reached: " + doc.body.textContent.slice(0, 500));
+  };
+  await until(() => [...doc.querySelectorAll("button")].some((b) => b.textContent === "New application"));
+  [...doc.querySelectorAll("button")].find((b) => b.textContent === "New application").click();
+  await until(() => doc.querySelector("[role=dialog] form"));
+  const form = doc.querySelector("[role=dialog] form");
+  const field = (label) =>
+    [...form.querySelectorAll(".field")].find((f) => f.querySelector("span").textContent.replace(" *", "") === label);
+  await until(() => /could not be reached/.test(field("Customer").textContent));
+  assert.match(field("Company code").textContent, /SAP returned no company codes/);
+  assert.ok(field("Customer").querySelector("select").disabled);
+  assert.equal(field("Customer").querySelectorAll("option").length, 1, "no fallback customers");
+  form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+  await until(() => form.querySelector(".error"));
+  assert.match(form.querySelector(".error").textContent, /Company code: SAP returned no company codes/);
+  assert.equal(commands.length, 0);
   assert.deepEqual(errors, []);
   dom.window.close();
 });

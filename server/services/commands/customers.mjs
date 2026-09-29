@@ -118,7 +118,10 @@ export const customerCommands = {
       "Dedupe is only available for draft customers.",
     );
     c.dedupe = s.customers.some(
-      (x) => x.id !== c.id && (x.pan === c.pan || x.dematId === c.dematId),
+      // A customer linked from SAP starts with no PAN or demat id; blanks are not a match.
+      (x) =>
+        x.id !== c.id &&
+        ((c.pan && x.pan === c.pan) || (c.dematId && x.dematId === c.dematId)),
     )
       ? "Duplicate"
       : "Clear";
@@ -170,7 +173,8 @@ export const customerCommands = {
     );
     c.status = "Ops approved";
     c.opsApprovedBy = u.username;
-    c.sapCustomer = pre?.sapCustomer || `SIM-C-${c.id}`;
+    // A customer linked from a loan application keeps the business partner it came with.
+    c.sapCustomer = pre?.sapCustomer || c.sapCustomer || `SIM-C-${c.id}`;
     if (pre?.sapCustomer)
       audit(
         s,
