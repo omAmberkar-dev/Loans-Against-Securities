@@ -9,9 +9,9 @@ import {
   createCustomer,
   regionFor,
   prepareCommand,
-} from "../server/customer-sap.mjs";
-import { seed } from "../server/seed.mjs";
-import { command, migrate } from "../server/domain.mjs";
+} from "../server/integrations/sap/customer.mjs";
+import { seed } from "../server/db/seed.mjs";
+import { command, migrate } from "../server/services/index.mjs";
 
 const org = {
   id: "CUS-4A2F9C11",
@@ -399,7 +399,7 @@ test("a pre-upgrade workspace is migrated before prepareCommand judges the statu
     assert.equal(
       c.status,
       "Verified",
-      "the raw stored status that server/index.mjs must not hand to prepareCommand",
+      "the raw stored status that the command controller must not hand to prepareCommand",
     );
     await assert.rejects(
       () =>

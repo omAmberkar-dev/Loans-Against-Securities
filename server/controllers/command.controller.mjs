@@ -1,0 +1,103 @@
+import { inTransaction, readWorkspace } from "../db/workspace.repository.mjs";
+import { readJsonBody } from "../http/request.mjs";
+import { sendJson } from "../http/response.mjs";
+import {
+  effectiveSapMode,
+  prepareCommand,
+} from "../integrations/sap/customer.mjs";
+import { audit, command, migrate } from "../services/index.mjs";
+
+/* One audit row, in its own short transaction, for events that happen outside command():
+   a live SAP attempt that failed, and a SAP customer that exists while the local approval
+   did not commit. The snapshot is deliberately NOT migrated — this path only appends a row
+   and must not persist a migration (and its customer-code allocation) as a side effect. */
+function recordAudit(u, action, entity, detail) {
+  inTransaction((s) => audit(s, u, action, entity, detail));
+}
+
+/* POST /api/command — { action, payload }. Runs one business command in a transaction. */
+export async function runCommand({ req, res, user: u }) {
+  const b = await readJsonBody(req);
+  /* The SAP call happens here, before the transaction opens: command() is
+     synchronous and runs inside BEGIN IMMEDIATE, and holding a SQLite write
+     transaction open across a network round trip would block every other writer.
+     prepareCommand returns undefined for every action that does not talk to SAP,
+     so this is a no-op for the request path other commands take. */
+  /* The snapshot is migrated first. command() migrates inside the transaction, so an
+     un-migrated read here would let prepareCommand judge a status the transaction is
+     about to change — every pre-upgrade "Verified" customer would pass the check here,
+     be created in SAP, then be promoted to "Ops approved" by migrate() and rejected.
+     Migrating this throwaway parse has no persistence side effect: it is discarded. */
+  let pre;
+  try {
+    pre = await prepareCommand(
+      migrate(readWorkspace()),
+      u,
+      b.action,
+      b.payload || {},
+    );
+  } catch (e) {
+    /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
+       outside any transaction and has no writer; this side owns the database. */
+    if (b.action === "customerOpsApprove" && effectiveSapMode() === "live") {
+      try {
+        recordAudit(
+          u,
+          "SAP_CUSTOMER_FAILED",
+          b.payload?.id || "Workspace",
+          e.message,
+        );
+      } catch (auditError) {
+        console.error(
+          "Could not record SAP_CUSTOMER_FAILED:",
+          auditError?.message || String(auditError),
+        );
+      }
+    }
+    throw e;
+  }
+  /* SAP committed but the local transaction did not (another request moved the
+     customer, or a later validation in command() failed). That SAP customer is
+     real and permanent — SAP can block or archive a business partner but never
+     delete one — so it must never be invisible to LAS. Per the controller ruling on
+     this task, only the audit row is written; no field is added to the customer
+     record, since that field appears nowhere in the design's data model and
+     migrate() does not cover it.
+
+     The number goes to the log FIRST, before the rollback and before any write:
+     pre.sapCustomer exists only in this process's memory, and a disk-full database
+     would otherwise lose the only record that a real business partner was made. */
+  let detail = "";
+  let result;
+  try {
+    result = inTransaction(
+      (s) => command(s, u, b.action, b.payload || {}, pre),
+      (e) => {
+        if (!pre?.sapCustomer) return;
+        detail = `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`;
+        console.error(
+          `SAP_CUSTOMER_ORPHANED customer=${b.payload?.id || "unknown"} businessPartner=${pre.sapCustomer}: ${detail}`,
+        );
+      },
+    );
+  } catch (e) {
+    if (pre?.sapCustomer) {
+      try {
+        recordAudit(
+          u,
+          "SAP_CUSTOMER_ORPHANED",
+          b.payload?.id || "Workspace",
+          detail,
+        );
+      } catch (auditError) {
+        // A failure recording the orphan must never mask the original error.
+        console.error(
+          "Could not record SAP_CUSTOMER_ORPHANED:",
+          auditError?.message || String(auditError),
+        );
+      }
+    }
+    throw e;
+  }
+  return sendJson(res, 200, { ok: true, ...result });
+}

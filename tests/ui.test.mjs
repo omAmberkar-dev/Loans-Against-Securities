@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/seed.mjs";
-import { snapshot, command } from "../server/domain.mjs";
+import { seed } from "../server/db/seed.mjs";
+import { snapshot, command } from "../server/services/index.mjs";
+import { readSanctions } from "../server/integrations/sap/sanctions.mjs";
 
 /* One esbuild bundle, shared by the tests below: building src/main.jsx twice doubles the
    slowest part of this file for no extra coverage. */
@@ -52,6 +53,7 @@ test("React screens render and application form persists through the API boundar
     try {
       if (url === "/api/me") data = { user };
       else if (url === "/api/state") data = snapshot(state);
+      else if (url === "/api/sanctions") data = readSanctions(state);
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
@@ -238,20 +240,192 @@ test("React screens render and application form persists through the API boundar
       }),
     );
   };
+  const field = (label) =>
+    [...form.querySelectorAll(".field")].find(
+      (f) => f.querySelector("span").textContent.replace(" *", "") === label,
+    );
+  const control = (label) => field(label).querySelector("input,select");
   set(selects[0], "C0001");
   await pause();
+  // Company code leads the form, then the one "Customer" field and its type.
+  const labels = [...form.querySelectorAll(".field > span")].map((s) =>
+    s.textContent.replace(" *", ""),
+  );
+  assert.deepEqual(labels.slice(0, 3), ["Company code", "Customer", "Customer type"]);
+  for (const gone of ["Customer ID", "Customer code", "Customer name", "Customer status"])
+    assert.ok(!labels.includes(gone), `${gone} should not be a label`);
+  // Code and name read together, open or closed; the code is the value submitted.
+  assert.equal(control("Customer").value, "C0001");
+  assert.equal(
+    control("Customer").selectedOptions[0].textContent,
+    "C0001 – Anil Gupta",
+  );
+  assert.ok(!field("Customer").querySelector("span[aria-hidden]"));
+  // The customer type comes from the customer master, read-only.
+  assert.equal(control("Customer type").value, "Individual");
+  assert.ok(control("Customer type").readOnly);
+  // Three fields to a row, in its own grid.
+  assert.ok(form.querySelector(".form-grid").classList.contains("cols-3"));
   set(selects[1], "LAS01");
   await pause();
-  const amount = form.querySelector("input[type=number]");
-  set(amount, "100000");
+  set(control("Requested amount (₹)"), "1L");
   await pause();
+  // Leaving the field rewrites the shorthand as the figure, in the field itself.
+  control("Requested amount (₹)").dispatchEvent(
+    new dom.window.FocusEvent("focusout", { bubbles: true }),
+  );
+  await pause();
+  assert.equal(control("Requested amount (₹)").value, "1,00,000");
+  // Penal interest is a percentage, optional, capped at the server's 50%.
+  const penal = control("Penal interest (%)");
+  set(penal, "60");
+  await pause();
+  assert.match(field("Penal interest (%)").textContent, /more than 50%/);
+  set(penal, "2");
+  await pause();
+  penal.dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  await pause();
+  assert.equal(penal.value, "2%");
+  // The three sections, each holding only its own fields, plus the collateral lines.
+  const sections = {};
+  let current;
+  for (const el of form.querySelector(".form-grid").children)
+    if (el.tagName === "H3") sections[(current = el.textContent)] = [];
+    else if (el.classList.contains("field"))
+      sections[current].push(el.querySelector("span").textContent.replace(" *", ""));
+  assert.deepEqual(sections, {
+    "Customer and application details": ["Company code", "Customer", "Customer type"],
+    "Loan application details": [
+      "Loan type",
+      "Requested amount (₹)",
+      "Start date",
+      "End date",
+      "Penal interest (%)",
+    ],
+    "Collateral details": ["Collateral value (₹)", "Max loan amount (₹)"],
+  });
+  assert.deepEqual(
+    [...form.querySelectorAll("h3")].map((h) => h.textContent),
+    [
+      "Customer and application details",
+      "Loan application details",
+      "Collateral details",
+    ],
+  );
+  assert.equal(form.querySelectorAll(".field").length, 10);
+  // The form is widened so every collateral column fits.
+  assert.ok(form.closest(".modal").classList.contains("full"));
+  // No company code is assumed: it starts empty and must be a valid SAP code.
+  assert.equal(control("Company code").value, "");
+  set(control("Company code"), "12345");
+  await pause();
+  assert.match(field("Company code").textContent, /Up to 4 letters or digits/);
+  set(control("Company code"), "2000");
+  await pause();
+  assert.ok(!field("Proposal date"));
+  set(control("Start date"), "2026-09-25");
+  set(control("End date"), "2026-09-01");
+  await pause();
+  assert.match(
+    field("End date").textContent,
+    /Cannot be before the start date/,
+  );
+  set(control("End date"), "2029-09-24");
+  // Collateral lines: the type narrows the securities; price comes from the master.
+  const line = (what, n) =>
+    form.querySelector(`[aria-label="${what}, line ${n}"]`);
+  const button = (text) =>
+    [...form.querySelectorAll("button")].find((b) => b.textContent === text);
+  assert.ok(line("Security", 1).disabled);
+  set(line("Collateral type", 1), "Equity Shares");
+  await pause();
+  const equity = [...line("Security", 1).options].slice(1).map((o) => o.value);
+  assert.deepEqual(equity, ["SEC01", "SEC02", "SEC03", "SEC04", "SEC05"]);
+  // The type brings its policy LTV (equity 50%), which stays editable per line.
+  assert.equal(line("LTV %", 1).value, "50");
+  set(line("Security", 1), "SEC02");
+  await pause();
+  set(line("Quantity", 1), "1000");
+  await pause();
+  button("Add collateral").click();
+  await pause();
+  set(line("Collateral type", 2), "Equity Shares");
+  await pause();
+  set(line("Security", 2), "SEC05");
+  await pause();
+  // A third line, of another type, is added and then deleted by its checkbox.
+  button("Add collateral").click();
+  await pause();
+  set(line("Collateral type", 3), "Debt MF");
+  await pause();
+  assert.deepEqual(
+    [...line("Security", 3).options].slice(1).map((o) => o.value),
+    ["SEC06", "SEC07", "SEC08"],
+  );
+  assert.equal(line("LTV %", 3).value, "90");
+  form.querySelector('[aria-label="Select collateral line 3"]').click();
+  await pause();
+  button("Delete selected").click();
+  await pause();
+  assert.ok(!line("Collateral type", 3));
+  // Each line keeps its own LTV: line 2 is lent against at 40%, not the policy 50%.
+  set(line("LTV %", 2), "40%");
+  await pause();
+  // Line 2 has no quantity yet: no total, and the save is refused with a message.
+  assert.equal(control("Collateral value (₹)").value, "");
+  form.dispatchEvent(
+    new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await until(() =>
+    form.querySelector(".error")?.textContent.includes("Line 2"),
+  );
+  assert.equal(state.proposals.length, 6);
+  set(line("Quantity", 2), "3000");
+  await pause();
+  // 1000 × 1,500 + 3000 × 1,800; the max loan is 15L × 50% + 54L × 40%, and
+  // neither is typed.
+  assert.equal(control("Collateral value (₹)").value, "₹69,00,000");
+  assert.equal(control("Max loan amount (₹)").value, "₹29,10,000");
+  assert.ok(control("Collateral value (₹)").readOnly);
+  assert.ok(control("Max loan amount (₹)").readOnly);
   form.dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true }),
   );
   await until(() => state.proposals.length === 7);
-  await until(() => !doc.querySelector("[role=dialog]"));
+  // Only plain numbers reach the API.
   assert.equal(state.proposals[0].requested, 100000);
+  assert.equal(state.proposals[0].companyCode, "2000");
+  assert.equal(state.proposals[0].penalCharges, 2);
+  assert.equal(state.proposals[0].collateralValue, 6900000);
+  // The application's LTV is the blend: 29.1L ÷ 69L.
+  assert.equal(state.proposals[0].ltvPercent, 42.17);
+  assert.equal(state.proposals[0].maxLoanAmount, 2910000);
+  assert.deepEqual(
+    state.proposals[0].collateralLines.map((l) => [
+      l.securityId,
+      l.quantity,
+      l.value,
+      l.ltvPercent,
+      l.maxLoanAmount,
+    ]),
+    [
+      ["SEC02", 1000, 1500000, 50, 750000],
+      ["SEC05", 3000, 5400000, 40, 2160000],
+    ],
+  );
+  // Rate from the loan type's loan master entry, tenure from the dates.
+  assert.equal(state.proposals[0].rate, 12);
+  assert.equal(state.proposals[0].tenure, 36);
   assert.equal(state.proposals[0].stage, 10);
+  // Saving opens the new application with its assigned, read-only sanction number.
+  const sanctionNo = state.proposals[0].sanctionNo;
+  assert.match(sanctionNo, /^SIM-SAN-/);
+  await until(() =>
+    doc.querySelector("[role=dialog]")?.textContent.includes(sanctionNo),
+  );
+  assert.ok(!doc.querySelector("[role=dialog] form"));
+  doc.querySelector('button[aria-label="Close dialog"]').click();
+  await until(() => !doc.querySelector("[role=dialog]"));
   dom.window.location.hash = "proposals";
   await until(() =>
     doc
@@ -269,6 +443,24 @@ test("React screens render and application form persists through the API boundar
   assert.match(
     doc.querySelector("[role=dialog]").textContent,
     /Repayment schedule/,
+  );
+  doc.querySelector('button[aria-label="Close dialog"]').click();
+  await until(() => !doc.querySelector("[role=dialog]"));
+  // The Sanctions tab lists the sample records and the application just raised.
+  [...doc.querySelectorAll(".tabs button")]
+    .find((b) => b.textContent === "Sanctions")
+    .click();
+  await until(() =>
+    doc.querySelector(".table-count")?.textContent.includes("6 records"),
+  );
+  assert.match(doc.body.textContent, /Sample sanction records/);
+  [...doc.querySelectorAll(".table-link")]
+    .find((b) => b.textContent === sanctionNo)
+    .click();
+  await until(() =>
+    doc
+      .querySelector("[role=dialog]")
+      ?.textContent.includes("Interest / security details"),
   );
   assert.deepEqual(errors, []);
   dom.window.close();
@@ -332,6 +524,7 @@ test("operations approves and rejects a verified customer from the customer moda
     try {
       if (url === "/api/me") data = { user };
       else if (url === "/api/state") data = snapshot(state);
+      else if (url === "/api/sanctions") data = readSanctions(state);
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);

@@ -1,0 +1,56 @@
+/*
+ * Table rows: workspace records joined with the customer, product and valuation
+ * fields the list screens and reports display.
+ */
+export function tableRows(workspace) {
+  const {
+    customer,
+    customerCodeOf,
+    customerName,
+    data,
+    product,
+    proposal,
+    security,
+  } = workspace;
+  const customerRows = data.customers.map((c) => ({
+    ...c,
+    documentsCount: c.documents.length,
+  }));
+  const proposalRows = data.proposals.map((p) => ({
+    ...p,
+    name: customer(p.customerId)?.name,
+    customerCode: customer(p.customerId)?.customerCode || "—",
+    product: product(p.productId)?.name,
+    status: data.stages[p.stage],
+    eligible: data.valuations[p.id].eligible,
+    outstanding: data.valuations[p.id].outstanding,
+  }));
+  const colRows = data.collateral.map((c) => {
+    /* Cover is what the valuation actually admits, after LTV, staleness, expiry, the
+       Group 1 rule and any concentration write-down — not quantity times price. A
+       holding the valuation does not carry (anything not yet confirmed) provides no
+       cover, and reads as zero rather than as its market value. */
+    const priced = data.valuations[c.proposalId]?.rows.find(
+      (r) => r.id === c.id,
+    );
+    return {
+      ...c,
+      name: security(c.securityId)?.name,
+      customer: customerName(c.proposalId),
+      customerCode: customerCodeOf(c.proposalId),
+      type: security(c.securityId)?.type,
+      value: c.quantity * security(c.securityId)?.price,
+      eligibleValue: priced?.eligibleValue || 0,
+    };
+  });
+  const loanRows = data.loans.map((l) => ({
+    ...l,
+    name: customerName(l.proposalId),
+    customerCode: customerCodeOf(l.proposalId),
+    product: product(proposal(l.proposalId)?.productId)?.name,
+    outstanding: l.principal + l.interest + l.accrued,
+    risk:
+      data.valuations[l.proposalId]?.shortfall > 0 ? "Margin call" : "Regular",
+  }));
+  return { customerRows, proposalRows, colRows, loanRows };
+}

@@ -1,0 +1,278 @@
+/*
+ * Command handlers for loan applications: creation, stage progression, rejection and
+ * limit revisions.
+ *
+ * Each handler receives the workspace (s), the signed-in user (u) and the request
+ * payload (b), and mutates the workspace in place. It returns the id of the record it
+ * created when that differs from b.id; commands/index.mjs audits and returns it.
+ */
+import {
+  check,
+  date,
+  find,
+  id,
+  kycDone,
+  number,
+  own,
+  text,
+  today,
+} from "../validation.mjs";
+import { valuation } from "../valuation.mjs";
+import { productCategories } from "../../db/seed.mjs";
+import {
+  COLLATERAL_TYPES,
+  maxLoanAmount,
+  priceCollateralLines,
+  termMonths,
+} from "../loan-application.mjs";
+/* The sanction fields the application form adds. They are optional here so a caller
+   that only sends the core loan terms still works; when sent, each is checked. */
+const blank = (v) => v === undefined || v === null || v === "";
+const optText = (v, label) => (blank(v) ? "" : text(v, label));
+const optNumber = (v, min, max) => (blank(v) ? null : number(v, min, max));
+const optDate = (v) => (blank(v) ? "" : date(v));
+const optChoice = (v, choices, label) => {
+  if (blank(v)) return "";
+  check(choices.includes(v), `Select a valid ${label}.`);
+  return v;
+};
+const flag = (v) => v === true || v === "true";
+const timeNow = () => new Date().toISOString().slice(11, 19);
+export const applicationCommands = {
+  proposalCreate(s, u, b) {
+    let entity;
+    const c = find(s.customers, b.customerId),
+      prod = find(s.products, b.productId),
+      startDate = optDate(b.startDate),
+      endDate = optDate(b.endDate);
+    check(
+      !startDate || !endDate || endDate >= startDate,
+      "End date cannot be before the start date.",
+    );
+    /* The loan application form sends neither rate nor tenure: the rate is the loan
+       type's own (loan master) and the tenure is the start-to-end term in months. */
+    check(
+      !blank(b.tenure) || (startDate && endDate),
+      "Enter the start and end dates.",
+    );
+    const p = {
+      id: id("LAS"),
+      customerId: c.id,
+      productId: prod.id,
+      requested: number(b.requested, 1),
+      sanction: number(b.requested, 1),
+      rate: number(blank(b.rate) ? prod.rate : b.rate, 0.01, 50),
+      tenure: number(
+        blank(b.tenure) ? termMonths(startDate, endDate) : b.tenure,
+        1,
+        120,
+      ),
+      frequency: b.frequency === "Quarterly" ? "Quarterly" : "Monthly",
+      repayment: b.repayment === "Installment" ? "Installment" : "Bullet",
+      stage: 10,
+      createdAt: today(),
+      createdBy: u.username,
+      notes: b.notes || "",
+      feePaid: false,
+      agreement: false,
+      // Not on the form: the application is dated the day it is raised.
+      proposalDate: blank(b.proposalDate) ? today() : date(b.proposalDate),
+      collateralType: optChoice(
+        b.collateralType,
+        COLLATERAL_TYPES,
+        "collateral type",
+      ),
+      collateralCategory: optChoice(
+        b.collateralCategory,
+        productCategories,
+        "collateral category",
+      ),
+      collateralValue: optNumber(b.collateralValue, 0.01),
+      ltvPercent: optNumber(b.ltvPercent, 0, 100),
+      companyCode: optText(b.companyCode, "Company code").toUpperCase(),
+      /* Assigned here, never entered: SAP's BAPI returns the real number once the
+         OData create is connected; until then a SIM- reference stands in for it. */
+      sanctionNo: id("SIM-SAN"),
+      lan: optText(b.lan, "LAN"),
+      partnerDesc: c.name,
+      productType: prod.sap,
+      productCategory: optChoice(
+        b.productCategory,
+        productCategories,
+        "product category",
+      ),
+      sanctionName: optText(b.sanctionName, "Sanction name"),
+      startDate,
+      endDate,
+      limitCurrency: optChoice(b.limitCurrency, ["INR"], "limit currency"),
+      currency: optChoice(b.currency, ["INR"], "currency"),
+      penalCharges: optNumber(b.penalCharges, 0, 50),
+      additionalInterest: optNumber(b.additionalInterest, 0, 50),
+      incremental: flag(b.incremental),
+      gst: flag(b.gst),
+      isin: optText(b.isin, "ISIN"),
+      issueStart: optDate(b.issueStart),
+      issueEnd: optDate(b.issueEnd),
+      faceValue: optNumber(b.faceValue, 0),
+      interestCalc: optChoice(
+        b.interestCalc,
+        [`Actual / ${s.settings.dayBasis}`],
+        "interest calculation",
+      ),
+      redemptionPremium: optNumber(b.redemptionPremium, 0, 100),
+      securityNo: optText(b.securityNo, "Security number"),
+      createdTime: timeNow(),
+      approvedOn: null,
+      approvedTime: null,
+    };
+    check(
+      Number.isInteger(p.tenure),
+      "Tenure must be a whole number of months.",
+    );
+    /* Collateral lines, when sent, are priced here from the securities master and
+       their total is the collateral value; a total sent by the client must agree
+       (it will not if a price changed while the form was open). When the lines carry
+       their own LTVs, the max loan is their total and the application's LTV is the
+       blended figure it works out to (max loan ÷ collateral value). */
+    let lineMax = null;
+    if (b.collateralLines !== undefined) {
+      const { lines, total, maxLoan } = priceCollateralLines(
+        b.collateralLines,
+        s.securities,
+        (m) => check(false, m),
+      );
+      check(
+        blank(b.collateralValue) || Number(b.collateralValue) === total,
+        "Collateral prices have changed. Close the form and open it again.",
+      );
+      p.collateralLines = lines;
+      p.collateralValue = total;
+      p.collateralType = [...new Set(lines.map((l) => l.collateralType))].join(
+        ", ",
+      );
+      if (maxLoan != null) {
+        lineMax = maxLoan;
+        p.ltvPercent = total ? Math.round((maxLoan / total) * 10000) / 100 : 0;
+      }
+    }
+    // SAP company code (BUKRS): up to four letters or digits.
+    check(
+      !p.companyCode || /^[A-Z0-9]{1,4}$/.test(p.companyCode),
+      "Company code must be up to 4 letters or digits.",
+    );
+    /* Always recalculated here; a figure sent by the client must agree with it. */
+    p.maxLoanAmount =
+      lineMax ?? maxLoanAmount(p.collateralValue, p.ltvPercent);
+    check(
+      blank(b.maxLoanAmount) || Number(b.maxLoanAmount) === p.maxLoanAmount,
+      lineMax != null
+        ? "Max loan amount must equal the total of each line's value × LTV % ÷ 100."
+        : "Max loan amount must equal collateral value × LTV % ÷ 100.",
+    );
+    check(
+      !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
+      "Issue end cannot be before the issue start.",
+    );
+    s.proposals.unshift(p);
+    entity = p.id;
+    return entity;
+  },
+  proposalAdvance(s, u, b) {
+    const p = find(s.proposals, b.id),
+      c = find(s.customers, p.customerId);
+    const next = { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[
+      p.stage
+    ];
+    check(next, "Proposal cannot advance.");
+    if (p.stage === 30) {
+      check(
+        ["checker", "admin"].includes(u.role),
+        "Sanction requires a checker.",
+      );
+      own(u, p);
+      check(
+        p.sanction <= valuation(s, p.id, false).eligible,
+        "Sanction exceeds eligible collateral value.",
+      );
+      p.approvedBy = u.username;
+      p.approvedOn = today();
+      p.approvedTime = timeNow();
+    } else
+      check(
+        ["maker", "admin"].includes(u.role),
+        "This stage requires a maker.",
+      );
+    if (p.stage === 20) {
+      check(
+        valuation(s, p.id, false).eligible >= p.requested,
+        "Add sufficient eligible collateral before assessment.",
+      );
+      p.createdBy = u.username;
+    }
+    if (p.stage === 31) {
+      check(b.reference, "Record the fee collection reference.");
+      p.feePaid = true;
+      p.feeReference = b.reference;
+    }
+    if (p.stage === 40)
+      check(kycDone(c.status), "Customer KYC approval is pending.");
+    if (p.stage === 50) {
+      check(b.reference, "Record the signed agreement reference.");
+      p.agreement = true;
+      p.agreementReference = b.reference;
+    }
+    if (p.stage === 60) {
+      check(
+        valuation(s, p.id).eligible >= p.sanction,
+        "Confirmed pledges do not cover the sanctioned limit.",
+      );
+    }
+    p.stage = next;
+  },
+  proposalReject(s, u, b) {
+    const p = find(s.proposals, b.id);
+    own(u, p);
+    check(
+      p.stage === 30,
+      "Only proposals awaiting sanction can be rejected.",
+    );
+    check(
+      !s.collateral.some(
+        (c) => c.proposalId === p.id && c.status === "Pledged",
+      ),
+      "Release confirmed pledges before rejecting a proposal.",
+    );
+    p.rejectionReason = text(b.reference, "Rejection reason");
+    p.stage = 99;
+  },
+  limitRequest(s, u, b) {
+    let entity;
+    const p = find(s.proposals, b.proposalId);
+    check(
+      [70, 80].includes(p.stage),
+      "Only approved facilities can request a limit revision.",
+    );
+    const amount = number(b.amount, 1);
+    check(
+      amount <= valuation(s, p.id).eligible,
+      "Requested limit exceeds eligible pledged collateral.",
+    );
+    check(
+      amount >= valuation(s, p.id).outstanding,
+      "Requested limit is below current exposure.",
+    );
+    const r = {
+      id: id("REQ"),
+      type: "Limit revision",
+      proposalId: p.id,
+      amount,
+      status: "Pending",
+      createdAt: today(),
+      createdBy: u.username,
+      reference: text(b.reference, "Revision reason"),
+    };
+    s.requests.unshift(r);
+    entity = r.id;
+    return entity;
+  },
+};

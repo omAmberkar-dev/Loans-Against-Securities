@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/seed.mjs";
+import { seed } from "../server/db/seed.mjs";
 import {
   command,
   valuation,
@@ -11,7 +11,7 @@ import {
   round,
   saleQuote,
   migrate,
-} from "../server/domain.mjs";
+} from "../server/services/index.mjs";
 
 test("sale estimate covers the maintenance gap, not the whole drawing-power gap", () => {
   // P2026-003 is 26.5 L drawn against a 39.6 L pool: 6.7 L past its drawing power but

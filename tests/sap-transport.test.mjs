@@ -10,7 +10,7 @@ import {
   resetSession,
   UNREACHABLE_MESSAGE,
   NON_JSON_MESSAGE,
-} from "../server/sap.mjs";
+} from "../server/integrations/sap/client.mjs";
 
 // Only the "password unset" case (and any malformed-config case) needs a real config file on
 // disk — it is loadServices() itself under test. Every test that exercises sapRequest() uses
