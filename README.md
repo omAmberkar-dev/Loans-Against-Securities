@@ -49,14 +49,58 @@ The login page has role buttons to populate local demonstration credentials. `LA
 - Balanced local accounting journals, simulated SAP posting references, reports, CSV exports, search, sorting, pagination and server-recorded audit history.
 - Facility closure only after principal, interest, collateral, pending requests and unapplied customer funds are cleared.
 
+## Project structure
+
+A request flows **route → controller → service / repository**. Controllers deal with HTTP: they read the workspace through a repository, pass it to a service, and save the result in a transaction. Services hold the business rules and never see HTTP or SQL. Repositories are the only code that touches SQLite.
+
+```
+server/
+  index.mjs            entry point: starts the HTTP server
+  app.mjs              request pipeline: same-origin check → route → static frontend
+  config.mjs           environment (PORT, LAS_DATA_DIR, LAS_DEMO_PASSWORD)
+  routes/index.mjs     every API endpoint in one table
+  controllers/         HTTP in/out per resource: auth, workspace, command, admin, document, health
+  middleware/          session cookie, same-origin check, login throttling
+  http/                JSON body parsing, JSON responses, serving dist/
+  services/            business rules (the old domain.mjs)
+    index.mjs          the public surface every caller imports
+    commands/          one handler per workflow action, by module: customers, applications,
+                       collateral, loans, collections, risk, operations, settings
+    valuation.mjs      drawing power, shortfall, stress tests, sale quotes
+    ledger.mjs         accrual, invoicing, receipt allocation, journals, audit
+    policy.mjs         policy defaults, LTV lookups, workspace migration
+    permissions.mjs    which role may run which command
+    workspace.mjs      the client snapshot and the administrator reset
+    auth.mjs           demo credential check
+  db/                  SQLite connection, workspace and session repositories, seed data
+  integrations/sap/    SAP transport (client.mjs) and customer creation (customer.mjs)
+
+src/
+  main.jsx             entry point: fonts, styles, renders App
+  App.jsx              session, workspace loading, navigation state, page routing
+  api/                 client.js (fetch wrapper) and endpoints.js (every server call, by name)
+  context/             WorkspaceContext: what App shares with pages, modals and forms
+  layout/              AppShell (sidebar, top bar, banner) and navigation.js
+  pages/               one component per screen, plus the login page
+  modals/              ModalHost and details/<record>.jsx for each record's detail view
+  forms/               workflow form definitions, field helper, document upload form
+  tables/              table rows and column definitions
+  state/               values derived from the snapshot: role flags, lookups, totals
+  components/          reusable UI: Button, Table, Modal, Form, Panel, Tabs, StressPanel …
+  utils/               number/date formatting and CSV/text downloads
+  styles/, assets/     CSS and the logo
+```
+
+**Adding a feature.** A new workflow action is a handler in the matching `server/services/commands/*.mjs` file plus a role entry in `permissions.mjs`; the frontend calls it through `act(action, payload)`. A new endpoint is a row in `server/routes/index.mjs` and a function in a controller, mirrored by a named call in `src/api/endpoints.js`. A new screen is a component in `src/pages/`, registered in `PAGES` in `App.jsx` and in `NAV` in `layout/navigation.js`.
+
 ## Data and architecture
 
 - React 19 + Vite frontend; locally bundled Inter font and DSA source logo.
 - Node HTTP API with role enforcement, HttpOnly SameSite session cookies, password hash comparison, request-size limits, same-origin mutation checks and login throttling.
 - SQLite persistence in `data/las.sqlite`; journal mode WAL. Each business command runs in a transaction and rolls back completely on validation failure. A transaction serializes changes to the local workspace snapshot.
 - Uploaded documents are stored inside the local SQLite state, excluded from ordinary state responses, and served through authenticated downloads. Current limit: 2 MB per document. Intended for a small local demonstration, not high-volume production storage.
-- `server/domain.mjs` owns lending calculations and state transitions. `server/schedule.mjs` owns calendar dates and principal schedules. `server/seed.mjs` contains explicitly illustrative data, not live prices or verified customer records.
-- `migrate` in `server/domain.mjs` fills in policy fields that a workspace saved by an earlier version will not carry, guarded by `policyVersion`. Bump `POLICY_VERSION` when adding a field older workspaces lack, or they will read it as undefined.
+- `server/services/` owns lending calculations and state transitions; `server/services/schedule.mjs` owns principal schedules and `calendar.mjs` working-day arithmetic. `server/db/seed.mjs` contains explicitly illustrative data, not live prices or verified customer records.
+- `migrate` in `server/services/policy.mjs` fills in policy fields that a workspace saved by an earlier version will not carry, guarded by `policyVersion`. Bump `POLICY_VERSION` when adding a field older workspaces lack, or they will read it as undefined.
 - `GET /api/scenario?shock=N` is a read-only what-if over the whole book. It runs no transaction, and the shock is clamped to ±90 rather than rejected.
 - Server environment is read from the process and, since `npm start` and `npm run dev` pass `--env-file-if-exists=.env`, from a local `.env` (git-ignored; copy `.env.example`). Variables already set in the shell win. The variables are `PORT` (default 3016), `LAS_DATA_DIR` (default `data`), `LAS_DEMO_PASSWORD`, `SAP_MODE` (`simulation` by default — operations approval writes a local `SIM-C-` reference; set to `live` to create a real SAP business partner), `SAP_DS4_100_NIIF_PASSWORD` (the DS4/100 service password; required only in `live` mode, and only reachable over the NIIF VPN — see `config/sap-services.json` and `docs/SAP-INTEGRATION.md`).
 

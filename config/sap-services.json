@@ -12,6 +12,12 @@
       "systemId": "DS4_100_NIIF",
       "user": "FS_DEV3",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
+    },
+    "sap-ds4-las": {
+      "kind": "basic",
+      "systemId": "DS4_100_NIIF",
+      "user": "FS_DEV",
+      "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     }
   },
   "services": {
@@ -22,6 +28,14 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/API_BUSINESS_PARTNER",
       "description": "API_BUSINESS_PARTNER (OData V2) — business partner and FI customer creation"
+    },
+    "lasSanc": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/ZFS_LAS_SANC_2026_SRV",
+      "description": "ZFS_LAS_SANC_2026_SRV — LAS sanction service; businessPartnerSet feeds the loan application's customer code list"
     }
   }
 }

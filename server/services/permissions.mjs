@@ -1,0 +1,57 @@
+/* Which roles may run which command, and the pre-transaction ops-approval check. */
+import { check } from "./validation.mjs";
+export const permissions = {
+  customerCreate: ["maker", "admin"],
+  customerDedupe: ["maker", "admin"],
+  customerSubmit: ["maker", "admin"],
+  customerApprove: ["checker", "admin"],
+  customerOpsApprove: ["operations", "admin"],
+  customerOpsReject: ["operations", "admin"],
+  documentAdd: ["maker", "admin"],
+  proposalCreate: ["maker", "admin"],
+  proposalAdvance: ["maker", "checker", "admin"],
+  proposalReject: ["checker", "admin"],
+  limitRequest: ["maker", "admin"],
+  collateralAdd: ["maker", "admin"],
+  pledgeAdvance: ["maker", "admin"],
+  pledgeReject: ["checker", "admin"],
+  collateralConfirm: ["checker", "admin"],
+  substituteRequest: ["maker", "admin"],
+  mandateRegister: ["maker", "admin"],
+  mandateApprove: ["checker", "admin"],
+  presentationResult: ["checker", "admin"],
+  drawdownRequest: ["maker", "admin"],
+  requestDecide: ["checker", "admin"],
+  receiptCreate: ["maker", "admin"],
+  receiptAllocate: ["checker", "admin"],
+  eod: ["maker", "admin"],
+  invoice: ["maker", "admin"],
+  securitySave: ["admin"],
+  settingsSave: ["admin"],
+  marginNotice: ["maker", "admin"],
+  saleCreate: ["maker", "admin"],
+  saleAdvance: ["checker", "admin"],
+  releaseRequest: ["maker", "admin"],
+  waiverRequest: ["maker", "admin"],
+  refundRequest: ["maker", "admin"],
+  closeLoan: ["checker", "admin"],
+  journalPost: ["checker", "admin"],
+};
+/*
+ * The authorisation half of customerOpsApprove, callable BEFORE the transaction opens.
+ * An SAP business partner can be blocked or archived but never deleted, so the role and
+ * four-eyes rules must be enforced before the SAP write, not only inside command() after
+ * it. server/integrations/sap/customer.mjs calls this; command() repeats both checks unchanged, and
+ * that repetition is deliberate defence in depth. The role list itself is not duplicated:
+ * both paths read `permissions`.
+ */
+export function checkOpsApprovalAllowed(u, c) {
+  check(
+    permissions.customerOpsApprove.includes(u.role),
+    "Your role cannot perform this action.",
+  );
+  check(
+    u.username !== c.createdBy && u.username !== c.verifiedBy,
+    "Maker, checker and operations approver must be different users.",
+  );
+}

@@ -7,7 +7,7 @@ import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 
 /*
- * The orphan path, end to end through server/index.mjs in live mode.
+ * The orphan path, end to end through the running server in live mode.
  *
  * SAP commits a business partner and the local transaction is then rejected. An SAP
  * business partner can be blocked or archived but never deleted, so that number must not
@@ -178,7 +178,7 @@ test("a SAP customer created while the local approval is rejected is recorded as
 /*
  * The failure half of the same rule: every live attempt leaves an audit row, success or
  * failure. prepareCommand rejects before any transaction opens, so without an explicit
- * write in server/index.mjs nothing at all would be recorded — command() never runs.
+ * write in the command controller nothing at all would be recorded — command() never runs.
  */
 test("a live SAP attempt that fails is recorded as SAP_CUSTOMER_FAILED", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "las-failed-"));

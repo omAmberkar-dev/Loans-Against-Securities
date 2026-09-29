@@ -7,7 +7,7 @@ export default defineConfig({
     port: 5176,
     strictPort: true,
     /* The API rejects any POST whose Origin header disagrees with its own Host
-       (server/index.mjs). The dev server runs on a different port, so the proxy has to
+       (server/middleware/same-origin.mjs). The dev server runs on a different port, so the proxy has to
        present the API's own origin — otherwise every mutation, sign-in included, is
        refused 403 and the dev server is read-only. */
     proxy: {

@@ -1,0 +1,34 @@
+/*
+ * Everything derived from the workspace snapshot and the signed-in user: role flags,
+ * record lookups, facility lists and portfolio totals.
+ */
+export function workspaceModel(workspace) {
+  const { data, user } = workspace;
+  const maker = ["maker", "admin"].includes(user.role),
+    checker = ["checker", "admin"].includes(user.role),
+    // Mirrors permissions.customerOpsApprove / customerOpsReject in server/services/permissions.mjs.
+    operations = ["operations", "admin"].includes(user.role),
+    admin = user.role === "admin";
+  const customer = (id) => data.customers.find((c) => c.id === id),
+    proposal = (id) => data.proposals.find((p) => p.id === id),
+    security = (id) => data.securities.find((s) => s.id === id),
+    product = (id) => data.products.find((p) => p.id === id),
+    customerName = (pid) => customer(proposal(pid)?.customerId)?.name || pid;
+  const customerFor = (pid) => customer(proposal(pid)?.customerId),
+    customerCodeOf = (pid) => customerFor(pid)?.customerCode || "—";
+  // Mirrors kycDone in server/services/validation.mjs: KYC has cleared once a customer is
+  // Verified, whether or not operations has finalised the onboarding yet.
+  const kycDone = (s) => s === "Verified" || s === "Ops approved";
+  const options = (rows, label = "name") =>
+    rows.map((r) => ({ value: r.id, label: r[label] || r.id }));
+  const facilities = data.proposals.filter((p) => [70, 80].includes(p.stage));
+  const facilityOptions = facilities.map((p) => ({
+    value: p.id,
+    label: `${p.id} · ${customer(p.customerId)?.name}`,
+  }));
+  const total = (key) =>
+    Object.values(data.valuations).reduce((a, v) => a + v[key], 0);
+  const pending = data.requests.filter((r) => r.status === "Pending"),
+    openMargins = data.margins.filter((m) => m.status !== "Resolved");
+  return { maker, checker, operations, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, total, pending, openMargins };
+}

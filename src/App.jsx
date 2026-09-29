@@ -1,0 +1,191 @@
+/*
+ * The application root: restores the session, loads the workspace snapshot, owns the
+ * navigation / modal / notice state, and runs every command through the API. Signed
+ * in, it hands all of that to the pages through WorkspaceContext.
+ */
+import React, { useState, useEffect } from "react";
+import { RefreshCw } from "lucide-react";
+import {
+  getCurrentUser,
+  getWorkspace,
+  runCommand,
+  signOut as endSession,
+} from "./api/endpoints.js";
+import { Button } from "./components/Button.jsx";
+import { Tabs } from "./components/Tabs.jsx";
+import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
+import { workflowForms } from "./forms/workflowForms.js";
+import { AppShell } from "./layout/AppShell.jsx";
+import { AccountingPage } from "./pages/AccountingPage.jsx";
+import { ApplicationsPage } from "./pages/ApplicationsPage.jsx";
+import { CollateralPage } from "./pages/CollateralPage.jsx";
+import { CollectionsPage } from "./pages/CollectionsPage.jsx";
+import { CustomersPage } from "./pages/CustomersPage.jsx";
+import { LoansPage } from "./pages/LoansPage.jsx";
+import { LoginPage } from "./pages/LoginPage.jsx";
+import { MasterDataPage } from "./pages/MasterDataPage.jsx";
+import { OverviewPage } from "./pages/OverviewPage.jsx";
+import { ReportsPage } from "./pages/ReportsPage.jsx";
+import { RiskPage } from "./pages/RiskPage.jsx";
+import { SettingsPage } from "./pages/SettingsPage.jsx";
+import { workspaceModel } from "./state/workspaceModel.js";
+import { tableColumns } from "./tables/columns.jsx";
+import { tableRows } from "./tables/rows.js";
+
+/* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
+const PAGES = {
+  overview: OverviewPage,
+  customers: CustomersPage,
+  proposals: ApplicationsPage,
+  collateral: CollateralPage,
+  loans: LoansPage,
+  collections: CollectionsPage,
+  risk: RiskPage,
+  masterdata: MasterDataPage,
+  accounting: AccountingPage,
+  reports: ReportsPage,
+  settings: SettingsPage,
+};
+
+export function App() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser] = useState(null),
+    [checking, setChecking] = useState(true),
+    [data, setData] = useState(null),
+    [page, setPage] = useState(location.hash.slice(1) || "overview"),
+    [modal, setModal] = useState(null),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [tab, setTab] = useState(""),
+    [theme, setTheme] = useState(
+      () => localStorage.getItem("las-theme") || "light",
+    );
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("las-theme", theme);
+  }, [theme]);
+  useEffect(() => {
+    getCurrentUser()
+      .then((r) => setUser(r.user))
+      .catch(() => {})
+      .finally(() => setChecking(false));
+    const hash = () => {
+      setPage(location.hash.slice(1) || "overview");
+      setTab("");
+    };
+    window.addEventListener("hashchange", hash);
+    return () => window.removeEventListener("hashchange", hash);
+  }, []);
+  async function reload() {
+    try {
+      setData(await getWorkspace());
+      setError("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  useEffect(() => {
+    if (user) reload();
+  }, [user]);
+  useEffect(() => {
+    if (notice) {
+      const t = setTimeout(() => setNotice(""), 4500);
+      return () => clearTimeout(t);
+    }
+  }, [notice]);
+  const go = (p) => {
+    setSidebarOpen(false);
+    location.hash = p;
+    setPage(p);
+    setTab("");
+  };
+  async function act(action, payload = {}, close = true) {
+    setBusy(true);
+    try {
+      const r = await runCommand(action, payload);
+      await reload();
+      if (close) setModal(null);
+      setNotice("Saved successfully.");
+      return r;
+    } catch (e) {
+      setError(e.message);
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const run = (a, p) => act(a, p, false).catch(() => {});
+  if (checking)
+    return (
+      <div className="loading">
+        <RefreshCw className="spin" />
+        Opening LAS Central…
+      </div>
+    );
+  if (!user) return <LoginPage onLogin={setUser} />;
+  if (!data)
+    return (
+      <div className="loading">
+        {error || "Loading your workspace…"}
+        <Button onClick={reload}>Retry</Button>
+      </div>
+    );
+  /* `after` runs with the command's result once the form has saved (optional);
+     `columns` (optional, 3) lays the form out three fields to a row. */
+  const form = (title, action, fields, initial = {}, extra = {}, after, columns) =>
+    setModal({
+      type: "form",
+      title,
+      action,
+      fields,
+      initial,
+      extra,
+      after,
+      columns,
+    });
+  const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
+  async function signOut() {
+    await endSession();
+    setUser(null);
+    setData(null);
+  }
+  /* Built in layers: each helper reads what the layers before it provide. */
+  let workspace = {
+    user,
+    data,
+    page,
+    go,
+    tab,
+    setTab,
+    tabs,
+    modal,
+    setModal,
+    notice,
+    setNotice,
+    error,
+    setError,
+    busy,
+    reload,
+    act,
+    run,
+    form,
+    signOut,
+    theme,
+    setTheme,
+    sidebarOpen,
+    setSidebarOpen,
+  };
+  workspace = { ...workspace, ...workspaceModel(workspace) };
+  workspace = { ...workspace, ...workflowForms(workspace) };
+  workspace = { ...workspace, ...tableRows(workspace) };
+  workspace = { ...workspace, ...tableColumns(workspace) };
+  const Page = PAGES[page] || OverviewPage;
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      <AppShell>
+        <Page />
+      </AppShell>
+    </WorkspaceContext.Provider>
+  );
+}

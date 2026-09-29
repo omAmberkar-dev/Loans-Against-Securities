@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/seed.mjs";
+import { seed } from "../server/db/seed.mjs";
 import {
   command,
   valuation,
@@ -10,7 +10,7 @@ import {
   stressTest,
   bookConcentration,
   today,
-} from "../server/domain.mjs";
+} from "../server/services/index.mjs";
 
 const maker = { username: "maker", role: "maker" },
   checker = { username: "checker", role: "checker" };

@@ -29,7 +29,7 @@ test("DSA-style login preserves role selection, password toggle and sign-in beha
   const result = await build({
     stdin: {
       contents:
-        "import React from 'react';import {createRoot} from 'react-dom/client';import {Login} from './src/login.jsx';createRoot(document.getElementById('root')).render(<Login onLogin={u=>window.signedIn=u}/>);",
+        "import React from 'react';import {createRoot} from 'react-dom/client';import {LoginPage} from './src/pages/LoginPage.jsx';createRoot(document.getElementById('root')).render(<LoginPage onLogin={u=>window.signedIn=u}/>);",
       resolveDir: process.cwd(),
       loader: "jsx",
     },

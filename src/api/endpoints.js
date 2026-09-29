@@ -1,0 +1,24 @@
+/*
+ * Every call the frontend makes to the server, by name. Pages and forms use these rather
+ * than building URLs, so the API surface is readable in one file (server/routes/index.mjs
+ * is its other half).
+ */
+import { request } from "./client.js";
+
+// Session
+export const getHealth = () => request("/health");
+export const getCurrentUser = () => request("/me");
+export const signIn = (username, password) =>
+  request("/login", { username, password });
+export const signOut = () => request("/logout", {});
+
+// Workspace
+export const getWorkspace = () => request("/state");
+export const getScenario = (shock) => request(`/scenario?shock=${shock}`);
+export const getSanctions = () => request("/sanctions");
+export const runCommand = (action, payload) =>
+  request("/command", { action, payload });
+export const resetWorkspace = (confirm) => request("/admin/reset", { confirm });
+
+// Documents are downloaded by the browser itself, through a plain link.
+export const documentUrl = (id) => "/api/documents/" + id;

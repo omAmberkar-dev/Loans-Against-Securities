@@ -6,7 +6,7 @@ Customer onboarding follows a four-eyes flow: `Draft` → `In review` (maker sub
 `Verified` (checker verifies KYC; this is where the LAS customer code, `LASC-000001` and
 upward, is allocated) → `Ops approved` (operations approves; this is where the SAP
 customer is created). The operations approver must be neither the maker (`createdBy`)
-nor the checker (`verifiedBy`) — enforced in `customerOpsApprove` in `server/domain.mjs`.
+nor the checker (`verifiedBy`) — enforced in `customerOpsApprove` in `server/services/commands/customers.mjs`.
 
 A LAS customer carries two separate identifiers:
 
@@ -18,7 +18,7 @@ A LAS customer carries two separate identifiers:
 
 - `simulation` (the default) — `sapCustomer` is stamped locally as `SIM-C-<id>`. No
   network call is made.
-- `live` — `server/customer-sap.mjs` posts a deep-insert create to SAP's
+- `live` — `server/integrations/sap/customer.mjs` posts a deep-insert create to SAP's
   `API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
   becomes the real SAP business partner number SAP returns (or the number of an existing
   partner, if one is adopted — see Idempotency below). `live` without a configured
@@ -46,14 +46,14 @@ NIIF DS4, client 100, OData V2, basic auth, self-signed TLS
 
 Configured in `config/sap-services.json` as service `bp`. Authentication is basic, as
 technical user `FS_DEV3`, with the password read from `SAP_DS4_100_NIIF_PASSWORD` and
-never stored in the repository (`server/sap.mjs`). TLS verification is off
+never stored in the repository (`server/integrations/sap/client.mjs`). TLS verification is off
 (`tlsVerify: false`) because the host presents a self-signed certificate.
 
 ### Reachability
 
 The hostname `vhnlqds4ap01.sap.niififl.in` resolves only through a `hosts` entry
 pointing at `10.40.1.33`, and only while the NIIF VPN tunnel is up. Off the tunnel,
-every request to this service reports HTTP status 502 (`server/sap.mjs` treats 502 as
+every request to this service reports HTTP status 502 (`server/integrations/sap/client.mjs` treats 502 as
 the sole "request never completed" status — every other status means SAP answered).
 There is no automatic fallback to simulation when the tunnel is down; a `live`-mode
 request off the VPN simply fails.
@@ -79,7 +79,7 @@ the design that produced this task:
 
 **`1000` (company code) and `106040` (reconciliation account) are observed values read
 back from DS4 on the probe date. They are not an approved FI design.** They are recorded
-here, and in a comment at the top of `server/customer-sap.mjs`, so that anyone reviewing
+here, and in a comment at the top of `server/integrations/sap/customer.mjs`, so that anyone reviewing
 a live create knows to treat them as provisional pending FI sign-off, not as a
 finance-approved chart-of-accounts mapping.
 
@@ -114,7 +114,7 @@ exactly one partner.
 
 ## Payload shape
 
-Built by `buildCustomerPayload` in `server/customer-sap.mjs`:
+Built by `buildCustomerPayload` in `server/integrations/sap/customer.mjs`:
 
 - `BusinessPartnerCategory`: `"1"` for an individual, `"2"` for an organisation.
 - `BusinessPartnerGrouping`: the organisation grouping `7000` for organisations; for
@@ -160,7 +160,7 @@ verified before retrying. Any other status is reported using the human-readable 
 SAP returns (or a generic message pointing at `/IWFND/ERROR_LOG` if SAP's error body has
 no readable message).
 
-A per-process, in-memory claim (`inFlight` in `server/customer-sap.mjs`) prevents two
+A per-process, in-memory claim (`inFlight` in `server/integrations/sap/customer.mjs`) prevents two
 overlapping approval requests for the same customer from both reaching SAP — for
 example a double-click on a slow SAP call. This is deliberately not a persisted lock:
 LAS runs as a single Node process, and an in-memory claim clears itself on restart
@@ -173,7 +173,7 @@ Of the 22 natural-person business partners observed on DS4, none carries a custo
 role. That means there is no observed `BusinessPartnerGrouping` for an individual
 customer to copy — unlike the organisation grouping `7000`, which is directly observed.
 
-`server/customer-sap.mjs` defines `PERSON_GROUPING = "3000"` as an inference (the
+`server/integrations/sap/customer.mjs` defines `PERSON_GROUPING = "3000"` as an inference (the
 grouping natural-person business partners use generally, and what a sibling application
 uses for individual *vendors* — a different role) and a separate flag,
 `PERSON_GROUPING_CONFIRMED = false`. `createCustomer` checks this flag before any
@@ -193,7 +193,7 @@ than something a caller can assert.
 deleted, so creating an individual customer under a guessed grouping is not reversible.
 Closing this requires the SAP team to confirm the correct `BusinessPartnerGrouping` for
 an individual FI customer on DS4/100. Once confirmed, the one-line change is setting
-`PERSON_GROUPING_CONFIRMED = true` in `server/customer-sap.mjs` (and updating
+`PERSON_GROUPING_CONFIRMED = true` in `server/integrations/sap/customer.mjs` (and updating
 `PERSON_GROUPING` first if the confirmed value differs from `3000`).
 
 ## Open item 2: `config/sap-regions.json` is incomplete by design
@@ -230,6 +230,6 @@ The authoritative source for the payload shape above was the target service's ow
 `$metadata` on DS4/100, read during the probe, not published SAP documentation. No
 create has been exercised against DS4 in this application; where behavior above depends
 on how SAP responds to a real write (for example the exact idempotency and 502
-semantics), it is inferred from `server/sap.mjs`'s general transport contract and from
+semantics), it is inferred from `server/integrations/sap/client.mjs`'s general transport contract and from
 the equivalent, already-write-tested vendor-creation path in the sibling DSA
 application, not from a write performed by this application.

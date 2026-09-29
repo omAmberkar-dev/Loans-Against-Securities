@@ -1,0 +1,33 @@
+/*
+ * The HTTP request pipeline: same-origin check → API route (with session) → built
+ * frontend. Any error becomes a JSON response; a DomainError keeps its message and
+ * status, anything unexpected is logged and reported generically.
+ */
+import { sendJson } from "./http/response.mjs";
+import { serveFrontend } from "./http/static.mjs";
+import { requireUser } from "./middleware/auth.mjs";
+import { assertSameOrigin } from "./middleware/same-origin.mjs";
+import { findRoute } from "./routes/index.mjs";
+import { DomainError } from "./services/index.mjs";
+
+export async function handleRequest(req, res) {
+  try {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const route = url.pathname;
+    assertSameOrigin(req);
+    const match = findRoute(req.method, route);
+    if (match?.public) return await match.handler({ req, res, url });
+    if (route.startsWith("/api/")) {
+      const user = requireUser(req);
+      if (!match) throw new DomainError("API route not found.", 404);
+      return await match.handler({ req, res, url, user });
+    }
+    return serveFrontend(req, res, route);
+  } catch (e) {
+    if (!res.headersSent)
+      sendJson(res, e.status || 500, {
+        error: e.status ? e.message : "The request could not be completed.",
+      });
+    if (!e.status) console.error(e);
+  }
+}
