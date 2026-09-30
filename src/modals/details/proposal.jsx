@@ -35,6 +35,8 @@ export function proposalDetail(workspace) {
       <h3 className="section-label">Customer &amp; application details</h3>
       {details([
         ["Company code", p.companyCode],
+        // SAP's facility number (FinancialTransaction), or SIM-SAN-… in simulation.
+        ["Sanction / SAP facility", p.sanctionNo],
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
       ])}

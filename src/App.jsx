@@ -18,6 +18,7 @@ import { workflowForms } from "./forms/workflowForms.js";
 import { AppShell } from "./layout/AppShell.jsx";
 import { AccountingPage } from "./pages/AccountingPage.jsx";
 import { ApplicationsPage } from "./pages/ApplicationsPage.jsx";
+import { CollateralMasterPage } from "./pages/CollateralMasterPage.jsx";
 import { CollateralPage } from "./pages/CollateralPage.jsx";
 import { CollectionsPage } from "./pages/CollectionsPage.jsx";
 import { CustomersPage } from "./pages/CustomersPage.jsx";
@@ -36,6 +37,7 @@ import { tableRows } from "./tables/rows.js";
 const PAGES = {
   overview: OverviewPage,
   customers: CustomersPage,
+  collateralmaster: CollateralMasterPage,
   proposals: ApplicationsPage,
   collateral: CollateralPage,
   loans: LoansPage,
@@ -106,7 +108,8 @@ export function App() {
       const r = await runCommand(action, payload);
       await reload();
       if (close) setModal(null);
-      setNotice("Saved successfully.");
+      // A command that created something in SAP names it (the facility number).
+      setNotice(r.message || "Saved successfully.");
       return r;
     } catch (e) {
       setError(e.message);
@@ -132,8 +135,9 @@ export function App() {
       </div>
     );
   /* `after` runs with the command's result once the form has saved (optional);
-     `columns` (optional, 3) lays the form out three fields to a row. */
-  const form = (title, action, fields, initial = {}, extra = {}, after, columns) =>
+     `columns` (optional, 3) lays the form out three fields to a row; `submit`
+     (optional) names the save button. */
+  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit) =>
     setModal({
       type: "form",
       title,
@@ -143,6 +147,7 @@ export function App() {
       extra,
       after,
       columns,
+      submit,
     });
   const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
   async function signOut() {

@@ -39,17 +39,19 @@ export async function runCommand({ req, res, user: u }) {
   } catch (e) {
     /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
        outside any transaction and has no writer; this side owns the database. */
-    if (b.action === "customerOpsApprove" && effectiveSapMode() === "live") {
+    const failed = {
+      customerOpsApprove: "SAP_CUSTOMER_FAILED",
+      proposalCreate: "SAP_FACILITY_FAILED",
+      collateralMasterCreate: "SAP_SECURITY_CLASS_FAILED",
+      collateralMasterUpdate: "SAP_SECURITY_CLASS_FAILED",
+      collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
+    }[b.action];
+    if (failed && effectiveSapMode() === "live") {
       try {
-        recordAudit(
-          u,
-          "SAP_CUSTOMER_FAILED",
-          b.payload?.id || "Workspace",
-          e.message,
-        );
+        recordAudit(u, failed, b.payload?.id || "Workspace", e.message);
       } catch (auditError) {
         console.error(
-          "Could not record SAP_CUSTOMER_FAILED:",
+          `Could not record ${failed}:`,
           auditError?.message || String(auditError),
         );
       }
@@ -73,31 +75,63 @@ export async function runCommand({ req, res, user: u }) {
     result = inTransaction(
       (s) => command(s, u, b.action, b.payload || {}, pre),
       (e) => {
-        if (!pre?.sapCustomer) return;
-        detail = `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`;
-        console.error(
-          `SAP_CUSTOMER_ORPHANED customer=${b.payload?.id || "unknown"} businessPartner=${pre.sapCustomer}: ${detail}`,
-        );
+        if (pre?.sapCustomer) {
+          detail = `SAP customer ${pre.sapCustomer} ${pre.adopted ? "already existed and was adopted" : "was created"} but the approval was not committed: ${e.message}`;
+          console.error(
+            `SAP_CUSTOMER_ORPHANED customer=${b.payload?.id || "unknown"} businessPartner=${pre.sapCustomer}: ${detail}`,
+          );
+        } else if (pre?.facility) {
+          // The same rule for a facility: SAP created it, the application did not save.
+          detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for business partner ${pre.businessPartner?.partner || "unknown"} but the loan application was not saved: ${e.message}`;
+          console.error(`SAP_FACILITY_ORPHANED ${detail}`);
+        } else if (pre?.record) {
+          // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
+          detail = `${pre.message} LAS did not save its side of it (ISIN, LTV): ${e.message}`;
+          console.error(
+            `SAP_SECURITY_CLASS_ORPHANED ${pre.record.entitySet}/${pre.record.securityClass}: ${detail}`,
+          );
+        }
       },
     );
   } catch (e) {
-    if (pre?.sapCustomer) {
+    const orphan = pre?.sapCustomer
+      ? "SAP_CUSTOMER_ORPHANED"
+      : pre?.facility
+        ? "SAP_FACILITY_ORPHANED"
+        : pre?.record
+          ? "SAP_SECURITY_CLASS_ORPHANED"
+          : "";
+    if (orphan) {
       try {
-        recordAudit(
-          u,
-          "SAP_CUSTOMER_ORPHANED",
-          b.payload?.id || "Workspace",
-          detail,
-        );
+        recordAudit(u, orphan, b.payload?.id || "Workspace", detail);
       } catch (auditError) {
         // A failure recording the orphan must never mask the original error.
         console.error(
-          "Could not record SAP_CUSTOMER_ORPHANED:",
+          `Could not record ${orphan}:`,
           auditError?.message || String(auditError),
         );
       }
     }
     throw e;
   }
+  /* A facility SAP created goes back with the result, so the screen can name it. */
+  if (pre?.facility)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      facility: {
+        number: pre.facility.number,
+        companyCode: pre.facility.companyCode,
+      },
+      message: `Loan application saved. SAP facility ${pre.facility.number} created in company code ${pre.facility.companyCode}.`,
+    });
+  /* A collateral master write names the security class SAP numbered or changed. */
+  if (pre?.record)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      securityClass: pre.record.securityClass,
+      message: pre.message,
+    });
   return sendJson(res, 200, { ok: true, ...result });
 }

@@ -1,0 +1,191 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown, Search } from "lucide-react";
+/*
+ * A compact pick list that always opens downwards, for the long SAP lists (product
+ * types, business partners) where a native select opens a screen-high list, often
+ * upwards. The list is drawn in document.body (a portal) under the field with
+ * position: fixed, so a dialog's scroll area never clips it and the <label> a Field
+ * wraps round the button does not re-click it when an option is picked, and its height is capped to the room left below. Long
+ * lists get a search box. Keyboard: ↓/↑ move, Enter picks, Esc closes (the dialog stays).
+ */
+export function Combo({
+  options,
+  value,
+  onChange,
+  placeholder = "Select…",
+  disabled,
+  busy,
+  invalid,
+  label,
+}) {
+  const [open, setOpen] = useState(false),
+    [query, setQuery] = useState(""),
+    [active, setActive] = useState(0),
+    [place, setPlace] = useState(null);
+  const root = useRef(),
+    trigger = useRef(),
+    panel = useRef(),
+    list = useRef(),
+    search = useRef();
+  const selected = options.find((o) => String(o.value) === String(value));
+  const searchable = options.length > 8;
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? options.filter((o) => String(o.label).toLowerCase().includes(q))
+    : options;
+
+  /* Under the field, as wide as it, never taller than the room below it. */
+  const measure = () => {
+    const r = trigger.current?.getBoundingClientRect();
+    if (!r) return;
+    const room = window.innerHeight - r.bottom - 12;
+    setPlace({
+      left: r.left,
+      top: r.bottom + 4,
+      width: r.width,
+      maxHeight: Math.max(150, Math.min(300, room)),
+    });
+  };
+  useLayoutEffect(() => {
+    if (!open) return;
+    measure();
+    const onScroll = (e) => {
+      // Scrolling the list itself is fine; scrolling the page or dialog moves the field.
+      if (!panel.current?.contains(e.target)) measure();
+    };
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return setQuery("");
+    setActive(
+      Math.max(
+        0,
+        options.findIndex((o) => String(o.value) === String(value)),
+      ),
+    );
+    setTimeout(() => (searchable ? search.current : list.current)?.focus(), 0);
+    const outside = (e) =>
+      !root.current?.contains(e.target) &&
+      !panel.current?.contains(e.target) &&
+      setOpen(false);
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+  useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    list.current
+      ?.querySelector(`[data-index="${active}"]`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [active, open]);
+
+  const choose = (o) => {
+    onChange(o.value);
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  function keys(e) {
+    if (e.key === "ArrowDown")
+      setActive((i) => Math.min(shown.length - 1, i + 1));
+    else if (e.key === "ArrowUp") setActive((i) => Math.max(0, i - 1));
+    else if (e.key === "Enter" && shown[active]) choose(shown[active]);
+    else if (e.key === "Escape") {
+      setOpen(false);
+      trigger.current?.focus();
+    } else if (e.key === "Tab") {
+      setOpen(false);
+      return;
+    } else return;
+    // Esc and Enter belong to the list here, not to the dialog or the form around it.
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  return (
+    <div className={"combo" + (open ? " open" : "")} ref={root}>
+      <button
+        type="button"
+        ref={trigger}
+        className="combo-trigger"
+        role="combobox"
+        aria-label={label}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-busy={busy || undefined}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <span className={selected ? "combo-value" : "combo-placeholder"}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            className="combo-panel"
+            ref={panel}
+            style={place || undefined}
+            onKeyDown={keys}
+          >
+            {searchable && (
+              <div className="combo-search">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  ref={search}
+                  aria-label={"Search " + (label || "options")}
+                  placeholder="Type to search…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+            )}
+            <ul
+              className="combo-list"
+              role="listbox"
+              ref={list}
+              tabIndex={-1}
+              aria-label={label}
+            >
+              {shown.length ? (
+                shown.map((o, i) => {
+                  const on = String(o.value) === String(value);
+                  return (
+                    <li
+                      key={o.value}
+                      role="option"
+                      data-index={i}
+                      aria-selected={on}
+                      className={
+                        (i === active ? "active" : "") + (on ? " selected" : "")
+                      }
+                      onMouseEnter={() => setActive(i)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => choose(o)}
+                    >
+                      <span>{o.label}</span>
+                      {on && <Check size={14} aria-hidden="true" />}
+                    </li>
+                  );
+                })
+              ) : (
+                <li className="combo-empty">No match for “{query}”.</li>
+              )}
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

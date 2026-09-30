@@ -1,0 +1,254 @@
+/*
+ * Collateral master maintenance against the OData V4 service ZFS_SD_TRMSECCLASS (service
+ * "trmSecClass" in config/sap-services.json): the TRM security classes (FWZZ) that
+ * collateral is recorded against. Contract from its $metadata, read on 2026-09-30:
+ *
+ *   Stock                  StockType, product category 010
+ *   InvestmentCertificate  InvestmentCertificateType, category 020 (mutual fund units)
+ *   Bond                   BondType, category 040
+ *   Condition              interest conditions of a class (not used here)
+ *
+ * Each class entity has key SecurityClass (Edm.String 13, Computed: SAP numbers it) and
+ * shares ProductCategory (Computed), ProductType (3, Immutable), ShortName (15),
+ * LongName (60), Issuer (10, a business partner), IssueCurrency (3, Immutable),
+ * NominalValue (Edm.Decimal: 15,6 on Stock / InvestmentCertificate, 23,4 on Bond) and
+ * IssueStart (Edm.Date, "YYYY-MM-DD"). Insert requires ProductType, ShortName and
+ * IssueCurrency. Update is declared (UpdateRestrictions); delete is not restricted, and
+ * is a logical deletion (Status 2, see DELETED_STATUS).
+ * $search is not supported (Searchable false); $filter with eq/contains is.
+ *
+ * Not in the contract, so kept by LAS (commands/collateral-master.mjs):
+ *   - ISIN: no entity has an ISIN or identification-number property.
+ *   - LTV %: no entity has an LTV, haircut or margin property. Condition.PercentageRate
+ *     is an interest condition, not a lending value.
+ *
+ * The product types come from ZFS_SD_TRMMASTER (service "trmMaster", read-only): its
+ * ProductType entity (key ProductType; ProductTypeName 30; ProductCategory 3). A type's
+ * category decides the entity set its classes live in (PRODUCT_CATEGORY_SET).
+ */
+import { DomainError, command } from "../../services/index.mjs";
+import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { readBusinessPartners } from "./lookups.mjs";
+import { collateralMasterInput } from "../../services/commands/collateral-master.mjs";
+
+/* Each entity set's property limits, from $metadata: LongName MaxLength, and the whole
+   digits (precision − scale) and scale of NominalValue. */
+export const ENTITY_LIMITS = {
+  Stock: { longName: 60, nominalDigits: 9, nominalScale: 6 },
+  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6 },
+  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4 },
+};
+const ENTITY_LABEL = { Stock: "Stock", InvestmentCertificate: "Investment certificate", Bond: "Bond" };
+
+/* SAP product category → the security class entity set that holds it (the categories
+   the three class entities are labelled with in ZFS_SD_TRMSECCLASS's $metadata). */
+export const PRODUCT_CATEGORY_SET = { 10: "Stock", 20: "InvestmentCertificate", 40: "Bond" };
+
+/*
+ * Every row of an OData V4 collection, following @odata.nextLink. SAP pages at 100 and
+ * writes the link server-absolute ("/sap/opu/odata4/.../0001/Bond?...&$skiptoken=100");
+ * sapRequest wants it relative to the service root, without the sap-client it adds.
+ */
+async function readAll(service, path, query, label) {
+  const rows = [];
+  for (let page = 0; page < 50; page++) {
+    const res = await sapRequest(service, "GET", path, query);
+    if (res.status === 502)
+      throw new DomainError(`SAP could not be reached, so the ${label} could not be loaded. ${odataErrorMessage(res.body)}`, 503);
+    if (res.status !== 200)
+      throw new DomainError(`SAP refused the ${label}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+    if (!Array.isArray(res.body?.value))
+      throw new DomainError(`SAP returned the ${label} in an unexpected shape. The service may have changed.`, 502);
+    rows.push(...res.body.value);
+    const next = res.body["@odata.nextLink"];
+    if (!next) return rows;
+    const url = new URL(next, service.base + "/");
+    path = url.pathname.slice(new URL(service.base + "/").pathname.length);
+    url.searchParams.delete("sap-client");
+    query = url.search.slice(1);
+  }
+  throw new DomainError(`SAP's ${label} did not end after 50 pages.`, 502);
+}
+
+/* The product types a security class can be created with: SAP's ProductType rows of the
+   three class categories, each with the entity set that holds it. */
+export async function readProductTypes(masterService) {
+  const categories = Object.keys(PRODUCT_CATEGORY_SET);
+  const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
+  const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
+  return rows
+    .map((r) => {
+      const entitySet = PRODUCT_CATEGORY_SET[Number(r.ProductCategory)];
+      return entitySet && typeof r.ProductType === "string" && r.ProductType.trim()
+        ? { code: r.ProductType.trim(), name: String(r.ProductTypeName ?? "").trim(), category: r.ProductCategory, entitySet, entityLabel: ENTITY_LABEL[entitySet] }
+        : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+async function productType(code, masterService) {
+  const p = (await readProductTypes(masterService)).find((x) => x.code === String(code ?? "").trim());
+  if (!p) throw new DomainError("Select a product type from SAP's product type list.");
+  return p;
+}
+
+/* The LAS long name → SAP's required 15-character ShortName, as the DS4 classes carry
+   it (e.g. "Prime Industrie"). The form shows it before saving. */
+export const shortNameOf = (longName) => String(longName ?? "").trim().slice(0, 15).trimEnd();
+
+/*
+ * Quotation (1 percentage, 2 unit) is optional in $metadata, but SAP refuses a class
+ * without it ("It is absolutely necessary to enter the quotation on the Basic Data
+ * tab"). PROVISIONAL default, not a form input: on DS4/100 on 2026-09-30 every stock and
+ * investment certificate, and 185 of 216 bonds, were quoted per unit.
+ */
+export const DEFAULT_QUOTATION = "2";
+
+/* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
+   an update may not, so it sends only the changeable properties. */
+export function buildSecurityClassPayload(v, { create }) {
+  return {
+    ...(create
+      ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION }
+      : {}),
+    ShortName: shortNameOf(v.longName),
+    LongName: v.longName,
+    Issuer: v.issuer,
+    NominalValue: v.nominalValue,
+    IssueStart: v.issueStart,
+  };
+}
+
+const entityPath = (set, key) => `${set}('${String(key).replace(/'/g, "''")}')`;
+const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+
+/*
+ * Status "2" is SAP's deletion flag: the service's DELETE does not remove a class, it
+ * sets Status 0 → 2 and the class stays readable (observed on DS4/100 on 2026-09-30,
+ * security class 200244). A flagged class is therefore left out of the list.
+ */
+export const DELETED_STATUS = "2";
+
+/* Every live class of one entity set (each set holds a single product category). */
+const readSet = (service, set) =>
+  readAll(service, set, `$filter=${encodeURIComponent(`Status ne '${DELETED_STATUS}'`)}`, `${set} list`);
+
+/*
+ * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet and the
+ * ISIN and LTV LAS keeps. `issuer` is the BP number as businessPartnerSet spells it, so it
+ * matches the Issuer list; SAP itself answers it without leading zeros.
+ */
+export async function readCollateralMaster(s, service, bpService) {
+  const sets = Object.values(PRODUCT_CATEGORY_SET);
+  const [lists, partners] = await Promise.all([
+    Promise.all(sets.map((set) => readSet(service, set))),
+    readBusinessPartners(bpService),
+  ]);
+  const byNumber = new Map(partners.map((p) => [unpadded(p.partner), p]));
+  const local = new Map((s.collateralMaster || []).map((x) => [x.id, x]));
+  return sets.flatMap((set, i) =>
+    lists[i].map((r) => {
+      const id = `${set}/${r.SecurityClass}`,
+        bp = byNumber.get(unpadded(r.Issuer)),
+        own = local.get(id);
+      return {
+        id,
+        entitySet: set,
+        entityLabel: ENTITY_LABEL[set],
+        securityClass: r.SecurityClass,
+        productCategory: r.ProductCategory,
+        productType: r.ProductType,
+        shortName: r.ShortName,
+        longName: r.LongName,
+        issuer: bp?.partner || r.Issuer,
+        issuerName: bp?.name || "",
+        issueStart: r.IssueStart || "",
+        nominalValue: r.NominalValue,
+        currency: r.IssueCurrency,
+        status: r.Status,
+        isin: own?.isin || "",
+        ltvPercent: own?.ltvPercent ?? null,
+      };
+    }),
+  );
+}
+
+/* A write SAP must answer with success; anything else throws with SAP's own words. A
+   write is never retried: an uncertain create could otherwise make two classes. */
+async function write(service, method, path, body, what) {
+  const res = await sapRequest(service, method, path, "", body);
+  if (res.status === 502)
+    throw new DomainError(`SAP could not be reached, so the ${what} was not confirmed. ${odataErrorMessage(res.body)} Refresh the list to see whether SAP applied it before trying again.`, 503);
+  if (res.status < 200 || res.status > 299)
+    throw new DomainError(`SAP did not accept the ${what}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  return res.body || {};
+}
+
+/* Writes in flight, by class (or, for a create, by product type and long name), so a
+   double click cannot send the same change twice. Per process, like the other guards. */
+const inFlight = new Set();
+async function once(claim, fn) {
+  if (inFlight.has(claim)) throw new DomainError("This collateral is already being saved in SAP. Wait for it to finish.", 409);
+  inFlight.add(claim);
+  try {
+    return await fn();
+  } finally {
+    inFlight.delete(claim);
+  }
+}
+
+/* The key of an existing class, checked against the entity sets this screen maintains. */
+function existing(b) {
+  const set = String(b.entitySet ?? ""),
+    key = String(b.securityClass ?? "").trim();
+  if (!ENTITY_LIMITS[set] || !key) throw new DomainError("Select a collateral record from the list.");
+  return { entitySet: set, securityClass: key };
+}
+
+/*
+ * The collateral master's SAP half, run by prepareCommand before the transaction opens.
+ * The command is first run on a throwaway copy so its validation and role check pass
+ * before SAP is asked to change anything. Returns { record, limits, message }.
+ */
+export async function prepareCollateralMaster(s, u, action, b, service, bpService, masterService) {
+  const dryRun = (pre) => command(structuredClone(s), u, action, b, pre);
+  if (action === "collateralMasterDelete") {
+    const record = existing(b);
+    dryRun({ record });
+    await once(`${record.entitySet}/${record.securityClass}`, () =>
+      write(service, "DELETE", entityPath(record.entitySet, record.securityClass), undefined, "deletion"),
+    );
+    return { record, message: `Security class ${record.securityClass} deleted in SAP.` };
+  }
+  const type = await productType(b.productType, masterService);
+  const limits = ENTITY_LIMITS[type.entitySet];
+  // The issuer must be one of SAP's business partners, as on the loan application.
+  const issuer = String(b.issuer ?? "").trim();
+  if (issuer && !(await readBusinessPartners(bpService)).some((p) => p.partner === issuer))
+    throw new DomainError(`Business partner ${issuer} is not in SAP's business partner list.`);
+  if (action === "collateralMasterUpdate") {
+    const record = existing(b);
+    if (record.entitySet !== type.entitySet)
+      throw new DomainError("SAP does not allow the product type of a security class to change.");
+    dryRun({ record, limits });
+    const v = collateralMasterInput(b, limits);
+    await once(`${record.entitySet}/${record.securityClass}`, () =>
+      write(service, "PATCH", entityPath(record.entitySet, record.securityClass), buildSecurityClassPayload(v, { create: false }), "change"),
+    );
+    return { record, limits, message: `Security class ${record.securityClass} updated in SAP.` };
+  }
+  const draft = { entitySet: type.entitySet, securityClass: "(new)" };
+  dryRun({ record: draft, limits });
+  const v = collateralMasterInput(b, limits);
+  const body = await once(`${type.code}|${v.longName}`, () =>
+    write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true }), "new security class"),
+  );
+  const securityClass = String(body.SecurityClass ?? "").trim();
+  if (!securityClass)
+    throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);
+  return {
+    record: { entitySet: type.entitySet, securityClass },
+    limits,
+    message: `Collateral created in SAP: security class ${securityClass} (${type.code}${type.name ? " " + type.name : ""}).`,
+  };
+}

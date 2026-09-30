@@ -21,6 +21,8 @@ export function Table({
   onRow,
   filterKey,
   filters = [],
+  // What `filters` are, for the dropdown's "All …" option and label.
+  filterLabel = "statuses",
   filterColumns = [],
   exportLabel = false,
 }) {
@@ -68,11 +70,11 @@ export function Table({
         </div>
         {filters.length > 0 && (
           <select
-            aria-label="Filter status"
+            aria-label={filterLabel === "statuses" ? "Filter status" : "Filter " + filterLabel}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            <option value="">All statuses</option>
+            <option value="">All {filterLabel}</option>
             {filters.map((f) => (
               <option key={f}>{f}</option>
             ))}

@@ -1,0 +1,301 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeSap } from "./helpers/fake-sap.mjs";
+import {
+  buildSecurityClassPayload,
+  readCollateralMaster,
+  readProductTypes,
+  shortNameOf,
+} from "../server/integrations/sap/security-class.mjs";
+import { isinProblem } from "../server/services/commands/collateral-master.mjs";
+import { isinProblem as formIsinProblem } from "../src/utils/isin.js";
+import { prepareCommand } from "../server/integrations/sap/customer.mjs";
+import { seed } from "../server/db/seed.mjs";
+import { command } from "../server/services/index.mjs";
+
+const maker = { username: "maker", role: "maker" };
+const PARTNERS = [
+  { BusinessPartner: "0700000046", PartnerCategory: "2", PartnerType: "", Name1: "Motherson Group", Name2: "LTD" },
+];
+/* ZFS_SD_TRMMASTER ProductType rows, as SAP returns them; category 550 is not a class. */
+const PRODUCT_TYPES = {
+  status: 200,
+  body: {
+    value: [
+      { ProductType: "22B", ProductTypeName: "Loan: Debentures", ProductCategory: "40", ContractType: "2" },
+      { ProductType: "01A", ProductTypeName: "Stocks", ProductCategory: "10", ContractType: "2" },
+      { ProductType: "26B", ProductTypeName: "Inv: Mutual Funds", ProductCategory: "20", ContractType: "2" },
+      { ProductType: "51A", ProductTypeName: "Fixed-term deposit", ProductCategory: "550", ContractType: "5" },
+    ],
+  },
+};
+/* The form's collateral model, as the browser sends it (amount and percent normalised). */
+const collateral = (extra = {}) => ({
+  productType: "22B",
+  nominalValue: 25000000,
+  longName: "Prime Industries 8.5% NCD 2029",
+  issuer: "0700000046",
+  issueStart: "2026-10-01",
+  isin: "ine002a01018",
+  ltvPercent: 50,
+  ...extra,
+});
+/* A Bond row exactly as ZFS_SD_TRMSECCLASS returns it. */
+const bond = (SecurityClass, extra = {}) => ({
+  SecurityClass,
+  ProductCategory: "40",
+  ProductType: "22B",
+  ShortName: "Prime Industrie",
+  LongName: "Prime Industries 8.5% NCD 2029",
+  Issuer: "700000046",
+  IssueCurrency: "INR",
+  Status: "1",
+  NominalValue: 25000000,
+  IssueStart: "2026-10-01",
+  SAP__Messages: [],
+  ...extra,
+});
+
+function config(fake) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "las-sec-test-")), "sap-services.json");
+  const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base };
+  writeFileSync(
+    file,
+    JSON.stringify({
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      services: { lasSanc: svc, trmSecClass: svc, trmMaster: svc },
+    }),
+  );
+  return file;
+}
+/* SAP's answers: a create returns the class it numbered, a change 200, a delete 204. */
+const sapAnswers = (payload, url, method) =>
+  method === "POST"
+    ? { status: 201, body: { ...payload, SecurityClass: "200300", ProductCategory: "40", SAP__Messages: [] } }
+    : method === "DELETE"
+      ? { status: 204 }
+      : { status: 200, body: bond("200300", payload) };
+async function live(fn, options) {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap({ sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES }, respond: sapAnswers, ...options });
+  try {
+    await fn(fake, config(fake));
+  } finally {
+    process.env.SAP_MODE = "simulation";
+    await fake.close();
+  }
+}
+/* prepareCommand then command(), as the command controller runs them. */
+async function run(s, action, b, cfg) {
+  const pre = await prepareCommand(s, maker, action, b, cfg);
+  return { pre, ...command(s, maker, action, b, pre) };
+}
+
+test("the collateral model maps onto the security class entity's own properties", () => {
+  assert.equal(shortNameOf("Prime Industries 8.5% NCD 2029"), "Prime Industrie");
+  const v = { ...collateral(), isin: "INE002A01018" };
+  assert.deepEqual(buildSecurityClassPayload(v, { create: true }), {
+    ProductType: "22B",
+    IssueCurrency: "INR",
+    Quotation: "2",
+    ShortName: "Prime Industrie",
+    LongName: "Prime Industries 8.5% NCD 2029",
+    Issuer: "0700000046",
+    NominalValue: 25000000,
+    IssueStart: "2026-10-01",
+  });
+  // ProductType and IssueCurrency are Immutable; ISIN and LTV have no SAP property.
+  const update = buildSecurityClassPayload(v, { create: false });
+  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "ltvPercent"]) assert.ok(!(k in update), k);
+});
+
+test("ISINs pass the standard ISO 6166 check, the same on the form and the server", () => {
+  for (const good of ["INE002A01018", "US0378331005", "INE009A01021", "GB0002634946", "INF200K01VT2"]) {
+    assert.equal(isinProblem(good), "", good);
+    assert.equal(formIsinProblem(good), "", good);
+  }
+  // INE002A0101T ends in a letter: the check digit is a number.
+  for (const bad of ["INE002A01019", "INE002A0101T", "US0378331006", "IN12345", "1NE002A01018", "INE002A0101X"]) {
+    assert.notEqual(isinProblem(bad), "", bad);
+    assert.notEqual(formIsinProblem(bad), "", bad);
+  }
+  assert.equal(formIsinProblem("ine002a01018"), "", "the form accepts lower case, as the server upper-cases it");
+});
+
+test("product types are SAP's, limited to the three security class categories", async () => {
+  const fake = await startFakeSap({ sets: { ProductType: PRODUCT_TYPES } });
+  try {
+    assert.deepEqual(
+      (await readProductTypes(fake.service)).map((t) => [t.code, t.name, t.entitySet]),
+      [
+        ["01A", "Stocks", "Stock"],
+        ["22B", "Loan: Debentures", "Bond"],
+        ["26B", "Inv: Mutual Funds", "InvestmentCertificate"],
+      ],
+    );
+  } finally {
+    await fake.close();
+  }
+});
+
+test("create posts to the product type's entity set and keeps SAP's number", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
+    assert.deepEqual(
+      fake.state.requests.map((r) => [r.method, r.path.split("/").pop()]),
+      [["POST", "Bond"]],
+    );
+    assert.equal(fake.state.requests[0].payload.NominalValue, 25000000);
+    assert.equal(pre.record.securityClass, "200300");
+    assert.ok(pre.message.includes("security class 200300 (22B Loan: Debentures)"), pre.message);
+    assert.equal(id, "Bond/200300");
+    const row = s.collateralMaster.find((x) => x.id === id);
+    assert.equal(row.isin, "INE002A01018");
+    assert.equal(row.ltvPercent, 50);
+    assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_CLASS_CREATED" && a.entity === id));
+  });
+});
+
+test("anything LAS or SAP's metadata would refuse never reaches SAP", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const refused = async (b, pattern) =>
+      assert.rejects(prepareCommand(s, maker, "collateralMasterCreate", collateral(b), cfg), pattern);
+    await refused({ productType: "ZZZ" }, /Select a product type/);
+    await refused({ nominalValue: 0 }, /more than zero/);
+    // Stock and investment certificate hold NominalValue as Edm.Decimal(15,6).
+    await refused({ productType: "01A", nominalValue: 1e9 }, /below/);
+    await refused({ longName: "x".repeat(61) }, /at most 60 characters in SAP \(61 entered\)/);
+    await refused({ issuer: "0799999999" }, /not in SAP's business partner list/);
+    await refused({ issueStart: "2026-02-30" }, /valid date/);
+    await refused({ isin: "" }, /ISIN is required/);
+    await refused({ isin: "INE002A01019" }, /check digit does not match/);
+    await refused({ isin: "IN12345" }, /12 characters/);
+    await refused({ ltvPercent: 120 }, /between 0 and 100/);
+    await assert.rejects(
+      prepareCommand(s, { username: "auditor", role: "auditor" }, "collateralMasterCreate", collateral(), cfg),
+      /Your role cannot perform this action/,
+    );
+    assert.equal(fake.state.requests?.length ?? 0, 0);
+  });
+});
+
+test("a second class with the same ISIN is refused before SAP is asked", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    await run(s, "collateralMasterCreate", collateral(), cfg);
+    await assert.rejects(
+      prepareCommand(s, maker, "collateralMasterCreate", collateral({ longName: "Another bond" }), cfg),
+      /ISIN INE002A01018 is already recorded on security class 200300/,
+    );
+    assert.equal(fake.state.requests.length, 1);
+  });
+});
+
+test("update patches the class by its key; the product type cannot change", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const key = { entitySet: "Bond", securityClass: "200300" };
+    await run(s, "collateralMasterUpdate", { ...collateral({ nominalValue: 30000000, ltvPercent: 45 }), ...key }, cfg);
+    const [req] = fake.state.requests;
+    assert.equal(req.method, "PATCH");
+    assert.equal(decodeURIComponent(req.path.split("/").pop()), "Bond('200300')");
+    assert.equal(req.payload.NominalValue, 30000000);
+    assert.ok(!("ProductType" in req.payload));
+    // A class SAP holds without a LAS row gains one on its first edit.
+    assert.equal(s.collateralMaster.find((x) => x.id === "Bond/200300").ltvPercent, 45);
+    await assert.rejects(
+      prepareCommand(s, maker, "collateralMasterUpdate", { ...collateral({ productType: "01A" }), ...key }, cfg),
+      /does not allow the product type/,
+    );
+    assert.equal(fake.state.requests.length, 1);
+  });
+});
+
+test("delete removes the class in SAP and LAS's ISIN and LTV with it", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    await run(s, "collateralMasterCreate", collateral(), cfg);
+    await run(s, "collateralMasterDelete", { entitySet: "Bond", securityClass: "200300" }, cfg);
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST", "DELETE"]);
+    assert.equal(s.collateralMaster.length, 0);
+    assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_CLASS_DELETED"));
+  });
+});
+
+test("SAP's own error text reaches the caller and nothing is saved", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      await assert.rejects(
+        prepareCommand(s, maker, "collateralMasterCreate", collateral(), cfg),
+        (e) => e.status === 502 && /Issuer 0700000046 has no issuer role/.test(e.message) && /Check the business partner/.test(e.message),
+      );
+      assert.equal(fake.state.requests.length, 1, "no retry");
+      assert.equal(s.collateralMaster, undefined);
+    },
+    {
+      respond: () => ({
+        status: 400,
+        body: { error: { code: "FWZZ/001", message: "Issuer 0700000046 has no issuer role", details: [{ message: "Check the business partner" }] } },
+      }),
+    },
+  );
+});
+
+test("simulation refuses collateral master writes rather than faking them", async () => {
+  process.env.SAP_MODE = "simulation";
+  const fake = await startFakeSap({ sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES }, respond: sapAnswers });
+  try {
+    await assert.rejects(
+      prepareCommand(seed(), maker, "collateralMasterCreate", collateral(), config(fake)),
+      (e) => e.status === 503 && /SAP_MODE=live/.test(e.message),
+    );
+    assert.equal(fake.state.requests?.length ?? 0, 0);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("the list follows SAP's pages and joins the issuer's name and LAS's ISIN and LTV", async () => {
+  const empty = () => ({ status: 200, body: { value: [] } });
+  const fake = await startFakeSap({
+    sets: {
+      businessPartnerSet: PARTNERS,
+      Stock: empty,
+      InvestmentCertificate: empty,
+      // Page one points on with SAP's server-absolute nextLink; page two ends the set.
+      Bond: (url) =>
+        url.searchParams.get("$skiptoken")
+          ? { status: 200, body: { value: [bond("200301", { Issuer: "799999999", LongName: "" })] } }
+          : {
+              status: 200,
+              body: {
+                value: [bond("200300")],
+                "@odata.nextLink": `${new URL(fakeBase).pathname}/Bond?$filter=x&sap-client=100&$skiptoken=100`,
+              },
+            },
+    },
+  });
+  const fakeBase = fake.base + "/sap/opu/odata4/svc/0001";
+  const service = { ...fake.service, key: "sec-test", base: fakeBase };
+  try {
+    const s = { collateralMaster: [{ id: "Bond/200300", isin: "INE002A01018", ltvPercent: 50 }] };
+    const rows = await readCollateralMaster(s, service, fake.service);
+    assert.deepEqual(
+      rows.map((r) => [r.id, r.issuer, r.issuerName, r.isin, r.ltvPercent]),
+      [
+        // SAP answers the issuer unpadded; the row carries businessPartnerSet's number.
+        ["Bond/200300", "0700000046", "Motherson Group LTD", "INE002A01018", 50],
+        ["Bond/200301", "799999999", "", "", null],
+      ],
+    );
+  } finally {
+    await fake.close();
+  }
+});

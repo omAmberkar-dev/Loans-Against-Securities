@@ -5,6 +5,7 @@ import {
   Activity,
   BarChart3,
   Building2,
+  Database,
   FileText,
   Landmark,
   Layers,
@@ -17,6 +18,7 @@ import {
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["customers", "Customer onboarding", Users],
+  ["collateralmaster", "Collateral master maintenance", Database],
   ["proposals", "Applications & sanctions", FileText],
   ["collateral", "Collateral & pledges", ShieldCheck],
   ["loans", "Loans & drawdowns", WalletCards],
@@ -31,6 +33,8 @@ export const DESC = {
   overview:
     "A clear view of your lending portfolio, collateral and daily operations.",
   customers: "Onboard customers, review documents and track KYC readiness.",
+  collateralmaster:
+    "Create and maintain the SAP security classes that collateral is recorded against.",
   proposals:
     "Guide every application from assessment to sanction and disbursement.",
   collateral:

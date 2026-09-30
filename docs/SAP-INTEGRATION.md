@@ -58,6 +58,53 @@ verification, 2026-09-23" below. Automated tests still run against a local fake 
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
 repeatable in CI, because each run creates a permanent business partner.
 
+### Loan application → SAP facility (ZFS_SD_TRMFAC, OData V4)
+
+In `live` mode, saving a loan application first POSTs a `Facility` to service `trmFac`
+(`server/integrations/sap/facility.mjs`), before the local transaction and only after the
+application has passed every LAS check on a throwaway copy. SAP's generated
+`FinancialTransaction` becomes the application's sanction number; simulation keeps a
+`SIM-SAN-` reference. The POST is never retried. Audit: `SAP_FACILITY_CREATED`,
+`SAP_FACILITY_FAILED`, `SAP_FACILITY_ORPHANED`.
+
+Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,
+`ContractDate` and `CreditLineValidFrom`; end date → `EndTerm`; requested amount →
+`CreditLineAmount`; `Currency` `INR`; loan type LAS → `ProductType` `FAC`,
+`TransactionType` `100`. The API refuses `PSL`, which the older ABAP flow used ("only
+FAC"). Penal interest, collateral, LTV and max loan have no property or related entity in
+the service and stay on the LAS application only.
+
+**Open item: not yet created live.** The 2026-09-30 attempt was refused by SAP's own
+validation: `VTBFHA-RCOMVALCL` (general valuation class, the API's `ValuationClass`) is
+required and "no derivation procedure found for partner 700000121", and "no payment
+details entered for transaction". Existing facilities use several valuation classes even
+for one partner, so LAS does not pick one. Either FI/TRM configures the derivation, or
+the valuation class for LAS facilities is confirmed and added to `buildFacilityPayload`.
+
+### Collateral master maintenance (ZFS_SD_TRMSECCLASS, OData V4)
+
+The Collateral master maintenance tab lists TRM security classes; "New collateral" and
+Edit open the form in the shared form dialog, as "New application" does. Classes are
+created, changed and deleted directly (no maker-checker) through service `trmSecClass`
+(`server/integrations/sap/security-class.mjs`). The product type decides the entity set:
+`Stock` (category 010), `InvestmentCertificate` (020) or `Bond` (040). SAP numbers the
+class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
+
+- Product types come from ZFS_SD_TRMMASTER (service `trmMaster`, read-only): its
+  `ProductType` rows of categories 10, 20 and 40, shown with `ProductTypeName`.
+- ISIN is checked to ISO 6166 (country letters, nine characters, Luhn check digit) on the
+  form and again on the server.
+- `ShortName` (required, 15 characters) is the first 15 characters of the long name, as
+  on the DS4 classes, and the form shows it. `Quotation` `2` (per unit) is sent on
+  create: SAP requires it, and it is the value almost every DS4 class carries.
+- ISIN and LTV % have no property in the service; LAS keeps them in `collateralMaster`,
+  keyed by entity set and security class.
+- DELETE is a logical deletion: SAP sets `Status` 0 → 2 and keeps the class, so the list
+  leaves status-2 classes out.
+
+Live-verified on 2026-09-30: security class **200244** (Bond, 22B) was created, updated
+and deleted through the application's own API.
+
 ## Verified target system
 
 ```

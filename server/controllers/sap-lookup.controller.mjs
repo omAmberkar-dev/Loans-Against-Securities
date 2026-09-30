@@ -1,8 +1,15 @@
+import { readWorkspace } from "../db/workspace.repository.mjs";
 import { sendJson } from "../http/response.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
 import {
+  lasSancService,
   readBusinessPartners,
   readCompanyCodes,
 } from "../integrations/sap/lookups.mjs";
+import {
+  readCollateralMaster,
+  readProductTypes,
+} from "../integrations/sap/security-class.mjs";
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */
 export async function getCompanyCodes({ res }) {
@@ -12,4 +19,18 @@ export async function getCompanyCodes({ res }) {
 /* GET /api/sap/business-partners — SAP businessPartnerSet, the Customer list. */
 export async function getBusinessPartners({ res }) {
   return sendJson(res, 200, { records: await readBusinessPartners() });
+}
+
+/* GET /api/sap/product-types — SAP's product types (ZFS_SD_TRMMASTER ProductType) a
+   collateral master record can be created with. */
+export async function getProductTypes({ res }) {
+  return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster")) });
+}
+
+/* GET /api/sap/collateral-master — SAP's security classes with LAS's ISIN and LTV.
+   A read, so it goes to SAP whatever SAP_MODE says, like the pick lists. */
+export async function getCollateralMaster({ res }) {
+  return sendJson(res, 200, {
+    records: await readCollateralMaster(readWorkspace(), sapService("trmSecClass"), lasSancService()),
+  });
 }
