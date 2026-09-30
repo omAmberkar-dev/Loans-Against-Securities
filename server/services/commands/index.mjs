@@ -16,6 +16,7 @@ import { collectionsCommands } from "./collections.mjs";
 import { riskCommands } from "./risk.mjs";
 import { operationsCommands } from "./operations.mjs";
 import { settingsCommands } from "./settings.mjs";
+import { collateralMasterCommands } from "./collateral-master.mjs";
 const handlers = {
   ...customerCommands,
   ...applicationCommands,
@@ -25,6 +26,7 @@ const handlers = {
   ...riskCommands,
   ...operationsCommands,
   ...settingsCommands,
+  ...collateralMasterCommands,
 };
 export function command(s, u, action, b, pre) {
   check(

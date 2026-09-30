@@ -30,6 +30,8 @@ export async function startFakeSap(options={}){
     // `sets: { companyCodeSet: rows | { status, body } }` serves an entity set of the LAS
     // sanction service: an array as its d.results, an object verbatim with its status.
     const set=state.sets?.[url.pathname.split('/').pop()];
+    // A function answers per request (a V4 set's pages): set(url) returns { status, body }.
+    if(req.method==='GET'&&typeof set==='function'){const r=set(url);return json(r.status,r.body);}
     if(req.method==='GET'&&set)return Array.isArray(set)?json(200,{d:{results:set}}):json(set.status,set.body);
     if(req.method==='GET'){
       const filter=url.searchParams.get('$filter')||'';
@@ -57,7 +59,10 @@ export async function startFakeSap(options={}){
     // entry per write, so a test can script "fail on the bank, succeed on the retry".
     const failure=Array.isArray(state.failWith)?state.failWith.shift():state.failWith;
     if(failure)return json(400,{error:{message:{value:failure}}});
-    const payload=JSON.parse(raw);
+    const payload=raw?JSON.parse(raw):undefined;
+    // `respond(payload, url, method)` answers a write to any other service (the Facility create)
+    // with { status, body }; the business partner create below is the default.
+    if(state.respond){state.posts.push(payload);state.requests=[...(state.requests||[]),{method:req.method,path:url.pathname,payload}];const {status,body}=await state.respond(payload,url,req.method);if(status===204){res.writeHead(204);return res.end();}return json(status,body);}
     state.posts.push(payload);
     const bp=String(300000000+state.posts.length);
     const created={...payload,BusinessPartner:bp};

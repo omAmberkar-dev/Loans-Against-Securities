@@ -1445,6 +1445,10 @@ tbody tr:hover {
   background: var(--sunk);
   cursor: default;
 }
+/* A field given two of the three columns (`span: 2`); a whole row on a tablet. */
+.form-grid.cols-3 .span-2 {
+  grid-column: span 2;
+}
 @media (max-width: 1100px) {
   .form-grid.cols-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1453,6 +1457,9 @@ tbody tr:hover {
 @media (max-width: 640px) {
   .form-grid.cols-3 {
     grid-template-columns: 1fr;
+  }
+  .form-grid.cols-3 .span-2 {
+    grid-column: auto;
   }
 }
 .details-grid {
@@ -2302,4 +2309,118 @@ tbody tr:hover {
 /* Anything that is a value rather than a label keeps the casing it was given. */
 :where(.app, .login) :where(code, input, textarea, select, td a, .avatar) {
   text-transform: none;
+}
+/* Edit and Delete in a collateral master row. */
+.row-actions {
+  display: flex;
+  gap: 14px;
+}
+
+/* Combo (components/Combo.jsx): a select-sized trigger and a compact list that opens
+   under it. The list lives in document.body, above dialogs. */
+.combo-trigger {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 7px 10px;
+  text-align: left;
+  font: inherit;
+}
+.form-grid.cols-3 .combo-trigger {
+  min-height: 36px;
+}
+.combo-trigger > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.combo-trigger > svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.combo.open .combo-trigger {
+  border-color: var(--blue);
+}
+.combo.open .combo-trigger > svg {
+  transform: rotate(180deg);
+}
+.combo-trigger:disabled {
+  background: var(--sunk);
+  cursor: default;
+}
+.combo-trigger[aria-invalid="true"] {
+  border-color: #bf4252;
+}
+.combo-placeholder {
+  color: var(--muted);
+}
+.combo-panel {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px #0c22482e;
+  overflow: hidden;
+}
+.combo-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.combo-search input {
+  border: 0;
+  min-height: 24px;
+  padding: 2px 0;
+  background: transparent;
+}
+.combo-search input:focus-visible {
+  outline: none;
+}
+.combo-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.combo-list:focus-visible {
+  outline: none;
+}
+.combo-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.combo-list li.active {
+  background: var(--sunk);
+}
+.combo-list li.selected {
+  color: var(--blue);
+  font-weight: 600;
+}
+.combo-list li.combo-empty {
+  color: var(--muted);
+  cursor: default;
 }

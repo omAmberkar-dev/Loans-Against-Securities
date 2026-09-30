@@ -36,6 +36,10 @@ export const permissions = {
   refundRequest: ["maker", "admin"],
   closeLoan: ["checker", "admin"],
   journalPost: ["checker", "admin"],
+  // Collateral master maintenance: a direct SAP write, no maker-checker step.
+  collateralMasterCreate: ["maker", "admin"],
+  collateralMasterUpdate: ["maker", "admin"],
+  collateralMasterDelete: ["maker", "admin"],
 };
 /*
  * The authorisation half of customerOpsApprove, callable BEFORE the transaction opens.

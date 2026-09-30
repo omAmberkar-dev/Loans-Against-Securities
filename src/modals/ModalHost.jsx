@@ -65,6 +65,7 @@ export function ModalHost() {
           fields={modal.fields}
           initial={modal.initial}
           columns={modal.columns}
+          submit={modal.submit}
           onClose={close}
           onSubmit={(v) =>
             act(modal.action, { ...v, ...modal.extra }).then((r) =>

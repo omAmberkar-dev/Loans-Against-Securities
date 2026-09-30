@@ -57,6 +57,25 @@ const WRITE_METHODS=new Set(['POST','PATCH','PUT','DELETE']);
 export const UNREACHABLE_MESSAGE='The request to SAP did not complete (network, TLS or timeout). The connection detail is in the LAS server log.';
 export const NON_JSON_MESSAGE='SAP answered with a response LAS could not read. The response is in the LAS server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
 
+/** The readable text of an OData error body: V4 error.message and error.details[], V2
+ *  message.value and innererror.errordetails[], and the fixed sentences above for an outage
+ *  or a non-JSON answer. Each distinct message once, in SAP's order. */
+export function odataErrorMessage(body,fallback='SAP refused the request without a readable message. Check the SAP Gateway error log (/IWFND/ERROR_LOG).'){
+  const error=body?.error,messages=[];
+  const add=m=>{const text=typeof m==='string'?m.trim():typeof m?.value==='string'?m.value.trim():'';if(text&&!messages.includes(text))messages.push(text);};
+  add(error?.message);
+  for(const d of Array.isArray(error?.details)?error.details:[])add(d?.message);
+  for(const d of Array.isArray(error?.innererror?.errordetails)?error.innererror.errordetails:[])add(d?.message);
+  return messages.length?messages.join(' '):fallback;
+}
+
+/* SAP_TRACE=1 prints every SAP call to the server log: service, method, path and query,
+   the JSON body sent, and SAP's status and reply. Never the authorization header, the
+   cookies or the CSRF token. For checking what the screens send; leave it off otherwise,
+   as bodies carry customer data. */
+const trace=(...parts)=>{if(process.env.SAP_TRACE==='1')console.log('[SAP]',...parts);};
+const clip=(v,n=4000)=>{const t=typeof v==='string'?v:JSON.stringify(v);return t.length>n?t.slice(0,n)+' …('+t.length+' chars)':t;};
+
 function sessionFor(key){
   let session=sessions.get(key);
   if(!session){session={cookies:new Map(),token:undefined};sessions.set(key,session);}
@@ -124,7 +143,10 @@ export async function sapRequest(service,method,path,query='',body=undefined){
     if(payload!==undefined){headers['content-type']='application/json';headers['content-length']=Buffer.byteLength(payload);}
     if(needsToken&&session.token)headers['x-csrf-token']=session.token;
     const cookie=cookieHeader(session);if(cookie)headers.cookie=cookie;
+    trace(`→ ${service.key} ${method} /${String(path||'').replace(/^\/+/,'')}${query?'?'+decodeURIComponent(query):''}`,payload!==undefined?'\n  body: '+payload:'');
+    const started=Date.now();
     const res=await send(serviceUrl(service,path,query),{method,headers,body:payload,rejectUnauthorized:service.rejectUnauthorized,timeoutMs:service.timeoutMs});
+    trace(`← ${service.key} ${method} HTTP ${res.status} in ${Date.now()-started} ms`,res.raw?'\n  reply: '+clip(res.raw):'');
     storeCookies(session,res.headers['set-cookie']);
     let parsed={};
     // A non-JSON body is an SAP logon page or an ICM error page: it carries the hostname and

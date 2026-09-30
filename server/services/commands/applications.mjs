@@ -156,9 +156,10 @@ export const applicationCommands = {
       collateralValue: optNumber(b.collateralValue, 0.01),
       ltvPercent: optNumber(b.ltvPercent, 0, 100),
       companyCode: optText(b.companyCode, "Company code").toUpperCase(),
-      /* Assigned here, never entered: SAP's BAPI returns the real number once the
-         OData create is connected; until then a SIM- reference stands in for it. */
-      sanctionNo: id("SIM-SAN"),
+      /* Assigned here, never entered: in live mode it is the facility number SAP
+         generated (FinancialTransaction, created by prepareCommand before this runs);
+         in simulation a SIM- reference stands in for it. */
+      sanctionNo: pre?.facility?.number || id("SIM-SAN"),
       lan: optText(b.lan, "LAN"),
       // SAP's own values for a business partner chosen on the form, never the client's.
       partner: bp?.partner || c.sapCustomer || "",
@@ -246,6 +247,17 @@ export const applicationCommands = {
       "Issue end cannot be before the issue start.",
     );
     s.proposals.unshift(p);
+    if (pre?.facility)
+      audit(
+        s,
+        u,
+        "SAP_FACILITY_CREATED",
+        p.id,
+        [
+          `Facility ${pre.facility.number} in company code ${pre.facility.companyCode}`,
+          ...(pre.facility.messages || []),
+        ].join(" · "),
+      );
     entity = p.id;
     return entity;
   },

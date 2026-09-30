@@ -19,6 +19,9 @@ export const getSanctions = () => request("/sanctions");
 // SAP pick lists for the loan application (ZFS_LAS_SANC_2026_SRV).
 export const getCompanyCodes = () => request("/sap/company-codes");
 export const getBusinessPartners = () => request("/sap/business-partners");
+// Collateral master maintenance (ZFS_SD_TRMSECCLASS); writes go through runCommand.
+export const getProductTypes = () => request("/sap/product-types");
+export const getCollateralMaster = () => request("/sap/collateral-master");
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 export const resetWorkspace = (confirm) => request("/admin/reset", { confirm });

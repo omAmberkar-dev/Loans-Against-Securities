@@ -11,7 +11,9 @@ import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import {
   getBusinessPartners,
+  getCollateralMaster,
   getCompanyCodes,
+  getProductTypes,
 } from "../controllers/sap-lookup.controller.mjs";
 import {
   getScenario,
@@ -28,6 +30,8 @@ export const routes = [
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
+  { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },
+  { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
   { method: "POST", path: "/api/command", handler: runCommand },
   { method: "POST", path: "/api/admin/reset", handler: reset },
   { method: "GET", prefix: "/api/documents/", handler: downloadDocument },

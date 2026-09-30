@@ -36,6 +36,30 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/ZFS_LAS_SANC_2026_SRV",
       "description": "ZFS_LAS_SANC_2026_SRV — LAS sanction service; companyCodeSet and businessPartnerSet feed the loan application's Company code and Customer lists (read-only)"
+    },
+    "trmFac": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
+      "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here"
+    },
+    "trmSecClass": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecclass_o4_api/srvd_a2x/sap/zfs_sd_trmsecclass/0001",
+      "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them"
+    },
+    "trmMaster": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmmaster_o4_api/srvd_a2x/sap/zfs_sd_trmmaster/0001",
+      "description": "ZFS_SD_TRMMASTER (OData V4, read-only) — TRM customising; ProductType feeds the collateral master's Product type list"
     }
   }
 }

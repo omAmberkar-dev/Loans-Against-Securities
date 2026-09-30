@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
+import { createApplicationFacility } from "./facility.mjs";
+import { prepareCollateralMaster } from "./security-class.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -160,6 +162,30 @@ export function sapCustomerService(configPath) {
   return service;
 }
 
+/* The TRM facility service the loan application creates its sanction in; undefined in
+   simulation, where the application keeps a SIM-SAN reference instead. */
+export function sapFacilityService(configPath) {
+  if (effectiveSapMode() !== "live") return undefined;
+  return sapService("trmFac", configPath);
+}
+
+/* A registry service by key, configured or refused with the reason. Reads use it in
+   either mode; writes only once effectiveSapMode() is "live". */
+export function sapService(key, configPath) {
+  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const service = services.get(key);
+  if (!service)
+    throw new DomainError(`SAP service "${key}" is not defined in config/sap-services.json`, 503);
+  if (service.unavailable)
+    throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
+  return service;
+}
+export const COLLATERAL_MASTER_ACTIONS = [
+  "collateralMasterCreate",
+  "collateralMasterUpdate",
+  "collateralMasterDelete",
+];
+
 /*
  * Looks up the business partner already carrying this LAS customer id. Returns the
  * BusinessPartner number, or null when SAP answered with no matching row.
@@ -264,9 +290,32 @@ const inFlight = new Set();
  * so the caller's fast path is unchanged.
  */
 export async function prepareCommand(s, u, action, b, configPath) {
-  // The loan application reads SAP's customer and company code lists (lookups.mjs).
-  if (action === "proposalCreate")
-    return prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
+  /* The loan application reads SAP's customer and company code lists (lookups.mjs)
+     and, in live mode, creates its SAP facility (facility.mjs). */
+  if (action === "proposalCreate") {
+    const pre = await prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
+    const service = sapFacilityService(configPath);
+    if (!service) return pre;
+    return { ...pre, facility: await createApplicationFacility(s, u, b, pre, service) };
+  }
+  /* Collateral master maintenance is a write to SAP and nothing else, so simulation
+     refuses it rather than inventing a class the SAP list will never show. */
+  if (COLLATERAL_MASTER_ACTIONS.includes(action)) {
+    if (effectiveSapMode() !== "live")
+      throw new DomainError(
+        "Collateral master records are maintained in SAP, and LAS is running in simulation (SAP_MODE). Set SAP_MODE=live to create, change or delete them.",
+        503,
+      );
+    return prepareCollateralMaster(
+      s,
+      u,
+      action,
+      b,
+      sapService("trmSecClass", configPath),
+      configPath ? lasSancService(configPath) : undefined,
+      sapService("trmMaster", configPath),
+    );
+  }
   if (action !== "customerOpsApprove") return undefined;
   const service = sapCustomerService(configPath);
   if (!service) return undefined;

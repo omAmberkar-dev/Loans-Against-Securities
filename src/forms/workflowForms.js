@@ -17,7 +17,7 @@ const SECURITY_TYPE = {
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
-const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
+export const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
 const POLICY_LTV = {
   "Equity Shares": "equityLtv",
   "Equity MF": "equityMfLtv",

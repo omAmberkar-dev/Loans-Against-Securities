@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button } from "./Button.jsx";
+import { Combo } from "./Combo.jsx";
 import { Field } from "./Field.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
 /*
@@ -15,6 +16,10 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *  - load(): a select whose options come from the API when the form opens. Until
  *    they arrive it reads "Loading…"; a failure, or an empty list (`empty` names
  *    it), shows under the field and blocks the save. There is no fallback list.
+ *  - combo: true — a select drawn as a compact list that always opens downwards, with a
+ *    search box when it is long (Combo.jsx). Required unless `required: false`.
+ *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
+ *  - maxLength: the most characters a text input accepts (an SAP field's length).
  *  - component: the field draws itself across the grid (a list of lines, say), given
  *    { value, onChange, error, ...props }; serialize(value) turns what it holds into
  *    what is submitted. Its check() message shows once a save has been tried.
@@ -36,6 +41,9 @@ function normalise(fields, values) {
       errors[f.name] = f.minMessage || `Must be at least ${f.min}.`;
     out[f.name] = value;
   }
+  // A combo is not a native select, so the browser's own "required" does not cover it.
+  for (const f of fields.filter((f) => f.combo && f.required !== false))
+    if (values[f.name] === "" || values[f.name] == null) errors[f.name] = "Select one.";
   for (const f of fields.filter((f) => f.serialize))
     out[f.name] = f.serialize(values[f.name]);
   for (const f of fields.filter((f) => f.compute)) out[f.name] = f.compute(out);
@@ -56,6 +64,18 @@ function Picker({ f, value, onChange, remote }) {
   const short = f.display && value !== "" ? f.display(value) : null;
   const options = remote ? remote.options : f.options;
   const ink = f.display ? { color: "var(--ink)" } : undefined;
+  if (f.combo)
+    return (
+      <Combo
+        label={f.label}
+        options={options.map((o) => ({ value: o.value ?? o, label: o.label ?? o }))}
+        value={value}
+        onChange={onChange}
+        disabled={remote ? !options.length : undefined}
+        busy={remote?.loading}
+        placeholder={remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
+      />
+    );
   const select = (
     <select
       value={value}
@@ -123,6 +143,9 @@ export function Form({
     [tried, setTried] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    /* Set synchronously on submit: `busy` disables the button only after a render,
+       and a double click lands two submits before that — two SAP facilities. */
+    saving = useRef(false),
     // Options of each load() field: { loading } → { options } or { options: [], error }.
     [remote, setRemote] = useState(() =>
       Object.fromEntries(
@@ -154,9 +177,11 @@ export function Form({
     else if (r.error) errors[name] = r.error;
   async function save(e) {
     e.preventDefault();
+    if (saving.current) return;
     setTried(true);
     const bad = fields.find((f) => errors[f.name]);
     if (bad) return setError(`${bad.label}: ${errors[bad.name]}`);
+    saving.current = true;
     setBusy(true);
     setError("");
     try {
@@ -168,6 +193,7 @@ export function Form({
     } catch (e) {
       setError(e.message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -242,6 +268,7 @@ export function Form({
               <Field
                 key={f.name}
                 label={f.label}
+                className={f.span === 2 ? "span-2" : ""}
                 required={f.required !== false && f.type !== "checkbox"}
               >
                 {f.options || f.load ? (
@@ -291,6 +318,7 @@ export function Form({
                     /* Figures are entered right-aligned, the way they are read back. */
                     className={f.type === "number" ? "amount" : undefined}
                     placeholder={f.placeholder}
+                    maxLength={f.maxLength}
                     step={f.step || "any"}
                     min={f.min}
                     max={f.max}
