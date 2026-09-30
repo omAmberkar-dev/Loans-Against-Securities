@@ -344,7 +344,7 @@ test("React screens render and application form persists through the API boundar
       "Collateral details",
     ],
   );
-  assert.equal(form.querySelectorAll(".field").length, 10);
+  assert.equal(form.querySelectorAll(".field").length, 9);
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
@@ -465,11 +465,17 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].rate, 12);
   assert.equal(state.proposals[0].tenure, 36);
   assert.equal(state.proposals[0].stage, 10);
-  // Saving opens the new application with its assigned, read-only sanction number.
+  // Saving opens the new application by its Application ID; the sanction number is
+  // assigned on save but is not part of the application detail.
   const sanctionNo = state.proposals[0].sanctionNo;
   assert.match(sanctionNo, /^SIM-SAN-/);
   await until(() =>
-    doc.querySelector("[role=dialog]")?.textContent.includes(sanctionNo),
+    doc
+      .querySelector("[role=dialog]")
+      ?.textContent.includes(state.proposals[0].id),
+  );
+  assert.ok(
+    !doc.querySelector("[role=dialog]").textContent.includes(sanctionNo),
   );
   assert.ok(!doc.querySelector("[role=dialog] form"));
   doc.querySelector('button[aria-label="Close dialog"]').click();
@@ -484,13 +490,20 @@ test("React screens render and application form persists through the API boundar
     .find((b) => b.textContent === state.proposals[0].id)
     .click();
   await until(() => doc.querySelector("[role=dialog]"));
-  assert.match(
-    doc.querySelector("[role=dialog]").textContent,
-    /Linked collateral/,
-  );
-  assert.match(
-    doc.querySelector("[role=dialog]").textContent,
-    /Repayment schedule/,
+  // The detail shows only what the Maker entered, in the form's own sections.
+  const detail = doc.querySelector("[role=dialog]").textContent;
+  for (const heading of [
+    "Customer & application details",
+    "Loan application details",
+    "Collateral details",
+    "Collateral summary",
+  ])
+    assert.ok(detail.includes(heading), heading);
+  assert.match(detail, /SEC02/);
+  assert.match(detail, /SEC05/);
+  assert.doesNotMatch(
+    detail,
+    /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,
   );
   doc.querySelector('button[aria-label="Close dialog"]').click();
   await until(() => !doc.querySelector("[role=dialog]"));

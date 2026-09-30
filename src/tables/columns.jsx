@@ -41,6 +41,7 @@ export function tableColumns(workspace) {
       label: "Outstanding (₹)",
       render: (r) => num(r.outstanding),
     },
+    { key: "createdBy", label: "Created by" },
     {
       key: "createdAt",
       label: "Raised",

@@ -87,7 +87,7 @@ function customerForPartner(s, u, bp) {
   s.customers.push(c);
   audit(s, u, "customerLinkedFromSap", c.id, `Business partner ${bp.partner}`);
   return c;
-}
+} 
 export const applicationCommands = {
   proposalCreate(s, u, b, { pre } = {}) {
     let entity;
@@ -105,7 +105,10 @@ export const applicationCommands = {
     const c = bp
         ? customerForPartner(s, u, bp)
         : find(s.customers, b.customerId),
-      prod = find(s.products, productId),
+      /* The form sends the fixed loan type "LAS"; it resolves to the regular
+         revolving credit line, the default loan against securities. A specific
+         product id is still accepted from other callers. */
+      prod = find(s.products, b.productId === "LAS" ? "LAS01" : productId),
       startDate = optDate(b.startDate),
       endDate = optDate(b.endDate);
     check(
