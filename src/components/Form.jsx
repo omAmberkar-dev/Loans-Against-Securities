@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "./Button.jsx";
 import { Field } from "./Field.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
@@ -12,6 +12,9 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *    the save.
  *  - compute(values): read-only, recalculated from the other (normalised) values on
  *    every change so it can never go stale. Submitted unless `submit: false`.
+ *  - load(): a select whose options come from the API when the form opens. Until
+ *    they arrive it reads "Loading…"; a failure, or an empty list (`empty` names
+ *    it), shows under the field and blocks the save. There is no fallback list.
  *  - component: the field draws itself across the grid (a list of lines, say), given
  *    { value, onChange, error, ...props }; serialize(value) turns what it holds into
  *    what is submitted. Its check() message shows once a save has been tried.
@@ -49,20 +52,23 @@ function normalise(fields, values) {
  * the select's own text is made transparent and the short form is drawn over it, so
  * it stays a native, keyboard-accessible select.
  */
-function Picker({ f, value, onChange }) {
+function Picker({ f, value, onChange, remote }) {
   const short = f.display && value !== "" ? f.display(value) : null;
+  const options = remote ? remote.options : f.options;
   const ink = f.display ? { color: "var(--ink)" } : undefined;
   const select = (
     <select
       value={value}
       required={f.required !== false}
+      disabled={remote ? !options.length : undefined}
+      aria-busy={remote?.loading || undefined}
       style={short != null ? { color: "transparent" } : undefined}
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="" style={ink}>
-        Select…
+        {remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
       </option>
-      {f.options.map((o) => (
+      {options.map((o) => (
         <option key={o.value ?? o} value={o.value ?? o} style={ink}>
           {o.label ?? o}
         </option>
@@ -116,8 +122,36 @@ export function Form({
     [left, setLeft] = useState({}),
     [tried, setTried] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // Options of each load() field: { loading } → { options } or { options: [], error }.
+    [remote, setRemote] = useState(() =>
+      Object.fromEntries(
+        fields
+          .filter((f) => f.load)
+          .map((f) => [f.name, { loading: true, options: [] }]),
+      ),
+    );
+  useEffect(() => {
+    let open = true;
+    for (const f of fields.filter((f) => f.load))
+      Promise.resolve()
+        .then(f.load)
+        .then(
+          (options) => ({
+            options,
+            error: options.length ? "" : f.empty || "No options were returned.",
+          }),
+          (e) => ({ options: [], error: e.message }),
+        )
+        .then((r) => open && setRemote((all) => ({ ...all, [f.name]: r })));
+    return () => {
+      open = false;
+    };
+  }, [fields]);
   const { out, errors } = normalise(fields, values);
+  for (const [name, r] of Object.entries(remote))
+    if (r.loading) errors[name] = "Still loading. Wait a moment.";
+    else if (r.error) errors[name] = r.error;
   async function save(e) {
     e.preventDefault();
     setTried(true);
@@ -210,9 +244,10 @@ export function Form({
                 label={f.label}
                 required={f.required !== false && f.type !== "checkbox"}
               >
-                {f.options ? (
+                {f.options || f.load ? (
                   <Picker
                     f={f}
+                    remote={remote[f.name]}
                     value={values[f.name]}
                     onChange={(v) => setValues({ ...values, [f.name]: v })}
                   />
@@ -273,7 +308,11 @@ export function Form({
                     }
                   />
                 )}{" "}
-                {(PARSE[f.type] || f.check) &&
+                {remote[f.name]?.error ? (
+                  <small role="alert">
+                    <em>{remote[f.name].error}</em>
+                  </small>
+                ) : (PARSE[f.type] || f.check) &&
                 values[f.name] !== "" &&
                 errors[f.name] &&
                 (left[f.name] || f.check) ? (

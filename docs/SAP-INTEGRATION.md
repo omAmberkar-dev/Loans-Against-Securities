@@ -32,6 +32,27 @@ local LAS transaction did not — e.g. another request moved the customer, or a 
 validation failed — so the real, permanent SAP business partner is recorded in the audit
 trail even though no field on the customer record points at it).
 
+### Loan application pick lists (ZFS_LAS_SANC_2026_SRV)
+
+The loan application's **Company code** and **Customer** dropdowns are read from SAP
+(service `lasSanc`) each time the form opens, through `GET /api/sap/company-codes`
+(`companyCodeSet`: `Companycode`, `Companyname`) and `GET /api/sap/business-partners`
+(`businessPartnerSet`: `BusinessPartner`, `PartnerCategory`, `Name1`, `Name2`). These
+are reads, so they go to SAP in both `SAP_MODE`s. There is no fallback list: an outage,
+an SAP error or an unexpected response shape shows under the field and blocks the save.
+The service implements no `$top`, `$filter` or single-entity GET (501), so each lookup
+reads the whole set.
+
+Customer type follows `PartnerCategory`: `1` Individual, `2` Organization. The form
+submits the BP number as `partner` and `loanType: "LAS"` (stored as product LAS01).
+Before `proposalCreate` runs, `prepareApplication` (`server/integrations/sap/lookups.mjs`)
+re-reads both lists and confirms the company code and partner; the partner's name and
+type are taken from SAP, never from the request. The application is then raised
+against the LAS customer whose `sapCustomer` equals that BP. If there is none, a
+`Draft` customer carrying the BP number is created (audit `customerLinkedFromSap`); its
+KYC must be completed before the application passes stage 40, and its operations
+approval adopts the existing BP rather than creating another.
+
 **The live path has now been exercised against DS4 with a real write.** See "Live
 verification, 2026-09-23" below. Automated tests still run against a local fake SAP
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not

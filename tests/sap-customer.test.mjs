@@ -316,6 +316,25 @@ test("a second concurrent approval is refused while one is in flight", async () 
   }
 });
 
+test("a customer linked from a loan application adopts its business partner without a POST", async () => {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await startFakeSap();
+  const configPath = fakeSapConfig(fake);
+  try {
+    const s = seed();
+    const c = verifiedCustomerFixture(s);
+    c.sapCustomer = "1000000042";
+    const r = await prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }, configPath);
+    assert.deepEqual(r, { sapCustomer: "1000000042", adopted: true });
+    assert.equal(fake.state.writes, 0, "a linked customer must never create a second partner");
+  } finally {
+    await fake.close();
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    process.env.SAP_MODE = "simulation";
+  }
+});
+
 /*
  * C1 and C2 regression guards. Both assert fake.state.writes === 0: an SAP business
  * partner can be blocked or archived but never deleted, so "the command was refused" is

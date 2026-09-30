@@ -2,6 +2,7 @@
  * The form definitions behind each workflow button. Each opens the shared form modal;
  * submitting it runs the named command through the API.
  */
+import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
 import { indian, maxLoanAmount } from "../utils/amount.js";
 import { day } from "../utils/format.js";
 import { CollateralLines, ltv, newLine, units } from "./CollateralLines.jsx";
@@ -13,6 +14,10 @@ const SECURITY_TYPE = {
   "Debt MF": "Debt MF",
 };
 /* Collateral type → the settings key holding its policy LTV, each line's default. */
+/* A numeric SAP number as SAP's own screens show it, without the leading zeros its
+   ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
+   value is what is submitted. */
+const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
 const POLICY_LTV = {
   "Equity Shares": "equityLtv",
   "Equity MF": "equityMfLtv",
@@ -40,8 +45,9 @@ export function workflowForms(workspace) {
       nf("dematId", "Demat account / client ID"),
     ]);
   /* The loan application: three sections, three fields to a row, and only these
-     fields. The customer's name (shown with its code) and type are read from the
-     customer master, and the max loan amount is always the total of each collateral
+     fields. Company code and customer are SAP's lists (companyCodeSet and
+     businessPartnerSet), read each time the form opens; the customer's type follows
+     from the business partner chosen, and the max loan amount is always the total of each collateral
      line's value × its own LTV ÷ 100 — none of them can be typed. The sanction
      number is assigned on save and shown on the application afterwards. */
   /* Collateral lines: value is quantity × the security's master price, to the paisa;
@@ -75,30 +81,55 @@ export function workflowForms(workspace) {
         return n + `${security(l.securityId)?.name} is already listed.`;
     }
   };
-  const newProposal = () =>
-    form(
+  /* Blended LTV: the max loan as a share of the collateral value, as the server
+     stores it. */
+  const blendedLtv = (lines) => {
+    const total = lineTotal(lines),
+      max = maxTotal(lines);
+    return total && max != null ? Math.round((max / total) * 10000) / 100 : null;
+  };
+  const newProposal = () => {
+    /* The business partners as SAP returned them, by BP number, so the customer type
+       can be read from the one chosen. Filled when the Customer list loads. */
+    const partners = new Map();
+    return form(
       "New loan application",
       "proposalCreate",
       [
         nf("hCustomer", "Customer and application details", { type: "heading" }),
-        // Entered each time: there are several company codes, so none is assumed.
+        // SAP's company codes; the code is submitted, its name shown beside it.
         nf("companyCode", "Company code", {
-          placeholder: "e.g. 1000",
+          load: () =>
+            getCompanyCodes().then((r) =>
+              r.records.map((c) => ({
+                value: c.code,
+                label: c.name ? `${c.code} – ${c.name}` : c.code,
+              })),
+            ),
+          empty: "SAP returned no company codes.",
+        }),
+        /* SAP's business partners. The BP number is the value submitted (as
+           `partner`); the name shows beside it and is never sent in its place. */
+        nf("partner", "Customer", {
+          load: () =>
+            getBusinessPartners().then((r) =>
+              r.records.map((p) => {
+                partners.set(p.partner, p);
+                const shown = unpadded(p.partner);
+                return {
+                  value: p.partner,
+                  label: p.name ? `${shown} – ${p.name}` : shown,
+                };
+              }),
+            ),
+          empty: "SAP returned no customers.",
           check: (v) =>
-            v.companyCode && !/^[A-Za-z0-9]{1,4}$/.test(v.companyCode.trim())
-              ? "Up to 4 letters or digits (SAP company code)."
+            v.partner && !partners.get(v.partner)?.customerType
+              ? "SAP does not record this partner as an individual or an organization."
               : undefined,
         }),
-        // One field for code and name: both show, open or closed; the code is submitted.
-        nf("customerId", "Customer", {
-          options: data.customers.map((c) => ({
-            value: c.id,
-            label: `${c.id} – ${c.name}`,
-          })),
-        }),
         nf("customerType", "Customer type", {
-          compute: (v) => customer(v.customerId)?.type,
-          submit: false,
+          compute: (v) => partners.get(v.partner)?.customerType,
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
         nf("requested", "Requested amount (₹)", {
@@ -115,10 +146,9 @@ export function workflowForms(workspace) {
               ? "Cannot be before the start date."
               : undefined,
         }),
-        // The application's existing penalCharges; optional, and the server caps it at 50%.
+        // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
           type: "percent",
-          required: false,
           placeholder: "e.g. 2%",
           check: (v) =>
             v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
@@ -150,17 +180,22 @@ export function workflowForms(workspace) {
           compute: (v) => lineTotal(v.collateralLines),
           format: (n) => indian(n, true),
         }),
+        nf("ltvPercent", "LTV (%)", {
+          compute: (v) => blendedLtv(v.collateralLines),
+          format: (n) => n + "%",
+        }),
         nf("maxLoanAmount", "Max loan amount (₹)", {
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n, true),
         }),
       ],
       {},
-      // Not a form field: every application is a loan against securities.
-      { productId: "LAS" },
+      // No loan type input: every application from this form is an LAS loan.
+      { loanType: "LAS" },
       (r) => setModal({ type: "proposal", id: r.id }),
       3,
     );
+  };
   const addCollateral = (pid = "") =>
     form("Add collateral & initiate pledge", "collateralAdd", [
       nf("proposalId", "Application / facility", {

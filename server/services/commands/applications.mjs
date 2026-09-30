@@ -17,6 +17,7 @@ import {
   text,
   today,
 } from "../validation.mjs";
+import { audit } from "../ledger.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../db/seed.mjs";
 import {
@@ -38,14 +39,76 @@ const optChoice = (v, choices, label) => {
 };
 const flag = (v) => v === true || v === "true";
 const timeNow = () => new Date().toISOString().slice(11, 19);
+/* The form sends no loan type input, only loanType "LAS"; it is written as the
+   Credit Line · Regular product, whose rate and repayment rules then apply. */
+const LOAN_TYPE_PRODUCT = { LAS: "LAS01" };
+/*
+ * The LAS customer for an SAP business partner chosen on the application: the one
+ * already carrying that BP number, or else a new draft customer made from SAP's name
+ * and category, whose KYC must be completed before the application passes stage 40.
+ */
+function customerForPartner(s, u, bp) {
+  const linked = s.customers.filter((c) => c.sapCustomer === bp.partner);
+  check(
+    linked.length <= 1,
+    `LAS holds ${linked.length} customers for business partner ${bp.partner} (${linked
+      .map((c) => c.id)
+      .join(", ")}). Resolve the duplicate before raising an application.`,
+  );
+  if (linked[0]) return linked[0];
+  const c = {
+    id: id("CUS"),
+    name: bp.name || bp.partner,
+    pan: "",
+    // The customer master's vocabulary: an SAP organization is a Corporate customer.
+    type: bp.customerType === "Individual" ? "Individual" : "Corporate",
+    email: "",
+    phone: "",
+    address: "",
+    city: "",
+    state: "",
+    pincode: "",
+    gst: "",
+    tan: "",
+    lei: "",
+    dematBank: "",
+    dpId: "",
+    dematId: "",
+    status: "Draft",
+    dedupe: "Pending",
+    documents: [],
+    createdBy: u.username,
+    createdAt: today(),
+    customerCode: "",
+    sapCustomer: bp.partner,
+    verifiedBy: "",
+    opsApprovedBy: "",
+  };
+  s.customers.push(c);
+  audit(s, u, "customerLinkedFromSap", c.id, `Business partner ${bp.partner}`);
+  return c;
+} 
 export const applicationCommands = {
-  proposalCreate(s, u, b) {
+  proposalCreate(s, u, b, { pre } = {}) {
     let entity;
-    const c = find(s.customers, b.customerId),
+    /* With `partner`, the customer is an SAP business partner that prepareCommand has
+       confirmed against SAP (pre.businessPartner); otherwise a LAS customer id. */
+    const bp = pre?.businessPartner;
+    check(
+      blank(b.partner) || bp?.partner === String(b.partner).trim(),
+      "The customer could not be confirmed in SAP. Try again.",
+    );
+    const productId = blank(b.productId)
+      ? LOAN_TYPE_PRODUCT[b.loanType]
+      : b.productId;
+    check(productId, "Select a valid loan type.");
+    const c = bp
+        ? customerForPartner(s, u, bp)
+        : find(s.customers, b.customerId),
       /* The form sends the fixed loan type "LAS"; it resolves to the regular
          revolving credit line, the default loan against securities. A specific
          product id is still accepted from other callers. */
-      prod = find(s.products, b.productId === "LAS" ? "LAS01" : b.productId),
+      prod = find(s.products, b.productId === "LAS" ? "LAS01" : productId),
       startDate = optDate(b.startDate),
       endDate = optDate(b.endDate);
     check(
@@ -97,7 +160,13 @@ export const applicationCommands = {
          OData create is connected; until then a SIM- reference stands in for it. */
       sanctionNo: id("SIM-SAN"),
       lan: optText(b.lan, "LAN"),
-      partnerDesc: c.name,
+      // SAP's own values for a business partner chosen on the form, never the client's.
+      partner: bp?.partner || c.sapCustomer || "",
+      partnerDesc: bp?.name || c.name,
+      customerType: bp?.customerType || c.type,
+      loanType: blank(b.loanType)
+        ? ""
+        : optChoice(b.loanType, Object.keys(LOAN_TYPE_PRODUCT), "loan type"),
       productType: prod.sap,
       productCategory: optChoice(
         b.productCategory,
