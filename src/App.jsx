@@ -79,10 +79,13 @@ export function App() {
     window.addEventListener("hashchange", hash);
     return () => window.removeEventListener("hashchange", hash);
   }, []);
+  // Resolves with the fresh workspace (undefined when it could not be read).
   async function reload() {
     try {
-      setData(await getWorkspace());
+      const fresh = await getWorkspace();
+      setData(fresh);
       setError("");
+      return fresh;
     } catch (e) {
       setError(e.message);
     }

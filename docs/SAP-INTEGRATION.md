@@ -60,11 +60,18 @@ repeatable in CI, because each run creates a permanent business partner.
 
 ### Loan application → SAP facility (ZFS_SD_TRMFAC, OData V4)
 
-In `live` mode, saving a loan application first POSTs a `Facility` to service `trmFac`
-(`server/integrations/sap/facility.mjs`), before the local transaction and only after the
-application has passed every LAS check on a throwaway copy. SAP's generated
-`FinancialTransaction` becomes the application's sanction number; simulation keeps a
-`SIM-SAN-` reference. The POST is never retried. Audit: `SAP_FACILITY_CREATED`,
+The maker's save creates no facility, and the application has no Sanction No until a
+checker approves it. The checker's **Approve** in the application pop-up (stage 30,
+sanction approval) then POSTs a `Facility` to service `trmFac` in `live` mode
+(`server/integrations/sap/facility.mjs`). The POST happens before the local transaction,
+and only after the approval has passed every LAS check (checker role, four eyes,
+eligible collateral) on a throwaway copy. The server fetches the CSRF token and session
+cookie and reuses them (`client.mjs`). The browser never holds SAP credentials and never
+sends a Sanction No. SAP's generated `FinancialTransaction` becomes the Sanction No, and
+the application moves to stage 31; simulation assigns a `SIM-SAN-` reference instead.
+The POST is never retried. On success the checker sees "Successfully Approved /
+Sanction No done: …". On any SAP error the checker sees SAP's message in an error
+pop-up, and the application stays pending. Audit: `SAP_FACILITY_CREATED`,
 `SAP_FACILITY_FAILED`, `SAP_FACILITY_ORPHANED`.
 
 Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,

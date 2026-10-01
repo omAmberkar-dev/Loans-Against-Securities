@@ -309,7 +309,8 @@ export function workflowForms(workspace) {
       );
     else
       form(
-        p.stage === 30 ? "Approve sanction" : "Advance application",
+        // Stage 30 is approved from the application itself (ApproveButton), not here.
+        "Advance application",
         "proposalAdvance",
         [
           nf("reference", "Review notes", {

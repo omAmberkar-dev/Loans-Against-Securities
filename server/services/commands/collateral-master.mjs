@@ -15,13 +15,15 @@ import { audit } from "../ledger.mjs";
 const decimals = (n) => (String(n).split(".")[1] || "").length;
 
 /*
- * The ISIN rule (ISO 6166), checked one part at a time so the message names the part:
+ * The ISIN rule, checked one part at a time so the message names the part:
  *   characters 1–2   country code, letters (IN for India)
  *   characters 3–11  issuer and security, letters or digits (for India, character 3
  *                    is the issuer type, E for a company: INE002A01018)
- *   character 12     check digit, a number that must match the first 11 (Luhn)
- * Returns the reason an ISIN fails, or "" when it is valid. The form (src/utils/isin.js)
- * applies the same rule for its live message.
+ *   character 12     check digit, a number
+ * A wrong structure is refused. Whether the check digit matches the ISIN standard's
+ * calculation is only a caution (isinCheckDigitWarning), never a refusal.
+ * Returns the reason an ISIN is refused, or "" when it is accepted.
+ * The form (src/utils/isin.js) applies the same rule.
  */
 export function isinProblem(input) {
   const isin = String(input ?? "").trim().toUpperCase();
@@ -33,10 +35,19 @@ export function isinProblem(input) {
     return "Characters 3–11 identify the issuer and security and must be letters or digits.";
   if (!/[0-9]$/.test(isin))
     return "Character 12 is the check digit and must be a number (0–9).";
+  return "";
+}
+
+/* A caution, not a refusal: the check digit that the ISIN standard computes from the
+   first 11 characters (Luhn), when the one entered differs. A mismatch usually means a
+   typing error, but the ISIN is still accepted. "" when it matches or cannot be read. */
+export function isinCheckDigitWarning(input) {
+  const isin = String(input ?? "").trim().toUpperCase();
+  if (isinProblem(isin)) return "";
   const expected = checkDigit(isin.slice(0, 11));
   return isin[11] === expected
     ? ""
-    : `The check digit does not match: for ${isin.slice(0, 11)} it is ${expected}, so the ISIN would be ${isin.slice(0, 11)}${expected}. Check it for a typing error.`;
+    : `Check digit: the ISIN standard gives ${expected} for ${isin.slice(0, 11)} (${isin.slice(0, 11)}${expected}). Saved as entered; check it for a typing error.`;
 }
 
 /* The ISO 6166 check digit of an ISIN's first 11 characters: letters become 10–35

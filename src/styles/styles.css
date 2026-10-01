@@ -2424,3 +2424,25 @@ tbody tr:hover {
   color: var(--muted);
   cursor: default;
 }
+
+/* ResultModal: the outcome of an SAP action. */
+.result {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.result p {
+  margin: 0 0 6px;
+  line-height: 1.55;
+}
+.result p:first-child {
+  font-weight: 600;
+}
+.result-success > svg {
+  color: #1f8a5b;
+  flex: none;
+}
+.result-error > svg {
+  color: #bf4252;
+  flex: none;
+}

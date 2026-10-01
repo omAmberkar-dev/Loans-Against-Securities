@@ -16,6 +16,8 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *  - load(): a select whose options come from the API when the form opens. Until
  *    they arrive it reads "Loading…"; a failure, or an empty list (`empty` names
  *    it), shows under the field and blocks the save. There is no fallback list.
+ *  - warn(values): a caution shown under the field that does NOT block the save (a
+ *    check() message does).
  *  - combo: true — a select drawn as a compact list that always opens downwards, with a
  *    search box when it is long (Combo.jsx). Required unless `required: false`.
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
@@ -347,6 +349,8 @@ export function Form({
                   <small role="alert">
                     <em>{errors[f.name]}</em>
                   </small>
+                ) : f.warn && values[f.name] !== "" && f.warn(out) ? (
+                  <small className="warn-text">{f.warn(out)}</small>
                 ) : (
                   f.hint && <small>{f.hint}</small>
                 )}

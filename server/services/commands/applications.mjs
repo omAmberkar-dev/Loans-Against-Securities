@@ -156,10 +156,10 @@ export const applicationCommands = {
       collateralValue: optNumber(b.collateralValue, 0.01),
       ltvPercent: optNumber(b.ltvPercent, 0, 100),
       companyCode: optText(b.companyCode, "Company code").toUpperCase(),
-      /* Assigned here, never entered: in live mode it is the facility number SAP
-         generated (FinancialTransaction, created by prepareCommand before this runs);
-         in simulation a SIM- reference stands in for it. */
-      sanctionNo: pre?.facility?.number || id("SIM-SAN"),
+      /* Never entered, and empty until the checker approves the sanction (stage 30):
+         then it is the facility number SAP generated (FinancialTransaction), or a SIM-
+         reference in simulation. See proposalAdvance. */
+      sanctionNo: "",
       lan: optText(b.lan, "LAN"),
       // SAP's own values for a business partner chosen on the form, never the client's.
       partner: bp?.partner || c.sapCustomer || "",
@@ -247,21 +247,10 @@ export const applicationCommands = {
       "Issue end cannot be before the issue start.",
     );
     s.proposals.unshift(p);
-    if (pre?.facility)
-      audit(
-        s,
-        u,
-        "SAP_FACILITY_CREATED",
-        p.id,
-        [
-          `Facility ${pre.facility.number} in company code ${pre.facility.companyCode}`,
-          ...(pre.facility.messages || []),
-        ].join(" · "),
-      );
     entity = p.id;
     return entity;
   },
-  proposalAdvance(s, u, b) {
+  proposalAdvance(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id),
       c = find(s.customers, p.customerId);
     const next = { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[
@@ -281,6 +270,20 @@ export const applicationCommands = {
       p.approvedBy = u.username;
       p.approvedOn = today();
       p.approvedTime = timeNow();
+      /* The Sanction No is SAP's: the facility prepareCommand created for this approval
+         (live), or a SIM- reference (simulation). Never taken from the request. */
+      p.sanctionNo = pre?.facility?.number || id("SIM-SAN");
+      if (pre?.facility)
+        audit(
+          s,
+          u,
+          "SAP_FACILITY_CREATED",
+          p.id,
+          [
+            `Sanction No ${pre.facility.number} (SAP facility) in company code ${pre.facility.companyCode}`,
+            ...(pre.facility.messages || []),
+          ].join(" · "),
+        );
     } else
       check(
         ["maker", "admin"].includes(u.role),

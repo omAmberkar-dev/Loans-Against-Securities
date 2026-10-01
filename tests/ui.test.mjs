@@ -465,18 +465,15 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].rate, 12);
   assert.equal(state.proposals[0].tenure, 36);
   assert.equal(state.proposals[0].stage, 10);
-  // Saving opens the new application by its Application ID; the sanction number is
-  // assigned on save but is not part of the application detail.
-  const sanctionNo = state.proposals[0].sanctionNo;
-  assert.match(sanctionNo, /^SIM-SAN-/);
+  // Saving opens the new application by its Application ID. It has no Sanction No
+  // until the checker approves it (SAP's facility number, or SIM-SAN- in simulation).
+  assert.equal(state.proposals[0].sanctionNo, "");
   await until(() =>
     doc
       .querySelector("[role=dialog]")
       ?.textContent.includes(state.proposals[0].id),
   );
-  assert.ok(
-    !doc.querySelector("[role=dialog]").textContent.includes(sanctionNo),
-  );
+  assert.match(doc.querySelector("[role=dialog]").textContent, /Pending sanction approval/);
   assert.ok(!doc.querySelector("[role=dialog] form"));
   doc.querySelector('button[aria-label="Close dialog"]').click();
   await until(() => !doc.querySelector("[role=dialog]"));
@@ -507,16 +504,16 @@ test("React screens render and application form persists through the API boundar
   );
   doc.querySelector('button[aria-label="Close dialog"]').click();
   await until(() => !doc.querySelector("[role=dialog]"));
-  // The Sanctions tab lists the sample records and the application just raised.
+  // The Sanctions tab lists the sample records; the new application is not sanctioned yet.
   [...doc.querySelectorAll(".tabs button")]
     .find((b) => b.textContent === "Sanctions")
     .click();
   await until(() =>
-    doc.querySelector(".table-count")?.textContent.includes("6 records"),
+    doc.querySelector(".table-count")?.textContent.includes("5 records"),
   );
   assert.match(doc.body.textContent, /Sample sanction records/);
   [...doc.querySelectorAll(".table-link")]
-    .find((b) => b.textContent === sanctionNo)
+    .find((b) => b.textContent === "SAN-2026-0001")
     .click();
   await until(() =>
     doc

@@ -11,7 +11,7 @@ import {
   shortNameOf,
 } from "../server/integrations/sap/security-class.mjs";
 import { isinProblem } from "../server/services/commands/collateral-master.mjs";
-import { isinProblem as formIsinProblem } from "../src/utils/isin.js";
+import { isinCheckDigitWarning, isinProblem as formIsinProblem } from "../src/utils/isin.js";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
 import { seed } from "../server/db/seed.mjs";
 import { command } from "../server/services/index.mjs";
@@ -113,17 +113,22 @@ test("the collateral model maps onto the security class entity's own properties"
   for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "ltvPercent"]) assert.ok(!(k in update), k);
 });
 
-test("ISINs pass the standard ISO 6166 check, the same on the form and the server", () => {
-  for (const good of ["INE002A01018", "US0378331005", "INE009A01021", "GB0002634946", "INF200K01VT2"]) {
-    assert.equal(isinProblem(good), "", good);
-    assert.equal(formIsinProblem(good), "", good);
+test("an ISIN's structure is enforced; its check digit only warns", () => {
+  // Accepted: the structure is right, whether or not the check digit matches.
+  for (const ok of ["INE002A01018", "US0378331005", "INF200K01VT2", "INE002A01045", "INE002A01019"]) {
+    assert.equal(isinProblem(ok), "", ok);
+    assert.equal(formIsinProblem(ok), "", ok);
   }
-  // INE002A0101T ends in a letter: the check digit is a number.
-  for (const bad of ["INE002A01019", "INE002A0101T", "US0378331006", "IN12345", "1NE002A01018", "INE002A0101X"]) {
+  // Refused: wrong length, no country letters, a symbol, a letter as the check digit.
+  for (const bad of ["IN12345", "1NE002A01018", "INE002A-1018", "INE002A0101T", "INE002A0104T"]) {
     assert.notEqual(isinProblem(bad), "", bad);
     assert.notEqual(formIsinProblem(bad), "", bad);
   }
-  assert.equal(formIsinProblem("ine002a01018"), "", "the form accepts lower case, as the server upper-cases it");
+  assert.equal(formIsinProblem("ine002a01018"), "", "lower case is accepted; the server upper-cases it");
+  // The caution names the digit the ISIN standard computes, and is silent when it matches.
+  assert.ok(isinCheckDigitWarning("INE002A01045").includes("gives 2 for INE002A0104 (INE002A01042)"));
+  assert.equal(isinCheckDigitWarning("INE002A01018"), "");
+  assert.equal(isinCheckDigitWarning("IN12345"), "", "a refused ISIN gets its refusal, not a caution");
 });
 
 test("product types are SAP's, limited to the three security class categories", async () => {
@@ -174,7 +179,7 @@ test("anything LAS or SAP's metadata would refuse never reaches SAP", async () =
     await refused({ issuer: "0799999999" }, /not in SAP's business partner list/);
     await refused({ issueStart: "2026-02-30" }, /valid date/);
     await refused({ isin: "" }, /ISIN is required/);
-    await refused({ isin: "INE002A01019" }, /check digit does not match/);
+    await refused({ isin: "INE002A0101T" }, /check digit and must be a number/);
     await refused({ isin: "IN12345" }, /12 characters/);
     await refused({ ltvPercent: 120 }, /between 0 and 100/);
     await assert.rejects(

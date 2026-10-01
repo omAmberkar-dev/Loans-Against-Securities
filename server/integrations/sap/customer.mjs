@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createApplicationFacility } from "./facility.mjs";
+import { approveApplicationFacility } from "./facility.mjs";
 import { prepareCollateralMaster } from "./security-class.mjs";
 
 /*
@@ -162,8 +162,8 @@ export function sapCustomerService(configPath) {
   return service;
 }
 
-/* The TRM facility service the loan application creates its sanction in; undefined in
-   simulation, where the application keeps a SIM-SAN reference instead. */
+/* The TRM facility service a checker's sanction approval creates the facility in;
+   undefined in simulation, where the approval assigns a SIM-SAN reference instead. */
 export function sapFacilityService(configPath) {
   if (effectiveSapMode() !== "live") return undefined;
   return sapService("trmFac", configPath);
@@ -290,13 +290,16 @@ const inFlight = new Set();
  * so the caller's fast path is unchanged.
  */
 export async function prepareCommand(s, u, action, b, configPath) {
-  /* The loan application reads SAP's customer and company code lists (lookups.mjs)
-     and, in live mode, creates its SAP facility (facility.mjs). */
-  if (action === "proposalCreate") {
-    const pre = await prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
+  // The loan application reads SAP's customer and company code lists (lookups.mjs).
+  if (action === "proposalCreate")
+    return prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
+  /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
+     (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */
+  if (action === "proposalAdvance") {
+    if (s.proposals.find((p) => p.id === b.id)?.stage !== 30) return undefined;
     const service = sapFacilityService(configPath);
-    if (!service) return pre;
-    return { ...pre, facility: await createApplicationFacility(s, u, b, pre, service) };
+    if (!service) return undefined;
+    return { facility: await approveApplicationFacility(s, u, b, service) };
   }
   /* Collateral master maintenance is a write to SAP and nothing else, so simulation
      refuses it rather than inventing a class the SAP list will never show. */

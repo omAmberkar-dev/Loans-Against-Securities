@@ -81,7 +81,8 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   const doc = dom.window.document;
   const pause = () => new Promise((r) => setTimeout(r, 30));
   async function until(fn, what = "") {
-    for (let i = 0; i < 80; i++) {
+    // Generous: the suite builds several bundles in parallel.
+    for (let i = 0; i < 250; i++) {
       if (fn()) return;
       await pause();
     }
@@ -160,15 +161,22 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await pick("Issuer", "700000046");
   setValue(field("Issue start"), "2026-10-01");
   setValue(field("LTV (%)"), "50");
-  // A wrong check digit is named under the field and blocks the save.
-  setValue(field("ISIN"), "INE002A01019");
+  // A letter as the check digit is refused under the field and blocks the save.
+  setValue(field("ISIN"), "INE002A0104T");
   await pause();
-  assert.match(field("ISIN").closest(".field").textContent, /check digit does not match: for INE002A0101 it is 8/);
+  assert.match(field("ISIN").closest(".field").querySelector("[role=alert]").textContent, /check digit and must be a number/);
   submitDialog();
   await pause();
   assert.equal(commands.length, 0);
   assert.match(dialog().querySelector(".error").textContent, /ISIN/);
+  // A check digit that differs from the standard's only cautions: no alert, save allowed.
+  setValue(field("ISIN"), "INE002A01045");
+  await pause();
+  assert.equal(field("ISIN").closest(".field").querySelector("[role=alert]"), null);
+  assert.match(field("ISIN").closest(".field").querySelector(".warn-text").textContent, /gives 2 for INE002A0104/);
   setValue(field("ISIN"), "INE002A01018");
+  await pause();
+  assert.equal(field("ISIN").closest(".field").querySelector(".warn-text"), null);
   await pause();
   // The product type shows with SAP's name.
   assert.equal(combo("Product type").textContent, "22B – Loan: Debentures");
