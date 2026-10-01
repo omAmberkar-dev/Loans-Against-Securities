@@ -110,7 +110,11 @@ export function App() {
     try {
       const r = await runCommand(action, payload);
       await reload();
-      if (close) setModal(null);
+      /* Saved in LAS, but SAP's copy of the application was not updated: said in a
+         dialog, not a notice that fades. */
+      if (r.warning)
+        setModal({ type: "result", tone: "error", title: "SAP not updated", lines: [r.warning] });
+      else if (close) setModal(null);
       // A command that created something in SAP names it (the facility number).
       setNotice(r.message || "Saved successfully.");
       return r;

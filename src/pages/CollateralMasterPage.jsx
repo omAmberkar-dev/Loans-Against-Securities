@@ -222,7 +222,7 @@ export function CollateralMasterPage() {
     <>
       <Panel
         title="Collateral master records"
-        subtitle="SAP security classes, created and changed in SAP directly, with the ISIN and LTV LAS keeps"
+        subtitle="SAP security classes (bonds and investment certificates) recorded in the LAS collateral table (ZFS_LAS_WEB_T002), with their ISIN and LTV"
         action={
           maker && (
             <Button onClick={create} tip="Create a security class in SAP">
@@ -272,7 +272,7 @@ export function CollateralMasterPage() {
 }
 
 /* One record's details, opened from its security class in the list: what SAP holds
-   for the class and the ISIN and LTV LAS keeps. Read-only: Edit and Delete stay on
+   for the class and its ISIN and LTV from ZFS_LAS_WEB_T002. Read-only: Edit and Delete stay on
    the record's row. */
 function CollateralDetail({ record: r, productType, onClose }) {
   return (

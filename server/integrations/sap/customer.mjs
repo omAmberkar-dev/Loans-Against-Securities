@@ -3,6 +3,7 @@ import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { approveApplicationFacility } from "./facility.mjs";
+import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 
 /*
@@ -169,6 +170,13 @@ export function sapFacilityService(configPath) {
   return sapService("trmFac", configPath);
 }
 
+/* The loan application's own SAP row (ZFS_SD_LASSANCTION, loan-sanction.mjs);
+   undefined in simulation, where the application is kept in LAS only. */
+export function sapLasSanctionService(configPath) {
+  if (effectiveSapMode() !== "live") return undefined;
+  return sapService("lasSanction", configPath);
+}
+
 /* A registry service by key, configured or refused with the reason. Reads use it in
    either mode; writes only once effectiveSapMode() is "live". */
 export function sapService(key, configPath) {
@@ -296,11 +304,23 @@ export async function prepareCommand(s, u, action, b, configPath) {
   if (action === "proposalCreate") {
     const bpService = configPath ? lasSancService(configPath) : undefined;
     const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;
-    const [pre, collateralMaster] = await Promise.all([
+    const [found, collateralMaster] = await Promise.all([
       prepareApplication(b, bpService),
       lines ? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService) : undefined,
     ]);
-    return lines ? { ...pre, collateralMaster } : pre;
+    const pre = lines ? { ...found, collateralMaster } : found;
+    /* Live mode saves the application's row in SAP first (LasSanction); SAP's serial
+       number is stored on the application. A refusal refuses the save. */
+    const service = sapLasSanctionService(configPath);
+    if (!service) return pre;
+    return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
+  }
+  /* Deleting an application deletes its SAP row first (live mode). */
+  if (action === "proposalDelete") {
+    const service = sapLasSanctionService(configPath);
+    if (!service) return undefined;
+    const lasSanction = await deleteApplicationSanction(s, u, b, service);
+    return lasSanction ? { lasSanction } : undefined;
   }
   /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
      (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */

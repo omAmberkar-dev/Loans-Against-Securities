@@ -12,13 +12,13 @@ const paise = (n) => Math.round(n * 100) / 100;
  * Collateral lines as sent ({ productType, entitySet, securityClass, quantity,
  * collateralValue, ltvPercent }) → the stored lines and their totals. The security must be one of the
  * collateral master's records as SAP returned them (`records`, readCollateralMaster),
- * of the product type the line names. Its LTV is the one LAS keeps for it in the
- * collateral master (`master`, workspace.collateralMaster), never the client's: a
- * class without one cannot be lent against, and an LTV sent that differs means the
- * master changed while the form was open. The collateral value is the one typed.
+ * of the product type the line names, and `lendable`: a bond with its row in
+ * ZFS_LAS_WEB_T002, the LAS collateral table (human, 2026-10-01). Its LTV is the one
+ * that row holds, never the client's: an LTV sent that differs means the row changed
+ * while the form was open. The collateral value is the one typed.
  * `fail(message)` throws; it is the caller's validation error.
  */
-export function collateralLinesFromMaster(lines, records, master, fail) {
+export function collateralLinesFromMaster(lines, records, fail) {
   if (!Array.isArray(lines) || !lines.length || lines.length > 50)
     fail("Add between one and fifty collateral lines.");
   const seen = new Set();
@@ -34,6 +34,11 @@ export function collateralLinesFromMaster(lines, records, master, fail) {
       fail(n + `${name} is not of product type ${productType}.`);
     if (seen.has(id)) fail(n + `${name} is already listed.`);
     seen.add(id);
+    if (!r.lendable)
+      fail(
+        n +
+          `security class ${r.securityClass} has no LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Only bonds with an LTV set in Collateral Master Maintenance can be lent against.`,
+      );
     // Units held, to three decimals (mutual fund units); recorded, not priced.
     const quantity = Number(l.quantity);
     if (
@@ -49,12 +54,7 @@ export function collateralLinesFromMaster(lines, records, master, fail) {
       Math.abs(value * 100 - Math.round(value * 100)) > 1e-6
     )
       fail(n + "enter a collateral value above zero, to the paisa.");
-    const ltvPercent = master.find((x) => x.id === id)?.ltvPercent ?? null;
-    if (ltvPercent == null)
-      fail(
-        n +
-          `security class ${r.securityClass} has no LTV in the collateral master. Set its LTV in Collateral Master Maintenance first.`,
-      );
+    const ltvPercent = r.ltvPercent;
     const sent = l.ltvPercent;
     if (sent !== undefined && sent !== null && sent !== "" && Number(sent) !== ltvPercent)
       fail(

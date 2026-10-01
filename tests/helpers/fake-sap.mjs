@@ -62,7 +62,7 @@ export async function startFakeSap(options={}){
     const payload=raw?JSON.parse(raw):undefined;
     // `respond(payload, url, method)` answers a write to any other service (the Facility create)
     // with { status, body }; the business partner create below is the default.
-    if(state.respond){state.posts.push(payload);state.requests=[...(state.requests||[]),{method:req.method,path:url.pathname,payload}];const {status,body}=await state.respond(payload,url,req.method);if(status===204){res.writeHead(204);return res.end();}return json(status,body);}
+    if(state.respond){state.posts.push(payload);state.requests=[...(state.requests||[]),{method:req.method,path:decodeURIComponent(url.pathname),payload,ifMatch:req.headers["if-match"]}];const {status,body}=await state.respond(payload,url,req.method);if(status===204){res.writeHead(204);return res.end();}return json(status,body);}
     state.posts.push(payload);
     const bp=String(300000000+state.posts.length);
     const created={...payload,BusinessPartner:bp};

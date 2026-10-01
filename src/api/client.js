@@ -13,7 +13,21 @@ export async function request(path, payload) {
         }
       : {}),
   });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error || "Request failed");
+  /* An empty or non-JSON body (the LAS server down behind the dev proxy, or a gateway
+     error page) must surface as a readable message, not a JSON parse error. */
+  let d;
+  try {
+    d = await r.json();
+  } catch {
+    d = null;
+  }
+  if (!r.ok)
+    throw new Error(
+      d?.error ||
+        (r.status >= 500 && !d
+          ? `The LAS server did not answer (HTTP ${r.status}). Check that it is running (npm run dev) and try again.`
+          : `Request failed (HTTP ${r.status}).`),
+    );
+  if (!d) throw new Error("The LAS server answered with a response the screen could not read.");
   return d;
 }

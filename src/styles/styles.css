@@ -65,17 +65,18 @@ h3 {
 }
 h1 {
   font-size: 23px;
-  letter-spacing: -0.65px;
-  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-weight: 800;
   margin-bottom: 8px;
 }
 h2 {
   font-size: 18px;
-  letter-spacing: -0.35px;
+  letter-spacing: -0.01em;
+  font-weight: 800;
 }
 h3 {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 700;
   margin-bottom: 5px;
 }
 small {
@@ -204,52 +205,59 @@ textarea {
   height: 35px;
   width: auto;
 }
+/* Sidebar type matches ALM Central's DSA rail: 15/700 brand, 9px bold tagline,
+   11px uppercase section label, 12px nav labels (700 when active). */
 .brand strong {
   display: block;
-  color: var(--navy);
-  font-size: 17px;
-  letter-spacing: -0.4px;
+  color: #1c3b61;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .brand small {
   display: block;
-  font-size: 10px;
-  margin-top: 5px;
-  font-weight: 550;
-  letter-spacing: 0.15px;
+  font-size: 9px;
+  margin-top: 4px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #637690;
 }
 .workspace-label {
   display: block;
-  color: var(--muted);
+  color: #637690;
   font-size: 11px;
-  font-weight: 650;
-  padding: 2px 24px 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 0 24px 9px;
 }
 .sidebar nav {
   padding: 0 12px;
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 .sidebar nav button {
   display: flex;
   align-items: center;
   gap: 11px;
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   text-align: left;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
-  color: #71849e;
-  padding: 10px 12px;
-  font-size: 11.5px;
+  color: #65768c;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.35;
 }
 .sidebar nav button:hover {
   background: var(--sunk);
   color: var(--blue);
 }
 .sidebar nav button.active {
-  background: #e9f2ff;
-  color: #0765d3;
-  font-weight: 650;
+  background: #eaf3ff;
+  color: #1766c0;
+  font-weight: 700;
 }
 .sidebar nav button b {
   margin-left: auto;
@@ -313,8 +321,8 @@ textarea {
   flex: 1;
 }
 .profile b {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
 }
 .profile small {
   display: block;
@@ -448,7 +456,7 @@ textarea {
   font-size: 12px;
   color: var(--muted);
   margin: 0;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 .heading-actions {
   display: flex;
@@ -789,7 +797,7 @@ textarea {
 .search input {
   padding-left: 32px;
   min-height: 31px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .table-tools select {
   width: auto;
@@ -1991,9 +1999,6 @@ tbody tr:hover {
   }
   .brand {
     padding-left: 20px;
-  }
-  .brand strong {
-    font-size: 16px;
   }
   .brand small {
     font-size: 10px;

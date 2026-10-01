@@ -197,6 +197,9 @@ export const applicationCommands = {
       createdTime: timeNow(),
       approvedOn: null,
       approvedTime: null,
+      /* SAP's serial number of the application's row in ZFS_LAS_WEB_T001 (LasSanction),
+         which prepareCommand created in live mode; "" in simulation. */
+      sapSrNo: pre?.lasSanction?.srNo || "",
     };
     check(
       Number.isInteger(p.tenure),
@@ -217,7 +220,6 @@ export const applicationCommands = {
       const { lines, total, maxLoan } = collateralLinesFromMaster(
         b.collateralLines,
         pre.collateralMaster,
-        s.collateralMaster || [],
         (m) => check(false, m),
       );
       check(
@@ -251,8 +253,40 @@ export const applicationCommands = {
       "Issue end cannot be before the issue start.",
     );
     s.proposals.unshift(p);
+    if (pre?.lasSanction)
+      audit(
+        s,
+        u,
+        "SAP_LAS_SANCTION_CREATED",
+        p.id,
+        `Serial number ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001), ${pre.lasSanction.lines ?? 0} collateral line(s) (ZFS_LAS_WEB_T003)`,
+      );
     entity = p.id;
     return entity;
+  },
+  /* A maker removes an application raised in error, before it reaches sanction
+     approval. Its SAP row (live mode) was deleted by prepareCommand first. Collateral
+     already recorded against it would be left without an application, so it blocks. */
+  proposalDelete(s, u, b, { pre } = {}) {
+    const p = find(s.proposals, b.id);
+    check(
+      [10, 20].includes(p.stage),
+      "Only an application that has not reached sanction approval can be deleted.",
+    );
+    check(
+      !s.collateral.some((c) => c.proposalId === p.id),
+      "Collateral is recorded against this application, so it cannot be deleted.",
+    );
+    s.proposals = s.proposals.filter((x) => x.id !== p.id);
+    if (pre?.lasSanction)
+      audit(
+        s,
+        u,
+        "SAP_LAS_SANCTION_DELETED",
+        p.id,
+        `Serial number ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode}${pre.lasSanction.alreadyGone ? " was already gone in SAP" : " deleted in SAP"}`,
+      );
+    return p.id;
   },
   proposalAdvance(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id),

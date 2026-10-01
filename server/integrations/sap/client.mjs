@@ -132,13 +132,16 @@ async function fetchCsrfToken(service){
  * Every other status, success or failure, means SAP answered — a 400 on a bad payload must
  * not be reported as an outage.
  */
-export async function sapRequest(service,method,path,query='',body=undefined){
+/* `extraHeaders` adds request headers, e.g. If-Match for a V4 PATCH or DELETE that
+   carries the entity's @odata.etag. They are not traced (an ETag is not sensitive, but
+   the trace line stays one per call). */
+export async function sapRequest(service,method,path,query='',body=undefined,extraHeaders={}){
   const session=sessionFor(service.key);
   const needsToken=WRITE_METHODS.has(method);
   if(needsToken&&!session.token)await fetchCsrfToken(service);
   const payload=body===undefined?undefined:JSON.stringify(body);
   const attempt=async()=>{
-    const headers={accept:'application/json'};
+    const headers={accept:'application/json',...extraHeaders};
     if(service.authHeader)headers.authorization=service.authHeader;
     if(payload!==undefined){headers['content-type']='application/json';headers['content-length']=Buffer.byteLength(payload);}
     if(needsToken&&session.token)headers['x-csrf-token']=session.token;

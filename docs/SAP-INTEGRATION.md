@@ -104,13 +104,64 @@ class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
 - `ShortName` (required, 15 characters) is the first 15 characters of the long name, as
   on the DS4 classes, and the form shows it. `Quotation` `2` (per unit) is sent on
   create: SAP requires it, and it is the value almost every DS4 class carries.
-- ISIN and LTV % have no property in the service; LAS keeps them in `collateralMaster`,
-  keyed by entity set and security class.
+- ISIN and LTV %: for a **Bond** or **InvestmentCertificate** they are SAP's. Since
+  2026-10-01 both entities have `Isin` and `Ltv`, kept in `ZFS_LAS_WEB_T002` (the LAS collateral table, keyed by class id). LAS sends both
+  on create and update and reads them back from SAP. A bond without a T002 row answers
+  `Isin ""` / `Ltv 0`. `Ltv` cannot be `$filter`ed ("The database column 'LTV' is
+  unknown"), so LAS filters after reading. Stock has no such property.
+- The list shows **only the classes that have a row in `ZFS_LAS_WEB_T002`** (2026-10-01).
+  For bonds SAP applies this itself: the Bond set returns only class ids present in T002
+  (`ZCL_FS_TRM_SECCLASS_QUERY`). For investment certificates LAS filters.
+  Bond and InvestmentCertificate are read, and a class counts as having a row when SAP answers a non-blank `Isin`
+  or a non-zero `Ltv`. A T002 row holding neither cannot be told apart from no row. "New
+  collateral" offers the `ZFS_SD_TRMMASTER` `ProductType` rows of categories **20 and 40**
+  (investment certificates and bonds), and both write their T002 row on create and update.
+- Of those, the bonds whose row holds an LTV (`lendable`) are the loan application's
+  collateral lines, at that LTV.
 - DELETE is a logical deletion: SAP sets `Status` 0 → 2 and keeps the class, so the list
   leaves status-2 classes out.
 
 Live-verified on 2026-09-30: security class **200244** (Bond, 22B) was created, updated
 and deleted through the application's own API.
+
+### Loan application record (ZFS_SD_LASSANCTION, OData V4)
+
+Service `lasSanction` (`server/integrations/sap/loan-sanction.mjs`): one row of
+`ZFS_LAS_WEB_T001` per application, keyed by `CompanyCode` + `SrNo`. SAP draws `SrNo`
+from number range `ZFS_LAS01`. Live mode only. In simulation the application stays in
+LAS and the Sanctions tab shows the sample records.
+
+| LAS event | SAP call | When |
+|---|---|---|
+| Application saved (`proposalCreate`) | `POST LasSanction`; SAP's `SrNo` is stored as `sapSrNo` | Before the transaction. A refusal refuses the save (`SAP_LAS_SANCTION_FAILED`) |
+| Every stage change (`proposalAdvance`) and rejection (`proposalReject`) | `GET` for the ETag, then `PATCH` with `If-Match` | After the commit. A refusal leaves the stage saved, returns a `warning` and audits `SAP_LAS_SANCTION_SYNC_FAILED` |
+| Delete application (`proposalDelete`, maker, stage 10/20, no collateral recorded) | `GET` for the ETag, then `DELETE` with `If-Match`; a 404 counts as gone | Before the transaction |
+| Sanctions tab (`GET /api/sanctions`) | `GET LasSanction` (all pages) | Joined to the LAS application by company code + `SrNo` for LAN, term, rate and utilisation |
+
+Mapping: `Status` is `01` on create and is never changed by LAS (no other ZDE_LAS_STATUS
+values are defined yet). `CustomerCode` is the BP, `CustomerName`/`CustomerType` come from
+SAP's partner list, `PenalInterest` is penal charges, `LoanType` is `LAS`, and
+`RequestedAmount` is the requested amount. `SanctionNo` is the facility number set at
+approval. `CollateralValue`, `MaxLoanAmount` and the blended `LtvPct` are always sent.
+Every collateral line is a row of `ZFS_LAS_WEB_T003`: the child entity
+`LasSanctionCollateral` (key `CompanyCode`, `SrNo`, `Security`), created with
+`POST LasSanction(...)/_Collateral` (`Security`, `Quantity`, `CollateralValue`, `LtvPct`,
+`MaxLoanAmount`, `Currency`) right after the header. The header's own `CollateralType` /
+`Security` / `Quantity` stay blank. Deep insert is refused on this gateway (virus-scan profile
+`/IWBEP/V4/ODATA_UPLOAD` inactive), hence one POST per line. A refused line deletes the header
+again, so the save is refused whole. Deleting the header deletes its lines, and the Sanctions
+tab reads them with `$expand=_Collateral`. Amounts always travel with
+`Currency`, or SAP refuses them. If the local save fails after SAP created or deleted the
+row, LAS logs and audits `SAP_LAS_SANCTION_ORPHANED`.
+
+Observed on DS4/100: SAP stores `CustomerCode` without leading zeros (`700000046`) and
+upper-cases `CustomerType` (`ORGANIZATION`).
+
+Live-verified on 2026-10-01 with T003 lines: header 10000009 plus 2 lines (200245, 200246) read
+back with their stamps, PATCH, then DELETE with the lines cascading (T003 empty again). Earlier,
+through LAS's own integration code: POST → `SrNo` 10000004,
+list read, PATCH with If-Match (`SanctionNo`, name changed, `Status` kept `01`), DELETE,
+and a second DELETE answered "already gone". The table was empty again afterwards.
 
 ## Verified target system
 

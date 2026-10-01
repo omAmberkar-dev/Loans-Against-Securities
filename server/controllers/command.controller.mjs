@@ -4,7 +4,9 @@ import { sendJson } from "../http/response.mjs";
 import {
   effectiveSapMode,
   prepareCommand,
+  sapLasSanctionService,
 } from "../integrations/sap/customer.mjs";
+import { syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { audit, command, migrate } from "../services/index.mjs";
 
 /* One audit row, in its own short transaction, for events that happen outside command():
@@ -85,6 +87,12 @@ export async function runCommand({ req, res, user: u }) {
           // The same rule for a facility: SAP created it, the application did not save.
           detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
+        } else if (pre?.lasSanction && b.action === "proposalCreate") {
+          detail = `SAP row ${pre.lasSanction.srNo} was created in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001) but the application was not saved: ${e.message}`;
+          console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
+        } else if (pre?.lasSanction && b.action === "proposalDelete") {
+          detail = `SAP row ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} was deleted but application ${b.payload?.id || "unknown"} was not: ${e.message}`;
+          console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
         } else if (pre?.record) {
           // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
           detail = `${pre.message} LAS did not save its side of it (ISIN, LTV): ${e.message}`;
@@ -99,9 +107,11 @@ export async function runCommand({ req, res, user: u }) {
       ? "SAP_CUSTOMER_ORPHANED"
       : pre?.facility
         ? "SAP_FACILITY_ORPHANED"
-        : pre?.record
-          ? "SAP_SECURITY_CLASS_ORPHANED"
-          : "";
+        : pre?.lasSanction
+          ? "SAP_LAS_SANCTION_ORPHANED"
+          : pre?.record
+            ? "SAP_SECURITY_CLASS_ORPHANED"
+            : "";
     if (orphan) {
       try {
         recordAudit(u, orphan, b.payload?.id || "Workspace", detail);
@@ -115,6 +125,11 @@ export async function runCommand({ req, res, user: u }) {
     }
     throw e;
   }
+  /* A stage change or rejection that committed is copied to the application's SAP row
+     (live mode). After the commit, never before: LAS owns the stage, so SAP refusing
+     the copy must not undo an approval. A failure is audited and reported as a warning. */
+  const synced = await syncAfterCommit(u, b);
+  if (synced.warning) result.warning = synced.warning;
   /* A facility SAP created goes back with the result, so the screen can name it. */
   if (pre?.facility)
     return sendJson(res, 200, {
@@ -127,6 +142,17 @@ export async function runCommand({ req, res, user: u }) {
       sanctionNo: pre.facility.number,
       message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
+  /* An application saved or deleted in live mode names its SAP row. */
+  if (pre?.lasSanction)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      srNo: pre.lasSanction.srNo,
+      message:
+        b.action === "proposalDelete"
+          ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
+          : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+    });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)
     return sendJson(res, 200, {
@@ -136,4 +162,26 @@ export async function runCommand({ req, res, user: u }) {
       message: pre.message,
     });
   return sendJson(res, 200, { ok: true, ...result });
+}
+
+const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject"]);
+async function syncAfterCommit(u, b) {
+  if (!SYNCED_ACTIONS.has(b.action) || effectiveSapMode() !== "live") return {};
+  const id = b.payload?.id;
+  const p = readWorkspace().proposals.find((x) => x.id === id);
+  if (!p?.sapSrNo) return {};
+  try {
+    await syncApplicationSanction(p, sapLasSanctionService());
+    recordAudit(u, "SAP_LAS_SANCTION_UPDATED", id, `Serial number ${p.sapSrNo} in company code ${p.companyCode} updated in SAP`);
+    return {};
+  } catch (e) {
+    const warning = `Saved in LAS, but SAP's copy of the application (serial number ${p.sapSrNo}) was not updated: ${e.message}`;
+    console.error(`SAP_LAS_SANCTION_SYNC_FAILED application=${id}: ${e.message}`);
+    try {
+      recordAudit(u, "SAP_LAS_SANCTION_SYNC_FAILED", id, warning);
+    } catch (auditError) {
+      console.error("Could not record SAP_LAS_SANCTION_SYNC_FAILED:", auditError?.message || String(auditError));
+    }
+    return { warning };
+  }
 }
