@@ -115,6 +115,20 @@ test("React screens render and application form persists through the API boundar
   const doc = dom.window.document;
   await until(() => doc.querySelector(".sidebar"));
   assert.match(doc.body.textContent, /Your lending operations, at a glance/);
+  // Tooltips: resting on a sidebar item shows its page's description, which the item
+  // is then described by; Esc hides it.
+  const navItem = [...doc.querySelectorAll(".sidebar nav button")].find((b) => b.textContent.includes("Collateral master"));
+  assert.equal(navItem.getAttribute("title"), null, "no native title as well");
+  navItem.dispatchEvent(new dom.window.Event("pointerover", { bubbles: true }));
+  await until(() => doc.querySelector("[role=tooltip]"));
+  assert.equal(
+    doc.querySelector("[role=tooltip]").textContent,
+    "Create and maintain the SAP security classes that collateral is recorded against.",
+  );
+  assert.equal(navItem.getAttribute("aria-describedby"), "app-tooltip");
+  doc.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => !doc.querySelector("[role=tooltip]"));
+  assert.equal(navItem.getAttribute("aria-describedby"), null);
   for (const hash of [
     "customers",
     "proposals",

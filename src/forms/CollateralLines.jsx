@@ -110,22 +110,23 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                 <input
                   type="checkbox"
                   aria-label="Select all collateral lines"
+                  data-tip="Select every line, to delete them together"
                   checked={all}
                   onChange={() => setTicked(all ? [] : lines.map((l) => l.key))}
                 />
               </th>
-              <th style={{ ...cell, width: 210 }}>Collateral type *</th>
-              <th style={cell}>Security *</th>
-              <th style={{ ...cell, width: 110 }} className="numeric">
+              <th style={{ ...cell, width: 210 }} data-tip="SAP product type, the same list Collateral Master Maintenance uses">Collateral type *</th>
+              <th style={cell} data-tip="A security class from the collateral master, of the type chosen">Security *</th>
+              <th style={{ ...cell, width: 110 }} className="numeric" data-tip="Units held, up to 3 decimals. Saved with the line.">
                 Quantity *
               </th>
-              <th style={{ ...cell, width: 150 }} className="numeric">
+              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value lent against. Type 10,00,000, 10L or 1Cr.">
                 Collateral value (₹) *
               </th>
-              <th style={{ ...cell, width: 90 }} className="numeric">
+              <th style={{ ...cell, width: 90 }} className="numeric" data-tip="The security's LTV from the collateral master. It cannot be edited.">
                 LTV %
               </th>
-              <th style={{ ...cell, width: 130 }} className="numeric">
+              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Collateral value × LTV ÷ 100">
                 Max loan (₹)
               </th>
             </tr>
@@ -238,7 +239,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         readOnly
                         aria-readonly="true"
                         tabIndex={-1}
-                        title="From the security's collateral master record"
+                        data-tip="From the security's collateral master record. It cannot be edited."
                         placeholder="—"
                         value={ltv == null ? "" : ltv + "%"}
                       />
@@ -275,6 +276,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
         <Button
           type="button"
           secondary
+          tip="Add another security to this application"
           onClick={() => onChange([...lines, newLine()])}
         >
           <Plus size={15} />
@@ -284,6 +286,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
           type="button"
           secondary
           disabled={!ticked.length}
+          tip="Remove the ticked lines"
           onClick={remove}
         >
           <Trash2 size={15} />

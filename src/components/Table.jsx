@@ -63,6 +63,7 @@ export function Table({
           <Search size={15} />
           <input
             aria-label={"Search " + name}
+            data-tip="Searches every column"
             placeholder={"Search " + name.toLowerCase() + "…"}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -117,7 +118,7 @@ export function Table({
         <span className="table-count">{list.length} records</span>
         <button
           className={exportLabel ? "button secondary" : "icon-button"}
-          title="Export CSV"
+          data-tip="Download the records shown, with the filters applied, as a CSV file"
           aria-label={"Export " + name}
           onClick={() => csv(name, cols, list)}
         >
@@ -133,6 +134,7 @@ export function Table({
                 <th key={c.key} className={numeric(c) ? "numeric" : undefined}>
                   <button
                     className={numeric(c) ? "numeric" : undefined}
+                    data-tip={`Sort by ${c.label.toLowerCase()}; click again to reverse`}
                     onClick={() =>
                       setSort({
                         key: c.key,
@@ -163,6 +165,7 @@ export function Table({
                       <button
                         className="table-link"
                         aria-label={"Open " + (r.name || r.id || "record")}
+                        data-tip="Open details"
                         onClick={() => onRow(r)}
                       >
                         {c.render ? c.render(r) : r[c.key]}

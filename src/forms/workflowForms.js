@@ -113,6 +113,7 @@ export function workflowForms(workspace) {
         nf("hCustomer", "Customer and application details", { type: "heading" }),
         // SAP's company codes; the code is submitted, its name shown beside it.
         nf("companyCode", "Company code", {
+          tip: "The SAP company code the facility is booked in",
           load: () =>
             getCompanyCodes().then((r) =>
               r.records.map((c) => ({
@@ -125,6 +126,7 @@ export function workflowForms(workspace) {
         /* SAP's business partners. The BP number is the value submitted (as
            `partner`); the name shows beside it and is never sent in its place. */
         nf("partner", "Customer", {
+          tip: "An SAP business partner. Its BP number is saved.",
           load: () =>
             getBusinessPartners().then((r) =>
               r.records.map((p) => {
@@ -143,6 +145,7 @@ export function workflowForms(workspace) {
               : undefined,
         }),
         nf("customerType", "Customer type", {
+          tip: "From the business partner's category in SAP. It cannot be edited.",
           compute: (v) => partners.get(v.partner)?.customerType,
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
@@ -162,6 +165,7 @@ export function workflowForms(workspace) {
         }),
         // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
+          tip: "Extra interest charged on overdue amounts, up to 50%",
           type: "percent",
           placeholder: "e.g. 2%",
           check: (v) =>
@@ -177,14 +181,17 @@ export function workflowForms(workspace) {
           check: (v) => collateralProblem(v.collateralLines),
         }),
         nf("collateralValue", "Collateral value (₹)", {
+          tip: "The total of the collateral lines' values",
           compute: (v) => lineTotal(v.collateralLines),
           format: (n) => indian(n, true),
         }),
         nf("ltvPercent", "LTV (%)", {
+          tip: "The blended LTV: max loan amount ÷ collateral value",
           compute: (v) => blendedLtv(v.collateralLines),
           format: (n) => n + "%",
         }),
         nf("maxLoanAmount", "Max loan amount (₹)", {
+          tip: "The total of each line's collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n, true),
         }),

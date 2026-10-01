@@ -2446,3 +2446,40 @@ tbody tr:hover {
   color: #bf4252;
   flex: none;
 }
+/* Tooltips (components/Tooltip.jsx): ink on surface, so the dark theme inverts them
+   with its own tokens. Above everything, dialogs and their pick lists included. */
+.tooltip {
+  position: fixed;
+  z-index: 1100;
+  max-width: 280px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--navy);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  box-shadow: 0 4px 16px #0d172433;
+  pointer-events: none;
+  animation: tooltip-in 0.12s ease-out;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+.tooltip.below {
+  animation-name: tooltip-in-below;
+}
+@keyframes tooltip-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
+}

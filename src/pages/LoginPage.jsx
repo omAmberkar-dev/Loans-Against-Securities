@@ -65,7 +65,7 @@ function Captcha({ code, onRefresh }) {
         className="captcha-refresh"
         onClick={onRefresh}
         aria-label="Get a new captcha code"
-        title="New code"
+        data-tip="Get a new captcha code"
       >
         <RefreshCw size={15} />
       </button>

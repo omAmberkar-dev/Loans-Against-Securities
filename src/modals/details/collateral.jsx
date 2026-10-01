@@ -150,7 +150,7 @@ export function collateralDetail(workspace) {
         <Button
           secondary
           disabled={!substitutionOptions(c).length}
-          title={
+          tip={
             substitutionOptions(c).length
               ? undefined
               : "Add a replacement pledge and take it through the depository first."
