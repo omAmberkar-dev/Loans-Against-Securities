@@ -22,7 +22,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
 import { unpadded } from "../forms/workflowForms.js";
 import { indian } from "../utils/amount.js";
-import { isinProblem } from "../utils/isin.js";
+import { isinCheckDigitWarning, isinProblem } from "../utils/isin.js";
 import { date, num } from "../utils/format.js";
 
 /* SAP's LongName holds 60 characters. Its required 15-character ShortName is not asked
@@ -54,6 +54,7 @@ function collateralFields(editing) {
     nf("isin", "ISIN", {
       placeholder: "e.g. INE002A01018",
       check: (v) => (v.isin ? isinProblem(v.isin) || undefined : undefined),
+      warn: (v) => isinCheckDigitWarning(v.isin),
     }),
     nf("nominalValue", "Nominal value (₹)", {
       type: "amount",
@@ -143,24 +144,14 @@ export function CollateralMasterPage() {
     {
       key: "securityClass",
       label: "Security class",
-      render: (r) => (
-        <>
-          <b>{r.securityClass}</b>
-          <small>{r.entityLabel}</small>
-        </>
-      ),
+      render: (r) => <b>{r.securityClass}</b>,
     },
     { key: "productType", label: "Product type" },
     {
       key: "longName",
       label: "Long name",
       wrap: true,
-      render: (r) => (
-        <>
-          <b>{r.longName || "—"}</b>
-          <small>{r.shortName}</small>
-        </>
-      ),
+      render: (r) => <b>{r.longName || r.shortName || "—"}</b>,
     },
     {
       key: "issuerName",

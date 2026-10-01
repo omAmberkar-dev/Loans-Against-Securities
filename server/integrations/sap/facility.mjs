@@ -105,36 +105,41 @@ export async function createFacility(p, service) {
   };
 }
 
-/* Applications whose facility is being created right now, by company code and partner.
-   Per process and in memory, like the customer create's guard (customer.mjs): it stops a
-   double submit reaching SAP twice, and clears itself on restart. */
+/* Applications whose facility is being created right now, by application id. Per
+   process and in memory, like the customer create's guard (customer.mjs): it stops a
+   double click on Approve reaching SAP twice, and clears itself on restart. */
 const inFlight = new Set();
 
 /*
- * proposalCreate in live mode, run by prepareCommand before the transaction opens.
- * The application is first built on a throwaway copy of the workspace, so every LAS
- * check (role, dates, amounts, collateral) passes BEFORE SAP is asked to create
- * anything: a facility SAP creates for an application LAS then refuses would be an
- * orphan. The facility is built from that validated record, never from the raw request.
+ * The checker's sanction approval (proposalAdvance at stage 30) in live mode, run by
+ * prepareCommand before the transaction opens. The approval is first run on a throwaway
+ * copy of the workspace, so every LAS check (checker role, four eyes, eligible
+ * collateral) passes BEFORE SAP is asked to create anything: a facility SAP creates for
+ * an approval LAS then refuses would be an orphan. The facility is built from the saved
+ * application, never from the request. Any failure carries `audit`, so the command
+ * controller records SAP_FACILITY_FAILED for it.
  */
-export async function createApplicationFacility(s, u, b, pre, service) {
-  const draft = structuredClone(s);
-  const { id } = command(draft, u, "proposalCreate", b, pre);
-  const p = draft.proposals.find((x) => x.id === id);
-  if (!p?.partner || /^SIM-/.test(p.partner))
-    throw new DomainError("Select the customer from SAP's customer list: a facility needs a real SAP business partner.");
-  if (!p.companyCode) throw new DomainError("Select a company code.");
-  const claim = `${p.companyCode}|${p.partner}`;
-  if (inFlight.has(claim))
-    throw new DomainError("A facility for this customer is already being created in SAP. Wait for it to finish.", 409);
-  inFlight.add(claim);
+export async function approveApplicationFacility(s, u, b, service) {
+  const failed = (error) => Object.assign(error, { audit: "SAP_FACILITY_FAILED" });
   try {
-    return await createFacility(p, service);
+    const draft = structuredClone(s);
+    command(draft, u, "proposalAdvance", b);
+    const p = draft.proposals.find((x) => x.id === b.id);
+    if (!p?.partner || /^SIM-/.test(p.partner))
+      throw new DomainError(
+        `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its facility. Applications raised from SAP's customer list carry one.`,
+      );
+    if (!p.companyCode) throw new DomainError(`Application ${b.id} has no company code.`);
+    if (inFlight.has(p.id))
+      throw new DomainError("This application is already being approved in SAP. Wait for it to finish.", 409);
+    inFlight.add(p.id);
+    try {
+      return await createFacility(p, service);
+    } finally {
+      inFlight.delete(p.id);
+    }
   } catch (error) {
-    // Audited by the command controller, which owns the database.
-    console.error(`SAP_FACILITY_FAILED partner=${p.partner} companyCode=${p.companyCode}: ${error.message}`);
-    throw error;
-  } finally {
-    inFlight.delete(claim);
+    console.error(`SAP_FACILITY_FAILED application=${b.id}: ${error.message}`);
+    throw failed(error);
   }
 }

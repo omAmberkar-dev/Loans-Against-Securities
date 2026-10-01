@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM, VirtualConsole } from "jsdom";
+import { build } from "esbuild";
+import { seed } from "../server/db/seed.mjs";
+import { snapshot, command } from "../server/services/index.mjs";
+
+/*
+ * The checker's Approve on an application at sanction approval (stage 30), in an
+ * in-memory DOM. The server's answer is scripted: first SAP's refusal, then SAP's
+ * facility number. Not a visual check.
+ */
+const appBundle = () =>
+  build({
+    entryPoints: ["src/main.jsx"],
+    bundle: true,
+    write: false,
+    format: "iife",
+    loader: { ".png": "dataurl" },
+    plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
+    define: { "process.env.NODE_ENV": '"test"' },
+    logLevel: "silent",
+  }).then((r) => r.outputFiles[0].text);
+
+test("checker Approve: one request, SAP's error keeps it pending, success shows the Sanction No", async () => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "http://localhost/#proposals",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    virtualConsole: new VirtualConsole(),
+  });
+  const state = seed();
+  const user = { username: "checker", role: "checker" };
+  const p = state.proposals.find((x) => x.id === "P2026-005");
+  assert.equal(p.stage, 30);
+  const requests = [];
+  let release,
+    attempt = 0;
+  dom.window.fetch = async (url, init) => {
+    const ok = (data) => ({ ok: true, json: async () => data });
+    if (url === "/api/me") return ok({ user });
+    if (url === "/api/state") return ok(snapshot(state));
+    if (url === "/api/command") {
+      const b = JSON.parse(init.body);
+      requests.push(b);
+      await new Promise((r) => (release = r));
+      // First SAP refuses; then it creates facility 100352 and the approval is saved.
+      if (++attempt === 1)
+        return { ok: false, json: async () => ({ error: "SAP did not create the facility: Fill the following required field: VTBFHA-RCOMVALCL" }) };
+      command(state, user, b.action, b.payload, { facility: { number: "100352", companyCode: "1000", messages: [] } });
+      return ok({ ok: true, id: p.id, sanctionNo: "100352" });
+    }
+    return ok({ records: [] });
+  };
+  dom.window.eval(await appBundle());
+  const doc = dom.window.document;
+  const pause = () => new Promise((r) => setTimeout(r, 30));
+  async function until(fn, what = "") {
+    // Generous: the suite builds several bundles in parallel.
+    for (let i = 0; i < 250; i++) {
+      if (fn()) return;
+      await pause();
+    }
+    throw new Error(`Not reached ${what}: ` + doc.body.textContent.slice(0, 500));
+  }
+  const dialogs = () => [...doc.querySelectorAll("[role=dialog]")];
+  const button = (root, text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  const openApplication = async () => {
+    await until(() => [...doc.querySelectorAll(".table-link")].some((b) => b.textContent === p.id), "applications list");
+    [...doc.querySelectorAll(".table-link")].find((b) => b.textContent === p.id).click();
+    await until(() => dialogs().length === 1, "review dialog");
+  };
+
+  await openApplication();
+  const review = dialogs()[0];
+  assert.match(review.textContent, /Pending sanction approval/);
+  const approve = button(review, "Approve");
+  assert.ok(approve, "Approve shown at stage 30 to a checker");
+
+  // Two quick clicks send one request; the button is disabled and busy while SAP works.
+  approve.click();
+  approve.click();
+  await until(() => requests.length === 1, "approve request");
+  await pause();
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], { action: "proposalAdvance", payload: { id: p.id, reference: "Sanction approved" } });
+  const busy = [...review.querySelectorAll("button")].find((b) => b.textContent.includes("Approving"));
+  assert.ok(busy.disabled && busy.getAttribute("aria-busy") === "true");
+
+  // SAP refuses: its message in an error pop-up over the review, which stays pending.
+  release();
+  await until(() => dialogs().length === 2, "error pop-up");
+  const error = dialogs()[1];
+  assert.match(error.textContent, /Approval failed/);
+  assert.match(error.textContent, /VTBFHA-RCOMVALCL/);
+  assert.doesNotMatch(doc.body.textContent, /Successfully Approved/);
+  assert.equal(p.stage, 30);
+  // Esc closes the error pop-up only; Approve is back.
+  doc.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => dialogs().length === 1, "error closed");
+  assert.ok(button(dialogs()[0], "Approve") && !button(dialogs()[0], "Approve").disabled);
+
+  // Approve again: SAP creates the facility; the review closes and the result names it.
+  button(dialogs()[0], "Approve").click();
+  await until(() => requests.length === 2, "second request");
+  release();
+  await until(() => dialogs().length === 1 && /Successfully Approved/.test(dialogs()[0].textContent), "success pop-up");
+  assert.match(dialogs()[0].textContent, /Sanction No done: 100352/);
+  assert.equal(p.stage, 31);
+  button(dialogs()[0], "OK").click();
+  await until(() => dialogs().length === 0, "closed");
+
+  // The refreshed list no longer shows it at sanction approval, and it carries the number.
+  const row = [...doc.querySelectorAll("tbody tr")].find((r) => r.textContent.includes(p.id));
+  assert.doesNotMatch(row.textContent, /Sanction approval/);
+  await openApplication();
+  assert.match(dialogs()[0].textContent, /100352/);
+  assert.equal(button(dialogs()[0], "Approve"), undefined, "no Approve once approved");
+  dom.window.close();
+});

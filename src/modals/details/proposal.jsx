@@ -1,13 +1,68 @@
 /* The proposal record in the detail modal: its title, subtitle, body and the actions
    the signed-in role may take on it. */
-import React from "react";
-import { Download } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
+import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf } from "../../forms/fields.js";
 import { download } from "../../utils/export.js";
 import { date, money, num } from "../../utils/format.js";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { ResultModal } from "../ResultModal.jsx";
 import { details } from "./detailsGrid.jsx";
+
+/*
+ * The checker's Approve (stage 30, sanction approval). In live mode the server creates
+ * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
+ * the browser never sends one. Disabled, with a spinner, from the first click until SAP
+ * has answered, so a double click cannot create two facilities.
+ */
+function ApproveButton({ p }) {
+  const { reload, setModal } = useWorkspace();
+  const [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState("");
+  const going = useRef(false);
+  async function approve() {
+    if (going.current) return;
+    going.current = true;
+    setBusy(true);
+    try {
+      const r = await runCommand("proposalAdvance", { id: p.id, reference: "Sanction approved" });
+      const fresh = await reload();
+      const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
+      // Replaces the review dialog: the application is no longer pending.
+      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`] });
+    } catch (e) {
+      // Still pending: the review stays open, the button comes back, SAP's words are shown.
+      setFailure(e.message);
+      going.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Button disabled={busy} aria-busy={busy || undefined} onClick={approve}>
+        {busy ? (
+          <>
+            <RefreshCw size={14} className="spin" aria-hidden="true" />
+            Approving…
+          </>
+        ) : (
+          "Approve"
+        )}
+      </Button>
+      {failure && (
+        <ResultModal
+          tone="error"
+          title="Approval failed"
+          lines={[failure, "The application is still pending sanction approval."]}
+          onClose={() => setFailure("")}
+        />
+      )}
+    </>
+  );
+}
 export function proposalDetail(workspace) {
   const {
     addCollateral,
@@ -35,8 +90,8 @@ export function proposalDetail(workspace) {
       <h3 className="section-label">Customer &amp; application details</h3>
       {details([
         ["Company code", p.companyCode],
-        // SAP's facility number (FinancialTransaction), or SIM-SAN-… in simulation.
-        ["Sanction / SAP facility", p.sanctionNo],
+        // SAP's facility number (FinancialTransaction), set when the checker approves.
+        ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
       ])}
@@ -97,11 +152,10 @@ export function proposalDetail(workspace) {
   );
   actions = (
     <>
-      {p.stage < 70 && (p.stage === 30 ? checker : maker) && (
+      {p.stage === 30 && checker && <ApproveButton p={p} />}
+      {p.stage < 70 && p.stage !== 30 && maker && (
         <Button onClick={() => advance(p)}>
-          {p.stage === 30
-            ? "Approve sanction"
-            : "Complete " + data.stages[p.stage]}
+          {"Complete " + data.stages[p.stage]}
         </Button>
       )}
       {p.stage === 30 && checker && (

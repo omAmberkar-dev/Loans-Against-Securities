@@ -19,6 +19,7 @@ import { requestDetail } from "./details/request.jsx";
 import { saleDetail } from "./details/sale.jsx";
 import { securityDetail } from "./details/security.jsx";
 import { ResetWorkspace } from "./ResetWorkspaceModal.jsx";
+import { ResultModal } from "./ResultModal.jsx";
 
 const DETAILS = {
   customer: customerDetail,
@@ -53,6 +54,9 @@ export function ModalHost() {
         }}
       />
     );
+  // The outcome of an SAP action, in place of the dialog it came from.
+  if (modal.type === "result")
+    return <ResultModal tone={modal.tone} title={modal.title} lines={modal.lines} onClose={close} />;
   if (modal.type === "form")
     return (
       <Modal

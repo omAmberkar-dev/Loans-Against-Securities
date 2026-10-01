@@ -121,78 +121,125 @@ test("OData V4 errors are read from message and details, each once", () => {
   assert.match(facilityErrorMessage({}), /without a readable message/);
 });
 
-test("a live application creates one facility and takes SAP's number as its sanction", async () => {
+/* The checker's sanction approval: where the SAP facility is created. */
+const checker = { username: "checker", role: "checker" };
+/* An application raised from SAP's lists and walked by the maker to stage 30. */
+async function pendingApproval(s, cfg) {
+  const b = application();
+  const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
+  const { id } = command(s, maker, "proposalCreate", b, pre);
+  command(s, maker, "collateralAdd", { proposalId: id, securityId: "SEC02", quantity: 60000, depository: "NSDL", reference: "PLEDGE-1", expiry: "2030-01-01" });
+  for (const stage of [10, 20]) {
+    assert.equal(await prepareCommand(s, maker, "proposalAdvance", { id }, cfg), undefined, `stage ${stage} is local`);
+    command(s, maker, "proposalAdvance", { id });
+  }
+  const p = s.proposals.find((x) => x.id === id);
+  assert.equal(p.stage, 30);
+  return p;
+}
+const approve = (s, id, cfg, u = checker) => prepareCommand(s, u, "proposalAdvance", { id, reference: "Sanction approved" }, cfg);
+
+test("the maker's save creates no facility: the application waits for the checker", async () => {
   await live(async (fake, cfg) => {
     const s = seed();
-    const pre = await prepareCommand(s, maker, "proposalCreate", application(), cfg);
-    assert.equal(fake.state.posts.length, 1);
-    assert.equal(fake.state.posts[0].CreditLineAmount, 25000000);
-    assert.equal(fake.state.posts[0].Partner, "0700000121");
-    assert.deepEqual(pre.facility, { number: "100352", companyCode: "1000", messages: [] });
-    // The throwaway validation run left the workspace untouched.
-    assert.equal(s.proposals.length, seed().proposals.length);
-
-    const { id } = command(s, maker, "proposalCreate", application(), pre);
-    const p = s.proposals.find((x) => x.id === id);
-    assert.equal(p.sanctionNo, "100352");
-    assert.equal(p.partner, "0700000121");
-    // Not in the Facility contract, so kept on the LAS record.
-    assert.equal(p.penalCharges, 2);
-    assert.equal(p.maxLoanAmount, 22200000);
-    assert.ok(s.audit.some((a) => a.action === "SAP_FACILITY_CREATED" && a.entity === id && /100352/.test(a.detail)));
+    const p = await pendingApproval(s, cfg);
+    assert.equal(fake.state.posts.length, 0);
+    assert.equal(p.sanctionNo, "", "no Sanction No before approval");
   });
 });
 
-test("SAP's refusal reaches the caller and nothing is saved", async () => {
+test("the checker's approval creates one facility and SAP's number is the Sanction No", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const p = await pendingApproval(s, cfg);
+    const before = structuredClone(s);
+    const pre = await approve(s, p.id, cfg);
+    assert.equal(fake.state.posts.length, 1);
+    assert.deepEqual(fake.state.posts[0], {
+      CompanyCode: "1000",
+      ProductType: "FAC",
+      TransactionType: "100",
+      Partner: "0700000121",
+      ContractDate: "2026-10-01",
+      StartTerm: "2026-10-01",
+      EndTerm: "2027-09-30",
+      Currency: "INR",
+      CreditLineValidFrom: "2026-10-01",
+      CreditLineAmount: 25000000,
+    });
+    assert.deepEqual(pre.facility, { number: "100352", companyCode: "1000", messages: [] });
+    // The throwaway validation run left the workspace untouched.
+    assert.deepEqual(s.proposals, before.proposals);
+
+    command(s, checker, "proposalAdvance", { id: p.id, reference: "Sanction approved" }, pre);
+    assert.equal(p.stage, 31);
+    assert.equal(p.sanctionNo, "100352");
+    assert.equal(p.approvedBy, "checker");
+    // Not in the Facility contract, so kept on the LAS record.
+    assert.equal(p.penalCharges, 2);
+    assert.ok(s.audit.some((a) => a.action === "SAP_FACILITY_CREATED" && a.entity === p.id && /Sanction No 100352/.test(a.detail)));
+  });
+});
+
+test("SAP's refusal reaches the checker and the application stays pending", async () => {
   await live(
     async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
       await assert.rejects(
-        prepareCommand(seed(), maker, "proposalCreate", application(), cfg),
-        (e) => e.status === 502 && /Product type PSL is not defined/.test(e.message) && /Check the start date/.test(e.message),
+        approve(s, p.id, cfg),
+        (e) => e.status === 502 && e.audit === "SAP_FACILITY_FAILED" && /Fill the following required field: VTBFHA-RCOMVALCL/.test(e.message) && /No payment details/.test(e.message),
       );
       assert.equal(fake.state.posts.length, 1, "no retry");
+      assert.equal(p.stage, 30);
+      assert.equal(p.sanctionNo, "");
     },
     {
       respond: () => ({
         status: 400,
-        body: { error: { code: "X", message: "Product type PSL is not defined", details: [{ message: "Check the start date" }] } },
+        body: { error: { code: "X", message: "Fill the following required field: VTBFHA-RCOMVALCL", details: [{ message: "No payment details entered for transaction" }] } },
       }),
     },
   );
 });
 
-test("an application LAS would refuse never reaches SAP", async () => {
+test("an approval LAS would refuse never reaches SAP", async () => {
   await live(async (fake, cfg) => {
-    await assert.rejects(
-      prepareCommand(seed(), maker, "proposalCreate", { ...application(), endDate: "2026-09-01" }, cfg),
-      /End date cannot be before the start date/,
-    );
-    await assert.rejects(
-      prepareCommand(seed(), { username: "auditor", role: "auditor" }, "proposalCreate", application(), cfg),
-      /Your role cannot perform this action/,
-    );
+    const s = seed();
+    const p = await pendingApproval(s, cfg);
+    await assert.rejects(approve(s, p.id, cfg, maker), (e) => /Sanction requires a checker/.test(e.message) && e.audit === "SAP_FACILITY_FAILED");
+    // The checker who assessed it cannot also sanction it.
+    p.createdBy = "checker";
+    await assert.rejects(approve(s, p.id, cfg), /Maker and checker must be different users/);
+    p.createdBy = "maker";
+    // A LAS-only customer has no SAP business partner to create a facility for.
+    p.partner = "SIM-C-1001";
+    await assert.rejects(approve(s, p.id, cfg), /has no SAP business partner/);
     assert.equal(fake.state.posts.length, 0);
   });
 });
 
-test("a 201 without a facility number is not a success", async () => {
+test("a 201 without a facility number is not an approval", async () => {
   await live(
     async (fake, cfg) => {
-      await assert.rejects(prepareCommand(seed(), maker, "proposalCreate", application(), cfg), /without a facility number/);
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      await assert.rejects(approve(s, p.id, cfg), /without a facility number/);
     },
     { respond: (payload) => ({ status: 201, body: { ...payload, FinancialTransaction: "" } }) },
   );
 });
 
-test("a second submit while the first is at SAP is refused, not posted", async () => {
+test("a second Approve while the first is at SAP is refused, not posted", async () => {
   let release;
   const gate = new Promise((r) => (release = r));
   await live(
     async (fake, cfg) => {
       const s = seed();
-      const first = prepareCommand(s, maker, "proposalCreate", application(), cfg);
+      const p = await pendingApproval(s, cfg);
+      const first = approve(s, p.id, cfg);
       while (fake.state.posts.length === 0) await new Promise((r) => setTimeout(r, 5));
-      await assert.rejects(prepareCommand(s, maker, "proposalCreate", application(), cfg), (e) => e.status === 409);
+      await assert.rejects(approve(s, p.id, cfg), (e) => e.status === 409);
       release();
       assert.equal((await first).facility.number, "100352");
       assert.equal(fake.state.posts.length, 1);
@@ -201,16 +248,17 @@ test("a second submit while the first is at SAP is refused, not posted", async (
   );
 });
 
-test("simulation creates no facility and keeps a SIM-SAN reference", async () => {
+test("simulation approves with a SIM-SAN reference and posts nothing", async () => {
   process.env.SAP_MODE = "simulation";
   const fake = await startFakeSap({ sets: lists, respond: created });
   try {
     const s = seed();
-    const pre = await prepareCommand(s, maker, "proposalCreate", application(), config(fake));
-    assert.equal(pre.facility, undefined);
+    const p = await pendingApproval(s, config(fake));
+    const pre = await approve(s, p.id, config(fake));
+    assert.equal(pre, undefined);
+    command(s, checker, "proposalAdvance", { id: p.id }, pre);
     assert.equal(fake.state.posts.length, 0);
-    const { id } = command(s, maker, "proposalCreate", application(), pre);
-    assert.match(s.proposals.find((x) => x.id === id).sanctionNo, /^SIM-SAN-/);
+    assert.match(p.sanctionNo, /^SIM-SAN-/);
   } finally {
     await fake.close();
   }

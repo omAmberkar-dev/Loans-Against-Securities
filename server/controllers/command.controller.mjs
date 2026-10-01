@@ -39,9 +39,10 @@ export async function runCommand({ req, res, user: u }) {
   } catch (e) {
     /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
        outside any transaction and has no writer; this side owns the database. */
-    const failed = {
+    /* A facility failure names itself (e.audit): only a stage-30 approval talks to SAP,
+       so the action alone cannot say. */
+    const failed = e.audit || {
       customerOpsApprove: "SAP_CUSTOMER_FAILED",
-      proposalCreate: "SAP_FACILITY_FAILED",
       collateralMasterCreate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterUpdate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
@@ -82,7 +83,7 @@ export async function runCommand({ req, res, user: u }) {
           );
         } else if (pre?.facility) {
           // The same rule for a facility: SAP created it, the application did not save.
-          detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for business partner ${pre.businessPartner?.partner || "unknown"} but the loan application was not saved: ${e.message}`;
+          detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
         } else if (pre?.record) {
           // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
@@ -123,7 +124,8 @@ export async function runCommand({ req, res, user: u }) {
         number: pre.facility.number,
         companyCode: pre.facility.companyCode,
       },
-      message: `Loan application saved. SAP facility ${pre.facility.number} created in company code ${pre.facility.companyCode}.`,
+      sanctionNo: pre.facility.number,
+      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

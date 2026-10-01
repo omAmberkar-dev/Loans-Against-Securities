@@ -1,16 +1,21 @@
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+/* Open dialogs, innermost last. A dialog opened over another (an error over the
+   application under review) is the only one that answers Esc and keeps Tab. */
+const open = [];
 export function Modal({ title, subtitle, onClose, children, wide = false }) {
   const ref = useRef();
   useEffect(() => {
     const old = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    open.push(ref);
     const timer = setTimeout(
       () => ref.current?.querySelector("input,select,button")?.focus(),
       0,
     );
     function key(e) {
+      if (open.at(-1) !== ref) return;
       if (e.key === "Escape") onClose();
       if (e.key === "Tab") {
         const nodes = [
@@ -32,6 +37,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
     document.addEventListener("keydown", key);
     return () => {
       clearTimeout(timer);
+      open.splice(open.indexOf(ref), 1);
       document.body.style.overflow = overflow;
       document.removeEventListener("keydown", key);
       old?.focus();
