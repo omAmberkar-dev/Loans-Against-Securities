@@ -3,26 +3,20 @@
  * submitting it runs the named command through the API.
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
-import { indian, maxLoanAmount } from "../utils/amount.js";
+import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import { day } from "../utils/format.js";
-import { CollateralLines, ltv, newLine, units } from "./CollateralLines.jsx";
+import {
+  CollateralLines,
+  collateralMaster,
+  newLine,
+  units,
+} from "./CollateralLines.jsx";
+import { missingLtv, securityName } from "./collateralMaster.js";
 import { nf } from "./fields.js";
-/* Collateral type (as the loan application names it) → the securities master's type. */
-const SECURITY_TYPE = {
-  "Equity Shares": "Equity",
-  "Equity MF": "Equity MF",
-  "Debt MF": "Debt MF",
-};
-/* Collateral type → the settings key holding its policy LTV, each line's default. */
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
 export const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
-const POLICY_LTV = {
-  "Equity Shares": "equityLtv",
-  "Equity MF": "equityMfLtv",
-  "Debt MF": "debtLtv",
-};
 export function workflowForms(workspace) {
   const { customer, data, facilityOptions, form, options, security, setModal } =
     workspace;
@@ -50,37 +44,19 @@ export function workflowForms(workspace) {
      from the business partner chosen, and the max loan amount is always the total of each collateral
      line's value × its own LTV ÷ 100 — none of them can be typed. The sanction
      number is assigned on save and shown on the application afterwards. */
-  /* Collateral lines: value is quantity × the security's master price, to the paisa;
-     the collateral value is their total, null until every line is complete. */
-  const lineValue = (l) => {
-    const s = security(l.securityId);
-    return s && l.quantity
-      ? Math.round(l.quantity * s.price * 100) / 100
-      : null;
-  };
+  /* Collateral lines, as submitted (serializeLines): the collateral value is their
+     total, null until every line has one. */
   const lineTotal = (lines) =>
-    lines.length && lines.every((l) => lineValue(l) != null)
-      ? Math.round(lines.reduce((t, l) => t + lineValue(l), 0) * 100) / 100
+    lines.length && lines.every((l) => l.collateralValue != null)
+      ? Math.round(lines.reduce((t, l) => t + l.collateralValue, 0) * 100) / 100
       : null;
-  /* Max loan: each line at its own LTV, totalled; null until every line has both. */
-  const lineMax = (l) => maxLoanAmount(lineValue(l), l.ltvPercent);
+  /* Max loan: each line at its security's LTV, totalled; null until every line has
+     both a value and an LTV. */
+  const lineMax = (l) => maxLoanAmount(l.collateralValue, l.ltvPercent);
   const maxTotal = (lines) =>
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
       : null;
-  const collateralProblem = (lines) => {
-    if (!lines.length) return "Add at least one collateral.";
-    for (const [i, l] of lines.entries()) {
-      const n = `Line ${i + 1}: `;
-      if (!l.collateralType) return n + "select a collateral type.";
-      if (!l.securityId) return n + "select a security.";
-      if (!l.quantity)
-        return n + "enter a quantity above zero (up to 3 decimals).";
-      if (l.ltvPercent == null) return n + "enter an LTV between 0 and 100%.";
-      if (lines.findIndex((x) => x.securityId === l.securityId) !== i)
-        return n + `${security(l.securityId)?.name} is already listed.`;
-    }
-  };
   /* Blended LTV: the max loan as a share of the collateral value, as the server
      stores it. */
   const blendedLtv = (lines) => {
@@ -92,6 +68,44 @@ export function workflowForms(workspace) {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
+    /* The collateral master records the lines choose from, filled when they load. A
+       line submits the security's SAP key (entity set and SecurityClass) and the LTV
+       its record carries, never a typed one. */
+    const master = collateralMaster();
+    const serializeLines = (lines) =>
+      lines.map((l) => {
+        const r = master.records.get(l.securityId);
+        return {
+          productType: l.productType,
+          entitySet: r?.entitySet || "",
+          securityClass: r?.securityClass || "",
+          quantity: units(l.quantity),
+          collateralValue: parseAmount(l.collateralValue).value ?? null,
+          ltvPercent: r?.ltvPercent ?? null,
+        };
+      });
+    const collateralProblem = (lines) => {
+      if (master.problem) return master.problem;
+      if (!lines.length) return "Add at least one collateral.";
+      for (const [i, l] of lines.entries()) {
+        const n = `Line ${i + 1}: `,
+          r = master.records.get(`${l.entitySet}/${l.securityClass}`);
+        if (!l.productType) return n + "select a collateral type.";
+        if (!r) return n + "select a security.";
+        if (l.quantity == null)
+          return n + "enter a quantity above zero (up to 3 decimals).";
+        if (!(l.collateralValue > 0))
+          return n + "enter the collateral value, e.g. 10L or 10,00,000.";
+        if (l.ltvPercent == null) return n + missingLtv(r);
+        if (
+          lines.findIndex(
+            (x) =>
+              x.entitySet === l.entitySet && x.securityClass === l.securityClass,
+          ) !== i
+        )
+          return n + `${securityName(r) || r.securityClass} is already listed.`;
+      }
+    };
     return form(
       "New loan application",
       "proposalCreate",
@@ -157,23 +171,9 @@ export function workflowForms(workspace) {
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
           default: [newLine()],
-          props: {
-            types: Object.keys(SECURITY_TYPE),
-            securitiesFor: (type) =>
-              data.securities.filter(
-                (s) => s.eligible && s.type === SECURITY_TYPE[type],
-              ),
-            security,
-            ltvFor: (type) => data.settings[POLICY_LTV[type]],
-          },
+          props: { master },
           wide: true,
-          serialize: (lines) =>
-            lines.map((l) => ({
-              collateralType: l.collateralType,
-              securityId: l.securityId,
-              quantity: units(l.quantity),
-              ltvPercent: ltv(l.ltvPercent),
-            })),
+          serialize: serializeLines,
           check: (v) => collateralProblem(v.collateralLines),
         }),
         nf("collateralValue", "Collateral value (₹)", {

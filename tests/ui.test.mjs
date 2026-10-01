@@ -59,6 +59,23 @@ test("React screens render and application form persists through the API boundar
     { partner: "1000000042", name: "Acme Infra Ltd", category: "2", customerType: "Organization" },
     { partner: "0300000123", name: "ABC Infrastructure Pvt. Ltd.", category: "2", customerType: "Organization" },
   ];
+  /* The collateral master, as /api/sap/product-types and /api/sap/collateral-master hand
+     it to Collateral Master Maintenance: SAP's product types and security classes, with
+     the LTV LAS keeps (one class has none yet). */
+  const SAP_PRODUCT_TYPES = [
+    { code: "01A", name: "Stocks", category: "10", entitySet: "Stock", entityLabel: "Stock" },
+    { code: "26B", name: "Inv: Mutual Funds", category: "20", entitySet: "InvestmentCertificate", entityLabel: "Investment certificate" },
+  ];
+  const record = (entitySet, securityClass, productType, longName, isin, ltvPercent) => ({
+    id: `${entitySet}/${securityClass}`, entitySet, securityClass, productType, longName, shortName: longName.slice(0, 15), isin, ltvPercent,
+  });
+  const SAP_COLLATERAL = [
+    record("Stock", "100010", "01A", "Reliance Industries Ltd", "INE002A01018", 50),
+    record("Stock", "100011", "01A", "Infosys Ltd", "INE009A01021", 70),
+    record("Stock", "100012", "01A", "Tata Steel Ltd", "INE081A01020", null),
+    record("InvestmentCertificate", "300000", "26B", "SBI Liquid Fund", "INF200K01RB2", 80),
+  ];
+  state.collateralMaster = SAP_COLLATERAL.map(({ id, ltvPercent }) => ({ id, ltvPercent }));
   let sent;
   dom.window.fetch = async (url, init) => {
     let data;
@@ -68,12 +85,14 @@ test("React screens render and application form persists through the API boundar
       else if (url === "/api/sanctions") data = readSanctions(state);
       else if (url === "/api/sap/company-codes") data = { records: SAP_CODES };
       else if (url === "/api/sap/business-partners") data = { records: SAP_PARTNERS };
+      else if (url === "/api/sap/product-types") data = { records: SAP_PRODUCT_TYPES };
+      else if (url === "/api/sap/collateral-master") data = { records: SAP_COLLATERAL };
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
         const bp = SAP_PARTNERS.find((p) => p.partner === b.payload.partner);
         if (b.action === "proposalCreate") sent = b.payload;
-        data = command(next, user, b.action, b.payload, bp && { businessPartner: bp });
+        data = command(next, user, b.action, b.payload, bp && { businessPartner: bp, collateralMaster: SAP_COLLATERAL });
         Object.assign(state, next);
       } else throw new Error("Unknown API path");
       return { ok: true, json: async () => data };
@@ -344,7 +363,7 @@ test("React screens render and application form persists through the API boundar
       "Collateral details",
     ],
   );
-  assert.equal(form.querySelectorAll(".field").length, 9);
+  assert.equal(form.querySelectorAll(".field").length, 10);
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
@@ -361,62 +380,101 @@ test("React screens render and application form persists through the API boundar
     /Cannot be before the start date/,
   );
   set(control("End date"), "2029-09-24");
-  // Collateral lines: the type narrows the securities; price comes from the master.
+  /* Collateral lines: the collateral type is SAP's product type and the security one
+     of the collateral master's records, narrowed to that type; its LTV comes with it. */
   const line = (what, n) =>
     form.querySelector(`[aria-label="${what}, line ${n}"]`);
   const button = (text) =>
     [...form.querySelectorAll("button")].find((b) => b.textContent === text);
+  const options = async (what, n) => {
+    line(what, n).click();
+    await until(() => doc.querySelector(".combo-panel [role=listbox]"));
+    const shown = [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => o.textContent);
+    doc.querySelector(".combo-panel").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => !doc.querySelector(".combo-panel"));
+    return shown;
+  };
+  async function pick(what, n, text) {
+    line(what, n).click();
+    await until(() => doc.querySelector(".combo-panel [role=listbox]"));
+    const option = [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent.startsWith(text));
+    assert.ok(option, `${what}, line ${n}: no option ${text}`);
+    option.click();
+    await until(() => !doc.querySelector(".combo-panel"));
+  }
+  await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  set(line("Collateral type", 1), "Equity Shares");
-  await pause();
-  const equity = [...line("Security", 1).options].slice(1).map((o) => o.value);
-  assert.deepEqual(equity, ["SEC01", "SEC02", "SEC03", "SEC04", "SEC05"]);
-  // The type brings its policy LTV (equity 50%), which stays editable per line.
-  assert.equal(line("LTV %", 1).value, "50");
-  set(line("Security", 1), "SEC02");
-  await pause();
+  // The product types Collateral Master Maintenance creates records with.
+  assert.deepEqual(await options("Collateral type", 1), ["01A – Stocks", "26B – Inv: Mutual Funds"]);
+  await pick("Collateral type", 1, "01A");
+  // Only that type's securities: class – name – ISIN.
+  assert.deepEqual(await options("Security", 1), [
+    "100010 – Reliance Industries Ltd – INE002A01018",
+    "100011 – Infosys Ltd – INE009A01021",
+    "100012 – Tata Steel Ltd – INE081A01020",
+  ]);
+  // No security, no LTV: it is never assumed.
+  assert.equal(line("LTV %", 1).value, "");
+  await pick("Security", 1, "100010");
+  // The security's own LTV, which cannot be typed over.
+  assert.equal(line("LTV %", 1).value, "50%");
+  assert.ok(line("LTV %", 1).readOnly);
   set(line("Quantity", 1), "1000");
+  set(line("Collateral value", 1), "1.01Cr");
   await pause();
+  line("Collateral value", 1).dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  await pause();
+  assert.equal(line("Collateral value", 1).value, "1,01,00,000");
+  // 1,01,00,000 × 50%.
+  assert.equal(control("Max loan amount (₹)").value, "₹50,50,000");
+  // Another security brings its LTV, and the max loan follows; the value stays.
+  await pick("Security", 1, "100011");
+  assert.equal(line("LTV %", 1).value, "70%");
+  assert.equal(line("Collateral value", 1).value, "1,01,00,000");
+  assert.equal(control("Max loan amount (₹)").value, "₹70,70,000");
+  // A new value keeps the security and its LTV.
+  set(line("Collateral value", 1), "1Cr");
+  await pause();
+  assert.equal(line("LTV %", 1).value, "70%");
+  assert.equal(control("Max loan amount (₹)").value, "₹70,00,000");
+  // A security with no LTV in the master says so, and blocks the save.
   button("Add collateral").click();
   await pause();
-  set(line("Collateral type", 2), "Equity Shares");
+  await pick("Collateral type", 2, "01A");
+  await pick("Security", 2, "100012");
+  assert.equal(line("LTV %", 2).value, "");
+  assert.match(form.textContent, /Security class 100012 has no LTV in the collateral master/);
+  set(line("Collateral value", 2), "5L");
   await pause();
-  set(line("Security", 2), "SEC05");
+  assert.equal(control("Max loan amount (₹)").value, "");
+  form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+  await until(() => form.querySelector(".error")?.textContent.includes("Line 2"));
+  assert.equal(state.proposals.length, 6);
+  // Another type empties the security and its LTV: the old one is not of that type.
+  await pick("Collateral type", 2, "26B");
+  assert.equal(line("Security", 2).textContent, "Select…");
+  assert.equal(line("LTV %", 2).value, "");
+  assert.deepEqual(await options("Security", 2), ["300000 – SBI Liquid Fund – INF200K01RB2"]);
+  await pick("Security", 2, "300000");
+  assert.equal(line("LTV %", 2).value, "80%");
+  // The quantity is required on every line.
+  form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+  await until(() => /Line 2: enter a quantity/.test(form.querySelector(".modal-body > .error")?.textContent));
+  assert.equal(state.proposals.length, 6);
+  set(line("Quantity", 2), "250.5");
   await pause();
-  // A third line, of another type, is added and then deleted by its checkbox.
+  // A third line is added and then deleted by its checkbox.
   button("Add collateral").click();
   await pause();
-  set(line("Collateral type", 3), "Debt MF");
-  await pause();
-  assert.deepEqual(
-    [...line("Security", 3).options].slice(1).map((o) => o.value),
-    ["SEC06", "SEC07", "SEC08"],
-  );
-  assert.equal(line("LTV %", 3).value, "90");
   form.querySelector('[aria-label="Select collateral line 3"]').click();
   await pause();
   button("Delete selected").click();
   await pause();
   assert.ok(!line("Collateral type", 3));
-  // Each line keeps its own LTV: line 2 is lent against at 40%, not the policy 50%.
-  set(line("LTV %", 2), "40%");
-  await pause();
-  // Line 2 has no quantity yet: no total, and the save is refused with a message.
-  assert.equal(control("Collateral value (₹)").value, "");
-  form.dispatchEvent(
-    new dom.window.Event("submit", { bubbles: true, cancelable: true }),
-  );
-  await until(() =>
-    form.querySelector(".error")?.textContent.includes("Line 2"),
-  );
-  assert.equal(state.proposals.length, 6);
-  set(line("Quantity", 2), "3000");
-  await pause();
-  // 1000 × 1,500 + 3000 × 1,800; the max loan is 15L × 50% + 54L × 40%, and
-  // neither is typed.
-  assert.equal(control("Collateral value (₹)").value, "₹69,00,000");
-  assert.equal(control("Max loan amount (₹)").value, "₹29,10,000");
-  assert.equal(control("LTV (%)").value, "42.17%");
+  // 1Cr + 5L; the max loan is 1Cr × 70% + 5L × 80%, and neither is typed.
+  assert.equal(control("Collateral value (₹)").value, "₹1,05,00,000");
+  assert.equal(control("Max loan amount (₹)").value, "₹74,00,000");
+  assert.equal(control("LTV (%)").value, "70.48%");
   assert.ok(control("LTV (%)").readOnly);
   assert.ok(control("Collateral value (₹)").readOnly);
   assert.ok(control("Max loan amount (₹)").readOnly);
@@ -429,6 +487,11 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.loanType, "LAS");
   assert.equal(sent.customerId, undefined);
   assert.equal(sent.productId, undefined);
+  // Each security by its SAP key, with the master's LTV and the plain value typed.
+  assert.deepEqual(sent.collateralLines, [
+    { productType: "01A", entitySet: "Stock", securityClass: "100011", quantity: 1000, collateralValue: 10000000, ltvPercent: 70 },
+    { productType: "26B", entitySet: "InvestmentCertificate", securityClass: "300000", quantity: 250.5, collateralValue: 500000, ltvPercent: 80 },
+  ]);
   assert.equal(state.proposals[0].partner, "1000000042");
   assert.equal(state.proposals[0].partnerDesc, "Acme Infra Ltd");
   assert.equal(state.proposals[0].customerType, "Organization");
@@ -444,21 +507,22 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].requested, 100000);
   assert.equal(state.proposals[0].companyCode, "2000");
   assert.equal(state.proposals[0].penalCharges, 2);
-  assert.equal(state.proposals[0].collateralValue, 6900000);
-  // The application's LTV is the blend: 29.1L ÷ 69L.
-  assert.equal(state.proposals[0].ltvPercent, 42.17);
-  assert.equal(state.proposals[0].maxLoanAmount, 2910000);
+  assert.equal(state.proposals[0].collateralValue, 10500000);
+  // The application's LTV is the blend: 74L ÷ 1.05Cr.
+  assert.equal(state.proposals[0].ltvPercent, 70.48);
+  assert.equal(state.proposals[0].maxLoanAmount, 7400000);
   assert.deepEqual(
     state.proposals[0].collateralLines.map((l) => [
-      l.securityId,
+      l.securityClass,
       l.quantity,
+      l.name,
       l.value,
       l.ltvPercent,
       l.maxLoanAmount,
     ]),
     [
-      ["SEC02", 1000, 1500000, 50, 750000],
-      ["SEC05", 3000, 5400000, 40, 2160000],
+      ["100011", 1000, "Infosys Ltd", 10000000, 70, 7000000],
+      ["300000", 250.5, "SBI Liquid Fund", 500000, 80, 400000],
     ],
   );
   // Rate from the loan type's loan master entry, tenure from the dates.
@@ -496,8 +560,9 @@ test("React screens render and application form persists through the API boundar
     "Collateral summary",
   ])
     assert.ok(detail.includes(heading), heading);
-  assert.match(detail, /SEC02/);
-  assert.match(detail, /SEC05/);
+  // Each security by its SAP class and ISIN, under the product type chosen.
+  assert.match(detail, /01AInfosys Ltd100011 · INE009A010211,000/);
+  assert.match(detail, /26BSBI Liquid Fund300000 · INF200K01RB2/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,
@@ -718,6 +783,9 @@ test("the application form shows an SAP list failure and refuses to save", async
     if (url === "/api/sap/company-codes") return ok({ records: [] });
     if (url === "/api/sap/business-partners")
       return { ok: false, json: async () => ({ error: "SAP could not be reached, so the customer list could not be loaded." }) };
+    if (url === "/api/sap/product-types") return ok({ records: [{ code: "01A", name: "Stocks" }] });
+    if (url === "/api/sap/collateral-master")
+      return { ok: false, json: async () => ({ error: "SAP could not be reached, so the Bond list could not be loaded." }) };
     if (url === "/api/command") commands.push(url);
     return { ok: false, json: async () => ({ error: "Unknown API path" }) };
   };
@@ -740,9 +808,14 @@ test("the application form shows an SAP list failure and refuses to save", async
   assert.match(field("Company code").textContent, /SAP returned no company codes/);
   assert.ok(field("Customer").querySelector("select").disabled);
   assert.equal(field("Customer").querySelectorAll("option").length, 1, "no fallback customers");
+  // The collateral master failed too: it says so, and no security can be chosen.
+  await until(() => /the Bond list could not be loaded/.test(form.textContent));
+  const security = form.querySelector('[aria-label="Security, line 1"]');
+  assert.ok(security.disabled);
+  assert.equal(security.textContent, "Unavailable");
   form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
-  await until(() => form.querySelector(".error"));
-  assert.match(form.querySelector(".error").textContent, /Company code: SAP returned no company codes/);
+  await until(() => form.querySelector(".modal-body > .error"));
+  assert.match(form.querySelector(".modal-body > .error").textContent, /Company code: SAP returned no company codes/);
   assert.equal(commands.length, 0);
   assert.deepEqual(errors, []);
   dom.window.close();

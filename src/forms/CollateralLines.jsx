@@ -1,46 +1,86 @@
 /*
- * The loan application's collateral, one line per holding (workbook Loan Application
- * sheet: ISIN · scrip · qty · price, totalled into the collateral value). Choosing a
- * collateral type narrows the security list to that type and fills in that type's
- * policy LTV; price and ISIN come from the securities master, so only the quantity
- * (and the LTV, where it differs from policy) is typed. Each line carries its own
- * value × LTV; the application's max loan is their total. "+" adds a line; ticked
- * lines can be deleted together.
+ * The loan application's collateral, one line per security (workbook Loan Application
+ * sheet). Both pick lists are the collateral master's own (collateralMaster.js): the
+ * collateral type is SAP's product type, as on Collateral Master Maintenance, and the
+ * security is one of the security classes that screen lists, narrowed to the type
+ * chosen. The LTV is the security's, from the collateral master, and cannot be typed;
+ * the quantity and the collateral value are. The quantity is recorded with the line
+ * (the master holds no price, so it does not make the value). Each line carries its
+ * own value × LTV; the
+ * application's max loan is their total. "+" adds a line; ticked lines can be deleted
+ * together.
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/Button.jsx";
-import { indian, maxLoanAmount, parsePercent } from "../utils/amount.js";
+import { Combo } from "../components/Combo.jsx";
+import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
+import {
+  collateralMasterRecords,
+  missingLtv,
+  productTypeOptions,
+  securityLabel,
+} from "./collateralMaster.js";
 
 let seq = 0;
 export const newLine = () => ({
   key: ++seq,
-  collateralType: "",
+  productType: "",
   securityId: "",
   quantity: "",
-  ltvPercent: "",
+  collateralValue: "",
 });
-/* A quantity as typed → units, or null when it is not a positive number. */
+/* A quantity as typed → units, or null when it is not a positive number (up to three
+   decimals, for mutual fund units). */
 export const units = (q) =>
   /^\d+(\.\d{1,3})?$/.test(String(q).trim()) && Number(q) > 0
     ? Number(q)
     : null;
-/* An LTV as typed ("50", "50%") → the percentage, or null when it cannot be read. */
-export const ltv = (v) => parsePercent(v).value ?? null;
-const paise = (n) => Math.round(n * 100) / 100;
+/* What the form shares with its lines: the collateral master records by id (the
+   security a line names, and so its LTV) and why they could not be loaded. Filled by
+   CollateralLines when it loads; read by the form's totals and checks. */
+export const collateralMaster = () => ({ records: new Map(), problem: "" });
+
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
 const full = { width: "100%" };
+const alert = { fontStyle: "normal", color: "#c77374" };
 
-export function CollateralLines({
-  value: lines,
-  onChange,
-  types,
-  securitiesFor,
-  security,
-  ltvFor,
-  error,
-}) {
-  const [ticked, setTicked] = useState([]);
+/* One pick list's state, as the shared form's load() fields keep theirs. */
+const pending = { loading: true, items: [], error: "" };
+function useList(load, empty, onLoaded) {
+  const [list, setList] = useState(pending);
+  useEffect(() => {
+    let open = true;
+    load().then(
+      (items) => {
+        onLoaded?.(items, "");
+        open && setList({ items, error: items.length ? "" : empty });
+      },
+      (e) => {
+        onLoaded?.([], e.message);
+        open && setList({ items: [], error: e.message });
+      },
+    );
+    return () => {
+      open = false;
+    };
+  }, []);
+  return list;
+}
+
+export function CollateralLines({ value: lines, onChange, master, error }) {
+  const [ticked, setTicked] = useState([]),
+    // Lines whose value has been left once: a value that cannot be read shows then.
+    [left, setLeft] = useState({});
+  const types = useList(productTypeOptions, "SAP returned no product types.");
+  const records = useList(
+    collateralMasterRecords,
+    "The collateral master has no records.",
+    (items, problem) => {
+      master.records = new Map(items.map((r) => [r.id, r]));
+      master.problem = problem;
+    },
+  );
   const set = (key, patch) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const remove = () => {
@@ -48,15 +88,22 @@ export function CollateralLines({
     setTicked([]);
   };
   const all = lines.length > 0 && ticked.length === lines.length;
+  const placeholder = (list, ready) =>
+    list.loading ? "Loading…" : list.error ? "Unavailable" : ready;
   return (
     <div style={{ gridColumn: "1 / -1" }}>
+      {[types.error, records.error].filter(Boolean).map((e) => (
+        <div key={e} className="error" role="alert" style={{ marginBottom: 10 }}>
+          {e}
+        </div>
+      ))}
       <div
         className="table-wrap"
         style={{ border: "1px solid var(--line)", borderRadius: 6 }}
       >
         {/* Fixed layout: the security column takes what the others leave, so a long
             security name never pushes the table wider than the form. */}
-        <table style={{ tableLayout: "fixed", minWidth: 900 }}>
+        <table style={{ tableLayout: "fixed", minWidth: 1000 }}>
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }}>
@@ -67,128 +114,157 @@ export function CollateralLines({
                   onChange={() => setTicked(all ? [] : lines.map((l) => l.key))}
                 />
               </th>
-              <th style={{ ...cell, width: 150 }}>Collateral type *</th>
+              <th style={{ ...cell, width: 210 }}>Collateral type *</th>
               <th style={cell}>Security *</th>
-              <th style={{ ...cell, width: 100 }} className="numeric">
+              <th style={{ ...cell, width: 110 }} className="numeric">
                 Quantity *
               </th>
-              <th style={{ ...cell, width: 100 }} className="numeric">
-                Price (₹)
+              <th style={{ ...cell, width: 150 }} className="numeric">
+                Collateral value (₹) *
               </th>
-              <th style={{ ...cell, width: 120 }} className="numeric">
-                Value (₹)
+              <th style={{ ...cell, width: 90 }} className="numeric">
+                LTV %
               </th>
-              <th style={{ ...cell, width: 80 }} className="numeric">
-                LTV % *
-              </th>
-              <th style={{ ...cell, width: 120 }} className="numeric">
+              <th style={{ ...cell, width: 130 }} className="numeric">
                 Max loan (₹)
               </th>
             </tr>
           </thead>
           <tbody>
             {lines.map((l, i) => {
-              const sec = security(l.securityId),
-                qty = units(l.quantity),
-                value = sec && qty ? paise(qty * sec.price) : null,
-                max = maxLoanAmount(value, ltv(l.ltvPercent));
+              const sec = master.records.get(l.securityId),
+                parsed = parseAmount(l.collateralValue),
+                ltv = sec?.ltvPercent ?? null,
+                max = maxLoanAmount(parsed.value ?? null, ltv),
+                noLtv = missingLtv(sec);
               return (
-                <tr key={l.key}>
-                  <td style={cell}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select collateral line ${i + 1}`}
-                      checked={ticked.includes(l.key)}
-                      onChange={() =>
-                        setTicked(
-                          ticked.includes(l.key)
-                            ? ticked.filter((k) => k !== l.key)
-                            : [...ticked, l.key],
-                        )
-                      }
-                    />
-                  </td>
-                  <td style={cell}>
-                    <select
-                      style={full}
-                      aria-label={`Collateral type, line ${i + 1}`}
-                      value={l.collateralType}
-                      onChange={(e) =>
-                        /* A new type empties the security (the old one is not of it)
-                           and brings that type's policy LTV, which can be changed. */
-                        set(l.key, {
-                          collateralType: e.target.value,
-                          securityId: "",
-                          ltvPercent: String(ltvFor(e.target.value) ?? ""),
-                        })
-                      }
-                    >
-                      <option value="">Select…</option>
-                      {types.map((t) => (
-                        <option key={t}>{t}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td style={cell}>
-                    <select
-                      style={full}
-                      aria-label={`Security, line ${i + 1}`}
-                      value={l.securityId}
-                      disabled={!l.collateralType}
-                      onChange={(e) =>
-                        set(l.key, { securityId: e.target.value })
-                      }
-                    >
-                      <option value="">
-                        {l.collateralType ? "Select…" : "Choose a type first"}
-                      </option>
-                      {securitiesFor(l.collateralType).map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} · {s.isin}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td style={cell}>
-                    <input
-                      style={full}
-                      aria-label={`Quantity, line ${i + 1}`}
-                      className="amount"
-                      inputMode="decimal"
-                      placeholder="0"
-                      value={l.quantity}
-                      onChange={(e) => set(l.key, { quantity: e.target.value })}
-                    />
-                  </td>
-                  <td style={cell} className="numeric">
-                    {sec ? indian(sec.price) : "—"}
-                  </td>
-                  <td style={cell} className="numeric">
-                    {value != null ? indian(value) : "—"}
-                  </td>
-                  <td style={cell}>
-                    <input
-                      style={full}
-                      aria-label={`LTV %, line ${i + 1}`}
-                      className="amount"
-                      inputMode="decimal"
-                      placeholder="%"
-                      value={l.ltvPercent}
-                      onChange={(e) =>
-                        set(l.key, { ltvPercent: e.target.value })
-                      }
-                    />
-                  </td>
-                  <td style={cell} className="numeric">
-                    {max != null ? indian(max) : "—"}
-                  </td>
-                </tr>
+                <React.Fragment key={l.key}>
+                  <tr>
+                    <td style={cell}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select collateral line ${i + 1}`}
+                        checked={ticked.includes(l.key)}
+                        onChange={() =>
+                          setTicked(
+                            ticked.includes(l.key)
+                              ? ticked.filter((k) => k !== l.key)
+                              : [...ticked, l.key],
+                          )
+                        }
+                      />
+                    </td>
+                    <td style={cell}>
+                      <Combo
+                        label={`Collateral type, line ${i + 1}`}
+                        options={types.items}
+                        value={l.productType}
+                        busy={types.loading}
+                        disabled={!types.items.length}
+                        placeholder={placeholder(types, "Select…")}
+                        onChange={(productType) =>
+                          /* The security list is the new type's: a security of the
+                             old type no longer belongs, and its LTV goes with it. */
+                          set(l.key, {
+                            productType,
+                            securityId:
+                              sec?.productType === productType ? l.securityId : "",
+                          })
+                        }
+                      />
+                    </td>
+                    <td style={cell}>
+                      <Combo
+                        label={`Security, line ${i + 1}`}
+                        options={records.items
+                          .filter((r) => r.productType === l.productType)
+                          .map((r) => ({ value: r.id, label: securityLabel(r) }))}
+                        value={l.securityId}
+                        busy={records.loading}
+                        disabled={!l.productType || !records.items.length}
+                        placeholder={placeholder(
+                          records,
+                          l.productType ? "Select…" : "Choose a type first",
+                        )}
+                        onChange={(securityId) => set(l.key, { securityId })}
+                      />
+                    </td>
+                    <td style={cell}>
+                      <input
+                        style={full}
+                        aria-label={`Quantity, line ${i + 1}`}
+                        className="amount"
+                        inputMode="decimal"
+                        placeholder="0"
+                        aria-invalid={
+                          (l.quantity !== "" && units(l.quantity) == null) ||
+                          undefined
+                        }
+                        value={l.quantity}
+                        onChange={(e) => set(l.key, { quantity: e.target.value })}
+                      />
+                    </td>
+                    <td style={cell}>
+                      <input
+                        style={full}
+                        aria-label={`Collateral value, line ${i + 1}`}
+                        className="amount"
+                        inputMode="decimal"
+                        placeholder="e.g. 10L"
+                        aria-invalid={!!parsed.error || undefined}
+                        value={l.collateralValue}
+                        onChange={(e) =>
+                          set(l.key, { collateralValue: e.target.value })
+                        }
+                        /* As the form's own amounts: "10L" becomes "10,00,000". */
+                        onBlur={() => {
+                          setLeft({ ...left, [l.key]: true });
+                          if (parsed.value != null)
+                            set(l.key, { collateralValue: indian(parsed.value) });
+                        }}
+                      />
+                      {parsed.error && left[l.key] && (
+                        <small role="alert" style={{ display: "block" }}>
+                          <em style={alert}>{parsed.error}</em>
+                        </small>
+                      )}
+                    </td>
+                    <td style={cell}>
+                      {/* The security's own LTV: read-only, never typed or assumed. */}
+                      <input
+                        style={full}
+                        aria-label={`LTV %, line ${i + 1}`}
+                        className="amount"
+                        readOnly
+                        aria-readonly="true"
+                        tabIndex={-1}
+                        title="From the security's collateral master record"
+                        placeholder="—"
+                        value={ltv == null ? "" : ltv + "%"}
+                      />
+                    </td>
+                    <td style={cell} className="numeric">
+                      {max != null ? indian(max) : "—"}
+                    </td>
+                  </tr>
+                  {/* A security without an LTV: the reason, under the line. */}
+                  {noLtv && (
+                    <tr>
+                      <td />
+                      <td colSpan="6" style={{ ...cell, paddingTop: 0 }}>
+                        <small role="alert">
+                          <em style={alert}>{noLtv}</em>
+                        </small>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               );
             })}
             {!lines.length && (
               <tr>
-                <td colSpan="8" style={{ ...cell, color: "var(--muted)" }}>
-                  No collateral added. Use “Add collateral” to add a holding.
+                <td colSpan="7" style={{ ...cell, color: "var(--muted)" }}>
+                  No collateral added. Use “Add collateral” to add a security.
                 </td>
               </tr>
             )}
@@ -216,7 +292,7 @@ export function CollateralLines({
       </div>
       {error && (
         <small role="alert" style={{ display: "block", marginTop: 8 }}>
-          <em style={{ fontStyle: "normal", color: "#c77374" }}>{error}</em>
+          <em style={alert}>{error}</em>
         </small>
       )}
     </div>

@@ -108,19 +108,32 @@ export function proposalDetail(workspace) {
       <h3 className="section-label">Collateral details</h3>
       <Table
         cols={[
-          { key: "collateralType", label: "Collateral type" },
+          /* Lines from the collateral master carry its product type and SAP security
+             class; older ones (the seed's) a collateral type and a master price. */
+          {
+            key: "productType",
+            label: "Collateral type",
+            render: (r) => r.productType || r.collateralType,
+            export: (r) => r.productType || r.collateralType,
+          },
           {
             key: "name",
             label: "Security",
             render: (r) => (
               <>
                 <b>{r.name}</b>
-                <small>{r.securityId}</small>
+                <small>
+                  {[r.securityClass || r.securityId, r.isin]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
               </>
             ),
           },
           { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
-          { key: "price", label: "Price (₹)", render: (r) => num(r.price) },
+          ...(p.collateralLines || []).some((l) => l.price != null)
+            ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
+            : [],
           { key: "value", label: "Value (₹)", render: (r) => num(r.value) },
           {
             key: "ltvPercent",

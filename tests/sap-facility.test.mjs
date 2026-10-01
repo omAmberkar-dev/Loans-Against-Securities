@@ -19,6 +19,26 @@ const lists = {
   businessPartnerSet: [
     { BusinessPartner: "0700000121", PartnerCategory: "2", PartnerType: "", Name1: "Acme Infra", Name2: "Limited" },
   ],
+  // ZFS_SD_TRMSECCLASS: the collateral master's security classes, one page each.
+  Stock: () => ({
+    status: 200,
+    body: {
+      value: [
+        { SecurityClass: "100010", ProductCategory: "010", ProductType: "01A", ShortName: "Reliance Indus", LongName: "Reliance Industries Ltd", Issuer: "700000121", NominalValue: 10, IssueCurrency: "INR", IssueStart: "2020-01-01", Status: "0" },
+        { SecurityClass: "100011", ProductCategory: "010", ProductType: "01A", ShortName: "Infosys", LongName: "Infosys Ltd", Issuer: "700000121", NominalValue: 5, IssueCurrency: "INR", IssueStart: "2020-01-01", Status: "0" },
+      ],
+    },
+  }),
+  InvestmentCertificate: () => ({ status: 200, body: { value: [] } }),
+  Bond: () => ({ status: 200, body: { value: [] } }),
+};
+/* The LTVs LAS keeps for those classes (Collateral Master Maintenance). */
+const withMaster = (s) => {
+  s.collateralMaster = [
+    { id: "Stock/100010", entitySet: "Stock", securityClass: "100010", productType: "01A", isin: "INE002A01018", ltvPercent: 50 },
+    { id: "Stock/100011", entitySet: "Stock", securityClass: "100011", productType: "01A", isin: "INE009A01021", ltvPercent: 40 },
+  ];
+  return s;
 };
 /* The application exactly as the form sends it: the BP code, normalised amounts,
    YYYY-MM-DD dates and the fixed loan type. */
@@ -30,8 +50,8 @@ const application = () => ({
   endDate: "2027-09-30",
   penalCharges: 2,
   collateralLines: [
-    { collateralType: "Equity Shares", securityId: "SEC02", quantity: 20000, ltvPercent: 50 },
-    { collateralType: "Equity Shares", securityId: "SEC05", quantity: 10000, ltvPercent: 40 },
+    { productType: "01A", entitySet: "Stock", securityClass: "100010", quantity: 20000, collateralValue: 30000000, ltvPercent: 50 },
+    { productType: "01A", entitySet: "Stock", securityClass: "100011", quantity: 10000, collateralValue: 18000000, ltvPercent: 40 },
   ],
   loanType: "LAS",
 });
@@ -44,7 +64,7 @@ function config(fake) {
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc },
+      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc },
     }),
   );
   return file;
@@ -125,6 +145,7 @@ test("OData V4 errors are read from message and details, each once", () => {
 const checker = { username: "checker", role: "checker" };
 /* An application raised from SAP's lists and walked by the maker to stage 30. */
 async function pendingApproval(s, cfg) {
+  withMaster(s);
   const b = application();
   const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
   const { id } = command(s, maker, "proposalCreate", b, pre);
@@ -262,4 +283,45 @@ test("simulation approves with a SIM-SAN reference and posts nothing", async () 
   } finally {
     await fake.close();
   }
+});
+
+test("collateral lines are the collateral master's securities, lent against at their own LTV", async () => {
+  await live(async (fake, cfg) => {
+    const s = withMaster(seed());
+    const b = application();
+    const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
+    // The same records Collateral Master Maintenance lists, with the LTVs LAS keeps.
+    assert.deepEqual(
+      pre.collateralMaster.map((r) => [r.id, r.productType, r.ltvPercent]),
+      [["Stock/100010", "01A", 50], ["Stock/100011", "01A", 40]],
+    );
+    const next = structuredClone(s);
+    const { id } = command(next, maker, "proposalCreate", b, pre);
+    const p = next.proposals.find((x) => x.id === id);
+    // The SAP key is stored, never only the name; 3Cr × 50% + 1.8Cr × 40%.
+    assert.deepEqual(
+      p.collateralLines.map((l) => [l.entitySet, l.securityClass, l.name, l.quantity, l.value, l.ltvPercent, l.maxLoanAmount]),
+      [
+        ["Stock", "100010", "Reliance Industries Ltd", 20000, 30000000, 50, 15000000],
+        ["Stock", "100011", "Infosys Ltd", 10000, 18000000, 40, 7200000],
+      ],
+    );
+    assert.deepEqual([p.collateralType, p.collateralValue, p.maxLoanAmount, p.ltvPercent], ["01A", 48000000, 22200000, 46.25]);
+    const refused = (lines, message, state = s) =>
+      assert.throws(() => command(structuredClone(state), maker, "proposalCreate", { ...b, collateralLines: lines }, pre), message);
+    const [line] = b.collateralLines;
+    // The LTV is the master's: a typed one is refused, and none is never assumed.
+    refused([{ ...line, ltvPercent: 80 }], /now 50% in the collateral master/);
+    const noLtv = withMaster(seed());
+    noLtv.collateralMaster[0].ltvPercent = null;
+    refused([{ ...line, ltvPercent: undefined }], /has no LTV in the collateral master/, noLtv);
+    refused([{ ...line, securityClass: "999999" }], /select a security from the collateral master/);
+    refused([{ ...line, productType: "26B" }], /not of product type 26B/);
+    refused([line, line], /already listed/);
+    refused([{ ...line, collateralValue: 0 }], /collateral value above zero/);
+    refused([{ ...line, quantity: 0 }], /quantity above zero/);
+    refused([{ ...line, quantity: 1.2345 }], /up to 3 decimals/);
+    // Without SAP's confirmation of the master, nothing is saved.
+    assert.throws(() => command(structuredClone(s), maker, "proposalCreate", b, { businessPartner: pre.businessPartner }), /could not be confirmed in SAP/);
+  });
 });

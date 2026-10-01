@@ -22,8 +22,8 @@ import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../db/seed.mjs";
 import {
   COLLATERAL_TYPES,
+  collateralLinesFromMaster,
   maxLoanAmount,
-  priceCollateralLines,
   termMonths,
 } from "../loan-application.mjs";
 /* The sanction fields the application form adds. They are optional here so a caller
@@ -202,31 +202,35 @@ export const applicationCommands = {
       Number.isInteger(p.tenure),
       "Tenure must be a whole number of months.",
     );
-    /* Collateral lines, when sent, are priced here from the securities master and
-       their total is the collateral value; a total sent by the client must agree
-       (it will not if a price changed while the form was open). When the lines carry
-       their own LTVs, the max loan is their total and the application's LTV is the
+    /* Collateral lines, when sent, name collateral master securities that
+       prepareCommand has confirmed against SAP (pre.collateralMaster); each line's
+       LTV is its security's, from the collateral master. Their values total the
+       collateral value, which a total sent by the client must agree with; the max
+       loan is the total of each line's value × LTV, and the application's LTV is the
        blended figure it works out to (max loan ÷ collateral value). */
     let lineMax = null;
     if (b.collateralLines !== undefined) {
-      const { lines, total, maxLoan } = priceCollateralLines(
+      check(
+        Array.isArray(pre?.collateralMaster),
+        "The collateral master could not be confirmed in SAP. Try again.",
+      );
+      const { lines, total, maxLoan } = collateralLinesFromMaster(
         b.collateralLines,
-        s.securities,
+        pre.collateralMaster,
+        s.collateralMaster || [],
         (m) => check(false, m),
       );
       check(
         blank(b.collateralValue) || Number(b.collateralValue) === total,
-        "Collateral prices have changed. Close the form and open it again.",
+        "Collateral value must equal the total of the collateral lines.",
       );
       p.collateralLines = lines;
       p.collateralValue = total;
-      p.collateralType = [...new Set(lines.map((l) => l.collateralType))].join(
+      p.collateralType = [...new Set(lines.map((l) => l.productType))].join(
         ", ",
       );
-      if (maxLoan != null) {
-        lineMax = maxLoan;
-        p.ltvPercent = total ? Math.round((maxLoan / total) * 10000) / 100 : 0;
-      }
+      lineMax = maxLoan;
+      p.ltvPercent = total ? Math.round((maxLoan / total) * 10000) / 100 : 0;
     }
     // SAP company code (BUKRS): up to four letters or digits.
     check(

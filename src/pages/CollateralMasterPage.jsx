@@ -9,16 +9,16 @@
  */
 import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import {
-  getBusinessPartners,
-  getCollateralMaster,
-  getProductTypes,
-} from "../api/endpoints.js";
+import { getBusinessPartners } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import {
+  collateralMasterRecords,
+  productTypeOptions,
+} from "../forms/collateralMaster.js";
 import { nf } from "../forms/fields.js";
 import { unpadded } from "../forms/workflowForms.js";
 import { indian } from "../utils/amount.js";
@@ -41,13 +41,7 @@ function collateralFields(editing) {
         })
       : // SAP's product types (ZFS_SD_TRMMASTER); the code is submitted.
         nf("productType", "Product type", {
-          load: () =>
-            getProductTypes().then((r) =>
-              r.records.map((p) => ({
-                value: p.code,
-                label: `${p.code} – ${p.name || p.entityLabel}`,
-              })),
-            ),
+          load: productTypeOptions,
           empty: "SAP returned no product types.",
           combo: true,
         }),
@@ -107,9 +101,9 @@ export function CollateralMasterPage() {
     // The record just created or changed, listed first so it is in view.
     [recent, setRecent] = useState("");
   const load = () =>
-    getCollateralMaster()
-      .then((r) => {
-        setResult(r);
+    collateralMasterRecords()
+      .then((records) => {
+        setResult({ records });
         setError("");
       })
       .catch((e) => setError(e.message));
@@ -117,8 +111,8 @@ export function CollateralMasterPage() {
     load();
   }, [data]);
   useEffect(() => {
-    getProductTypes()
-      .then((r) => setProductTypes(r.records.map((p) => p.code)))
+    productTypeOptions()
+      .then((types) => setProductTypes(types.map((t) => t.value)))
       .catch(() => setProductTypes([]));
   }, []);
   /* Once SAP has answered and the dialog has closed: list the record first. The list
