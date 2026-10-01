@@ -129,6 +129,26 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   assert.ok(list().querySelector(".data-table"));
   assert.equal(dialog(), null);
   assert.doesNotMatch(doc.querySelector("main").textContent, /Approve|Checker|Pending approval|Submit for approval/);
+  // The security class is a hotspot: it opens the record's details.
+  const hotspot = list().querySelector("tbody tr .table-link");
+  assert.equal(hotspot.textContent, "300000");
+  hotspot.click();
+  await until(() => dialog()?.textContent.includes("Security class 300000"), "details dialog");
+  const detail = dialog().textContent;
+  for (const shown of ["SBI Overnight Fund", "26B – Inv: Mutual Funds", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
+    assert.ok(detail.includes(shown), shown);
+  // No ISIN or LTV kept yet: dashes, never an assumed value.
+  assert.match(detail, /ISIN—LTV \(%\)—/);
+  assert.equal(dialog().querySelector("form"), null);
+  // Read-only: Edit and Delete stay on the row, and SAP's status code is not shown.
+  assert.deepEqual([...dialog().querySelectorAll("button")].map((b) => b.textContent.trim()), ["", "Close"]);
+  assert.doesNotMatch(detail, /Status/);
+  // The hotspot and the row actions say what they do.
+  assert.equal(hotspot.dataset.tip, "Open details");
+  buttonNamed(dialog(), "Close").click();
+  await until(() => !dialog(), "details closed");
+  assert.equal(buttonNamed(list(), "Edit").dataset.tip, "Change this security class in SAP");
+  assert.equal(buttonNamed(list(), "Delete").dataset.tip, "Flag this security class for deletion in SAP");
   buttonNamed(list(), "New collateral").click();
   await until(() => dialog()?.querySelector("form"), "dialog form");
   assert.ok(dialog().textContent.includes("New collateral"));

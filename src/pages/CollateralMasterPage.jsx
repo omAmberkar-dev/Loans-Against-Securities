@@ -9,16 +9,17 @@
  */
 import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import {
-  getBusinessPartners,
-  getCollateralMaster,
-  getProductTypes,
-} from "../api/endpoints.js";
+import { getBusinessPartners } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
+import { details } from "../modals/details/detailsGrid.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import {
+  collateralMasterRecords,
+  productTypeOptions,
+} from "../forms/collateralMaster.js";
 import { nf } from "../forms/fields.js";
 import { unpadded } from "../forms/workflowForms.js";
 import { indian } from "../utils/amount.js";
@@ -38,25 +39,22 @@ function collateralFields(editing) {
       ? nf("productType", "Product type", {
           compute: () => editing.productType,
           hint: "SAP does not allow the product type to change.",
+          tip: "Fixed once the security class exists in SAP",
         })
       : // SAP's product types (ZFS_SD_TRMMASTER); the code is submitted.
         nf("productType", "Product type", {
-          load: () =>
-            getProductTypes().then((r) =>
-              r.records.map((p) => ({
-                value: p.code,
-                label: `${p.code} – ${p.name || p.entityLabel}`,
-              })),
-            ),
+          load: productTypeOptions,
           empty: "SAP returned no product types.",
           combo: true,
         }),
     nf("isin", "ISIN", {
+      tip: "12 characters: country code, issuer and security, check digit. Kept by LAS.",
       placeholder: "e.g. INE002A01018",
       check: (v) => (v.isin ? isinProblem(v.isin) || undefined : undefined),
       warn: (v) => isinCheckDigitWarning(v.isin),
     }),
     nf("nominalValue", "Nominal value (₹)", {
+      tip: "The face value of one unit, as SAP records it",
       type: "amount",
       min: 0.01,
       minMessage: "Must be more than zero.",
@@ -69,6 +67,7 @@ function collateralFields(editing) {
     }),
     // SAP's business partners, as on the loan application: the BP number is submitted.
     nf("issuer", "Issuer", {
+      tip: "The SAP business partner that issued the security",
       load: () =>
         getBusinessPartners().then((r) =>
           r.records.map((p) => ({
@@ -81,8 +80,15 @@ function collateralFields(editing) {
       empty: "SAP returned no business partners.",
       combo: true,
     }),
-    nf("issueStart", "Issue start", { type: "date" }),
-    nf("ltvPercent", "LTV (%)", { type: "percent", placeholder: "e.g. 50%" }),
+    nf("issueStart", "Issue start", {
+      type: "date",
+      tip: "The date the security was issued",
+    }),
+    nf("ltvPercent", "LTV (%)", {
+      type: "percent",
+      placeholder: "e.g. 50%",
+      tip: "How much can be lent against this security. Loan applications take it from here.",
+    }),
   ];
 }
 
@@ -104,12 +110,14 @@ export function CollateralMasterPage() {
     [error, setError] = useState(""),
     [productTypes, setProductTypes] = useState([]),
     [deleting, setDeleting] = useState(null),
+    // The record whose details are open (the security class hotspot).
+    [viewing, setViewing] = useState(null),
     // The record just created or changed, listed first so it is in view.
     [recent, setRecent] = useState("");
   const load = () =>
-    getCollateralMaster()
-      .then((r) => {
-        setResult(r);
+    collateralMasterRecords()
+      .then((records) => {
+        setResult({ records });
         setError("");
       })
       .catch((e) => setError(e.message));
@@ -117,8 +125,8 @@ export function CollateralMasterPage() {
     load();
   }, [data]);
   useEffect(() => {
-    getProductTypes()
-      .then((r) => setProductTypes(r.records.map((p) => p.code)))
+    productTypeOptions()
+      .then(setProductTypes)
       .catch(() => setProductTypes([]));
   }, []);
   /* Once SAP has answered and the dialog has closed: list the record first. The list
@@ -189,11 +197,16 @@ export function CollateralMasterPage() {
             label: "Actions",
             render: (r) => (
               <span className="row-actions">
-                <button className="text-button" onClick={() => edit(r)}>
+                <button
+                  className="text-button"
+                  data-tip="Change this security class in SAP"
+                  onClick={() => edit(r)}
+                >
                   Edit
                 </button>
                 <button
                   className="text-button danger-text"
+                  data-tip="Flag this security class for deletion in SAP"
                   onClick={() => setDeleting(r)}
                 >
                   Delete
@@ -212,7 +225,7 @@ export function CollateralMasterPage() {
         subtitle="SAP security classes, created and changed in SAP directly, with the ISIN and LTV LAS keeps"
         action={
           maker && (
-            <Button onClick={create}>
+            <Button onClick={create} tip="Create a security class in SAP">
               <Plus size={16} />
               New collateral
             </Button>
@@ -231,11 +244,19 @@ export function CollateralMasterPage() {
             rows={rows}
             name="Collateral master"
             filterKey="productType"
-            filters={productTypes}
+            filters={productTypes.map((t) => t.value)}
+            onRow={setViewing}
             filterLabel="product types"
           />
         )}
       </Panel>
+      {viewing && (
+        <CollateralDetail
+          record={viewing}
+          productType={productTypes.find((t) => t.value === viewing.productType)}
+          onClose={() => setViewing(null)}
+        />
+      )}
       {deleting && (
         <DeleteCollateral
           record={deleting}
@@ -247,6 +268,43 @@ export function CollateralMasterPage() {
         />
       )}
     </>
+  );
+}
+
+/* One record's details, opened from its security class in the list: what SAP holds
+   for the class and the ISIN and LTV LAS keeps. Read-only: Edit and Delete stay on
+   the record's row. */
+function CollateralDetail({ record: r, productType, onClose }) {
+  return (
+    <Modal
+      title={`Security class ${r.securityClass}`}
+      subtitle={r.longName || r.shortName}
+      onClose={onClose}
+    >
+      <div className="modal-body">
+        <h3 className="section-label">SAP security class</h3>
+        {details([
+          ["Security class", r.securityClass],
+          ["Product type", productType ? productType.label : r.productType],
+          ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
+          ["Long name", r.longName],
+          ["Short name", r.shortName],
+          ["Issuer", r.issuerName ? `${unpadded(r.issuer)} – ${r.issuerName}` : unpadded(r.issuer)],
+          ["Issue start", r.issueStart && date(r.issueStart)],
+          ["Nominal value", r.nominalValue != null && `${num(r.nominalValue)} ${r.currency || ""}`.trim()],
+        ])}
+        <h3 className="section-label">Kept by LAS</h3>
+        {details([
+          ["ISIN", r.isin],
+          ["LTV (%)", r.ltvPercent != null && r.ltvPercent + "%"],
+        ])}
+      </div>
+      <footer className="modal-foot">
+        <Button secondary onClick={onClose}>
+          Close
+        </Button>
+      </footer>
+    </Modal>
   );
 }
 

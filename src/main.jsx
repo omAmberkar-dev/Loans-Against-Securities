@@ -21,5 +21,11 @@ import "./styles/login.css";
 import "./styles/shell.css";
 import "./styles/reports.css";
 import { App } from "./App.jsx";
+import { TooltipLayer } from "./components/Tooltip.jsx";
 
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  <>
+    <App />
+    <TooltipLayer />
+  </>,
+);

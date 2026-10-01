@@ -64,6 +64,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
           <button
             className="icon-button"
             aria-label="Close dialog"
+            data-tip="Close (Esc)"
             onClick={onClose}
           >
             <X size={21} />

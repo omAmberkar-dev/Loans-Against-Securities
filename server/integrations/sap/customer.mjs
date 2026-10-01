@@ -3,7 +3,7 @@ import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { approveApplicationFacility } from "./facility.mjs";
-import { prepareCollateralMaster } from "./security-class.mjs";
+import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -290,9 +290,18 @@ const inFlight = new Set();
  * so the caller's fast path is unchanged.
  */
 export async function prepareCommand(s, u, action, b, configPath) {
-  // The loan application reads SAP's customer and company code lists (lookups.mjs).
-  if (action === "proposalCreate")
-    return prepareApplication(b, configPath ? lasSancService(configPath) : undefined);
+  /* The loan application reads SAP's customer and company code lists (lookups.mjs)
+     and, for its collateral lines, the collateral master exactly as Collateral Master
+     Maintenance lists it — a read, so whatever SAP_MODE says, like the pick lists. */
+  if (action === "proposalCreate") {
+    const bpService = configPath ? lasSancService(configPath) : undefined;
+    const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;
+    const [pre, collateralMaster] = await Promise.all([
+      prepareApplication(b, bpService),
+      lines ? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService) : undefined,
+    ]);
+    return lines ? { ...pre, collateralMaster } : pre;
+  }
   /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
      (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */
   if (action === "proposalAdvance") {

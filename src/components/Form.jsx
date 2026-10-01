@@ -21,6 +21,7 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *  - combo: true — a select drawn as a compact list that always opens downwards, with a
  *    search box when it is long (Combo.jsx). Required unless `required: false`.
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
+ *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
  *  - component: the field draws itself across the grid (a list of lines, say), given
  *    { value, onChange, error, ...props }; serialize(value) turns what it holds into
@@ -29,6 +30,14 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  * each heading opening its own section; without it the form keeps its two columns.
  */
 const PARSE = { amount: parseAmount, percent: parsePercent };
+/* Each field's tooltip: its own `tip`, else what its kind needs explaining. */
+const TIP = {
+  amount: "Type an amount such as 20,00,000, 20L, 2.5Cr or 1 crore.",
+  percent: "Type a percentage such as 50 or 50%.",
+};
+const tipOf = (f) =>
+  f.tip ||
+  (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]);
 const isInput = (f) => f.type !== "heading" && !f.compute;
 /* Typed values → submitted values, with a message for each field that cannot be read. */
 function normalise(fields, values) {
@@ -251,7 +260,7 @@ export function Form({
                 {f.label}
               </h3>
             ) : f.compute ? (
-              <Field key={f.name} label={f.label}>
+              <Field key={f.name} label={f.label} tip={tipOf(f)}>
                 <input
                   readOnly
                   aria-readonly="true"
@@ -272,6 +281,7 @@ export function Form({
                 label={f.label}
                 className={f.span === 2 ? "span-2" : ""}
                 required={f.required !== false && f.type !== "checkbox"}
+                tip={tipOf(f)}
               >
                 {f.options || f.load ? (
                   <Picker

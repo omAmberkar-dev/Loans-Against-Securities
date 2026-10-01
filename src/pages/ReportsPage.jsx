@@ -496,7 +496,7 @@ export function Reports({
             aria-label={
               railOpen ? "Hide the report list" : "Show the report list"
             }
-            title={railOpen ? "Hide the report list" : "Show the report list"}
+            data-tip={railOpen ? "Hide the report list" : "Show the report list"}
           >
             {railOpen ? (
               <PanelLeftClose size={15} />

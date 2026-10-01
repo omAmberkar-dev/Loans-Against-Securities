@@ -74,7 +74,7 @@ export function AppShell({ children }) {
           {NAV.map(([id, label, Icon]) => (
             <button
               key={id}
-              title={label}
+              data-tip={DESC[id]}
               className={page === id ? "active" : ""}
               onClick={() => go(id)}
             >
@@ -106,7 +106,7 @@ export function AppShell({ children }) {
             <button
               className="icon-button"
               aria-label="Sign out"
-              title="Sign out"
+              data-tip="Sign out"
               onClick={signOut}
             >
               <LogOut size={17} />
@@ -118,7 +118,7 @@ export function AppShell({ children }) {
         <header className="topbar">
           <button
             className="icon-button mobile-menu"
-            aria-label="Toggle navigation"
+            aria-label="Toggle navigation" data-tip="Show or hide the menu"
             aria-controls="workspace-navigation"
             aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -138,7 +138,7 @@ export function AppShell({ children }) {
             <i />
             <button
               aria-label="Refresh workspace"
-              title="Refresh"
+              data-tip="Reload the latest workspace data"
               className="icon-button"
               onClick={reload}
             >
@@ -150,7 +150,7 @@ export function AppShell({ children }) {
             <button
               className="button secondary small theme-toggle"
               aria-pressed={theme === "dark"}
-              title={
+              data-tip={
                 theme === "light"
                   ? "Switch to night mode"
                   : "Switch to day mode"
@@ -161,7 +161,7 @@ export function AppShell({ children }) {
               {theme === "light" ? "Night" : "Day"}
             </button>
             <button
-              aria-label="Open notifications"
+              aria-label="Open notifications" data-tip="Notifications"
               className="icon-button"
               onClick={() => {
                 go("reports");
@@ -196,7 +196,7 @@ export function AppShell({ children }) {
               </>
             )}
           </span>
-          <button onClick={() => go("settings")}>
+          <button onClick={() => go("settings")} data-tip="See which external services are connected">
             View setup <ArrowUpRight size={13} />
           </button>
         </div>
