@@ -1,20 +1,21 @@
 /*
  * Day theme: about 70% white (the navigation rail, top bar, content, panels and dialog
- * bodies) and 30% blue (table and dialog headers, buttons, panel rules, the active page),
+ * bodies) and 30% sky blue (table and dialog headers, buttons, panel rules, the active page),
  * with yellow, green and red kept for meaning: pending, approved / healthy, and rejected /
  * errors. Loaded after the other sheets; night mode (data-theme="dark") keeps its own palette.
  */
 :root:not([data-theme="dark"]) {
   --page: #ffffff;
   --surface: #ffffff;
-  --sunk: #f3f7fe;
+  --sunk: #f0f9ff;
   --ink: #1d3557;
-  --navy: #0b3a7e;
+  --navy: #0c4a6e;
   --muted: #6b7f99;
-  --line: #dbe5f3;
-  --blue: #1257c4;
-  --hover: #e8f0fd;
-  --rail: #0b3a7e;
+  --line: #d6e9f5;
+  /* Sky blue: dark enough for white text on buttons and table headers. */
+  --blue: #0284c7;
+  --hover: #e0f2fe;
+  --rail: #0369a1;
   --yellow: #f2b705;
   --yellow-soft: #fff6d6;
   --yellow-ink: #8a6400;
@@ -47,10 +48,10 @@
 
 /* White content; the decorative rings in the page corner take the brand blue. */
 :root:not([data-theme="dark"]) .content:before {
-  border-color: #1257c414;
+  border-color: #0284c714;
 }
 :root:not([data-theme="dark"]) .content:after {
-  border-color: #1257c40a;
+  border-color: #0284c70a;
 }
 
 /* Buttons. */
@@ -72,7 +73,7 @@
 /* Panels: white cards with a blue rule on top; tables with a blue header row. */
 :root:not([data-theme="dark"]) .panel {
   border-top: 3px solid var(--blue);
-  box-shadow: 0 2px 10px #0b3a7e0d;
+  box-shadow: 0 2px 10px #0284c70d;
 }
 :root:not([data-theme="dark"]) th {
   background: var(--blue);
@@ -134,7 +135,7 @@
 }
 :root:not([data-theme="dark"]) .notice.info {
   background: var(--hover);
-  border-color: #c9dbf6;
+  border-color: #bae6fd;
   color: var(--navy);
   border-left: 4px solid var(--blue);
 }
@@ -174,4 +175,7 @@
 }
 :root:not([data-theme="dark"]) .section-label {
   color: var(--blue);
+}
+:root:not([data-theme="dark"]) :is(button, a, input, select):focus-visible {
+  outline-color: var(--blue);
 }

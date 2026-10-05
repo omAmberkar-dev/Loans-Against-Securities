@@ -9,6 +9,7 @@
  * `source` tells the screen which of the two it is looking at.
  */
 import { valuation } from "../../services/valuation.mjs";
+import { lasSanctionStatus } from "./loan-sanction.mjs";
 
 /* One sample row per record. Only the Debt MF rows carry ISIN / issue / face value /
    redemption / security details; equity sanctions leave them blank. */
@@ -120,7 +121,7 @@ function fromProposal(s, p) {
     InterestFrequency: p.frequency,
     RedemptionPremium: p.redemptionPremium,
     Remarks: p.notes,
-    Status: p.approvedBy && p.stage !== 99 ? "02" : "01",
+    Status: lasSanctionStatus(p),
     SecurityNumber: p.securityNo,
     CreatedBy: p.createdBy,
     CreatedOn: p.createdAt,
@@ -136,9 +137,9 @@ function fromProposal(s, p) {
 /* Newest first, as the report reads T004: created on, created at, sanction number. */
 export function readSanctions(s) {
   const records = [
-    // Approved applications, and those the checker has yet to approve.
+    // Approved applications, those the checker has yet to decide, and rejected ones.
     ...s.proposals
-      .filter((p) => p.sanctionNo || [10, 20, 30].includes(p.stage))
+      .filter((p) => p.sanctionNo || [10, 20, 30, 99].includes(p.stage))
       .map((p) => fromProposal(s, p)),
     ...SAMPLE,
   ].sort(

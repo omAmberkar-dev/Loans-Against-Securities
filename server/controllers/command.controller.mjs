@@ -164,7 +164,7 @@ export async function runCommand({ req, res, user: u }) {
   return sendJson(res, 200, { ok: true, ...result });
 }
 
-const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject"]);
+const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"]);
 async function syncAfterCommit(u, b) {
   if (!SYNCED_ACTIONS.has(b.action) || effectiveSapMode() !== "live") return {};
   const id = b.payload?.id;

@@ -284,3 +284,11 @@ test("the Sanctions tab shows SAP's rows, joined to the LAS application that own
   // A row with no LAS application has no utilisation to show.
   assert.deepEqual([second.SrNo, second.ApplicationId, second.UtilizedAmount, second.AvailableAmount], ["10000005", "", null, null]);
 });
+
+test("the SAP row's status follows the checker's decision", async () => {
+  const { lasSanctionStatus } = await import("../server/integrations/sap/loan-sanction.mjs");
+  assert.equal(lasSanctionStatus({ stage: 10 }), "01");
+  assert.equal(lasSanctionStatus({ stage: 31, approvedBy: "checker" }), "02");
+  assert.equal(lasSanctionStatus({ stage: 99 }), "03");
+  assert.equal(lasSanctionStatus({ stage: 10, returned: true }), "04");
+});

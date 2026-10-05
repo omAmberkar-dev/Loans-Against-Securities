@@ -538,3 +538,19 @@ test("the checker approves an application the maker saved, straight from stage 1
   const q = s.proposals.find((x) => x.id === "P2026-004");
   assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id }), /requires a maker/);
 });
+
+test("the checker returns an application to the maker, who resubmits it; or rejects it", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  command(s, checker, "proposalReverse", { id: p.id, reference: "Attach the demat statement" });
+  assert.deepEqual([p.stage, p.returned, p.returnReason], [10, true, "Attach the demat statement"]);
+  // Out of the checker's hands until the maker resubmits it.
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: p.id, approve: true }), /resubmit/);
+  assert.throws(() => command(s, checker, "proposalReject", { id: p.id, reference: "No" }), /pending approval/);
+  assert.throws(() => command(s, checker, "proposalResubmit", { id: p.id }), /role/);
+  command(s, maker, "proposalResubmit", { id: p.id });
+  assert.equal(p.returned, false);
+  // Pending again: the checker can now reject it, from stage 10.
+  command(s, checker, "proposalReject", { id: p.id, reference: "Collateral not acceptable" });
+  assert.deepEqual([p.stage, p.rejectedBy], [99, checker.username]);
+});

@@ -8,7 +8,7 @@ export function Badge({ children }) {
       ? "green"
       : /Rejected|Shortfall|Duplicate|Overdue|Margin call/.test(t)
         ? "red"
-        : /Pending|review|Notice|Draft|approval|Unpaid|assessment/.test(t)
+        : /Pending|review|Notice|Draft|approval|Unpaid|assessment|Returned/.test(t)
           ? "amber"
           : "blue";
   return (

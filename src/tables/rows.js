@@ -21,7 +21,8 @@ export function tableRows(workspace) {
     name: customer(p.customerId)?.name,
     customerCode: customer(p.customerId)?.customerCode || "—",
     product: product(p.productId)?.name,
-    status: data.stages[p.stage],
+    // A returned application waits on the maker, whatever stage it was returned from.
+    status: p.returned ? "Returned to maker" : data.stages[p.stage],
     eligible: data.valuations[p.id].eligible,
     outstanding: data.valuations[p.id].outstanding,
   }));

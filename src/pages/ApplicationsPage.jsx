@@ -12,7 +12,7 @@ import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details } from "../modals/details/detailsGrid.jsx";
-import { ApproveButton } from "../modals/details/proposal.jsx";
+import { CheckerDecision, pendingApproval } from "../modals/details/proposal.jsx";
 import { date, money, num } from "../utils/format.js";
 export function ApplicationsPage() {
   const { data, maker, mc, newProposal, proposalRows, setModal, tab, tabs } =
@@ -55,8 +55,9 @@ export function ApplicationsPage() {
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "");
 const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
-// ZDE_LAS_STATUS (loan-sanction.mjs): 01 pending, 02 approved.
-const statusLabel = (v) => ({ "01": "Pending", "02": "Approved" })[v] || v;
+// ZDE_LAS_STATUS (loan-sanction.mjs).
+const statusLabel = (v) =>
+  ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Returned to maker" })[v] || v;
 
 const sanctionCols = [
   {
@@ -180,12 +181,12 @@ function Sanctions() {
   );
 }
 
-/* A sanction whose LAS application the maker has saved and no one has approved yet (stage 10, 20 or 30) can be approved
-   here by a checker, exactly as from the application itself (ApproveButton). */
+/* A sanction whose LAS application is pending approval can be approved, rejected or
+   returned to the maker here by a checker, exactly as from the application itself. */
 function SanctionDetail({ s, onClose }) {
   const { checker, proposal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
-  const approvable = checker && [10, 20, 30].includes(p?.stage);
+  const approvable = checker && pendingApproval(p);
   return (
     <Modal
       wide
@@ -295,7 +296,7 @@ function SanctionDetail({ s, onClose }) {
           Close
         </Button>
         <div className="button-row">
-          {approvable && <ApproveButton p={p} onDone={onClose} />}
+          {approvable && <CheckerDecision p={p} onDone={onClose} />}
         </div>
       </footer>
     </Modal>

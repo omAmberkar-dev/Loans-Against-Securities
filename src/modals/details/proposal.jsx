@@ -88,6 +88,56 @@ export function ApproveButton({ p, onDone }) {
     </>
   );
 }
+/* An application waiting for the checker: saved by the maker (stage 10, 20 or 30) and
+   not returned to the maker. */
+export const pendingApproval = (p) =>
+  !!p && [10, 20, 30].includes(p.stage) && !p.returned;
+
+/*
+ * The checker's three decisions on a pending application: Approve (SAP facility and
+ * Sanction No), Reject, or Return to maker. onDone closes the dialog it sits in before
+ * the reason form opens (the Sanctions tab's own dialog).
+ */
+export function CheckerDecision({ p, onDone }) {
+  const { form } = useWorkspace();
+  if (!pendingApproval(p)) return null;
+  const decide = (title, action, label) => () => {
+    onDone?.();
+    form(title, action, [nf("reference", label)], {}, { id: p.id });
+  };
+  return (
+    <>
+      <ApproveButton p={p} onDone={onDone} />
+      <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection reason")}>
+        Reject
+      </Button>
+      <Button secondary onClick={decide("Return to maker", "proposalReverse", "Reason for returning")}>
+        Return to maker
+      </Button>
+    </>
+  );
+}
+
+/* The maker sends an application the checker returned back for approval. */
+function ResubmitButton({ p }) {
+  const { act } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  async function resubmit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await act("proposalResubmit", { id: p.id });
+    } catch {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button disabled={busy} aria-busy={busy || undefined} onClick={resubmit}>
+      {busy ? "Resubmitting…" : "Resubmit for approval"}
+    </Button>
+  );
+}
+
 export function proposalDetail(workspace) {
   const {
     addCollateral,
@@ -121,6 +171,19 @@ export function proposalDetail(workspace) {
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
       ])}
+      {p.returned && (
+        <div className="notice amber" role="status">
+          <span>
+            Returned to the maker by {p.returnedBy}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}: {p.returnReason}
+          </span>
+        </div>
+      )}
+      {p.stage === 99 && p.rejectionReason && (
+        <div className="error" role="status">
+          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}: {p.rejectionReason}
+        </div>
+      )}
       {/* In the form's order: collateral above the loan terms. */}
       <h3 className="section-label">Collateral details</h3>
       <Table
@@ -192,26 +255,11 @@ export function proposalDetail(workspace) {
   );
   actions = (
     <>
-      {[10, 20, 30].includes(p.stage) && checker && <ApproveButton p={p} />}
-      {p.stage < 70 && p.stage !== 30 && maker && (
+      {checker && <CheckerDecision p={p} />}
+      {maker && p.returned && <ResubmitButton p={p} />}
+      {p.stage < 70 && p.stage !== 30 && maker && !p.returned && (
         <Button onClick={() => advance(p)}>
           {"Complete " + data.stages[p.stage]}
-        </Button>
-      )}
-      {p.stage === 30 && checker && (
-        <Button
-          secondary
-          onClick={() =>
-            form(
-              "Reject sanction",
-              "proposalReject",
-              [nf("reference", "Rejection reason")],
-              {},
-              { id: p.id },
-            )
-          }
-        >
-          Reject sanction
         </Button>
       )}
       {maker && [10, 20].includes(p.stage) && <DeleteButton p={p} />}

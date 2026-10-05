@@ -20,12 +20,13 @@
  * When LAS writes (human, 2026-10-01; live mode only):
  *   - POST when the application is saved; SAP's SrNo is stored on it (sapSrNo). A refused
  *     POST refuses the save.
- *   - PATCH after every stage change and a rejection, with the current values. SanctionNo
+ *   - PATCH after every stage change, rejection, return and resubmission, with the current values. SanctionNo
  *     is the facility number the checker's approval set.
  *   - DELETE when a maker deletes an application before approval (stage 10 or 20).
- *   - Status is "01" (pending) on create and "02" (approved) once the checker has
- *     approved the sanction: the PATCH after the approval carries it with the SanctionNo
- *     SAP generated for the facility (human, 2026-10-05).
+ *   - Status is "01" (pending) on create; the checker's decision sets "02" approved (with
+ *     the SanctionNo SAP generated for the facility), "03" rejected (SAP removes rejected
+ *     rows after a month) or "04" returned to the maker, which the maker's resubmission
+ *     sets back to "01" (human, 2026-10-05).
  *   - The header keeps the totals (collateral value, max loan, blended LTV). Its own
  *     CollateralType / Security / Quantity stay blank: every collateral line is a row of
  *     ZFS_LAS_WEB_T003, the child entity LasSanctionCollateral (key CompanyCode, SrNo,
@@ -43,8 +44,20 @@ import { readAll } from "./security-class.mjs";
 
 export const LAS_SANCTION_SET = "LasSanction";
 export const CREATE_STATUS = "01";
-// ZDE_LAS_STATUS once the checker has approved the sanction.
+// ZDE_LAS_STATUS after the checker's decision: approved, rejected, returned to the maker.
 export const APPROVED_STATUS = "02";
+export const REJECTED_STATUS = "03";
+export const RETURNED_STATUS = "04";
+/* The row's status for the application as it stands: pending (01) until the checker
+   decides, and pending again once the maker resubmits a returned one. */
+export const lasSanctionStatus = (p) =>
+  p.stage === 99
+    ? REJECTED_STATUS
+    : p.returned
+      ? RETURNED_STATUS
+      : p.approvedBy
+        ? APPROVED_STATUS
+        : CREATE_STATUS;
 
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 export const lasSanctionPath = (companyCode, srNo) =>
@@ -52,13 +65,13 @@ export const lasSanctionPath = (companyCode, srNo) =>
 
 /*
  * The saved LAS application (as proposalCreate builds it) → the row's changeable values;
- * on create also CompanyCode. Status is pending until the sanction is approved. Dates are only sent when set: SAP has no use for
- * an empty Edm.Date string.
+ * on create also CompanyCode. Status is lasSanctionStatus. Dates are only sent when set:
+ * SAP has no use for an empty Edm.Date string.
  */
 export function buildLasSanctionPayload(p, { create }) {
   return {
     ...(create ? { CompanyCode: p.companyCode } : {}),
-    Status: p.approvedBy && p.stage !== 99 ? APPROVED_STATUS : CREATE_STATUS,
+    Status: lasSanctionStatus(p),
     ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
     CustomerCode: p.partner || "",
     CustomerName: String(p.partnerDesc || "").slice(0, 255),

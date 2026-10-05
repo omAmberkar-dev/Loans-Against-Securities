@@ -300,6 +300,10 @@ export const applicationCommands = {
       ? 31
       : { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[p.stage];
     check(next, "Proposal cannot advance.");
+    check(
+      !p.returned,
+      "This application was returned to the maker. The maker must resubmit it first.",
+    );
     if (p.stage === 30 || approving) {
       check(
         ["checker", "admin"].includes(u.role),
@@ -359,12 +363,15 @@ export const applicationCommands = {
     }
     p.stage = next;
   },
+  /* The checker's three decisions on an application pending approval (stage 10, 20 or
+     30, not returned to the maker): Approve (proposalAdvance with b.approve), Reject
+     and Return to maker. The SAP row's Status follows each one (loan-sanction.mjs). */
   proposalReject(s, u, b) {
     const p = find(s.proposals, b.id);
     own(u, p);
     check(
-      p.stage === 30,
-      "Only proposals awaiting sanction can be rejected.",
+      [10, 20, 30].includes(p.stage) && !p.returned,
+      "Only applications pending approval can be rejected.",
     );
     check(
       !s.collateral.some(
@@ -373,7 +380,32 @@ export const applicationCommands = {
       "Release confirmed pledges before rejecting a proposal.",
     );
     p.rejectionReason = text(b.reference, "Rejection reason");
+    p.rejectedBy = u.username;
+    p.rejectedOn = today();
     p.stage = 99;
+  },
+  /* Return to maker (reverse): the application goes back to the maker at stage 10 with
+     the checker's reason, out of the checker's queue until the maker resubmits it. */
+  proposalReverse(s, u, b) {
+    const p = find(s.proposals, b.id);
+    own(u, p);
+    check(
+      [10, 20, 30].includes(p.stage) && !p.returned,
+      "Only applications pending approval can be returned to the maker.",
+    );
+    p.returnReason = text(b.reference, "Reason for returning");
+    p.returnedBy = u.username;
+    p.returnedOn = today();
+    p.returned = true;
+    p.stage = 10;
+  },
+  /* The maker sends a returned application back to the checker, pending again. */
+  proposalResubmit(s, u, b) {
+    const p = find(s.proposals, b.id);
+    check(p.returned, "Only an application returned by the checker can be resubmitted.");
+    p.returned = false;
+    p.resubmittedBy = u.username;
+    p.resubmittedOn = today();
   },
   limitRequest(s, u, b) {
     let entity;
