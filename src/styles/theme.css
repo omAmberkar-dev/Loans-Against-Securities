@@ -1,8 +1,8 @@
 /*
- * Day theme: about 60% white (the content, panels and dialogs) and 40% blue (the
- * navigation rail, top bar, dialog and table headers, buttons), with yellow, green and
- * red kept for meaning: pending, approved / healthy, and rejected / errors. Loaded after
- * the other sheets; night mode (data-theme="dark") keeps its own palette.
+ * Day theme: about 70% white (the navigation rail, top bar, content, panels and dialog
+ * bodies) and 30% blue (table and dialog headers, buttons, panel rules, the active page),
+ * with yellow, green and red kept for meaning: pending, approved / healthy, and rejected /
+ * errors. Loaded after the other sheets; night mode (data-theme="dark") keeps its own palette.
  */
 :root:not([data-theme="dark"]) {
   --page: #ffffff;
@@ -15,7 +15,6 @@
   --blue: #1257c4;
   --hover: #e8f0fd;
   --rail: #0b3a7e;
-  --rail-deep: #082c61;
   --yellow: #f2b705;
   --yellow-soft: #fff6d6;
   --yellow-ink: #8a6400;
@@ -28,83 +27,22 @@
   background: var(--page);
 }
 
-/* Navigation rail: solid blue. */
-:root:not([data-theme="dark"]) .sidebar {
-  background: linear-gradient(180deg, var(--rail) 0%, var(--rail-deep) 100%);
-  border-right-color: var(--rail-deep);
-}
-:root:not([data-theme="dark"]) .sidebar .brand img {
+/* Navigation rail and top bar stay white; only the active page is marked in blue. */
+:root:not([data-theme="dark"]) .sidebar,
+:root:not([data-theme="dark"]) .topbar {
   background: #fff;
-  border-radius: 7px;
-  padding: 3px;
-}
-:root:not([data-theme="dark"]) .brand strong {
-  color: #fff;
-}
-:root:not([data-theme="dark"]) .brand small,
-:root:not([data-theme="dark"]) .workspace-label,
-:root:not([data-theme="dark"]) .sidebar-bottom p,
-:root:not([data-theme="dark"]) .sidebar .workspace-state,
-:root:not([data-theme="dark"]) .sidebar .profile small {
-  color: #a9c2e6;
-}
-:root:not([data-theme="dark"]) .sidebar nav button {
-  color: #d6e3f7;
-}
-:root:not([data-theme="dark"]) .sidebar nav button:hover {
-  background: #ffffff1a;
-  color: #fff;
 }
 :root:not([data-theme="dark"]) .sidebar nav button.active {
-  background: #fff;
+  background: var(--hover);
   color: var(--blue);
-  box-shadow: inset 3px 0 0 var(--yellow);
+  box-shadow: inset 3px 0 0 var(--blue);
 }
 :root:not([data-theme="dark"]) .sidebar nav button b {
   background: var(--yellow);
   color: #3d2c00;
 }
-:root:not([data-theme="dark"]) .sidebar .profile {
-  border-top-color: #ffffff26;
-  color: #fff;
-}
-:root:not([data-theme="dark"]) .sidebar .profile .icon-button {
-  color: #d6e3f7;
-}
-:root:not([data-theme="dark"]) .sidebar .avatar {
-  background: var(--yellow);
-  color: #3d2c00;
-}
 :root:not([data-theme="dark"]) .workspace-state i {
   background: var(--green);
-}
-
-/* Top bar: blue, with white type. */
-:root:not([data-theme="dark"]) .topbar {
-  background: var(--blue);
-  border-bottom-color: var(--rail);
-  color: #fff;
-}
-:root:not([data-theme="dark"]) .topbar .breadcrumb,
-:root:not([data-theme="dark"]) .topbar .breadcrumb b,
-:root:not([data-theme="dark"]) .topbar-tools > span:first-child,
-:root:not([data-theme="dark"]) .topbar .icon-button {
-  color: #fff;
-}
-:root:not([data-theme="dark"]) .topbar-tools > i {
-  background: #ffffff40;
-}
-:root:not([data-theme="dark"]) .topbar .theme-toggle {
-  background: #ffffff1f;
-  border-color: #ffffff40;
-  color: #fff;
-}
-:root:not([data-theme="dark"]) .topbar .theme-toggle:hover {
-  background: #ffffff33;
-}
-:root:not([data-theme="dark"]) .topbar-tools > .avatar {
-  background: var(--yellow);
-  color: #3d2c00;
 }
 
 /* White content; the decorative rings in the page corner take the brand blue. */

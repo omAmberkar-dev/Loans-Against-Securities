@@ -423,13 +423,15 @@ test("React screens render and application form persists through the API boundar
   }
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  // Only the product types with a lendable bond (ZFS_LAS_WEB_T002): not the stocks.
-  assert.deepEqual(await options("Collateral type", 1), ["22B – Loan: Debentures", "22C – Bonds: NCD"]);
+  // Every SAP product type, the stocks included.
+  assert.deepEqual(await options("Collateral type", 1), ["01A – Stocks", "22B – Loan: Debentures", "22C – Bonds: NCD"]);
   await pick("Collateral type", 1, "22B");
-  // Only that type's lendable bonds: class – name – ISIN. 200302 has no T002 row.
+  // That type's securities in the collateral master: class – name – ISIN. 200302 has
+  // no LTV, so it is listed but flagged if chosen.
   assert.deepEqual(await options("Security", 1), [
     "200300 – Prime Industries 8.5% NCD – INE002A07018",
     "200301 – Acme Infra 9% NCD – INE009A07021",
+    "200302 – Unlisted Debenture",
   ]);
   // No security, no LTV: it is never assumed.
   assert.equal(line("LTV %", 1).value, "");

@@ -1,9 +1,10 @@
 /*
  * The loan application's collateral, one line per security (workbook Loan Application
  * sheet). Both pick lists are the collateral master's own (collateralMaster.js): the
- * collateral type is SAP's product type, as on Collateral Master Maintenance, and the
- * security is one of the bonds that screen lists with a row in the LAS collateral table
- * (ZFS_LAS_WEB_T002), narrowed to the type chosen. The LTV is that row's, and cannot be typed;
+ * collateral type is any of SAP's product types, as on Collateral Master Maintenance, and
+ * the security is any security that screen lists, narrowed to the type chosen. The LTV is
+ * its row's in the LAS collateral table (ZFS_LAS_WEB_T002), and cannot be typed; a
+ * security without one is flagged under its line and cannot be saved;
  * the quantity and the collateral value are. The quantity is recorded with the line
  * (the master holds no price, so it does not make the value). Each line carries its
  * own value × LTV; the
@@ -16,7 +17,7 @@ import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import {
-  lendableRecords,
+  collateralMasterRecords,
   missingLtv,
   productTypeOptions,
   securityLabel,
@@ -73,9 +74,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     // Lines whose value has been left once: a value that cannot be read shows then.
     [left, setLeft] = useState({});
   const types = useList(productTypeOptions, "SAP returned no product types.");
+  // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
-    lendableRecords,
-    "No bond in the collateral master has an LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Set one in Collateral Master Maintenance first.",
+    collateralMasterRecords,
+    "The collateral master holds no securities yet. Add them in Collateral Master Maintenance first.",
     (items, problem) => {
       master.records = new Map(items.map((r) => [r.id, r]));
       master.problem = problem;
@@ -88,10 +90,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     setTicked([]);
   };
   const all = lines.length > 0 && ticked.length === lines.length;
-  /* Only the product types that have a lendable security. */
-  const lendableTypes = types.items.filter((t) =>
-    records.items.some((r) => r.productType === t.value),
-  );
+  /* Every SAP product type, as Collateral Master Maintenance lists them. */
+  const typeOptions = types.items;
+  const ofType = (type) => records.items.filter((r) => r.productType === type);
   const placeholder = (list, ready) =>
     list.loading ? "Loading…" : list.error ? "Unavailable" : ready;
   return (
@@ -162,10 +163,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Collateral type, line ${i + 1}`}
-                        options={lendableTypes}
+                        options={typeOptions}
                         value={l.productType}
                         busy={types.loading}
-                        disabled={!lendableTypes.length}
+                        disabled={!typeOptions.length}
                         placeholder={placeholder(types, "Select…")}
                         onChange={(productType) =>
                           /* The security list is the new type's: a security of the
@@ -181,15 +182,20 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Security, line ${i + 1}`}
-                        options={records.items
-                          .filter((r) => r.productType === l.productType)
-                          .map((r) => ({ value: r.id, label: securityLabel(r) }))}
+                        options={ofType(l.productType).map((r) => ({
+                          value: r.id,
+                          label: securityLabel(r),
+                        }))}
                         value={l.securityId}
                         busy={records.loading}
-                        disabled={!l.productType || !records.items.length}
+                        disabled={!l.productType || !ofType(l.productType).length}
                         placeholder={placeholder(
                           records,
-                          l.productType ? "Select…" : "Choose a type first",
+                          !l.productType
+                            ? "Choose a type first"
+                            : ofType(l.productType).length
+                              ? "Select…"
+                              : "No securities of this type",
                         )}
                         onChange={(securityId) => set(l.key, { securityId })}
                       />
