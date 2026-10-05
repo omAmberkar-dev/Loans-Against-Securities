@@ -291,11 +291,16 @@ export const applicationCommands = {
   proposalAdvance(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id),
       c = find(s.customers, p.customerId);
-    const next = { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[
-      p.stage
-    ];
+    /* The checker's Approve (b.approve) sanctions an application the maker has saved,
+       whether it is still at stage 10, in credit assessment (20) or at sanction
+       approval (30): it goes straight to fee collection, with every sanction check. */
+    const approving =
+      b.approve === true && [10, 20, 30].includes(p.stage);
+    const next = approving
+      ? 31
+      : { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[p.stage];
     check(next, "Proposal cannot advance.");
-    if (p.stage === 30) {
+    if (p.stage === 30 || approving) {
       check(
         ["checker", "admin"].includes(u.role),
         "Sanction requires a checker.",
@@ -327,7 +332,7 @@ export const applicationCommands = {
         ["maker", "admin"].includes(u.role),
         "This stage requires a maker.",
       );
-    if (p.stage === 20) {
+    if (p.stage === 20 && !approving) {
       check(
         valuation(s, p.id, false).eligible >= p.requested,
         "Add sufficient eligible collateral before assessment.",

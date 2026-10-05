@@ -55,6 +55,8 @@ export function ApplicationsPage() {
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "");
 const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
+// ZDE_LAS_STATUS (loan-sanction.mjs): 01 pending, 02 approved.
+const statusLabel = (v) => ({ "01": "Pending", "02": "Approved" })[v] || v;
 
 const sanctionCols = [
   {
@@ -104,7 +106,7 @@ const sanctionCols = [
     render: (r) => date(r.EndDate),
     export: (r) => date(r.EndDate),
   },
-  { key: "Status", label: "Status", render: (r) => <Badge>{r.Status}</Badge> },
+  { key: "Status", label: "Status", render: (r) => <Badge>{statusLabel(r.Status)}</Badge> },
 ];
 
 /* A sanction's collateral lines as SAP holds them (LasSanctionCollateral). */
@@ -178,12 +180,12 @@ function Sanctions() {
   );
 }
 
-/* A sanction whose LAS application awaits sanction approval (stage 30) can be approved
+/* A sanction whose LAS application the maker has saved and no one has approved yet (stage 10, 20 or 30) can be approved
    here by a checker, exactly as from the application itself (ApproveButton). */
 function SanctionDetail({ s, onClose }) {
   const { checker, proposal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
-  const approvable = checker && p?.stage === 30;
+  const approvable = checker && [10, 20, 30].includes(p?.stage);
   return (
     <Modal
       wide
@@ -193,7 +195,7 @@ function SanctionDetail({ s, onClose }) {
     >
       <div className="modal-body">
         <div className="detail-heading">
-          <Badge>{s.Status}</Badge>
+          <Badge>{statusLabel(s.Status)}</Badge>
           <span>Created {date(s.CreatedOn)}</span>
         </div>
         <div className="detail-stats">
@@ -278,7 +280,7 @@ function SanctionDetail({ s, onClose }) {
         ])}
         <h3 className="section-label">Record</h3>
         {details([
-          ["Status", s.Status],
+          ["Status", statusLabel(s.Status)],
           ["Created by", s.CreatedBy],
           ["Created on", s.CreatedOn && date(s.CreatedOn)],
           ["Created at", s.CreatedAt],

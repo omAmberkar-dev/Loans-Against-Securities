@@ -36,7 +36,7 @@ function DeleteButton({ p }) {
 }
 
 /*
- * The checker's Approve (stage 30, sanction approval). In live mode the server creates
+ * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30). In live mode the server creates
  * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
  * the browser never sends one. Disabled, with a spinner, from the first click until SAP
  * has answered, so a double click cannot create two facilities. onDone runs once the
@@ -52,7 +52,7 @@ export function ApproveButton({ p, onDone }) {
     going.current = true;
     setBusy(true);
     try {
-      const r = await runCommand("proposalAdvance", { id: p.id, reference: "Sanction approved" });
+      const r = await runCommand("proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
       const fresh = await reload();
       onDone?.();
       const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
@@ -121,16 +121,7 @@ export function proposalDetail(workspace) {
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
       ])}
-      <h3 className="section-label">Loan application details</h3>
-      {details([
-        ["Requested amount (₹)", money(p.requested)],
-        ["Start date", p.startDate && date(p.startDate)],
-        ["End date", p.endDate && date(p.endDate)],
-        [
-          "Penal interest (%)",
-          p.penalCharges != null && p.penalCharges + "%",
-        ],
-      ])}
+      {/* In the form's order: collateral above the loan terms. */}
       <h3 className="section-label">Collateral details</h3>
       <Table
         cols={[
@@ -187,11 +178,21 @@ export function proposalDetail(workspace) {
           p.maxLoanAmount != null && money(p.maxLoanAmount),
         ],
       ])}
+      <h3 className="section-label">Loan application details</h3>
+      {details([
+        ["Requested amount (₹)", money(p.requested)],
+        ["Start date", p.startDate && date(p.startDate)],
+        ["End date", p.endDate && date(p.endDate)],
+        [
+          "Penal interest (%)",
+          p.penalCharges != null && p.penalCharges + "%",
+        ],
+      ])}
     </>
   );
   actions = (
     <>
-      {p.stage === 30 && checker && <ApproveButton p={p} />}
+      {[10, 20, 30].includes(p.stage) && checker && <ApproveButton p={p} />}
       {p.stage < 70 && p.stage !== 30 && maker && (
         <Button onClick={() => advance(p)}>
           {"Complete " + data.stages[p.stage]}

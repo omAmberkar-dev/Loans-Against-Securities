@@ -69,7 +69,7 @@ const SAMPLE = [
       InterestFrequency,
       RedemptionPremium: debt ? 0.5 : null,
       Remarks: "Illustrative sanction record",
-      Status: "01",
+      Status: "02",
       SecurityNumber: debt ? `SEC0${i + 4}` : "",
       CreatedBy: "seed",
       CreatedOn: StartDate,
@@ -92,7 +92,7 @@ function fromProposal(s, p) {
   return {
     id: p.id,
     CompanyCode: p.companyCode,
-    SanctionNumber: p.sanctionNo,
+    SanctionNumber: p.sanctionNo || "",
     ApplicationId: p.id,
     LAN: p.lan,
     BusinessPartner: p.partner || c?.sapCustomer || p.customerId,
@@ -120,7 +120,7 @@ function fromProposal(s, p) {
     InterestFrequency: p.frequency,
     RedemptionPremium: p.redemptionPremium,
     Remarks: p.notes,
-    Status: "01",
+    Status: p.approvedBy && p.stage !== 99 ? "02" : "01",
     SecurityNumber: p.securityNo,
     CreatedBy: p.createdBy,
     CreatedOn: p.createdAt,
@@ -136,16 +136,16 @@ function fromProposal(s, p) {
 /* Newest first, as the report reads T004: created on, created at, sanction number. */
 export function readSanctions(s) {
   const records = [
-    // Approved applications, and those awaiting the checker's sanction approval.
+    // Approved applications, and those the checker has yet to approve.
     ...s.proposals
-      .filter((p) => p.sanctionNo || p.stage === 30)
+      .filter((p) => p.sanctionNo || [10, 20, 30].includes(p.stage))
       .map((p) => fromProposal(s, p)),
     ...SAMPLE,
   ].sort(
     (a, b) =>
-      b.CreatedOn.localeCompare(a.CreatedOn) ||
-      b.CreatedAt.localeCompare(a.CreatedAt) ||
-      b.SanctionNumber.localeCompare(a.SanctionNumber),
+      String(b.CreatedOn || "").localeCompare(String(a.CreatedOn || "")) ||
+      String(b.CreatedAt || "").localeCompare(String(a.CreatedAt || "")) ||
+      String(b.SanctionNumber || "").localeCompare(String(a.SanctionNumber || "")),
   );
   return { source: "sample", records };
 }

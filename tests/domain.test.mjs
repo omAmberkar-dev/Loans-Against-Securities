@@ -522,3 +522,19 @@ test("a pincode must be six digits", () => {
     /six-digit/i,
   );
 });
+
+test("the checker approves an application the maker saved, straight from stage 10", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  assert.equal(p.stage, 10);
+  // Only a checker approves.
+  assert.throws(() => command(s, maker, "proposalAdvance", { id: p.id, approve: true }), /Sanction requires a checker/);
+  assert.equal(p.stage, 10);
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  assert.equal(p.stage, 31);
+  assert.equal(p.approvedBy, checker.username);
+  assert.match(p.sanctionNo, /^SIM-SAN/);
+  // Without the flag a stage-10 application still needs the maker's next step.
+  const q = s.proposals.find((x) => x.id === "P2026-004");
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id }), /requires a maker/);
+});

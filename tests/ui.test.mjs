@@ -356,7 +356,7 @@ test("React screens render and application form persists through the API boundar
   penal.dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
   await pause();
   assert.equal(penal.value, "2%");
-  // The three sections, each holding only its own fields, plus the collateral lines.
+  // The three sections, collateral above the loan terms, each holding only its own fields.
   const sections = {};
   let current;
   for (const el of form.querySelector(".form-grid").children)
@@ -365,20 +365,21 @@ test("React screens render and application form persists through the API boundar
       sections[current].push(el.querySelector("span").textContent.replace(" *", ""));
   assert.deepEqual(sections, {
     "Customer and application details": ["Company code", "Customer", "Customer type"],
+    // Only the max loan, total quantity and line count: no summed value or LTV.
+    "Collateral details": ["Max loan amount (₹)", "Total quantity", "No. of collaterals"],
     "Loan application details": [
       "Requested amount (₹)",
       "Start date",
       "End date",
       "Penal interest (%)",
     ],
-    "Collateral details": ["Collateral value (₹)", "LTV (%)", "Max loan amount (₹)"],
   });
   assert.deepEqual(
     [...form.querySelectorAll("h3")].map((h) => h.textContent),
     [
       "Customer and application details",
-      "Loan application details",
       "Collateral details",
+      "Loan application details",
     ],
   );
   assert.equal(form.querySelectorAll(".field").length, 10);
@@ -487,13 +488,14 @@ test("React screens render and application form persists through the API boundar
   button("Delete selected").click();
   await pause();
   assert.ok(!line("Collateral type", 3));
-  // 1Cr + 5L; the max loan is 1Cr × 70% + 5L × 80%, and neither is typed.
-  assert.equal(control("Collateral value (₹)").value, "₹1,05,00,000");
+  // The max loan is 1Cr × 70% + 5L × 80%; 1,000 + 250.5 units over two lines.
   assert.equal(control("Max loan amount (₹)").value, "₹74,00,000");
-  assert.equal(control("LTV (%)").value, "70.48%");
-  assert.ok(control("LTV (%)").readOnly);
-  assert.ok(control("Collateral value (₹)").readOnly);
-  assert.ok(control("Max loan amount (₹)").readOnly);
+  assert.equal(control("Total quantity").value, "1,250.5");
+  assert.equal(control("No. of collaterals").value, "2");
+  for (const label of ["Max loan amount (₹)", "Total quantity", "No. of collaterals"])
+    assert.ok(control(label).readOnly, label);
+  // The collateral value and LTV totals are no longer shown.
+  assert.ok(!field("Collateral value (₹)") && !field("LTV (%)"));
   form.dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true }),
   );
@@ -571,11 +573,13 @@ test("React screens render and application form persists through the API boundar
   const detail = doc.querySelector("[role=dialog]").textContent;
   for (const heading of [
     "Customer & application details",
-    "Loan application details",
     "Collateral details",
     "Collateral summary",
+    "Loan application details",
   ])
     assert.ok(detail.includes(heading), heading);
+  // In the form's order: collateral above the loan terms.
+  assert.ok(detail.indexOf("Collateral details") < detail.indexOf("Loan application details"));
   // Each security by its SAP class and ISIN, under the product type chosen.
   assert.match(detail, /22BAcme Infra 9% NCD200301 · INE009A070211,000/);
   assert.match(detail, /22CSBI 7% NCD 2030300000 · INE062A08215/);
@@ -590,12 +594,14 @@ test("React screens render and application form persists through the API boundar
     .find((b) => b.textContent === "Sanctions")
     .click();
   await until(() =>
-    // Five sample records plus seed P2026-005, awaiting sanction approval.
-    doc.querySelector(".table-count")?.textContent.includes("6 records"),
+    // Five sample records plus the applications not yet approved: seed P2026-004/005/006
+    // and the one just raised.
+    doc.querySelector(".table-count")?.textContent.includes("9 records"),
   );
   assert.match(doc.body.textContent, /Sample sanction records/);
   [...doc.querySelectorAll(".table-link")]
-    .find((b) => b.textContent === "SAN-2026-0001")
+    // The newest sample sanction on the first page (pending applications list above it).
+    .find((b) => b.textContent.startsWith("SAN-2026-"))
     .click();
   await until(() =>
     doc

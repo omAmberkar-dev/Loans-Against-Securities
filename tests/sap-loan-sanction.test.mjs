@@ -121,10 +121,13 @@ test("the application maps onto LasSanction; its collateral lines onto LasSancti
     MaxLoanAmount: 15000000,
     SanctionNo: "",
   });
-  // An update never sends the key or the status.
+  // An update never sends the key. Status is pending (01) until the checker approves,
+  // then approved (02) with the Sanction No SAP generated for the facility.
   const update = buildLasSanctionPayload({ ...p, sanctionNo: "100352" }, { create: false });
-  for (const k of ["CompanyCode", "SrNo", "Status", "EndDate"]) assert.ok(!(k in update), k);
-  assert.deepEqual([update.SanctionNo, update.Currency], ["100352", "INR"]);
+  for (const k of ["CompanyCode", "SrNo", "EndDate"]) assert.ok(!(k in update), k);
+  assert.deepEqual([update.SanctionNo, update.Currency, update.Status], ["100352", "INR", "01"]);
+  const approved = buildLasSanctionPayload({ ...p, sanctionNo: "100352", approvedBy: "checker", stage: 31 }, { create: false });
+  assert.equal(approved.Status, "02");
   // A stored line → its row; Currency travels with the amounts (L-697).
   assert.deepEqual(
     buildCollateralLinePayload({ securityClass: "200300", quantity: 20000, value: 30000000, ltvPercent: 50, maxLoanAmount: 15000000 }, "INR"),

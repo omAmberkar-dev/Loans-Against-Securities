@@ -325,7 +325,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
   /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
      (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */
   if (action === "proposalAdvance") {
-    if (s.proposals.find((p) => p.id === b.id)?.stage !== 30) return undefined;
+    // Stage 30, or the checker's Approve from stage 10 or 20 (proposalAdvance's b.approve).
+    const stage = s.proposals.find((p) => p.id === b.id)?.stage;
+    if (!(stage === 30 || (b.approve === true && [10, 20].includes(stage)))) return undefined;
     const service = sapFacilityService(configPath);
     if (!service) return undefined;
     return { facility: await approveApplicationFacility(s, u, b, service) };

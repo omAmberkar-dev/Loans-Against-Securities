@@ -83,7 +83,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   await until(() => requests.length === 1, "approve request");
   await pause();
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0], { action: "proposalAdvance", payload: { id: p.id, reference: "Sanction approved" } });
+  assert.deepEqual(requests[0], { action: "proposalAdvance", payload: { id: p.id, approve: true, reference: "Sanction approved" } });
   const busy = [...review.querySelectorAll("button")].find((b) => b.textContent.includes("Approving"));
   assert.ok(busy.disabled && busy.getAttribute("aria-busy") === "true");
 

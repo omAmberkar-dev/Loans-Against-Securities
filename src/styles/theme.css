@@ -1,0 +1,239 @@
+/*
+ * Day theme: about 60% white (the content, panels and dialogs) and 40% blue (the
+ * navigation rail, top bar, dialog and table headers, buttons), with yellow, green and
+ * red kept for meaning: pending, approved / healthy, and rejected / errors. Loaded after
+ * the other sheets; night mode (data-theme="dark") keeps its own palette.
+ */
+:root:not([data-theme="dark"]) {
+  --page: #ffffff;
+  --surface: #ffffff;
+  --sunk: #f3f7fe;
+  --ink: #1d3557;
+  --navy: #0b3a7e;
+  --muted: #6b7f99;
+  --line: #dbe5f3;
+  --blue: #1257c4;
+  --hover: #e8f0fd;
+  --rail: #0b3a7e;
+  --rail-deep: #082c61;
+  --yellow: #f2b705;
+  --yellow-soft: #fff6d6;
+  --yellow-ink: #8a6400;
+  --green: #1f9d55;
+  --green-soft: #e3f6ea;
+  --green-ink: #17703e;
+  --red: #d63b3b;
+  --red-soft: #fde8e8;
+  --red-ink: #a52a2a;
+  background: var(--page);
+}
+
+/* Navigation rail: solid blue. */
+:root:not([data-theme="dark"]) .sidebar {
+  background: linear-gradient(180deg, var(--rail) 0%, var(--rail-deep) 100%);
+  border-right-color: var(--rail-deep);
+}
+:root:not([data-theme="dark"]) .sidebar .brand img {
+  background: #fff;
+  border-radius: 7px;
+  padding: 3px;
+}
+:root:not([data-theme="dark"]) .brand strong {
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .brand small,
+:root:not([data-theme="dark"]) .workspace-label,
+:root:not([data-theme="dark"]) .sidebar-bottom p,
+:root:not([data-theme="dark"]) .sidebar .workspace-state,
+:root:not([data-theme="dark"]) .sidebar .profile small {
+  color: #a9c2e6;
+}
+:root:not([data-theme="dark"]) .sidebar nav button {
+  color: #d6e3f7;
+}
+:root:not([data-theme="dark"]) .sidebar nav button:hover {
+  background: #ffffff1a;
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .sidebar nav button.active {
+  background: #fff;
+  color: var(--blue);
+  box-shadow: inset 3px 0 0 var(--yellow);
+}
+:root:not([data-theme="dark"]) .sidebar nav button b {
+  background: var(--yellow);
+  color: #3d2c00;
+}
+:root:not([data-theme="dark"]) .sidebar .profile {
+  border-top-color: #ffffff26;
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .sidebar .profile .icon-button {
+  color: #d6e3f7;
+}
+:root:not([data-theme="dark"]) .sidebar .avatar {
+  background: var(--yellow);
+  color: #3d2c00;
+}
+:root:not([data-theme="dark"]) .workspace-state i {
+  background: var(--green);
+}
+
+/* Top bar: blue, with white type. */
+:root:not([data-theme="dark"]) .topbar {
+  background: var(--blue);
+  border-bottom-color: var(--rail);
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .topbar .breadcrumb,
+:root:not([data-theme="dark"]) .topbar .breadcrumb b,
+:root:not([data-theme="dark"]) .topbar-tools > span:first-child,
+:root:not([data-theme="dark"]) .topbar .icon-button {
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .topbar-tools > i {
+  background: #ffffff40;
+}
+:root:not([data-theme="dark"]) .topbar .theme-toggle {
+  background: #ffffff1f;
+  border-color: #ffffff40;
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .topbar .theme-toggle:hover {
+  background: #ffffff33;
+}
+:root:not([data-theme="dark"]) .topbar-tools > .avatar {
+  background: var(--yellow);
+  color: #3d2c00;
+}
+
+/* White content; the decorative rings in the page corner take the brand blue. */
+:root:not([data-theme="dark"]) .content:before {
+  border-color: #1257c414;
+}
+:root:not([data-theme="dark"]) .content:after {
+  border-color: #1257c40a;
+}
+
+/* Buttons. */
+:root:not([data-theme="dark"]) .button:not(.secondary):hover {
+  background: var(--rail);
+  border-color: var(--rail);
+}
+:root:not([data-theme="dark"]) .button.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .button.secondary.danger {
+  background: #fff;
+  color: var(--red-ink);
+  border-color: #f2c4c4;
+}
+
+/* Panels: white cards with a blue rule on top; tables with a blue header row. */
+:root:not([data-theme="dark"]) .panel {
+  border-top: 3px solid var(--blue);
+  box-shadow: 0 2px 10px #0b3a7e0d;
+}
+:root:not([data-theme="dark"]) th {
+  background: var(--blue);
+  color: #fff;
+  border-bottom-color: var(--rail);
+}
+:root:not([data-theme="dark"]) th svg {
+  opacity: 0.8;
+}
+
+/* Stat tiles: one accent each, blue, green, yellow, red. */
+:root:not([data-theme="dark"]) .stat {
+  border-top: 3px solid var(--blue);
+}
+:root:not([data-theme="dark"]) .stat:nth-child(4n + 2) {
+  border-top-color: var(--green);
+}
+:root:not([data-theme="dark"]) .stat:nth-child(4n + 3) {
+  border-top-color: var(--yellow);
+}
+:root:not([data-theme="dark"]) .stat:nth-child(4n + 4) {
+  border-top-color: var(--red);
+}
+:root:not([data-theme="dark"]) .blue {
+  color: var(--blue);
+  background: var(--hover);
+}
+:root:not([data-theme="dark"]) .teal {
+  color: var(--green-ink);
+  background: var(--green-soft);
+}
+:root:not([data-theme="dark"]) .amber {
+  color: var(--yellow-ink);
+  background: var(--yellow-soft);
+}
+
+/* Tabs. */
+:root:not([data-theme="dark"]) .tabs button.active {
+  color: var(--blue);
+  border-color: var(--yellow);
+}
+
+/* Status colours: yellow pending, green approved, red rejected. */
+:root:not([data-theme="dark"]) .badge.green {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+:root:not([data-theme="dark"]) .badge.amber {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+}
+:root:not([data-theme="dark"]) .badge.red {
+  background: var(--red-soft);
+  color: var(--red-ink);
+}
+:root:not([data-theme="dark"]) .badge.blue {
+  background: var(--hover);
+  color: var(--blue);
+}
+:root:not([data-theme="dark"]) .notice.info {
+  background: var(--hover);
+  border-color: #c9dbf6;
+  color: var(--navy);
+  border-left: 4px solid var(--blue);
+}
+:root:not([data-theme="dark"]) .notice.amber {
+  background: var(--yellow-soft);
+  border-color: #f3dd94;
+  color: var(--yellow-ink);
+  border-left: 4px solid var(--yellow);
+}
+:root:not([data-theme="dark"]) .error {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  border-left: 4px solid var(--red);
+}
+:root:not([data-theme="dark"]) .simulation {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+  border-bottom-color: #f3dd94;
+}
+:root:not([data-theme="dark"]) .simulation.live {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  border-bottom-color: #f2c4c4;
+}
+
+/* Dialogs: a blue header over a white body. */
+:root:not([data-theme="dark"]) .modal-head {
+  background: var(--blue);
+  border-bottom-color: var(--rail);
+}
+:root:not([data-theme="dark"]) .modal-head h2 {
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .modal-head p,
+:root:not([data-theme="dark"]) .modal-head .icon-button {
+  color: #d6e3f7;
+}
+:root:not([data-theme="dark"]) .section-label {
+  color: var(--blue);
+}
