@@ -88,6 +88,57 @@ details entered for transaction". Existing facilities use several valuation clas
 for one partner, so LAS does not pick one. Either FI/TRM configures the derivation, or
 the valuation class for LAS facilities is confirmed and added to `buildFacilityPayload`.
 
+### Loan application → LasSanction, T001 / T003 (ZFS_SD_LASSANCTION, OData V4 RAP)
+
+In `live` mode the maker's save also stores the application in SAP, through service
+`lasSanction` (`server/integrations/sap/las-sanction.mjs`), as one deep-insert POST to
+`LasSanction`. The customer and loan terms are the header (T001); each collateral line
+is a `LasSanctionCollateral` child (T003) under `_Collateral`, so SAP stores both or
+neither. As with the facility, the application first runs on a throwaway copy, so
+nothing LAS would refuse reaches SAP. The POST is never retried. SAP's refusal blocks
+the save and shows SAP's message. Simulation writes nothing. Audit:
+`SAP_LAS_SANCTION_CREATED`, `SAP_LAS_SANCTION_FAILED`, `SAP_LAS_SANCTION_ORPHANED`.
+
+Header: company code → `CompanyCode`; proposal date → `ProposalDate`; BP →
+`CustomerCode`; SAP's name and category → `CustomerName`, `CustomerType` (upper case,
+as DS4 stores it); `LoanType` `LAS`; requested amount → `RequestedAmount`; dates →
+`StartDate`, `EndDate`; penal interest → `PenalInterest`; `Currency` `INR`. Each line:
+SAP security class → `Security`, plus `Quantity`, `CollateralValue`, `LtvPct` (the
+collateral master's), `MaxLoanAmount` and `Currency`. LAS never sends `Status`,
+`SanctionNo` or `SrNo`, and leaves the header's collateral properties empty. SAP's key
+(`CompanyCode`, `SrNo`) ties header and lines together; LAS keeps `SrNo` on the
+application as `sapSrNo`.
+
+**Not yet exercised live**: tests run against the fake gateway only. The first live save
+creates a permanent T001/T003 record.
+
+#### $metadata verified on 2026-10-05: open items
+
+The service's `$metadata` (sap-client 100) differs from the target design in these
+ways. Each needs a decision before the checker's Approve can move to this service, so
+the approve flow still uses the Facility POST above.
+
+- **No `approve` action.** The service exposes no action or function. The checker
+  cannot call `LasSanction(CompanyCode='…',SrNo='…')/SAP__self.approve` until the
+  behaviour definition adds it and the service binding is republished. <== VERIFY
+- **Status and SanctionNo are writable.** Neither carries `Core.Computed` or
+  `Core.Immutable`, so the behaviour definition does not yet make them read-only. LAS
+  never sends them anyway. <== VERIFY
+- **Status codes.** The existing DS4 record carries `Status` `01`; the target scheme
+  has `00` Pending, `10` Approved, `20` Rejected, `90` Reversed. Which value RAP sets
+  on create is not confirmed. <== VERIFY
+- **No product type on T003.** `LasSanctionCollateral` has no product type (collateral
+  type) or SALE_/PUR_ fields; only the header has `CollateralType` (3 characters).
+  Collateral type stays on the LAS record for now. <== VERIFY
+- **Keys.** `LasSanction`: `CompanyCode` + `SrNo` (SrNo computed by SAP).
+  `LasSanctionCollateral`: `CompanyCode` + `SrNo` + `Security`. Children are insertable
+  only through `_Collateral`.
+- **BAPI mapping.** `BAPI_FTR_FAC_DEALCREATE` belongs to the ABAP behaviour
+  implementation, which is not in this repository. Its associated types must be read
+  in SE37. The target mapping's product type `PSL` conflicts with the Facility API's
+  "only FAC". Valuation class `0005` is the value that would close the Facility
+  open item above. <== VERIFY
+
 ### Collateral master maintenance (ZFS_SD_TRMSECCLASS, OData V4)
 
 The Collateral master maintenance tab lists TRM security classes; "New collateral" and
@@ -104,8 +155,10 @@ class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
 - `ShortName` (required, 15 characters) is the first 15 characters of the long name, as
   on the DS4 classes, and the form shows it. `Quotation` `2` (per unit) is sent on
   create: SAP requires it, and it is the value almost every DS4 class carries.
-- ISIN and LTV % have no property in the service; LAS keeps them in `collateralMaster`,
-  keyed by entity set and security class.
+- ISIN and LTV % are sent as `Isin` and `Ltv` on `InvestmentCertificate` and `Bond`
+  (added to the service after 2026-09-30); `Stock` has neither. LAS also keeps both in
+  `collateralMaster`, keyed by entity set and security class. SAP fails a `$filter` or
+  `$select` naming `Isin` ("database column 'ISIN' is unknown"), so LAS never names it.
 - DELETE is a logical deletion: SAP sets `Status` 0 → 2 and keeps the class, so the list
   leaves status-2 classes out.
 

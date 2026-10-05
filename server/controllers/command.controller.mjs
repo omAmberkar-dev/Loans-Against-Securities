@@ -85,6 +85,10 @@ export async function runCommand({ req, res, user: u }) {
           // The same rule for a facility: SAP created it, the application did not save.
           detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
+        } else if (pre?.lasSanction) {
+          // The same rule for the application's own record: SAP stored it, LAS did not.
+          detail = `SAP stored loan application Sr No ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} but LAS did not save it: ${e.message}`;
+          console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
         } else if (pre?.record) {
           // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
           detail = `${pre.message} LAS did not save its side of it (ISIN, LTV): ${e.message}`;
@@ -99,7 +103,9 @@ export async function runCommand({ req, res, user: u }) {
       ? "SAP_CUSTOMER_ORPHANED"
       : pre?.facility
         ? "SAP_FACILITY_ORPHANED"
-        : pre?.record
+        : pre?.lasSanction
+          ? "SAP_LAS_SANCTION_ORPHANED"
+          : pre?.record
           ? "SAP_SECURITY_CLASS_ORPHANED"
           : "";
     if (orphan) {
@@ -126,6 +132,14 @@ export async function runCommand({ req, res, user: u }) {
       },
       sanctionNo: pre.facility.number,
       message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
+    });
+  /* An application SAP stored names its SAP serial number. */
+  if (pre?.lasSanction)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      sapSrNo: pre.lasSanction.srNo,
+      message: `Loan application stored in SAP as Sr No ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

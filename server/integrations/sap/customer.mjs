@@ -3,6 +3,7 @@ import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { approveApplicationFacility } from "./facility.mjs";
+import { prepareLasSanction } from "./las-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 
 /*
@@ -300,7 +301,14 @@ export async function prepareCommand(s, u, action, b, configPath) {
       prepareApplication(b, bpService),
       lines ? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService) : undefined,
     ]);
-    return lines ? { ...pre, collateralMaster } : pre;
+    const confirmed = lines ? { ...pre, collateralMaster } : pre;
+    /* Live mode also stores the application in SAP (las-sanction.mjs): the header in
+       T001, the collateral lines in T003. Simulation writes nothing. */
+    if (effectiveSapMode() !== "live" || !confirmed?.businessPartner) return confirmed;
+    return {
+      ...confirmed,
+      lasSanction: await prepareLasSanction(s, u, b, confirmed, sapService("lasSanction", configPath)),
+    };
   }
   /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
      (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */

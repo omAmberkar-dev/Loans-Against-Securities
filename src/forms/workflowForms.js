@@ -38,17 +38,17 @@ export function workflowForms(workspace) {
       nf("dpId", "DP ID"),
       nf("dematId", "Demat account / client ID"),
     ]);
-  /* The loan application: three sections, three fields to a row, and only these
-     fields. Company code and customer are SAP's lists (companyCodeSet and
+  /* The loan application: three sections in this order (customer, collateral, loan
+     terms), three fields to a row, and only these fields. Company code and customer are SAP's lists (companyCodeSet and
      businessPartnerSet), read each time the form opens; the customer's type follows
      from the business partner chosen, and the max loan amount is always the total of each collateral
      line's value × its own LTV ÷ 100 — none of them can be typed. The sanction
      number is assigned on save and shown on the application afterwards. */
-  /* Collateral lines, as submitted (serializeLines): the collateral value is their
-     total, null until every line has one. */
-  const lineTotal = (lines) =>
-    lines.length && lines.every((l) => l.collateralValue != null)
-      ? Math.round(lines.reduce((t, l) => t + l.collateralValue, 0) * 100) / 100
+  /* Collateral lines, as submitted (serializeLines): their total quantity, to the
+     three decimals a line holds, null until every line has one. */
+  const quantityTotal = (lines) =>
+    lines.length && lines.every((l) => l.quantity != null)
+      ? Math.round(lines.reduce((t, l) => t + l.quantity, 0) * 1000) / 1000
       : null;
   /* Max loan: each line at its security's LTV, totalled; null until every line has
      both a value and an LTV. */
@@ -57,13 +57,6 @@ export function workflowForms(workspace) {
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
       : null;
-  /* Blended LTV: the max loan as a share of the collateral value, as the server
-     stores it. */
-  const blendedLtv = (lines) => {
-    const total = lineTotal(lines),
-      max = maxTotal(lines);
-    return total && max != null ? Math.round((max / total) * 10000) / 100 : null;
-  };
   const newProposal = () => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
@@ -148,6 +141,35 @@ export function workflowForms(workspace) {
           tip: "From the business partner's category in SAP. It cannot be edited.",
           compute: (v) => partners.get(v.partner)?.customerType,
         }),
+        nf("hCollateral", "Collateral details", { type: "heading" }),
+        nf("collateralLines", "Collateral", {
+          component: CollateralLines,
+          default: [newLine()],
+          props: { master },
+          wide: true,
+          serialize: serializeLines,
+          check: (v) => collateralProblem(v.collateralLines),
+        }),
+        /* Totals of the lines: the max loan (sent, and re-checked by the server), the
+           quantity and the number of lines (shown only). The server still works out the
+           collateral value and blended LTV from the lines; the form no longer shows them. */
+        nf("maxLoanAmount", "Max loan amount (₹)", {
+          tip: "The total of each line's collateral value × LTV ÷ 100",
+          compute: (v) => maxTotal(v.collateralLines),
+          format: (n) => indian(n, true),
+        }),
+        nf("totalQuantity", "Total quantity", {
+          tip: "The total of the collateral lines' quantities",
+          compute: (v) => quantityTotal(v.collateralLines),
+          format: (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 }),
+          submit: false,
+        }),
+        nf("collateralCount", "No. of collaterals", {
+          tip: "How many collateral lines the application has",
+          compute: (v) => v.collateralLines.length || null,
+          format: String,
+          submit: false,
+        }),
         nf("hLoan", "Loan application details", { type: "heading" }),
         nf("requested", "Requested amount (₹)", {
           type: "amount",
@@ -170,30 +192,6 @@ export function workflowForms(workspace) {
           placeholder: "e.g. 2%",
           check: (v) =>
             v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
-        }),
-        nf("hCollateral", "Collateral details", { type: "heading" }),
-        nf("collateralLines", "Collateral", {
-          component: CollateralLines,
-          default: [newLine()],
-          props: { master },
-          wide: true,
-          serialize: serializeLines,
-          check: (v) => collateralProblem(v.collateralLines),
-        }),
-        nf("collateralValue", "Collateral value (₹)", {
-          tip: "The total of the collateral lines' values",
-          compute: (v) => lineTotal(v.collateralLines),
-          format: (n) => indian(n, true),
-        }),
-        nf("ltvPercent", "LTV (%)", {
-          tip: "The blended LTV: max loan amount ÷ collateral value",
-          compute: (v) => blendedLtv(v.collateralLines),
-          format: (n) => n + "%",
-        }),
-        nf("maxLoanAmount", "Max loan amount (₹)", {
-          tip: "The total of each line's collateral value × LTV ÷ 100",
-          compute: (v) => maxTotal(v.collateralLines),
-          format: (n) => indian(n, true),
         }),
       ],
       {},

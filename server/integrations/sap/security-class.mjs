@@ -17,10 +17,13 @@
  * is a logical deletion (Status 2, see DELETED_STATUS).
  * $search is not supported (Searchable false); $filter with eq/contains is.
  *
- * Not in the contract, so kept by LAS (commands/collateral-master.mjs):
- *   - ISIN: no entity has an ISIN or identification-number property.
- *   - LTV %: no entity has an LTV, haircut or margin property. Condition.PercentageRate
- *     is an interest condition, not a lending value.
+ * ISIN and LTV %: InvestmentCertificate and Bond carry Isin (Edm.String 20) and Ltv
+ * (Edm.Decimal 10,7, "Loan to value (%)"), both Nullable false, added to the service after
+ * 2026-09-30 (read on 2026-10-01). Stock has neither. LAS sends them on those two sets and
+ * still keeps its own copy of both (commands/collateral-master.mjs), the only one a Stock
+ * class has. SAP answers Isin in a plain read, but a $filter or $select naming it fails
+ * ("The database column 'ISIN' is unknown", DS4/100 on 2026-10-01), so LAS never asks
+ * for it by name.
  *
  * The product types come from ZFS_SD_TRMMASTER (service "trmMaster", read-only): its
  * ProductType entity (key ProductType; ProductTypeName 30; ProductCategory 3). A type's
@@ -35,8 +38,8 @@ import { collateralMasterInput } from "../../services/commands/collateral-master
    digits (precision − scale) and scale of NominalValue. */
 export const ENTITY_LIMITS = {
   Stock: { longName: 60, nominalDigits: 9, nominalScale: 6 },
-  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6 },
-  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4 },
+  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6, isinLtv: true },
+  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4, isinLtv: true },
 };
 const ENTITY_LABEL = { Stock: "Stock", InvestmentCertificate: "Investment certificate", Bond: "Bond" };
 
@@ -105,8 +108,9 @@ export const shortNameOf = (longName) => String(longName ?? "").trim().slice(0, 
 export const DEFAULT_QUOTATION = "2";
 
 /* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
-   an update may not, so it sends only the changeable properties. */
-export function buildSecurityClassPayload(v, { create }) {
+   an update may not, so it sends only the changeable properties. Isin and Ltv go only to
+   the entity sets that have them (ENTITY_LIMITS isinLtv). */
+export function buildSecurityClassPayload(v, { create, entitySet }) {
   return {
     ...(create
       ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION }
@@ -116,6 +120,7 @@ export function buildSecurityClassPayload(v, { create }) {
     Issuer: v.issuer,
     NominalValue: v.nominalValue,
     IssueStart: v.issueStart,
+    ...(ENTITY_LIMITS[entitySet]?.isinLtv ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
   };
 }
 
@@ -134,8 +139,9 @@ const readSet = (service, set) =>
   readAll(service, set, `$filter=${encodeURIComponent(`Status ne '${DELETED_STATUS}'`)}`, `${set} list`);
 
 /*
- * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet and the
- * ISIN and LTV LAS keeps. `issuer` is the BP number as businessPartnerSet spells it, so it
+ * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet. ISIN
+ * and LTV are LAS's own copy, else SAP's (a class created outside LAS; SAP answers an
+ * unset Ltv as 0). `issuer` is the BP number as businessPartnerSet spells it, so it
  * matches the Issuer list; SAP itself answers it without leading zeros.
  */
 export async function readCollateralMaster(s, service, bpService) {
@@ -166,8 +172,8 @@ export async function readCollateralMaster(s, service, bpService) {
         nominalValue: r.NominalValue,
         currency: r.IssueCurrency,
         status: r.Status,
-        isin: own?.isin || "",
-        ltvPercent: own?.ltvPercent ?? null,
+        isin: own?.isin || String(r.Isin ?? "").trim(),
+        ltvPercent: own?.ltvPercent ?? (Number(r.Ltv) > 0 ? Number(r.Ltv) : null),
       };
     }),
   );
@@ -233,7 +239,7 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
     dryRun({ record, limits });
     const v = collateralMasterInput(b, limits);
     await once(`${record.entitySet}/${record.securityClass}`, () =>
-      write(service, "PATCH", entityPath(record.entitySet, record.securityClass), buildSecurityClassPayload(v, { create: false }), "change"),
+      write(service, "PATCH", entityPath(record.entitySet, record.securityClass), buildSecurityClassPayload(v, { create: false, entitySet: record.entitySet }), "change"),
     );
     return { record, limits, message: `Security class ${record.securityClass} updated in SAP.` };
   }
@@ -241,7 +247,7 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
   dryRun({ record: draft, limits });
   const v = collateralMasterInput(b, limits);
   const body = await once(`${type.code}|${v.longName}`, () =>
-    write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true }), "new security class"),
+    write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class"),
   );
   const securityClass = String(body.SecurityClass ?? "").trim();
   if (!securityClass)

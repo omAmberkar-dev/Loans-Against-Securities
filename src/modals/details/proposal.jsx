@@ -92,18 +92,10 @@ export function proposalDetail(workspace) {
         ["Company code", p.companyCode],
         // SAP's facility number (FinancialTransaction), set when the checker approves.
         ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
+        // SAP's serial number for the application's T001/T003 record (live mode only).
+        ...(p.sapSrNo ? [["SAP Sr No", p.sapSrNo]] : []),
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
-      ])}
-      <h3 className="section-label">Loan application details</h3>
-      {details([
-        ["Requested amount (₹)", money(p.requested)],
-        ["Start date", p.startDate && date(p.startDate)],
-        ["End date", p.endDate && date(p.endDate)],
-        [
-          "Penal interest (%)",
-          p.penalCharges != null && p.penalCharges + "%",
-        ],
       ])}
       <h3 className="section-label">Collateral details</h3>
       <Table
@@ -159,6 +151,16 @@ export function proposalDetail(workspace) {
         [
           "Max loan amount (₹)",
           p.maxLoanAmount != null && money(p.maxLoanAmount),
+        ],
+      ])}
+      <h3 className="section-label">Loan application details</h3>
+      {details([
+        ["Requested amount (₹)", money(p.requested)],
+        ["Start date", p.startDate && date(p.startDate)],
+        ["End date", p.endDate && date(p.endDate)],
+        [
+          "Penal interest (%)",
+          p.penalCharges != null && p.penalCharges + "%",
         ],
       ])}
     </>

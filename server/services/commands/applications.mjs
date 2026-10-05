@@ -250,8 +250,22 @@ export const applicationCommands = {
       !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
       "Issue end cannot be before the issue start.",
     );
+    /* The application's SAP record (live mode), stored by prepareCommand: SAP's own key
+       for its T001 header and T003 collateral rows. Empty in simulation. */
+    p.sapSrNo = pre?.lasSanction?.srNo || "";
     s.proposals.unshift(p);
     entity = p.id;
+    if (pre?.lasSanction)
+      audit(
+        s,
+        u,
+        "SAP_LAS_SANCTION_CREATED",
+        p.id,
+        [
+          `SAP Sr No ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} with ${pre.lasSanction.lines} collateral line(s)`,
+          ...(pre.lasSanction.messages || []),
+        ].join(" · "),
+      );
     return entity;
   },
   proposalAdvance(s, u, b, { pre } = {}) {
