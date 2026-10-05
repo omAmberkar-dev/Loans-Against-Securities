@@ -39,9 +39,10 @@ function DeleteButton({ p }) {
  * The checker's Approve (stage 30, sanction approval). In live mode the server creates
  * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
  * the browser never sends one. Disabled, with a spinner, from the first click until SAP
- * has answered, so a double click cannot create two facilities.
+ * has answered, so a double click cannot create two facilities. onDone runs once the
+ * approval is saved, before the result opens (the Sanctions tab closes its dialog).
  */
-function ApproveButton({ p }) {
+export function ApproveButton({ p, onDone }) {
   const { reload, setModal } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
@@ -53,6 +54,7 @@ function ApproveButton({ p }) {
     try {
       const r = await runCommand("proposalAdvance", { id: p.id, reference: "Sanction approved" });
       const fresh = await reload();
+      onDone?.();
       const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
       // Replaces the review dialog: the application is no longer pending.
       setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
@@ -116,10 +118,18 @@ export function proposalDetail(workspace) {
         ["SAP serial no.", p.sapSrNo],
         // SAP's facility number (FinancialTransaction), set when the checker approves.
         ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
-        // SAP's serial number for the application's T001/T003 record (live mode only).
-        ...(p.sapSrNo ? [["SAP Sr No", p.sapSrNo]] : []),
         ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
         ["Customer type", customer(p.customerId)?.type],
+      ])}
+      <h3 className="section-label">Loan application details</h3>
+      {details([
+        ["Requested amount (₹)", money(p.requested)],
+        ["Start date", p.startDate && date(p.startDate)],
+        ["End date", p.endDate && date(p.endDate)],
+        [
+          "Penal interest (%)",
+          p.penalCharges != null && p.penalCharges + "%",
+        ],
       ])}
       <h3 className="section-label">Collateral details</h3>
       <Table
@@ -175,16 +185,6 @@ export function proposalDetail(workspace) {
         [
           "Max loan amount (₹)",
           p.maxLoanAmount != null && money(p.maxLoanAmount),
-        ],
-      ])}
-      <h3 className="section-label">Loan application details</h3>
-      {details([
-        ["Requested amount (₹)", money(p.requested)],
-        ["Start date", p.startDate && date(p.startDate)],
-        ["End date", p.endDate && date(p.endDate)],
-        [
-          "Penal interest (%)",
-          p.penalCharges != null && p.penalCharges + "%",
         ],
       ])}
     </>

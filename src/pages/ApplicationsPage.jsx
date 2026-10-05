@@ -12,6 +12,7 @@ import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details } from "../modals/details/detailsGrid.jsx";
+import { ApproveButton } from "../modals/details/proposal.jsx";
 import { date, money, num } from "../utils/format.js";
 export function ApplicationsPage() {
   const { data, maker, mc, newProposal, proposalRows, setModal, tab, tabs } =
@@ -177,7 +178,12 @@ function Sanctions() {
   );
 }
 
+/* A sanction whose LAS application awaits sanction approval (stage 30) can be approved
+   here by a checker, exactly as from the application itself (ApproveButton). */
 function SanctionDetail({ s, onClose }) {
+  const { checker, proposal } = useWorkspace();
+  const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
+  const approvable = checker && p?.stage === 30;
   return (
     <Modal
       wide
@@ -282,6 +288,14 @@ function SanctionDetail({ s, onClose }) {
           ["Approved at", s.ApprovedAt],
         ])}
       </div>
+      <footer className="modal-foot">
+        <Button secondary onClick={onClose}>
+          Close
+        </Button>
+        <div className="button-row">
+          {approvable && <ApproveButton p={p} onDone={onClose} />}
+        </div>
+      </footer>
     </Modal>
   );
 }

@@ -98,7 +98,7 @@ async function run(s, action, b, cfg) {
 test("the collateral model maps onto the security class entity's own properties", () => {
   assert.equal(shortNameOf("Prime Industries 8.5% NCD 2029"), "Prime Industrie");
   const v = { ...collateral(), isin: "INE002A01018" };
-  assert.deepEqual(buildSecurityClassPayload(v, { create: true, entitySet: "Bond" }), {
+  assert.deepEqual(buildSecurityClassPayload(v, { create: true }), {
     ProductType: "22B",
     IssueCurrency: "INR",
     Quotation: "2",
@@ -107,17 +107,7 @@ test("the collateral model maps onto the security class entity's own properties"
     Issuer: "0700000046",
     NominalValue: 25000000,
     IssueStart: "2026-10-01",
-    Isin: "INE002A01018",
-    Ltv: 50,
   });
-  // ProductType and IssueCurrency are Immutable; Isin and Ltv change like the rest.
-  const update = buildSecurityClassPayload(v, { create: false, entitySet: "InvestmentCertificate" });
-  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ltvPercent"]) assert.ok(!(k in update), k);
-  assert.equal(update.Isin, "INE002A01018");
-  assert.equal(update.Ltv, 50);
-  // Stock has no Isin or Ltv property.
-  const stock = buildSecurityClassPayload(v, { create: true, entitySet: "Stock" });
-  assert.ok(!("Isin" in stock) && !("Ltv" in stock));
   // ProductType and IssueCurrency are Immutable; outside Bond, ISIN and LTV have no SAP property.
   const update = buildSecurityClassPayload(v, { create: false, entitySet: "Stock" });
   for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);

@@ -83,15 +83,17 @@ const SAMPLE = [
   },
 );
 
-/* A local application raised through the form with a sanction number, in the same
-   shape. It has no SAP deal yet, so it has no transaction number. */
+/* A local application, approved or awaiting sanction approval, in the same shape. It
+   has no SAP deal yet, so it has no transaction number. */
 function fromProposal(s, p) {
   const c = s.customers.find((x) => x.id === p.customerId),
     prod = s.products.find((x) => x.id === p.productId),
     utilized = valuation(s, p.id).outstanding;
   return {
+    id: p.id,
     CompanyCode: p.companyCode,
     SanctionNumber: p.sanctionNo,
+    ApplicationId: p.id,
     LAN: p.lan,
     BusinessPartner: p.partner || c?.sapCustomer || p.customerId,
     BusinessPartnerDescription: p.partnerDesc || c?.name || "",
@@ -134,7 +136,10 @@ function fromProposal(s, p) {
 /* Newest first, as the report reads T004: created on, created at, sanction number. */
 export function readSanctions(s) {
   const records = [
-    ...s.proposals.filter((p) => p.sanctionNo).map((p) => fromProposal(s, p)),
+    // Approved applications, and those awaiting the checker's sanction approval.
+    ...s.proposals
+      .filter((p) => p.sanctionNo || p.stage === 30)
+      .map((p) => fromProposal(s, p)),
     ...SAMPLE,
   ].sort(
     (a, b) =>

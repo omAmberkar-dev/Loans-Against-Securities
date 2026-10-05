@@ -252,9 +252,6 @@ export const applicationCommands = {
       !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
       "Issue end cannot be before the issue start.",
     );
-    /* The application's SAP record (live mode), stored by prepareCommand: SAP's own key
-       for its T001 header and T003 collateral rows. Empty in simulation. */
-    p.sapSrNo = pre?.lasSanction?.srNo || "";
     s.proposals.unshift(p);
     if (pre?.lasSanction)
       audit(
@@ -265,17 +262,6 @@ export const applicationCommands = {
         `Serial number ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001), ${pre.lasSanction.lines ?? 0} collateral line(s) (ZFS_LAS_WEB_T003)`,
       );
     entity = p.id;
-    if (pre?.lasSanction)
-      audit(
-        s,
-        u,
-        "SAP_LAS_SANCTION_CREATED",
-        p.id,
-        [
-          `SAP Sr No ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} with ${pre.lasSanction.lines} collateral line(s)`,
-          ...(pre.lasSanction.messages || []),
-        ].join(" · "),
-      );
     return entity;
   },
   /* A maker removes an application raised in error, before it reaches sanction

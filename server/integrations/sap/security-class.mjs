@@ -17,13 +17,6 @@
  * is a logical deletion (Status 2, see DELETED_STATUS).
  * $search is not supported (Searchable false); $filter with eq/contains is.
  *
- * ISIN and LTV %: InvestmentCertificate and Bond carry Isin (Edm.String 20) and Ltv
- * (Edm.Decimal 10,7, "Loan to value (%)"), both Nullable false, added to the service after
- * 2026-09-30 (read on 2026-10-01). Stock has neither. LAS sends them on those two sets and
- * still keeps its own copy of both (commands/collateral-master.mjs), the only one a Stock
- * class has. SAP answers Isin in a plain read, but a $filter or $select naming it fails
- * ("The database column 'ISIN' is unknown", DS4/100 on 2026-10-01), so LAS never asks
- * for it by name.
  * ISIN and LTV %: the Bond and (since 2026-10-01, L-699) InvestmentCertificate entities
  * carry Isin and Ltv, which SAP keeps in ZFS_LAS_WEB_T002 (the LAS collateral table, keyed
  * by class id) and joins in on read. A class without a T002 row answers Isin "" and Ltv 0.
@@ -45,8 +38,8 @@ import { collateralMasterInput } from "../../services/commands/collateral-master
    digits (precision − scale) and scale of NominalValue. */
 export const ENTITY_LIMITS = {
   Stock: { longName: 60, nominalDigits: 9, nominalScale: 6 },
-  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6, isinLtv: true },
-  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4, isinLtv: true },
+  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6 },
+  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4 },
 };
 const ENTITY_LABEL = { Stock: "Stock", InvestmentCertificate: "Investment certificate", Bond: "Bond" };
 
@@ -124,8 +117,6 @@ export const DEFAULT_QUOTATION = "2";
 export const T002_SETS = ["Bond", "InvestmentCertificate"];
 
 /* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
-   an update may not, so it sends only the changeable properties. Isin and Ltv go only to
-   the entity sets that have them (ENTITY_LIMITS isinLtv). */
    an update may not, so it sends only the changeable properties. A bond or investment
    certificate also carries its ISIN and LTV, which SAP writes to ZFS_LAS_WEB_T002. */
 export function buildSecurityClassPayload(v, { create, entitySet }) {
@@ -138,7 +129,6 @@ export function buildSecurityClassPayload(v, { create, entitySet }) {
     Issuer: v.issuer,
     NominalValue: v.nominalValue,
     IssueStart: v.issueStart,
-    ...(ENTITY_LIMITS[entitySet]?.isinLtv ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
     ...(T002_SETS.includes(entitySet) ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
   };
 }
@@ -162,10 +152,6 @@ const readSet = (service, set) =>
 export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.Ltv) > 0;
 
 /*
- * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet. ISIN
- * and LTV are LAS's own copy, else SAP's (a class created outside LAS; SAP answers an
- * unset Ltv as 0). `issuer` is the BP number as businessPartnerSet spells it, so it
- * matches the Issuer list; SAP itself answers it without leading zeros.
  * The table's rows: only the classes that have a row in ZFS_LAS_WEB_T002, the LAS
  * collateral table (human, 2026-10-01): bonds and investment certificates, the entity sets
  * SAP joins it to. ISIN and LTV are that row's. `lendable` marks one whose row holds an LTV: the only
@@ -200,8 +186,6 @@ export async function readCollateralMaster(s, service, bpService) {
         nominalValue: r.NominalValue,
         currency: r.IssueCurrency,
         status: r.Status,
-        isin: own?.isin || String(r.Isin ?? "").trim(),
-        ltvPercent: own?.ltvPercent ?? (Number(r.Ltv) > 0 ? Number(r.Ltv) : null),
         isin: String(r.Isin ?? "").trim(),
         ltvPercent: ltv,
         lendable: ltv != null,
