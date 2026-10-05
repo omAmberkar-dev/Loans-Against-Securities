@@ -53,6 +53,14 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
       "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here"
     },
+    "lasSanction": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lassanction_o4_api/srvd_a2x/sap/zfs_sd_lassanction/0001",
+      "description": "ZFS_SD_LASSANCTION (OData V4, RAP) — the loan application record: LasSanction header (T001) with its LasSanctionCollateral lines (T003), deep-inserted when a maker saves in live mode"
+    },
     "trmSecClass": {
       "kind": "odata",
       "auth": "sap-ds4-las",

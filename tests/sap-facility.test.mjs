@@ -9,6 +9,7 @@ import {
   facilityErrorMessage,
 } from "../server/integrations/sap/facility.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
+import { buildLasSanctionPayload } from "../server/integrations/sap/las-sanction.mjs";
 import { seed } from "../server/db/seed.mjs";
 import { command } from "../server/services/index.mjs";
 import { maxLoanAmount, parseAmount } from "../src/utils/amount.js";
@@ -85,6 +86,17 @@ const facilityCreated = (payload) => ({
   status: 201,
   body: { ...payload, FinancialTransaction: "100352", CreditLineCount: 1, ActiveStatus: "0", ActivityCategory: "10", SAP__Messages: [] },
 });
+/* SAP's 201 for the maker's LasSanction deep insert: the header and its lines back,
+   with the serial number SAP generated. */
+const stored = (payload) => ({
+  status: 201,
+  body: { ...payload, SrNo: "10000042", Status: "01", SanctionNo: "", SAP__Messages: [] },
+});
+/* The writes to one entity set, as sent. */
+const posts = (fake, set = "Facility") =>
+  (fake.state.requests || []).filter((r) => r.path.endsWith("/" + set)).map((r) => r.payload);
+/* `respond` answers the Facility create, `store` the LasSanction create. */
+async function live(fn, { respond = created, store = stored, ...options } = {}) {
 const isRow = (url) => /\/LasSanction/.test(url.pathname);
 const rowCreated = (payload) => ({ status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3" } });
 /* A write to LasSanction answers as that service does; any other is the Facility create. */
@@ -95,7 +107,9 @@ const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanc
 async function live(fn, options) {
   process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
-  const fake = await startFakeSap({ sets: lists, respond: created, ...options });
+  const route = (payload, url, method) =>
+    (url.pathname.endsWith("/LasSanction") ? store : respond)(payload, url, method);
+  const fake = await startFakeSap({ sets: lists, respond: route, ...options });
   try {
     await fn(fake, config(fake));
   } finally {
@@ -182,6 +196,10 @@ test("the maker's save creates no facility: the application waits for the checke
   await live(async (fake, cfg) => {
     const s = seed();
     const p = await pendingApproval(s, cfg);
+    assert.equal(posts(fake).length, 0);
+    // It stores the application itself (T001/T003), nothing more.
+    assert.equal(fake.state.posts.length, 1);
+    assert.equal(posts(fake, "LasSanction").length, 1);
     assert.equal(facilityPosts(fake).length, 0);
     assert.equal(p.sanctionNo, "", "no Sanction No before approval");
   });
@@ -193,6 +211,8 @@ test("the checker's approval creates one facility and SAP's number is the Sancti
     const p = await pendingApproval(s, cfg);
     const before = structuredClone(s);
     const pre = await approve(s, p.id, cfg);
+    assert.equal(posts(fake).length, 1);
+    assert.deepEqual(posts(fake)[0], {
     assert.equal(facilityPosts(fake).length, 1);
     assert.deepEqual(facilityPosts(fake)[0], {
       CompanyCode: "1000",
@@ -229,6 +249,7 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
         approve(s, p.id, cfg),
         (e) => e.status === 502 && e.audit === "SAP_FACILITY_FAILED" && /Fill the following required field: VTBFHA-RCOMVALCL/.test(e.message) && /No payment details/.test(e.message),
       );
+      assert.equal(posts(fake).length, 1, "no retry");
       assert.equal(facilityPosts(fake).length, 1, "no retry");
       assert.equal(p.stage, 30);
       assert.equal(p.sanctionNo, "");
@@ -254,6 +275,7 @@ test("an approval LAS would refuse never reaches SAP", async () => {
     // A LAS-only customer has no SAP business partner to create a facility for.
     p.partner = "SIM-C-1001";
     await assert.rejects(approve(s, p.id, cfg), /has no SAP business partner/);
+    assert.equal(posts(fake).length, 0);
     assert.equal(facilityPosts(fake).length, 0);
   });
 });
@@ -277,6 +299,11 @@ test("a second Approve while the first is at SAP is refused, not posted", async 
       const s = seed();
       const p = await pendingApproval(s, cfg);
       const first = approve(s, p.id, cfg);
+      while (posts(fake).length === 0) await new Promise((r) => setTimeout(r, 5));
+      await assert.rejects(approve(s, p.id, cfg), (e) => e.status === 409);
+      release();
+      assert.equal((await first).facility.number, "100352");
+      assert.equal(posts(fake).length, 1);
       while (facilityPosts(fake).length === 0) await new Promise((r) => setTimeout(r, 5));
       await assert.rejects(approve(s, p.id, cfg), (e) => e.status === 409);
       release();
@@ -343,4 +370,101 @@ test("collateral lines are the collateral master's securities, lent against at t
     // Without SAP's confirmation of the master, nothing is saved.
     assert.throws(() => command(structuredClone(s), maker, "proposalCreate", b, { businessPartner: pre.businessPartner }), /could not be confirmed in SAP/);
   });
+});
+
+/* The maker's save in live mode: the application's own SAP record, through
+   ZFS_SD_LASSANCTION. Customer and loan terms are the LasSanction header (T001); each
+   collateral line is a LasSanctionCollateral child (T003), in one deep insert. */
+test("the maker's save stores the header in T001 and each collateral line in T003", async () => {
+  await live(async (fake, cfg) => {
+    const s = withMaster(seed());
+    const b = application();
+    const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
+    assert.deepEqual(pre.lasSanction, { srNo: "10000042", companyCode: "1000", lines: 2, messages: [] });
+    assert.deepEqual(posts(fake, "LasSanction"), [
+      {
+        CompanyCode: "1000",
+        ProposalDate: new Date().toISOString().slice(0, 10),
+        CustomerCode: "0700000121",
+        CustomerName: "Acme Infra Limited",
+        CustomerType: "ORGANIZATION",
+        LoanType: "LAS",
+        RequestedAmount: 25000000,
+        StartDate: "2026-10-01",
+        EndDate: "2027-09-30",
+        PenalInterest: 2,
+        Currency: "INR",
+        // The SAP security class, never its name; the LTV is the master's.
+        _Collateral: [
+          { Security: "100010", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" },
+          { Security: "100011", Quantity: 10000, CollateralValue: 18000000, LtvPct: 40, MaxLoanAmount: 7200000, Currency: "INR" },
+        ],
+      },
+    ]);
+    const header = posts(fake, "LasSanction")[0];
+    // SAP owns the status and the sanction number; collateral is not on the header.
+    for (const k of ["Status", "SanctionNo", "SrNo", "CollateralType", "Security", "Quantity", "CollateralValue", "LtvPct", "MaxLoanAmount"])
+      assert.ok(!(k in header), k);
+    const { id } = command(s, maker, "proposalCreate", b, pre);
+    const p = s.proposals.find((x) => x.id === id);
+    assert.equal(p.sapSrNo, "10000042");
+    assert.equal(p.sanctionNo, "");
+    assert.ok(s.audit.some((a) => a.action === "SAP_LAS_SANCTION_CREATED" && a.entity === id && /Sr No 10000042/.test(a.detail)));
+  });
+});
+
+test("SAP's refusal of the application blocks the save, with SAP's words", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = withMaster(seed());
+      await assert.rejects(
+        prepareCommand(s, maker, "proposalCreate", application(), cfg),
+        (e) => e.status === 502 && e.audit === "SAP_LAS_SANCTION_FAILED" && /Customer 0700000121 is blocked/.test(e.message),
+      );
+      assert.equal(posts(fake, "LasSanction").length, 1, "no retry");
+    },
+    { store: () => ({ status: 400, body: { error: { code: "X", message: "Customer 0700000121 is blocked" } } }) },
+  );
+});
+
+test("an application LAS would refuse never reaches SAP", async () => {
+  await live(async (fake, cfg) => {
+    const s = withMaster(seed());
+    await assert.rejects(
+      prepareCommand(s, maker, "proposalCreate", { ...application(), endDate: "2026-01-01" }, cfg),
+      (e) => /End date cannot be before the start date/.test(e.message) && e.audit === "SAP_LAS_SANCTION_FAILED",
+    );
+    assert.equal(posts(fake, "LasSanction").length, 0);
+  });
+});
+
+test("a 201 without a serial number is not a save", async () => {
+  await live(
+    async (fake, cfg) => {
+      await assert.rejects(prepareCommand(withMaster(seed()), maker, "proposalCreate", application(), cfg), /without a serial number/);
+    },
+    { store: (payload) => ({ status: 201, body: { ...payload, SrNo: "" } }) },
+  );
+});
+
+test("simulation stores nothing in SAP", async () => {
+  process.env.SAP_MODE = "simulation";
+  const fake = await startFakeSap({ sets: lists, respond: stored });
+  try {
+    const s = withMaster(seed());
+    const pre = await prepareCommand(s, maker, "proposalCreate", application(), config(fake));
+    assert.equal(pre.lasSanction, undefined);
+    const { id } = command(s, maker, "proposalCreate", application(), pre);
+    assert.equal(s.proposals.find((x) => x.id === id).sapSrNo, "");
+    assert.equal(fake.state.posts.length, 0);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("the LasSanction payload refuses a security SAP cannot hold", () => {
+  assert.throws(
+    () => buildLasSanctionPayload({ companyCode: "1000", partner: "1", requested: 1, collateralLines: [{ securityClass: "12345678901234" }] }),
+    /up to 13 characters/,
+  );
 });
