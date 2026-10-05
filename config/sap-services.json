@@ -16,7 +16,7 @@
     "sap-ds4-las": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV",
+      "user": "FS_DEV3",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     }
   },
@@ -36,6 +36,14 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/ZFS_LAS_SANC_2026_SRV",
       "description": "ZFS_LAS_SANC_2026_SRV — LAS sanction service; companyCodeSet and businessPartnerSet feed the loan application's Company code and Customer lists (read-only)"
+    },
+    "lasSanction": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lassanction_o4_api/srvd_a2x/sap/zfs_sd_lassanction/0001",
+      "description": "ZFS_SD_LASSANCTION (OData V4) — the loan application's SAP row in ZFS_LAS_WEB_T001: created when an application is saved in live mode, updated on every stage change, deleted with the application; the Sanctions tab reads it"
     },
     "trmFac": {
       "kind": "odata",

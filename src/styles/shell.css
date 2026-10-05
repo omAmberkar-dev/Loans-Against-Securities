@@ -23,7 +23,7 @@
   }
   .sidebar:hover,
   .sidebar:has(:focus-visible) {
-    width: 224px;
+    width: 288px;
   }
   .main {
     margin-left: 0;
@@ -49,15 +49,9 @@
     white-space: nowrap;
     transition: opacity 0.14s ease;
   }
-  .sidebar .brand strong {
-    font-size: 15px;
-  }
-  .sidebar .brand small {
-    font-size: 10px;
-  }
   .sidebar .workspace-label {
     display: block;
-    padding: 2px 8px 12px;
+    padding: 0 12px 9px;
     overflow: hidden;
     white-space: nowrap;
     opacity: 0;
@@ -66,17 +60,17 @@
   }
   .sidebar nav {
     padding: 0;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
   }
   .sidebar nav button {
     position: relative;
-    padding: 8px 10px;
-    min-height: 38px;
+    padding: 8px 12px;
+    min-height: 36px;
     justify-content: flex-start;
     gap: 11px;
     overflow: hidden;
-    font-size: 11px;
+    font-size: 12px;
   }
   .sidebar nav button span {
     display: block;
@@ -170,7 +164,7 @@
   }
   .sidebar {
     position: fixed;
-    width: 224px;
+    width: 288px;
     height: 100dvh;
     transform: translateX(-100%);
     transition: transform 0.18s ease;

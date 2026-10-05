@@ -11,6 +11,7 @@ export const permissions = {
   proposalCreate: ["maker", "admin"],
   proposalAdvance: ["maker", "checker", "admin"],
   proposalReject: ["checker", "admin"],
+  proposalDelete: ["maker", "admin"],
   limitRequest: ["maker", "admin"],
   collateralAdd: ["maker", "admin"],
   pledgeAdvance: ["maker", "admin"],

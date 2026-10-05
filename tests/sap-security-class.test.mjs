@@ -118,6 +118,18 @@ test("the collateral model maps onto the security class entity's own properties"
   // Stock has no Isin or Ltv property.
   const stock = buildSecurityClassPayload(v, { create: true, entitySet: "Stock" });
   assert.ok(!("Isin" in stock) && !("Ltv" in stock));
+  // ProductType and IssueCurrency are Immutable; outside Bond, ISIN and LTV have no SAP property.
+  const update = buildSecurityClassPayload(v, { create: false, entitySet: "Stock" });
+  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
+  // A bond carries both: SAP keeps them in ZFS_LAS_WEB_T002.
+  const bondCreate = buildSecurityClassPayload(v, { create: true, entitySet: "Bond" });
+  assert.equal(bondCreate.Isin, "INE002A01018");
+  assert.equal(bondCreate.Ltv, 50);
+  const bondUpdate = buildSecurityClassPayload(v, { create: false, entitySet: "Bond" });
+  assert.deepEqual([bondUpdate.Isin, bondUpdate.Ltv, "ProductType" in bondUpdate], ["INE002A01018", 50, false]);
+  // So does an investment certificate (L-699).
+  const icCreate = buildSecurityClassPayload({ ...v, productType: "26B" }, { create: true, entitySet: "InvestmentCertificate" });
+  assert.deepEqual([icCreate.ProductType, icCreate.Isin, icCreate.Ltv], ["26B", "INE002A01018", 50]);
 });
 
 test("an ISIN's structure is enforced; its check digit only warns", () => {
@@ -138,13 +150,12 @@ test("an ISIN's structure is enforced; its check digit only warns", () => {
   assert.equal(isinCheckDigitWarning("IN12345"), "", "a refused ISIN gets its refusal, not a caution");
 });
 
-test("product types are SAP's, limited to the three security class categories", async () => {
+test("product types are SAP's, limited to categories 20 and 40", async () => {
   const fake = await startFakeSap({ sets: { ProductType: PRODUCT_TYPES } });
   try {
     assert.deepEqual(
       (await readProductTypes(fake.service)).map((t) => [t.code, t.name, t.entitySet]),
       [
-        ["01A", "Stocks", "Stock"],
         ["22B", "Loan: Debentures", "Bond"],
         ["26B", "Inv: Mutual Funds", "InvestmentCertificate"],
       ],
@@ -163,6 +174,8 @@ test("create posts to the product type's entity set and keeps SAP's number", asy
       [["POST", "Bond"]],
     );
     assert.equal(fake.state.requests[0].payload.NominalValue, 25000000);
+    // A bond's ISIN and LTV go to SAP (ZFS_LAS_WEB_T002).
+    assert.deepEqual([fake.state.requests[0].payload.Isin, fake.state.requests[0].payload.Ltv], ["INE002A01018", 50]);
     assert.equal(pre.record.securityClass, "200300");
     assert.ok(pre.message.includes("security class 200300 (22B Loan: Debentures)"), pre.message);
     assert.equal(id, "Bond/200300");
@@ -180,8 +193,10 @@ test("anything LAS or SAP's metadata would refuse never reaches SAP", async () =
       assert.rejects(prepareCommand(s, maker, "collateralMasterCreate", collateral(b), cfg), pattern);
     await refused({ productType: "ZZZ" }, /Select a product type/);
     await refused({ nominalValue: 0 }, /more than zero/);
-    // Stock and investment certificate hold NominalValue as Edm.Decimal(15,6).
-    await refused({ productType: "01A", nominalValue: 1e9 }, /below/);
+    // Stocks (category 10) are not offered.
+    await refused({ productType: "01A" }, /Select a product type/);
+    // A bond holds NominalValue as Edm.Decimal(23,4).
+    await refused({ nominalValue: 1e20 }, /below/);
     await refused({ longName: "x".repeat(61) }, /at most 60 characters in SAP \(61 entered\)/);
     await refused({ issuer: "0799999999" }, /not in SAP's business partner list/);
     await refused({ issueStart: "2026-02-30" }, /valid date/);
@@ -218,11 +233,12 @@ test("update patches the class by its key; the product type cannot change", asyn
     assert.equal(req.method, "PATCH");
     assert.equal(decodeURIComponent(req.path.split("/").pop()), "Bond('200300')");
     assert.equal(req.payload.NominalValue, 30000000);
+    assert.equal(req.payload.Ltv, 45);
     assert.ok(!("ProductType" in req.payload));
     // A class SAP holds without a LAS row gains one on its first edit.
     assert.equal(s.collateralMaster.find((x) => x.id === "Bond/200300").ltvPercent, 45);
     await assert.rejects(
-      prepareCommand(s, maker, "collateralMasterUpdate", { ...collateral({ productType: "01A" }), ...key }, cfg),
+      prepareCommand(s, maker, "collateralMasterUpdate", { ...collateral({ productType: "26B" }), ...key }, cfg),
       /does not allow the product type/,
     );
     assert.equal(fake.state.requests.length, 1);
@@ -274,21 +290,38 @@ test("simulation refuses collateral master writes rather than faking them", asyn
   }
 });
 
-test("the list follows SAP's pages and joins the issuer's name and LAS's ISIN and LTV", async () => {
+test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pages and joins the issuer's name", async () => {
   const empty = () => ({ status: 200, body: { value: [] } });
   const fake = await startFakeSap({
     sets: {
       businessPartnerSet: PARTNERS,
       Stock: empty,
-      InvestmentCertificate: empty,
+      // SAP lists every investment certificate; only 300045 has a T002 row.
+      InvestmentCertificate: () => ({
+        status: 200,
+        body: {
+          value: [
+            bond("300045", { ProductCategory: "20", ProductType: "26B", LongName: "SBI Liquid Fund", Isin: "INE002A01018", Ltv: 50 }),
+            bond("300000", { ProductCategory: "20", ProductType: "26B", Isin: "", Ltv: 0 }),
+          ],
+        },
+      }),
       // Page one points on with SAP's server-absolute nextLink; page two ends the set.
       Bond: (url) =>
         url.searchParams.get("$skiptoken")
-          ? { status: 200, body: { value: [bond("200301", { Issuer: "799999999", LongName: "" })] } }
+          ? {
+              status: 200,
+              body: {
+                value: [
+                  bond("200301", { Issuer: "799999999", LongName: "", Isin: "INE009A07021", Ltv: 0 }),
+                  bond("200302", { Isin: "", Ltv: 0 }),
+                ],
+              },
+            }
           : {
               status: 200,
               body: {
-                value: [bond("200300")],
+                value: [bond("200300", { Isin: "INE002A01018", Ltv: 50 })],
                 "@odata.nextLink": `${new URL(fakeBase).pathname}/Bond?$filter=x&sap-client=100&$skiptoken=100`,
               },
             },
@@ -297,14 +330,19 @@ test("the list follows SAP's pages and joins the issuer's name and LAS's ISIN an
   const fakeBase = fake.base + "/sap/opu/odata4/svc/0001";
   const service = { ...fake.service, key: "sec-test", base: fakeBase };
   try {
-    const s = { collateralMaster: [{ id: "Bond/200300", isin: "INE002A01018", ltvPercent: 50 }] };
+    // LAS's own values for a bond are ignored: ZFS_LAS_WEB_T002 (through SAP) wins.
+    const s = { collateralMaster: [{ id: "Bond/200300", isin: "INE999A01011", ltvPercent: 99 }, { id: "Bond/200301", isin: "INE999A01029", ltvPercent: 60 }] };
     const rows = await readCollateralMaster(s, service, fake.service);
     assert.deepEqual(
-      rows.map((r) => [r.id, r.issuer, r.issuerName, r.isin, r.ltvPercent]),
+      rows.map((r) => [r.id, r.issuer, r.issuerName, r.isin, r.ltvPercent, r.lendable]),
       [
         // SAP answers the issuer unpadded; the row carries businessPartnerSet's number.
-        ["Bond/200300", "0700000046", "Motherson Group LTD", "INE002A01018", 50],
-        ["Bond/200301", "799999999", "", "", null],
+        ["Bond/200300", "0700000046", "Motherson Group LTD", "INE002A01018", 50, true],
+        // A T002 row with an ISIN but no LTV is listed, not lendable. 200302 (no T002 row)
+        // is left out, and so are the stock sets, which are not even read.
+        ["Bond/200301", "799999999", "", "INE009A07021", null, false],
+        // An investment certificate with a T002 row is listed and lendable (L-699).
+        ["InvestmentCertificate/300045", "0700000046", "Motherson Group LTD", "INE002A01018", 50, true],
       ],
     );
   } finally {

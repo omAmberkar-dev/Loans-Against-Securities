@@ -60,20 +60,24 @@ test("React screens render and application form persists through the API boundar
     { partner: "0300000123", name: "ABC Infrastructure Pvt. Ltd.", category: "2", customerType: "Organization" },
   ];
   /* The collateral master, as /api/sap/product-types and /api/sap/collateral-master hand
-     it to Collateral Master Maintenance: SAP's product types and security classes, with
-     the LTV LAS keeps (one class has none yet). */
+     it to Collateral Master Maintenance: SAP's product types and security classes. Only
+     bonds with a ZFS_LAS_WEB_T002 row (an LTV SAP holds) are `lendable`: one bond has
+     no row, and the stock's LTV is LAS's own, so neither may be lent against. */
   const SAP_PRODUCT_TYPES = [
     { code: "01A", name: "Stocks", category: "10", entitySet: "Stock", entityLabel: "Stock" },
-    { code: "26B", name: "Inv: Mutual Funds", category: "20", entitySet: "InvestmentCertificate", entityLabel: "Investment certificate" },
+    { code: "22B", name: "Loan: Debentures", category: "40", entitySet: "Bond", entityLabel: "Bond" },
+    { code: "22C", name: "Bonds: NCD", category: "40", entitySet: "Bond", entityLabel: "Bond" },
   ];
   const record = (entitySet, securityClass, productType, longName, isin, ltvPercent) => ({
     id: `${entitySet}/${securityClass}`, entitySet, securityClass, productType, longName, shortName: longName.slice(0, 15), isin, ltvPercent,
+    lendable: entitySet === "Bond" && ltvPercent != null,
   });
   const SAP_COLLATERAL = [
     record("Stock", "100010", "01A", "Reliance Industries Ltd", "INE002A01018", 50),
-    record("Stock", "100011", "01A", "Infosys Ltd", "INE009A01021", 70),
-    record("Stock", "100012", "01A", "Tata Steel Ltd", "INE081A01020", null),
-    record("InvestmentCertificate", "300000", "26B", "SBI Liquid Fund", "INF200K01RB2", 80),
+    record("Bond", "200300", "22B", "Prime Industries 8.5% NCD", "INE002A07018", 50),
+    record("Bond", "200301", "22B", "Acme Infra 9% NCD", "INE009A07021", 70),
+    record("Bond", "200302", "22B", "Unlisted Debenture", "", null),
+    record("Bond", "300000", "22C", "SBI 7% NCD 2030", "INE062A08215", 80),
   ];
   state.collateralMaster = SAP_COLLATERAL.map(({ id, ltvPercent }) => ({ id, ltvPercent }));
   let sent;
@@ -419,18 +423,17 @@ test("React screens render and application form persists through the API boundar
   }
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  // The product types Collateral Master Maintenance creates records with.
-  assert.deepEqual(await options("Collateral type", 1), ["01A – Stocks", "26B – Inv: Mutual Funds"]);
-  await pick("Collateral type", 1, "01A");
-  // Only that type's securities: class – name – ISIN.
+  // Only the product types with a lendable bond (ZFS_LAS_WEB_T002): not the stocks.
+  assert.deepEqual(await options("Collateral type", 1), ["22B – Loan: Debentures", "22C – Bonds: NCD"]);
+  await pick("Collateral type", 1, "22B");
+  // Only that type's lendable bonds: class – name – ISIN. 200302 has no T002 row.
   assert.deepEqual(await options("Security", 1), [
-    "100010 – Reliance Industries Ltd – INE002A01018",
-    "100011 – Infosys Ltd – INE009A01021",
-    "100012 – Tata Steel Ltd – INE081A01020",
+    "200300 – Prime Industries 8.5% NCD – INE002A07018",
+    "200301 – Acme Infra 9% NCD – INE009A07021",
   ]);
   // No security, no LTV: it is never assumed.
   assert.equal(line("LTV %", 1).value, "");
-  await pick("Security", 1, "100010");
+  await pick("Security", 1, "200300");
   // The security's own LTV, which cannot be typed over.
   assert.equal(line("LTV %", 1).value, "50%");
   assert.ok(line("LTV %", 1).readOnly);
@@ -443,7 +446,7 @@ test("React screens render and application form persists through the API boundar
   // 1,01,00,000 × 50%.
   assert.equal(control("Max loan amount (₹)").value, "₹50,50,000");
   // Another security brings its LTV, and the max loan follows; the value stays.
-  await pick("Security", 1, "100011");
+  await pick("Security", 1, "200301");
   assert.equal(line("LTV %", 1).value, "70%");
   assert.equal(line("Collateral value", 1).value, "1,01,00,000");
   assert.equal(control("Max loan amount (₹)").value, "₹70,70,000");
@@ -452,24 +455,23 @@ test("React screens render and application form persists through the API boundar
   await pause();
   assert.equal(line("LTV %", 1).value, "70%");
   assert.equal(control("Max loan amount (₹)").value, "₹70,00,000");
-  // A security with no LTV in the master says so, and blocks the save.
+  // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
   await pause();
-  await pick("Collateral type", 2, "01A");
-  await pick("Security", 2, "100012");
-  assert.equal(line("LTV %", 2).value, "");
-  assert.match(form.textContent, /Security class 100012 has no LTV in the collateral master/);
+  await pick("Collateral type", 2, "22B");
+  await pick("Security", 2, "200300");
+  assert.equal(line("LTV %", 2).value, "50%");
   set(line("Collateral value", 2), "5L");
   await pause();
+  // Another type empties the security and its LTV: the old one is not of that type.
+  await pick("Collateral type", 2, "22C");
+  assert.equal(line("Security", 2).textContent, "Select…");
+  assert.equal(line("LTV %", 2).value, "");
   assert.equal(control("Max loan amount (₹)").value, "");
   form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => form.querySelector(".error")?.textContent.includes("Line 2"));
   assert.equal(state.proposals.length, 6);
-  // Another type empties the security and its LTV: the old one is not of that type.
-  await pick("Collateral type", 2, "26B");
-  assert.equal(line("Security", 2).textContent, "Select…");
-  assert.equal(line("LTV %", 2).value, "");
-  assert.deepEqual(await options("Security", 2), ["300000 – SBI Liquid Fund – INF200K01RB2"]);
+  assert.deepEqual(await options("Security", 2), ["300000 – SBI 7% NCD 2030 – INE062A08215"]);
   await pick("Security", 2, "300000");
   assert.equal(line("LTV %", 2).value, "80%");
   // The quantity is required on every line.
@@ -505,8 +507,8 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.productId, undefined);
   // Each security by its SAP key, with the master's LTV and the plain value typed.
   assert.deepEqual(sent.collateralLines, [
-    { productType: "01A", entitySet: "Stock", securityClass: "100011", quantity: 1000, collateralValue: 10000000, ltvPercent: 70 },
-    { productType: "26B", entitySet: "InvestmentCertificate", securityClass: "300000", quantity: 250.5, collateralValue: 500000, ltvPercent: 80 },
+    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000000, ltvPercent: 70 },
+    { productType: "22C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 500000, ltvPercent: 80 },
   ]);
   assert.equal(state.proposals[0].partner, "1000000042");
   assert.equal(state.proposals[0].partnerDesc, "Acme Infra Ltd");
@@ -537,8 +539,8 @@ test("React screens render and application form persists through the API boundar
       l.maxLoanAmount,
     ]),
     [
-      ["100011", 1000, "Infosys Ltd", 10000000, 70, 7000000],
-      ["300000", 250.5, "SBI Liquid Fund", 500000, 80, 400000],
+      ["200301", 1000, "Acme Infra 9% NCD", 10000000, 70, 7000000],
+      ["300000", 250.5, "SBI 7% NCD 2030", 500000, 80, 400000],
     ],
   );
   // Rate from the loan type's loan master entry, tenure from the dates.
@@ -579,8 +581,8 @@ test("React screens render and application form persists through the API boundar
   // In the form's order: collateral above the loan terms.
   assert.ok(detail.indexOf("Collateral details") < detail.indexOf("Loan application details"));
   // Each security by its SAP class and ISIN, under the product type chosen.
-  assert.match(detail, /01AInfosys Ltd100011 · INE009A010211,000/);
-  assert.match(detail, /26BSBI Liquid Fund300000 · INF200K01RB2/);
+  assert.match(detail, /22BAcme Infra 9% NCD200301 · INE009A070211,000/);
+  assert.match(detail, /22CSBI 7% NCD 2030300000 · INE062A08215/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,

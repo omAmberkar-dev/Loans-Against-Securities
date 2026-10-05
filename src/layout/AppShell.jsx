@@ -78,7 +78,7 @@ export function AppShell({ children }) {
               className={page === id ? "active" : ""}
               onClick={() => go(id)}
             >
-              <Icon size={18} />
+              <Icon size={16} />
               <span>{label}</span>
               {id === "loans" && pending.length > 0 && <b>{pending.length}</b>}
             </button>

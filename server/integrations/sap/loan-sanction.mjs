@@ -1,0 +1,295 @@
+/*
+ * The loan application's SAP record: one row of ZFS_LAS_WEB_T001 per application,
+ * through the managed RAP OData V4 service ZFS_SD_LASSANCTION (service "lasSanction" in
+ * config/sap-services.json). Contract from its $metadata, read on 2026-10-01:
+ *
+ *   key       CompanyCode (4), SrNo (8, read-only: SAP draws it from number range ZFS_LAS01)
+ *   fields    Status (2), ProposalDate, CustomerCode (10), CustomerName (255),
+ *             CustomerType (20), PenalInterest (Decimal 10,7), LoanType (3),
+ *             RequestedAmount, StartDate, EndDate, CollateralType (3), Security (13),
+ *             Quantity, Currency (3), CollateralValue, LtvPct (Decimal 10,7),
+ *             MaxLoanAmount, SanctionNo (13)
+ *   read-only CreatedBy/Time/Date, ChangedBy/Time/Date (SAP stamps them on save),
+ *             LocalLastChangedAt (the ETag)
+ *
+ * PATCH and DELETE need If-Match with the row's @odata.etag, which this gateway sends in
+ * the GET body, not as a header. RequestedAmount, Quantity, CollateralValue and
+ * MaxLoanAmount are amounts bound to Currency: SAP refuses one sent without Currency, so
+ * every write carries it. Amounts and percentages are JSON numbers.
+ *
+ * When LAS writes (human, 2026-10-01; live mode only):
+ *   - POST when the application is saved; SAP's SrNo is stored on it (sapSrNo). A refused
+ *     POST refuses the save.
+ *   - PATCH after every stage change and a rejection, with the current values. SanctionNo
+ *     is the facility number the checker's approval set.
+ *   - DELETE when a maker deletes an application before approval (stage 10 or 20).
+ *   - Status is "01" on create and LAS never changes it (no other ZDE_LAS_STATUS values
+ *     are defined yet).
+ *   - The header keeps the totals (collateral value, max loan, blended LTV). Its own
+ *     CollateralType / Security / Quantity stay blank: every collateral line is a row of
+ *     ZFS_LAS_WEB_T003, the child entity LasSanctionCollateral (key CompanyCode, SrNo,
+ *     Security), created through LasSanction(...)/_Collateral after the header (human,
+ *     2026-10-01). Deep insert (the lines inline in the header POST) is refused on this
+ *     gateway ("Virus scan profile /IWBEP/V4/ODATA_UPLOAD is not active", L-696), so the
+ *     lines go one POST each. A line's amounts must travel with Currency (L-697); SAP
+ *     ignores the value and shows the header's. A refused line deletes the header again
+ *     (the lines cascade), so the save is refused whole. Deleting the header deletes its
+ *     lines.
+ */
+import { DomainError, command } from "../../services/index.mjs";
+import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { readAll } from "./security-class.mjs";
+
+export const LAS_SANCTION_SET = "LasSanction";
+export const CREATE_STATUS = "01";
+
+const quote = (v) => String(v ?? "").replace(/'/g, "''");
+export const lasSanctionPath = (companyCode, srNo) =>
+  `${LAS_SANCTION_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
+
+/*
+ * The saved LAS application (as proposalCreate builds it) → the row's changeable values;
+ * on create also CompanyCode and Status. Dates are only sent when set: SAP has no use for
+ * an empty Edm.Date string.
+ */
+export function buildLasSanctionPayload(p, { create }) {
+  return {
+    ...(create ? { CompanyCode: p.companyCode, Status: CREATE_STATUS } : {}),
+    ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
+    CustomerCode: p.partner || "",
+    CustomerName: String(p.partnerDesc || "").slice(0, 255),
+    CustomerType: String(p.customerType || "").slice(0, 20),
+    PenalInterest: p.penalCharges ?? 0,
+    LoanType: p.loanType || "",
+    RequestedAmount: p.requested,
+    ...(p.startDate ? { StartDate: p.startDate } : {}),
+    ...(p.endDate ? { EndDate: p.endDate } : {}),
+    CollateralType: "",
+    Security: "",
+    Quantity: 0,
+    Currency: p.currency || "INR",
+    CollateralValue: p.collateralValue ?? 0,
+    LtvPct: p.ltvPercent ?? 0,
+    MaxLoanAmount: p.maxLoanAmount ?? 0,
+    SanctionNo: p.sanctionNo || "",
+  };
+}
+
+const unreachable = (what, body, after) =>
+  new DomainError(`SAP could not be reached, so the ${what} was not confirmed. ${odataErrorMessage(body)} ${after}`, 503);
+
+/* One stored collateral line → its LasSanctionCollateral row (ZFS_LAS_WEB_T003). */
+export const buildCollateralLinePayload = (l, currency) => ({
+  Security: l.securityClass,
+  Quantity: l.quantity,
+  CollateralValue: l.value,
+  LtvPct: l.ltvPercent,
+  MaxLoanAmount: l.maxLoanAmount,
+  Currency: currency || "INR",
+});
+
+/* The header POST, then one POST per collateral line. Never retried: SAP numbers the
+   row, so a blind repost after a timeout could create a second one. A refused line
+   removes the header again, lines included. Returns { srNo, companyCode, lines }. */
+export async function createLasSanction(p, service) {
+  const header = await createLasSanctionHeader(p, service);
+  const path = lasSanctionPath(header.companyCode, header.srNo) + "/_Collateral";
+  for (const [i, l] of (p.collateralLines || []).entries()) {
+    const res = await sapRequest(service, "POST", path, "", buildCollateralLinePayload(l, p.currency));
+    if (res.status === 201 || res.status === 200) continue;
+    const reason =
+      res.status === 502
+        ? `SAP could not be reached. ${odataErrorMessage(res.body)}`
+        : odataErrorMessage(res.body, `HTTP ${res.status}.`);
+    let undone = "";
+    try {
+      await deleteLasSanction({ companyCode: header.companyCode, sapSrNo: header.srNo }, service);
+      undone = `The application row ${header.srNo} was removed from SAP again.`;
+    } catch (e) {
+      undone = `Removing the application row ${header.srNo} from SAP failed too (${e.message}); delete it in SAP.`;
+    }
+    throw new DomainError(`SAP did not save collateral line ${i + 1} (security class ${l.securityClass}): ${reason} ${undone}`, res.status === 502 ? 503 : 502);
+  }
+  return { ...header, lines: (p.collateralLines || []).length };
+}
+
+async function createLasSanctionHeader(p, service) {
+  const res = await sapRequest(service, "POST", LAS_SANCTION_SET, "", buildLasSanctionPayload(p, { create: true }));
+  if (res.status === 502)
+    throw unreachable("loan application", res.body, `SAP may still have saved it: check LasSanction for company code ${p.companyCode} before saving again.`);
+  if (res.status !== 201 && res.status !== 200)
+    throw new DomainError(`SAP did not save the loan application: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  const srNo = String(res.body?.SrNo ?? "").trim();
+  if (!srNo)
+    throw new DomainError(`SAP answered HTTP ${res.status} without a serial number (SrNo). Check LasSanction for company code ${p.companyCode} before saving again.`, 502);
+  return { srNo, companyCode: String(res.body.CompanyCode || p.companyCode) };
+}
+
+/* The row's current ETag, or null when SAP has no such row (404). */
+async function etagOf(service, path) {
+  const res = await sapRequest(service, "GET", path);
+  if (res.status === 404) return null;
+  if (res.status === 502) throw unreachable("SAP row", res.body, "");
+  if (res.status !== 200)
+    throw new DomainError(`SAP refused to read the loan application row: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  const etag = res.body?.["@odata.etag"];
+  if (!etag) throw new DomainError("SAP returned the loan application row without an ETag, so it cannot be changed safely.", 502);
+  return etag;
+}
+
+/* The current values of a saved application → its row. */
+export async function updateLasSanction(p, service) {
+  const path = lasSanctionPath(p.companyCode, p.sapSrNo);
+  const etag = await etagOf(service, path);
+  if (!etag) throw new DomainError(`SAP has no row for serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
+  const res = await sapRequest(service, "PATCH", path, "", buildLasSanctionPayload(p, { create: false }), { "if-match": etag });
+  if (res.status === 502) throw unreachable("change", res.body, "");
+  if (res.status < 200 || res.status > 299)
+    throw new DomainError(`SAP did not accept the change: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/* Removes the row. A row SAP no longer has counts as removed. */
+export async function deleteLasSanction(p, service) {
+  const path = lasSanctionPath(p.companyCode, p.sapSrNo);
+  const etag = await etagOf(service, path);
+  if (!etag) return { alreadyGone: true };
+  const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": etag });
+  if (res.status === 502)
+    throw unreachable("deletion", res.body, "Refresh the sanctions list to see whether SAP removed it before trying again.");
+  if (res.status !== 204 && res.status !== 200)
+    throw new DomainError(`SAP did not delete the loan application: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  return { alreadyGone: false };
+}
+
+/* Every row, in SAP's own shape. */
+export const readLasSanctionRows = (service) =>
+  readAll(service, LAS_SANCTION_SET, "$expand=_Collateral", "loan application list");
+
+/* A failed SAP write names itself, so the command controller records
+   SAP_LAS_SANCTION_FAILED for it (LAS's own validation errors carry no audit). */
+const audited = async (fn) => {
+  try {
+    return await fn();
+  } catch (error) {
+    console.error(`SAP_LAS_SANCTION_FAILED: ${error.message}`);
+    throw Object.assign(error, { audit: "SAP_LAS_SANCTION_FAILED" });
+  }
+};
+
+/* Saves in flight, by the request as sent, so a double click cannot number two rows. */
+const inFlight = new Set();
+
+/*
+ * proposalCreate's SAP half in live mode, run by prepareCommand before the transaction
+ * opens. The application is first built on a throwaway copy, so every LAS check passes
+ * before SAP numbers a row, and the row is made from what LAS will save, never from the
+ * request. Returns { srNo, companyCode }.
+ */
+export async function createApplicationSanction(s, u, b, pre, service) {
+  const draft = structuredClone(s);
+  const { id } = command(draft, u, "proposalCreate", b, pre);
+  const p = draft.proposals.find((x) => x.id === id);
+  if (!p.companyCode) throw new DomainError("Select a company code: SAP keys the loan application by it.");
+  const claim = `${u.username}|${JSON.stringify(b)}`;
+  if (inFlight.has(claim)) throw new DomainError("This application is already being saved in SAP. Wait for it to finish.", 409);
+  inFlight.add(claim);
+  try {
+    return await audited(() => createLasSanction(p, service));
+  } finally {
+    inFlight.delete(claim);
+  }
+}
+
+/*
+ * proposalDelete's SAP half in live mode: the deletion is validated on a throwaway copy
+ * first, then SAP's row goes. An application saved without a row (in simulation, or
+ * before this integration) has nothing to remove.
+ */
+export async function deleteApplicationSanction(s, u, b, service) {
+  command(structuredClone(s), u, "proposalDelete", b);
+  const p = s.proposals.find((x) => x.id === b.id);
+  if (!p?.sapSrNo) return undefined;
+  const { alreadyGone } = await audited(() => deleteLasSanction(p, service));
+  return { srNo: p.sapSrNo, companyCode: p.companyCode, alreadyGone };
+}
+
+/*
+ * A saved application → SAP, after a stage change or a rejection committed. LAS is the
+ * system of record for the stage, so this runs after the commit: a failure leaves SAP's
+ * row behind, never an approval half-saved. Returns undefined when there is nothing to
+ * sync (no row, simulation), else { srNo }.
+ */
+export async function syncApplicationSanction(p, service) {
+  if (!service || !p?.sapSrNo) return undefined;
+  await updateLasSanction(p, service);
+  return { srNo: p.sapSrNo };
+}
+
+/*
+ * The Sanctions tab in live mode: SAP's rows, shaped like the sample SanctionSet records,
+ * joined to the LAS application that owns each row (by company code and SrNo) for what
+ * the row does not hold (LAN, term, rate, utilisation). Newest first.
+ */
+export function sanctionRecords(rows, s, utilisation) {
+  const byKey = new Map(s.proposals.filter((p) => p.sapSrNo).map((p) => [`${p.companyCode}/${p.sapSrNo}`, p]));
+  return rows
+    .map((r) => {
+      const p = byKey.get(`${r.CompanyCode}/${r.SrNo}`);
+      const limit = Number(r.RequestedAmount) || 0,
+        utilized = p ? utilisation(p) : null;
+      return {
+        id: `${r.CompanyCode}/${r.SrNo}`,
+        CompanyCode: r.CompanyCode,
+        SrNo: r.SrNo,
+        SanctionNumber: r.SanctionNo || "",
+        ApplicationId: p?.id || "",
+        LAN: p?.lan || "",
+        BusinessPartner: r.CustomerCode || "",
+        BusinessPartnerDescription: r.CustomerName || "",
+        CustomerType: r.CustomerType || "",
+        ProductType: p?.productType || "",
+        ProductCategory: p?.productCategory || "",
+        SanctionName: p?.sanctionName || "",
+        ProposalDate: r.ProposalDate || "",
+        StartDate: r.StartDate || "",
+        EndDate: r.EndDate || "",
+        LimitAmount: limit,
+        LimitCurrency: r.Currency || "",
+        Currency: r.Currency || "",
+        PenalCharges: r.PenalInterest ?? null,
+        LoanType: r.LoanType || "",
+        Term: p?.tenure ?? null,
+        InterestPercentage: p?.rate ?? null,
+        CollateralType: r.CollateralType || "",
+        SecurityNumber: r.Security || "",
+        Quantity: r.Quantity ?? null,
+        // The collateral lines, ZFS_LAS_WEB_T003 (LasSanctionCollateral).
+        CollateralLines: (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => ({
+          Security: c.Security,
+          Quantity: c.Quantity ?? null,
+          CollateralValue: c.CollateralValue ?? null,
+          LtvPct: c.LtvPct ?? null,
+          MaxLoanAmount: c.MaxLoanAmount ?? null,
+        })),
+        CollateralValue: r.CollateralValue ?? null,
+        LtvPct: r.LtvPct ?? null,
+        MaxLoanAmount: r.MaxLoanAmount ?? null,
+        Status: r.Status || "",
+        CreatedBy: r.CreatedBy || "",
+        CreatedOn: r.CreatedDate || "",
+        CreatedAt: r.CreatedTime || "",
+        ChangedBy: r.ChangedBy || "",
+        ChangedOn: r.ChangedDate || "",
+        ApprovedOn: p?.approvedOn || null,
+        ApprovedAt: p?.approvedTime || null,
+        UtilizedAmount: utilized,
+        AvailableAmount: utilized == null ? null : limit - utilized,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.CreatedOn.localeCompare(a.CreatedOn) ||
+        b.CreatedAt.localeCompare(a.CreatedAt) ||
+        b.SrNo.localeCompare(a.SrNo),
+    );
+}

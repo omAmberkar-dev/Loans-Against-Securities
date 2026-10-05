@@ -13,6 +13,29 @@ import { ResultModal } from "../ResultModal.jsx";
 import { details } from "./detailsGrid.jsx";
 
 /*
+ * Deletes an application raised in error, before sanction approval. In live mode the
+ * server deletes its SAP row (LasSanction) first. Asks once before going.
+ */
+function DeleteButton({ p }) {
+  const { act } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    if (busy || !window.confirm(`Delete application ${p.id}${p.sapSrNo ? ` and its SAP row ${p.sapSrNo}` : ""}? This cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      await act("proposalDelete", { id: p.id });
+    } catch {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button secondary danger disabled={busy} aria-busy={busy || undefined} onClick={remove}>
+      {busy ? "Deleting…" : "Delete application"}
+    </Button>
+  );
+}
+
+/*
  * The checker's Approve (stage 30, sanction approval). In live mode the server creates
  * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
  * the browser never sends one. Disabled, with a spinner, from the first click until SAP
@@ -32,7 +55,7 @@ function ApproveButton({ p }) {
       const fresh = await reload();
       const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
       // Replaces the review dialog: the application is no longer pending.
-      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`] });
+      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -90,6 +113,7 @@ export function proposalDetail(workspace) {
       <h3 className="section-label">Customer &amp; application details</h3>
       {details([
         ["Company code", p.companyCode],
+        ["SAP serial no.", p.sapSrNo],
         // SAP's facility number (FinancialTransaction), set when the checker approves.
         ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
         // SAP's serial number for the application's T001/T003 record (live mode only).
@@ -189,6 +213,7 @@ export function proposalDetail(workspace) {
           Reject sanction
         </Button>
       )}
+      {maker && [10, 20].includes(p.stage) && <DeleteButton p={p} />}
       {maker && p.stage < 90 && (
         <Button secondary onClick={() => addCollateral(p.id)}>
           Add collateral

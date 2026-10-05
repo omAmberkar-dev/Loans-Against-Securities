@@ -21,23 +21,33 @@ const lists = {
     { BusinessPartner: "0700000121", PartnerCategory: "2", PartnerType: "", Name1: "Acme Infra", Name2: "Limited" },
   ],
   // ZFS_SD_TRMSECCLASS: the collateral master's security classes, one page each.
+  // A stock: LAS keeps an LTV for it, but stocks have no ZFS_LAS_WEB_T002 row, so it
+  // cannot be lent against.
   Stock: () => ({
     status: 200,
     body: {
       value: [
         { SecurityClass: "100010", ProductCategory: "010", ProductType: "01A", ShortName: "Reliance Indus", LongName: "Reliance Industries Ltd", Issuer: "700000121", NominalValue: 10, IssueCurrency: "INR", IssueStart: "2020-01-01", Status: "0" },
-        { SecurityClass: "100011", ProductCategory: "010", ProductType: "01A", ShortName: "Infosys", LongName: "Infosys Ltd", Issuer: "700000121", NominalValue: 5, IssueCurrency: "INR", IssueStart: "2020-01-01", Status: "0" },
       ],
     },
   }),
   InvestmentCertificate: () => ({ status: 200, body: { value: [] } }),
-  Bond: () => ({ status: 200, body: { value: [] } }),
+  // Bonds: Isin and Ltv are SAP's, from ZFS_LAS_WEB_T002. 200302 has no T002 row.
+  Bond: () => ({
+    status: 200,
+    body: {
+      value: [
+        { SecurityClass: "200300", ProductCategory: "40", ProductType: "22B", ShortName: "Prime 8.5% NCD", LongName: "Prime Industries 8.5% NCD 2029", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 },
+        { SecurityClass: "200301", ProductCategory: "40", ProductType: "22B", ShortName: "Acme 9% NCD", LongName: "Acme Infra 9% NCD 2030", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE009A07021", Ltv: 40 },
+        { SecurityClass: "200302", ProductCategory: "40", ProductType: "22B", ShortName: "No T002 row", LongName: "No T002 row", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "", Ltv: 0 },
+      ],
+    },
+  }),
 };
-/* The LTVs LAS keeps for those classes (Collateral Master Maintenance). */
+/* LAS's own row for the stock (its LTV), which does not make it lendable. */
 const withMaster = (s) => {
   s.collateralMaster = [
     { id: "Stock/100010", entitySet: "Stock", securityClass: "100010", productType: "01A", isin: "INE002A01018", ltvPercent: 50 },
-    { id: "Stock/100011", entitySet: "Stock", securityClass: "100011", productType: "01A", isin: "INE009A01021", ltvPercent: 40 },
   ];
   return s;
 };
@@ -51,8 +61,8 @@ const application = () => ({
   endDate: "2027-09-30",
   penalCharges: 2,
   collateralLines: [
-    { productType: "01A", entitySet: "Stock", securityClass: "100010", quantity: 20000, collateralValue: 30000000, ltvPercent: 50 },
-    { productType: "01A", entitySet: "Stock", securityClass: "100011", quantity: 10000, collateralValue: 18000000, ltvPercent: 40 },
+    { productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 30000000, ltvPercent: 50 },
+    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 10000, collateralValue: 18000000, ltvPercent: 40 },
   ],
   loanType: "LAS",
 });
@@ -70,8 +80,9 @@ function config(fake) {
   );
   return file;
 }
-/* SAP's 201 for a create: the entity back, with its generated number. */
-const created = (payload) => ({
+/* SAP's 201 for a create: the entity back, with its generated number. The loan
+   application's own row (LasSanction) is numbered from ZFS_LAS01. */
+const facilityCreated = (payload) => ({
   status: 201,
   body: { ...payload, FinancialTransaction: "100352", CreditLineCount: 1, ActiveStatus: "0", ActivityCategory: "10", SAP__Messages: [] },
 });
@@ -86,6 +97,14 @@ const posts = (fake, set = "Facility") =>
   (fake.state.requests || []).filter((r) => r.path.endsWith("/" + set)).map((r) => r.payload);
 /* `respond` answers the Facility create, `store` the LasSanction create. */
 async function live(fn, { respond = created, store = stored, ...options } = {}) {
+const isRow = (url) => /\/LasSanction/.test(url.pathname);
+const rowCreated = (payload) => ({ status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3" } });
+/* A write to LasSanction answers as that service does; any other is the Facility create. */
+const created = (payload, url, method) =>
+  isRow(url) ? (method === "POST" ? rowCreated(payload) : { status: method === "DELETE" ? 204 : 200, body: {} }) : facilityCreated(payload);
+const facilityPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/Facility")).map((r) => r.payload);
+const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
+async function live(fn, options) {
   process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const route = (payload, url, method) =>
@@ -181,6 +200,7 @@ test("the maker's save creates no facility: the application waits for the checke
     // It stores the application itself (T001/T003), nothing more.
     assert.equal(fake.state.posts.length, 1);
     assert.equal(posts(fake, "LasSanction").length, 1);
+    assert.equal(facilityPosts(fake).length, 0);
     assert.equal(p.sanctionNo, "", "no Sanction No before approval");
   });
 });
@@ -193,6 +213,8 @@ test("the checker's approval creates one facility and SAP's number is the Sancti
     const pre = await approve(s, p.id, cfg);
     assert.equal(posts(fake).length, 1);
     assert.deepEqual(posts(fake)[0], {
+    assert.equal(facilityPosts(fake).length, 1);
+    assert.deepEqual(facilityPosts(fake)[0], {
       CompanyCode: "1000",
       ProductType: "FAC",
       TransactionType: "100",
@@ -228,11 +250,12 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
         (e) => e.status === 502 && e.audit === "SAP_FACILITY_FAILED" && /Fill the following required field: VTBFHA-RCOMVALCL/.test(e.message) && /No payment details/.test(e.message),
       );
       assert.equal(posts(fake).length, 1, "no retry");
+      assert.equal(facilityPosts(fake).length, 1, "no retry");
       assert.equal(p.stage, 30);
       assert.equal(p.sanctionNo, "");
     },
     {
-      respond: () => ({
+      respond: (payload, url, method) => isRow(url) ? created(payload, url, method) : ({
         status: 400,
         body: { error: { code: "X", message: "Fill the following required field: VTBFHA-RCOMVALCL", details: [{ message: "No payment details entered for transaction" }] } },
       }),
@@ -253,6 +276,7 @@ test("an approval LAS would refuse never reaches SAP", async () => {
     p.partner = "SIM-C-1001";
     await assert.rejects(approve(s, p.id, cfg), /has no SAP business partner/);
     assert.equal(posts(fake).length, 0);
+    assert.equal(facilityPosts(fake).length, 0);
   });
 });
 
@@ -263,7 +287,7 @@ test("a 201 without a facility number is not an approval", async () => {
       const p = await pendingApproval(s, cfg);
       await assert.rejects(approve(s, p.id, cfg), /without a facility number/);
     },
-    { respond: (payload) => ({ status: 201, body: { ...payload, FinancialTransaction: "" } }) },
+    { respond: (payload, url, method) => (isRow(url) ? created(payload, url, method) : { status: 201, body: { ...payload, FinancialTransaction: "" } }) },
   );
 });
 
@@ -280,8 +304,13 @@ test("a second Approve while the first is at SAP is refused, not posted", async 
       release();
       assert.equal((await first).facility.number, "100352");
       assert.equal(posts(fake).length, 1);
+      while (facilityPosts(fake).length === 0) await new Promise((r) => setTimeout(r, 5));
+      await assert.rejects(approve(s, p.id, cfg), (e) => e.status === 409);
+      release();
+      assert.equal((await first).facility.number, "100352");
+      assert.equal(facilityPosts(fake).length, 1);
     },
-    { respond: async (payload) => (await gate, created(payload)) },
+    { respond: async (payload, url, method) => (isRow(url) ? created(payload, url, method) : (await gate, facilityCreated(payload))) },
   );
 });
 
@@ -294,7 +323,7 @@ test("simulation approves with a SIM-SAN reference and posts nothing", async () 
     const pre = await approve(s, p.id, config(fake));
     assert.equal(pre, undefined);
     command(s, checker, "proposalAdvance", { id: p.id }, pre);
-    assert.equal(fake.state.posts.length, 0);
+    assert.equal(facilityPosts(fake).length, 0);
     assert.match(p.sanctionNo, /^SIM-SAN-/);
   } finally {
     await fake.close();
@@ -306,10 +335,11 @@ test("collateral lines are the collateral master's securities, lent against at t
     const s = withMaster(seed());
     const b = application();
     const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
-    // The same records Collateral Master Maintenance lists, with the LTVs LAS keeps.
+    // The same records Collateral Master Maintenance lists: only bonds with a T002 row,
+    // lent against at the LTV SAP holds. The stock and the bond without a row are not there.
     assert.deepEqual(
-      pre.collateralMaster.map((r) => [r.id, r.productType, r.ltvPercent]),
-      [["Stock/100010", "01A", 50], ["Stock/100011", "01A", 40]],
+      pre.collateralMaster.map((r) => [r.id, r.productType, r.ltvPercent, r.lendable]),
+      [["Bond/200300", "22B", 50, true], ["Bond/200301", "22B", 40, true]],
     );
     const next = structuredClone(s);
     const { id } = command(next, maker, "proposalCreate", b, pre);
@@ -318,19 +348,19 @@ test("collateral lines are the collateral master's securities, lent against at t
     assert.deepEqual(
       p.collateralLines.map((l) => [l.entitySet, l.securityClass, l.name, l.quantity, l.value, l.ltvPercent, l.maxLoanAmount]),
       [
-        ["Stock", "100010", "Reliance Industries Ltd", 20000, 30000000, 50, 15000000],
-        ["Stock", "100011", "Infosys Ltd", 10000, 18000000, 40, 7200000],
+        ["Bond", "200300", "Prime Industries 8.5% NCD 2029", 20000, 30000000, 50, 15000000],
+        ["Bond", "200301", "Acme Infra 9% NCD 2030", 10000, 18000000, 40, 7200000],
       ],
     );
-    assert.deepEqual([p.collateralType, p.collateralValue, p.maxLoanAmount, p.ltvPercent], ["01A", 48000000, 22200000, 46.25]);
+    assert.deepEqual([p.collateralType, p.collateralValue, p.maxLoanAmount, p.ltvPercent], ["22B", 48000000, 22200000, 46.25]);
     const refused = (lines, message, state = s) =>
       assert.throws(() => command(structuredClone(state), maker, "proposalCreate", { ...b, collateralLines: lines }, pre), message);
     const [line] = b.collateralLines;
     // The LTV is the master's: a typed one is refused, and none is never assumed.
     refused([{ ...line, ltvPercent: 80 }], /now 50% in the collateral master/);
-    const noLtv = withMaster(seed());
-    noLtv.collateralMaster[0].ltvPercent = null;
-    refused([{ ...line, ltvPercent: undefined }], /has no LTV in the collateral master/, noLtv);
+    // A bond without a T002 row, and a stock even with an LTV LAS keeps, are not in the master.
+    refused([{ ...line, securityClass: "200302", ltvPercent: undefined }], /select a security from the collateral master/);
+    refused([{ productType: "01A", entitySet: "Stock", securityClass: "100010", quantity: 1, collateralValue: 100 }], /select a security from the collateral master/);
     refused([{ ...line, securityClass: "999999" }], /select a security from the collateral master/);
     refused([{ ...line, productType: "26B" }], /not of product type 26B/);
     refused([line, line], /already listed/);

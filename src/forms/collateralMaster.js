@@ -19,6 +19,11 @@ export const productTypeOptions = () =>
 export const collateralMasterRecords = () =>
   getCollateralMaster().then((r) => r.records);
 
+/* The securities a loan application may list: bonds with their row in the LAS
+   collateral table (ZFS_LAS_WEB_T002), whose LTV SAP holds (human, 2026-10-01). */
+export const lendableRecords = () =>
+  collateralMasterRecords().then((records) => records.filter((r) => r.lendable));
+
 export const securityName = (r) => r.longName || r.shortName || "";
 /* "200300 – Prime Industries 8.5% NCD 2029 – INE002A01018": class, name, ISIN. */
 export const securityLabel = (r) =>
@@ -28,5 +33,5 @@ export const securityLabel = (r) =>
    LTV is never assumed, so the line cannot be saved until one is set there. */
 export const missingLtv = (r) =>
   r && r.ltvPercent == null
-    ? `Security class ${r.securityClass} has no LTV in the collateral master. Set its LTV in Collateral Master Maintenance first.`
+    ? `Security class ${r.securityClass} has no LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Set its LTV in Collateral Master Maintenance first.`
     : "";

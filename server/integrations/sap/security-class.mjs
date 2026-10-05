@@ -24,6 +24,13 @@
  * class has. SAP answers Isin in a plain read, but a $filter or $select naming it fails
  * ("The database column 'ISIN' is unknown", DS4/100 on 2026-10-01), so LAS never asks
  * for it by name.
+ * ISIN and LTV %: the Bond and (since 2026-10-01, L-699) InvestmentCertificate entities
+ * carry Isin and Ltv, which SAP keeps in ZFS_LAS_WEB_T002 (the LAS collateral table, keyed
+ * by class id) and joins in on read. A class without a T002 row answers Isin "" and Ltv 0.
+ * Ltv cannot be filtered on ("The database column 'LTV' is unknown"), so LAS filters after
+ * reading; SAP itself lists only T002 bonds, but every investment certificate. ISIN and
+ * LTV are SAP's and are sent on create and update. Stock has neither. Only classes with a
+ * T002 row are listed, and only those with an LTV can be lent against (human, 2026-10-01).
  *
  * The product types come from ZFS_SD_TRMMASTER (service "trmMaster", read-only): its
  * ProductType entity (key ProductType; ProductTypeName 30; ProductCategory 3). A type's
@@ -52,7 +59,7 @@ export const PRODUCT_CATEGORY_SET = { 10: "Stock", 20: "InvestmentCertificate", 
  * writes the link server-absolute ("/sap/opu/odata4/.../0001/Bond?...&$skiptoken=100");
  * sapRequest wants it relative to the service root, without the sap-client it adds.
  */
-async function readAll(service, path, query, label) {
+export async function readAll(service, path, query, label) {
   const rows = [];
   for (let page = 0; page < 50; page++) {
     const res = await sapRequest(service, "GET", path, query);
@@ -73,10 +80,14 @@ async function readAll(service, path, query, label) {
   throw new DomainError(`SAP's ${label} did not end after 50 pages.`, 502);
 }
 
-/* The product types a security class can be created with: SAP's ProductType rows of the
-   three class categories, each with the entity set that holds it. */
+/* The categories the collateral product type list offers: 20 (investment certificates,
+   mutual fund units) and 40 (bonds), human, 2026-10-01. Stocks (10) are not offered. */
+export const COLLATERAL_CATEGORIES = ["20", "40"];
+
+/* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
+   rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
 export async function readProductTypes(masterService) {
-  const categories = Object.keys(PRODUCT_CATEGORY_SET);
+  const categories = COLLATERAL_CATEGORIES;
   const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
   const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
   return rows
@@ -86,7 +97,8 @@ export async function readProductTypes(masterService) {
         ? { code: r.ProductType.trim(), name: String(r.ProductTypeName ?? "").trim(), category: r.ProductCategory, entitySet, entityLabel: ENTITY_LABEL[entitySet] }
         : null;
     })
-    .filter(Boolean)
+    // SAP filters already; a row of another category is still never offered.
+    .filter((p) => p && COLLATERAL_CATEGORIES.includes(String(Number(p.category))))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
 async function productType(code, masterService) {
@@ -107,9 +119,15 @@ export const shortNameOf = (longName) => String(longName ?? "").trim().slice(0, 
  */
 export const DEFAULT_QUOTATION = "2";
 
+/* The entity sets whose ISIN and LTV SAP keeps (in ZFS_LAS_WEB_T002): bonds and
+   investment certificates (L-699), the two categories the product type list offers. */
+export const T002_SETS = ["Bond", "InvestmentCertificate"];
+
 /* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
    an update may not, so it sends only the changeable properties. Isin and Ltv go only to
    the entity sets that have them (ENTITY_LIMITS isinLtv). */
+   an update may not, so it sends only the changeable properties. A bond or investment
+   certificate also carries its ISIN and LTV, which SAP writes to ZFS_LAS_WEB_T002. */
 export function buildSecurityClassPayload(v, { create, entitySet }) {
   return {
     ...(create
@@ -121,6 +139,7 @@ export function buildSecurityClassPayload(v, { create, entitySet }) {
     NominalValue: v.nominalValue,
     IssueStart: v.issueStart,
     ...(ENTITY_LIMITS[entitySet]?.isinLtv ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
+    ...(T002_SETS.includes(entitySet) ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
   };
 }
 
@@ -138,25 +157,34 @@ export const DELETED_STATUS = "2";
 const readSet = (service, set) =>
   readAll(service, set, `$filter=${encodeURIComponent(`Status ne '${DELETED_STATUS}'`)}`, `${set} list`);
 
+/* A class has a row in ZFS_LAS_WEB_T002 when SAP answers an ISIN or an LTV for it; without
+   one it answers Isin "" and Ltv 0. (A T002 row holding neither cannot be told apart.) */
+export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.Ltv) > 0;
+
 /*
  * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet. ISIN
  * and LTV are LAS's own copy, else SAP's (a class created outside LAS; SAP answers an
  * unset Ltv as 0). `issuer` is the BP number as businessPartnerSet spells it, so it
  * matches the Issuer list; SAP itself answers it without leading zeros.
+ * The table's rows: only the classes that have a row in ZFS_LAS_WEB_T002, the LAS
+ * collateral table (human, 2026-10-01): bonds and investment certificates, the entity sets
+ * SAP joins it to. ISIN and LTV are that row's. `lendable` marks one whose row holds an LTV: the only
+ * securities a loan application may list. The issuer's name comes from
+ * businessPartnerSet; `issuer` is the BP number as that set spells it, so it matches the
+ * Issuer list (SAP itself answers it without leading zeros).
  */
 export async function readCollateralMaster(s, service, bpService) {
-  const sets = Object.values(PRODUCT_CATEGORY_SET);
+  const sets = T002_SETS;
   const [lists, partners] = await Promise.all([
     Promise.all(sets.map((set) => readSet(service, set))),
     readBusinessPartners(bpService),
   ]);
   const byNumber = new Map(partners.map((p) => [unpadded(p.partner), p]));
-  const local = new Map((s.collateralMaster || []).map((x) => [x.id, x]));
   return sets.flatMap((set, i) =>
-    lists[i].map((r) => {
+    lists[i].filter(hasT002Row).map((r) => {
       const id = `${set}/${r.SecurityClass}`,
         bp = byNumber.get(unpadded(r.Issuer)),
-        own = local.get(id);
+        ltv = Number(r.Ltv) || null;
       return {
         id,
         entitySet: set,
@@ -174,6 +202,9 @@ export async function readCollateralMaster(s, service, bpService) {
         status: r.Status,
         isin: own?.isin || String(r.Isin ?? "").trim(),
         ltvPercent: own?.ltvPercent ?? (Number(r.Ltv) > 0 ? Number(r.Ltv) : null),
+        isin: String(r.Isin ?? "").trim(),
+        ltvPercent: ltv,
+        lendable: ltv != null,
       };
     }),
   );

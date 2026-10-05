@@ -56,7 +56,13 @@ const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
 
 const sanctionCols = [
-  { key: "SanctionNumber", label: "Sanction number" },
+  {
+    key: "SanctionNumber",
+    label: "Sanction number",
+    // Before approval a SAP row has no sanction number yet; it opens by its serial number.
+    render: (r) => r.SanctionNumber || (r.SrNo ? "Pending · " + r.SrNo : "—"),
+  },
+  { key: "SrNo", label: "SAP serial no." },
   { key: "SanctionName", label: "Sanction name" },
   {
     key: "BusinessPartnerDescription",
@@ -78,12 +84,12 @@ const sanctionCols = [
   {
     key: "UtilizedAmount",
     label: "Utilised (₹)",
-    render: (r) => num(r.UtilizedAmount),
+    render: (r) => (r.UtilizedAmount == null ? "—" : num(r.UtilizedAmount)),
   },
   {
     key: "AvailableAmount",
     label: "Available (₹)",
-    render: (r) => num(r.AvailableAmount),
+    render: (r) => (r.AvailableAmount == null ? "—" : num(r.AvailableAmount)),
   },
   {
     key: "StartDate",
@@ -98,6 +104,15 @@ const sanctionCols = [
     export: (r) => date(r.EndDate),
   },
   { key: "Status", label: "Status", render: (r) => <Badge>{r.Status}</Badge> },
+];
+
+/* A sanction's collateral lines as SAP holds them (LasSanctionCollateral). */
+const collateralLineCols = [
+  { key: "Security", label: "Security class" },
+  { key: "Quantity", label: "Quantity", render: (l) => (l.Quantity == null ? "" : num(l.Quantity)) },
+  { key: "CollateralValue", label: "Value (₹)", render: (l) => amount(l.CollateralValue) },
+  { key: "LtvPct", label: "LTV", render: (l) => pct(l.LtvPct) },
+  { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
 ];
 
 /* Sanction records from GET /api/sanctions, re-read whenever the workspace changes so
@@ -117,6 +132,15 @@ function Sanctions() {
   }, [data]);
   return (
     <>
+      {result?.source === "sap" && (
+        <div className="notice info">
+          <Landmark size={18} />
+          <span>
+            Live from SAP · ZFS_LAS_WEB_T001 through the LasSanction OData service.
+            Utilisation is LAS's, for rows raised from LAS.
+          </span>
+        </div>
+      )}
       {result?.source === "sample" && (
         <div className="notice info">
           <Landmark size={18} />
@@ -157,8 +181,8 @@ function SanctionDetail({ s, onClose }) {
   return (
     <Modal
       wide
-      title={s.SanctionNumber}
-      subtitle={s.BusinessPartnerDescription + " · " + s.LoanType}
+      title={s.SanctionNumber || (s.SrNo ? "SAP serial no. " + s.SrNo : "")}
+      subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       <div className="modal-body">
@@ -173,11 +197,11 @@ function SanctionDetail({ s, onClose }) {
           </div>
           <div>
             <small>Utilised</small>
-            <b>{money(s.UtilizedAmount)}</b>
+            <b>{s.UtilizedAmount == null ? "—" : money(s.UtilizedAmount)}</b>
           </div>
           <div>
             <small>Available</small>
-            <b>{money(s.AvailableAmount)}</b>
+            <b>{s.AvailableAmount == null ? "—" : money(s.AvailableAmount)}</b>
           </div>
           <div>
             <small>Interest rate</small>
@@ -187,6 +211,8 @@ function SanctionDetail({ s, onClose }) {
         <h3 className="section-label">Sanction details</h3>
         {details([
           ["Company code", s.CompanyCode],
+          ["SAP serial number", s.SrNo],
+          ["LAS application", s.ApplicationId],
           ["Sanction number", s.SanctionNumber],
           ["LAN", s.LAN],
           ["Business partner", s.BusinessPartner],
@@ -223,6 +249,21 @@ function SanctionDetail({ s, onClose }) {
           ["Redemption premium", pct(s.RedemptionPremium)],
           ["Security number", s.SecurityNumber],
         ])}
+        {s.SrNo && (
+          <>
+            <h3 className="section-label">Collateral (SAP, ZFS_LAS_WEB_T003)</h3>
+            <Table
+              cols={collateralLineCols}
+              rows={(s.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
+              name="Collateral lines"
+            />
+            {details([
+              ["Collateral value", amount(s.CollateralValue)],
+              ["LTV (blended)", pct(s.LtvPct)],
+              ["Max loan amount", amount(s.MaxLoanAmount)],
+            ])}
+          </>
+        )}
         <h3 className="section-label">Validity / remarks</h3>
         {details([
           ["Start date", s.StartDate && date(s.StartDate)],
@@ -235,6 +276,8 @@ function SanctionDetail({ s, onClose }) {
           ["Created by", s.CreatedBy],
           ["Created on", s.CreatedOn && date(s.CreatedOn)],
           ["Created at", s.CreatedAt],
+          ["Changed by", s.ChangedBy],
+          ["Changed on", s.ChangedOn && date(s.ChangedOn)],
           ["Approved on", s.ApprovedOn && date(s.ApprovedOn)],
           ["Approved at", s.ApprovedAt],
         ])}

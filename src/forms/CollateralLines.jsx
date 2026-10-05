@@ -2,8 +2,8 @@
  * The loan application's collateral, one line per security (workbook Loan Application
  * sheet). Both pick lists are the collateral master's own (collateralMaster.js): the
  * collateral type is SAP's product type, as on Collateral Master Maintenance, and the
- * security is one of the security classes that screen lists, narrowed to the type
- * chosen. The LTV is the security's, from the collateral master, and cannot be typed;
+ * security is one of the bonds that screen lists with a row in the LAS collateral table
+ * (ZFS_LAS_WEB_T002), narrowed to the type chosen. The LTV is that row's, and cannot be typed;
  * the quantity and the collateral value are. The quantity is recorded with the line
  * (the master holds no price, so it does not make the value). Each line carries its
  * own value × LTV; the
@@ -16,7 +16,7 @@ import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import {
-  collateralMasterRecords,
+  lendableRecords,
   missingLtv,
   productTypeOptions,
   securityLabel,
@@ -74,8 +74,8 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     [left, setLeft] = useState({});
   const types = useList(productTypeOptions, "SAP returned no product types.");
   const records = useList(
-    collateralMasterRecords,
-    "The collateral master has no records.",
+    lendableRecords,
+    "No bond in the collateral master has an LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Set one in Collateral Master Maintenance first.",
     (items, problem) => {
       master.records = new Map(items.map((r) => [r.id, r]));
       master.problem = problem;
@@ -88,6 +88,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     setTicked([]);
   };
   const all = lines.length > 0 && ticked.length === lines.length;
+  /* Only the product types that have a lendable security. */
+  const lendableTypes = types.items.filter((t) =>
+    records.items.some((r) => r.productType === t.value),
+  );
   const placeholder = (list, ready) =>
     list.loading ? "Loading…" : list.error ? "Unavailable" : ready;
   return (
@@ -158,10 +162,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Collateral type, line ${i + 1}`}
-                        options={types.items}
+                        options={lendableTypes}
                         value={l.productType}
                         busy={types.loading}
-                        disabled={!types.items.length}
+                        disabled={!lendableTypes.length}
                         placeholder={placeholder(types, "Select…")}
                         onChange={(productType) =>
                           /* The security list is the new type's: a security of the
