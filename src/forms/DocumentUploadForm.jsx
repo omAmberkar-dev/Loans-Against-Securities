@@ -4,6 +4,7 @@
 import React, { useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "../components/Button.jsx";
+import { Combo } from "../components/Combo.jsx";
 import { Field } from "../components/Field.jsx";
 export function DocumentUpload({ customerId, onSave }) {
   const [type, setType] = useState("PAN"),
@@ -46,18 +47,14 @@ export function DocumentUpload({ customerId, onSave }) {
       <h3>Upload a document</h3>
       <div className="form-grid">
         <Field label="Document type">
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            {[
-              "PAN",
-              "Address proof",
-              "COI",
-              "MOA",
-              "Agreement",
-              "Collateral",
-            ].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+          <Combo
+            label="Document type"
+            options={["PAN", "Address proof", "COI", "MOA", "Agreement", "Collateral"].map(
+              (t) => ({ value: t, label: t }),
+            )}
+            value={type}
+            onChange={setType}
+          />
         </Field>
         <Field label="PDF or image · maximum 2 MB">
           <input

@@ -12,11 +12,14 @@ import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details } from "../modals/details/detailsGrid.jsx";
-import { CheckerDecision, pendingApproval } from "../modals/details/proposal.jsx";
+import { pendingApproval } from "../modals/details/proposal.jsx";
 import { date, money, num } from "../utils/format.js";
 export function ApplicationsPage() {
-  const { data, maker, mc, newProposal, proposalRows, setModal, tab, tabs } =
-    useWorkspace();
+  const { maker, mc, newProposal, proposalRows, setModal, tab, tabs } = useWorkspace();
+  /* Applications: the pending ones (Status 01), for maker and checker alike. Approved,
+     rejected and returned (reversed) ones are under Sanctions. */
+  const applied = proposalRows.filter(pendingApproval);
+  const statuses = [...new Set(applied.map((r) => r.status))];
   return (
     <>
       {tabs([
@@ -25,8 +28,8 @@ export function ApplicationsPage() {
       ])}
       {(tab || "applications") === "applications" ? (
         <Panel
-          title="Applications & sanctions"
-          subtitle="Select an application to review its journey, collateral and approval history"
+          title="Applications"
+          subtitle="Pending applications (Status 01). Select one to review it; approved, rejected and reversed ones are under Sanctions."
           action={
             maker && (
               <Button onClick={newProposal}>
@@ -38,10 +41,10 @@ export function ApplicationsPage() {
         >
           <Table
             cols={mc}
-            rows={proposalRows}
+            rows={applied}
             name="Applications"
             filterKey="status"
-            filters={Object.values(data.stages)}
+            filters={statuses}
             onRow={(r) => setModal({ type: "proposal", id: r.id })}
           />
         </Panel>
@@ -57,14 +60,14 @@ const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
 // ZDE_LAS_STATUS (loan-sanction.mjs).
 const statusLabel = (v) =>
-  ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Returned to maker" })[v] || v;
+  ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Reversed" })[v] || v;
 
 const sanctionCols = [
   {
     key: "SanctionNumber",
     label: "Sanction number",
-    // Before approval a SAP row has no sanction number yet; it opens by its serial number.
-    render: (r) => r.SanctionNumber || (r.SrNo ? "Pending · " + r.SrNo : "—"),
+    // A rejected or reversed application has no sanction number: it opens by its own id.
+    render: (r) => r.SanctionNumber || r.ApplicationId || r.SrNo || "—",
   },
   { key: "SrNo", label: "SAP serial no." },
   { key: "SanctionName", label: "Sanction name" },
@@ -119,8 +122,8 @@ const collateralLineCols = [
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
 ];
 
-/* Sanction records from GET /api/sanctions, re-read whenever the workspace changes so
-   an application raised with a sanction number shows up here too. */
+/* The approved sanctions from GET /api/sanctions, re-read whenever the workspace
+   changes so an application the checker has just approved shows up here. */
 function Sanctions() {
   const { data } = useWorkspace();
   const [result, setResult] = useState(null),
@@ -150,14 +153,13 @@ function Sanctions() {
           <Landmark size={18} />
           <span>
             Sample sanction records · The SAP sanction OData service is not
-            connected yet. Applications raised with a sanction number are listed
-            too.
+            connected yet. Applications approved in LAS are listed too.
           </span>
         </div>
       )}
       <Panel
         title="Sanctions"
-        subtitle="Sanction records with their limit, utilisation and debenture details"
+        subtitle="Approved, rejected and reversed applications, with their limit, utilisation and debenture details"
       >
         {error ? (
           <div className="error" role="alert">
@@ -181,16 +183,15 @@ function Sanctions() {
   );
 }
 
-/* A sanction whose LAS application is pending approval can be approved, rejected or
-   returned to the maker here by a checker, exactly as from the application itself. */
+/* An approved sanction. One raised from LAS opens its application, where the maker
+   carries it on (fee collection, KYC, agreement, pledges, drawdown). */
 function SanctionDetail({ s, onClose }) {
-  const { checker, proposal } = useWorkspace();
+  const { proposal, setModal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
-  const approvable = checker && pendingApproval(p);
   return (
     <Modal
       wide
-      title={s.SanctionNumber || (s.SrNo ? "SAP serial no. " + s.SrNo : "")}
+      title={s.SanctionNumber || s.ApplicationId || (s.SrNo ? "SAP serial no. " + s.SrNo : "")}
       subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
@@ -287,6 +288,8 @@ function SanctionDetail({ s, onClose }) {
           ["Created at", s.CreatedAt],
           ["Changed by", s.ChangedBy],
           ["Changed on", s.ChangedOn && date(s.ChangedOn)],
+          ["Changed at", s.ChangedAt],
+          ["Approved by", s.ApprovedBy],
           ["Approved on", s.ApprovedOn && date(s.ApprovedOn)],
           ["Approved at", s.ApprovedAt],
         ])}
@@ -296,7 +299,16 @@ function SanctionDetail({ s, onClose }) {
           Close
         </Button>
         <div className="button-row">
-          {approvable && <CheckerDecision p={p} onDone={onClose} />}
+          {p && (
+            <Button
+              onClick={() => {
+                onClose();
+                setModal({ type: "proposal", id: p.id });
+              }}
+            >
+              Open application
+            </Button>
+          )}
         </div>
       </footer>
     </Modal>

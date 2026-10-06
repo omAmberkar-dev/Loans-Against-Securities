@@ -13,34 +13,13 @@ import { ResultModal } from "../ResultModal.jsx";
 import { details } from "./detailsGrid.jsx";
 
 /*
- * Deletes an application raised in error, before sanction approval. In live mode the
- * server deletes its SAP row (LasSanction) first. Asks once before going.
- */
-function DeleteButton({ p }) {
-  const { act } = useWorkspace();
-  const [busy, setBusy] = useState(false);
-  async function remove() {
-    if (busy || !window.confirm(`Delete application ${p.id}${p.sapSrNo ? ` and its SAP row ${p.sapSrNo}` : ""}? This cannot be undone.`)) return;
-    setBusy(true);
-    try {
-      await act("proposalDelete", { id: p.id });
-    } catch {
-      setBusy(false);
-    }
-  }
-  return (
-    <Button secondary danger disabled={busy} aria-busy={busy || undefined} onClick={remove}>
-      {busy ? "Deleting…" : "Delete application"}
-    </Button>
-  );
-}
-
-/*
- * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30). In live mode the server creates
- * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
- * the browser never sends one. Disabled, with a spinner, from the first click until SAP
- * has answered, so a double click cannot create two facilities. onDone runs once the
- * approval is saved, before the result opens (the Sanctions tab closes its dialog).
+ * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
+ * In live mode the server runs three SAP stages before saving the approval — a security
+ * deal per collateral line, the facility (SAP's number is the Sanction No), then the
+ * LasSanction row (Sanction No, Status 02) — and stops at the first that fails, whose
+ * message is shown. The browser never sends a Sanction No or status. Disabled, with a
+ * spinner, from the first click until SAP has answered, so a double click cannot create
+ * anything twice. onDone runs once the approval is saved, before the result opens.
  */
 export function ApproveButton({ p, onDone }) {
   const { reload, setModal } = useWorkspace();
@@ -57,7 +36,7 @@ export function ApproveButton({ p, onDone }) {
       onDone?.();
       const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
       // Replaces the review dialog: the application is no longer pending.
-      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
+      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -71,7 +50,7 @@ export function ApproveButton({ p, onDone }) {
         {busy ? (
           <>
             <RefreshCw size={14} className="spin" aria-hidden="true" />
-            Approving…
+            Approving in SAP…
           </>
         ) : (
           "Approve"
@@ -81,7 +60,7 @@ export function ApproveButton({ p, onDone }) {
         <ResultModal
           tone="error"
           title="Approval failed"
-          lines={[failure, "The application is still pending sanction approval."]}
+          lines={[failure, "The application is still pending. Nothing was approved."]}
           onClose={() => setFailure("")}
         />
       )}
@@ -92,6 +71,8 @@ export function ApproveButton({ p, onDone }) {
    not returned to the maker. */
 export const pendingApproval = (p) =>
   !!p && [10, 20, 30].includes(p.stage) && !p.returned;
+/* Approved by the checker (stage 31 onwards, not rejected): listed under Sanctions. */
+export const isApproved = (p) => !!p && p.stage >= 31 && p.stage !== 99;
 
 /*
  * The checker's three decisions on a pending application: Approve (SAP facility and
@@ -214,7 +195,11 @@ export function proposalDetail(workspace) {
           ...(p.collateralLines || []).some((l) => l.price != null)
             ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
             : [],
-          { key: "value", label: "Value (₹)", render: (r) => num(r.value) },
+          // Per unit, as typed; the total is quantity × that value.
+          ...(p.collateralLines || []).some((l) => l.unitValue != null)
+            ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
+            : [],
+          { key: "value", label: "Total value (₹)", render: (r) => num(r.value) },
           {
             key: "ltvPercent",
             label: "LTV (%)",
@@ -256,13 +241,19 @@ export function proposalDetail(workspace) {
   actions = (
     <>
       {checker && <CheckerDecision p={p} />}
+      {/* The maker sees the checker's Approve on a pending application, disabled. */}
+      {!checker && maker && pendingApproval(p) && (
+        <Button disabled tip="Only a checker can approve an application">
+          Approve
+        </Button>
+      )}
       {maker && p.returned && <ResubmitButton p={p} />}
-      {p.stage < 70 && p.stage !== 30 && maker && !p.returned && (
+      {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
+      {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>
           {"Complete " + data.stages[p.stage]}
         </Button>
       )}
-      {maker && [10, 20].includes(p.stage) && <DeleteButton p={p} />}
       {maker && p.stage < 90 && (
         <Button secondary onClick={() => addCollateral(p.id)}>
           Add collateral

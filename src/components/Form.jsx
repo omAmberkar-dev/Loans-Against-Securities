@@ -18,8 +18,8 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *    it), shows under the field and blocks the save. There is no fallback list.
  *  - warn(values): a caution shown under the field that does NOT block the save (a
  *    check() message does).
- *  - combo: true — a select drawn as a compact list that always opens downwards, with a
- *    search box when it is long (Combo.jsx). Required unless `required: false`.
+ *  - options / load(): a pick list. Every one is a Combo (Combo.jsx): it opens
+ *    downwards with a search box. Required unless `required: false`.
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
  *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
@@ -52,8 +52,8 @@ function normalise(fields, values) {
       errors[f.name] = f.minMessage || `Must be at least ${f.min}.`;
     out[f.name] = value;
   }
-  // A combo is not a native select, so the browser's own "required" does not cover it.
-  for (const f of fields.filter((f) => f.combo && f.required !== false))
+  // A pick list is a Combo, not a native select, so the browser's "required" does not cover it.
+  for (const f of fields.filter((f) => (f.options || f.load) && f.required !== false))
     if (values[f.name] === "" || values[f.name] == null) errors[f.name] = "Select one.";
   for (const f of fields.filter((f) => f.serialize))
     out[f.name] = f.serialize(values[f.name]);
@@ -66,67 +66,23 @@ function normalise(fields, values) {
   return { out, errors };
 }
 /*
- * A select. With `display(value)`, the open list keeps each option's full label
- * ("C0001 · Anil Gupta") while the closed field shows only display(value) ("C0001"):
- * the select's own text is made transparent and the short form is drawn over it, so
- * it stays a native, keyboard-accessible select.
+ * A pick list, always a Combo with a search box. With `display(value)`, the open list
+ * keeps each option's full label ("C0001 · Anil Gupta") while the closed field shows
+ * only display(value) ("C0001").
  */
 function Picker({ f, value, onChange, remote }) {
-  const short = f.display && value !== "" ? f.display(value) : null;
   const options = remote ? remote.options : f.options;
-  const ink = f.display ? { color: "var(--ink)" } : undefined;
-  if (f.combo)
-    return (
-      <Combo
-        label={f.label}
-        options={options.map((o) => ({ value: o.value ?? o, label: o.label ?? o }))}
-        value={value}
-        onChange={onChange}
-        disabled={remote ? !options.length : undefined}
-        busy={remote?.loading}
-        placeholder={remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
-      />
-    );
-  const select = (
-    <select
-      value={value}
-      required={f.required !== false}
-      disabled={remote ? !options.length : undefined}
-      aria-busy={remote?.loading || undefined}
-      style={short != null ? { color: "transparent" } : undefined}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="" style={ink}>
-        {remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
-      </option>
-      {options.map((o) => (
-        <option key={o.value ?? o} value={o.value ?? o} style={ink}>
-          {o.label ?? o}
-        </option>
-      ))}
-    </select>
-  );
-  if (short == null) return select;
   return (
-    <div style={{ position: "relative" }}>
-      {select}
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: 11,
-          right: 30,
-          top: "50%",
-          transform: "translateY(-50%)",
-          pointerEvents: "none",
-          color: "var(--ink)",
-          overflow: "hidden",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {short}
-      </span>
-    </div>
+    <Combo
+      label={f.label}
+      options={options.map((o) => ({ value: o.value ?? o, label: o.label ?? o }))}
+      value={value}
+      onChange={onChange}
+      display={f.display}
+      disabled={remote ? !options.length : undefined}
+      busy={remote?.loading}
+      placeholder={remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
+    />
   );
 }
 export function Form({

@@ -28,8 +28,10 @@
  * These values are validated and stored on the LAS record as before; they reach SAP only
  * if the service is extended.
  */
-import { DomainError, command } from "../../services/index.mjs";
+import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { updateLasSanction } from "./loan-sanction.mjs";
+import { createSecurityDeal } from "./security-deal.mjs";
 
 export const FACILITY_SET = "Facility";
 
@@ -42,6 +44,15 @@ export const FACILITY_SET = "Facility";
 export const LOAN_TYPE_FACILITY = {
   LAS: { ProductType: "FAC", TransactionType: "100" },
 };
+
+/*
+ * The facility's general valuation class (VTBFHA-RCOMVALCL): 006, long term (human,
+ * 2026-10-06). Sent, not left to SAP, because without it SAP looks for a derivation
+ * procedure for the partner and refuses the facility when there is none ("Fill the
+ * following required field: VTBFHA-RCOMVALCL"). The field is numeric on DS4: "006"
+ * matches the facilities SAP returns as "6".
+ */
+export const FACILITY_VALUATION_CLASS = "006";
 
 /*
  * The saved LAS application (as proposalCreate builds it) → the Facility create body.
@@ -65,6 +76,7 @@ export function buildFacilityPayload(p) {
     Currency: p.currency || "INR",
     CreditLineValidFrom: p.startDate,
     CreditLineAmount: p.requested,
+    ValuationClass: FACILITY_VALUATION_CLASS,
   };
 }
 
@@ -105,41 +117,107 @@ export async function createFacility(p, service) {
   };
 }
 
-/* Applications whose facility is being created right now, by application id. Per
-   process and in memory, like the customer create's guard (customer.mjs): it stops a
-   double click on Approve reaching SAP twice, and clears itself on restart. */
+/* Applications being approved in SAP right now, by application id. Per process and in
+   memory, like the customer create's guard (customer.mjs): it stops a double click on
+   Approve reaching SAP twice, and clears itself on restart. */
 const inFlight = new Set();
 
+/* A failed stage → the error the checker sees: the stage, then SAP's own words, then
+   what SAP already holds from the earlier stages (kept for the next attempt). */
+function stageError(error, title, progress, auditAction) {
+  const made = [
+    ...progress.securityDeals.map((d) => `security deal ${d.number} (${d.securityClass})`),
+    ...(progress.facility ? [`facility ${progress.facility.number}`] : []),
+  ];
+  const kept = made.length
+    ? ` Already created in SAP and reused when Approve is clicked again: ${made.join(", ")}.`
+    : "";
+  const said = String(error.message).trim().replace(/([^.!?])$/, "$1.");
+  return Object.assign(new DomainError(`${title}. ${said}${kept}`, error.status || 502), {
+    audit: auditAction,
+  });
+}
+
 /*
- * The checker's sanction approval (proposalAdvance at stage 30) in live mode, run by
- * prepareCommand before the transaction opens. The approval is first run on a throwaway
- * copy of the workspace, so every LAS check (checker role, four eyes, eligible
- * collateral) passes BEFORE SAP is asked to create anything: a facility SAP creates for
- * an approval LAS then refuses would be an orphan. The facility is built from the saved
- * application, never from the request. Any failure carries `audit`, so the command
- * controller records SAP_FACILITY_FAILED for it.
+ * The checker's Approve in live mode (proposalAdvance with approve, or at stage 30), run
+ * by prepareCommand before the transaction opens. Three SAP stages, strictly in order,
+ * each only after the one before has succeeded:
+ *
+ *   1. SecurityDeal — one per collateral line (security-deal.mjs)
+ *   2. Facility     — SAP's FinancialTransaction is the Sanction No
+ *   3. LasSanction  — the application's row gets that Sanction No and Status 02
+ *
+ * The approval is first run on a throwaway copy of the workspace, so every LAS check
+ * (checker role, four eyes, eligible collateral) passes BEFORE SAP is asked to create
+ * anything. Everything sent is built from the saved application, never the request: the
+ * Sanction No and Status come from SAP's facility and LAS's own rule. A failed stage stops
+ * the approval (LAS saves nothing); what SAP already created is returned on the error
+ * (`sapProgress`) so the controller can keep it on the application, and the next Approve
+ * reuses it instead of creating it twice.
  */
-export async function approveApplicationFacility(s, u, b, service) {
-  const failed = (error) => Object.assign(error, { audit: "SAP_FACILITY_FAILED" });
+export async function approveApplication(s, u, b, services) {
+  const progress = { securityDeals: [], facility: null };
   try {
     const draft = structuredClone(s);
     command(draft, u, "proposalAdvance", b);
     const p = draft.proposals.find((x) => x.id === b.id);
     if (!p?.partner || /^SIM-/.test(p.partner))
       throw new DomainError(
-        `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its facility. Applications raised from SAP's customer list carry one.`,
+        `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its security deals or facility. Applications raised from SAP's customer list carry one.`,
       );
     if (!p.companyCode) throw new DomainError(`Application ${b.id} has no company code.`);
+    const lines = p.collateralLines || [];
+    if (!lines.length)
+      throw new DomainError(`Application ${b.id} has no collateral lines, so no security deal can be created for it.`);
     if (inFlight.has(p.id))
       throw new DomainError("This application is already being approved in SAP. Wait for it to finish.", 409);
     inFlight.add(p.id);
     try {
-      return await createFacility(p, service);
+      // What an earlier, failed Approve already created in SAP.
+      const earlier = s.proposals.find((x) => x.id === p.id)?.sapApproval || {};
+      progress.securityDeals = [...(earlier.securityDeals || [])];
+      progress.facility = earlier.facility || null;
+      const date = today();
+
+      // Stage 1: one security deal per collateral line, each before the next.
+      for (const [i, l] of lines.entries()) {
+        if (progress.securityDeals.some((d) => d.securityClass === l.securityClass)) continue;
+        try {
+          progress.securityDeals.push(await createSecurityDeal(p, l, services.securityDeal, date));
+        } catch (e) {
+          throw stageError(e, `SecurityDeal creation failed (collateral line ${i + 1}, security class ${l.securityClass})`, progress, "SAP_SECURITY_DEAL_FAILED");
+        }
+      }
+
+      // Stage 2: the facility, whose number is the Sanction No.
+      if (!progress.facility) {
+        try {
+          progress.facility = await createFacility(p, services.facility);
+        } catch (e) {
+          throw stageError(e, "Facility creation failed", progress, "SAP_FACILITY_FAILED");
+        }
+      }
+
+      // Stage 3: the application's row — the Sanction No and Status 02 (approved).
+      if (p.sapSrNo) {
+        try {
+          await updateLasSanction({ ...p, sanctionNo: progress.facility.number }, services.lasSanction);
+        } catch (e) {
+          throw stageError(e, "LAS Sanction update failed", progress, "SAP_LAS_SANCTION_FAILED");
+        }
+      }
+      return {
+        facility: progress.facility,
+        securityDeals: progress.securityDeals,
+        lasSanctionUpdated: !!p.sapSrNo,
+      };
     } finally {
       inFlight.delete(p.id);
     }
   } catch (error) {
-    console.error(`SAP_FACILITY_FAILED application=${b.id}: ${error.message}`);
-    throw failed(error);
+    console.error(`${error.audit || "SAP_APPROVAL_FAILED"} application=${b.id}: ${error.message}`);
+    if (progress.securityDeals.length || progress.facility) error.sapProgress = progress;
+    if (!error.audit) error.audit = "SAP_APPROVAL_FAILED";
+    throw error;
   }
 }

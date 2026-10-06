@@ -297,23 +297,45 @@ test("React screens render and application form persists through the API boundar
       (f) => f.querySelector("span").textContent.replace(" *", "") === label,
     );
   const control = (label) => field(label).querySelector("input,select");
+  /* A pick list is a Combo: its trigger in the field, its list (with a search box)
+     drawn in document.body while open. */
+  const trigger = (label) => field(label).querySelector(".combo-trigger");
+  const openList = async (label) => {
+    trigger(label).click();
+    await until(() => doc.querySelector(".combo-panel [role=listbox]"));
+    return [...doc.querySelectorAll(".combo-panel [role=option]")];
+  };
+  const closeList = async () => {
+    doc.querySelector(".combo-panel").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => !doc.querySelector(".combo-panel"));
+  };
+  const choose = async (label, value) => {
+    const option = (await openList(label)).find((o) => o.dataset.value === value);
+    assert.ok(option, `${label}: no option ${value}`);
+    option.click();
+    await until(() => !doc.querySelector(".combo-panel"));
+    await pause();
+  };
   // Both lists come from SAP when the form opens; nothing is listed from the local master.
-  await until(
-    () =>
-      control("Company code").options.length === 3 &&
-      control("Customer").options.length === 4,
-  );
+  await until(() => trigger("Company code") && !trigger("Company code").disabled && trigger("Customer") && !trigger("Customer").disabled);
+  assert.equal((await openList("Company code")).length, 2);
+  await closeList();
+  const customers = await openList("Customer");
   assert.deepEqual(
-    [...control("Customer").options].slice(1).map((o) => o.value),
+    customers.map((o) => o.dataset.value),
     ["1000000001", "1000000042", "0300000123"],
   );
   // Leading zeros are dropped from what is shown, never from the value.
-  assert.equal(
-    control("Customer").options[3].textContent,
-    "300000123 – ABC Infrastructure Pvt. Ltd.",
-  );
-  set(control("Customer"), "1000000042");
-  await pause();
+  assert.equal(customers[2].textContent, "300000123 – ABC Infrastructure Pvt. Ltd.");
+  // Every list has a search box, matching the label or the code.
+  const search = doc.querySelector(".combo-panel .combo-search input");
+  assert.ok(search, "the Customer list has a search box");
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(search, "acme");
+  search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  await until(() => doc.querySelectorAll(".combo-panel [role=option]").length === 1);
+  assert.equal(doc.querySelector(".combo-panel [role=option]").dataset.value, "1000000042");
+  await closeList();
+  await choose("Customer", "1000000042");
   // Company code leads the form, then the one "Customer" field and its type.
   const labels = [...form.querySelectorAll(".field > span")].map((s) =>
     s.textContent.replace(" *", ""),
@@ -322,20 +344,13 @@ test("React screens render and application form persists through the API boundar
   for (const gone of ["Customer ID", "Customer code", "Customer name", "Customer status", "Loan type", "Collateral category"])
     assert.ok(!labels.includes(gone), `${gone} should not be a label`);
   // BP number and name read together; the BP number is the value submitted.
-  assert.equal(control("Customer").value, "1000000042");
-  assert.equal(
-    control("Customer").selectedOptions[0].textContent,
-    "1000000042 – Acme Infra Ltd",
-  );
-  assert.ok(!field("Customer").querySelector("span[aria-hidden]"));
+  assert.equal(trigger("Customer").textContent, "1000000042 – Acme Infra Ltd");
   // The customer type follows the business partner's SAP category, read-only.
   assert.equal(control("Customer type").value, "Organization");
   assert.ok(control("Customer type").readOnly);
-  set(control("Customer"), "1000000001");
-  await pause();
+  await choose("Customer", "1000000001");
   assert.equal(control("Customer type").value, "Individual");
-  set(control("Customer"), "1000000042");
-  await pause();
+  await choose("Customer", "1000000042");
   // Three fields to a row, in its own grid.
   assert.ok(form.querySelector(".form-grid").classList.contains("cols-3"));
   set(control("Requested amount (₹)"), "1L");
@@ -386,10 +401,10 @@ test("React screens render and application form persists through the API boundar
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
-  assert.equal(control("Company code").value, "");
-  assert.equal(control("Company code").options[2].textContent, "2000 – NIIF Infra");
-  set(control("Company code"), "2000");
-  await pause();
+  assert.equal(trigger("Company code").textContent, "Select…");
+  assert.equal((await openList("Company code"))[1].textContent, "2000 – NIIF Infra");
+  await closeList();
+  await choose("Company code", "2000");
   assert.ok(!field("Proposal date"));
   set(control("Start date"), "2026-09-25");
   set(control("End date"), "2026-09-01");
@@ -440,20 +455,22 @@ test("React screens render and application form persists through the API boundar
   assert.equal(line("LTV %", 1).value, "50%");
   assert.ok(line("LTV %", 1).readOnly);
   set(line("Quantity", 1), "1000");
-  set(line("Collateral value", 1), "1.01Cr");
+  set(line("Collateral value", 1), "10.1T");
   await pause();
   line("Collateral value", 1).dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
   await pause();
-  assert.equal(line("Collateral value", 1).value, "1,01,00,000");
-  // 1,01,00,000 × 50%.
+  assert.equal(line("Collateral value", 1).value, "10,100");
+  // Total value = quantity × collateral value: 1,000 × 10,100.
+  assert.equal(line("Total value", 1).textContent, "1,01,00,000");
+  // Max loan = total value × LTV: 1,01,00,000 × 50%.
   assert.equal(control("Max loan amount (₹)").value, "₹50,50,000");
   // Another security brings its LTV, and the max loan follows; the value stays.
   await pick("Security", 1, "200301");
   assert.equal(line("LTV %", 1).value, "70%");
-  assert.equal(line("Collateral value", 1).value, "1,01,00,000");
+  assert.equal(line("Collateral value", 1).value, "10,100");
   assert.equal(control("Max loan amount (₹)").value, "₹70,70,000");
   // A new value keeps the security and its LTV.
-  set(line("Collateral value", 1), "1Cr");
+  set(line("Collateral value", 1), "10T");
   await pause();
   assert.equal(line("LTV %", 1).value, "70%");
   assert.equal(control("Max loan amount (₹)").value, "₹70,00,000");
@@ -463,7 +480,7 @@ test("React screens render and application form persists through the API boundar
   await pick("Collateral type", 2, "22B");
   await pick("Security", 2, "200300");
   assert.equal(line("LTV %", 2).value, "50%");
-  set(line("Collateral value", 2), "5L");
+  set(line("Collateral value", 2), "2T");
   await pause();
   // Another type empties the security and its LTV: the old one is not of that type.
   await pick("Collateral type", 2, "22C");
@@ -490,8 +507,8 @@ test("React screens render and application form persists through the API boundar
   button("Delete selected").click();
   await pause();
   assert.ok(!line("Collateral type", 3));
-  // The max loan is 1Cr × 70% + 5L × 80%; 1,000 + 250.5 units over two lines.
-  assert.equal(control("Max loan amount (₹)").value, "₹74,00,000");
+  // The max loan is 1,000 × 10,000 × 70% + 250.5 × 2,000 × 80%; 1,250.5 units.
+  assert.equal(control("Max loan amount (₹)").value, "₹74,00,800");
   assert.equal(control("Total quantity").value, "1,250.5");
   assert.equal(control("No. of collaterals").value, "2");
   for (const label of ["Max loan amount (₹)", "Total quantity", "No. of collaterals"])
@@ -509,8 +526,8 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.productId, undefined);
   // Each security by its SAP key, with the master's LTV and the plain value typed.
   assert.deepEqual(sent.collateralLines, [
-    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000000, ltvPercent: 70 },
-    { productType: "22C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 500000, ltvPercent: 80 },
+    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },
+    { productType: "22C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 2000, ltvPercent: 80 },
   ]);
   assert.equal(state.proposals[0].partner, "1000000042");
   assert.equal(state.proposals[0].partnerDesc, "Acme Infra Ltd");
@@ -527,10 +544,10 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].requested, 100000);
   assert.equal(state.proposals[0].companyCode, "2000");
   assert.equal(state.proposals[0].penalCharges, 2);
-  assert.equal(state.proposals[0].collateralValue, 10500000);
-  // The application's LTV is the blend: 74L ÷ 1.05Cr.
+  assert.equal(state.proposals[0].collateralValue, 10501000);
+  // The application's LTV is the blend: 74,00,800 ÷ 1,05,01,000.
   assert.equal(state.proposals[0].ltvPercent, 70.48);
-  assert.equal(state.proposals[0].maxLoanAmount, 7400000);
+  assert.equal(state.proposals[0].maxLoanAmount, 7400800);
   assert.deepEqual(
     state.proposals[0].collateralLines.map((l) => [
       l.securityClass,
@@ -542,7 +559,7 @@ test("React screens render and application form persists through the API boundar
     ]),
     [
       ["200301", 1000, "Acme Infra 9% NCD", 10000000, 70, 7000000],
-      ["300000", 250.5, "SBI 7% NCD 2030", 500000, 80, 400000],
+      ["300000", 250.5, "SBI 7% NCD 2030", 501000, 80, 400800],
     ],
   );
   // Rate from the loan type's loan master entry, tenure from the dates.
@@ -571,6 +588,10 @@ test("React screens render and application form persists through the API boundar
     .find((b) => b.textContent === state.proposals[0].id)
     .click();
   await until(() => doc.querySelector("[role=dialog]"));
+  // The maker sees the checker's Approve, disabled; no Reject or Return.
+  const makerApprove = [...doc.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Approve");
+  assert.ok(makerApprove?.disabled, "Approve shown disabled to the maker");
+  assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => /^(Reject|Return to maker)$/.test(b.textContent.trim())));
   // The detail shows only what the Maker entered, in the form's own sections.
   const detail = doc.querySelector("[role=dialog]").textContent;
   for (const heading of [
@@ -596,13 +617,13 @@ test("React screens render and application form persists through the API boundar
     .find((b) => b.textContent === "Sanctions")
     .click();
   await until(() =>
-    // Five sample records plus the applications not yet approved: seed P2026-004/005/006
-    // and the one just raised.
-    doc.querySelector(".table-count")?.textContent.includes("9 records"),
+    // Only approved sanctions: the five sample records. Applications not yet approved
+    // (seed P2026-004/005/006 and the one just raised) stay on the Applications tab.
+    doc.querySelector(".table-count")?.textContent.includes("5 records"),
   );
   assert.match(doc.body.textContent, /Sample sanction records/);
   [...doc.querySelectorAll(".table-link")]
-    // The newest sample sanction on the first page (pending applications list above it).
+    // A sample sanction.
     .find((b) => b.textContent.startsWith("SAN-2026-"))
     .click();
   await until(() =>
@@ -831,8 +852,7 @@ test("the application form shows an SAP list failure and refuses to save", async
     [...form.querySelectorAll(".field")].find((f) => f.querySelector("span").textContent.replace(" *", "") === label);
   await until(() => /could not be reached/.test(field("Customer").textContent));
   assert.match(field("Company code").textContent, /SAP returned no company codes/);
-  assert.ok(field("Customer").querySelector("select").disabled);
-  assert.equal(field("Customer").querySelectorAll("option").length, 1, "no fallback customers");
+  assert.ok(field("Customer").querySelector(".combo-trigger").disabled, "no fallback customers");
   // The collateral master failed too: it says so, and no security can be chosen.
   await until(() => /the Bond list could not be loaded/.test(form.textContent));
   const security = form.querySelector('[aria-label="Security, line 1"]');

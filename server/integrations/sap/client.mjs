@@ -44,7 +44,7 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
       }
     }
     // timeoutMs is configurable so tests can exercise the timeout path without waiting 30s.
-    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,unavailable});
+    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable});
   }
   return services;
 }

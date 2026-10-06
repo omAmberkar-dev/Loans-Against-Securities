@@ -3,7 +3,7 @@
  * submitting it runs the named command through the API.
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
-import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
+import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import { day } from "../utils/format.js";
 import {
   CollateralLines,
@@ -42,7 +42,7 @@ export function workflowForms(workspace) {
      terms), three fields to a row, and only these fields. Company code and customer are SAP's lists (companyCodeSet and
      businessPartnerSet), read each time the form opens; the customer's type follows
      from the business partner chosen, and the max loan amount is always the total of each collateral
-     line's value × its own LTV ÷ 100 — none of them can be typed. The sanction
+     line's quantity × value × its own LTV ÷ 100 — none of them can be typed. The sanction
      number is assigned on save and shown on the application afterwards. */
   /* Collateral lines, as submitted (serializeLines): their total quantity, to the
      three decimals a line holds, null until every line has one. */
@@ -50,9 +50,10 @@ export function workflowForms(workspace) {
     lines.length && lines.every((l) => l.quantity != null)
       ? Math.round(lines.reduce((t, l) => t + l.quantity, 0) * 1000) / 1000
       : null;
-  /* Max loan: each line at its security's LTV, totalled; null until every line has
-     both a value and an LTV. */
-  const lineMax = (l) => maxLoanAmount(l.collateralValue, l.ltvPercent);
+  /* Max loan: each line's total value (quantity × collateral value) at its security's
+     LTV, totalled; null until every line has a quantity, a value and an LTV. */
+  const lineMax = (l) =>
+    maxLoanAmount(lineValue(l.quantity, l.collateralValue), l.ltvPercent);
   const maxTotal = (lines) =>
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
@@ -154,7 +155,7 @@ export function workflowForms(workspace) {
            quantity and the number of lines (shown only). The server still works out the
            collateral value and blended LTV from the lines; the form no longer shows them. */
         nf("maxLoanAmount", "Max loan amount (₹)", {
-          tip: "The total of each line's collateral value × LTV ÷ 100",
+          tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n, true),
         }),
@@ -176,6 +177,11 @@ export function workflowForms(workspace) {
           min: 1,
           minMessage: "Must be at least ₹1.",
           placeholder: "e.g. 20,00,000 or 20L",
+          // Never more than the collateral allows (the server checks the same).
+          check: (v) =>
+            v.maxLoanAmount != null && v.requested > v.maxLoanAmount
+              ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
+              : "",
         }),
         nf("startDate", "Start date", { type: "date", default: day() }),
         nf("endDate", "End date", {

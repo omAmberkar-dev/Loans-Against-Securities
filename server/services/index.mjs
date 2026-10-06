@@ -9,7 +9,7 @@
  *   workspace   the client snapshot and the administrator reset
  */
 export { DomainError } from "./errors.mjs";
-export { round, today } from "./validation.mjs";
+export { localStamp, round, today } from "./validation.mjs";
 export {
   POLICY_VERSION,
   migrate,

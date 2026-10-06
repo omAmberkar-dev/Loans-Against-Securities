@@ -554,3 +554,22 @@ test("the checker returns an application to the maker, who resubmits it; or reje
   command(s, checker, "proposalReject", { id: p.id, reference: "Collateral not acceptable" });
   assert.deepEqual([p.stage, p.rejectedBy], [99, checker.username]);
 });
+
+test("an application with collateral lines is approved against its max loan, not the pledge records", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  // Collateral lines as the form saves them: 1,000 × 2,000 at 50% → max loan 10,00,000.
+  Object.assign(p, {
+    collateralLines: [{ securityClass: "200300", quantity: 1000, unitValue: 2000, value: 2000000, ltvPercent: 50, maxLoanAmount: 1000000 }],
+    maxLoanAmount: 1000000,
+    sanction: 1000000,
+  });
+  s.collateral = s.collateral.filter((c) => c.proposalId !== p.id); // no pledge records at all
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  assert.equal(p.stage, 31);
+  // Above the max loan it is still refused.
+  const q = s.proposals.find((x) => x.id === "P2026-004");
+  Object.assign(q, { collateralLines: p.collateralLines, maxLoanAmount: 1000000, sanction: 1000001 });
+  s.collateral = s.collateral.filter((c) => c.proposalId !== q.id);
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id, approve: true }), /Sanction exceeds eligible collateral value/);
+});

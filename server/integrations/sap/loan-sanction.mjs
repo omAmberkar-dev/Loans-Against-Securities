@@ -38,7 +38,7 @@
  *     (the lines cascade), so the save is refused whole. Deleting the header deletes its
  *     lines.
  */
-import { DomainError, command } from "../../services/index.mjs";
+import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 
@@ -95,15 +95,41 @@ export function buildLasSanctionPayload(p, { create }) {
 const unreachable = (what, body, after) =>
   new DomainError(`SAP could not be reached, so the ${what} was not confirmed. ${odataErrorMessage(body)} ${after}`, 503);
 
-/* One stored collateral line → its LasSanctionCollateral row (ZFS_LAS_WEB_T003). */
-export const buildCollateralLinePayload = (l, currency) => ({
-  Security: l.securityClass,
-  Quantity: l.quantity,
-  CollateralValue: l.value,
-  LtvPct: l.ltvPercent,
-  MaxLoanAmount: l.maxLoanAmount,
-  Currency: currency || "INR",
-});
+/*
+ * One stored collateral line → its LasSanctionCollateral row (ZFS_LAS_WEB_T003), from
+ * the line proposalCreate stored (loan-application.mjs collateralLinesFromMaster), which
+ * is what the form showed:
+ *   Security        the collateral master's SecurityClass (the technical key, not a name)
+ *   Quantity        the units typed on the line
+ *   CollateralValue the value of one unit, as typed
+ *   LtvPct          the security's LTV from the collateral master, in percent (50 = 50%)
+ *   MaxLoanAmount   Quantity × CollateralValue × LtvPct ÷ 100
+ *   Currency        the application's currency; $metadata marks it Computed (SAP shows the
+ *                   header's), but SAP refuses amounts sent without it (L-697)
+ * Not sent: CompanyCode and SrNo ($metadata: Computed — SAP takes them from the header the
+ * line is created under), the audit fields (Computed), and the Sale* / Pur* fields: LAS
+ * holds no sale or purchase transaction for a line, so SAP keeps its 0 / blank defaults.
+ * A line stored before the quantity × value rule carries only its total (value).
+ */
+export function buildCollateralLinePayload(l, currency) {
+  const payload = {
+    Security: l.securityClass,
+    Quantity: l.quantity,
+    CollateralValue: l.unitValue ?? l.value,
+    LtvPct: l.ltvPercent,
+    MaxLoanAmount: l.maxLoanAmount,
+    Currency: currency || "INR",
+  };
+  // Never send a row that contradicts its own figures (e.g. 12 × 400 at 50% with 200).
+  if (l.unitValue != null) {
+    const expected = Math.round(Math.round(l.quantity * l.unitValue * 100) / 100 * l.ltvPercent) / 100;
+    if (payload.MaxLoanAmount !== expected)
+      throw new DomainError(
+        `Collateral line ${l.securityClass}: max loan ${payload.MaxLoanAmount} does not equal quantity × collateral value × LTV ÷ 100 (${expected}). Nothing was sent to SAP.`,
+      );
+  }
+  return payload;
+}
 
 /* The header POST, then one POST per collateral line. Never retried: SAP numbers the
    row, so a blind repost after a timeout could create a second one. A refused line
@@ -243,17 +269,40 @@ export async function syncApplicationSanction(p, service) {
 }
 
 /*
+ * SAP stamps CreatedDate/Time and ChangedDate/Time in UTC: on DS4 they equal
+ * LocalLastChangedAt, which carries "Z" (read 2026-10-06), so 06:37 there is 12:07 IST.
+ * Shown in local time. A row never changed has ChangedDate null and ChangedTime
+ * "00:00:00": no change, not midnight.
+ */
+function sapStamp(d, t) {
+  if (!d) return { date: "", time: "" };
+  const at = new Date(`${d}T${t || "00:00:00"}Z`);
+  return Number.isNaN(at.getTime()) ? { date: d, time: t || "" } : localStamp(at);
+}
+
+/*
+ * Who made the row's last change. SAP's CreatedBy / ChangedBy are always the technical
+ * user LAS calls it with (FS_DEV), so the LAS users are shown where LAS knows them: the
+ * maker who raised the application, and the checker whose decision set the row's Status.
+ */
+const DECIDED_BY = { [APPROVED_STATUS]: "approvedBy", [REJECTED_STATUS]: "rejectedBy", [RETURNED_STATUS]: "returnedBy" };
+
+/*
  * The Sanctions tab in live mode: SAP's rows, shaped like the sample SanctionSet records,
  * joined to the LAS application that owns each row (by company code and SrNo) for what
- * the row does not hold (LAN, term, rate, utilisation). Newest first.
+ * the row does not hold (LAN, term, rate, utilisation). Approved, rejected and reversed rows
+ * (Status 02, 03, 04): pending ones (01) are on the Applications tab. Newest first.
  */
 export function sanctionRecords(rows, s, utilisation) {
   const byKey = new Map(s.proposals.filter((p) => p.sapSrNo).map((p) => [`${p.companyCode}/${p.sapSrNo}`, p]));
   return rows
+    .filter((r) => [APPROVED_STATUS, REJECTED_STATUS, RETURNED_STATUS].includes(r.Status))
     .map((r) => {
       const p = byKey.get(`${r.CompanyCode}/${r.SrNo}`);
       const limit = Number(r.RequestedAmount) || 0,
-        utilized = p ? utilisation(p) : null;
+        utilized = p ? utilisation(p) : null,
+        created = sapStamp(r.CreatedDate, r.CreatedTime),
+        changed = sapStamp(r.ChangedDate, r.ChangedTime);
       return {
         id: `${r.CompanyCode}/${r.SrNo}`,
         CompanyCode: r.CompanyCode,
@@ -292,11 +341,13 @@ export function sanctionRecords(rows, s, utilisation) {
         LtvPct: r.LtvPct ?? null,
         MaxLoanAmount: r.MaxLoanAmount ?? null,
         Status: r.Status || "",
-        CreatedBy: r.CreatedBy || "",
-        CreatedOn: r.CreatedDate || "",
-        CreatedAt: r.CreatedTime || "",
-        ChangedBy: r.ChangedBy || "",
-        ChangedOn: r.ChangedDate || "",
+        CreatedBy: p?.createdBy || r.CreatedBy || "",
+        CreatedOn: created.date,
+        CreatedAt: created.time,
+        ChangedBy: changed.date ? p?.[DECIDED_BY[r.Status]] || r.ChangedBy || "" : "",
+        ChangedOn: changed.date,
+        ChangedAt: changed.time,
+        ApprovedBy: p?.approvedBy || "",
         ApprovedOn: p?.approvedOn || null,
         ApprovedAt: p?.approvedTime || null,
         UtilizedAmount: utilized,

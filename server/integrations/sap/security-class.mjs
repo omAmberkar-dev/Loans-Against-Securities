@@ -112,6 +112,14 @@ export const shortNameOf = (longName) => String(longName ?? "").trim().slice(0, 
  */
 export const DEFAULT_QUOTATION = "2";
 
+/*
+ * Every class LAS creates is created active, Status "01" (human, 2026-10-05). Left out,
+ * SAP created it inactive ("0"), and a security deal on it is then refused at the
+ * checker's Approve ("Class … has Status Inactive"). Status is Edm.String(2), a digit
+ * sequence, so SAP reads "01" back as "1", as on the classes already active on DS4.
+ */
+export const ACTIVE_STATUS = "01";
+
 /* The entity sets whose ISIN and LTV SAP keeps (in ZFS_LAS_WEB_T002): bonds and
    investment certificates (L-699), the two categories the product type list offers. */
 export const T002_SETS = ["Bond", "InvestmentCertificate"];
@@ -122,7 +130,7 @@ export const T002_SETS = ["Bond", "InvestmentCertificate"];
 export function buildSecurityClassPayload(v, { create, entitySet }) {
   return {
     ...(create
-      ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION }
+      ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION, Status: ACTIVE_STATUS }
       : {}),
     ShortName: shortNameOf(v.longName),
     LongName: v.longName,

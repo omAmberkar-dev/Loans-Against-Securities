@@ -105,16 +105,13 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   await until(() => requests.length === 2, "second request");
   release();
   await until(() => dialogs().length === 1 && /Successfully Approved/.test(dialogs()[0].textContent), "success pop-up");
-  assert.match(dialogs()[0].textContent, /Sanction No done: 100352/);
+  assert.match(dialogs()[0].textContent, /Sanction No: 100352/);
   assert.equal(p.stage, 31);
   button(dialogs()[0], "OK").click();
   await until(() => dialogs().length === 0, "closed");
 
-  // The refreshed list no longer shows it at sanction approval, and it carries the number.
-  const row = [...doc.querySelectorAll("tbody tr")].find((r) => r.textContent.includes(p.id));
-  assert.doesNotMatch(row.textContent, /Sanction approval/);
-  await openApplication();
-  assert.match(dialogs()[0].textContent, /100352/);
-  assert.equal(button(dialogs()[0], "Approve"), undefined, "no Approve once approved");
+  // Approved, it leaves the Applications list (it is listed under Sanctions), with the number.
+  await until(() => ![...doc.querySelectorAll(".table-link")].some((b) => b.textContent === p.id), "left the applications list");
+  assert.equal(p.sanctionNo, "100352");
   dom.window.close();
 });

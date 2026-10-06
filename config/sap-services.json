@@ -53,6 +53,19 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
       "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here"
     },
+    "trmSecDeal": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecdeal_o4_api/srvd_a2x/sap/zfs_sd_trmsecdeal/0001",
+      "description": "ZFS_SD_TRMSECDEAL (OData V4) — TRM security deals; the checker's Approve creates one SecurityDeal per collateral line, before the facility. TransactionType 100 is a purchase (200, a sale, is not posted by LAS); SecuritiesAccount 1000; Partner is the borrower BP",
+      "defaults": {
+        "TransactionType": "100",
+        "SecuritiesAccount": "1000",
+        "ValuationClass": "3"
+      }
+    },
     "trmSecClass": {
       "kind": "odata",
       "auth": "sap-ds4-las",

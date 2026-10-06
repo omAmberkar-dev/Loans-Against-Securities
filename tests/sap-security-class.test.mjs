@@ -102,6 +102,8 @@ test("the collateral model maps onto the security class entity's own properties"
     ProductType: "22B",
     IssueCurrency: "INR",
     Quotation: "2",
+    // Created active: left blank, SAP made the class inactive and refused deals on it.
+    Status: "01",
     ShortName: "Prime Industrie",
     LongName: "Prime Industries 8.5% NCD 2029",
     Issuer: "0700000046",
@@ -110,7 +112,7 @@ test("the collateral model maps onto the security class entity's own properties"
   });
   // ProductType and IssueCurrency are Immutable; outside Bond, ISIN and LTV have no SAP property.
   const update = buildSecurityClassPayload(v, { create: false, entitySet: "Stock" });
-  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
+  for (const k of ["ProductType", "IssueCurrency", "Quotation", "Status", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
   // A bond carries both: SAP keeps them in ZFS_LAS_WEB_T002.
   const bondCreate = buildSecurityClassPayload(v, { create: true, entitySet: "Bond" });
   assert.equal(bondCreate.Isin, "INE002A01018");

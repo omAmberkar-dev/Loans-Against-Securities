@@ -16,6 +16,7 @@ import {
   own,
   text,
   today,
+  localStamp,
 } from "../validation.mjs";
 import { audit } from "../ledger.mjs";
 import { valuation } from "../valuation.mjs";
@@ -38,10 +39,22 @@ const optChoice = (v, choices, label) => {
   return v;
 };
 const flag = (v) => v === true || v === "true";
-const timeNow = () => new Date().toISOString().slice(11, 19);
+const timeNow = () => localStamp().time;
+const dateNow = () => localStamp().date;
 /* The form sends no loan type input, only loanType "LAS"; it is written as the
    Credit Line · Regular product, whose rate and repayment rules then apply. */
 const LOAN_TYPE_PRODUCT = { LAS: "LAS01" };
+/*
+ * What the application's collateral covers, for the sanction and pledge checks. An
+ * application raised with collateral lines is covered by its max loan amount (each
+ * line's quantity × value × LTV ÷ 100), the figure the form showed and the requested
+ * amount was capped at. One without lines (raised before them, like the seed's) is
+ * covered by its pledges' eligible value, as before (valuation.mjs).
+ */
+const collateralCover = (s, p, pledgedOnly = true) =>
+  p.collateralLines?.length && p.maxLoanAmount != null
+    ? p.maxLoanAmount
+    : valuation(s, p.id, pledgedOnly).eligible;
 /*
  * The LAS customer for an SAP business partner chosen on the application: the one
  * already carrying that BP number, or else a new draft customer made from SAP's name
@@ -136,7 +149,7 @@ export const applicationCommands = {
       frequency: b.frequency === "Quarterly" ? "Quarterly" : "Monthly",
       repayment: b.repayment === "Installment" ? "Installment" : "Bullet",
       stage: 10,
-      createdAt: today(),
+      createdAt: dateNow(),
       createdBy: u.username,
       notes: b.notes || "",
       feePaid: false,
@@ -245,8 +258,13 @@ export const applicationCommands = {
     check(
       blank(b.maxLoanAmount) || Number(b.maxLoanAmount) === p.maxLoanAmount,
       lineMax != null
-        ? "Max loan amount must equal the total of each line's value × LTV % ÷ 100."
+        ? "Max loan amount must equal the total of each line's quantity × value × LTV % ÷ 100."
         : "Max loan amount must equal collateral value × LTV % ÷ 100.",
+    );
+    // The requested amount is never more than the collateral allows.
+    check(
+      p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
+      `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
     );
     check(
       !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
@@ -311,15 +329,26 @@ export const applicationCommands = {
       );
       own(u, p);
       check(
-        p.sanction <= valuation(s, p.id, false).eligible,
+        p.sanction <= collateralCover(s, p, false),
         "Sanction exceeds eligible collateral value.",
       );
       p.approvedBy = u.username;
-      p.approvedOn = today();
+      p.approvedOn = dateNow();
       p.approvedTime = timeNow();
       /* The Sanction No is SAP's: the facility prepareCommand created for this approval
          (live), or a SIM- reference (simulation). Never taken from the request. */
       p.sanctionNo = pre?.facility?.number || id("SIM-SAN");
+      // The SecurityDeal SAP created for each collateral line (live), before the facility.
+      p.securityDeals = pre?.securityDeals || [];
+      delete p.sapApproval;
+      if (p.securityDeals.length)
+        audit(
+          s,
+          u,
+          "SAP_SECURITY_DEAL_CREATED",
+          p.id,
+          p.securityDeals.map((d) => `${d.number} (security class ${d.securityClass})`).join(", "),
+        );
       if (pre?.facility)
         audit(
           s,
@@ -338,7 +367,7 @@ export const applicationCommands = {
       );
     if (p.stage === 20 && !approving) {
       check(
-        valuation(s, p.id, false).eligible >= p.requested,
+        collateralCover(s, p, false) >= p.requested,
         "Add sufficient eligible collateral before assessment.",
       );
       p.createdBy = u.username;
@@ -357,7 +386,7 @@ export const applicationCommands = {
     }
     if (p.stage === 60) {
       check(
-        valuation(s, p.id).eligible >= p.sanction,
+        collateralCover(s, p) >= p.sanction,
         "Confirmed pledges do not cover the sanctioned limit.",
       );
     }
@@ -381,7 +410,7 @@ export const applicationCommands = {
     );
     p.rejectionReason = text(b.reference, "Rejection reason");
     p.rejectedBy = u.username;
-    p.rejectedOn = today();
+    p.rejectedOn = dateNow();
     p.stage = 99;
   },
   /* Return to maker (reverse): the application goes back to the maker at stage 10 with
@@ -395,7 +424,7 @@ export const applicationCommands = {
     );
     p.returnReason = text(b.reference, "Reason for returning");
     p.returnedBy = u.username;
-    p.returnedOn = today();
+    p.returnedOn = dateNow();
     p.returned = true;
     p.stage = 10;
   },

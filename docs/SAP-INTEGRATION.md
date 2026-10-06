@@ -58,21 +58,36 @@ verification, 2026-09-23" below. Automated tests still run against a local fake 
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
 repeatable in CI, because each run creates a permanent business partner.
 
-### Loan application → SAP facility (ZFS_SD_TRMFAC, OData V4)
+### Checker's Approve → SecurityDeal, Facility, LasSanction (OData V4)
 
 The maker's save creates no facility, and the application has no Sanction No until a
-checker approves it. The checker's **Approve** in the application pop-up (stage 30,
-sanction approval) then POSTs a `Facility` to service `trmFac` in `live` mode
-(`server/integrations/sap/facility.mjs`). The POST happens before the local transaction,
-and only after the approval has passed every LAS check (checker role, four eyes,
-eligible collateral) on a throwaway copy. The server fetches the CSRF token and session
-cookie and reuses them (`client.mjs`). The browser never holds SAP credentials and never
-sends a Sanction No. SAP's generated `FinancialTransaction` becomes the Sanction No, and
-the application moves to stage 31; simulation assigns a `SIM-SAN-` reference instead.
-The POST is never retried. On success the checker sees "Successfully Approved /
-Sanction No done: …". On any SAP error the checker sees SAP's message in an error
-pop-up, and the application stays pending. Audit: `SAP_FACILITY_CREATED`,
-`SAP_FACILITY_FAILED`, `SAP_FACILITY_ORPHANED`.
+checker approves it. The checker's **Approve** in the application pop-up (any pending
+application, Status 01) runs three SAP stages in `live` mode, strictly in order, each
+only after the one before has succeeded (`approveApplication` in
+`server/integrations/sap/facility.mjs`):
+
+1. **SecurityDeal** (`trmSecDeal`, `security-deal.mjs`): one POST per collateral line.
+   Mapping: company code, the security's product type and class, the borrower's BP as
+   `Partner`, quantity → `NumberOfUnits`, collateral value (per unit) → `Price`, total
+   value (quantity × collateral value) → `PaymentAmount`, the approval date for the four
+   dates. `TransactionType`, `SecuritiesAccount` and `ValuationClass` come from the
+   service's `defaults` in `config/sap-services.json` (`100` purchase, `1000`, `3`; confirmed 2026-10-06).
+2. **Facility** (`trmFac`): SAP's generated `FinancialTransaction` is the Sanction No.
+3. **LasSanction** (`lasSanction`): the application's row is PATCHed with that Sanction
+   No and Status `02`.
+
+All three happen before the local transaction, and only after the approval has passed
+every LAS check (checker role, four eyes, eligible collateral) on a throwaway copy. Each
+service fetches its own CSRF token and session cookie (`client.mjs`). The browser never
+holds SAP credentials and never sends a Sanction No or status. A failed stage stops the
+approval: LAS saves nothing, and the checker sees "SecurityDeal creation failed", "Facility
+creation failed" or "LAS Sanction update failed" with SAP's own message. What SAP already
+created is kept on the application (`sapApproval`) and reused by the next Approve, so a
+retry creates no second deal or facility. No POST is retried automatically. On success
+the application moves to stage 31 and the checker sees "Successfully Approved / Sanction
+No: …"; simulation assigns a `SIM-SAN-` reference instead. Audit:
+`SAP_SECURITY_DEAL_CREATED`, `SAP_SECURITY_DEAL_FAILED`, `SAP_FACILITY_CREATED`,
+`SAP_FACILITY_FAILED`, `SAP_LAS_SANCTION_FAILED`, `SAP_FACILITY_ORPHANED`.
 
 Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,
 `ContractDate` and `CreditLineValidFrom`; end date → `EndTerm`; requested amount →
@@ -81,12 +96,16 @@ Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `Start
 FAC"). Penal interest, collateral, LTV and max loan have no property or related entity in
 the service and stay on the LAS application only.
 
-**Open item: not yet created live.** The 2026-09-30 attempt was refused by SAP's own
-validation: `VTBFHA-RCOMVALCL` (general valuation class, the API's `ValuationClass`) is
-required and "no derivation procedure found for partner 700000121", and "no payment
-details entered for transaction". Existing facilities use several valuation classes even
-for one partner, so LAS does not pick one. Either FI/TRM configures the derivation, or
-the valuation class for LAS facilities is confirmed and added to `buildFacilityPayload`.
+**Valuation class.** SAP requires `VTBFHA-RCOMVALCL` (the API's `ValuationClass`) and,
+when it is not sent, derives it from the partner; with no derivation procedure the
+facility is refused ("no derivation procedure found for partner …"). Since 2026-10-06
+every LAS facility is sent `ValuationClass` `006` (long term), `FACILITY_VALUATION_CLASS`
+in `facility.mjs`.
+
+**Open item: payment details.** SAP also refuses a facility with "no payment details
+entered for transaction". The service has no payment property, so this is SAP setup:
+standing instructions on the business partner (role TR0151), or defaults filled inside
+ZFS_SD_TRMFAC.
 
 ### Collateral master maintenance (ZFS_SD_TRMSECCLASS, OData V4)
 

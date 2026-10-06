@@ -6,8 +6,10 @@ import { Check, ChevronDown, Search } from "lucide-react";
  * types, business partners) where a native select opens a screen-high list, often
  * upwards. The list is drawn in document.body (a portal) under the field with
  * position: fixed, so a dialog's scroll area never clips it and the <label> a Field
- * wraps round the button does not re-click it when an option is picked, and its height is capped to the room left below. Long
- * lists get a search box. Keyboard: ↓/↑ move, Enter picks, Esc closes (the dialog stays).
+ * wraps round the button does not re-click it when an option is picked, and its height is capped to the room left below. Every
+ * list opens with a search box, which matches an option's label or its code. With
+ * display(value), the closed field shows a short form of the choice. Keyboard: ↓/↑
+ * move, Enter picks, Esc closes (the dialog stays).
  */
 export function Combo({
   options,
@@ -18,6 +20,7 @@ export function Combo({
   busy,
   invalid,
   label,
+  display,
 }) {
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -29,10 +32,12 @@ export function Combo({
     list = useRef(),
     search = useRef();
   const selected = options.find((o) => String(o.value) === String(value));
-  const searchable = options.length > 8;
+
   const q = query.trim().toLowerCase();
   const shown = q
-    ? options.filter((o) => String(o.label).toLowerCase().includes(q))
+    ? options.filter((o) =>
+        [o.label, o.value].some((v) => String(v).toLowerCase().includes(q)),
+      )
     : options;
 
   /* Under the field, as wide as it, never taller than the room below it. */
@@ -69,7 +74,7 @@ export function Combo({
         options.findIndex((o) => String(o.value) === String(value)),
       ),
     );
-    setTimeout(() => (searchable ? search.current : list.current)?.focus(), 0);
+    setTimeout(() => search.current?.focus(), 0);
     const outside = (e) =>
       !root.current?.contains(e.target) &&
       !panel.current?.contains(e.target) &&
@@ -127,7 +132,7 @@ export function Combo({
         }}
       >
         <span className={selected ? "combo-value" : "combo-placeholder"}>
-          {selected ? selected.label : placeholder}
+          {selected ? (display ? display(selected.value) : selected.label) : placeholder}
         </span>
         <ChevronDown size={15} aria-hidden="true" />
       </button>
@@ -139,18 +144,16 @@ export function Combo({
             style={place || undefined}
             onKeyDown={keys}
           >
-            {searchable && (
-              <div className="combo-search">
-                <Search size={14} aria-hidden="true" />
-                <input
-                  ref={search}
-                  aria-label={"Search " + (label || "options")}
-                  placeholder="Type to search…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-            )}
+            <div className="combo-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                ref={search}
+                aria-label={"Search " + (label || "options")}
+                placeholder="Type to search…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
             <ul
               className="combo-list"
               role="listbox"
@@ -166,6 +169,7 @@ export function Combo({
                       key={o.value}
                       role="option"
                       data-index={i}
+                      data-value={o.value}
                       aria-selected={on}
                       className={
                         (i === active ? "active" : "") + (on ? " selected" : "")

@@ -5,9 +5,8 @@
  * the security is any security that screen lists, narrowed to the type chosen. The LTV is
  * its row's in the LAS collateral table (ZFS_LAS_WEB_T002), and cannot be typed; a
  * security without one is flagged under its line and cannot be saved;
- * the quantity and the collateral value are. The quantity is recorded with the line
- * (the master holds no price, so it does not make the value). Each line carries its
- * own value × LTV; the
+ * the quantity and the collateral value (per unit) are. A line's total value is
+ * quantity × collateral value, and its max loan that total × LTV ÷ 100; the
  * application's max loan is their total. "+" adds a line; ticked lines can be deleted
  * together.
  */
@@ -15,7 +14,7 @@ import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
-import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
+import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import {
   collateralMasterRecords,
   missingLtv,
@@ -108,7 +107,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
       >
         {/* Fixed layout: the security column takes what the others leave, so a long
             security name never pushes the table wider than the form. */}
-        <table style={{ tableLayout: "fixed", minWidth: 1000 }}>
+        <table style={{ tableLayout: "fixed", minWidth: 1140 }}>
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }}>
@@ -125,13 +124,16 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               <th style={{ ...cell, width: 110 }} className="numeric" data-tip="Units held, up to 3 decimals. Saved with the line.">
                 Quantity *
               </th>
-              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value lent against. Type 10,00,000, 10L or 1Cr.">
+              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value of one unit. Type 10,00,000, 10L or 1Cr.">
                 Collateral value (₹) *
+              </th>
+              <th style={{ ...cell, width: 140 }} className="numeric" data-tip="Quantity × collateral value">
+                Total value (₹)
               </th>
               <th style={{ ...cell, width: 90 }} className="numeric" data-tip="The security's LTV from the collateral master. It cannot be edited.">
                 LTV %
               </th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Collateral value × LTV ÷ 100">
+              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Total value × LTV ÷ 100">
                 Max loan (₹)
               </th>
             </tr>
@@ -141,7 +143,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               const sec = master.records.get(l.securityId),
                 parsed = parseAmount(l.collateralValue),
                 ltv = sec?.ltvPercent ?? null,
-                max = maxLoanAmount(parsed.value ?? null, ltv),
+                // Total value = quantity × collateral value; max loan = total × LTV ÷ 100.
+                total = lineValue(units(l.quantity), parsed.value ?? null),
+                max = maxLoanAmount(total, ltv),
                 noLtv = missingLtv(sec);
               return (
                 <React.Fragment key={l.key}>
@@ -240,6 +244,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         </small>
                       )}
                     </td>
+                    <td style={cell} className="numeric" aria-label={`Total value, line ${i + 1}`}>
+                      {total != null ? indian(total) : "—"}
+                    </td>
                     <td style={cell}>
                       {/* The security's own LTV: read-only, never typed or assumed. */}
                       <input
@@ -262,7 +269,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                   {noLtv && (
                     <tr>
                       <td />
-                      <td colSpan="6" style={{ ...cell, paddingTop: 0 }}>
+                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
                         <small role="alert">
                           <em style={alert}>{noLtv}</em>
                         </small>
@@ -274,7 +281,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
             })}
             {!lines.length && (
               <tr>
-                <td colSpan="7" style={{ ...cell, color: "var(--muted)" }}>
+                <td colSpan="8" style={{ ...cell, color: "var(--muted)" }}>
                   No collateral added. Use “Add collateral” to add a security.
                 </td>
               </tr>

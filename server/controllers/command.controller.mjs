@@ -59,6 +59,19 @@ export async function runCommand({ req, res, user: u }) {
         );
       }
     }
+    /* An approval that stopped after SAP had already created security deals or the
+       facility: kept on the application (not approved), so the next Approve reuses them
+       instead of creating them twice (facility.mjs approveApplication). */
+    if (e.sapProgress) {
+      try {
+        inTransaction((s) => {
+          const p = s.proposals.find((x) => x.id === b.payload?.id);
+          if (p) p.sapApproval = e.sapProgress;
+        });
+      } catch (saveError) {
+        console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
+      }
+    }
     throw e;
   }
   /* SAP committed but the local transaction did not (another request moved the
@@ -85,7 +98,7 @@ export async function runCommand({ req, res, user: u }) {
           );
         } else if (pre?.facility) {
           // The same rule for a facility: SAP created it, the application did not save.
-          detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
+          detail = `SAP facility ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
         } else if (pre?.lasSanction && b.action === "proposalCreate") {
           detail = `SAP row ${pre.lasSanction.srNo} was created in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001) but the application was not saved: ${e.message}`;
@@ -123,12 +136,24 @@ export async function runCommand({ req, res, user: u }) {
         );
       }
     }
+    // An approval SAP completed but LAS did not save: kept, so the next Approve reuses it.
+    if (pre?.facility) {
+      try {
+        inTransaction((s) => {
+          const p = s.proposals.find((x) => x.id === b.payload?.id);
+          if (p) p.sapApproval = { securityDeals: pre.securityDeals || [], facility: pre.facility };
+        });
+      } catch (saveError) {
+        console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
+      }
+    }
     throw e;
   }
   /* A stage change or rejection that committed is copied to the application's SAP row
      (live mode). After the commit, never before: LAS owns the stage, so SAP refusing
      the copy must not undo an approval. A failure is audited and reported as a warning. */
-  const synced = await syncAfterCommit(u, b);
+  // An approval updated the row itself, before the commit (stage 3), so it is not synced again.
+  const synced = pre?.facility ? {} : await syncAfterCommit(u, b);
   if (synced.warning) result.warning = synced.warning;
   /* A facility SAP created goes back with the result, so the screen can name it. */
   if (pre?.facility)

@@ -137,9 +137,9 @@ function fromProposal(s, p) {
 /* Newest first, as the report reads T004: created on, created at, sanction number. */
 export function readSanctions(s) {
   const records = [
-    // Approved applications, those the checker has yet to decide, and rejected ones.
+    // Approved, rejected and returned (reversed): pending ones are on the Applications tab.
     ...s.proposals
-      .filter((p) => p.sanctionNo || [10, 20, 30, 99].includes(p.stage))
+      .filter((p) => (p.sanctionNo && p.stage >= 31) || p.stage === 99 || p.returned)
       .map((p) => fromProposal(s, p)),
     ...SAMPLE,
   ].sort(

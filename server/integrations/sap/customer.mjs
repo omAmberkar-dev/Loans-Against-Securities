@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { approveApplicationFacility } from "./facility.mjs";
+import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 
@@ -322,15 +322,21 @@ export async function prepareCommand(s, u, action, b, configPath) {
     const lasSanction = await deleteApplicationSanction(s, u, b, service);
     return lasSanction ? { lasSanction } : undefined;
   }
-  /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
-     (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */
+  /* The checker's Approve, in live mode: a security deal per collateral line, then the
+     facility (its number is the Sanction No), then the LasSanction row (facility.mjs).
+     Every other stage is local. */
   if (action === "proposalAdvance") {
     // Stage 30, or the checker's Approve from stage 10 or 20 (proposalAdvance's b.approve).
     const stage = s.proposals.find((p) => p.id === b.id)?.stage;
     if (!(stage === 30 || (b.approve === true && [10, 20].includes(stage)))) return undefined;
     const service = sapFacilityService(configPath);
     if (!service) return undefined;
-    return { facility: await approveApplicationFacility(s, u, b, service) };
+    // SecurityDeal per collateral line → Facility (Sanction No) → LasSanction (facility.mjs).
+    return await approveApplication(s, u, b, {
+      securityDeal: sapService("trmSecDeal", configPath),
+      facility: service,
+      lasSanction: sapLasSanctionService(configPath),
+    });
   }
   /* Collateral master maintenance is a write to SAP and nothing else, so simulation
      refuses it rather than inventing a class the SAP list will never show. */

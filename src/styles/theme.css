@@ -1,21 +1,30 @@
 /*
  * Day theme: about 70% white (the navigation rail, top bar, content, panels and dialog
- * bodies) and 30% sky blue (table and dialog headers, buttons, panel rules, the active page),
- * with yellow, green and red kept for meaning: pending, approved / healthy, and rejected /
- * errors. Loaded after the other sheets; night mode (data-theme="dark") keeps its own palette.
+ * bodies) and 30% Tailwind blue-600, #2563eb (dialog headers, buttons, panel
+ * rules, the active page), grey table headers, with yellow, green and red kept for meaning: pending, approved / healthy,
+ * and rejected / errors. Loaded after the other sheets; night mode (data-theme="dark")
+ * keeps its own palette.
  */
 :root:not([data-theme="dark"]) {
   --page: #ffffff;
   --surface: #ffffff;
-  --sunk: #f0f9ff;
+  --sunk: #eff6ff; /* blue-50 */
   --ink: #1d3557;
-  --navy: #0c4a6e;
+  --navy: #1e3a8a; /* blue-900 */
   --muted: #6b7f99;
-  --line: #d6e9f5;
-  /* Sky blue: dark enough for white text on buttons and table headers. */
-  --blue: #0284c7;
-  --hover: #e0f2fe;
-  --rail: #0369a1;
+  --line: #dbeafe; /* blue-100 */
+  /* Tailwind blue-600 fills buttons, dialog headers and panel rules, with
+     white type on it. --blue is the same blue-600, which reads on white too, for
+     the text, links and borders of the base sheets. */
+  --sky: #2563eb; /* blue-600 */
+  --sky-strong: #1d4ed8; /* blue-700 */
+  --on-sky: #ffffff;
+  --blue: #2563eb; /* blue-600 */
+  --hover: #eff6ff; /* blue-50 */
+  /* Table headers, the collateral lines' included, are grey rather than blue-600. */
+  --head: #e5e7eb; /* gray-200 */
+  --head-line: #d1d5db; /* gray-300 */
+  --on-head: #374151; /* gray-700 */
   --yellow: #f2b705;
   --yellow-soft: #fff6d6;
   --yellow-ink: #8a6400;
@@ -28,7 +37,7 @@
   background: var(--page);
 }
 
-/* Navigation rail and top bar stay white; only the active page is marked in blue. */
+/* Navigation rail and top bar stay white; only the active page is marked in blue-600. */
 :root:not([data-theme="dark"]) .sidebar,
 :root:not([data-theme="dark"]) .topbar {
   background: #fff;
@@ -36,7 +45,7 @@
 :root:not([data-theme="dark"]) .sidebar nav button.active {
   background: var(--hover);
   color: var(--blue);
-  box-shadow: inset 3px 0 0 var(--blue);
+  box-shadow: inset 3px 0 0 var(--sky);
 }
 :root:not([data-theme="dark"]) .sidebar nav button b {
   background: var(--yellow);
@@ -46,18 +55,23 @@
   background: var(--green);
 }
 
-/* White content; the decorative rings in the page corner take the brand blue. */
+/* White content; the decorative rings in the page corner take the blue-600. */
 :root:not([data-theme="dark"]) .content:before {
-  border-color: #0284c714;
+  border-color: #2563eb1f;
 }
 :root:not([data-theme="dark"]) .content:after {
-  border-color: #0284c70a;
+  border-color: #2563eb0f;
 }
 
-/* Buttons. */
-:root:not([data-theme="dark"]) .button:not(.secondary):hover {
-  background: var(--rail);
-  border-color: var(--rail);
+/* Buttons: blue-600 with navy type. */
+:root:not([data-theme="dark"]) .button:not(.secondary):not(.danger) {
+  background: var(--sky);
+  border-color: var(--sky);
+  color: var(--on-sky);
+}
+:root:not([data-theme="dark"]) .button:not(.secondary):not(.danger):hover {
+  background: var(--sky-strong);
+  border-color: var(--sky-strong);
 }
 :root:not([data-theme="dark"]) .button.danger {
   background: var(--red);
@@ -70,23 +84,23 @@
   border-color: #f2c4c4;
 }
 
-/* Panels: white cards with a blue rule on top; tables with a blue header row. */
+/* Panels: white cards with a blue-600 rule on top; tables with a grey header row. */
 :root:not([data-theme="dark"]) .panel {
-  border-top: 3px solid var(--blue);
-  box-shadow: 0 2px 10px #0284c70d;
+  border-top: 3px solid var(--sky);
+  box-shadow: 0 2px 10px #2563eb1f;
 }
 :root:not([data-theme="dark"]) th {
-  background: var(--blue);
-  color: #fff;
-  border-bottom-color: var(--rail);
+  background: var(--head);
+  color: var(--on-head);
+  border-bottom-color: var(--head-line);
 }
 :root:not([data-theme="dark"]) th svg {
   opacity: 0.8;
 }
 
-/* Stat tiles: one accent each, blue, green, yellow, red. */
+/* Stat tiles: one accent each, blue-600, green, yellow, red. */
 :root:not([data-theme="dark"]) .stat {
-  border-top: 3px solid var(--blue);
+  border-top: 3px solid var(--sky);
 }
 :root:not([data-theme="dark"]) .stat:nth-child(4n + 2) {
   border-top-color: var(--green);
@@ -113,7 +127,7 @@
 /* Tabs. */
 :root:not([data-theme="dark"]) .tabs button.active {
   color: var(--blue);
-  border-color: var(--yellow);
+  border-color: var(--sky);
 }
 
 /* Status colours: yellow pending, green approved, red rejected. */
@@ -135,9 +149,9 @@
 }
 :root:not([data-theme="dark"]) .notice.info {
   background: var(--hover);
-  border-color: #bae6fd;
+  border-color: #bfdbfe; /* blue-200 */
   color: var(--navy);
-  border-left: 4px solid var(--blue);
+  border-left: 4px solid var(--sky);
 }
 :root:not([data-theme="dark"]) .notice.amber {
   background: var(--yellow-soft);
@@ -161,21 +175,26 @@
   border-bottom-color: #f2c4c4;
 }
 
-/* Dialogs: a blue header over a white body. */
+/* Dialogs: a blue-600 header over a white body. */
 :root:not([data-theme="dark"]) .modal-head {
-  background: var(--blue);
-  border-bottom-color: var(--rail);
+  background: var(--sky);
+  border-bottom-color: var(--sky-strong);
 }
-:root:not([data-theme="dark"]) .modal-head h2 {
-  color: #fff;
-}
+:root:not([data-theme="dark"]) .modal-head h2,
 :root:not([data-theme="dark"]) .modal-head p,
 :root:not([data-theme="dark"]) .modal-head .icon-button {
-  color: #d6e3f7;
+  color: var(--on-sky);
 }
 :root:not([data-theme="dark"]) .section-label {
   color: var(--blue);
 }
 :root:not([data-theme="dark"]) :is(button, a, input, select):focus-visible {
   outline-color: var(--blue);
+}
+
+/* The application journey's current step. */
+:root:not([data-theme="dark"]) .journey .current i {
+  background: var(--sky);
+  border-color: var(--sky-strong);
+  color: var(--on-sky);
 }
