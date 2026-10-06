@@ -34,9 +34,12 @@ export function ApproveButton({ p, onDone }) {
       const r = await runCommand("proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
       const fresh = await reload();
       onDone?.();
-      const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
+      const saved = fresh?.proposals?.find((x) => x.id === p.id);
+      const sanctionNo = r.sanctionNo || saved?.sanctionNo || "";
+      // Each collateral line's security deal, as SAP numbered it.
+      const deals = (saved?.securityDeals || []).map((d) => `Collateral ${d.securityClass}: transaction ${d.number}`);
       // Replaces the review dialog: the application is no longer pending.
-      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
+      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No: ${sanctionNo}`, ...deals, ...(r.warning ? [r.warning] : [])] });
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -60,7 +63,8 @@ export function ApproveButton({ p, onDone }) {
         <ResultModal
           tone="error"
           title="Approval failed"
-          lines={[failure, "The application is still pending. Nothing was approved."]}
+          // A per-line summary (✓ / ✗ for each collateral line) reads one line each.
+          lines={[...failure.split(/ (?=[✓✗] )/), "The application is still pending. Nothing was approved."]}
           onClose={() => setFailure("")}
         />
       )}

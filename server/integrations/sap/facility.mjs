@@ -30,7 +30,7 @@
  */
 import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { updateLasSanction } from "./loan-sanction.mjs";
+import { readCollateralLines, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
 
 export const FACILITY_SET = "Facility";
@@ -143,7 +143,12 @@ function stageError(error, title, progress, auditAction) {
  * by prepareCommand before the transaction opens. Three SAP stages, strictly in order,
  * each only after the one before has succeeded:
  *
- *   1. SecurityDeal — one per collateral line (security-deal.mjs)
+ *   1. SecurityDeal — one per collateral line (security-deal.mjs), each followed at once
+ *                     by its T003 line taking the deal's company code, product type,
+ *                     number and quantity (loan-sanction.mjs recordSecurityDeal). A line
+ *                     SAP already holds a deal for (PurTransaction filled) is skipped;
+ *                     a line that fails does not stop the others, but the stage fails
+ *                     with a summary of every line, and nothing after it runs
  *   2. Facility     — SAP's FinancialTransaction is the Sanction No
  *   3. LasSanction  — the application's row gets that Sanction No and Status 02
  *
@@ -179,14 +184,51 @@ export async function approveApplication(s, u, b, services) {
       progress.facility = earlier.facility || null;
       const date = today();
 
-      // Stage 1: one security deal per collateral line, each before the next.
+      // Stage 1: per collateral line, its security deal, then the deal on its T003 line.
+      const saved = p.sapSrNo ? await readCollateralLines(p, services.lasSanction) : new Map();
+      const results = [];
       for (const [i, l] of lines.entries()) {
-        if (progress.securityDeals.some((d) => d.securityClass === l.securityClass)) continue;
-        try {
-          progress.securityDeals.push(await createSecurityDeal(p, l, services.securityDeal, date));
-        } catch (e) {
-          throw stageError(e, `SecurityDeal creation failed (collateral line ${i + 1}, security class ${l.securityClass})`, progress, "SAP_SECURITY_DEAL_FAILED");
+        const n = `collateral line ${i + 1}, security class ${l.securityClass}`;
+        let deal = progress.securityDeals.find((d) => d.securityClass === l.securityClass);
+        const onLine = String(saved.get(l.securityClass)?.PurTransaction ?? "").trim();
+        if (!deal && onLine) {
+          // SAP's line already names its deal: never a second one.
+          const c = saved.get(l.securityClass);
+          deal = { securityClass: l.securityClass, number: onLine, companyCode: c.PurCoCode, productType: c.PurPrdType, quantity: c.Quantity, recorded: true };
+          progress.securityDeals.push(deal);
+          results.push({ ok: true, line: `${n}: deal ${onLine} already recorded, skipped` });
+          continue;
         }
+        if (!deal) {
+          try {
+            deal = await createSecurityDeal(p, l, services.securityDeal, date);
+            progress.securityDeals.push(deal);
+          } catch (e) {
+            results.push({ ok: false, line: `${n}: SecurityDeal creation failed. ${String(e.message).trim()}` });
+            continue;
+          }
+        }
+        if (deal.recorded || !p.sapSrNo) {
+          results.push({ ok: true, line: `${n}: deal ${deal.number}` });
+          continue;
+        }
+        try {
+          await recordSecurityDeal(p, l, deal, services.lasSanction);
+          deal.recorded = true;
+          results.push({ ok: true, line: `${n}: deal ${deal.number} recorded` });
+        } catch (e) {
+          // The deal exists: the next Approve repeats only this write, never the deal.
+          results.push({ ok: false, line: `${n}: Deal ${deal.number} created, but saving it to collateral ${l.securityClass} failed: ${String(e.message).trim()}` });
+        }
+      }
+      if (results.some((r) => !r.ok)) {
+        const failed = results.filter((r) => !r.ok).length;
+        throw stageError(
+          new DomainError(`${failed} of ${lines.length} collateral line(s) failed. ${results.map((r) => (r.ok ? "✓ " : "✗ ") + r.line).join(" ")}`, 502),
+          "SecurityDeal creation failed",
+          progress,
+          "SAP_SECURITY_DEAL_FAILED",
+        );
       }
 
       // Stage 2: the facility, whose number is the Sanction No.

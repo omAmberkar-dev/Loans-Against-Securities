@@ -276,7 +276,7 @@ test("the Sanctions tab shows SAP's rows, joined to the LAS application that own
     { CompanyCode: "1000", SrNo: "10000005", CustomerName: "Made in SAP", RequestedAmount: 500, Currency: "INR", Status: "02", CreatedDate: "2026-10-01", CreatedTime: "09:00:00" },
     // Still pending: on the Applications tab, not here.
     { CompanyCode: "1000", SrNo: "10000006", CustomerName: "Pending", RequestedAmount: 900, Currency: "INR", Status: "01", CreatedDate: "2026-10-01", CreatedTime: "13:00:00" },
-    { CompanyCode: "1000", SrNo: "10000004", SanctionNo: "100352", CustomerCode: "0700000121", CustomerName: "Acme Infra Limited", RequestedAmount: 10000000, Currency: "INR", Status: "02", Security: "200300", LtvPct: 50, CreatedDate: "2026-10-01", CreatedTime: "12:00:00", _Collateral: [{ Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" }] },
+    { CompanyCode: "1000", SrNo: "10000004", SanctionNo: "100352", CustomerCode: "0700000121", CustomerName: "Acme Infra Limited", RequestedAmount: 10000000, Currency: "INR", Status: "02", Security: "200300", LtvPct: 50, CreatedDate: "2026-10-01", CreatedTime: "12:00:00", _Collateral: [{ Security: "200300", PurTransaction: "16200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" }] },
   ];
   const records = sanctionRecords(rows, s, () => 2500000);
   assert.deepEqual(records.map((r) => r.SrNo), ["10000004", "10000005"]);
@@ -285,7 +285,7 @@ test("the Sanctions tab shows SAP's rows, joined to the LAS application that own
     [first.SrNo, first.SanctionNumber, first.ApplicationId, first.LAN, first.LimitAmount, first.UtilizedAmount, first.AvailableAmount, first.SecurityNumber, first.Term],
     ["10000004", "100352", "LAS-1", "LAN1", 10000000, 2500000, 7500000, "200300", 12],
   );
-  assert.deepEqual(first.CollateralLines, [{ Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000 }]);
+  assert.deepEqual(first.CollateralLines, [{ Security: "200300", Transaction: "16200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000 }]);
   // A row with no LAS application has no utilisation to show.
   assert.deepEqual([second.SrNo, second.ApplicationId, second.UtilizedAmount, second.AvailableAmount], ["10000005", "", null, null]);
 });

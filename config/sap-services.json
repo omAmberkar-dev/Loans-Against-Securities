@@ -72,7 +72,8 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecclass_o4_api/srvd_a2x/sap/zfs_sd_trmsecclass/0001",
-      "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them"
+      "timeoutMs": 120000,
+      "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them. DS4 can take over 30 s to save a class, hence the 120 s timeout"
     },
     "trmMaster": {
       "kind": "odata",

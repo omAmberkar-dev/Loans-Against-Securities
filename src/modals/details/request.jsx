@@ -27,6 +27,17 @@ export function requestDetail(workspace) {
         ["Checker", r.approvedBy],
         ["Reason", r.reason],
       ])}
+      {/* A drawdown's own terms (none on a request raised before drawdowns had them). */}
+      {r.terms &&
+        details([
+          ["Drawdown start date", date(r.terms.startDate)],
+          ["Drawdown end date", date(r.terms.endDate)],
+          ["Interest category", r.terms.interestCategory],
+          ["Interest rate", `${r.terms.rate}%`],
+          ["Frequency", r.terms.frequency],
+          ["Interest calc. method", r.terms.interestCalc],
+          ["Repayment type", r.terms.repayment],
+        ])}
     </>
   );
   actions = checker && r.status === "Pending" && (

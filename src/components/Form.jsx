@@ -19,13 +19,18 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *  - warn(values): a caution shown under the field that does NOT block the save (a
  *    check() message does).
  *  - options / load(): a pick list. Every one is a Combo (Combo.jsx): it opens
- *    downwards with a search box. Required unless `required: false`.
+ *    downwards with a search box. Required unless `required: false`. `options` may be
+ *    a function of the form's values, for a list that narrows on an earlier pick; a
+ *    value no longer in it must be picked again.
+ *  - then(value, values): run when a pick list is picked; the fields it returns are set
+ *    with it (clearing the picks below it, filling defaults from what was picked).
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
  *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
  *  - component: the field draws itself across the grid (a list of lines, say), given
- *    { value, onChange, error, ...props }; serialize(value) turns what it holds into
- *    what is submitted. Its check() message shows once a save has been tried.
+ *    { value, onChange, error, values, ...props } (values: the whole form's, normalised);
+ *    serialize(value) turns what it holds into what is submitted. Its check() message
+ *    shows once a save has been tried.
  * `columns={3}` lays the fields out three to a row (two on a tablet, one on a phone),
  * each heading opening its own section; without it the form keeps its two columns.
  */
@@ -39,6 +44,8 @@ const tipOf = (f) =>
   f.tip ||
   (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]);
 const isInput = (f) => f.type !== "heading" && !f.compute;
+/* A pick list's options: a fixed list, or one worked out from the form's values. */
+const optionsOf = (f, values) => (typeof f.options === "function" ? f.options(values) : f.options);
 /* Typed values → submitted values, with a message for each field that cannot be read. */
 function normalise(fields, values) {
   const out = { ...values },
@@ -55,6 +62,10 @@ function normalise(fields, values) {
   // A pick list is a Combo, not a native select, so the browser's "required" does not cover it.
   for (const f of fields.filter((f) => (f.options || f.load) && f.required !== false))
     if (values[f.name] === "" || values[f.name] == null) errors[f.name] = "Select one.";
+  // A pick an earlier one has ruled out (the list narrowed after it was made).
+  for (const f of fields.filter((f) => typeof f.options === "function" && !errors[f.name]))
+    if (values[f.name] !== "" && !f.options(values).some((o) => String(o.value ?? o) === String(values[f.name])))
+      errors[f.name] = "Select one.";
   for (const f of fields.filter((f) => f.serialize))
     out[f.name] = f.serialize(values[f.name]);
   for (const f of fields.filter((f) => f.compute)) out[f.name] = f.compute(out);
@@ -70,8 +81,8 @@ function normalise(fields, values) {
  * keeps each option's full label ("C0001 · Anil Gupta") while the closed field shows
  * only display(value) ("C0001").
  */
-function Picker({ f, value, onChange, remote }) {
-  const options = remote ? remote.options : f.options;
+function Picker({ f, value, onChange, remote, values }) {
+  const options = remote ? remote.options : optionsOf(f, values);
   return (
     <Combo
       label={f.label}
@@ -174,6 +185,7 @@ export function Form({
                 key={f.name}
                 {...f.props}
                 value={values[f.name]}
+                values={out}
                 onChange={(v) => setValues({ ...values, [f.name]: v })}
                 error={tried ? errors[f.name] : undefined}
               />
@@ -244,7 +256,10 @@ export function Form({
                     f={f}
                     remote={remote[f.name]}
                     value={values[f.name]}
-                    onChange={(v) => setValues({ ...values, [f.name]: v })}
+                    values={values}
+                    onChange={(v) =>
+                      setValues({ ...values, [f.name]: v, ...f.then?.(v, values) })
+                    }
                   />
                 ) : f.type === "textarea" ? (
                   <textarea

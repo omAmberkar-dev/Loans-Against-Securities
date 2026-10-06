@@ -66,6 +66,7 @@ test("complete new application to disbursement, repayment, release and closure",
   tx(s, checker, "collateralConfirm", { id: c.id });
   tx(s, maker, "proposalAdvance", { id: p.id });
   const draw = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, p.id),
     proposalId: p.id,
     amount: 500000,
     reference: "BANK",
@@ -99,6 +100,7 @@ test("limit revision is independently reviewed and reserves pending drawdowns", 
     reference: "Reduce limit",
   });
   tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
     reference: "PENDING",
@@ -110,6 +112,27 @@ test("limit revision is independently reviewed and reserves pending drawdowns", 
   );
   assert.equal(s.proposals[0].sanction, 2000000);
 });
+/* A drawdown's terms as the form fills them in from its sanction: its dates, its rate,
+   frequency and repayment type, and the one interest calculation. */
+/* The day before the sanction's tenure runs out, for a sanction saved without an end date. */
+function tenureEnd(p) {
+  const d = new Date(new Date().toISOString().slice(0, 10));
+  d.setUTCMonth(d.getUTCMonth() + p.tenure);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+function sanctionTerms(s, pid) {
+  const p = s.proposals.find((x) => x.id === pid);
+  return {
+    startDate: p.startDate || new Date().toISOString().slice(0, 10),
+    endDate: p.endDate || tenureEnd(p),
+    interestCategory: "Fixed",
+    rate: p.rate,
+    frequency: p.frequency,
+    interestCalc: `Actual / ${s.settings.dayBasis}`,
+    repayment: p.repayment,
+  };
+}
 function tx(s, u, a, b) {
   const next = structuredClone(s);
   const r = command(next, u, a, b);
@@ -141,6 +164,7 @@ test("pending, stale, ineligible and expired collateral cannot support drawing",
 test("drawdown reserves pending requests and blocks overdraw", () => {
   const s = seed();
   tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 150000,
     reference: "TEST",
@@ -148,6 +172,7 @@ test("drawdown reserves pending requests and blocks overdraw", () => {
   assert.throws(
     () =>
       tx(s, maker, "drawdownRequest", {
+        ...sanctionTerms(s, "P2026-001"),
         proposalId: "P2026-001",
         amount: 60000,
         reference: "TEST2",
@@ -159,6 +184,7 @@ test("drawdown reserves pending requests and blocks overdraw", () => {
 test("maker cannot approve and administrator cannot self approve", () => {
   const s = seed();
   let r = tx(s, admin, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
     reference: "T",
@@ -175,6 +201,7 @@ test("maker cannot approve and administrator cannot self approve", () => {
 test("drawdown rechecks collateral at approval and rolls back failed changes", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
     reference: "T",
@@ -190,6 +217,7 @@ test("drawdown rechecks collateral at approval and rolls back failed changes", (
 test("regular credit line increases existing loan and posts balanced journal", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
     reference: "T",
@@ -206,6 +234,7 @@ test("regular credit line increases existing loan and posts balanced journal", (
 test("tranche credit line creates an independent loan", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-002"),
     proposalId: "P2026-002",
     amount: 100000,
     reference: "T",

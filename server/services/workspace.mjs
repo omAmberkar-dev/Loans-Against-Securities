@@ -6,10 +6,12 @@ import { applyPrincipal, repaymentSchedule } from "./schedule.mjs";
 import { find } from "./validation.mjs";
 import {
   bookConcentration,
+  drawingPower,
   saleQuote,
   stressTest,
   valuation,
 } from "./valuation.mjs";
+import { drawable, pendingDrawdowns } from "./commands/loans.mjs";
 /*
  * The collections an administrator's reset empties: everything the workspace has
  * transacted. What is NOT here is the point of the list — the loan products and their
@@ -83,6 +85,13 @@ export function snapshot(s) {
     productCategories,
     valuations: Object.fromEntries(
       s.proposals.map((p) => [p.id, valuation(s, p.id)]),
+    ),
+    /* What each approved sanction may still draw, after the drawdowns already waiting
+       for the checker: the drawdown form's limit (the server checks the same). */
+    drawingPower: Object.fromEntries(
+      s.proposals
+        .filter(drawable)
+        .map((p) => [p.id, Math.max(0, drawingPower(s, p) - pendingDrawdowns(s, p.id))]),
     ),
     concentration: bookConcentration(s),
     /* A standing set of shocks so the risk page has something to draw without a

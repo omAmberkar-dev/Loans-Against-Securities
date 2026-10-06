@@ -87,5 +87,14 @@ export async function createSecurityDeal(p, l, service, date) {
       `SAP answered HTTP ${res.status} without a deal number (FinancialTransaction) for security class ${l.securityClass}. Check the security deals for business partner ${p.partner} before approving again.`,
       502,
     );
-  return { securityClass: l.securityClass, number };
+  /* What the collateral line records of it (loan-sanction.mjs recordSecurityDeal), as
+     SAP answered it: CompanyCode and ProductType (both Immutable), FinancialTransaction
+     (Computed, the deal number) and NumberOfUnits (verified on DS4, 2026-10-06). */
+  return {
+    securityClass: l.securityClass,
+    number,
+    companyCode: String(res.body.CompanyCode ?? p.companyCode).trim(),
+    productType: String(res.body.ProductType ?? l.productType).trim(),
+    quantity: res.body.NumberOfUnits != null ? Number(res.body.NumberOfUnits) : l.quantity,
+  };
 }

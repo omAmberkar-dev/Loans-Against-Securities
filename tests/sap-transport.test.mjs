@@ -56,7 +56,11 @@ test("an unreachable service reports 502 and never leaks the host", async () => 
   resetSession(unreachable.key);
   const res = await sapRequest(unreachable, "GET", "A_BusinessPartner", "$format=json");
   assert.equal(res.status, 502, "502 is the only status meaning never completed");
-  assert.equal(res.body.error.message.value, UNREACHABLE_MESSAGE);
+  // The cause in plain words, then the fixed sentence.
+  assert.equal(
+    res.body.error.message.value,
+    `No connection to the SAP server could be opened: check that the VPN is connected. ${UNREACHABLE_MESSAGE}`,
+  );
   const serialized = JSON.stringify(res.body);
   assert.doesNotMatch(serialized, /127\.0\.0\.1/, "must not leak the address");
   assert.doesNotMatch(serialized, /ECONN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH/, "must not leak a Node error code");
@@ -82,4 +86,13 @@ test("a service whose password is unset is unavailable, not fatal", async () => 
   const bp = loadServices(file).get("bp");
   assert.ok(bp.unavailable, "marked unavailable");
   assert.match(bp.unavailable, /LAS_TEST_SAP_PASSWORD/);
+});
+
+test("an unreachable request says why in words, never with the host or the Node code", async () => {
+  const { unreachableReason } = await import("../server/integrations/sap/client.mjs");
+  assert.match(unreachableReason({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND vhnlqds4ap01" }), /could not be resolved: check that the VPN/);
+  assert.match(unreachableReason({ code: "ETIMEDOUT", message: "connect ETIMEDOUT 10.40.1.33:44300" }), /could be opened: check that the VPN/);
+  assert.equal(unreachableReason({ message: "SAP request timed out after 30000ms" }), "SAP did not answer in time.");
+  assert.equal(unreachableReason({ code: "ECONNRESET", message: "read ECONNRESET" }), "The connection to SAP was dropped mid-request.");
+  assert.equal(unreachableReason({ message: "something else" }), "");
 });

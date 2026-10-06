@@ -36,7 +36,8 @@ export function accrue(s, asOf) {
     for (let n = 1; n <= days; n++) {
       const day = addDays(l.lastAccrued, n);
       const extra = penal && inDefault(s, l, day) ? penal : 0;
-      interest += (l.principal * (p.rate + extra)) / 100 / s.settings.dayBasis;
+      // A drawdown's own rate where it set one; loans made before it carry the sanction's.
+      interest += (l.principal * ((l.rate ?? p.rate) + extra)) / 100 / s.settings.dayBasis;
       penalty += (l.principal * extra) / 100 / s.settings.dayBasis;
     }
     l.accrued = round(l.accrued + interest);

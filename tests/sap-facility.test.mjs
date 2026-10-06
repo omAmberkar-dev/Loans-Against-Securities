@@ -32,7 +32,10 @@ const lists = {
   }),
   InvestmentCertificate: () => ({ status: 200, body: { value: [] } }),
   // The application's own row, read for its ETag before the approval's PATCH (stage 3).
-  "LasSanction(CompanyCode='1000',SrNo='10000004')": () => ({ status: 200, body: { CompanyCode: "1000", SrNo: "10000004", Status: "01", "@odata.etag": 'W/"20261005"' } }),
+  "LasSanction(CompanyCode='1000',SrNo='10000004')": () => ({ status: 200, body: { CompanyCode: "1000", SrNo: "10000004", Status: "01", "@odata.etag": 'W/"20261005"', _Collateral: heldLines } }),
+  // Its collateral lines (T003), read for their ETags before each gets its deal number.
+  "LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200300')": () => ({ status: 200, body: { Security: "200300", PurTransaction: "", "@odata.etag": 'W/"line-200300"' } }),
+  "LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200301')": () => ({ status: 200, body: { Security: "200301", PurTransaction: "", "@odata.etag": 'W/"line-200301"' } }),
   // Bonds: Isin and Ltv are SAP's, from ZFS_LAS_WEB_T002. 200302 has no T002 row.
   Bond: () => ({
     status: 200,
@@ -45,6 +48,9 @@ const lists = {
     },
   }),
 };
+/* The application's T003 lines as SAP holds them: a test sets a PurTransaction on one to
+   say SAP already records its deal. */
+let heldLines = [];
 /* LAS's own row for the stock (its LTV), which does not make it lendable. */
 const withMaster = (s) => {
   s.collateralMaster = [
@@ -89,6 +95,9 @@ const facilityCreated = (payload) => ({
   body: { ...payload, FinancialTransaction: "100352", CreditLineCount: 1, ActiveStatus: "0", ActivityCategory: "10", SAP__Messages: [] },
 });
 const isRow = (url) => /\/LasSanction/.test(url.pathname);
+/* The application's own row, not one of its collateral lines. */
+const isHeader = (url) => /\/LasSanction\(/.test(decodeURIComponent(url.pathname));
+
 const isDeal = (url) => /\/SecurityDeal$/.test(url.pathname);
 const rowCreated = (payload) => ({ status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3" } });
 /* SAP numbers each security deal; here "16" + its security class. */
@@ -105,6 +114,7 @@ const writeOrder = (fake) =>
   (fake.state.requests || []).map((r) => (r.method === "POST" ? "" : r.method + " ") + r.path.split("/").pop().replace(/\(.*$/, ""));
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
 async function live(fn, options) {
+  heldLines = [];
   process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ sets: lists, respond: created, ...options });
@@ -208,14 +218,26 @@ test("the checker's approval: a security deal per collateral line, then the faci
     const sent = (fake.state.requests || []).length;
     const pre = await approve(s, p.id, cfg);
     // Strictly in order: stage 1 (one deal per line), stage 2, stage 3.
-    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "SecurityDeal", "Facility", "PATCH LasSanction"]);
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
     const today = new Date().toISOString().slice(0, 10);
     // Each deal: the line's units at its per-unit value; PaymentAmount = units × price.
     assert.deepEqual(dealPosts(fake), [
       { CompanyCode: "1000", ProductType: "22B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200300", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 20000, Price: 1500, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 30000000 },
       { CompanyCode: "1000", ProductType: "22B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200301", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 10000, Price: 1800, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 18000000 },
     ]);
-    assert.deepEqual(pre.securityDeals, [{ securityClass: "200300", number: "16200300" }, { securityClass: "200301", number: "16200301" }]);
+    assert.deepEqual(
+      pre.securityDeals.map(({ securityClass, number, recorded }) => ({ securityClass, number, recorded })),
+      [{ securityClass: "200300", number: "16200300", recorded: true }, { securityClass: "200301", number: "16200301", recorded: true }],
+    );
+    // Each T003 line, right after its deal: the deal's company code, product type,
+    // number and units, as SAP's 201 answered them, with the line's ETag.
+    assert.deepEqual(
+      fake.state.requests.filter((r) => /LasSanctionCollateral/.test(r.path)).map((r) => [decodeURIComponent(r.path.split("/").pop()), r.payload, r.ifMatch]),
+      [
+        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200300')", { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" }, 'W/"line-200300"'],
+        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200301')", { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200301", Quantity: 10000, Currency: "INR" }, 'W/"line-200301"'],
+      ],
+    );
     // Stage 3: the facility's number and Status 02, with the row's ETag.
     const patch = fake.state.requests.at(-1);
     assert.deepEqual([patch.payload.SanctionNo, patch.payload.Status, patch.ifMatch], ["100352", "02", 'W/"20261005"']);
@@ -243,6 +265,7 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.equal(p.sanctionNo, "100352");
     assert.equal(p.approvedBy, "checker");
     assert.deepEqual(p.securityDeals, pre.securityDeals);
+    assert.deepEqual(p.securityDeals.map((d) => d.number), ["16200300", "16200301"]);
     assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_DEAL_CREATED" && /16200300/.test(a.detail) && /16200301/.test(a.detail)));
     // Not in the Facility contract, so kept on the LAS record.
     assert.equal(p.penalCharges, 2);
@@ -270,8 +293,8 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
           e.sapProgress.facility === null,
       );
       assert.equal(facilityPosts(fake).length, 1, "no retry");
-      // Stage 3 never ran: the row is not touched.
-      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "SecurityDeal", "Facility"]);
+      // Stage 3 never ran: the row is not touched (the lines took their deals in stage 1).
+      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility"]);
       assert.equal(p.stage, 30);
       assert.equal(p.sanctionNo, "");
     },
@@ -284,7 +307,7 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
   );
 });
 
-test("a security deal SAP refuses stops the approval before the facility", async () => {
+test("a security deal SAP refuses fails that line only; the summary names every line and no facility is made", async () => {
   await live(
     async (fake, cfg) => {
       const s = seed();
@@ -294,11 +317,13 @@ test("a security deal SAP refuses stops the approval before the facility", async
         approve(s, p.id, cfg),
         (e) =>
           e.audit === "SAP_SECURITY_DEAL_FAILED" &&
-          /^SecurityDeal creation failed \(collateral line 2, security class 200301\)\. Securities account 1000 is not defined/.test(e.message) &&
+          /^SecurityDeal creation failed\. 1 of 2 collateral line\(s\) failed\./.test(e.message) &&
+          /✓ collateral line 1, security class 200300: deal 16200300 recorded/.test(e.message) &&
+          /✗ collateral line 2, security class 200301: SecurityDeal creation failed\. Securities account 1000 is not defined/.test(e.message) &&
           /security deal 16200300 \(200300\)/.test(e.message),
       );
-      // The first line's deal, the second refused, and nothing after it.
-      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "SecurityDeal"]);
+      // Line 1's deal and its line; line 2 refused, so its line stays empty; no facility.
+      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal"]);
       assert.equal(facilityPosts(fake).length, 0);
       assert.equal(p.stage, 30);
     },
@@ -325,7 +350,7 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
       refuse = false;
       const sent = fake.state.requests.length;
       const pre = await approve(s, p.id, cfg);
-      // No second deal or facility: only the row is written again.
+      // No second deal, line write or facility: only the row is written again.
       assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanction"]);
       assert.equal(pre.facility.number, "100352");
       command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" }, pre);
@@ -334,8 +359,71 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
     },
     {
       respond: (payload, url, method) =>
-        isRow(url) && method === "PATCH" && refuse
+        isHeader(url) && method === "PATCH" && refuse
           ? { status: 409, body: { error: { code: "X", message: "Row is locked" } } }
+          : created(payload, url, method),
+    },
+  );
+});
+
+test("a line SAP already records a deal on is skipped: never a second deal", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const p = await pendingApproval(s, cfg);
+    heldLines = [{ Security: "200300", PurTransaction: "1000012", PurCoCode: "1000", PurPrdType: "22B", Quantity: 20000 }, { Security: "200301", PurTransaction: "" }];
+    const sent = fake.state.requests.length;
+    const pre = await approve(s, p.id, cfg);
+    assert.deepEqual(dealPosts(fake).map((d) => d.SecurityClass), ["200301"], "one deal, for the line without one");
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+    assert.deepEqual(pre.securityDeals.map((d) => [d.securityClass, d.number]), [["200300", "1000012"], ["200301", "16200301"]]);
+  });
+});
+
+test("a deal whose line SAP will not save is kept; the next Approve repeats only that write", async () => {
+  let refuse = true;
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      let failure;
+      await assert.rejects(approve(s, p.id, cfg), (e) =>
+        (failure = e) &&
+        /✗ collateral line 1, security class 200300: Deal 16200300 created, but saving it to collateral 200300 failed: Line is locked/.test(e.message) &&
+        /✓ collateral line 2, security class 200301: deal 16200301 recorded/.test(e.message),
+      );
+      assert.equal(facilityPosts(fake).length, 0, "no facility while a line is unsaved");
+      p.sapApproval = failure.sapProgress;
+      refuse = false;
+      const sent = fake.state.requests.length;
+      await approve(s, p.id, cfg);
+      // Retry: line 1's write only (same values), then the facility and the row; no deal.
+      assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+      assert.deepEqual(fake.state.requests[sent].payload, { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" });
+      assert.equal(dealPosts(fake).length, 2);
+    },
+    {
+      respond: (payload, url, method) =>
+        refuse && method === "PATCH" && /Security='200300'/.test(decodeURIComponent(url.pathname))
+          ? { status: 423, body: { error: { code: "X", message: "Line is locked" } } }
+          : created(payload, url, method),
+    },
+  );
+});
+
+test("a line that changed since its ETag was read (412) is read and written once more", async () => {
+  let stale = 1;
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      const sent = fake.state.requests.length;
+      await approve(s, p.id, cfg);
+      assert.deepEqual(writeOrder(fake).slice(sent, sent + 3), ["SecurityDeal", "PATCH LasSanctionCollateral", "PATCH LasSanctionCollateral"]);
+    },
+    {
+      respond: (payload, url, method) =>
+        method === "PATCH" && /LasSanctionCollateral/.test(url.pathname) && stale-- > 0
+          ? { status: 412, body: { error: { code: "X", message: "Precondition failed" } } }
           : created(payload, url, method),
     },
   );

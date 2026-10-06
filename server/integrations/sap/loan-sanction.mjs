@@ -62,6 +62,9 @@ export const lasSanctionStatus = (p) =>
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 export const lasSanctionPath = (companyCode, srNo) =>
   `${LAS_SANCTION_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
+/* One collateral line of ZFS_LAS_WEB_T003, keyed by the header's key and its Security. */
+export const collateralLinePath = (companyCode, srNo, security) =>
+  `LasSanctionCollateral(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}',Security='${quote(security)}')`;
 
 /*
  * The saved LAS application (as proposalCreate builds it) → the row's changeable values;
@@ -107,8 +110,9 @@ const unreachable = (what, body, after) =>
  *   Currency        the application's currency; $metadata marks it Computed (SAP shows the
  *                   header's), but SAP refuses amounts sent without it (L-697)
  * Not sent: CompanyCode and SrNo ($metadata: Computed — SAP takes them from the header the
- * line is created under), the audit fields (Computed), and the Sale* / Pur* fields: LAS
- * holds no sale or purchase transaction for a line, so SAP keeps its 0 / blank defaults.
+ * line is created under), the audit fields (Computed), and the Sale* / Pur* fields: a
+ * line has no deal yet when it is saved. The Pur* fields are written at the checker's
+ * Approve (recordSecurityDeals below); the Sale* ones stay blank (LAS posts no sale).
  * A line stored before the quantity × value rule carries only its total (value).
  */
 export function buildCollateralLinePayload(l, currency) {
@@ -189,6 +193,52 @@ export async function updateLasSanction(p, service) {
   if (res.status === 502) throw unreachable("change", res.body, "");
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not accept the change: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/*
+ * The checker's Approve: a collateral line's purchase security deal (transaction type
+ * 100) on its T003 row, as soon as SAP has made the deal (human, 2026-10-06):
+ *   PurCoCode       the deal's CompanyCode
+ *   PurPrdType      the deal's ProductType
+ *   PurTransaction  the deal's FinancialTransaction (SAP's number, never typed)
+ *   Quantity        the deal's NumberOfUnits
+ * All four are writable on LasSanctionCollateral ($metadata, 2026-10-06); Currency travels
+ * with Quantity. A deal kept from
+ * an Approve before this carried only its number: the rest is what it was made from.
+ * The PATCH sets the same values again when repeated, so a retry is safe; a 412 (the
+ * line changed since its ETag was read) is retried once with a fresh ETag.
+ */
+export const buildPurchaseDealPayload = (p, l, deal) => ({
+  PurCoCode: deal.companyCode || p.companyCode,
+  PurPrdType: deal.productType || l.productType,
+  PurTransaction: deal.number,
+  Quantity: deal.quantity ?? l.quantity,
+  // SAP refuses Quantity without it: "Together with property 'Quantity' also property
+  // 'Currency' needs to be provided" (DS4, 2026-10-06), as on a line's create (L-697).
+  Currency: p.currency || "INR",
+});
+export async function recordSecurityDeal(p, l, deal, service) {
+  const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
+  const body = buildPurchaseDealPayload(p, l, deal);
+  for (let attempt = 1; ; attempt++) {
+    const etag = await etagOf(service, path);
+    if (!etag)
+      throw new DomainError(`SAP has no collateral line ${l.securityClass} under serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
+    const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+    if (res.status >= 200 && res.status <= 299) return;
+    if (res.status === 412 && attempt === 1) continue;
+    if (res.status === 502) throw unreachable("collateral line", res.body, "");
+    throw new DomainError(odataErrorMessage(res.body, `HTTP ${res.status}.`), 502);
+  }
+}
+/* The application's collateral lines as SAP holds them, by Security: a line whose
+   PurTransaction is filled already has its deal, and never gets a second. */
+export async function readCollateralLines(p, service) {
+  const res = await sapRequest(service, "GET", lasSanctionPath(p.companyCode, p.sapSrNo), "$expand=_Collateral");
+  if (res.status === 502) throw unreachable("collateral lines", res.body, "");
+  if (res.status !== 200)
+    throw new DomainError(`SAP refused to read the collateral lines: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  return new Map((res.body?._Collateral || []).map((c) => [String(c.Security).trim(), c]));
 }
 
 /* Removes the row. A row SAP no longer has counts as removed. */
@@ -332,6 +382,8 @@ export function sanctionRecords(rows, s, utilisation) {
         // The collateral lines, ZFS_LAS_WEB_T003 (LasSanctionCollateral).
         CollateralLines: (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => ({
           Security: c.Security,
+          // The purchase security deal the checker's Approve recorded on the line.
+          Transaction: String(c.PurTransaction ?? "").trim(),
           Quantity: c.Quantity ?? null,
           CollateralValue: c.CollateralValue ?? null,
           LtvPct: c.LtvPct ?? null,

@@ -12,13 +12,14 @@ import {
   units,
 } from "./CollateralLines.jsx";
 import { missingLtv, securityName } from "./collateralMaster.js";
+import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { nf } from "./fields.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
 export const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
 export function workflowForms(workspace) {
-  const { customer, data, facilityOptions, form, options, security, setModal } =
+  const { customer, data, drawableSanctions, facilityOptions, form, options, product, security, setModal } =
     workspace;
   const newCustomer = () =>
     form("New customer", "customerCreate", [
@@ -248,12 +249,183 @@ export function workflowForms(workspace) {
         value: x.id,
         label: `${security(x.securityId)?.name} · ${x.quantity} units`,
       }));
-  const drawdown = (pid = "") =>
-    form("Request a drawdown", "drawdownRequest", [
-      nf("proposalId", "Facility", { options: facilityOptions, default: pid }),
-      nf("amount", "Drawdown amount (₹)", { type: "number", min: 1 }),
-      nf("reference", "Beneficiary / bank reference"),
-    ]);
+  /*
+   * Request a drawdown: the sanction is narrowed company code → product category →
+   * customer → sanction, all from the approved sanctions LAS holds; picking one fills
+   * the drawdown terms from it (or from the credit line's running loan, whose terms a
+   * further drawdown must keep). Its collateral is shown, not typed again. The server
+   * re-checks everything (drawdownRequest in server/services/commands/loans.mjs).
+   */
+  const drawdown = (pid = "") => {
+    const NO_CODE = "—";
+    const sanction = (id) => drawableSanctions.find((p) => p.id === id);
+    const codeOf = (p) => p.companyCode || NO_CODE;
+    const running = (p) =>
+      p.productId === "LAS01"
+        ? data.loans.find((l) => l.proposalId === p.id && l.status === "Active")
+        : null;
+    const customerLabel = (p) => {
+      if (p.partner) return `${unpadded(p.partner)} – ${p.partnerDesc || customer(p.customerId)?.name || ""}`;
+      const c = customer(p.customerId);
+      return [c?.customerCode, c?.name].filter(Boolean).join(" – ") || p.customerId;
+    };
+    const unique = (rows) => [...new Map(rows.map((o) => [o.value, o])).values()];
+    // Each list holds only what the picks above it leave.
+    const inCode = (v) => drawableSanctions.filter((p) => codeOf(p) === v.companyCode);
+    const inProduct = (v) => inCode(v).filter((p) => p.productId === v.productId);
+    const inCustomer = (v) => inProduct(v).filter((p) => p.customerId === v.customerId);
+    const available = (v) => data.drawingPower?.[v.proposalId] ?? null;
+    const calc = `Actual / ${data.settings.dayBasis}`;
+    // The drawdown terms a sanction starts the form with.
+    const termsFrom = (p) => {
+      const l = p && running(p);
+      return {
+        startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
+        endDate: l?.maturity || p?.endDate || "",
+        rate: p ? `${l?.rate ?? p.rate}%` : "",
+        frequency: l?.frequency || p?.frequency || "",
+        repayment: l?.repayment || p?.repayment || "",
+      };
+    };
+    const picked = sanction(pid);
+    const initial = picked
+      ? {
+          companyCode: codeOf(picked),
+          productId: picked.productId,
+          customerId: picked.customerId,
+          proposalId: picked.id,
+          ...termsFrom(picked),
+        }
+      : { startDate: day() };
+    const linesOf = (v) =>
+      (sanction(v.proposalId)?.collateralLines || []).map((l) => drawdownLine(l, new Map()));
+    return form(
+      "Request a drawdown",
+      "drawdownRequest",
+      [
+        nf("hSanction", "Sanction selection", { type: "heading" }),
+        nf("companyCode", "Company code", {
+          tip: "The SAP company code the sanction is booked in",
+          options: () =>
+            unique(
+              drawableSanctions.map((p) => ({
+                value: codeOf(p),
+                label: p.companyCode || "Not booked in SAP",
+              })),
+            ),
+          then: () => ({ productId: "", customerId: "", proposalId: "", ...termsFrom(null) }),
+        }),
+        nf("productId", "Product category", {
+          tip: "The loan product the sanction was made for",
+          options: (v) =>
+            unique(inCode(v).map((p) => ({ value: p.productId, label: product(p.productId)?.name || p.productId }))),
+          then: () => ({ customerId: "", proposalId: "", ...termsFrom(null) }),
+        }),
+        nf("customerId", "Customer details", {
+          tip: "The borrower: the SAP business partner the sanction was made for",
+          options: (v) => unique(inProduct(v).map((p) => ({ value: p.customerId, label: customerLabel(p) }))),
+          then: () => ({ proposalId: "", ...termsFrom(null) }),
+        }),
+        nf("proposalId", "Sanction details", {
+          tip: "An approved sanction: its SAP Sanction No and name",
+          options: (v) =>
+            inCustomer(v).map((p) => ({
+              value: p.id,
+              label: `${p.sanctionNo || p.id} – ${p.sanctionName || customer(p.customerId)?.name || p.id}`,
+            })),
+          then: (id) => termsFrom(sanction(id)),
+        }),
+        nf("hDrawdown", "Drawdown details", { type: "heading" }),
+        nf("startDate", "Drawdown start date", {
+          type: "date",
+          check: (v) => {
+            const p = sanction(v.proposalId);
+            return p?.startDate && v.startDate && v.startDate < p.startDate
+              ? `Cannot be before the sanction starts (${p.startDate.split("-").reverse().join("-")}).`
+              : undefined;
+          },
+        }),
+        nf("endDate", "Drawdown end date", {
+          type: "date",
+          check: (v) => {
+            const p = sanction(v.proposalId);
+            if (v.startDate && v.endDate && v.endDate < v.startDate) return "Cannot be before the start date.";
+            return p?.endDate && v.endDate && v.endDate > p.endDate
+              ? `Cannot be after the sanction ends (${p.endDate.split("-").reverse().join("-")}).`
+              : undefined;
+          },
+        }),
+        nf("amount", "Drawdown amount (₹)", {
+          type: "amount",
+          min: 1,
+          minMessage: "Must be at least ₹1.",
+          placeholder: "e.g. 5Cr, 25L, 10K",
+          // Never more than the sanction may still draw (the server checks the same).
+          check: (v) =>
+            available(v) != null && v.amount > available(v)
+              ? `Cannot exceed the ${indian(available(v), true)} this sanction may still draw.`
+              : undefined,
+        }),
+        nf("interestCategory", "Interest category", {
+          options: ["Fixed", "Floating"],
+          default: "Fixed",
+        }),
+        nf("rate", "Interest rate (%)", {
+          type: "percent",
+          placeholder: "e.g. 8.50",
+          tip: "Filled in from the sanction. Above 0% and at most 50%, as a sanction's rate.",
+          check: (v) =>
+            v.rate === 0 ? "Must be above 0%." : v.rate > 50 ? "Cannot be more than 50%." : undefined,
+        }),
+        nf("frequency", "Frequency", { options: ["Monthly", "Quarterly"], tip: "How often interest is billed" }),
+        nf("interestCalc", "Interest calc. method", { options: [calc], default: calc }),
+        nf("hRepayment", "Principal repayment structure details", { type: "heading" }),
+        nf("repayment", "Repayment type", {
+          options: ["Bullet", "Installment"],
+          tip: "Bullet: all principal at the end date. Installment: equal principal each month (term loans).",
+        }),
+        nf("reference", "Beneficiary / bank reference"),
+        nf("hCollateral", "Collateral details", { type: "heading" }),
+        nf("collateral", "Collateral", {
+          component: DrawdownCollateral,
+          props: { sanction },
+          // The modal widens so every collateral column fits, as the application form does.
+          wide: true,
+          default: null,
+          serialize: () => undefined,
+        }),
+        nf("collateralTotal", "Total collateral value (₹)", {
+          tip: "The total of each line's quantity × collateral value",
+          compute: (v) => {
+            const lines = linesOf(v);
+            return lines.length ? Math.round(lines.reduce((a, l) => a + (l.total || 0), 0) * 100) / 100 : null;
+          },
+          format: (n) => indian(n, true),
+          submit: false,
+        }),
+        nf("maxEligible", "Max eligible loan amount (₹)", {
+          tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
+          compute: (v) => {
+            const lines = linesOf(v);
+            return lines.length ? Math.round(lines.reduce((a, l) => a + (l.maxLoan || 0), 0) * 100) / 100 : null;
+          },
+          format: (n) => indian(n, true),
+          submit: false,
+        }),
+        nf("available", "Available to draw (₹)", {
+          tip: "The lower of the sanctioned amount and the collateral's max loan, less what is drawn and what is waiting for approval",
+          compute: (v) => available(v),
+          format: (n) => indian(n, true),
+          submit: false,
+        }),
+      ],
+      initial,
+      {},
+      undefined,
+      3,
+      "Create drawdown",
+    );
+  };
   const receipt = (pid = "") =>
     form("Record a receipt", "receiptCreate", [
       nf("proposalId", "Facility", { options: facilityOptions, default: pid }),

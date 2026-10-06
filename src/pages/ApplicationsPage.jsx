@@ -120,6 +120,7 @@ const collateralLineCols = [
   { key: "CollateralValue", label: "Value (₹)", render: (l) => amount(l.CollateralValue) },
   { key: "LtvPct", label: "LTV", render: (l) => pct(l.LtvPct) },
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
+  { key: "Transaction", label: "Transaction no." },
 ];
 
 /* The approved sanctions from GET /api/sanctions, re-read whenever the workspace

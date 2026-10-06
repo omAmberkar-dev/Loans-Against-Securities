@@ -55,6 +55,18 @@ const WRITE_METHODS=new Set(['POST','PATCH','PUT','DELETE']);
 /** Browser-safe stand-ins for text that would otherwise carry the SAP hostname, IP, cookie or
  *  logon page into an HTTP response body (spec, Connection behaviour). The raw text is logged. */
 export const UNREACHABLE_MESSAGE='The request to SAP did not complete (network, TLS or timeout). The connection detail is in the LAS server log.';
+/* Why a request never completed, in words a user can act on: Node's own message names the
+   SAP host or IP, so only its error code is read, and never passed on. A dropped VPN shows
+   as a name that does not resolve or a connection that cannot be opened. */
+export function unreachableReason(error){
+  const code=error?.code||'';
+  if(/timed out/.test(error?.message||''))return 'SAP did not answer in time.';
+  if(['ENOTFOUND','EAI_AGAIN'].includes(code))return 'The SAP server name could not be resolved: check that the VPN is connected.';
+  if(['ECONNREFUSED','ETIMEDOUT','EHOSTUNREACH','ENETUNREACH','ENETDOWN'].includes(code))return 'No connection to the SAP server could be opened: check that the VPN is connected.';
+  if(['ECONNRESET','EPIPE','ECONNABORTED'].includes(code)||/socket hang up/.test(error?.message||''))return 'The connection to SAP was dropped mid-request.';
+  if(/CERT|TLS|SSL/.test(code))return 'The secure connection to SAP could not be set up.';
+  return '';
+}
 export const NON_JSON_MESSAGE='SAP answered with a response LAS could not read. The response is in the LAS server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
 
 /** The readable text of an OData error body: V4 error.message and error.details[], V2
@@ -169,6 +181,7 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     // vhnlqds4ap01...", "connect ETIMEDOUT <ip>:44300") and this message is surfaced to the
     // browser by app.mjs. Keep the detail in the server log and return a fixed sentence.
     console.error(`SAP service "${service.key}" ${method} ${path} did not complete:`,error?.message||String(error));
-    return {status:502,body:{error:{message:{value:UNREACHABLE_MESSAGE}}}};
+    const reason=unreachableReason(error);
+    return {status:502,body:{error:{message:{value:reason?`${reason} ${UNREACHABLE_MESSAGE}`:UNREACHABLE_MESSAGE}}}};
   }
 }

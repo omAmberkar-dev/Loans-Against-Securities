@@ -12,16 +12,75 @@ import { marginScan } from "../margin.mjs";
 import { addMonths, repaymentSchedule } from "../schedule.mjs";
 import {
   check,
+  date,
   find,
   id,
-  kycDone,
   number,
   own,
   round,
+  shown,
   text,
   today,
 } from "../validation.mjs";
-import { valuation } from "../valuation.mjs";
+import { termMonths } from "../loan-application.mjs";
+import { drawingPower, valuation } from "../valuation.mjs";
+
+/* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
+   rejected, returned or closed (human, 2026-10-06: any approved sanction, without waiting
+   for the fee, KYC, agreement and pledge steps). */
+export const drawable = (p) => p.stage >= 31 && p.stage <= 80 && !p.returned;
+/* What the drawdowns waiting for the checker on a sanction add up to. */
+export const pendingDrawdowns = (s, pid) =>
+  round(
+    s.requests
+      .filter((r) => r.proposalId === pid && r.type === "Drawdown" && r.status === "Pending")
+      .reduce((a, r) => a + r.amount, 0),
+  );
+/* SAP's interest categories on the drawdown screen (Drawdown Creation): fixed or floating. */
+export const INTEREST_CATEGORIES = ["Fixed", "Floating"];
+/* The running loan a credit line's drawdown is added to, if there is one. */
+const runningLoan = (s, p) =>
+  p.productId === "LAS01"
+    ? s.loans.find((l) => l.proposalId === p.id && l.status === "Active")
+    : null;
+/*
+ * A drawdown's own terms, checked against its sanction: the dates within the sanction's,
+ * the rate within the bounds a sanction's rate has, and the frequency, interest
+ * calculation and repayment type from the choices a sanction offers.
+ */
+function drawdownTerms(s, p, b) {
+  const startDate = date(b.startDate),
+    endDate = date(b.endDate);
+  check(startDate <= endDate, "The drawdown end date cannot be before its start date.");
+  if (p.startDate)
+    check(startDate >= p.startDate, `The drawdown cannot start before its sanction (${shown(p.startDate)}).`);
+  if (p.endDate)
+    check(endDate <= p.endDate, `The drawdown cannot end after its sanction (${shown(p.endDate)}).`);
+  check(INTEREST_CATEGORIES.includes(b.interestCategory), "Select an interest category.");
+  check(["Monthly", "Quarterly"].includes(b.frequency), "Select a frequency.");
+  const interestCalc = `Actual / ${s.settings.dayBasis}`;
+  check(b.interestCalc === interestCalc, "Select the interest calculation method.");
+  check(["Bullet", "Installment"].includes(b.repayment), "Select a repayment type.");
+  const terms = {
+    startDate,
+    endDate,
+    interestCategory: b.interestCategory,
+    rate: number(b.rate, 0.01, 50),
+    frequency: b.frequency,
+    interestCalc,
+    repayment: b.repayment,
+  };
+  // A credit line runs one loan: a further drawdown joins it, on its terms.
+  const l = runningLoan(s, p);
+  if (l)
+    check(
+      terms.rate === (l.rate ?? p.rate) &&
+        terms.frequency === (l.frequency ?? p.frequency) &&
+        terms.repayment === (l.repayment ?? p.repayment),
+      `This credit line's running loan is at ${l.rate ?? p.rate}%, ${l.frequency ?? p.frequency}, ${l.repayment ?? p.repayment}; a further drawdown joins it on the same terms.`,
+    );
+  return terms;
+}
 function servicingRequest(s, u, b, { action }) {
   let entity;
   const p = find(s.proposals, b.proposalId);
@@ -64,32 +123,16 @@ export const loanCommands = {
   drawdownRequest(s, u, b) {
     let entity;
     const p = find(s.proposals, b.proposalId);
-    check(
-      [70, 80].includes(p.stage),
-      "Complete sanction, KYC, agreement and pledge first.",
-    );
-    check(
-      kycDone(find(s.customers, p.customerId).status) &&
-        p.agreement &&
-        p.feePaid,
-      "Onboarding prerequisites are incomplete.",
-    );
+    check(drawable(p), "Only an approved sanction can be drawn.");
     if (p.productId === "LAS03")
       check(
         !s.loans.some((l) => l.proposalId === p.id),
         "Term loan permits one disbursement.",
       );
-    const pending = s.requests
-      .filter(
-        (r) =>
-          r.proposalId === p.id &&
-          r.type === "Drawdown" &&
-          r.status === "Pending",
-      )
-      .reduce((a, r) => a + r.amount, 0);
     const amount = number(b.amount, 1);
+    const terms = drawdownTerms(s, p, b);
     check(
-      amount + pending <= valuation(s, p.id).available,
+      amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),
       "Amount exceeds available drawing power, including pending requests.",
     );
     const r = {
@@ -97,6 +140,8 @@ export const loanCommands = {
       type: "Drawdown",
       proposalId: p.id,
       amount,
+      // The drawdown's own terms; the loan it makes runs on them (requestDecide).
+      terms,
       status: "Pending",
       createdAt: today(),
       createdBy: u.username,
@@ -125,20 +170,14 @@ export const loanCommands = {
     const p = find(s.proposals, r.proposalId);
     accrue(s, today());
     if (r.type === "Drawdown") {
+      check(drawable(p), "Facility is not available for drawing.");
       check(
-        [70, 80].includes(p.stage),
-        "Facility is not available for drawing.",
-      );
-      check(
-        r.amount <= valuation(s, p.id).available,
+        r.amount <= drawingPower(s, p),
         "Drawing power changed; requested amount is no longer available.",
       );
-      let l =
-        p.productId === "LAS01"
-          ? s.loans.find(
-              (l) => l.proposalId === p.id && l.status === "Active",
-            )
-          : null;
+      let l = runningLoan(s, p);
+      // A request raised before drawdowns had terms runs on the sanction's.
+      const t = r.terms;
       if (p.productId === "LAS03")
         check(
           !s.loans.some((l) => l.proposalId === p.id),
@@ -164,11 +203,26 @@ export const loanCommands = {
           disbursedAt: today(),
           lastAccrued: today(),
           dpd: 0,
-          maturity: addMonths(today(), p.tenure),
+          maturity: t ? t.endDate : addMonths(today(), p.tenure),
+          ...(t && {
+            requestId: r.id,
+            startDate: t.startDate,
+            rate: t.rate,
+            interestCategory: t.interestCategory,
+            frequency: t.frequency,
+            interestCalc: t.interestCalc,
+            repayment: t.repayment,
+          }),
         });
       }
       for (const loan of s.loans.filter((x) => x.proposalId === p.id)) {
-        if (!loan.schedule) loan.schedule = repaymentSchedule(loan, p);
+        if (!loan.schedule)
+          loan.schedule = repaymentSchedule(
+            loan,
+            loan.repayment
+              ? { ...p, repayment: loan.repayment, tenure: termMonths(loan.disbursedAt, loan.maturity) }
+              : p,
+          );
       }
       p.nextBilling =
         p.nextBilling ||

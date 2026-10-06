@@ -72,9 +72,18 @@ only after the one before has succeeded (`approveApplication` in
    value (quantity × collateral value) → `PaymentAmount`, the approval date for the four
    dates. `TransactionType`, `SecuritiesAccount` and `ValuationClass` come from the
    service's `defaults` in `config/sap-services.json` (`100` purchase, `1000`, `3`; confirmed 2026-10-06).
+   Right after each deal, its collateral line (`LasSanctionCollateral`, ZFS_LAS_WEB_T003,
+   key CompanyCode + SrNo + Security) is PATCHed with If-Match from SAP's 201:
+   `PurCoCode` ← `CompanyCode`, `PurPrdType` ← `ProductType`, `PurTransaction` ←
+   `FinancialTransaction`, `Quantity` ← `NumberOfUnits` (all four writable; verified on
+   `$metadata` 2026-10-06). A 412 is retried once with a fresh ETag. A line whose
+   `PurTransaction` SAP already holds is skipped (never a second deal). A line that fails
+   does not stop the others; the stage then fails with a ✓/✗ summary of every line, and
+   the next Approve reuses the deals made, repeating only a line write that failed.
 2. **Facility** (`trmFac`): SAP's generated `FinancialTransaction` is the Sanction No.
 3. **LasSanction** (`lasSanction`): the application's row is PATCHed with that Sanction
-   No and Status `02`.
+   No and Status `02`. The `Sale*` fields of the lines stay blank. The Sanction details
+   show each line's transaction number.
 
 All three happen before the local transaction, and only after the approval has passed
 every LAS check (checker role, four eyes, eligible collateral) on a throwaway copy. Each

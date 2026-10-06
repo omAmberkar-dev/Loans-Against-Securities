@@ -213,6 +213,30 @@ async function write(service, method, path, body, what) {
   return res.body || {};
 }
 
+/*
+ * The class SAP already holds for this create, if any: same ISIN where SAP keeps one
+ * (bonds and investment certificates), else the same product type, long name and issuer.
+ * DS4 can take longer to save a class than LAS waits for its answer, so a create that
+ * "did not complete" may have been saved after all (seen 2026-10-06); and the user's
+ * retry must find that class rather than post a second one.
+ */
+async function findCreated(service, entitySet, v) {
+  const rows = await readSet(service, entitySet);
+  const isin = T002_SETS.includes(entitySet) && v.isin;
+  const match = (r) =>
+    isin
+      ? String(r.Isin ?? "").trim().toUpperCase() === isin
+      : r.ProductType === v.productType &&
+        String(r.LongName ?? "").trim() === v.longName &&
+        unpadded(r.Issuer) === unpadded(v.issuer);
+  return rows.find(match) || null;
+}
+/* An existing class is this create's own when it carries what the form sent; one with the
+   same ISIN but other values is a different security, and the create is refused. */
+function sameCreate(r, v) {
+  return r.ProductType === v.productType && String(r.LongName ?? "").trim() === v.longName;
+}
+
 /* Writes in flight, by class (or, for a create, by product type and long name), so a
    double click cannot send the same change twice. Per process, like the other guards. */
 const inFlight = new Set();
@@ -269,15 +293,33 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
   const draft = { entitySet: type.entitySet, securityClass: "(new)" };
   dryRun({ record: draft, limits });
   const v = collateralMasterInput(b, limits);
-  const body = await once(`${type.code}|${v.longName}`, () =>
-    write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class"),
-  );
-  const securityClass = String(body.SecurityClass ?? "").trim();
-  if (!securityClass)
-    throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);
-  return {
+  const label = `${type.code}${type.name ? " " + type.name : ""}`;
+  const created = (securityClass, why = "") => ({
     record: { entitySet: type.entitySet, securityClass },
     limits,
-    message: `Collateral created in SAP: security class ${securityClass} (${type.code}${type.name ? " " + type.name : ""}).`,
-  };
+    message: `Collateral created in SAP: security class ${securityClass} (${label}).${why ? " " + why : ""}`,
+  });
+  return once(`${type.code}|${v.longName}`, async () => {
+    // A retry after a slow answer: SAP may already hold this class.
+    const before = await findCreated(service, type.entitySet, v);
+    if (before) {
+      if (!sameCreate(before, v))
+        throw new DomainError(`ISIN ${v.isin} is already on security class ${before.SecurityClass} in SAP (${String(before.LongName ?? "").trim()}).`);
+      return created(before.SecurityClass, "SAP had already saved it; it was not created twice.");
+    }
+    let body;
+    try {
+      body = await write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class");
+    } catch (e) {
+      // No answer is not "not created": look before reporting a failure.
+      if (e.status !== 503) throw e;
+      const after = await findCreated(service, type.entitySet, v).catch(() => null);
+      if (after && sameCreate(after, v)) return created(after.SecurityClass, "SAP was slow to answer, but it saved the class.");
+      throw e;
+    }
+    const securityClass = String(body.SecurityClass ?? "").trim();
+    if (!securityClass)
+      throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);
+    return created(securityClass);
+  });
 }
