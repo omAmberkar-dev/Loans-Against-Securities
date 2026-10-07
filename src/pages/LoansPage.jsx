@@ -7,6 +7,7 @@ import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { LoanDrawdownsMaker } from "./loans/LoanDrawdownsMaker.jsx";
 export function LoansPage() {
   const {
     data,
@@ -20,6 +21,8 @@ export function LoansPage() {
     tab,
     tabs,
   } = useWorkspace();
+  // The maker's page is the Drawdown Workbench; the checker keeps the original page below.
+  if (maker) return <LoanDrawdownsMaker />;
   return (
     <>
       {tabs([
