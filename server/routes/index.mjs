@@ -16,6 +16,7 @@ import {
   getDrawdownProductTypes,
   getDrawdowns,
   getProductTypes,
+  getSanctionCollateralTypes,
 } from "../controllers/sap-lookup.controller.mjs";
 import {
   getScenario,
@@ -33,6 +34,7 @@ export const routes = [
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },
+  { method: "GET", path: "/api/sap/sanction-collateral-types", handler: getSanctionCollateralTypes },
   { method: "GET", path: "/api/sap/drawdown-product-types", handler: getDrawdownProductTypes },
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },

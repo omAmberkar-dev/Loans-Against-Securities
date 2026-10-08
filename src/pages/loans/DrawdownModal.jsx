@@ -14,6 +14,9 @@ import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
 
 const has = (list, v) => list.some((o) => o.value === v);
+/* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
+   category 550), shown as LAS (23A); only it is offered (human, 2026-10-08). */
+const DRAWDOWN_PRODUCT_TYPE = { code: "23A", label: "LAS (23A)" };
 
 export function DrawdownModal({ facility, onClose, onCreate }) {
   const { data } = useWorkspace();
@@ -41,7 +44,11 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
   function fetchTypes() {
     setTypes({ loading: true, list: [], error: "" });
     loadProductTypes().then(
-      (list) => setTypes({ loading: false, list, error: list.length ? "" : "SAP returned no loan product types." }),
+      (all) => {
+        // SAP's list, kept to LAS (23A): its code and SAP's own description stay as they are.
+        const list = all.filter((p) => p.value === DRAWDOWN_PRODUCT_TYPE.code);
+        setTypes({ loading: false, list, error: list.length ? "" : "SAP's product type list has no LAS (23A)." });
+      },
       (e) => setTypes({ loading: false, list: [], error: e.message }),
     );
   }
@@ -155,7 +162,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
             <Field label="Product Type" required>
               <Combo
                 label="Product Type"
-                options={types.list.map((p) => ({ value: p.value, label: p.description ? `${p.value} - ${p.description}` : p.value }))}
+                options={types.list.map((p) => ({ value: p.value, label: DRAWDOWN_PRODUCT_TYPE.label }))}
                 value={form.productType}
                 onChange={pick("productType")}
                 disabled={types.loading || !types.list.length}

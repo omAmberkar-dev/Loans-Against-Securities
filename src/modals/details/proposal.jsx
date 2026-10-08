@@ -80,7 +80,7 @@ export const isApproved = (p) => !!p && p.stage >= 31 && p.stage !== 99;
 
 /*
  * The checker's three decisions on a pending application: Approve (SAP facility and
- * Sanction No), Reject, or Return to maker. onDone closes the dialog it sits in before
+ * Sanction No), Reject, or Pushback (return to the maker). onDone closes the dialog it sits in before
  * the reason form opens (the Sanctions tab's own dialog).
  */
 export function CheckerDecision({ p, onDone }) {
@@ -96,8 +96,8 @@ export function CheckerDecision({ p, onDone }) {
       <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection reason")}>
         Reject
       </Button>
-      <Button secondary onClick={decide("Return to maker", "proposalReverse", "Reason for returning")}>
-        Return to maker
+      <Button secondary onClick={decide("Pushback", "proposalReverse", "Reason for returning")}>
+        Pushback
       </Button>
     </>
   );

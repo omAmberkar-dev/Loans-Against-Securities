@@ -74,10 +74,10 @@ test("React screens render and application form persists through the API boundar
   });
   const SAP_COLLATERAL = [
     record("Stock", "100010", "01A", "Reliance Industries Ltd", "INE002A01018", 50),
-    record("Bond", "200300", "22B", "Prime Industries 8.5% NCD", "INE002A07018", 50),
-    record("Bond", "200301", "22B", "Acme Infra 9% NCD", "INE009A07021", 70),
-    record("Bond", "200302", "22B", "Unlisted Debenture", "", null),
-    record("Bond", "300000", "22C", "SBI 7% NCD 2030", "INE062A08215", 80),
+    record("Bond", "200300", "26B", "Prime Industries 8.5% NCD", "INE002A07018", 50),
+    record("Bond", "200301", "26B", "Acme Infra 9% NCD", "INE009A07021", 70),
+    record("Bond", "200302", "26B", "Unlisted Debenture", "", null),
+    record("Bond", "300000", "23C", "SBI 7% NCD 2030", "INE062A08215", 80),
   ];
   state.collateralMaster = SAP_COLLATERAL.map(({ id, ltvPercent }) => ({ id, ltvPercent }));
   let sent;
@@ -90,6 +90,16 @@ test("React screens render and application form persists through the API boundar
       else if (url === "/api/sap/company-codes") data = { records: SAP_CODES };
       else if (url === "/api/sap/business-partners") data = { records: SAP_PARTNERS };
       else if (url === "/api/sap/product-types") data = { records: SAP_PRODUCT_TYPES };
+      // The application's collateral types: SAP's categories 10 and 20, the form keeps 23C and 26B.
+      else if (url === "/api/sap/sanction-collateral-types")
+        data = {
+          records: [
+            { code: "01A", name: "Stocks", category: "10" },
+            { code: "23C", name: "Collateral: Equity", category: "10" },
+            { code: "23B", name: "Collateral: Mutual Funds", category: "20" },
+            { code: "26B", name: "Inv: Mutual Funds", category: "20" },
+          ],
+        };
       else if (url === "/api/sap/collateral-master") data = { records: SAP_COLLATERAL };
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
@@ -355,14 +365,14 @@ test("React screens render and application form persists through the API boundar
   await choose("Customer", "1000000042");
   // Three fields to a row, in its own grid.
   assert.ok(form.querySelector(".form-grid").classList.contains("cols-3"));
-  set(control("Requested amount (₹)"), "1L");
+  set(control("Sanction Amount (₹)"), "1L");
   await pause();
   // Leaving the field rewrites the shorthand as the figure, in the field itself.
-  control("Requested amount (₹)").dispatchEvent(
+  control("Sanction Amount (₹)").dispatchEvent(
     new dom.window.FocusEvent("focusout", { bubbles: true }),
   );
   await pause();
-  assert.equal(control("Requested amount (₹)").value, "1,00,000");
+  assert.equal(control("Sanction Amount (₹)").value, "1,00,000");
   // Penal interest is a percentage, required, capped at the server's 50%.
   const penal = control("Penal interest (%)");
   set(penal, "60");
@@ -385,7 +395,7 @@ test("React screens render and application form persists through the API boundar
     // Only the max loan, total quantity and line count: no summed value or LTV.
     "Collateral details": ["Max loan amount (₹)", "Total quantity", "No. of collaterals"],
     "Loan application details": [
-      "Requested amount (₹)",
+      "Sanction Amount (₹)",
       "Start date",
       "End date",
       "Penal interest (%)",
@@ -440,9 +450,9 @@ test("React screens render and application form persists through the API boundar
   }
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  // Every SAP product type, the stocks included.
-  assert.deepEqual(await options("Collateral type", 1), ["01A – Stocks", "22B – Loan: Debentures", "22C – Bonds: NCD"]);
-  await pick("Collateral type", 1, "22B");
+  // Only Equity (23C) and MF's (26B), whatever else SAP returns.
+  assert.deepEqual(await options("Collateral type", 1), ["Equity", "MF's"]);
+  await pick("Collateral type", 1, "MF's");
   // That type's securities in the collateral master: class – name – ISIN. 200302 has
   // no LTV, so it is listed but flagged if chosen.
   assert.deepEqual(await options("Security", 1), [
@@ -479,13 +489,13 @@ test("React screens render and application form persists through the API boundar
   // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
   await pause();
-  await pick("Collateral type", 2, "22B");
+  await pick("Collateral type", 2, "MF's");
   await pick("Security", 2, "200300");
   assert.equal(line("LTV %", 2).value, "50%");
   set(line("Collateral value", 2), "2T");
   await pause();
   // Another type empties the security and its LTV: the old one is not of that type.
-  await pick("Collateral type", 2, "22C");
+  await pick("Collateral type", 2, "Equity");
   assert.equal(line("Security", 2).textContent, "Select…");
   assert.equal(line("LTV %", 2).value, "");
   assert.equal(control("Max loan amount (₹)").value, "");
@@ -528,8 +538,9 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.productId, undefined);
   // Each security by its SAP key, with the master's LTV and the plain value typed.
   assert.deepEqual(sent.collateralLines, [
-    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },
-    { productType: "22C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 2000, ltvPercent: 80 },
+    // SAP's codes are what a line saves: MF's is 26B, Equity is 23C.
+    { productType: "26B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },
+    { productType: "23C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 2000, ltvPercent: 80 },
   ]);
   assert.equal(state.proposals[0].partner, "1000000042");
   assert.equal(state.proposals[0].partnerDesc, "Acme Infra Ltd");
@@ -593,7 +604,7 @@ test("React screens render and application form persists through the API boundar
   // The maker sees the checker's Approve, disabled; no Reject or Return.
   const makerApprove = [...doc.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Approve");
   assert.ok(makerApprove?.disabled, "Approve shown disabled to the maker");
-  assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => /^(Reject|Return to maker)$/.test(b.textContent.trim())));
+  assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => /^(Reject|Pushback)$/.test(b.textContent.trim())));
   // The detail shows only what the Maker entered, in the form's own sections.
   const detail = doc.querySelector("[role=dialog]").textContent;
   for (const heading of [
@@ -606,8 +617,8 @@ test("React screens render and application form persists through the API boundar
   // In the form's order: collateral above the loan terms.
   assert.ok(detail.indexOf("Collateral details") < detail.indexOf("Loan application details"));
   // Each security by its SAP class and ISIN, under the product type chosen.
-  assert.match(detail, /22BAcme Infra 9% NCD200301 · INE009A070211,000/);
-  assert.match(detail, /22CSBI 7% NCD 2030300000 · INE062A08215/);
+  assert.match(detail, /26BAcme Infra 9% NCD200301 · INE009A070211,000/);
+  assert.match(detail, /23CSBI 7% NCD 2030300000 · INE062A08215/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,

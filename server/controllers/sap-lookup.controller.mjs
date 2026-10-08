@@ -13,6 +13,7 @@ import {
   readCollateralMaster,
   readDrawdownProductTypes,
   readProductTypes,
+  SANCTION_COLLATERAL_CATEGORIES,
 } from "../integrations/sap/security-class.mjs";
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */
@@ -29,6 +30,12 @@ export async function getBusinessPartners({ res }) {
    collateral master record can be created with. */
 export async function getProductTypes({ res }) {
   return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster")) });
+}
+
+/* GET /api/sap/sanction-collateral-types — SAP's product types of the categories the loan
+   application's Collateral type picks from (the form keeps Equity and MF's). */
+export async function getSanctionCollateralTypes({ res }) {
+  return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster"), SANCTION_COLLATERAL_CATEGORIES) });
 }
 
 /* GET /api/sap/drawdown-product-types — SAP's loan product types (ZFS_SD_TRMMASTER

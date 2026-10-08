@@ -174,7 +174,7 @@ export function workflowForms(workspace) {
           submit: false,
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
-        nf("requested", "Requested amount (₹)", {
+        nf("requested", "Sanction Amount (₹)", {
           type: "amount",
           min: 1,
           minMessage: "Must be at least ₹1.",

@@ -145,7 +145,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   releaseTypes();
   await until(() => !trigger("Product Type").disabled, "product types loaded");
   assert.equal(typeCalls, 2);
-  assert.deepEqual(await optionsOf("Product Type"), [["23A", "23A - Loan Txn: LAS"], ["23E", "23E - Loan Txn: Term Loans"]]);
+  // SAP returns 23A and 23E; only LAS (23A) is offered, its code kept.
+  assert.deepEqual(await optionsOf("Product Type"), [["23A", "LAS (23A)"]]);
 
   // Exactly the five frequencies and three calculation methods: labels shown, SAP's codes kept.
   assert.deepEqual(await optionsOf("Interest Frequency"), [

@@ -76,6 +76,9 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.match(review.textContent, /Pending sanction approval/);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
+  // The third decision reads Pushback (it still returns the application to the maker).
+  assert.ok(button(review, "Pushback"), "Pushback shown to a checker");
+  assert.ok(!button(review, "Return to maker"));
 
   // Two quick clicks send one request; the button is disabled and busy while SAP works.
   approve.click();

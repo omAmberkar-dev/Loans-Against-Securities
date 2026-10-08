@@ -79,8 +79,7 @@ export const COLLATERAL_CATEGORIES = ["20", "40"];
 
 /* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
    rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
-export async function readProductTypes(masterService) {
-  const categories = COLLATERAL_CATEGORIES;
+export async function readProductTypes(masterService, categories = COLLATERAL_CATEGORIES) {
   const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
   const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
   return rows
@@ -91,9 +90,14 @@ export async function readProductTypes(masterService) {
         : null;
     })
     // SAP filters already; a row of another category is still never offered.
-    .filter((p) => p && COLLATERAL_CATEGORIES.includes(String(Number(p.category))))
+    .filter((p) => p && categories.includes(String(Number(p.category))))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
+/* The categories the loan application's collateral types come from: 10 (stocks, for
+   23C "Collateral: Equity") and 20 (mutual funds, for 26B "Inv: Mutual Funds"); the form
+   offers only those two (human, 2026-10-08). Collateral Master Maintenance keeps its own. */
+export const SANCTION_COLLATERAL_CATEGORIES = ["10", "20"];
+
 /*
  * The product types a drawdown is made with: ZFS_SD_TRMMASTER's ProductType rows of
  * category 550, SAP's money-market loans (e.g. 23A "Loan Txn: LAS", 23E "Loan Txn: Term

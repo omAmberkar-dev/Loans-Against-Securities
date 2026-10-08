@@ -18,7 +18,7 @@ import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.j
 import {
   collateralMasterRecords,
   missingLtv,
-  productTypeOptions,
+  sanctionCollateralTypeOptions,
   securityLabel,
 } from "./collateralMaster.js";
 
@@ -72,7 +72,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
     // Lines whose value has been left once: a value that cannot be read shows then.
     [left, setLeft] = useState({});
-  const types = useList(productTypeOptions, "SAP returned no product types.");
+  const types = useList(sanctionCollateralTypeOptions, "SAP returned neither Equity (23C) nor MF's (26B).");
   // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
     collateralMasterRecords,
