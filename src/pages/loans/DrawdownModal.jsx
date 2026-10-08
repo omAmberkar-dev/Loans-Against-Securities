@@ -1,46 +1,86 @@
-/* The "+ Drawdown" popup: Basic Details (built) and Fee/Charges (shell only, fields to follow). */
-import React, { useState } from "react";
+/* The "+ Drawdown" popup: the drawdown's basic details for one facility. */
+import React, { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
 import { Field } from "../../components/Field.jsx";
+import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
-import { parseAmount } from "../../utils/amount.js";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { indian } from "../../utils/amount.js";
 import { date } from "../../utils/format.js";
-import { CALC_METHODS, CURRENCIES, FREQUENCIES, INTEREST_CATEGORIES, PRODUCT_TYPES, REPAYMENT_METHODS } from "./loanMock.js";
+import { FREQUENCIES, INTEREST_CATEGORIES } from "./loanMock.js";
 import { fmtAmount } from "./loanRules.js";
+import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
+import { loadProductTypes } from "./loanService.js";
+
+/* Plain lists as the pick lists' options. */
+const asOptions = (list) => list.map((o) => ({ value: o.value ?? o, label: o.label ?? o }));
 
 export function DrawdownModal({ facility, onClose, onCreate }) {
-  const [inner, setInner] = useState("basic"),
-    [busy, setBusy] = useState(false),
+  const { data } = useWorkspace();
+  // The one interest calculation LAS accrues with; the server accepts only it.
+  const calc = `Actual / ${data.settings.dayBasis}`;
+  // What the sanction may still draw (LAS's drawing power, net of pending requests).
+  const drawable = data.drawingPower?.[facility.applicationId];
+  const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState({}),
+    [failure, setFailure] = useState(""),
+    // SAP's product types: { loading } → { list } or { list: [], error }.
+    [types, setTypes] = useState({ loading: true, list: [], error: "" }),
     [form, setForm] = useState({
       productType: "",
       startDate: "",
       endDate: "",
       amountText: "",
-      currency: facility.currency,
       interestCategory: INTEREST_CATEGORIES[0],
-      monthEnd: false,
       rate: "",
-      calcMethod: CALC_METHODS.at(-1).value,
+      calcMethod: calc,
       frequency: FREQUENCIES[0],
-      repayment: REPAYMENT_METHODS[0].value,
     });
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  // Set at once on submit: a double click lands two submits before `busy` renders.
+  const sending = useRef(false);
+  function fetchTypes() {
+    setTypes({ loading: true, list: [], error: "" });
+    loadProductTypes().then(
+      (list) => setTypes({ loading: false, list, error: list.length ? "" : "SAP returned no loan product types." }),
+      (e) => setTypes({ loading: false, list: [], error: e.message }),
+    );
+  }
+  useEffect(fetchTypes, []);
+  // From the latest state, so two quick changes never undo each other.
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setForm((f) => ({ ...f, [k]: v }));
+  };
+  const pick = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const available = facility.limit - facility.utilised;
-  const amount = parseAmount(form.amountText);
+  const amount = parseDrawdownAmount(form.amountText);
+  // Whether the amount has been left or entered once: its error shows from then on.
+  const [amountLeft, setAmountLeft] = useState(false);
+  /* On leaving the field or pressing Enter in it: a readable amount is rewritten as its
+     figure ("2.5Cr" → "2,50,00,000" for INR); anything else is left as typed. */
+  function convertAmount() {
+    setAmountLeft(true);
+    const r = parseDrawdownAmount(form.amountText);
+    if (!r.error && r.value != null) setForm((f) => ({ ...f, amountText: formatDrawdownAmount(r.value, facility.currency) }));
+  }
   /* Amount above Available is a warning, not an error: facilities can be over-utilised. */
   const overAvailable = amount.value > available;
 
   function validate() {
     const e = {};
-    if (!form.productType) e.productType = "Required";
+    if (!form.productType) e.productType = types.error ? "Product types could not be loaded from SAP" : "Required";
     if (!form.startDate) e.startDate = "Required";
     if (!form.endDate) e.endDate = "Required";
     if (amount.error) e.amount = amount.error;
     else if (amount.value == null) e.amount = "Required";
     else if (!(amount.value > 0)) e.amount = "Must be greater than 0";
-    if (form.rate === "" || Number.isNaN(Number(form.rate)) || Number(form.rate) < 0) e.rate = "Required";
-    if (form.startDate && form.endDate && form.endDate <= form.startDate) e.endDate = "End Date must be after Start Date";
+    else if (drawable != null && amount.value > drawable) e.amount = `Cannot exceed the ₹${indian(drawable)} this sanction may still draw`;
+    const rate = form.rate.trim().replace(/%$/, "");
+    if (rate === "") e.rate = "Required";
+    else if (!/^\d+(\.\d+)?$/.test(rate)) e.rate = "Enter a number, e.g. 8.50";
+    if (!FREQUENCIES.includes(form.frequency)) e.frequency = "Required";
+    if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
     if (form.startDate && !within(form.startDate)) e.startDate = range;
@@ -50,129 +90,159 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
 
   async function submit(ev) {
     ev.preventDefault();
+    if (sending.current) return;
     const e = validate();
     setErrors(e);
-    if (Object.keys(e).length) return setInner("basic");
+    if (Object.keys(e).length) return;
+    sending.current = true;
     setBusy(true);
-    await onCreate(facility, { ...form, amount: amount.value, rate: Number(form.rate) });
+    setFailure("");
+    try {
+      const productDesc = types.list.find((p) => p.value === form.productType)?.description || "";
+      await onCreate(facility, { ...form, productDesc, amount: amount.value, rate: Number(form.rate.trim().replace(/%$/, "")) });
+    } catch (err) {
+      // The popup stays open with what was typed; the button comes back.
+      setFailure(err.message);
+      sending.current = false;
+      setBusy(false);
+    }
   }
 
   const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
-  const pick = (k, options) => (
-    <select value={form[k]} onChange={set(k)}>
-      {options.map((o) => (
-        <option key={o.value ?? o} value={o.value ?? o}>
-          {o.label ?? o}
-        </option>
-      ))}
-    </select>
-  );
 
   return (
-    <Modal wide title="Drawdown Management" subtitle="Enter the new drawdown details below" onClose={onClose}>
-      <form onSubmit={submit} noValidate>
+    <Modal title="Drawdown Management" subtitle="Enter the new drawdown details below" onClose={onClose}>
+      <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
-          <div className="tabs">
-            {[["basic", "Basic Details"], ["fees", "Fee/Charges"]].map(([id, title]) => (
-              <button type="button" key={id} className={inner === id ? "active" : ""} onClick={() => setInner(id)}>
-                {title}
-              </button>
-            ))}
+          <div className="ld-facility">
+            <div className="ld-facility-top">
+              <div>
+                <small>Selected Facility</small>
+                <b>{facility.txnNo}</b>
+                <span>
+                  BP {facility.bp} - {facility.bpName}
+                </span>
+              </div>
+              <span className="ld-pill blue">{facility.currency} FACILITY</span>
+            </div>
+            <div className="ld-facts">
+              {[
+                ["Limit Amount", fmtAmount(facility.limit, facility.currency)],
+                ["Current Amount", fmtAmount(facility.utilised, facility.currency)],
+                ["Available Amount", fmtAmount(available, facility.currency)],
+                ["Start Date", date(facility.startDate)],
+                ["End Date", date(facility.endDate)],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <b>{v}</b>
+                </div>
+              ))}
+            </div>
           </div>
-          {inner === "fees" ? (
-            <p className="ld-shell">Fee/Charges fields will be added here.</p>
-          ) : (
-            <>
-              <div className="ld-facility">
-                <div className="ld-facility-top">
-                  <div>
-                    <small>Selected Facility</small>
-                    <b>{facility.txnNo}</b>
-                    <span>
-                      BP {facility.bp} - {facility.bpName}
-                    </span>
-                  </div>
-                  <span className="ld-pill blue">{facility.currency} FACILITY</span>
-                </div>
-                <div className="ld-facts">
-                  {[
-                    ["Limit Amount", fmtAmount(facility.limit, facility.currency)],
-                    ["Current Amount", fmtAmount(facility.utilised, facility.currency)],
-                    ["Available Amount", fmtAmount(available, facility.currency)],
-                    ["Start Date", date(facility.startDate)],
-                    ["End Date", date(facility.endDate)],
-                  ].map(([k, v]) => (
-                    <div key={k}>
-                      <small>{k}</small>
-                      <b>{v}</b>
-                    </div>
-                  ))}
-                </div>
-              </div>
 
-              <h3 className="section-label">Transaction Details</h3>
-              <div className="ld-grid">
-                <Field label="Co. Code" value={facility.coCode} readOnly />
-                <Field label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
-                <Field label="Product Type" required>
-                  <select value={form.productType} onChange={set("productType")}>
-                    <option value="">Select…</option>
-                    {PRODUCT_TYPES.map((p) => (
-                      <option key={p.value} value={p.value}>
-                        {p.label} - {p.description}
-                      </option>
-                    ))}
-                  </select>
-                  {err("productType")}
-                </Field>
-              </div>
+          <h3 className="section-label">Transaction Details</h3>
+          <div className="ld-grid two">
+            <Field label="Co. Code" value={facility.coCode} readOnly />
+            <Field label="Product Type" required>
+              <Combo
+                label="Product Type"
+                options={types.list.map((p) => ({ value: p.value, label: p.description ? `${p.value} - ${p.description}` : p.value }))}
+                value={form.productType}
+                onChange={pick("productType")}
+                disabled={types.loading || !types.list.length}
+                busy={types.loading}
+                invalid={!!errors.productType}
+                placeholder={types.loading ? "Loading…" : types.error ? "Unavailable" : "Select…"}
+              />
+              {types.loading ? (
+                <small className="ld-busy">
+                  <Loader label="Loading product types" /> Loading product types from SAP…
+                </small>
+              ) : types.error ? (
+                <small className="ld-err" role="alert">
+                  {types.error}{" "}
+                  <button type="button" className="text-button" onClick={fetchTypes}>
+                    Retry
+                  </button>
+                </small>
+              ) : (
+                err("productType")
+              )}
+            </Field>
+            <Field label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
+            <Field label="Facility" value={facility.txnNo} readOnly />
+          </div>
 
-              <h3 className="section-label">Amount and Term</h3>
-              <div className="ld-grid">
-                <Field label="Start Date" required>
-                  <input type="date" value={form.startDate} onChange={set("startDate")} />
-                  {err("startDate")}
-                </Field>
-                <Field label="End Date" required>
-                  <input type="date" value={form.endDate} onChange={set("endDate")} />
-                  {err("endDate")}
-                </Field>
-                <Field label="Drawdown Amount" required>
-                  <input inputMode="decimal" placeholder="e.g. 20,00,000 or 10L" value={form.amountText} onChange={set("amountText")} />
-                  {err("amount")}
-                  {overAvailable && <small className="ld-warn">Amount exceeds the available amount; the facility will be over-utilised.</small>}
-                </Field>
-                <Field label="Currency">{pick("currency", CURRENCIES)}</Field>
-              </div>
+          <h3 className="section-label">Amount and Term</h3>
+          <div className="ld-grid two">
+            <Field label="Start Date" required>
+              <input type="date" value={form.startDate} onChange={set("startDate")} />
+              {err("startDate")}
+            </Field>
+            <Field label="End Date" required>
+              <input type="date" value={form.endDate} onChange={set("endDate")} />
+              {err("endDate")}
+            </Field>
+            <Field label="Drawdown Amount" required>
+              <input
+                className="amount"
+                inputMode="decimal"
+                placeholder="e.g. 2.5Cr, 25L, 10T or 1.5M"
+                aria-invalid={!!(amount.error && (amountLeft || errors.amount)) || undefined}
+                value={form.amountText}
+                onChange={set("amountText")}
+                onBlur={convertAmount}
+                onKeyDown={(e) => {
+                  // Enter converts the amount here; it does not submit the form.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    convertAmount();
+                  }
+                }}
+              />
+              {/* What the field holds now wins over an error from the last submit. */}
+              {amountLeft && amount.error ? <small className="ld-err">{amount.error}</small> : err("amount")}
+              {!errors.amount && overAvailable && <small className="ld-warn">Amount exceeds the facility's available amount.</small>}
+            </Field>
+            <Field label="Currency" value={facility.currency} readOnly />
+          </div>
 
-              <h3 className="section-label">Interest Details</h3>
-              <div className="ld-grid">
-                <Field label="Interest Category">{pick("interestCategory", INTEREST_CATEGORIES)}</Field>
-                <Field label="Interest Rate (%)" required>
-                  <input inputMode="decimal" value={form.rate} onChange={set("rate")} />
-                  {err("rate")}
-                </Field>
-                <Field label="Interest Calculation Method">{pick("calcMethod", CALC_METHODS)}</Field>
-                <Field label="Interest Frequency">{pick("frequency", FREQUENCIES)}</Field>
-                <label className="ld-check">
-                  <input type="checkbox" checked={form.monthEnd} onChange={set("monthEnd")} />
-                  Month End
-                </label>
-              </div>
-
-              <h3 className="section-label">Repayment Structure</h3>
-              <div className="ld-grid">
-                <Field label="Repayment Method">{pick("repayment", REPAYMENT_METHODS)}</Field>
-              </div>
-            </>
+          <h3 className="section-label">Interest Details</h3>
+          <div className="ld-grid two">
+            <Field label="Interest Category">
+              <Combo label="Interest Category" options={asOptions(INTEREST_CATEGORIES)} value={form.interestCategory} onChange={pick("interestCategory")} />
+            </Field>
+            <Field label="Interest Rate (%)" required>
+              <input className="amount" inputMode="decimal" placeholder="e.g. 8.50" value={form.rate} onChange={set("rate")} />
+              {err("rate")}
+            </Field>
+            <Field label="Interest Frequency" required>
+              <Combo label="Interest Frequency" options={asOptions(FREQUENCIES)} value={form.frequency} onChange={pick("frequency")} />
+              {err("frequency")}
+            </Field>
+            <Field label="Interest Calculation Method">
+              <Combo label="Interest Calculation Method" options={asOptions([calc])} value={form.calcMethod} onChange={pick("calcMethod")} />
+            </Field>
+          </div>
+          {failure && (
+            <div className="error" role="alert" style={{ marginTop: 14 }}>
+              {failure}
+            </div>
           )}
         </div>
         <footer className="modal-foot">
           <Button type="button" secondary onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy}>
-            Create Drawdown
+          <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
+            {busy ? (
+              <>
+                <Loader label="Creating drawdown" /> Creating…
+              </>
+            ) : (
+              "Create Drawdown"
+            )}
           </Button>
         </footer>
       </form>

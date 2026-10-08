@@ -69,7 +69,6 @@ test("complete new application to disbursement, repayment, release and closure",
     ...sanctionTerms(s, p.id),
     proposalId: p.id,
     amount: 500000,
-    reference: "BANK",
   });
   tx(s, checker, "requestDecide", { id: draw.id, decision: "Approve" });
   const l = s.loans.find((l) => l.proposalId === p.id);
@@ -103,7 +102,6 @@ test("limit revision is independently reviewed and reserves pending drawdowns", 
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "PENDING",
   });
   assert.throws(
     () =>
@@ -167,7 +165,6 @@ test("drawdown reserves pending requests and blocks overdraw", () => {
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 150000,
-    reference: "TEST",
   });
   assert.throws(
     () =>
@@ -175,7 +172,6 @@ test("drawdown reserves pending requests and blocks overdraw", () => {
         ...sanctionTerms(s, "P2026-001"),
         proposalId: "P2026-001",
         amount: 60000,
-        reference: "TEST2",
       }),
     /drawing power/,
   );
@@ -187,7 +183,6 @@ test("maker cannot approve and administrator cannot self approve", () => {
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   assert.throws(
     () => tx(s, admin, "requestDecide", { id: r.id, decision: "Approve" }),
@@ -204,7 +199,6 @@ test("drawdown rechecks collateral at approval and rolls back failed changes", (
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   s.securities[1].eligible = false;
   assert.throws(
@@ -220,7 +214,6 @@ test("regular credit line increases existing loan and posts balanced journal", (
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
   assert.equal(s.loans.length, 3);
@@ -237,7 +230,6 @@ test("tranche credit line creates an independent loan", () => {
     ...sanctionTerms(s, "P2026-002"),
     proposalId: "P2026-002",
     amount: 100000,
-    reference: "T",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
   assert.equal(s.loans.filter((l) => l.proposalId === "P2026-002").length, 2);

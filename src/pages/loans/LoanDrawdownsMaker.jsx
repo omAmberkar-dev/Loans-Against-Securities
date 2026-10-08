@@ -1,11 +1,13 @@
 /*
  * Maker view of Loan & Drawdowns: a Drawdown Workbench and a List of Drawdowns. Both
- * stay mounted, so switching tabs keeps each one's filters. Drawdowns created here live
- * in this component's state only (mock); nothing is written back to the Sanctions data.
+ * stay mounted, so switching tabs keeps each one's filters. Create Drawdown raises a real
+ * LAS drawdown request (loanService.js); the register shows it alongside the mock rows.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { Loader } from "../../components/Loader.jsx";
 import { Tabs } from "../../components/Tabs.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
 import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
@@ -13,6 +15,7 @@ import { createDrawdown, loadFacilities } from "./loanService.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
+  const { reload } = useWorkspace();
   const [view, setView] = useState("workbench"),
     [facilities, setFacilities] = useState(null),
     [error, setError] = useState(""),
@@ -39,7 +42,8 @@ export function LoanDrawdownsMaker() {
     const record = await createDrawdown(facility, form);
     setDrawdowns((list) => [{ ...record, session: true }, ...list]);
     setTarget(null);
-    setNotice(`Drawdown ${record.txnNo} created for facility ${facility.txnNo}.`);
+    setNotice(`Drawdown request ${record.txnNo} for facility ${facility.txnNo} sent to the checker for approval.`);
+    await reload();
   }
 
   return (
@@ -66,7 +70,9 @@ export function LoanDrawdownsMaker() {
           {error}
         </div>
       ) : !facilities ? (
-        <p>Loading facilities…</p>
+        <p className="ld-busy">
+          <Loader label="Loading facilities" /> Loading facilities…
+        </p>
       ) : (
         <>
           <div hidden={view !== "workbench"}>

@@ -164,6 +164,8 @@ test("React screens render and application form persists through the API boundar
         }[hash],
       ),
     );
+    // A page may draw its panels once its own data arrives (the drawdown workbench).
+    await until(() => doc.querySelector(".panel")).catch(() => {});
     assert.ok(doc.querySelector(".panel"), "Panel rendered on " + hash);
   }
   // The customer code and the SAP customer number are separate columns from the

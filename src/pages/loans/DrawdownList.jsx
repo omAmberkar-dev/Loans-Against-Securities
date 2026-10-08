@@ -2,11 +2,10 @@
 import React, { useEffect, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
 import { Pager } from "./Pager.jsx";
-import { PRODUCT_TYPES } from "./loanMock.js";
 import { fmtAmount } from "./loanRules.js";
+import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
 
-const descOf = (v) => PRODUCT_TYPES.find((p) => p.value === v)?.description || "";
 /* [key, label, shown text, kind]. A filter matches the shown text, so dates filter as DD-MM-YYYY. */
 const COLS = [
   ["txnNo", "Drawdown Txn No", (r) => r.txnNo, "link"],
@@ -14,17 +13,25 @@ const COLS = [
   ["bp", "BP", (r) => r.bp],
   ["bpName", "BP Name", (r) => r.bpName],
   ["productType", "Product Type", (r) => r.productType],
-  ["productDesc", "Product Description", (r) => descOf(r.productType)],
+  ["productDesc", "Product Description", (r) => r.productDesc || ""],
   ["startDate", "Start Date", (r) => date(r.startDate), "date"],
   ["endDate", "End Date", (r) => date(r.endDate), "date"],
   ["amount", "Drawdown Amount", (r) => fmtAmount(r.amount, r.currency), "num"],
   ["currency", "Currency", (r) => r.currency],
   ["interestCategory", "Fixed / Variable", (r) => r.interestCategory],
-  ["reference", "Reference", (r) => r.reference || ""],
 ];
-const sortValue = (key, r) => (key === "productDesc" ? descOf(r.productType) : r[key] ?? "");
+const sortValue = (key, r) => r[key] ?? "";
 
-export function DrawdownList({ drawdowns }) {
+export function DrawdownList({ drawdowns: rows }) {
+  // Each row's product description from SAP's product types (none until they load).
+  const [types, setTypes] = useState(new Map());
+  useEffect(() => {
+    loadProductTypes().then(
+      (list) => setTypes(new Map(list.map((p) => [p.value, p.description]))),
+      () => {},
+    );
+  }, []);
+  const drawdowns = rows.map((r) => ({ ...r, productDesc: r.productDesc || types.get(r.productType) || "" }));
   const [search, setSearch] = useState(""),
     [cols, setCols] = useState({}),
     [size, setSize] = useState(20),

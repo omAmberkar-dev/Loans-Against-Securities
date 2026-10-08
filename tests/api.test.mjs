@@ -68,7 +68,6 @@ test("HTTP authentication, authorization, persistence and transaction rollback",
         payload: {
           proposalId: "P2026-001",
           amount: 100000,
-          reference: "API-TEST",
           // The drawdown's terms, as the form fills them in from the seeded sanction.
           startDate: new Date().toISOString().slice(0, 10),
           endDate: new Date().toISOString().slice(0, 10),

@@ -175,6 +175,15 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     // A 403 on a write is SAP saying the CSRF token expired. Refetch and retry exactly once;
     // a second 403 is a real authorisation failure and is returned as-is.
     if(needsToken&&first.status===403){await fetchCsrfToken(service);return await attempt();}
+    /* A read SAP fails on its side (5xx) while LAS holds a session for the service: the
+       session itself may be what is broken. A long-running LAS got "Text hidden for
+       information disclosure" on every ProductType read while a fresh process read it fine
+       (2026-10-07). A read changes nothing, so drop the session and read once more. */
+    if(!needsToken&&first.status>=500&&session.cookies.size){
+      console.error(`SAP service "${service.key}" ${method} ${path} answered ${first.status}; retrying once without its session.`);
+      session.cookies.clear();session.token=undefined;
+      return await attempt();
+    }
     return first;
   }catch(error){
     // Node's transport errors quote the SAP hostname or IP ("getaddrinfo ENOTFOUND

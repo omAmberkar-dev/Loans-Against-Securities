@@ -284,11 +284,12 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
         (e) =>
           e.status === 502 &&
           e.audit === "SAP_FACILITY_FAILED" &&
-          /^Facility creation failed\. /.test(e.message) &&
-          /Fill the following required field: VTBFHA-RCOMVALCL/.test(e.message) &&
-          /No payment details/.test(e.message) &&
-          // The deals stage 1 made are named and kept for the next attempt.
-          /security deal 16200300 \(200300\), security deal 16200301 \(200301\)/.test(e.message) &&
+          // Line by line: no Sanction No and why, SAP's words, the deals and their table, T001.
+          e.message.split("\n")[0] === "Sanction No not generated: SAP did not create the facility in company code 1000." &&
+          e.message.split("\n")[1] === "SAP said: Fill the following required field: VTBFHA-RCOMVALCL No payment details entered for transaction." &&
+          e.message.split("\n")[2] === "Security deals created in SAP and saved on ZFS_LAS_WEB_T003: 16200300 (collateral 200300), 16200301 (collateral 200301)." &&
+          /^ZFS_LAS_WEB_T001 gets no Sanction No and the application stays pending \(Status 01\)/.test(e.message.split("\n")[3]) &&
+          /^Approve again to continue/.test(e.message.split("\n")[4]) &&
           e.sapProgress.securityDeals.length === 2 &&
           e.sapProgress.facility === null,
       );
@@ -317,10 +318,10 @@ test("a security deal SAP refuses fails that line only; the summary names every 
         approve(s, p.id, cfg),
         (e) =>
           e.audit === "SAP_SECURITY_DEAL_FAILED" &&
-          /^SecurityDeal creation failed\. 1 of 2 collateral line\(s\) failed\./.test(e.message) &&
-          /✓ collateral line 1, security class 200300: deal 16200300 recorded/.test(e.message) &&
-          /✗ collateral line 2, security class 200301: SecurityDeal creation failed\. Securities account 1000 is not defined/.test(e.message) &&
-          /security deal 16200300 \(200300\)/.test(e.message),
+          /^Sanction No not generated: 1 of 2 collateral line\(s\) failed at the security deal step in company code 1000, so the facility was not created\./.test(e.message) &&
+          e.message.split("\n").includes("✓ collateral line 1, security class 200300: deal 16200300 recorded.") &&
+          e.message.split("\n").includes("✗ collateral line 2, security class 200301: SecurityDeal creation failed. Securities account 1000 is not defined.") &&
+          /Security deals created in SAP and saved on ZFS_LAS_WEB_T003: 16200300 \(collateral 200300\)\./.test(e.message),
       );
       // Line 1's deal and its line; line 2 refused, so its line stays empty; no facility.
       assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal"]);
@@ -343,7 +344,7 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
       const s = seed();
       const p = await pendingApproval(s, cfg);
       let failure;
-      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^LAS Sanction update failed\. SAP did not accept the change: Row is locked\. /.test(e.message) && /facility 100352/.test(e.message));
+      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^Sanction No 100352 generated, but ZFS_LAS_WEB_T001 was not updated with it\.\nSAP said: SAP did not accept the change: Row is locked\./.test(e.message) && /Facility created in SAP: Sanction No 100352\./.test(e.message) && /ZFS_LAS_WEB_T001 row 10000004 \(company code 1000\) still has no Sanction No and Status 01; Approve again writes Sanction No 100352 and Status 02\./.test(e.message));
       assert.equal(p.stage, 30, "not approved");
       // The controller keeps what SAP made on the application (command.controller.mjs).
       p.sapApproval = failure.sapProgress;

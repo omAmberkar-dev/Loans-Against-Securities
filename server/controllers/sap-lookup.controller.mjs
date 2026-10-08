@@ -8,6 +8,7 @@ import {
 } from "../integrations/sap/lookups.mjs";
 import {
   readCollateralMaster,
+  readDrawdownProductTypes,
   readProductTypes,
 } from "../integrations/sap/security-class.mjs";
 
@@ -25,6 +26,12 @@ export async function getBusinessPartners({ res }) {
    collateral master record can be created with. */
 export async function getProductTypes({ res }) {
   return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster")) });
+}
+
+/* GET /api/sap/drawdown-product-types — SAP's loan product types (ZFS_SD_TRMMASTER
+   ProductType, category 550) a drawdown is made with. */
+export async function getDrawdownProductTypes({ res }) {
+  return sendJson(res, 200, { records: await readDrawdownProductTypes(sapService("trmMaster")) });
 }
 
 /* GET /api/sap/collateral-master — SAP's security classes with LAS's ISIN and LTV.

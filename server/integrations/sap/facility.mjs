@@ -122,20 +122,29 @@ export async function createFacility(p, service) {
    Approve reaching SAP twice, and clears itself on restart. */
 const inFlight = new Set();
 
-/* A failed stage → the error the checker sees: the stage, then SAP's own words, then
-   what SAP already holds from the earlier stages (kept for the next attempt). */
-function stageError(error, title, progress, auditAction) {
-  const made = [
-    ...progress.securityDeals.map((d) => `security deal ${d.number} (${d.securityClass})`),
-    ...(progress.facility ? [`facility ${progress.facility.number}`] : []),
+/*
+ * A failed stage → the error the checker sees, one statement per line (the approval
+ * pop-up shows each on its own): what failed and where, SAP's own words, what SAP
+ * already holds and in which table, and what that leaves in ZFS_LAS_WEB_T001. The
+ * security deals are not the sanction: only the facility's number is the Sanction No.
+ */
+const sentence = (t) => String(t).trim().replace(/([^.!?])$/, "$1.");
+function stageError(error, headline, progress, auditAction, { details = [], t001 } = {}) {
+  const deals = progress.securityDeals.map((d) => `${d.number} (collateral ${d.securityClass})`);
+  const done = [
+    ...(deals.length ? [`Security deals created in SAP and saved on ZFS_LAS_WEB_T003: ${deals.join(", ")}.`] : []),
+    ...(progress.facility ? [`Facility created in SAP: Sanction No ${progress.facility.number}.`] : []),
   ];
-  const kept = made.length
-    ? ` Already created in SAP and reused when Approve is clicked again: ${made.join(", ")}.`
-    : "";
-  const said = String(error.message).trim().replace(/([^.!?])$/, "$1.");
-  return Object.assign(new DomainError(`${title}. ${said}${kept}`, error.status || 502), {
-    audit: auditAction,
-  });
+  const lines = [
+    sentence(headline),
+    ...details,
+    ...(details.length ? [] : [`SAP said: ${sentence(error.message)}`]),
+    ...done,
+    t001 ||
+      "ZFS_LAS_WEB_T001 gets no Sanction No and the application stays pending (Status 01) until SAP creates the facility.",
+    ...(done.length ? ["Approve again to continue: what SAP already created is reused, never created twice."] : []),
+  ];
+  return Object.assign(new DomainError(lines.join("\n"), error.status || 502), { audit: auditAction });
 }
 
 /*
@@ -224,10 +233,11 @@ export async function approveApplication(s, u, b, services) {
       if (results.some((r) => !r.ok)) {
         const failed = results.filter((r) => !r.ok).length;
         throw stageError(
-          new DomainError(`${failed} of ${lines.length} collateral line(s) failed. ${results.map((r) => (r.ok ? "✓ " : "✗ ") + r.line).join(" ")}`, 502),
-          "SecurityDeal creation failed",
+          new DomainError("", 502),
+          `Sanction No not generated: ${failed} of ${lines.length} collateral line(s) failed at the security deal step in company code ${p.companyCode}, so the facility was not created`,
           progress,
           "SAP_SECURITY_DEAL_FAILED",
+          { details: results.map((r) => (r.ok ? "✓ " : "✗ ") + sentence(r.line)) },
         );
       }
 
@@ -236,7 +246,9 @@ export async function approveApplication(s, u, b, services) {
         try {
           progress.facility = await createFacility(p, services.facility);
         } catch (e) {
-          throw stageError(e, "Facility creation failed", progress, "SAP_FACILITY_FAILED");
+          // SAP's words only: the headline already says the facility was not created.
+          const said = Object.assign(new DomainError(String(e.message).replace(/^SAP did not create the facility:s*/, ""), e.status), {});
+          throw stageError(said, `Sanction No not generated: SAP did not create the facility in company code ${p.companyCode}`, progress, "SAP_FACILITY_FAILED");
         }
       }
 
@@ -245,7 +257,9 @@ export async function approveApplication(s, u, b, services) {
         try {
           await updateLasSanction({ ...p, sanctionNo: progress.facility.number }, services.lasSanction);
         } catch (e) {
-          throw stageError(e, "LAS Sanction update failed", progress, "SAP_LAS_SANCTION_FAILED");
+          throw stageError(e, `Sanction No ${progress.facility.number} generated, but ZFS_LAS_WEB_T001 was not updated with it`, progress, "SAP_LAS_SANCTION_FAILED", {
+            t001: `ZFS_LAS_WEB_T001 row ${p.sapSrNo} (company code ${p.companyCode}) still has no Sanction No and Status 01; Approve again writes Sanction No ${progress.facility.number} and Status 02.`,
+          });
         }
       }
       return {

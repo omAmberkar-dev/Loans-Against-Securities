@@ -261,10 +261,17 @@ textarea {
 }
 .sidebar nav button b {
   margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
   font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
   background: #d8e9ff;
-  border-radius: 4px;
-  padding: 2px 5px;
+  color: var(--blue);
+  border-radius: 999px;
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -1638,6 +1645,52 @@ tbody tr:hover {
 }
 .spin {
   animation: spin 1s linear infinite;
+}
+/* A small loader in the logo's colours: red, yellow, green and grey dots that pulse in
+   turn. Inline, so it never blocks the page (components/Loader.jsx). */
+.loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.loader i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: loader-pulse 1.2s ease-in-out infinite;
+}
+.loader i:nth-child(1) {
+  background: var(--red);
+}
+.loader i:nth-child(2) {
+  background: var(--yellow);
+  animation-delay: 0.15s;
+}
+.loader i:nth-child(3) {
+  background: var(--green);
+  animation-delay: 0.3s;
+}
+.loader i:nth-child(4) {
+  animation-delay: 0.45s;
+}
+@keyframes loader-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader i {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 @keyframes spin {
   to {

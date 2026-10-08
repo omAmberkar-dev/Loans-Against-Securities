@@ -284,7 +284,6 @@ export function workflowForms(workspace) {
         endDate: l?.maturity || p?.endDate || "",
         rate: p ? `${l?.rate ?? p.rate}%` : "",
         frequency: l?.frequency || p?.frequency || "",
-        repayment: l?.repayment || p?.repayment || "",
       };
     };
     const picked = sanction(pid);
@@ -367,7 +366,7 @@ export function workflowForms(workspace) {
               : undefined,
         }),
         nf("interestCategory", "Interest category", {
-          options: ["Fixed", "Floating"],
+          options: ["Fixed", "Variable"],
           default: "Fixed",
         }),
         nf("rate", "Interest rate (%)", {
@@ -377,14 +376,11 @@ export function workflowForms(workspace) {
           check: (v) =>
             v.rate === 0 ? "Must be above 0%." : v.rate > 50 ? "Cannot be more than 50%." : undefined,
         }),
-        nf("frequency", "Frequency", { options: ["Monthly", "Quarterly"], tip: "How often interest is billed" }),
-        nf("interestCalc", "Interest calc. method", { options: [calc], default: calc }),
-        nf("hRepayment", "Principal repayment structure details", { type: "heading" }),
-        nf("repayment", "Repayment type", {
-          options: ["Bullet", "Installment"],
-          tip: "Bullet: all principal at the end date. Installment: equal principal each month (term loans).",
+        nf("frequency", "Frequency", {
+          options: ["Monthly", "Quarterly", "Annually", "Semi-Annually", "At End of Term"],
+          tip: "How often interest is billed",
         }),
-        nf("reference", "Beneficiary / bank reference"),
+        nf("interestCalc", "Interest calc. method", { options: [calc], default: calc }),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateral", "Collateral", {
           component: DrawdownCollateral,

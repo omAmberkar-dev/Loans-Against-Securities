@@ -96,3 +96,26 @@ test("an unreachable request says why in words, never with the host or the Node 
   assert.equal(unreachableReason({ code: "ECONNRESET", message: "read ECONNRESET" }), "The connection to SAP was dropped mid-request.");
   assert.equal(unreachableReason({ message: "something else" }), "");
 });
+
+test("a read SAP fails on its side is retried once without the session it was sent with", async () => {
+  const http = await import("node:http");
+  const seen = [];
+  // SAP answers 500 to the session it handed out first, and 200 to a request without it.
+  const server = http.createServer((req, res) => {
+    seen.push(req.headers.cookie || "");
+    const broken = /SAP_SESSIONID=stuck/.test(req.headers.cookie || "");
+    res.writeHead(broken ? 500 : 200, { "content-type": "application/json", ...(seen.length === 1 && { "set-cookie": "SAP_SESSIONID=stuck; path=/" }) });
+    res.end(JSON.stringify(broken ? { error: { message: "Text hidden for information disclosure" } } : { value: [] }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const service = { key: "read-retry", base: `http://127.0.0.1:${server.address().port}`, client: "100", authHeader: "Basic test", rejectUnauthorized: false, timeoutMs: 2000 };
+  resetSession(service.key);
+  try {
+    assert.equal((await sapRequest(service, "GET", "ProductType")).status, 200, "first read: no session yet");
+    // The next read carries the session SAP handed out, fails, and is retried without it.
+    assert.equal((await sapRequest(service, "GET", "ProductType")).status, 200);
+    assert.deepEqual(seen, ["", "SAP_SESSIONID=stuck", ""]);
+  } finally {
+    server.close();
+  }
+});

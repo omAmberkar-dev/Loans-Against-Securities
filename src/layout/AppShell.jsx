@@ -33,6 +33,7 @@ export function AppShell({ children }) {
     data,
     error,
     go,
+    checker,
     maker,
     newProposal,
     notice,
@@ -49,6 +50,9 @@ export function AppShell({ children }) {
     user,
   } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
+  /* The Loans badge: requests waiting on this user. Only a checker (or admin) decides
+     them, and never their own (maker and checker must differ), so a maker sees none. */
+  const waiting = checker ? pending.filter((r) => r.createdBy !== user.username).length : 0;
   return (
     <div className="app">
       {sidebarOpen && (
@@ -80,7 +84,9 @@ export function AppShell({ children }) {
             >
               <Icon size={16} />
               <span>{label}</span>
-              {id === "loans" && pending.length > 0 && <b>{pending.length}</b>}
+              {id === "loans" && waiting > 0 && (
+                <b aria-label={`${waiting} request${waiting === 1 ? "" : "s"} waiting for your approval`}>{waiting}</b>
+              )}
             </button>
           ))}
         </nav>

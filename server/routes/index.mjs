@@ -13,6 +13,7 @@ import {
   getBusinessPartners,
   getCollateralMaster,
   getCompanyCodes,
+  getDrawdownProductTypes,
   getProductTypes,
 } from "../controllers/sap-lookup.controller.mjs";
 import {
@@ -31,6 +32,7 @@ export const routes = [
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },
+  { method: "GET", path: "/api/sap/drawdown-product-types", handler: getDrawdownProductTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
   { method: "POST", path: "/api/command", handler: runCommand },
   { method: "POST", path: "/api/admin/reset", handler: reset },

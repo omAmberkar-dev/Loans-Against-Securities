@@ -36,8 +36,10 @@ export const pendingDrawdowns = (s, pid) =>
       .filter((r) => r.proposalId === pid && r.type === "Drawdown" && r.status === "Pending")
       .reduce((a, r) => a + r.amount, 0),
   );
-/* SAP's interest categories on the drawdown screen (Drawdown Creation): fixed or floating. */
-export const INTEREST_CATEGORIES = ["Fixed", "Floating"];
+/* A drawdown's interest categories and frequencies, as the Drawdown Workbench's popup
+   offers them (human, 2026-10-07). */
+export const INTEREST_CATEGORIES = ["Fixed", "Variable"];
+export const DRAWDOWN_FREQUENCIES = ["Monthly", "Quarterly", "Annually", "Semi-Annually", "At End of Term"];
 /* The running loan a credit line's drawdown is added to, if there is one. */
 const runningLoan = (s, p) =>
   p.productId === "LAS01"
@@ -45,8 +47,10 @@ const runningLoan = (s, p) =>
     : null;
 /*
  * A drawdown's own terms, checked against its sanction: the dates within the sanction's,
- * the rate within the bounds a sanction's rate has, and the frequency, interest
- * calculation and repayment type from the choices a sanction offers.
+ * the rate within the bounds a sanction's rate has, the frequency and interest category
+ * from the popup's lists, the one interest calculation LAS accrues with, and SAP's loan
+ * product type (ZFS_SD_TRMMASTER, 3 characters) when one is sent. The loan keeps its
+ * sanction's repayment type: the popup has none.
  */
 function drawdownTerms(s, p, b) {
   const startDate = date(b.startDate),
@@ -57,27 +61,26 @@ function drawdownTerms(s, p, b) {
   if (p.endDate)
     check(endDate <= p.endDate, `The drawdown cannot end after its sanction (${shown(p.endDate)}).`);
   check(INTEREST_CATEGORIES.includes(b.interestCategory), "Select an interest category.");
-  check(["Monthly", "Quarterly"].includes(b.frequency), "Select a frequency.");
+  check(DRAWDOWN_FREQUENCIES.includes(b.frequency), "Select an interest frequency.");
   const interestCalc = `Actual / ${s.settings.dayBasis}`;
   check(b.interestCalc === interestCalc, "Select the interest calculation method.");
-  check(["Bullet", "Installment"].includes(b.repayment), "Select a repayment type.");
+  const productType = String(b.productType ?? "").trim().toUpperCase();
+  check(!productType || /^[A-Z0-9]{1,3}$/.test(productType), "Select a product type from SAP's list.");
   const terms = {
     startDate,
     endDate,
+    ...(productType && { productType }),
     interestCategory: b.interestCategory,
     rate: number(b.rate, 0.01, 50),
     frequency: b.frequency,
     interestCalc,
-    repayment: b.repayment,
   };
   // A credit line runs one loan: a further drawdown joins it, on its terms.
   const l = runningLoan(s, p);
   if (l)
     check(
-      terms.rate === (l.rate ?? p.rate) &&
-        terms.frequency === (l.frequency ?? p.frequency) &&
-        terms.repayment === (l.repayment ?? p.repayment),
-      `This credit line's running loan is at ${l.rate ?? p.rate}%, ${l.frequency ?? p.frequency}, ${l.repayment ?? p.repayment}; a further drawdown joins it on the same terms.`,
+      terms.rate === (l.rate ?? p.rate) && terms.frequency === (l.frequency ?? p.frequency),
+      `This credit line's running loan is at ${l.rate ?? p.rate}%, ${l.frequency ?? p.frequency}; a further drawdown joins it on the same terms.`,
     );
   return terms;
 }
@@ -145,7 +148,6 @@ export const loanCommands = {
       status: "Pending",
       createdAt: today(),
       createdBy: u.username,
-      reference: text(b.reference, "Bank reference"),
     };
     s.requests.unshift(r);
     entity = r.id;
@@ -207,11 +209,11 @@ export const loanCommands = {
           ...(t && {
             requestId: r.id,
             startDate: t.startDate,
+            ...(t.productType && { productType: t.productType }),
             rate: t.rate,
             interestCategory: t.interestCategory,
             frequency: t.frequency,
             interestCalc: t.interestCalc,
-            repayment: t.repayment,
           }),
         });
       }
@@ -219,8 +221,9 @@ export const loanCommands = {
         if (!loan.schedule)
           loan.schedule = repaymentSchedule(
             loan,
-            loan.repayment
-              ? { ...p, repayment: loan.repayment, tenure: termMonths(loan.disbursedAt, loan.maturity) }
+            // A drawdown with its own end date runs to it, on its sanction's repayment type.
+            loan.requestId
+              ? { ...p, tenure: termMonths(loan.disbursedAt, loan.maturity) }
               : p,
           );
       }

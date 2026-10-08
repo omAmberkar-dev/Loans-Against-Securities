@@ -48,8 +48,9 @@
   box-shadow: inset 3px 0 0 var(--sky);
 }
 :root:not([data-theme="dark"]) .sidebar nav button b {
-  background: var(--yellow);
-  color: #3d2c00;
+  background: var(--hover);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 :root:not([data-theme="dark"]) .workspace-state i {
   background: var(--green);

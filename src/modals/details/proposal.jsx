@@ -63,8 +63,8 @@ export function ApproveButton({ p, onDone }) {
         <ResultModal
           tone="error"
           title="Approval failed"
-          // A per-line summary (✓ / ✗ for each collateral line) reads one line each.
-          lines={[...failure.split(/ (?=[✓✗] )/), "The application is still pending. Nothing was approved."]}
+          // One paragraph per line: what failed, SAP's words, what SAP holds, what T001 has.
+          lines={[...failure.split("\n"), "The application is still pending. Nothing was approved."]}
           onClose={() => setFailure("")}
         />
       )}

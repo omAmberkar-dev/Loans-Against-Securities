@@ -94,6 +94,21 @@ export async function readProductTypes(masterService) {
     .filter((p) => p && COLLATERAL_CATEGORIES.includes(String(Number(p.category))))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
+/*
+ * The product types a drawdown is made with: ZFS_SD_TRMMASTER's ProductType rows of
+ * category 550, SAP's money-market loans (e.g. 23A "Loan Txn: LAS", 23E "Loan Txn: Term
+ * Loans"; human, 2026-10-07), filtered by SAP. Key ProductType (3), description
+ * ProductTypeName (30), from the service's $metadata (2026-10-07).
+ */
+export const DRAWDOWN_CATEGORIES = ["550"];
+export async function readDrawdownProductTypes(masterService) {
+  const filter = DRAWDOWN_CATEGORIES.map((c) => `ProductCategory eq '${c}'`).join(" or ");
+  const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
+  return rows
+    .filter((r) => typeof r.ProductType === "string" && r.ProductType.trim() && DRAWDOWN_CATEGORIES.includes(String(r.ProductCategory).trim()))
+    .map((r) => ({ code: r.ProductType.trim(), name: String(r.ProductTypeName ?? "").trim(), category: String(r.ProductCategory).trim() }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
 async function productType(code, masterService) {
   const p = (await readProductTypes(masterService)).find((x) => x.code === String(code ?? "").trim());
   if (!p) throw new DomainError("Select a product type from SAP's product type list.");
