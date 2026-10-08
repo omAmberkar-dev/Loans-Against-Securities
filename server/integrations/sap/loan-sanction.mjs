@@ -324,7 +324,7 @@ export async function syncApplicationSanction(p, service) {
  * Shown in local time. A row never changed has ChangedDate null and ChangedTime
  * "00:00:00": no change, not midnight.
  */
-function sapStamp(d, t) {
+export function sapStamp(d, t) {
   if (!d) return { date: "", time: "" };
   const at = new Date(`${d}T${t || "00:00:00"}Z`);
   return Number.isNaN(at.getTime()) ? { date: d, time: t || "" } : localStamp(at);

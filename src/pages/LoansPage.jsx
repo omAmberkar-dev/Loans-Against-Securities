@@ -7,27 +7,32 @@ import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { CheckerApprovalQueue, queueRows, useApiDrawdowns } from "./loans/CheckerApprovalQueue.jsx";
 import { LoanDrawdownsMaker } from "./loans/LoanDrawdownsMaker.jsx";
 export function LoansPage() {
   const {
+    customerName,
     data,
     drawdown,
     lc,
     loanRows,
     maker,
     pending,
-    requestCols,
     setModal,
     tab,
     tabs,
   } = useWorkspace();
+  // The checker's queue: drawdowns from the API only (CheckerApprovalQueue.jsx).
+  const queue = useApiDrawdowns(data, !maker);
   // The maker's page is the Drawdown Workbench; the checker keeps the original page below.
   if (maker) return <LoanDrawdownsMaker />;
+  const rows = queueRows(queue.records, data.requests, customerName);
+  const waiting = rows.filter((r) => r.status === "Pending").length;
   return (
     <>
       {tabs([
         ["loans", "Loan portfolio"],
-        ["requests", `Approval queue (${pending.length})`],
+        ["requests", `Approval queue (${queue.loading ? pending.length : waiting})`],
       ])}
       {(tab || "loans") === "loans" ? (
         <Panel
@@ -50,19 +55,7 @@ export function LoansPage() {
           />
         </Panel>
       ) : (
-        <Panel
-          title="Maker–checker workbench"
-          subtitle="A request must be approved by someone other than its maker"
-        >
-          <Table
-            cols={requestCols}
-            rows={data.requests}
-            name="Requests"
-            filters={["Pending", "Approved", "Rejected"]}
-            filterKey="status"
-            onRow={(r) => setModal({ type: "request", id: r.id })}
-          />
-        </Panel>
+        <CheckerApprovalQueue queue={queue} rows={rows} setModal={setModal} />
       )}
     </>
   );

@@ -17,7 +17,8 @@ export function DrawdownWorkbench({ rows, onDrawdown }) {
     () =>
       rows.map((r) => ({
         ...r,
-        available: r.limit - r.utilised,
+        // The maker page's figure (drawing power, net of pending drawdowns) when it has one.
+        available: r.available ?? r.limit - r.utilised,
         pct: utilisationPct(r.limit, r.utilised),
         bucket: bucketOf(r.startDate, r.endDate),
         status: statusOf(r.endDate),

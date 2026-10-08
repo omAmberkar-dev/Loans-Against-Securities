@@ -13,6 +13,7 @@ import {
 } from "./CollateralLines.jsx";
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf } from "./fields.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
@@ -275,7 +276,6 @@ export function workflowForms(workspace) {
     const inProduct = (v) => inCode(v).filter((p) => p.productId === v.productId);
     const inCustomer = (v) => inProduct(v).filter((p) => p.customerId === v.customerId);
     const available = (v) => data.drawingPower?.[v.proposalId] ?? null;
-    const calc = `Actual / ${data.settings.dayBasis}`;
     // The drawdown terms a sanction starts the form with.
     const termsFrom = (p) => {
       const l = p && running(p);
@@ -283,7 +283,8 @@ export function workflowForms(workspace) {
         startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
         endDate: l?.maturity || p?.endDate || "",
         rate: p ? `${l?.rate ?? p.rate}%` : "",
-        frequency: l?.frequency || p?.frequency || "",
+        // The sanction's frequency as SAP's code ("Monthly" → "01").
+        frequency: FREQUENCIES.find((o) => o.value === (l?.frequency || "") || o.label === (l?.frequency || p?.frequency))?.value || "",
       };
     };
     const picked = sanction(pid);
@@ -366,8 +367,8 @@ export function workflowForms(workspace) {
               : undefined,
         }),
         nf("interestCategory", "Interest category", {
-          options: ["Fixed", "Variable"],
-          default: "Fixed",
+          options: INTEREST_CATEGORIES,
+          default: INTEREST_CATEGORIES[0].value,
         }),
         nf("rate", "Interest rate (%)", {
           type: "percent",
@@ -376,11 +377,15 @@ export function workflowForms(workspace) {
           check: (v) =>
             v.rate === 0 ? "Must be above 0%." : v.rate > 50 ? "Cannot be more than 50%." : undefined,
         }),
-        nf("frequency", "Frequency", {
-          options: ["Monthly", "Quarterly", "Annually", "Semi-Annually", "At End of Term"],
-          tip: "How often interest is billed",
+        nf("frequency", "Frequency", { options: FREQUENCIES, tip: "How often interest is billed" }),
+        nf("interestCalc", "Interest calc. method", { options: CALC_METHODS, default: CALC_METHODS[0].value }),
+        nf("monthEnd", "Month end", {
+          options: [
+            { value: MONTH_END.no, label: "No" },
+            { value: MONTH_END.yes, label: "Yes" },
+          ],
+          default: MONTH_END.no,
         }),
-        nf("interestCalc", "Interest calc. method", { options: [calc], default: calc }),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateral", "Collateral", {
           component: DrawdownCollateral,

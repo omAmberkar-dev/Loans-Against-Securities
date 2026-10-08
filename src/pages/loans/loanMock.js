@@ -3,12 +3,6 @@
  * this one file so loanService.js can swap it for the real API without touching the UI.
  */
 
-/* Mirrors INTEREST_CATEGORIES in server/services/commands/loans.mjs. */
-export const INTEREST_CATEGORIES = ["Fixed", "Variable"];
-/* The interest frequencies a drawdown offers (human, 2026-10-07); mirrors
-   DRAWDOWN_FREQUENCIES in server/services/commands/loans.mjs. Display text is the value:
-   no SAP drawdown service exists yet to map them to codes. */
-export const FREQUENCIES = ["Monthly", "Quarterly", "Annually", "Semi-Annually", "At End of Term"];
 
 /* A facility whose SAP row carries no utilisation (a non-LAS row) is shown as unused. */
 export const DUMMY_UTILISED = 0; // <== DUMMY – replace with API later

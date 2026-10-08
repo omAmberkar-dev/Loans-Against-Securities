@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
+import { createDrawdownRow, decideDrawdownRow } from "./drawdown.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
@@ -314,6 +315,19 @@ export async function prepareCommand(s, u, action, b, configPath) {
     const service = sapLasSanctionService(configPath);
     if (!service) return pre;
     return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
+  }
+  /* A drawdown request, in live mode: its LasDrawdown row first (drawdown.mjs); SAP's
+     SrNo is kept on the request. A refusal refuses the request. */
+  if (action === "drawdownRequest") {
+    if (effectiveSapMode() !== "live") return undefined;
+    return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
+  }
+  /* The checker's decision on a drawdown, in live mode: its LasDrawdown row's status
+     first (02 approved, 03 rejected). Other requests are LAS's own. */
+  if (action === "requestDecide") {
+    if (effectiveSapMode() !== "live") return undefined;
+    const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath));
+    return lasDrawdownStatus ? { lasDrawdownStatus } : undefined;
   }
   /* Deleting an application deletes its SAP row first (live mode). */
   if (action === "proposalDelete") {

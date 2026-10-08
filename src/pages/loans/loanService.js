@@ -5,6 +5,7 @@
  * other rows are still mocked in loanMock.js.
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
+import { INTEREST_CATEGORIES } from "./drawdownCodes.js";
 import { DUMMY_UTILISED, dummyDrawdowns } from "./loanMock.js";
 
 /* Approved sanctions (Status 02; the sample rows carry it too) as workbench facilities. */
@@ -46,10 +47,11 @@ export function loadProductTypes() {
 }
 
 /*
- * Create Drawdown: the drawdown request the Loans page's "Request drawdown" made — the
- * drawdownRequest command, which checks the sanction, the dates, the terms and the
- * drawing power, and puts the request in the checker's Approval queue. Returns the
- * register row, numbered with the request's id.
+ * Create Drawdown: the drawdownRequest command, which checks the sanction, the dates, the
+ * terms and the drawing power, creates the drawdown's LasDrawdown row in SAP (live mode,
+ * server/integrations/sap/drawdown.mjs), and puts the request in the checker's Approval
+ * queue. The terms travel as SAP's codes. Returns the register row, numbered with SAP's
+ * Drawdown No.
  */
 export async function createDrawdown(facility, form) {
   if (!facility.applicationId)
@@ -64,9 +66,12 @@ export async function createDrawdown(facility, form) {
     rate: form.rate,
     frequency: form.frequency,
     interestCalc: form.calcMethod,
+    monthEnd: form.monthEnd,
   });
   return {
-    txnNo: r.id,
+    // SAP's Drawdown No (LasDrawdown SrNo, live mode), else LAS's request id.
+    txnNo: r.srNo || r.id,
+    message: r.message || "",
     facilityId: facility.id,
     facilityNo: facility.txnNo,
     bp: facility.bp,
@@ -77,7 +82,7 @@ export async function createDrawdown(facility, form) {
     endDate: form.endDate,
     amount: form.amount,
     currency: form.currency,
-    interestCategory: form.interestCategory,
+    interestCategory: INTEREST_CATEGORIES.find((o) => o.value === form.interestCategory)?.label || form.interestCategory,
     status: "Pending",
   };
 }

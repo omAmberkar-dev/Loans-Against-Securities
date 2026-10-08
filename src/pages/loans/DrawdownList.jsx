@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
 import { Pager } from "./Pager.jsx";
+import { INTEREST_CATEGORIES, labelOf } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
@@ -18,7 +19,7 @@ const COLS = [
   ["endDate", "End Date", (r) => date(r.endDate), "date"],
   ["amount", "Drawdown Amount", (r) => fmtAmount(r.amount, r.currency), "num"],
   ["currency", "Currency", (r) => r.currency],
-  ["interestCategory", "Fixed / Variable", (r) => r.interestCategory],
+  ["interestCategory", "Fixed / Variable", (r) => labelOf(INTEREST_CATEGORIES, r.interestCategory)],
 ];
 const sortValue = (key, r) => r[key] ?? "";
 

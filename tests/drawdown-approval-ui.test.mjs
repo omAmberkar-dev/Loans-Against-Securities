@@ -4,6 +4,9 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
 import { seed } from "../server/db/seed.mjs";
 import { command, snapshot } from "../server/services/index.mjs";
+import { lasDrawdownRecords } from "../server/integrations/sap/drawdown.mjs";
+import { pendingDrawdowns } from "../server/services/commands/loans.mjs";
+import { drawingPower, valuation } from "../server/services/valuation.mjs";
 
 /*
  * The checker's drawdown approval popup (Loan & Drawdowns → Approval Queue), in an
@@ -37,7 +40,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   const maker = { username: "maker", role: "maker" },
     checker = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "Fixed", rate: 9.25, frequency: "Quarterly", interestCalc: "Actual / 365" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01" };
   // Two requests from the maker: one to reject, one to approve.
   const toReject = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 10000, productType: "23A", ...terms }).id;
   const toApprove = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 20000, ...terms }).id;
@@ -46,6 +49,15 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user: checker });
     if (url === "/api/state") return ok(snapshot(state));
+    // The Approval Queue's drawdowns, as the server builds them (simulation: LAS's requests).
+    if (url === "/api/sap/drawdowns")
+      return ok({
+        source: "las",
+        records: lasDrawdownRecords(state, {
+          utilisation: (x) => valuation(state, x.id).outstanding,
+          available: (x, r) => Math.max(0, drawingPower(state, x) - pendingDrawdowns(state, x.id)) + (r?.status === "Pending" ? r.amount : 0),
+        }),
+      });
     if (url === "/api/sap/drawdown-product-types") return ok({ records: [{ code: "23A", name: "Loan Txn: LAS", category: "550" }] });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
@@ -93,10 +105,14 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   assert.deepEqual(value("Drawdown Amount"), ["10,000"]);
   assert.deepEqual(value("Start Date"), [dmy(p.startDate)]);
   assert.deepEqual(value("Interest Rate"), ["9.25%"]);
+  // SAP's codes shown as their labels.
   assert.deepEqual(value("Interest Frequency"), ["Quarterly"]);
+  assert.deepEqual(value("Calculation Method"), ["ACT/366"]);
+  assert.deepEqual(value("Interest Category"), ["Fixed"]);
+  assert.deepEqual(value("Month End"), ["Yes"]);
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
   assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 1);
-  for (const gone of ["Month End", "Repayment", "Fees", "Reference", "Beneficiary"])
+  for (const gone of ["Repayment", "Fees", "Reference", "Beneficiary"])
     assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
   for (const dd of dialog().querySelectorAll(".dd-approval dd")) assert.notEqual(dd.textContent.trim(), "", "no blank value");
   // Footer: Close | Reject | Approve.

@@ -12,9 +12,9 @@ export function requestDetail(workspace) {
     sub = "",
     body = null,
     actions = null;
+  // A drawdown opened from the Approval Queue: its own read-only view, from the API record.
+  if (modal.drawdown) return drawdownApprovalDetail(workspace, modal.drawdown);
   const r = data.requests.find((r) => r.id === modal.id);
-  // A drawdown has its own read-only approval view (Loan & Drawdowns → Approval Queue).
-  if (r.type === "Drawdown") return drawdownApprovalDetail(workspace, r);
   title = r.type + " request";
   sub = r.id;
   body = (

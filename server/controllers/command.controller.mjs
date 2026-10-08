@@ -48,6 +48,7 @@ export async function runCommand({ req, res, user: u }) {
       collateralMasterCreate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterUpdate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
+      drawdownRequest: "SAP_LAS_DRAWDOWN_FAILED",
     }[b.action];
     if (failed && effectiveSapMode() === "live") {
       try {
@@ -106,6 +107,12 @@ export async function runCommand({ req, res, user: u }) {
         } else if (pre?.lasSanction && b.action === "proposalDelete") {
           detail = `SAP row ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} was deleted but application ${b.payload?.id || "unknown"} was not: ${e.message}`;
           console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
+        } else if (pre?.lasDrawdownStatus) {
+          detail = `SAP drawdown ${pre.lasDrawdownStatus.srNo} (company code ${pre.lasDrawdownStatus.companyCode}) was set to status ${pre.lasDrawdownStatus.status} but the decision was not saved in LAS: ${e.message}`;
+          console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
+        } else if (pre?.lasDrawdown) {
+          detail = `SAP drawdown row ${pre.lasDrawdown.srNo} was created in company code ${pre.lasDrawdown.companyCode} (LasDrawdown) but the drawdown request was not saved: ${e.message}`;
+          console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
         } else if (pre?.record) {
           // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
           detail = `${pre.message} LAS did not save its side of it (ISIN, LTV): ${e.message}`;
@@ -122,7 +129,9 @@ export async function runCommand({ req, res, user: u }) {
         ? "SAP_FACILITY_ORPHANED"
         : pre?.lasSanction
           ? "SAP_LAS_SANCTION_ORPHANED"
-          : pre?.record
+          : pre?.lasDrawdown || pre?.lasDrawdownStatus
+            ? "SAP_LAS_DRAWDOWN_ORPHANED"
+            : pre?.record
             ? "SAP_SECURITY_CLASS_ORPHANED"
             : "";
     if (orphan) {
@@ -177,6 +186,21 @@ export async function runCommand({ req, res, user: u }) {
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
           : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+    });
+  /* A drawdown decision in live mode says what SAP's row now holds. */
+  if (pre?.lasDrawdownStatus)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Drawdown ${pre.lasDrawdownStatus.srNo} ${pre.lasDrawdownStatus.status === "02" ? "approved" : "rejected"}; SAP status ${pre.lasDrawdownStatus.status}.`,
+    });
+  /* A drawdown request in live mode names SAP's number for it. */
+  if (pre?.lasDrawdown)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      srNo: pre.lasDrawdown.srNo,
+      message: `Drawdown created. Drawdown No: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

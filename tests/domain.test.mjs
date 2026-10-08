@@ -124,10 +124,12 @@ function sanctionTerms(s, pid) {
   return {
     startDate: p.startDate || new Date().toISOString().slice(0, 10),
     endDate: p.endDate || tenureEnd(p),
-    interestCategory: "Fixed",
+    interestCategory: "1",
     rate: p.rate,
-    frequency: p.frequency,
-    interestCalc: `Actual / ${s.settings.dayBasis}`,
+    // SAP's codes: the sanction's frequency (Monthly "01", Quarterly "02"), ACT/365 "3", no month end.
+    frequency: { Monthly: "01", Quarterly: "02" }[p.frequency],
+    interestCalc: "3",
+    monthEnd: "02",
     repayment: p.repayment,
   };
 }

@@ -1,6 +1,9 @@
 import { readWorkspace } from "../db/workspace.repository.mjs";
 import { sendJson } from "../http/response.mjs";
-import { sapService } from "../integrations/sap/customer.mjs";
+import { effectiveSapMode, sapService } from "../integrations/sap/customer.mjs";
+import { lasDrawdownRecords, readDrawdowns } from "../integrations/sap/drawdown.mjs";
+import { pendingDrawdowns } from "../services/commands/loans.mjs";
+import { drawingPower, valuation } from "../services/valuation.mjs";
 import {
   lasSancService,
   readBusinessPartners,
@@ -40,4 +43,27 @@ export async function getCollateralMaster({ res }) {
   return sendJson(res, 200, {
     records: await readCollateralMaster(readWorkspace(), sapService("trmSecClass"), lasSancService()),
   });
+}
+
+/*
+ * GET /api/sap/drawdowns — the checker's drawdowns. Live mode: SAP's LasDrawdown rows
+ * with their facility and partner from SAP (drawdown.mjs readDrawdowns); simulation: LAS's
+ * own requests in the same shape. Utilised is the facility's outstanding; Available is
+ * what it may draw before this request (drawing power is net of it while pending).
+ */
+export async function getDrawdowns({ res }) {
+  const s = readWorkspace();
+  const figures = {
+    utilisation: (p) => valuation(s, p.id).outstanding,
+    available: (p, r) =>
+      Math.max(0, drawingPower(s, p) - pendingDrawdowns(s, p.id)) + (r?.status === "Pending" ? r.amount : 0),
+  };
+  if (effectiveSapMode() !== "live")
+    return sendJson(res, 200, { source: "las", records: lasDrawdownRecords(s, figures) });
+  const records = await readDrawdowns(
+    s,
+    { drawdown: sapService("lasDrawdown"), facility: sapService("trmFac"), partners: lasSancService() },
+    figures,
+  );
+  return sendJson(res, 200, { source: "sap", records });
 }

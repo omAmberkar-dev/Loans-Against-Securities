@@ -15,7 +15,7 @@ import { createDrawdown, loadFacilities } from "./loanService.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
-  const { reload } = useWorkspace();
+  const { data, reload } = useWorkspace();
   const [view, setView] = useState("workbench"),
     [facilities, setFacilities] = useState(null),
     [error, setError] = useState(""),
@@ -30,19 +30,33 @@ export function LoanDrawdownsMaker() {
       })
       .catch((e) => setError(e.message));
   }, []);
-  /* The workbench's utilised amount: the facility's own, plus drawdowns made this session. */
-  const rows = useMemo(() => {
-    const added = {};
-    for (const d of drawdowns.filter((d) => d.session))
-      added[d.facilityId] = (added[d.facilityId] || 0) + d.amount;
-    return (facilities || []).map((f) => ({ ...f, utilised: f.utilised + (added[f.id] || 0) }));
-  }, [facilities, drawdowns]);
+  /*
+   * Each facility's figures as the server checks a drawdown against them: Current Amount
+   * is what is drawn plus the drawdowns waiting for the checker; Available Amount is LAS's
+   * drawing power (already net of those), the figure behind "Cannot exceed the ₹… this
+   * sanction may still draw". A facility with no LAS application keeps the feed's figures.
+   */
+  const rows = useMemo(
+    () =>
+      (facilities || []).map((f) => {
+        if (!f.applicationId) return { ...f, available: f.limit - f.utilised };
+        const pending = data.requests
+          .filter((r) => r.proposalId === f.applicationId && r.type === "Drawdown" && r.status === "Pending")
+          .reduce((a, r) => a + r.amount, 0);
+        const utilised = f.utilised + pending;
+        const power = data.drawingPower?.[f.applicationId];
+        return { ...f, utilised, available: power ?? f.limit - utilised };
+      }),
+    [facilities, data],
+  );
 
   async function create(facility, form) {
     const record = await createDrawdown(facility, form);
     setDrawdowns((list) => [{ ...record, session: true }, ...list]);
     setTarget(null);
-    setNotice(`Drawdown request ${record.txnNo} for facility ${facility.txnNo} sent to the checker for approval.`);
+    setNotice(
+      `${record.message || `Drawdown request ${record.txnNo} created.`} Facility ${facility.txnNo}: sent to the checker for approval.`,
+    );
     await reload();
   }
 

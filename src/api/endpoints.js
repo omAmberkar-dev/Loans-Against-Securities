@@ -22,6 +22,7 @@ export const getBusinessPartners = () => request("/sap/business-partners");
 // Collateral master maintenance (ZFS_SD_TRMSECCLASS); writes go through runCommand.
 export const getProductTypes = () => request("/sap/product-types");
 export const getDrawdownProductTypes = () => request("/sap/drawdown-product-types");
+export const getDrawdowns = () => request("/sap/drawdowns");
 export const getCollateralMaster = () => request("/sap/collateral-master");
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });

@@ -200,6 +200,14 @@
 .ld-modal .section-label {
   margin: 14px 0 8px;
 }
+/* The Month End tick box, level with the fields beside it. */
+.ld-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 22px;
+  font-size: 13px;
+}
 .ld-busy {
   display: inline-flex;
   align-items: center;

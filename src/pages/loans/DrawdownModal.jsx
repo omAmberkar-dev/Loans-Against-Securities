@@ -8,18 +8,15 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
 import { date } from "../../utils/format.js";
-import { FREQUENCIES, INTEREST_CATEGORIES } from "./loanMock.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
 
-/* Plain lists as the pick lists' options. */
-const asOptions = (list) => list.map((o) => ({ value: o.value ?? o, label: o.label ?? o }));
+const has = (list, v) => list.some((o) => o.value === v);
 
 export function DrawdownModal({ facility, onClose, onCreate }) {
   const { data } = useWorkspace();
-  // The one interest calculation LAS accrues with; the server accepts only it.
-  const calc = `Actual / ${data.settings.dayBasis}`;
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
   const drawable = data.drawingPower?.[facility.applicationId];
   const [busy, setBusy] = useState(false),
@@ -32,10 +29,12 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
       startDate: "",
       endDate: "",
       amountText: "",
-      interestCategory: INTEREST_CATEGORIES[0],
+      // SAP's codes, never the labels: Fixed "1", Monthly "01", ACT/365 "3", Month End "02".
+      interestCategory: INTEREST_CATEGORIES[0].value,
       rate: "",
-      calcMethod: calc,
-      frequency: FREQUENCIES[0],
+      calcMethod: CALC_METHODS[0].value,
+      frequency: FREQUENCIES[0].value,
+      monthEnd: false,
     });
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
@@ -53,7 +52,8 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     setForm((f) => ({ ...f, [k]: v }));
   };
   const pick = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
-  const available = facility.limit - facility.utilised;
+  // The same figure the server checks against (LoanDrawdownsMaker.jsx rows).
+  const available = facility.available ?? facility.limit - facility.utilised;
   const amount = parseDrawdownAmount(form.amountText);
   // Whether the amount has been left or entered once: its error shows from then on.
   const [amountLeft, setAmountLeft] = useState(false);
@@ -79,7 +79,9 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     const rate = form.rate.trim().replace(/%$/, "");
     if (rate === "") e.rate = "Required";
     else if (!/^\d+(\.\d+)?$/.test(rate)) e.rate = "Enter a number, e.g. 8.50";
-    if (!FREQUENCIES.includes(form.frequency)) e.frequency = "Required";
+    if (!has(INTEREST_CATEGORIES, form.interestCategory)) e.interestCategory = "Required";
+    if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
+    if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
@@ -99,7 +101,13 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     setFailure("");
     try {
       const productDesc = types.list.find((p) => p.value === form.productType)?.description || "";
-      await onCreate(facility, { ...form, productDesc, amount: amount.value, rate: Number(form.rate.trim().replace(/%$/, "")) });
+      await onCreate(facility, {
+        ...form,
+        productDesc,
+        amount: amount.value,
+        rate: Number(form.rate.trim().replace(/%$/, "")),
+        monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
+      });
     } catch (err) {
       // The popup stays open with what was typed; the button comes back.
       setFailure(err.message);
@@ -210,20 +218,26 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
 
           <h3 className="section-label">Interest Details</h3>
           <div className="ld-grid two">
-            <Field label="Interest Category">
-              <Combo label="Interest Category" options={asOptions(INTEREST_CATEGORIES)} value={form.interestCategory} onChange={pick("interestCategory")} />
+            <Field label="Interest Category" required>
+              <Combo label="Interest Category" options={INTEREST_CATEGORIES} value={form.interestCategory} onChange={pick("interestCategory")} />
+              {err("interestCategory")}
             </Field>
             <Field label="Interest Rate (%)" required>
               <input className="amount" inputMode="decimal" placeholder="e.g. 8.50" value={form.rate} onChange={set("rate")} />
               {err("rate")}
             </Field>
             <Field label="Interest Frequency" required>
-              <Combo label="Interest Frequency" options={asOptions(FREQUENCIES)} value={form.frequency} onChange={pick("frequency")} />
+              <Combo label="Interest Frequency" options={FREQUENCIES} value={form.frequency} onChange={pick("frequency")} />
               {err("frequency")}
             </Field>
-            <Field label="Interest Calculation Method">
-              <Combo label="Interest Calculation Method" options={asOptions([calc])} value={form.calcMethod} onChange={pick("calcMethod")} />
+            <Field label="Interest Calculation Method" required>
+              <Combo label="Interest Calculation Method" options={CALC_METHODS} value={form.calcMethod} onChange={pick("calcMethod")} />
+              {err("calcMethod")}
             </Field>
+            <label className="ld-check">
+              <input type="checkbox" checked={form.monthEnd} onChange={(e) => setForm((f) => ({ ...f, monthEnd: e.target.checked }))} />
+              Month End
+            </label>
           </div>
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>

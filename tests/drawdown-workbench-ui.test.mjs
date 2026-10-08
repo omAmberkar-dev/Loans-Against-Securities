@@ -7,7 +7,7 @@ import { command, snapshot } from "../server/services/index.mjs";
 
 /*
  * The Drawdown Workbench's "+ Drawdown" popup, in an in-memory DOM: Basic Details only
- * (no Fee/Charges tab, Month End or Repayment Structure), SAP's loan product types with a
+ * (no Fee/Charges tab or Repayment Structure; Month End is back), SAP's loan product types with a
  * loader while they load and a Retry when they fail, the five interest frequencies, the
  * required fields, and one Create Drawdown per click — a real drawdownRequest on the
  * facility's LAS application, as the Loans page's "Request drawdown" made. The loader
@@ -114,14 +114,25 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.match(doc.body.textContent, /Loading facilities/);
   releaseSanctions();
   await until(() => doc.querySelector(".ld-add"), "workbench row");
+  // The row's Utilised and Available (columns 10 and 11): the figures the server checks with.
+  const figures = () => {
+    const cells = [...doc.querySelector(".ld-add").closest("tr").querySelectorAll("td")].map((td) => td.textContent);
+    return [cells[9], cells[10]];
+  };
+  const inr = (n) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n);
+  const powerBefore = snapshot(state).drawingPower[p.id];
+  assert.equal(figures()[1], inr(powerBefore));
   doc.querySelector(".ld-add").click();
   await until(() => dialog(), "popup");
+  const card = [...dialog().querySelectorAll(".ld-facts div")].find((d) => /Available Amount/.test(d.textContent));
+  assert.equal(card.querySelector("b").textContent, inr(powerBefore));
 
-  // Basic details only: none of the removed tab, checkbox or repayment fields.
+  // Basic details only: none of the removed tab or repayment fields.
   const text = dialog().textContent;
-  for (const gone of ["Fee/Charges", "Basic Details", "Month End", "Repayment Structure", "Repayment Method"])
+  for (const gone of ["Fee/Charges", "Basic Details", "Repayment Structure", "Repayment Method"])
     assert.ok(!text.includes(gone), `${gone} is gone`);
-  assert.equal(dialog().querySelectorAll('input[type="checkbox"]').length, 0);
+  // Month End is back (LasDrawdown has it): the one tick box.
+  assert.equal(dialog().querySelectorAll('input[type="checkbox"]').length, 1);
 
   // The first product type request fails: its error and Retry, no values made up.
   await until(() => /SAP could not be reached/.test(field("Product Type").textContent), "product type error");
@@ -136,11 +147,16 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.equal(typeCalls, 2);
   assert.deepEqual(await optionsOf("Product Type"), [["23A", "23A - Loan Txn: LAS"], ["23E", "23E - Loan Txn: Term Loans"]]);
 
-  // Exactly the five frequencies.
-  assert.deepEqual(
-    (await optionsOf("Interest Frequency")).map(([v]) => v),
-    ["Monthly", "Quarterly", "Annually", "Semi-Annually", "At End of Term"],
-  );
+  // Exactly the five frequencies and three calculation methods: labels shown, SAP's codes kept.
+  assert.deepEqual(await optionsOf("Interest Frequency"), [
+    ["01", "Monthly"],
+    ["02", "Quarterly"],
+    ["03", "Semi-Annually"],
+    ["04", "Annually"],
+    ["05", "End of Term"],
+  ]);
+  assert.deepEqual(await optionsOf("Interest Calculation Method"), [["3", "ACT/365"], ["4", "ACT/366"], ["6", "ACT/ACTY"]]);
+  assert.deepEqual(await optionsOf("Interest Category"), [["1", "Fixed"], ["2", "Variable"]]);
 
   // Required fields and the date and rate rules, before anything is created.
   const submit = () => dialog().querySelector('.modal-foot button[type="submit"]');
@@ -179,9 +195,21 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.match(field("End Date").textContent, /Cannot be before the Start Date/);
   assert.match(field("Interest Rate (%)").textContent, /Enter a number/);
 
-  // The interest calculation is the one LAS accrues with; the currency is the facility's.
-  assert.equal(trigger("Interest Calculation Method").textContent, "Actual / 365");
+  // Defaults: ACT/365, Monthly, Fixed, no month end; the currency is the facility's.
+  assert.equal(trigger("Interest Calculation Method").textContent, "ACT/365");
+  assert.equal(trigger("Interest Frequency").textContent, "Monthly");
+  assert.equal(dialog().querySelector(".ld-check input").checked, false);
   assert.equal(field("Currency").querySelector("input").value, "INR");
+  // Semi-Annually, ACT/ACTY and Month End: their codes must be what is sent.
+  const choose = async (label, code) => {
+    trigger(label).click();
+    await until(() => doc.querySelector(".combo-panel [role=option]"), label + " list");
+    [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === code).click();
+    await until(() => !doc.querySelector(".combo-panel"), label + " closed");
+  };
+  await choose("Interest Frequency", "03");
+  await choose("Interest Calculation Method", "6");
+  dialog().querySelector(".ld-check input").click();
 
   // Corrected: one request, with the loader in the button while it is sent.
   trigger("Product Type").click();
@@ -204,10 +232,11 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
       startDate: p.startDate,
       endDate: p.endDate,
       amount: 10000,
-      interestCategory: "Fixed",
+      interestCategory: "1",
       rate: 8.5,
-      frequency: "Monthly",
-      interestCalc: "Actual / 365",
+      frequency: "03",
+      interestCalc: "6",
+      monthEnd: "01",
     },
   });
   releaseCreate();
@@ -215,7 +244,15 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // A pending request for the checker, as "Request drawdown" made it.
   const r = state.requests.find((x) => x.type === "Drawdown" && x.proposalId === p.id && x.status === "Pending");
   assert.equal(r.status, "Pending");
-  assert.deepEqual([r.amount, r.terms.productType, r.terms.frequency, r.terms.rate], [10000, "23A", "Monthly", 8.5]);
-  await until(() => new RegExp(`Drawdown request ${r.id} for facility 100449 sent to the checker`).test(doc.body.textContent), "notice");
+  assert.deepEqual(
+    [r.amount, r.terms.productType, r.terms.frequency, r.terms.interestCalc, r.terms.interestCategory, r.terms.monthEnd, r.terms.rate],
+    // Stored as the values; the request above carried the keys.
+    [10000, "23A", "Semi-Annually", "ACT/ACTY", "Fixed", "Yes", 8.5],
+  );
+  // The pending request counts at once: Utilised up by it, Available down by it.
+  await until(() => figures()[1] === inr(powerBefore - 10000), "available after the request");
+  assert.equal(figures()[1], inr(snapshot(state).drawingPower[p.id]));
+  // Simulation: no SAP row, so LAS's request id names it.
+  await until(() => new RegExp(`Drawdown request ${r.id} created\\. Facility 100449: sent to the checker`).test(doc.body.textContent), "notice");
   dom.window.close();
 });
