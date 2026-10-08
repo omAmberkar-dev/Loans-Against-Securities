@@ -3,6 +3,7 @@ import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
@@ -322,12 +323,28 @@ export async function prepareCommand(s, u, action, b, configPath) {
     if (effectiveSapMode() !== "live") return undefined;
     return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   }
-  /* The checker's decision on a drawdown, in live mode: its LasDrawdown row's status
-     first (02 approved, 03 rejected). Other requests are LAS's own. */
+  /* The checker's decision on a drawdown, in live mode. Approve: the drawdown's TRM deal
+     (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
+     LasDrawdown row (status 02 and the deal number). Reject: the row's status 03 only.
+     Other requests are LAS's own. */
   if (action === "requestDecide") {
     if (effectiveSapMode() !== "live") return undefined;
-    const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath));
-    return lasDrawdownStatus ? { lasDrawdownStatus } : undefined;
+    const r = s.requests.find((x) => x.id === b.id);
+    if (r?.type !== "Drawdown") return undefined;
+    let instrument;
+    if (b.decision === "Approve")
+      instrument = await createDrawdownInstrument(s, u, b, {
+        instrument: sapService("trmIrate", configPath),
+        dealItem: sapService("trmDealItem", configPath),
+      });
+    try {
+      const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), instrument?.number);
+      return { ...(instrument && { instrument }), ...(lasDrawdownStatus && { lasDrawdownStatus }) };
+    } catch (e) {
+      // The deal and its frequency are made: the next Approve reuses them.
+      if (instrument) e.sapProgress = { number: instrument.number, companyCode: instrument.companyCode, frequencySet: true };
+      throw e;
+    }
   }
   /* Deleting an application deletes its SAP row first (live mode). */
   if (action === "proposalDelete") {

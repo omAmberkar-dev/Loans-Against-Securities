@@ -252,6 +252,33 @@ function sameCreate(r, v) {
   return r.ProductType === v.productType && String(r.LongName ?? "").trim() === v.longName;
 }
 
+/*
+ * Creates SAP did not answer in time, by the security they create (its ISIN, else its
+ * product type and long name). DS4 takes about 30 s to save one class whatever it holds
+ * (timed 2026-10-08: 30.6 s and 30.3 s, with or without Status; a delete takes 0.3 s),
+ * and handles creates one after another, so a create can wait behind others and outlast
+ * LAS's patience. SAP then saves it anyway, after LAS has said it failed; a retry in that
+ * window posted the same security twice (300072 and 300073, one ISIN). So after a
+ * timeout LAS keeps looking for the class for a while, and for PENDING_MS refuses to post
+ * the same security again until SAP shows it.
+ */
+const pendingAtSap = new Map();
+export const PENDING_MS = 10 * 60 * 1000;
+/* How long, and how often, LAS looks for a class SAP did not confirm in time. */
+export const SETTLE = { tries: 6, everyMs: 10000 };
+const pendingKey = (entitySet, v) =>
+  T002_SETS.includes(entitySet) && v.isin ? `ISIN ${v.isin}` : `${v.productType} ${v.longName}`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/* The class SAP saved after not answering in time, looked for SETTLE.tries times. */
+async function settled(service, entitySet, v) {
+  for (let i = 0; i < SETTLE.tries; i++) {
+    const found = await findCreated(service, entitySet, v).catch(() => null);
+    if (found) return found;
+    if (i < SETTLE.tries - 1) await wait(SETTLE.everyMs);
+  }
+  return null;
+}
+
 /* Writes in flight, by class (or, for a create, by product type and long name), so a
    double click cannot send the same change twice. Per process, like the other guards. */
 const inFlight = new Set();
@@ -314,24 +341,41 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
     limits,
     message: `Collateral created in SAP: security class ${securityClass} (${label}).${why ? " " + why : ""}`,
   });
+  const pending = pendingKey(type.entitySet, v);
   return once(`${type.code}|${v.longName}`, async () => {
     // A retry after a slow answer: SAP may already hold this class.
     const before = await findCreated(service, type.entitySet, v);
     if (before) {
+      pendingAtSap.delete(pending);
       if (!sameCreate(before, v))
         throw new DomainError(`ISIN ${v.isin} is already on security class ${before.SecurityClass} in SAP (${String(before.LongName ?? "").trim()}).`);
       return created(before.SecurityClass, "SAP had already saved it; it was not created twice.");
     }
+    // An earlier create of this security that SAP has not finished: never post it twice.
+    const since = pendingAtSap.get(pending);
+    if (since && Date.now() - since < PENDING_MS)
+      throw new DomainError(
+        `SAP is still saving the security class for ${pending} (sent ${Math.max(1, Math.round((Date.now() - since) / 60000))} min ago; SAP takes about 30 s per class and saves them one at a time). Refresh the list in a minute instead of creating it again.`,
+        409,
+      );
     let body;
     try {
       body = await write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class");
     } catch (e) {
-      // No answer is not "not created": look before reporting a failure.
+      // No answer is not "not created": look for a while before reporting a failure.
       if (e.status !== 503) throw e;
-      const after = await findCreated(service, type.entitySet, v).catch(() => null);
+      const after = await settled(service, type.entitySet, v);
       if (after && sameCreate(after, v)) return created(after.SecurityClass, "SAP was slow to answer, but it saved the class.");
-      throw e;
+      pendingAtSap.set(pending, Date.now());
+      throw Object.assign(
+        new DomainError(
+          `SAP has not confirmed the new security class yet: it takes about 30 s per class and saves them one at a time, so it may still be saving it. ${e.message.replace(/^SAP could not be reached, so the new security class was not confirmed\.\s*/, "")} Creating ${pending} again is held for ${PENDING_MS / 60000} minutes so it is not saved twice.`,
+          503,
+        ),
+        { audit: e.audit },
+      );
     }
+    pendingAtSap.delete(pending);
     const securityClass = String(body.SecurityClass ?? "").trim();
     if (!securityClass)
       throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);

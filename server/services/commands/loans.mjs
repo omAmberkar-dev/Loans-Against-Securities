@@ -168,7 +168,7 @@ export const loanCommands = {
   releaseRequest: servicingRequest,
   waiverRequest: servicingRequest,
   refundRequest: servicingRequest,
-  requestDecide(s, u, b) {
+  requestDecide(s, u, b, { pre } = {}) {
     const r = find(s.requests, b.id);
     own(u, r);
     check(r.status === "Pending", "Request has already been processed.");
@@ -192,6 +192,8 @@ export const loanCommands = {
       let l = runningLoan(s, p);
       // A request raised before drawdowns had terms runs on the sanction's.
       const t = r.terms;
+      // The drawdown's TRM deal (live mode, irate.mjs): SAP's FinancialTransaction.
+      if (pre?.instrument) r.sapInstrument = { number: pre.instrument.number, companyCode: pre.instrument.companyCode, frequencySet: true };
       if (p.productId === "LAS03")
         check(
           !s.loans.some((l) => l.proposalId === p.id),
@@ -220,6 +222,7 @@ export const loanCommands = {
           maturity: t ? t.endDate : addMonths(today(), p.tenure),
           ...(t && {
             requestId: r.id,
+            ...(r.sapInstrument && { sapTransaction: r.sapInstrument.number }),
             startDate: t.startDate,
             ...(t.productType && { productType: t.productType }),
             rate: t.rate,

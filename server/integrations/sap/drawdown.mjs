@@ -86,7 +86,7 @@ export const drawdownRowPath = (companyCode, srNo) =>
  * ETag. A refusal refuses the decision; a request with no SAP row needs nothing here.
  * Returns { srNo, companyCode, status } or undefined.
  */
-export async function decideDrawdownRow(s, u, b, service) {
+export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
   const r = s.requests.find((x) => x.id === b.id);
   if (r?.type !== "Drawdown" || !r.sapSrNo) return undefined;
   command(structuredClone(s), u, "requestDecide", b);
@@ -101,7 +101,9 @@ export async function decideDrawdownRow(s, u, b, service) {
     const etag = read.body?.["@odata.etag"];
     if (read.status !== 200 || !etag)
       throw sapFailed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so its status cannot be changed safely.`, 502);
-    const res = await sapRequest(service, "PATCH", path, "", { status }, { "if-match": etag });
+    // An approval also records the drawdown's TRM deal (API 1's FinancialTransaction).
+    const body = transactionNo ? { status, TransactionNo: transactionNo } : { status };
+    const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
     if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status };
     // The row changed since its ETag was read: read it and write once more.
     if (res.status === 412 && attempt === 1) continue;

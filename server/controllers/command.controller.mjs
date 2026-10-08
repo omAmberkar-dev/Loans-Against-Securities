@@ -68,6 +68,9 @@ export async function runCommand({ req, res, user: u }) {
         inTransaction((s) => {
           const p = s.proposals.find((x) => x.id === b.payload?.id);
           if (p) p.sapApproval = e.sapProgress;
+          // A drawdown's TRM deal made before a later step failed (irate.mjs).
+          const r = !p && s.requests.find((x) => x.id === b.payload?.id);
+          if (r) r.sapInstrument = e.sapProgress;
         });
       } catch (saveError) {
         console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
@@ -107,6 +110,9 @@ export async function runCommand({ req, res, user: u }) {
         } else if (pre?.lasSanction && b.action === "proposalDelete") {
           detail = `SAP row ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} was deleted but application ${b.payload?.id || "unknown"} was not: ${e.message}`;
           console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
+        } else if (pre?.instrument) {
+          detail = `SAP Interest Rate Instrument ${pre.instrument.number} (company code ${pre.instrument.companyCode}) was created for drawdown request ${b.payload?.id || "unknown"} but the approval was not saved in LAS: ${e.message}`;
+          console.error(`SAP_DRAWDOWN_INSTRUMENT_ORPHANED ${detail}`);
         } else if (pre?.lasDrawdownStatus) {
           detail = `SAP drawdown ${pre.lasDrawdownStatus.srNo} (company code ${pre.lasDrawdownStatus.companyCode}) was set to status ${pre.lasDrawdownStatus.status} but the decision was not saved in LAS: ${e.message}`;
           console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
@@ -129,8 +135,10 @@ export async function runCommand({ req, res, user: u }) {
         ? "SAP_FACILITY_ORPHANED"
         : pre?.lasSanction
           ? "SAP_LAS_SANCTION_ORPHANED"
-          : pre?.lasDrawdown || pre?.lasDrawdownStatus
-            ? "SAP_LAS_DRAWDOWN_ORPHANED"
+          : pre?.instrument
+            ? "SAP_DRAWDOWN_INSTRUMENT_ORPHANED"
+            : pre?.lasDrawdown || pre?.lasDrawdownStatus
+              ? "SAP_LAS_DRAWDOWN_ORPHANED"
             : pre?.record
             ? "SAP_SECURITY_CLASS_ORPHANED"
             : "";
@@ -186,6 +194,14 @@ export async function runCommand({ req, res, user: u }) {
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
           : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+    });
+  /* A drawdown approved in live mode names its TRM deal. */
+  if (pre?.instrument)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      transactionNo: pre.instrument.number,
+      message: `Drawdown approved. Interest Rate Instrument ${pre.instrument.number} created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
     });
   /* A drawdown decision in live mode says what SAP's row now holds. */
   if (pre?.lasDrawdownStatus)

@@ -83,6 +83,28 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdrawdown_o4_api/srvd_a2x/sap/zfs_sd_lasdrawdown/0001",
       "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No"
     },
+    "trmIrate": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
+      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility",
+      "defaults": {
+        "TransactionType": "100",
+        "ValuationClass": "006"
+      }
+    },
+    "trmDealItem": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmdealitem_o4_api/srvd_a2x/sap/zfs_sd_trmdealitem/0001",
+      "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition"
+    },
     "trmMaster": {
       "kind": "odata",
       "auth": "sap-ds4-las",

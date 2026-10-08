@@ -391,3 +391,42 @@ test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pag
     await fake.close();
   }
 });
+
+test("a create SAP has not finished is never posted again: the retry is held until SAP shows it", async () => {
+  const { SETTLE } = await import("../server/integrations/sap/security-class.mjs");
+  const saved = { ...SETTLE };
+  Object.assign(SETTLE, { tries: 2, everyMs: 50 }); // look twice, quickly
+  let finish;
+  try {
+    await live(
+      async (fake, cfg) => {
+        const s = seed();
+        const b = collateral({ isin: "ine002a01026", longName: "Slow bond" });
+        // SAP takes longer than LAS waits (timeoutMs 300) and has not saved it when LAS looks.
+        await assert.rejects(
+          prepareCommand(s, maker, "collateralMasterCreate", b, cfg),
+          (e) => e.status === 503 && /SAP has not confirmed the new security class yet/.test(e.message) && /Creating ISIN INE002A01026 again is held for 10 minutes/.test(e.message),
+        );
+        assert.equal(fake.state.requests.length, 1);
+        // The user retries at once: refused, nothing posted.
+        await assert.rejects(prepareCommand(s, maker, "collateralMasterCreate", b, cfg), (e) => e.status === 409 && /SAP is still saving the security class for ISIN INE002A01026/.test(e.message));
+        assert.equal(fake.state.requests.length, 1, "never posted twice");
+        // SAP finishes; the next attempt finds its class and records it, still without posting.
+        finish();
+        await new Promise((r) => setTimeout(r, 50));
+        const { pre } = await run(s, "collateralMasterCreate", b, cfg);
+        assert.equal(fake.state.requests.length, 1);
+        assert.match(pre.message, /security class 200300 .*SAP had already saved it; it was not created twice/);
+      },
+      {
+        respond: async (payload, url, method) => {
+          await new Promise((r) => (finish = r));
+          return sapAnswers(payload, url, method);
+        },
+      },
+    );
+  } finally {
+    Object.assign(SETTLE, saved);
+    finish?.();
+  }
+});

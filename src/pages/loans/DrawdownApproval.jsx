@@ -96,6 +96,7 @@ function DrawdownApprovalBody({ d }) {
         <Item label="Submitted on">{dmy(d.createdOn)}</Item>
         <Item label="Drawdown No (SAP)">{shown(d.srNo)}</Item>
         <Item label="LAS request">{shown(d.requestId)}</Item>
+        <Item label="TRM deal (Instrument)">{shown(d.transactionNo)}</Item>
         {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
       </dl>
 
