@@ -23,6 +23,7 @@ import {
   today,
 } from "../validation.mjs";
 import { termMonths } from "../loan-application.mjs";
+import { feesOf } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
 
 /* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
@@ -155,6 +156,8 @@ export const loanCommands = {
       amount,
       // The drawdown's own terms; the loan it makes runs on them (requestDecide).
       terms,
+      // Fee/Charges: posted on the drawdown's TRM deal when the checker's Approve creates it.
+      fees: feesOf(b.fees),
       // SAP's serial number of its LasDrawdown row (live mode), the Drawdown No; "" otherwise.
       sapSrNo: pre?.lasDrawdown?.srNo || "",
       status: "Pending",
@@ -193,7 +196,8 @@ export const loanCommands = {
       // A request raised before drawdowns had terms runs on the sanction's.
       const t = r.terms;
       // The drawdown's TRM deal (live mode, irate.mjs): SAP's FinancialTransaction.
-      if (pre?.instrument) r.sapInstrument = { number: pre.instrument.number, companyCode: pre.instrument.companyCode, frequencySet: true };
+      if (pre?.instrument)
+        r.sapInstrument = { number: pre.instrument.number, companyCode: pre.instrument.companyCode, frequencySet: true, feesPosted: pre.instrument.feesPosted || 0 };
       if (p.productId === "LAS03")
         check(
           !s.loans.some((l) => l.proposalId === p.id),

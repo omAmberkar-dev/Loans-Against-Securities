@@ -101,6 +101,8 @@ test("React screens render and application form persists through the API boundar
           ],
         };
       else if (url === "/api/sap/collateral-master") data = { records: SAP_COLLATERAL };
+      // The configured Fee/Charges flow types, as SAP describes them.
+      else if (url === "/api/sap/fee-flow-types") data = { records: [{ code: "1901", name: "Loan: Processing Fees" }, { code: "1909", name: "Loan: Legal Fees" }] };
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
@@ -353,6 +355,27 @@ test("React screens render and application form persists through the API boundar
     s.textContent.replace(" *", ""),
   );
   assert.deepEqual(labels.slice(0, 3), ["Company code", "Customer", "Customer type"]);
+  // Two tabs: Basic Details (open) with the existing form, Fees & Charges with the fee table.
+  const formTabs = [...form.querySelectorAll('[role="tab"]')];
+  assert.deepEqual(formTabs.map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"]]);
+  const panel = (name) => form.querySelector(`[role="tabpanel"][aria-label="${name}"]`);
+  assert.ok(!panel("Basic Details").hidden && panel("Fees & Charges").hidden);
+  assert.ok(panel("Fees & Charges").querySelector('table[aria-label="Fee/Charges"]'));
+  assert.ok(panel("Basic Details").textContent.includes("Company code"));
+  assert.equal(formTabs[0].type, "button", "a tab never submits the form");
+  // A hidden tab must not be the grid itself: .form-grid's display: grid would override
+  // `hidden` and show both tabs at once (the stylesheet is not loaded here, so check the shape).
+  for (const name of ["Basic Details", "Fees & Charges"]) {
+    assert.ok(!panel(name).classList.contains("form-grid"), `${name}: hidden is on a plain wrapper`);
+    assert.ok(panel(name).querySelector(":scope > .form-grid"), `${name}: its grid inside`);
+  }
+  // Switching shows Fees & Charges and hides Basic Details; the entered customer stays.
+  formTabs[1].click();
+  await pause();
+  assert.ok(panel("Basic Details").hidden && !panel("Fees & Charges").hidden);
+  formTabs[0].click();
+  await pause();
+  assert.ok(!panel("Basic Details").hidden && panel("Fees & Charges").hidden);
   for (const gone of ["Customer ID", "Customer code", "Customer name", "Customer status", "Loan type", "Collateral category"])
     assert.ok(!labels.includes(gone), `${gone} should not be a label`);
   // BP number and name read together; the BP number is the value submitted.

@@ -2,6 +2,7 @@ import { readWorkspace } from "../db/workspace.repository.mjs";
 import { sendJson } from "../http/response.mjs";
 import { effectiveSapMode, sapService } from "../integrations/sap/customer.mjs";
 import { lasDrawdownRecords, readDrawdowns } from "../integrations/sap/drawdown.mjs";
+import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
 import {
@@ -36,6 +37,13 @@ export async function getProductTypes({ res }) {
    application's Collateral type picks from (the form keeps Equity and MF's). */
 export async function getSanctionCollateralTypes({ res }) {
   return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster"), SANCTION_COLLATERAL_CATEGORIES) });
+}
+
+/* GET /api/sap/fee-flow-types — the Fee/Charges flow types: SAP's (FlowType, contract
+   type 5) of the codes configured in trmDealItem.defaults.FeeFlowTypes. */
+export async function getFeeFlowTypes({ res }) {
+  const codes = sapService("trmDealItem").defaults?.FeeFlowTypes || [];
+  return sendJson(res, 200, { records: await readFeeFlowTypes(sapService("trmMaster"), codes) });
 }
 
 /* GET /api/sap/drawdown-product-types — SAP's loan product types (ZFS_SD_TRMMASTER

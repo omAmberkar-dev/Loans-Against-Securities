@@ -28,6 +28,7 @@ import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { addMonths } from "../../services/schedule.mjs";
 import { CALC_METHODS, keyOf } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { postFees } from "./fees.mjs";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
 
@@ -150,14 +151,31 @@ export async function createDrawdownInstrument(s, u, b, services) {
   if (!r.terms?.productType) throw failed("Drawdown / Interest Rate Instrument creation failed.", "The drawdown has no product type.", 400);
   if (inFlight.has(r.id)) throw new DomainError("This drawdown is already being approved in SAP. Wait for it to finish.", 409);
   inFlight.add(r.id);
-  const progress = { number: r.sapInstrument?.number || "", companyCode: p.companyCode, frequencySet: !!r.sapInstrument?.frequencySet };
+  const progress = {
+    number: r.sapInstrument?.number || "",
+    companyCode: p.companyCode,
+    frequencySet: !!r.sapInstrument?.frequencySet,
+    feesPosted: r.sapInstrument?.feesPosted || 0,
+  };
   try {
     if (!progress.number) progress.number = await createInstrument(p, r, services.instrument);
     if (strategy.via === "condition" && !progress.frequencySet) {
       await configureFrequency(p, r, progress.number, strategy, services.dealItem);
       progress.frequencySet = true;
     }
-    return { number: progress.number, companyCode: p.companyCode, frequency: r.terms.frequency, via: strategy.via };
+    // The maker's Fee/Charges on the deal, now that SAP has numbered it.
+    const fees = r.fees || [];
+    if (progress.feesPosted < fees.length) {
+      try {
+        progress.feesPosted = await postFees(services.dealItem, p.companyCode, progress.number, fees, progress.feesPosted);
+      } catch (e) {
+        progress.feesPosted = e.feesPosted ?? progress.feesPosted;
+        throw Object.assign(e, {
+          message: `${e.message} Instrument ${progress.number} was created in SAP (company code ${p.companyCode}); Approve again to post the remaining fees.`,
+        });
+      }
+    }
+    return { number: progress.number, companyCode: p.companyCode, frequency: r.terms.frequency, via: strategy.via, feesPosted: progress.feesPosted };
   } catch (e) {
     if (progress.number) e.sapProgress = progress;
     throw e;

@@ -7,7 +7,7 @@ import { command, snapshot } from "../server/services/index.mjs";
 
 /*
  * The Drawdown Workbench's "+ Drawdown" popup, in an in-memory DOM: Basic Details only
- * (no Fee/Charges tab or Repayment Structure; Month End is back), SAP's loan product types with a
+ * (no Repayment Structure; Month End and a Fee/Charges section are back), SAP's loan product types with a
  * loader while they load and a Retry when they fail, the five interest frequencies, the
  * required fields, and one Create Drawdown per click — a real drawdownRequest on the
  * facility's LAS application, as the Loans page's "Request drawdown" made. The loader
@@ -59,6 +59,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user });
     if (url === "/api/state") return ok(snapshot(state));
+    // The configured Fee/Charges flow types, as SAP describes them.
+    if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }, { code: "1909", name: "Loan: Legal Fees" }] });
     if (url === "/api/sanctions") {
       await new Promise((r) => (releaseSanctions = r));
       return ok({ records: [sanction] });
@@ -129,7 +131,10 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
 
   // Basic details only: none of the removed tab or repayment fields.
   const text = dialog().textContent;
-  for (const gone of ["Fee/Charges", "Basic Details", "Repayment Structure", "Repayment Method"])
+  // Two tabs, Basic Details open first.
+  const tabs = () => [...dialog().querySelectorAll('[role="tab"]')];
+  assert.deepEqual(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"]]);
+  for (const gone of ["Repayment Structure", "Repayment Method"])
     assert.ok(!text.includes(gone), `${gone} is gone`);
   // Month End is back (LasDrawdown has it): the one tick box.
   assert.equal(dialog().querySelectorAll('input[type="checkbox"]').length, 1);
@@ -212,6 +217,68 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   await choose("Interest Calculation Method", "6");
   dialog().querySelector(".ld-check input").click();
 
+  // Fees & Charges tab: what Basic Details holds stays while it is away.
+  const rateBefore = field("Interest Rate (%)").querySelector("input").value;
+  tabs()[1].click();
+  await until(() => tabs()[1].getAttribute("aria-selected") === "true", "fees tab");
+  assert.ok(dialog().querySelector('[role="tabpanel"][aria-label="Basic Details"]').hidden);
+  assert.ok(!dialog().querySelector('[role="tabpanel"][aria-label="Fees & Charges"]').hidden);
+  // Fee/Charges: Add Charges three times, Mark All / Demark All, delete the third.
+  const feeButton = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  const feeRows = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] tbody tr')].filter((tr) => tr.querySelector("input"));
+  for (let i = 0; i < 3; i++) feeButton("Add Charges").click();
+  await until(() => feeRows().length === 3, "three fee rows");
+  feeButton("Mark All").click();
+  await pause();
+  assert.ok(feeRows().every((tr) => tr.querySelector('input[type="checkbox"]').checked));
+  feeButton("Demark All").click();
+  await pause();
+  assert.ok(feeRows().every((tr) => !tr.querySelector('input[type="checkbox"]').checked));
+  assert.ok(feeButton("Delete Marked").disabled, "nothing marked, nothing to delete");
+  feeRows()[2].querySelector('input[type="checkbox"]').click();
+  await pause();
+  feeButton("Delete Marked").click();
+  await until(() => feeRows().length === 2, "third row deleted");
+  // Only Flow Type, Amount and Date are typed: no direction or currency input.
+  assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Amount (₹) *", "Date *"]);
+  // SAP's descriptions shown, the codes kept (each row's dropdown is labelled per row).
+  const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
+  await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");
+  feeType(1).click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list");
+  assert.deepEqual(
+    [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]),
+    [["1901", "Loan: Processing Fees (1901)"], ["1909", "Loan: Legal Fees (1909)"]],
+  );
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1901").click();
+  await until(() => !doc.querySelector(".combo-panel"), "list closed");
+  feeType(2).click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list 2");
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1909").click();
+  await until(() => !doc.querySelector(".combo-panel"), "list 2 closed");
+  const feeInput = (label) => dialog().querySelector(`[aria-label="${label}"]`);
+  const typeInto = (el, v) => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  };
+  typeInto(feeInput("Amount, fee 1"), "10K");
+  feeInput("Amount, fee 1").dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  typeInto(feeInput("Amount, fee 2"), "2500");
+  typeInto(feeInput("Date, fee 1"), p.startDate);
+  typeInto(feeInput("Date, fee 2"), p.endDate);
+  await until(() => feeInput("Amount, fee 1").value === "10,000", "fee amount converted");
+  // Back to Basic Details: its values are still there; the fee rows stay too.
+  tabs()[0].click();
+  await until(() => tabs()[0].getAttribute("aria-selected") === "true", "basic tab");
+  assert.equal(field("Interest Rate (%)").querySelector("input").value, rateBefore);
+  assert.equal(trigger("Interest Frequency").textContent, "Semi-Annually");
+  tabs()[1].click();
+  await pause();
+  assert.equal(feeRows().length, 2);
+  assert.equal(feeInput("Amount, fee 2").value, "2500");
+  tabs()[0].click();
+  await pause();
+
   // Corrected: one request, with the loader in the button while it is sent.
   trigger("Product Type").click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "product list");
@@ -238,6 +305,11 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
       frequency: "03",
       interestCalc: "6",
       monthEnd: "01",
+      // The two rows: SAP's flow type codes, plain amounts, the dates.
+      fees: [
+        { flowType: "1901", amount: 10000, date: p.startDate },
+        { flowType: "1909", amount: 2500, date: p.endDate },
+      ],
     },
   });
   releaseCreate();

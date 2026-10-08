@@ -24,6 +24,7 @@ export const getProductTypes = () => request("/sap/product-types");
 export const getSanctionCollateralTypes = () => request("/sap/sanction-collateral-types");
 export const getDrawdownProductTypes = () => request("/sap/drawdown-product-types");
 export const getDrawdowns = () => request("/sap/drawdowns");
+export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });

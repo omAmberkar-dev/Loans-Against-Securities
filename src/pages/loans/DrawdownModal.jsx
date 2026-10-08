@@ -1,4 +1,5 @@
-/* The "+ Drawdown" popup: the drawdown's basic details for one facility. */
+/* The "+ Drawdown" popup for one facility: two tabs, Basic Details and Fees & Charges,
+   both kept mounted (only hidden) so switching never clears them; one Create sends both. */
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -12,6 +13,7 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./dra
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
+import { FeeCharges, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
 /* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
@@ -39,6 +41,10 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
       frequency: FREQUENCIES[0].value,
       monthEnd: false,
     });
+  // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
+  const [fees, setFees] = useState([]);
+  const TABS = ["Basic Details", "Fees & Charges"];
+  const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
   function fetchTypes() {
@@ -92,6 +98,8 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
+    const fee = feeProblem(serializeFees(fees));
+    if (fee) e.fees = fee;
     if (form.startDate && !within(form.startDate)) e.startDate = range;
     if (form.endDate && !e.endDate && !within(form.endDate)) e.endDate = range;
     return e;
@@ -102,7 +110,11 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     if (sending.current) return;
     const e = validate();
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) {
+      // The tab with the first problem, so it is in view: the details first, then the fees.
+      setTab(Object.keys(e).some((k) => k !== "fees") ? TABS[0] : TABS[1]);
+      return;
+    }
     sending.current = true;
     setBusy(true);
     setFailure("");
@@ -114,6 +126,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
         amount: amount.value,
         rate: Number(form.rate.trim().replace(/%$/, "")),
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
+        fees: serializeFees(fees),
       });
     } catch (err) {
       // The popup stays open with what was typed; the button comes back.
@@ -156,6 +169,14 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
             </div>
           </div>
 
+          <div className="tabs" role="tablist" aria-label="Drawdown sections">
+            {TABS.map((name) => (
+              <button type="button" key={name} role="tab" aria-selected={tab === name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={TABS[0]} hidden={tab !== TABS[0]}>
           <h3 className="section-label">Transaction Details</h3>
           <div className="ld-grid two">
             <Field label="Co. Code" value={facility.coCode} readOnly />
@@ -245,6 +266,11 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
               <input type="checkbox" checked={form.monthEnd} onChange={(e) => setForm((f) => ({ ...f, monthEnd: e.target.checked }))} />
               Month End
             </label>
+          </div>
+          </div>
+
+          <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
+            <FeeCharges value={fees} onChange={setFees} error={errors.fees} />
           </div>
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>

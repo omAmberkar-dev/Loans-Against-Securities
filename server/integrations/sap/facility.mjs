@@ -32,6 +32,7 @@ import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readCollateralLines, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
+import { postFees } from "./fees.mjs";
 
 export const FACILITY_SET = "Facility";
 
@@ -170,7 +171,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
  * reuses it instead of creating it twice.
  */
 export async function approveApplication(s, u, b, services) {
-  const progress = { securityDeals: [], facility: null };
+  const progress = { securityDeals: [], facility: null, feesPosted: 0 };
   try {
     const draft = structuredClone(s);
     command(draft, u, "proposalAdvance", b);
@@ -191,6 +192,7 @@ export async function approveApplication(s, u, b, services) {
       const earlier = s.proposals.find((x) => x.id === p.id)?.sapApproval || {};
       progress.securityDeals = [...(earlier.securityDeals || [])];
       progress.facility = earlier.facility || null;
+      progress.feesPosted = earlier.feesPosted || 0;
       const date = today();
 
       // Stage 1: per collateral line, its security deal, then the deal on its T003 line.
@@ -247,8 +249,21 @@ export async function approveApplication(s, u, b, services) {
           progress.facility = await createFacility(p, services.facility);
         } catch (e) {
           // SAP's words only: the headline already says the facility was not created.
-          const said = Object.assign(new DomainError(String(e.message).replace(/^SAP did not create the facility:s*/, ""), e.status), {});
+          const said = Object.assign(new DomainError(String(e.message).replace(/^SAP did not create the facility:\s*/, ""), e.status), {});
           throw stageError(said, `Sanction No not generated: SAP did not create the facility in company code ${p.companyCode}`, progress, "SAP_FACILITY_FAILED");
+        }
+      }
+
+      // Stage 2b: the maker's Fee/Charges on the facility, now that SAP has numbered it.
+      const fees = p.fees || [];
+      if (progress.feesPosted < fees.length) {
+        try {
+          progress.feesPosted = await postFees(services.dealItem, p.companyCode, progress.facility.number, fees, progress.feesPosted);
+        } catch (e) {
+          progress.feesPosted = e.feesPosted ?? progress.feesPosted;
+          throw stageError(e, `Sanction No ${progress.facility.number} generated, but its Fee/Charges were not all posted (${progress.feesPosted} of ${fees.length})`, progress, "SAP_FEE_FAILED", {
+            t001: `ZFS_LAS_WEB_T001 is not updated yet; Approve again to post the remaining fees, then Sanction No ${progress.facility.number} is written.`,
+          });
         }
       }
 
@@ -265,6 +280,7 @@ export async function approveApplication(s, u, b, services) {
       return {
         facility: progress.facility,
         securityDeals: progress.securityDeals,
+        feesPosted: progress.feesPosted,
         lasSanctionUpdated: !!p.sapSrNo,
       };
     } finally {
@@ -272,7 +288,7 @@ export async function approveApplication(s, u, b, services) {
     }
   } catch (error) {
     console.error(`${error.audit || "SAP_APPROVAL_FAILED"} application=${b.id}: ${error.message}`);
-    if (progress.securityDeals.length || progress.facility) error.sapProgress = progress;
+    if (progress.securityDeals.length || progress.facility || progress.feesPosted) error.sapProgress = progress;
     if (!error.audit) error.audit = "SAP_APPROVAL_FAILED";
     throw error;
   }

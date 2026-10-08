@@ -25,6 +25,10 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *  - then(value, values): run when a pick list is picked; the fields it returns are set
  *    with it (clearing the picks below it, filling defaults from what was picked).
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
+ *  - tab: the name of the tab the field sits on. If any field names one, the form shows
+ *    tabs: the fields without one on BASIC_TAB (open first), the others on theirs, in the
+ *    order they first appear. Every tab stays mounted (only hidden), so switching never
+ *    clears what was entered; one submit sends every tab.
  *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
  *  - component: the field draws itself across the grid (a list of lines, say), given
@@ -44,6 +48,8 @@ const tipOf = (f) =>
   f.tip ||
   (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]);
 const isInput = (f) => f.type !== "heading" && !f.compute;
+export const BASIC_TAB = "Basic Details";
+const tabOf = (f) => f.tab || BASIC_TAB;
 /* A pick list's options: a fixed list, or one worked out from the form's values. */
 const optionsOf = (f, values) => (typeof f.options === "function" ? f.options(values) : f.options);
 /* Typed values → submitted values, with a message for each field that cannot be read. */
@@ -149,6 +155,11 @@ export function Form({
       open = false;
     };
   }, [fields]);
+  // Tabs, if any field names one: [name, fields] in order, Basic Details first.
+  const groups = fields.some((f) => f.tab)
+    ? [...new Set([BASIC_TAB, ...fields.map(tabOf)])].map((name) => [name, fields.filter((f) => tabOf(f) === name)])
+    : null;
+  const [tab, setTab] = useState(BASIC_TAB);
   const { out, errors } = normalise(fields, values);
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";
@@ -158,7 +169,11 @@ export function Form({
     if (saving.current) return;
     setTried(true);
     const bad = fields.find((f) => errors[f.name]);
-    if (bad) return setError(`${bad.label}: ${errors[bad.name]}`);
+    if (bad) {
+      // The problem's own tab, so its message is in view.
+      if (groups) setTab(tabOf(bad));
+      return setError(`${bad.label}: ${errors[bad.name]}`);
+    }
     saving.current = true;
     setBusy(true);
     setError("");
@@ -178,8 +193,28 @@ export function Form({
   return (
     <form onSubmit={save}>
       <div className="modal-body">
-        <div className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
-          {fields.map((f, i) =>
+        {groups && (
+          <div className="tabs" role="tablist" aria-label="Form sections">
+            {groups.map(([name]) => (
+              <button
+                type="button"
+                key={name}
+                role="tab"
+                aria-selected={tab === name}
+                className={tab === name ? "active" : ""}
+                onClick={() => setTab(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* Each tab is a plain wrapper that carries `hidden`: on the grid itself, .form-grid's
+            display: grid would override it and show every tab at once. */}
+        {(groups || [[BASIC_TAB, fields]]).map(([name, list]) => {
+          const grid = (
+        <div key={name} className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
+          {list.map((f, i) =>
             f.component ? (
               <f.component
                 key={f.name}
@@ -339,6 +374,16 @@ export function Form({
             ),
           )}
         </div>
+          );
+          // Without tabs the grid is the form, exactly as before.
+          return groups ? (
+            <div key={name} role="tabpanel" aria-label={name} hidden={tab !== name}>
+              {grid}
+            </div>
+          ) : (
+            grid
+          );
+        })}
         {error && (
           <div className="error" role="alert">
             {error}

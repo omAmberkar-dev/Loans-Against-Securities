@@ -83,7 +83,7 @@ function config(fake) {
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
+      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
   return file;
@@ -534,5 +534,52 @@ test("collateral lines are the collateral master's securities, lent against at t
     refused([{ ...line, quantity: 1.2345 }], /up to 3 decimals/);
     // Without SAP's confirmation of the master, nothing is saved.
     assert.throws(() => command(structuredClone(s), maker, "proposalCreate", b, { businessPartner: pre.businessPartner }), /could not be confirmed in SAP/);
+  });
+});
+
+test("Fee/Charges of an application: kept by the maker, posted on the facility once SAP numbers it, before T001", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    withMaster(s);
+    const fees = [
+      { flowType: "1901", amount: 15000, date: "2026-10-01" },
+      { flowType: "1907", amount: 5000, date: "2026-10-02" },
+    ];
+    const b = { ...application(), fees };
+    const pre0 = await prepareCommand(s, maker, "proposalCreate", b, cfg);
+    const { id } = command(s, maker, "proposalCreate", b, pre0);
+    const p = s.proposals.find((x) => x.id === id);
+    // The maker's save keeps them; nothing is posted until there is a facility.
+    assert.deepEqual(p.fees, fees);
+    assert.equal(fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).length, 0);
+    command(s, maker, "collateralAdd", { proposalId: id, securityId: "SEC02", quantity: 60000, depository: "NSDL", reference: "PLEDGE-1", expiry: "2030-01-01" });
+    for (const stage of [10, 20]) command(s, maker, "proposalAdvance", { id });
+    const sent = fake.state.requests.length;
+    const pre = await approve(s, id, cfg);
+    assert.deepEqual(writeOrder(fake).slice(sent), [
+      "SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral",
+      "Facility", "AdditionalFlow", "AdditionalFlow", "PATCH LasSanction",
+    ]);
+    const posts = fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).map((r) => r.payload);
+    // On the facility SAP just numbered (the Sanction No): direction "-", currency INR.
+    assert.deepEqual(posts, [
+      { CompanyCode: "1000", FinancialTransaction: "100352", FlowType: "1901", PaymentDate: "2026-10-01", PaymentAmount: 15000, FlowSign: "-", PaymentCur: "INR" },
+      { CompanyCode: "1000", FinancialTransaction: "100352", FlowType: "1907", PaymentDate: "2026-10-02", PaymentAmount: 5000, FlowSign: "-", PaymentCur: "INR" },
+    ]);
+    assert.equal(pre.feesPosted, 2);
+  });
+});
+
+test("a Fee/Charge row the maker leaves incomplete is refused before anything reaches SAP", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    withMaster(s);
+    for (const [fee, pattern] of [
+      [{ flowType: "", amount: 100, date: "2026-10-01" }, /Fee\/Charges row 1: select a flow type/],
+      [{ flowType: "1901", amount: 0, date: "2026-10-01" }, /Fee\/Charges row 1: enter an amount above zero/],
+      [{ flowType: "1901", amount: 100, date: "01-10-2026" }, /Fee\/Charges row 1: enter a valid date/],
+    ])
+      await assert.rejects(prepareCommand(s, maker, "proposalCreate", { ...application(), fees: [fee] }, cfg), pattern);
+    assert.equal(fake.state.requests?.length ?? 0, 0);
   });
 });

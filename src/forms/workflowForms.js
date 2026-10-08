@@ -13,6 +13,7 @@ import {
 } from "./CollateralLines.jsx";
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
+import { FeeCharges, feeProblem, serializeFees } from "./FeeCharges.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf } from "./fields.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
@@ -200,6 +201,15 @@ export function workflowForms(workspace) {
           placeholder: "e.g. 2%",
           check: (v) =>
             v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
+        }),
+        // Fee/Charges: flow type, amount and date per row; posted on the facility when the
+        // checker's Approve generates the Sanction No (server/integrations/sap/fees.mjs).
+        nf("fees", "Fees & Charges", {
+          tab: "Fees & Charges",
+          component: FeeCharges,
+          default: [],
+          serialize: serializeFees,
+          check: (v) => feeProblem(v.fees),
         }),
       ],
       {},

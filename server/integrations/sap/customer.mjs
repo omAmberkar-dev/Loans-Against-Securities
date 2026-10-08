@@ -342,7 +342,7 @@ export async function prepareCommand(s, u, action, b, configPath) {
       return { ...(instrument && { instrument }), ...(lasDrawdownStatus && { lasDrawdownStatus }) };
     } catch (e) {
       // The deal and its frequency are made: the next Approve reuses them.
-      if (instrument) e.sapProgress = { number: instrument.number, companyCode: instrument.companyCode, frequencySet: true };
+      if (instrument) e.sapProgress = { number: instrument.number, companyCode: instrument.companyCode, frequencySet: true, feesPosted: instrument.feesPosted };
       throw e;
     }
   }
@@ -367,6 +367,10 @@ export async function prepareCommand(s, u, action, b, configPath) {
       securityDeal: sapService("trmSecDeal", configPath),
       facility: service,
       lasSanction: sapLasSanctionService(configPath),
+      // Only looked up when there is a fee to post: an approval without fees needs none.
+      get dealItem() {
+        return sapService("trmDealItem", configPath);
+      },
     });
   }
   /* Collateral master maintenance is a write to SAP and nothing else, so simulation

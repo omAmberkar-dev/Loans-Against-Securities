@@ -19,6 +19,7 @@ import {
   localStamp,
 } from "../validation.mjs";
 import { audit } from "../ledger.mjs";
+import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../db/seed.mjs";
 import {
@@ -193,6 +194,8 @@ export const applicationCommands = {
       limitCurrency: optChoice(b.limitCurrency, ["INR"], "limit currency"),
       currency: optChoice(b.currency, ["INR"], "currency"),
       penalCharges: optNumber(b.penalCharges, 0, 50),
+      // Fee/Charges: posted on the facility when the checker's Approve generates it.
+      fees: feesOf(b.fees),
       additionalInterest: optNumber(b.additionalInterest, 0, 50),
       incremental: flag(b.incremental),
       gst: flag(b.gst),

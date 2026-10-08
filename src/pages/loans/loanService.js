@@ -67,6 +67,8 @@ export async function createDrawdown(facility, form) {
     frequency: form.frequency,
     interestCalc: form.calcMethod,
     monthEnd: form.monthEnd,
+    // Fee/Charges rows (flow type code, plain amount, date); none is an empty list.
+    fees: form.fees || [],
   });
   return {
     // SAP's Drawdown No (LasDrawdown SrNo, live mode), else LAS's request id.
