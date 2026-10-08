@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import fs, { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
@@ -113,8 +113,8 @@ test("Approve (Quarterly): the instrument, then its interest condition, then the
     assert.match(decodeURIComponent(cond.path), /Condition\(CompanyCode='9990',FinancialTransaction='70000001',Side='0',ConditionKey='0100020261008'\)$/);
     const first = firstPeriodEnd(p.startDate, p.endDate, 3, false);
     assert.deepEqual(cond.payload, { Frequency: "3", FrequencyUnit: "0", CalcDate: first, DueDate: first, CalcDateMonthEnd: false });
-    // The LasDrawdown row: approved, with the deal number.
-    assert.deepEqual([row.payload, row.ifMatch], [{ status: "02", TransactionNo: "70000001" }, 'W/"dd-1"']);
+    // The LasDrawdown row: the deal number (no status: the service has none today).
+    assert.deepEqual([row.payload, row.ifMatch], [{ TransactionNo: "70000001" }, 'W/"dd-1"']);
     assert.deepEqual(pre.instrument, { number: "70000001", companyCode: "9990", frequency: "Quarterly", via: "condition" });
     // Nothing in LAS until the command runs; then the request and its loan keep the deal.
     assert.equal(s.requests[0].status, "Pending");
@@ -181,13 +181,28 @@ test("API 1 refusing: no API 2, no LasDrawdown change, no approval", async () =>
   );
 });
 
-test("Reject creates no deal: only the LasDrawdown row's status 03", async () => {
+test("Reject creates no deal; with no status field SAP's row is left as it is", async () => {
   await live(async (fake, cfg) => {
     const s = seed();
     pending(s);
+    const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Reject", reason: "Not now" }, cfg);
+    assert.deepEqual(writes(fake), [], "nothing sent: the row has nothing a rejection changes");
+    assert.equal(pre.lasDrawdownStatus.status, "");
+  });
+});
+
+test("once the service has a status again (StatusProperty), decisions set it", async () => {
+  await live(async (fake, cfg) => {
+    const file = JSON.parse(fs.readFileSync(cfg, "utf8"));
+    file.services.lasDrawdown.defaults = { StatusProperty: "status" };
+    fs.writeFileSync(cfg, JSON.stringify(file));
+    const s = seed();
+    pending(s);
     await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Reject", reason: "Not now" }, cfg);
-    assert.deepEqual(writes(fake), ["PATCH LasDrawdown"]);
-    assert.deepEqual(fake.state.requests[0].payload, { status: "03" });
+    assert.deepEqual(fake.state.requests.at(-1).payload, { status: "03" });
+    s.requests[0].status = "Pending";
+    await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(fake.state.requests.at(-1).payload, { status: "02", TransactionNo: "70000001" });
   });
 });
 

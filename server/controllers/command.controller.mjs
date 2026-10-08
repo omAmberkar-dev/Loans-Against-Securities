@@ -114,7 +114,7 @@ export async function runCommand({ req, res, user: u }) {
           detail = `SAP Interest Rate Instrument ${pre.instrument.number} (company code ${pre.instrument.companyCode}) was created for drawdown request ${b.payload?.id || "unknown"} but the approval was not saved in LAS: ${e.message}`;
           console.error(`SAP_DRAWDOWN_INSTRUMENT_ORPHANED ${detail}`);
         } else if (pre?.lasDrawdownStatus) {
-          detail = `SAP drawdown ${pre.lasDrawdownStatus.srNo} (company code ${pre.lasDrawdownStatus.companyCode}) was set to status ${pre.lasDrawdownStatus.status} but the decision was not saved in LAS: ${e.message}`;
+          detail = `SAP drawdown ${pre.lasDrawdownStatus.srNo} (company code ${pre.lasDrawdownStatus.companyCode}) was updated (${pre.lasDrawdownStatus.status ? `status ${pre.lasDrawdownStatus.status}` : "no status field"}) but the decision was not saved in LAS: ${e.message}`;
           console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
         } else if (pre?.lasDrawdown) {
           detail = `SAP drawdown row ${pre.lasDrawdown.srNo} was created in company code ${pre.lasDrawdown.companyCode} (LasDrawdown) but the drawdown request was not saved: ${e.message}`;
@@ -208,7 +208,7 @@ export async function runCommand({ req, res, user: u }) {
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      message: `Drawdown ${pre.lasDrawdownStatus.srNo} ${pre.lasDrawdownStatus.status === "02" ? "approved" : "rejected"}; SAP status ${pre.lasDrawdownStatus.status}.`,
+      message: `Drawdown ${pre.lasDrawdownStatus.srNo} ${b.payload?.decision === "Approve" ? "approved" : "rejected"}${pre.lasDrawdownStatus.status ? `; SAP status ${pre.lasDrawdownStatus.status}` : ""}.`,
     });
   /* A drawdown request in live mode names SAP's number for it. */
   if (pre?.lasDrawdown)

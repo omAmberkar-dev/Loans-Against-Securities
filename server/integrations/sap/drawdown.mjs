@@ -11,7 +11,10 @@
  *             InterestCalculationMethod (1), InterestFrequency (10), SanctionNo (13),
  *             MonthEnd (2)
  *   computed  CreatedBy/Time/Date, ChangedBy/Time/Date, LocalLastChangedAt
- *   status (2, lowercase in the service; added 2026-10-08) — "LAS Web: Application
+ *   status — added on 2026-10-08 morning and REMOVED again the same afternoon (metadata
+ *   2026-10-08 11:58 UTC: "Property 'status' is invalid"). Whether LAS sends one, and
+ *   under which name, is the service's defaults.StatusProperty in config/sap-services.json
+ *   (empty: none sent). When it exists it is "LAS Web: Application
  *   Status", the same data element as LasSanction's Status: 01 pending, 02 approved,
  *   03 rejected (04 returned is never set on a drawdown)
  *   no actions, no navigation; no value lists for the codes
@@ -22,10 +25,11 @@
  * LAS stores the values ("Monthly"); SAP is passed the keys ("01"). SAP's columns could
  * not hold the values anyway (InterestCalculationMethod is 1 character).
  *
- * When LAS writes (live mode only): one POST when the maker raises the request, with
- * status 01; SAP's SrNo is kept on the request (sapSrNo). A refused POST refuses the
- * request. The checker's decision PATCHes status 02 (approved) or 03 (rejected) before
- * LAS saves it; a refused PATCH refuses the decision. TransactionNo is not sent: it is
+ * When LAS writes (live mode only): one POST when the maker raises the request (with
+ * status 01 if StatusProperty is set); SAP's SrNo is kept on the request (sapSrNo). A
+ * refused POST refuses the request. The checker's Approve PATCHes TransactionNo (the TRM
+ * deal) and, if StatusProperty is set, status 02; a Reject PATCHes status 03 when there is
+ * a status to set, and nothing otherwise. A refused PATCH refuses the decision. TransactionNo is not sent: it is
  * not LAS data.
  */
 import { DomainError, command } from "../../services/index.mjs";
@@ -46,9 +50,12 @@ const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
 
 export const LAS_DRAWDOWN_SET = "LasDrawdown";
 
+/* The service's status property, if it has one (config: defaults.StatusProperty). */
+export const statusPropertyOf = (service) => String(service?.defaults?.StatusProperty ?? "").trim();
+
 /* The request as LAS saves it (amount and terms already checked; terms stored as their
    values) → the create body, each coded term passed as its key. */
-export function buildLasDrawdownPayload(p, r) {
+export function buildLasDrawdownPayload(p, r, statusProperty = "") {
   const t = r.terms;
   return {
     CompanyCode: p.companyCode,
@@ -67,8 +74,8 @@ export function buildLasDrawdownPayload(p, r) {
     InterestCalculationMethod: keyOf(CALC_METHODS, t.interestCalc),
     InterestFrequency: keyOf(DRAWDOWN_FREQUENCIES, t.frequency),
     MonthEnd: keyOf(MONTH_END, t.monthEnd),
-    // Pending, as a new application's row in T001 is (lowercase in this service).
-    status: CREATE_STATUS,
+    // Pending, as a new application's row in T001 is, when the service has a status.
+    ...(statusProperty && { [statusProperty]: CREATE_STATUS }),
   };
 }
 
@@ -92,6 +99,14 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
   command(structuredClone(s), u, "requestDecide", b);
   const p = s.proposals.find((x) => x.id === r.proposalId);
   const status = b.decision === "Approve" ? APPROVED_STATUS : REJECTED_STATUS;
+  const statusProperty = statusPropertyOf(service);
+  // An approval records the drawdown's TRM deal; a status only where the service has one.
+  const body = {
+    ...(statusProperty && { [statusProperty]: status }),
+    ...(transactionNo && { TransactionNo: transactionNo }),
+  };
+  // Nothing SAP's row can hold changes (a Reject while the service has no status).
+  if (!Object.keys(body).length) return { srNo: r.sapSrNo, companyCode: p.companyCode, status: "" };
   const path = drawdownRowPath(p.companyCode, r.sapSrNo);
   const sapFailed = (message, code) => Object.assign(new DomainError(message, code), { audit: "SAP_LAS_DRAWDOWN_FAILED" });
   for (let attempt = 1; ; attempt++) {
@@ -101,10 +116,8 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
     const etag = read.body?.["@odata.etag"];
     if (read.status !== 200 || !etag)
       throw sapFailed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so its status cannot be changed safely.`, 502);
-    // An approval also records the drawdown's TRM deal (API 1's FinancialTransaction).
-    const body = transactionNo ? { status, TransactionNo: transactionNo } : { status };
     const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
-    if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status };
+    if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status: statusProperty ? status : "" };
     // The row changed since its ETag was read: read it and write once more.
     if (res.status === 412 && attempt === 1) continue;
     if (res.status === 502)
@@ -139,7 +152,7 @@ export async function createDrawdownRow(s, u, b, service) {
   if (inFlight.has(claim)) throw new DomainError("This drawdown is already being sent to SAP. Wait for it to finish.", 409);
   inFlight.add(claim);
   try {
-    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r));
+    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r, statusPropertyOf(service)));
     if (res.status === 502)
       throw new DomainError(
         `SAP could not be reached, so the drawdown was not confirmed. ${odataErrorMessage(res.body)} SAP may still have saved it: check LasDrawdown for company code ${p.companyCode} before submitting again.`,
@@ -224,6 +237,7 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         maker: r?.createdBy || "",
         // SAP's status when it holds one; LAS's decision for a row from before the field.
         status: statusText(d.status) || d.status || r?.status || "Not in LAS",
+        // (d.status is only there while the service has a status property.)
         checker: r?.approvedBy || "",
         reason: r?.reason || "",
         facility: {

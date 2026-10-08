@@ -81,7 +81,6 @@ test("a drawdown request creates its LasDrawdown row with SAP's codes and keeps 
         InterestCalculationMethod: "4",
         InterestFrequency: "05",
         MonthEnd: "01",
-        status: "01",
       });
       assert.deepEqual(pre.lasDrawdown, { srNo: "20000007", companyCode: "9990" });
       // Nothing saved by the dry run; the command keeps SAP's number on the request.
@@ -147,8 +146,10 @@ test("the payload builder passes SAP the keys of the values LAS stores", () => {
     InterestCalculationMethod: "3",
     InterestFrequency: "02",
     MonthEnd: "02",
-    status: "01",
   });
+  // With a status property configured, the row is created pending under that name.
+  assert.equal(buildLasDrawdownPayload(p, r, "status").status, "01");
+  assert.ok(!("status" in buildLasDrawdownPayload(p, r)), "no status unless the service has one");
 });
 
 test("the checker's drawdowns are SAP's rows: values for the keys, SAP's facility and partner, the LAS request joined", async () => {
