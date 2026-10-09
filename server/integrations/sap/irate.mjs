@@ -85,6 +85,53 @@ export function buildInstrumentPayload(p, r, defaults) {
   };
 }
 
+/*
+ * The sanction's SAP transaction (human, 2026-10-09): a 23A ("Loan Txn: LAS") Interest
+ * Rate Instrument, in place of the FAC facility ZFS_SD_TRMFAC made — that API accepts
+ * only FAC (it refuses 23A and LAS: "only FAC", probed 2026-10-09). Its number is the
+ * Sanction No. Made from the saved application: the sanctioned amount, its term, the
+ * borrower. No InterestRate: the loan application asks for none (LAS's 12% is the
+ * product's default, not entered), so SAP keeps its own; no Frequency: SAP's 23A default
+ * (interest at the end of the term) stands.
+ */
+export const SANCTION_PRODUCT_TYPE = "23A";
+export function buildSanctionInstrumentPayload(p, defaults) {
+  return {
+    CompanyCode: p.companyCode,
+    ProductType: SANCTION_PRODUCT_TYPE,
+    TransactionType: defaults.TransactionType,
+    // The BP number exactly as businessPartnerSet returned it, never the name.
+    Partner: p.partner,
+    ContractDate: p.startDate,
+    Currency: p.currency || "INR",
+    StartTerm: p.startDate,
+    ...(p.endDate ? { EndTerm: p.endDate } : {}),
+    NominalAmount: p.requested,
+    ...(defaults.ValuationClass ? { ValuationClass: defaults.ValuationClass } : {}),
+  };
+}
+/* The sanction's instrument: one POST, never retried (SAP numbers the deal). */
+export async function createSanctionInstrument(p, service) {
+  if (!String(service.defaults?.TransactionType ?? "").trim())
+    throw new DomainError('SAP service "trmIrate" has no default TransactionType in config/sap-services.json.', 503);
+  const payload = buildSanctionInstrumentPayload(p, service.defaults);
+  const res = await sapRequest(service, "POST", INSTRUMENT_SET, "", payload);
+  if (res.status === 502)
+    throw new DomainError(
+      `SAP could not be reached, so the Interest Rate Instrument was not confirmed. ${odataErrorMessage(res.body)} SAP may still have created it: check the deals for business partner ${p.partner} in company code ${p.companyCode} before approving again.`,
+      503,
+    );
+  if (res.status !== 201 && res.status !== 200) throw new DomainError(odataErrorMessage(res.body, `HTTP ${res.status}.`), 502);
+  const number = String(res.body?.FinancialTransaction ?? "").trim();
+  if (!number)
+    throw new DomainError(`SAP answered HTTP ${res.status} without a deal number (FinancialTransaction). Check the deals for business partner ${p.partner} in company code ${p.companyCode} before approving again.`, 502);
+  return {
+    number,
+    companyCode: String(res.body.CompanyCode || payload.CompanyCode),
+    messages: (Array.isArray(res.body.SAP__Messages) ? res.body.SAP__Messages : []).map((m) => String(m?.message ?? "").trim()).filter(Boolean),
+  };
+}
+
 /* The interest condition's update for a frequency SAP sets through API 2. */
 export function buildConditionPatch(t, strategy) {
   const first = firstPeriodEnd(t.startDate, t.endDate, strategy.months, t.monthEnd === "Yes");

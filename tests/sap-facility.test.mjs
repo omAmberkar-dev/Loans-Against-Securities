@@ -83,7 +83,7 @@ function config(fake) {
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
+      services: { lasSanc: svc, trmFac: svc, trmIrate: { ...svc, defaults: { TransactionType: "100", ValuationClass: "006" } }, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
   return file;
@@ -107,9 +107,9 @@ const created = (payload, url, method) =>
   isRow(url)
     ? method === "POST" ? rowCreated(payload) : { status: method === "DELETE" ? 204 : 200, body: {} }
     : isDeal(url) ? dealCreated(payload) : facilityCreated(payload);
-const facilityPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/Facility")).map((r) => r.payload);
+const facilityPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/InterestRateInstrument")).map((r) => r.payload);
 const dealPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/SecurityDeal")).map((r) => r.payload);
-/* Every write, in order, by what it hit: "SecurityDeal", "Facility", "PATCH LasSanction"… */
+/* Every write, in order, by what it hit: "SecurityDeal", "InterestRateInstrument", "PATCH LasSanction"… */
 const writeOrder = (fake) =>
   (fake.state.requests || []).map((r) => (r.method === "POST" ? "" : r.method + " ") + r.path.split("/").pop().replace(/\(.*$/, ""));
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
@@ -218,7 +218,7 @@ test("the checker's approval: a security deal per collateral line, then the faci
     const sent = (fake.state.requests || []).length;
     const pre = await approve(s, p.id, cfg);
     // Strictly in order: stage 1 (one deal per line), stage 2, stage 3.
-    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "InterestRateInstrument", "PATCH LasSanction"]);
     const today = new Date().toISOString().slice(0, 10);
     // Each deal: the line's units at its per-unit value; PaymentAmount = units × price.
     assert.deepEqual(dealPosts(fake), [
@@ -245,15 +245,14 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.equal(facilityPosts(fake).length, 1);
     assert.deepEqual(facilityPosts(fake)[0], {
       CompanyCode: "1000",
-      ProductType: "FAC",
+      ProductType: "23A",
       TransactionType: "100",
       Partner: "0700000121",
       ContractDate: "2026-10-01",
       StartTerm: "2026-10-01",
       EndTerm: "2027-09-30",
       Currency: "INR",
-      CreditLineValidFrom: "2026-10-01",
-      CreditLineAmount: 20000000,
+      NominalAmount: 20000000,
       ValuationClass: "006",
     });
     assert.deepEqual(pre.facility, { number: "100352", companyCode: "1000", messages: [] });
@@ -285,7 +284,7 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
           e.status === 502 &&
           e.audit === "SAP_FACILITY_FAILED" &&
           // Line by line: no Sanction No and why, SAP's words, the deals and their table, T001.
-          e.message.split("\n")[0] === "Sanction No not generated: SAP did not create the facility in company code 1000." &&
+          e.message.split("\n")[0] === "Sanction No not generated: SAP did not create the 23A Interest Rate Instrument in company code 1000." &&
           e.message.split("\n")[1] === "SAP said: Fill the following required field: VTBFHA-RCOMVALCL No payment details entered for transaction." &&
           e.message.split("\n")[2] === "Security deals created in SAP and saved on ZFS_LAS_WEB_T003: 16200300 (collateral 200300), 16200301 (collateral 200301)." &&
           /^ZFS_LAS_WEB_T001 gets no Sanction No and the application stays pending \(Status 01\)/.test(e.message.split("\n")[3]) &&
@@ -295,7 +294,7 @@ test("SAP's refusal reaches the checker and the application stays pending", asyn
       );
       assert.equal(facilityPosts(fake).length, 1, "no retry");
       // Stage 3 never ran: the row is not touched (the lines took their deals in stage 1).
-      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility"]);
+      assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "InterestRateInstrument"]);
       assert.equal(p.stage, 30);
       assert.equal(p.sanctionNo, "");
     },
@@ -318,7 +317,7 @@ test("a security deal SAP refuses fails that line only; the summary names every 
         approve(s, p.id, cfg),
         (e) =>
           e.audit === "SAP_SECURITY_DEAL_FAILED" &&
-          /^Sanction No not generated: 1 of 2 collateral line\(s\) failed at the security deal step in company code 1000, so the facility was not created\./.test(e.message) &&
+          /^Sanction No not generated: 1 of 2 collateral line\(s\) failed at the security deal step in company code 1000, so the 23A Interest Rate Instrument was not created./.test(e.message) &&
           e.message.split("\n").includes("✓ collateral line 1, security class 200300: deal 16200300 recorded.") &&
           e.message.split("\n").includes("✗ collateral line 2, security class 200301: SecurityDeal creation failed. Securities account 1000 is not defined.") &&
           /Security deals created in SAP and saved on ZFS_LAS_WEB_T003: 16200300 \(collateral 200300\)\./.test(e.message),
@@ -344,7 +343,7 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
       const s = seed();
       const p = await pendingApproval(s, cfg);
       let failure;
-      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^Sanction No 100352 generated, but ZFS_LAS_WEB_T001 was not updated with it\.\nSAP said: SAP did not accept the change: Row is locked\./.test(e.message) && /Facility created in SAP: Sanction No 100352\./.test(e.message) && /ZFS_LAS_WEB_T001 row 10000004 \(company code 1000\) still has no Sanction No and Status 01; Approve again writes Sanction No 100352 and Status 02\./.test(e.message));
+      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^Sanction No 100352 generated, but ZFS_LAS_WEB_T001 was not updated with it\.\nSAP said: SAP did not accept the change: Row is locked\./.test(e.message) && /23A Interest Rate Instrument created in SAP: Sanction No 100352\./.test(e.message) && /ZFS_LAS_WEB_T001 row 10000004 \(company code 1000\) still has no Sanction No and Status 01; Approve again writes Sanction No 100352 and Status 02\./.test(e.message));
       assert.equal(p.stage, 30, "not approved");
       // The controller keeps what SAP made on the application (command.controller.mjs).
       p.sapApproval = failure.sapProgress;
@@ -375,7 +374,7 @@ test("a line SAP already records a deal on is skipped: never a second deal", asy
     const sent = fake.state.requests.length;
     const pre = await approve(s, p.id, cfg);
     assert.deepEqual(dealPosts(fake).map((d) => d.SecurityClass), ["200301"], "one deal, for the line without one");
-    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "InterestRateInstrument", "PATCH LasSanction"]);
     assert.deepEqual(pre.securityDeals.map((d) => [d.securityClass, d.number]), [["200300", "1000012"], ["200301", "16200301"]]);
   });
 });
@@ -398,7 +397,7 @@ test("a deal whose line SAP will not save is kept; the next Approve repeats only
       const sent = fake.state.requests.length;
       await approve(s, p.id, cfg);
       // Retry: line 1's write only (same values), then the facility and the row; no deal.
-      assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+      assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "InterestRateInstrument", "PATCH LasSanction"]);
       assert.deepEqual(fake.state.requests[sent].payload, { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" });
       assert.equal(dealPosts(fake).length, 2);
     },
@@ -447,12 +446,12 @@ test("an approval LAS would refuse never reaches SAP", async () => {
   });
 });
 
-test("a 201 without a facility number is not an approval", async () => {
+test("a 201 without a deal number is not an approval", async () => {
   await live(
     async (fake, cfg) => {
       const s = seed();
       const p = await pendingApproval(s, cfg);
-      await assert.rejects(approve(s, p.id, cfg), /without a facility number/);
+      await assert.rejects(approve(s, p.id, cfg), /without a deal number/);
     },
     { respond: (payload, url, method) => (isRow(url) || isDeal(url) ? created(payload, url, method) : { status: 201, body: { ...payload, FinancialTransaction: "" } }) },
   );
@@ -558,7 +557,7 @@ test("Fee/Charges of an application: kept by the maker, posted on the facility o
     const pre = await approve(s, id, cfg);
     assert.deepEqual(writeOrder(fake).slice(sent), [
       "SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral",
-      "Facility", "AdditionalFlow", "AdditionalFlow", "PATCH LasSanction",
+      "InterestRateInstrument", "AdditionalFlow", "AdditionalFlow", "PATCH LasSanction",
     ]);
     const posts = fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).map((r) => r.payload);
     // On the facility SAP just numbered (the Sanction No): direction "-", currency INR.

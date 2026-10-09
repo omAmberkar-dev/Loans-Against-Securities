@@ -359,7 +359,7 @@ export const applicationCommands = {
           "SAP_FACILITY_CREATED",
           p.id,
           [
-            `Sanction No ${pre.facility.number} (SAP facility) in company code ${pre.facility.companyCode}`,
+            `Sanction No ${pre.facility.number} (SAP 23A Interest Rate Instrument) in company code ${pre.facility.companyCode}`,
             ...(pre.facility.messages || []),
           ].join(" · "),
         );

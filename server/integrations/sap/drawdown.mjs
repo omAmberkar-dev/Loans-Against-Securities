@@ -144,7 +144,7 @@ export async function createDrawdownRow(s, u, b, service) {
   const missing = [
     !p.companyCode && "SAP company code",
     !p.partner && "SAP business partner",
-    !p.sanctionNo && "Sanction No (SAP facility)",
+    !p.sanctionNo && "Sanction No",
   ].filter(Boolean);
   if (missing.length)
     throw new DomainError(`Facility ${p.sanctionNo || p.id} has no ${missing.join(", ")}, so SAP cannot record a drawdown on it.`);
