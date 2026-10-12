@@ -74,13 +74,7 @@ test("complete new application to disbursement, repayment, release and closure",
   const l = s.loans.find((l) => l.proposalId === p.id);
   assert.equal(l.schedule.length, 12);
   assert.equal(l.principal, 500000);
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: p.id,
-    amount: 500000,
-    principal: true,
-    reference: "FINAL",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, p.id, { amount: 500000, principal: true, reference: "FINAL" });
   const release = tx(s, maker, "releaseRequest", {
     proposalId: p.id,
     collateralId: c.id,
@@ -138,6 +132,31 @@ function tx(s, u, a, b) {
   const r = command(next, u, a, b);
   Object.assign(s, next);
   return r;
+}
+/* The receipt workflow (maker submits, checker approves, maker allocates) on a facility:
+   the facility gets the SAP links a receipt carries (company code, customer, sanction)
+   and an approved drawdown to name, as an approved SAP sanction has. */
+function receiptRow(s, pid, { amount, reference }) {
+  const p = s.proposals.find((x) => x.id === pid);
+  p.companyCode ||= "1000";
+  p.partner ||= "0700000001";
+  p.sanctionNo ||= "SN-" + pid;
+  let d = s.requests.find((r) => r.type === "Drawdown" && r.proposalId === pid && r.status === "Approved");
+  if (!d) s.requests.push((d = { id: "DRW-" + pid, type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker" }));
+  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "01", utrType: "R", utrNo: reference, date: today(), amount };
+}
+/* Submitted and approved, not yet allocated; tds is set on the stored record (the
+   workflow's form has no TDS field, the ledger still checks it). */
+function approvedReceipt(s, pid, { amount, tds = 0, reference }) {
+  const { id } = tx(s, maker, "receiptSubmit", { receipts: [receiptRow(s, pid, { amount, reference })] });
+  s.receipts.find((r) => r.id === id).tds = tds;
+  tx(s, checker, "receiptApprove", { id });
+  return id;
+}
+function receive(s, pid, { principal = true, ...r }) {
+  const id = approvedReceipt(s, pid, r);
+  tx(s, maker, "receiptAllocate", { id, principal });
+  return id;
 }
 test("workbook equity and debt margins calculate per security", () => {
   const s = seed();
@@ -264,14 +283,7 @@ test("receipt allocates interest then FIFO principal with TDS", () => {
   const s = seed();
   s.loans[0].accrued = 1000;
   tx(s, maker, "invoice", { proposalId: "P2026-001" });
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 1900,
-    tds: 100,
-    principal: true,
-    reference: "BANK1",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-001", { amount: 1900, tds: 100, principal: true, reference: "BANK1" });
   assert.equal(s.invoices[0].balance, 0);
   assert.equal(s.loans[0].interest, 0);
   assert.equal(s.loans[0].principal, 1799000);
@@ -283,44 +295,29 @@ test("receipt allocates interest then FIFO principal with TDS", () => {
 });
 test("TDS cannot be applied to principal and invalid allocation rolls back", () => {
   const s = seed();
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 100,
-    tds: 500,
-    principal: true,
-    reference: "BANK2",
-  });
-  assert.throws(() => tx(s, checker, "receiptAllocate", { id: r.id }), /TDS/);
-  assert.equal(s.receipts[0].status, "Pending");
+  const id = approvedReceipt(s, "P2026-001", { amount: 100, tds: 500, reference: "BANK2" });
+  assert.throws(() => tx(s, maker, "receiptAllocate", { id, principal: true }), /TDS/);
+  // The failed allocation changed nothing: the receipt is still approved, not allocated.
+  assert.equal(s.receipts[0].status, "Approved");
   assert.equal(s.loans[0].principal, 1800000);
 });
-test("duplicate bank references and repeated allocations are rejected", () => {
+test("duplicate UTR numbers and repeated allocations are rejected", () => {
   const s = seed();
-  const b = {
-    proposalId: "P2026-001",
-    amount: 100,
-    principal: true,
-    reference: "BANK3",
-  };
-  const r = tx(s, maker, "receiptCreate", b);
-  assert.throws(() => tx(s, maker, "receiptCreate", b), /already/);
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  const row = receiptRow(s, "P2026-001", { amount: 100, reference: "BANK3" });
+  const r = tx(s, maker, "receiptSubmit", { receipts: [row] });
+  assert.throws(() => tx(s, maker, "receiptSubmit", { receipts: [row] }), /already been recorded/);
+  tx(s, checker, "receiptApprove", { id: r.id });
+  tx(s, maker, "receiptAllocate", { id: r.id, principal: true });
   assert.throws(
-    () => tx(s, checker, "receiptAllocate", { id: r.id }),
-    /already/,
+    () => tx(s, maker, "receiptAllocate", { id: r.id }),
+    /already been allocated/,
   );
 });
 test("proportional allocation conserves exact receipt cents", () => {
   const s = seed();
   s.settings.allocation = "Proportional";
   s.loans.push({ ...s.loans[0], id: "SECOND", principal: 900000 });
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 100,
-    principal: true,
-    reference: "PROP",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-001", { amount: 100, principal: true, reference: "PROP" });
   assert.equal(
     s.receipts[0].allocations.reduce((a, x) => a + x.amount, 0),
     100,
@@ -346,13 +343,7 @@ test("margin scan is repeat safe; repayment resolves breach", () => {
   assert.equal(s.margins.length, 1);
   assert.equal(s.margins[0].shortfall, 76000);
   assert.throws(() => tx(s, maker, "eod", { date: today() }), /already/);
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-003",
-    amount: 300000,
-    principal: true,
-    reference: "CURE",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-003", { amount: 300000, principal: true, reference: "CURE" });
   assert.equal(s.margins[0].status, "Resolved");
 });
 test("working-day cure excludes weekends and configured holidays", () => {

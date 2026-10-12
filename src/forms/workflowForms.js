@@ -21,7 +21,7 @@ import { nf } from "./fields.js";
    value is what is submitted. */
 export const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
 export function workflowForms(workspace) {
-  const { customer, data, drawableSanctions, facilityOptions, form, options, product, security, setModal } =
+  const { customer, data, drawableSanctions, facilityOptions, form, go, options, product, security, setModal } =
     workspace;
   const newCustomer = () =>
     form("New customer", "customerCreate", [
@@ -437,18 +437,30 @@ export function workflowForms(workspace) {
       "Create drawdown",
     );
   };
-  const receipt = (pid = "") =>
-    form("Record a receipt", "receiptCreate", [
-      nf("proposalId", "Facility", { options: facilityOptions, default: pid }),
-      nf("amount", "Cash received (₹)", { type: "number", min: 0.01 }),
-      nf("tds", "TDS amount (₹)", { type: "number", min: 0, default: 0 }),
-      nf("reference", "Unique bank reference"),
-      nf("principal", "Allocate surplus to principal", {
-        type: "checkbox",
-        default: true,
-        hint: "Interest dues first, then principal using the configured allocation method.",
-      }),
-    ]);
+  /* Receipts are created on Collections & invoicing → Create Receipt (the maker's receipt
+     workflow: several receipts per submission, then the checker's decision). */
+  const receipt = () => go("collections");
+  /* The maker's allocation of an approved receipt: no second approval. */
+  const allocateReceipt = (r) =>
+    form(
+      "Allocate receipt " + r.id,
+      "receiptAllocate",
+      [
+        nf("principal", "Allocate surplus to principal", {
+          type: "checkbox",
+          default: true,
+          hint: "Interest dues first, then principal using the configured allocation method.",
+        }),
+      ],
+      {},
+      { id: r.id },
+      undefined,
+      undefined,
+      "Allocate",
+    );
+  /* The checker's rejection of a submitted receipt: the reason goes back to the maker. */
+  const rejectReceipt = (r) =>
+    form("Reject receipt " + r.id, "receiptReject", [nf("reason", "Rejection reason")], {}, { id: r.id }, undefined, undefined, "Reject");
   const securityForm = (s = {}) =>
     form(
       s.id ? "Update security & market price" : "Add approved security",
@@ -530,5 +542,5 @@ export function workflowForms(workspace) {
       {},
       { id: r.id },
     );
-  return { newCustomer, newProposal, addCollateral, substitutionOptions, drawdown, receipt, securityForm, advance, approveRequest };
+  return { newCustomer, newProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, securityForm, advance, approveRequest };
 }

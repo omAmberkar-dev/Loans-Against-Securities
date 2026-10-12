@@ -382,7 +382,7 @@ export const loanCommands = {
         !s.receipts.some(
           (r) =>
             r.proposalId === p.id &&
-            (r.status === "Pending" || r.unallocated > 0),
+            (["Pending", "Approved"].includes(r.status) || r.unallocated > 0),
         ),
       "Resolve pending requests and receipts, including refunds, before closure.",
     );

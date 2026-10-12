@@ -1,0 +1,372 @@
+/*
+ * The receipt workflow (ReceiptWorkflow.jsx, CreateReceiptTab.jsx). Every rule is scoped
+ * to .rc-workflow or its own rc- classes, so no other screen changes; colours are the
+ * theme's tokens (theme.css), except the page canvas and the reds, which have night-mode
+ * values here.
+ */
+
+/* The page canvas: light grey under white cards; the decorative rings in the content's
+   corner are hidden on this page only. Errors and destructive actions: the theme's reds
+   by day; theme.css defines none for night, so these are the app's danger red (#bf4252)
+   lightened for a dark surface. */
+:root {
+  --rc-canvas: var(--page);
+  --rc-red: #d9606e;
+  --rc-red-ink: #f08a96;
+  --rc-red-soft: rgb(191 66 82 / 18%);
+}
+:root:not([data-theme="dark"]) {
+  --rc-canvas: #f4f6fa;
+  --rc-red: var(--red);
+  --rc-red-ink: var(--red-ink);
+  --rc-red-soft: var(--red-soft);
+}
+.content:has(.rc-workflow) {
+  background: var(--rc-canvas);
+}
+.content:has(.rc-workflow)::before,
+.content:has(.rc-workflow)::after {
+  display: none;
+}
+
+/* The workflow's tabs: a compact segmented strip; the active tab is blue with a blue
+   underline. */
+:root .content .rc-workflow > .tabs {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+:root .content .rc-workflow > .tabs button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+:root .content .rc-workflow > .tabs button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+:root .content .rc-workflow > .tabs button.active {
+  color: var(--blue);
+  background: var(--sunk);
+  box-shadow: inset 0 -2px 0 var(--blue);
+  font-weight: 650;
+}
+:root .content .rc-workflow > .tabs button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+/* Cards. */
+.rc-workflow .rc-card {
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+.rc-workflow .rc-card > .panel-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--navy);
+}
+/* "1 row • 0 marked", beside the title. */
+.rc-pill {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunk);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+/* Create Receipts: the company code once, the actions beside it, then the row grid. */
+.rc-entry {
+  padding: 0 20px 18px;
+}
+.rc-entry-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 2px 0 16px;
+}
+.rc-company {
+  width: 320px;
+  max-width: 100%;
+}
+.rc-company em {
+  color: var(--rc-red);
+  font-style: normal;
+}
+.rc-entry-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rc-entry .combo-trigger,
+.rc-entry input:not([type="checkbox"]) {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.rc-entry .combo-trigger:disabled {
+  background: var(--sunk);
+  cursor: not-allowed;
+}
+.rc-entry input:not([type="checkbox"]):focus,
+.rc-entry .combo-trigger:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 16%);
+}
+.rc-entry input[aria-invalid="true"],
+.rc-entry .combo-trigger[aria-invalid="true"] {
+  border-color: var(--rc-red);
+}
+
+/* The grid scrolls sideways inside its card when the screen is narrower than the row. */
+.rc-grid-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* Fixed column widths that fit a laptop's card (about 1,270px); wider screens share the rest. */
+.rc-rows {
+  width: 100%;
+  min-width: 1260px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.rc-rows th {
+  padding: 10px 8px;
+  background: var(--sunk);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rc-rows th em {
+  color: var(--rc-red);
+  font-style: normal;
+}
+.rc-rows td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.rc-rows tbody tr:last-child td {
+  border-bottom: 0;
+}
+.rc-rows tbody tr:hover {
+  background: none;
+}
+.rc-rows tbody tr.marked {
+  background: var(--sunk);
+}
+.rc-rows .rc-tick {
+  width: 42px;
+  text-align: center;
+  vertical-align: middle;
+}
+.rc-rows td.rc-tick {
+  padding-top: 18px;
+  vertical-align: top;
+}
+.rc-rows .rc-c-customer {
+  width: 200px;
+}
+.rc-rows .rc-c-sanction {
+  width: 180px;
+}
+.rc-rows .rc-c-disb {
+  width: 170px;
+}
+.rc-rows .rc-c-purpose {
+  width: 145px;
+}
+.rc-rows .rc-c-utrtype {
+  width: 115px;
+}
+.rc-rows .rc-c-utr {
+  width: 150px;
+}
+.rc-rows .rc-c-date {
+  width: 140px;
+}
+.rc-rows .rc-c-amount {
+  width: 125px;
+}
+.rc-rows .combo-trigger {
+  width: 100%;
+}
+.rc-rows td small {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+.rc-rows td small::before {
+  content: none;
+}
+.rc-grid-empty {
+  margin: 0;
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rc-err {
+  color: var(--rc-red-ink);
+}
+.rc-entry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+}
+.rc-entry-foot small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.rc-busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 20px 20px;
+  color: var(--muted);
+}
+.rc-load-error {
+  margin: 0 20px 20px;
+}
+.rc-problems {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--rc-red);
+  border-radius: 8px;
+  background: var(--rc-red-soft);
+  color: var(--rc-red-ink);
+}
+.rc-problems ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+/* Existing Receipts: "Amt: Actual | Crores". */
+.rc-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 11.5px;
+}
+.rc-unit span {
+  padding: 0 8px 0 5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.rc-unit button {
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.rc-unit button.active {
+  background: var(--sky);
+  color: var(--on-sky);
+}
+.rc-unit button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+/* Register tables (Existing Receipts and the other tabs): a value with its detail
+   beneath (rc-sub), long names cut short with the whole on hover, and slightly tighter
+   cells so a row's last column is in view on a laptop screen. */
+.rc-workflow .rc-card td {
+  vertical-align: top;
+}
+.rc-workflow .rc-card .data-table th,
+.rc-workflow .rc-card .data-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.rc-clip {
+  display: inline-block;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.rc-sub {
+  display: block;
+  max-width: 190px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+.rc-row-action {
+  padding: 5px 12px;
+  border: 1px solid var(--blue);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--blue);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rc-row-action:hover {
+  background: var(--blue);
+  color: var(--on-sky);
+}
+.rc-row-action:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.rc-empty-note {
+  margin: 0;
+  padding: 4px 20px 18px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .rc-entry {
+    padding: 0 14px 16px;
+  }
+  .rc-company {
+    width: 100%;
+  }
+  .rc-entry-foot .button {
+    width: 100%;
+    justify-content: center;
+  }
+  :root .content .rc-workflow > .tabs {
+    display: flex;
+    overflow-x: auto;
+  }
+}
+
+.rc-clip.rc-clip-s {
+  max-width: 120px;
+}

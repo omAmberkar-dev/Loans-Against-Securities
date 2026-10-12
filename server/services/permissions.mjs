@@ -25,8 +25,11 @@ export const permissions = {
   presentationResult: ["checker", "admin"],
   drawdownRequest: ["maker", "admin"],
   requestDecide: ["checker", "admin"],
-  receiptCreate: ["maker", "admin"],
-  receiptAllocate: ["checker", "admin"],
+  receiptSubmit: ["maker", "admin"],
+  receiptApprove: ["checker", "admin"],
+  receiptReject: ["checker", "admin"],
+  // The maker allocates what the checker approved; allocation has no second approval.
+  receiptAllocate: ["maker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],
