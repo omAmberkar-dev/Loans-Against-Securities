@@ -1,7 +1,7 @@
 /*
  * The receipt workflow inside Collections & invoicing. A maker sees Create Receipt,
- * Approved Receipts and Completed Allocations; a checker sees Receipt Approval, Approved
- * Receipts and Completed Allocations. (An admin holds both roles and sees both first
+ * Approved Receipts and Allocations; a checker sees Receipt Approval, Approved
+ * Receipts and Allocations. (An admin holds both roles and sees both first
  * tabs.) Every list reads the workspace's receipts (data.receipts), the one record a
  * maker submits, a checker decides and the maker allocates, so both roles see the same
  * receipts and allocations. Allocation has no approval step of its own.
@@ -168,7 +168,7 @@ function CompletedAllocationsTab() {
   const c = useReceiptColumns();
   const rows = withTotals(data.receipts.filter((r) => r.status === RECEIPT_STATUS.allocated));
   return (
-    <Panel className="rc-card" title="Completed allocations" subtitle="Allocated receipts, the same records for maker and checker; allocation needs no further approval">
+    <Panel className="rc-card" title="Allocations" subtitle="Allocated receipts, the same records for maker and checker; allocation needs no further approval">
       <Table
         cols={[
           c.id, c.customerCo, c.sanctionDisb, c.utrPair, c.amount,
@@ -188,10 +188,10 @@ function CompletedAllocationsTab() {
           c.status,
         ]}
         rows={rows}
-        name="Completed allocations"
+        name="Allocations"
         onRow={(r) => setModal({ type: "receipt", id: r.id })}
       />
-      {rows.length === 0 && <p className="panel-note rc-empty-note">No completed allocations found.</p>}
+      {rows.length === 0 && <p className="panel-note rc-empty-note">No Allocations found.</p>}
     </Panel>
   );
 }
@@ -202,7 +202,7 @@ export function ReceiptWorkflow() {
     ...(maker ? [["create", "Create Receipt", CreateReceiptTab]] : []),
     ...(checker ? [["approval", "Receipt Approval", ReceiptApprovalTab]] : []),
     ["approved", "Approved Receipts", ApprovedReceiptsTab],
-    ["completed", "Completed Allocations", CompletedAllocationsTab],
+    ["completed", "Allocations", CompletedAllocationsTab],
   ];
   const [active, setActive] = useState(items[0][0]);
   const Body = (items.find(([id]) => id === active) || items[0])[2];

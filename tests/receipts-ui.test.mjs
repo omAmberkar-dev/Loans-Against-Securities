@@ -121,7 +121,7 @@ test("the maker creates and submits two receipts; the checker approves one; the 
   // ---- Maker: three tabs; the Create Receipts grid and Existing Receipts; one submission of two rows.
   const m = await openApp({ username: "maker", role: "maker" });
   await m.until(() => m.workflowTabs().length, "workflow tabs");
-  assert.deepEqual(m.workflowTabs().map((b) => b.textContent), ["Create Receipt", "Approved Receipts", "Completed Allocations"]);
+  assert.deepEqual(m.workflowTabs().map((b) => b.textContent), ["Create Receipt", "Approved Receipts", "Allocations"]);
   // The page's former tabs are gone: one tab strip, the workflow's.
   assert.equal(m.doc.querySelectorAll(".tabs").length, 1);
   for (const gone of ["Receipts & allocation", "Interest invoices", "Mandates & auto-debit", "Loan servicing"])
@@ -233,13 +233,13 @@ test("the maker creates and submits two receipts; the checker approves one; the 
   // Nothing to allocate yet.
   await m.tab("Approved Receipts");
   assert.match(m.doc.body.textContent, /No approved receipts available for allocation/);
-  await m.tab("Completed Allocations");
-  assert.match(m.doc.body.textContent, /No completed allocations found/);
+  await m.tab("Allocations");
+  assert.match(m.doc.body.textContent, /No Allocations found/);
 
   // ---- Checker: three tabs; the maker's two receipts await; review one and approve it.
   const c = await openApp({ username: "checker", role: "checker" });
   await c.until(() => c.workflowTabs().length, "checker tabs");
-  assert.deepEqual(c.workflowTabs().map((b) => b.textContent), ["Receipt Approval", "Approved Receipts", "Completed Allocations"]);
+  assert.deepEqual(c.workflowTabs().map((b) => b.textContent), ["Receipt Approval", "Approved Receipts", "Allocations"]);
   assert.equal(c.doc.querySelectorAll(".tabs").length, 1);
   await c.until(() => c.rows() === 2, "two receipts awaiting");
   const first = [...c.doc.querySelectorAll(".table-link")].find((b) => /^RCT-/.test(b.textContent));
@@ -277,13 +277,13 @@ test("the maker creates and submits two receipts; the checker approves one; the 
   await m2.until(() => m2.commands.length === 1, "allocate sent");
   assert.deepEqual([m2.commands[0].action, m2.commands[0].payload.id, m2.commands[0].payload.principal], ["receiptAllocate", receiptId, true]);
   await m2.until(() => /No approved receipts available for allocation/.test(m2.doc.body.textContent), "left the approved list");
-  await m2.tab("Completed Allocations");
+  await m2.tab("Allocations");
   await m2.until(() => m2.rows() === 1 && m2.doc.body.textContent.includes(receiptId), "completed");
   assert.match(m2.doc.body.textContent, /Allocated/);
   assert.equal(state.receipts.find((r) => r.id === receiptId).status, "Allocated");
 
   // ---- The checker sees the same completed allocation, with no approve or reject on it.
-  await c.tab("Completed Allocations");
+  await c.tab("Allocations");
   await c.until(() => c.doc.body.textContent.includes(receiptId) && c.rows() === 1, "checker sees it");
   const link = [...c.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId);
   link.click();
