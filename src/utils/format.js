@@ -43,9 +43,14 @@ export const date = (v) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof v === "string" ? v : "");
   return m ? `${m[3]}-${m[2]}-${m[1]}` : v || "—";
 };
-/* The same value with the clock kept, for the audit trail. */
+/* The same value with the clock kept, for the audit trail. The server records the
+   instant in UTC ("…Z"); it is shown on the viewer's clock, not 5½ hours behind. */
 export const dateTime = (v) => {
   if (typeof v !== "string") return "—";
   const [d, rest] = v.split("T");
-  return rest ? `${date(d)} ${rest.slice(0, 5)}` : date(d);
+  if (!rest) return date(d);
+  const at = new Date(v);
+  if (Number.isNaN(at.getTime())) return `${date(d)} ${rest.slice(0, 5)}`;
+  const two = (n) => String(n).padStart(2, "0");
+  return `${two(at.getDate())}-${two(at.getMonth() + 1)}-${at.getFullYear()} ${two(at.getHours())}:${two(at.getMinutes())}`;
 };

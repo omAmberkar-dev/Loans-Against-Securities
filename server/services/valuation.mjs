@@ -1,6 +1,21 @@
 /* Collateral valuation, stress testing, book concentration and sale quotes. */
 import { cureDaysFor, ltv, maintenanceLtv, migrate } from "./policy.mjs";
 import { check, find, round, today } from "./validation.mjs";
+/*
+ * What a sanction may still draw. Pledged holdings, revalued at market, govern whenever
+ * there are any (valuation's own figure). Until something is pledged, an approved
+ * sanction's cover is its collateral lines (the loan application form): each line's max
+ * loan is quantity × collateral value × LTV ÷ 100, stored with the line when it was
+ * saved, and the limit is the lower of the sanctioned amount and their total. Either way,
+ * what is outstanding is taken off.
+ */
+export function drawingPower(s, p) {
+  const v = valuation(s, p.id);
+  const pledged = s.collateral.some((c) => c.proposalId === p.id && c.status === "Pledged");
+  if (pledged || !p.collateralLines?.length) return v.available;
+  const cover = round(p.collateralLines.reduce((a, l) => a + (l.maxLoanAmount || 0), 0));
+  return round(Math.max(0, Math.min(p.sanction, cover) - v.outstanding));
+}
 export function valuation(
   s,
   pid,

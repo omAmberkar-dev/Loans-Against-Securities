@@ -10,13 +10,13 @@
     "sap-ds4": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV3",
+      "user": "FS_DEV",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     },
     "sap-ds4-las": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV3",
+      "user": "FS_DEV",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     }
   },
@@ -51,15 +51,21 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
-      "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here"
+      "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here",
+      "defaults": { "ProductType": "FAC", "$comment": "Sent as the facility's ProductType on the checker's Approve. SAP's service accepts only FAC (ZFS_TRM_MSG/060, 2026-10-13); set LAS once SAP allows it." }
     },
-    "lasSanction": {
+    "trmSecDeal": {
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lassanction_o4_api/srvd_a2x/sap/zfs_sd_lassanction/0001",
-      "description": "ZFS_SD_LASSANCTION (OData V4, RAP) — the loan application record: LasSanction header (T001) with its LasSanctionCollateral lines (T003), deep-inserted when a maker saves in live mode"
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecdeal_o4_api/srvd_a2x/sap/zfs_sd_trmsecdeal/0001",
+      "description": "ZFS_SD_TRMSECDEAL (OData V4) — TRM security deals; the checker's Approve creates one SecurityDeal per collateral line, before the facility. TransactionType 100 is a purchase (200, a sale, is not posted by LAS); SecuritiesAccount 1000; Partner is the borrower BP",
+      "defaults": {
+        "TransactionType": "100",
+        "SecuritiesAccount": "1000",
+        "ValuationClass": "3"
+      }
     },
     "trmSecClass": {
       "kind": "odata",
@@ -67,7 +73,44 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecclass_o4_api/srvd_a2x/sap/zfs_sd_trmsecclass/0001",
-      "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them"
+      "timeoutMs": 120000,
+      "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them. DS4 can take over 30 s to save a class, hence the 120 s timeout"
+    },
+    "lasDrawdown": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdrawdown_o4_api/srvd_a2x/sap/zfs_sd_lasdrawdown/0001",
+      "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No. StatusProperty: the service's status field name, empty while it has none (removed 2026-10-08); set it (e.g. \"status\") when it is back",
+      "defaults": {
+        "StatusProperty": ""
+      }
+    },
+    "trmIrate": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
+      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility",
+      "defaults": {
+        "TransactionType": "100",
+        "ValuationClass": "006"
+      }
+    },
+    "trmDealItem": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmdealitem_o4_api/srvd_a2x/sap/zfs_sd_trmdealitem/0001",
+      "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR). FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business",
+      "defaults": {
+        "FeeFlowTypes": []
+      }
     },
     "trmMaster": {
       "kind": "odata",

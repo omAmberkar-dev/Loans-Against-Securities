@@ -16,8 +16,10 @@ import {
   own,
   text,
   today,
+  localStamp,
 } from "../validation.mjs";
 import { audit } from "../ledger.mjs";
+import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../db/seed.mjs";
 import {
@@ -38,10 +40,22 @@ const optChoice = (v, choices, label) => {
   return v;
 };
 const flag = (v) => v === true || v === "true";
-const timeNow = () => new Date().toISOString().slice(11, 19);
+const timeNow = () => localStamp().time;
+const dateNow = () => localStamp().date;
 /* The form sends no loan type input, only loanType "LAS"; it is written as the
    Credit Line · Regular product, whose rate and repayment rules then apply. */
 const LOAN_TYPE_PRODUCT = { LAS: "LAS01" };
+/*
+ * What the application's collateral covers, for the sanction and pledge checks. An
+ * application raised with collateral lines is covered by its max loan amount (each
+ * line's quantity × value × LTV ÷ 100), the figure the form showed and the requested
+ * amount was capped at. One without lines (raised before them, like the seed's) is
+ * covered by its pledges' eligible value, as before (valuation.mjs).
+ */
+const collateralCover = (s, p, pledgedOnly = true) =>
+  p.collateralLines?.length && p.maxLoanAmount != null
+    ? p.maxLoanAmount
+    : valuation(s, p.id, pledgedOnly).eligible;
 /*
  * The LAS customer for an SAP business partner chosen on the application: the one
  * already carrying that BP number, or else a new draft customer made from SAP's name
@@ -136,7 +150,7 @@ export const applicationCommands = {
       frequency: b.frequency === "Quarterly" ? "Quarterly" : "Monthly",
       repayment: b.repayment === "Installment" ? "Installment" : "Bullet",
       stage: 10,
-      createdAt: today(),
+      createdAt: dateNow(),
       createdBy: u.username,
       notes: b.notes || "",
       feePaid: false,
@@ -180,6 +194,8 @@ export const applicationCommands = {
       limitCurrency: optChoice(b.limitCurrency, ["INR"], "limit currency"),
       currency: optChoice(b.currency, ["INR"], "currency"),
       penalCharges: optNumber(b.penalCharges, 0, 50),
+      // Fee/Charges: posted on the facility when the checker's Approve generates it.
+      fees: feesOf(b.fees),
       additionalInterest: optNumber(b.additionalInterest, 0, 50),
       incremental: flag(b.incremental),
       gst: flag(b.gst),
@@ -245,16 +261,18 @@ export const applicationCommands = {
     check(
       blank(b.maxLoanAmount) || Number(b.maxLoanAmount) === p.maxLoanAmount,
       lineMax != null
-        ? "Max loan amount must equal the total of each line's value × LTV % ÷ 100."
+        ? "Max loan amount must equal the total of each line's quantity × value × LTV % ÷ 100."
         : "Max loan amount must equal collateral value × LTV % ÷ 100.",
+    );
+    // The requested amount is never more than the collateral allows.
+    check(
+      p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
+      `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
     );
     check(
       !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
       "Issue end cannot be before the issue start.",
     );
-    /* The application's SAP record (live mode), stored by prepareCommand: SAP's own key
-       for its T001 header and T003 collateral rows. Empty in simulation. */
-    p.sapSrNo = pre?.lasSanction?.srNo || "";
     s.proposals.unshift(p);
     if (pre?.lasSanction)
       audit(
@@ -265,17 +283,6 @@ export const applicationCommands = {
         `Serial number ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001), ${pre.lasSanction.lines ?? 0} collateral line(s) (ZFS_LAS_WEB_T003)`,
       );
     entity = p.id;
-    if (pre?.lasSanction)
-      audit(
-        s,
-        u,
-        "SAP_LAS_SANCTION_CREATED",
-        p.id,
-        [
-          `SAP Sr No ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} with ${pre.lasSanction.lines} collateral line(s)`,
-          ...(pre.lasSanction.messages || []),
-        ].join(" · "),
-      );
     return entity;
   },
   /* A maker removes an application raised in error, before it reaches sanction
@@ -305,26 +312,46 @@ export const applicationCommands = {
   proposalAdvance(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id),
       c = find(s.customers, p.customerId);
-    const next = { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[
-      p.stage
-    ];
+    /* The checker's Approve (b.approve) sanctions an application the maker has saved,
+       whether it is still at stage 10, in credit assessment (20) or at sanction
+       approval (30): it goes straight to fee collection, with every sanction check. */
+    const approving =
+      b.approve === true && [10, 20, 30].includes(p.stage);
+    const next = approving
+      ? 31
+      : { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[p.stage];
     check(next, "Proposal cannot advance.");
-    if (p.stage === 30) {
+    check(
+      !p.returned,
+      "This application was returned to the maker. The maker must resubmit it first.",
+    );
+    if (p.stage === 30 || approving) {
       check(
         ["checker", "admin"].includes(u.role),
         "Sanction requires a checker.",
       );
       own(u, p);
       check(
-        p.sanction <= valuation(s, p.id, false).eligible,
+        p.sanction <= collateralCover(s, p, false),
         "Sanction exceeds eligible collateral value.",
       );
       p.approvedBy = u.username;
-      p.approvedOn = today();
+      p.approvedOn = dateNow();
       p.approvedTime = timeNow();
       /* The Sanction No is SAP's: the facility prepareCommand created for this approval
          (live), or a SIM- reference (simulation). Never taken from the request. */
       p.sanctionNo = pre?.facility?.number || id("SIM-SAN");
+      // The SecurityDeal SAP created for each collateral line (live), before the facility.
+      p.securityDeals = pre?.securityDeals || [];
+      delete p.sapApproval;
+      if (p.securityDeals.length)
+        audit(
+          s,
+          u,
+          "SAP_SECURITY_DEAL_CREATED",
+          p.id,
+          p.securityDeals.map((d) => `${d.number} (security class ${d.securityClass})`).join(", "),
+        );
       if (pre?.facility)
         audit(
           s,
@@ -341,9 +368,9 @@ export const applicationCommands = {
         ["maker", "admin"].includes(u.role),
         "This stage requires a maker.",
       );
-    if (p.stage === 20) {
+    if (p.stage === 20 && !approving) {
       check(
-        valuation(s, p.id, false).eligible >= p.requested,
+        collateralCover(s, p, false) >= p.requested,
         "Add sufficient eligible collateral before assessment.",
       );
       p.createdBy = u.username;
@@ -362,18 +389,21 @@ export const applicationCommands = {
     }
     if (p.stage === 60) {
       check(
-        valuation(s, p.id).eligible >= p.sanction,
+        collateralCover(s, p) >= p.sanction,
         "Confirmed pledges do not cover the sanctioned limit.",
       );
     }
     p.stage = next;
   },
+  /* The checker's three decisions on an application pending approval (stage 10, 20 or
+     30, not returned to the maker): Approve (proposalAdvance with b.approve), Reject
+     and Return to maker. The SAP row's Status follows each one (loan-sanction.mjs). */
   proposalReject(s, u, b) {
     const p = find(s.proposals, b.id);
     own(u, p);
     check(
-      p.stage === 30,
-      "Only proposals awaiting sanction can be rejected.",
+      [10, 20, 30].includes(p.stage) && !p.returned,
+      "Only applications pending approval can be rejected.",
     );
     check(
       !s.collateral.some(
@@ -382,7 +412,32 @@ export const applicationCommands = {
       "Release confirmed pledges before rejecting a proposal.",
     );
     p.rejectionReason = text(b.reference, "Rejection reason");
+    p.rejectedBy = u.username;
+    p.rejectedOn = dateNow();
     p.stage = 99;
+  },
+  /* Return to maker (reverse): the application goes back to the maker at stage 10 with
+     the checker's reason, out of the checker's queue until the maker resubmits it. */
+  proposalReverse(s, u, b) {
+    const p = find(s.proposals, b.id);
+    own(u, p);
+    check(
+      [10, 20, 30].includes(p.stage) && !p.returned,
+      "Only applications pending approval can be returned to the maker.",
+    );
+    p.returnReason = text(b.reference, "Reason for returning");
+    p.returnedBy = u.username;
+    p.returnedOn = dateNow();
+    p.returned = true;
+    p.stage = 10;
+  },
+  /* The maker sends a returned application back to the checker, pending again. */
+  proposalResubmit(s, u, b) {
+    const p = find(s.proposals, b.id);
+    check(p.returned, "Only an application returned by the checker can be resubmitted.");
+    p.returned = false;
+    p.resubmittedBy = u.username;
+    p.resubmittedOn = today();
   },
   limitRequest(s, u, b) {
     let entity;

@@ -137,8 +137,8 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   const detail = dialog().textContent;
   for (const shown of ["SBI Overnight Fund", "26B – Inv: Mutual Funds", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
     assert.ok(detail.includes(shown), shown);
-  // No ISIN or LTV kept yet: dashes, never an assumed value.
-  assert.match(detail, /ISIN—LTV \(%\)—/);
+  // No ISIN or LTV kept yet: "Not set", never an assumed value.
+  assert.match(detail, /ISINNot setLTV \(%\)Not set/);
   assert.equal(dialog().querySelector("form"), null);
   // Read-only: Edit and Delete stay on the row, and SAP's status code is not shown.
   assert.deepEqual([...dialog().querySelectorAll("button")].map((b) => b.textContent.trim()), ["", "Close"]);
@@ -147,6 +147,10 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   assert.equal(hotspot.dataset.tip, "Open details");
   buttonNamed(dialog(), "Close").click();
   await until(() => !dialog(), "details closed");
+  // Empty columns are left out (no row has an ISIN or LTV yet); the actions column stays.
+  const heads = [...list().querySelectorAll("thead th")].map((th) => th.textContent);
+  assert.ok(!heads.includes("ISIN") && !heads.includes("LTV (%)"), heads.join());
+  assert.ok(heads.includes("Actions"), heads.join());
   assert.equal(buttonNamed(list(), "Edit").dataset.tip, "Change this security class in SAP");
   assert.equal(buttonNamed(list(), "Delete").dataset.tip, "Flag this security class for deletion in SAP");
   buttonNamed(list(), "New collateral").click();

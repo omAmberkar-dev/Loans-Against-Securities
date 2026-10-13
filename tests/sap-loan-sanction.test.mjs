@@ -37,7 +37,7 @@ const sets = {
   // The row by key, as LasSanction answers a GET: the ETag is in the body.
   [ROW]: { status: 200, body: { CompanyCode: "1000", SrNo: "10000004", "@odata.etag": ETAG } },
 };
-const line = { productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 30000000, ltvPercent: 50 };
+const line = { productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 1500, ltvPercent: 50 }; // per unit: 20,000 × 1,500 = 3Cr
 const application = (extra = {}) => ({
   companyCode: "1000",
   partner: "0700000121",
@@ -121,10 +121,13 @@ test("the application maps onto LasSanction; its collateral lines onto LasSancti
     MaxLoanAmount: 15000000,
     SanctionNo: "",
   });
-  // An update never sends the key or the status.
+  // An update never sends the key. Status is pending (01) until the checker approves,
+  // then approved (02) with the Sanction No SAP generated for the facility.
   const update = buildLasSanctionPayload({ ...p, sanctionNo: "100352" }, { create: false });
-  for (const k of ["CompanyCode", "SrNo", "Status", "EndDate"]) assert.ok(!(k in update), k);
-  assert.deepEqual([update.SanctionNo, update.Currency], ["100352", "INR"]);
+  for (const k of ["CompanyCode", "SrNo", "EndDate"]) assert.ok(!(k in update), k);
+  assert.deepEqual([update.SanctionNo, update.Currency, update.Status], ["100352", "INR", "01"]);
+  const approved = buildLasSanctionPayload({ ...p, sanctionNo: "100352", approvedBy: "checker", stage: 31 }, { create: false });
+  assert.equal(approved.Status, "02");
   // A stored line → its row; Currency travels with the amounts (L-697).
   assert.deepEqual(
     buildCollateralLinePayload({ securityClass: "200300", quantity: 20000, value: 30000000, ltvPercent: 50, maxLoanAmount: 15000000 }, "INR"),
@@ -137,7 +140,7 @@ test("saving an application in live mode creates its SAP row, then one T003 row 
   await live(async (fake, cfg) => {
     const s = seed();
     const b = application({
-      collateralLines: [line, { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 5, collateralValue: 1000000, ltvPercent: 40 }],
+      collateralLines: [line, { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 5, collateralValue: 200000, ltvPercent: 40 }],
     });
     const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
     assert.deepEqual(pre.lasSanction, { srNo: "10000004", companyCode: "1000", lines: 2 });
@@ -155,8 +158,9 @@ test("saving an application in live mode creates its SAP row, then one T003 row 
     assert.deepEqual(
       fake.state.requests.slice(1).map((r) => r.payload),
       [
-        { Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" },
-        { Security: "200301", Quantity: 5, CollateralValue: 1000000, LtvPct: 40, MaxLoanAmount: 400000, Currency: "INR" },
+        // CollateralValue per unit, so MaxLoanAmount = Quantity × CollateralValue × LtvPct ÷ 100.
+        { Security: "200300", Quantity: 20000, CollateralValue: 1500, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" },
+        { Security: "200301", Quantity: 5, CollateralValue: 200000, LtvPct: 40, MaxLoanAmount: 400000, Currency: "INR" },
       ],
     );
     const { id } = command(s, maker, "proposalCreate", b, pre);
@@ -269,15 +273,55 @@ test("simulation saves and deletes in LAS only", async () => {
 test("the Sanctions tab shows SAP's rows, joined to the LAS application that owns them", () => {
   const s = { proposals: [{ id: "LAS-1", companyCode: "1000", sapSrNo: "10000004", lan: "LAN1", tenure: 12, rate: 11, approvedOn: "2026-10-02" }] };
   const rows = [
-    { CompanyCode: "1000", SrNo: "10000005", CustomerName: "Made in SAP", RequestedAmount: 500, Currency: "INR", CreatedDate: "2026-10-01", CreatedTime: "09:00:00" },
-    { CompanyCode: "1000", SrNo: "10000004", SanctionNo: "100352", CustomerCode: "0700000121", CustomerName: "Acme Infra Limited", RequestedAmount: 10000000, Currency: "INR", Status: "01", Security: "200300", LtvPct: 50, CreatedDate: "2026-10-01", CreatedTime: "12:00:00", _Collateral: [{ Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" }] },
+    { CompanyCode: "1000", SrNo: "10000005", CustomerName: "Made in SAP", RequestedAmount: 500, Currency: "INR", Status: "02", CreatedDate: "2026-10-01", CreatedTime: "09:00:00" },
+    // Still pending: on the Applications tab, not here.
+    { CompanyCode: "1000", SrNo: "10000006", CustomerName: "Pending", RequestedAmount: 900, Currency: "INR", Status: "01", CreatedDate: "2026-10-01", CreatedTime: "13:00:00" },
+    { CompanyCode: "1000", SrNo: "10000004", SanctionNo: "100352", CustomerCode: "0700000121", CustomerName: "Acme Infra Limited", RequestedAmount: 10000000, Currency: "INR", Status: "02", Security: "200300", LtvPct: 50, CreatedDate: "2026-10-01", CreatedTime: "12:00:00", _Collateral: [{ Security: "200300", PurTransaction: "16200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" }] },
   ];
-  const [first, second] = sanctionRecords(rows, s, () => 2500000);
+  const records = sanctionRecords(rows, s, () => 2500000);
+  assert.deepEqual(records.map((r) => r.SrNo), ["10000004", "10000005"]);
+  const [first, second] = records;
   assert.deepEqual(
     [first.SrNo, first.SanctionNumber, first.ApplicationId, first.LAN, first.LimitAmount, first.UtilizedAmount, first.AvailableAmount, first.SecurityNumber, first.Term],
     ["10000004", "100352", "LAS-1", "LAN1", 10000000, 2500000, 7500000, "200300", 12],
   );
-  assert.deepEqual(first.CollateralLines, [{ Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000 }]);
+  assert.deepEqual(first.CollateralLines, [{ Security: "200300", Transaction: "16200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000 }]);
   // A row with no LAS application has no utilisation to show.
   assert.deepEqual([second.SrNo, second.ApplicationId, second.UtilizedAmount, second.AvailableAmount], ["10000005", "", null, null]);
+});
+
+test("the SAP row's status follows the checker's decision", async () => {
+  const { lasSanctionStatus } = await import("../server/integrations/sap/loan-sanction.mjs");
+  assert.equal(lasSanctionStatus({ stage: 10 }), "01");
+  assert.equal(lasSanctionStatus({ stage: 31, approvedBy: "checker" }), "02");
+  assert.equal(lasSanctionStatus({ stage: 99 }), "03");
+  assert.equal(lasSanctionStatus({ stage: 10, returned: true }), "04");
+});
+
+test("a T003 row carries quantity, per-unit value, LTV and quantity × value × LTV ÷ 100", () => {
+  // 12 × 400 = 4,800 at 50% → 2,400.
+  const l = { securityClass: "300058", quantity: 12, unitValue: 400, value: 4800, ltvPercent: 50, maxLoanAmount: 2400 };
+  assert.deepEqual(buildCollateralLinePayload(l, "INR"), { Security: "300058", Quantity: 12, CollateralValue: 400, LtvPct: 50, MaxLoanAmount: 2400, Currency: "INR" });
+  // The old rule (value × LTV = 200) is refused before anything reaches SAP.
+  assert.throws(() => buildCollateralLinePayload({ ...l, maxLoanAmount: 200 }, "INR"), /does not equal quantity × collateral value × LTV ÷ 100 \(2400\)/);
+});
+
+test("the Sanctions tab shows SAP's UTC log stamps in IST and the LAS users, not FS_DEV", () => {
+  const s = { proposals: [{ id: "LAS-1", companyCode: "1000", sapSrNo: "10000020", createdBy: "maker", approvedBy: "checker", approvedOn: "2026-10-06", approvedTime: "12:10:21" }] };
+  const rows = [
+    // SAP's own stamps, as DS4 returns them: UTC, by the technical user.
+    { CompanyCode: "1000", SrNo: "10000020", Status: "02", CreatedBy: "FS_DEV", CreatedDate: "2026-10-05", CreatedTime: "20:37:01", ChangedBy: "FS_DEV", ChangedDate: "2026-10-06", ChangedTime: "06:40:21" },
+    // Never changed: ChangedDate null and ChangedTime "00:00:00" mean no change, not midnight.
+    { CompanyCode: "1000", SrNo: "10000021", Status: "03", CreatedBy: "FS_DEV", CreatedDate: "2026-10-06", CreatedTime: "01:00:00", ChangedBy: "", ChangedDate: null, ChangedTime: "00:00:00" },
+  ];
+  const [unchanged, approved] = sanctionRecords(rows, s, () => 0);
+  // 20:37 UTC on the 5th is 02:07 IST on the 6th.
+  assert.deepEqual(
+    [approved.CreatedBy, approved.CreatedOn, approved.CreatedAt, approved.ChangedBy, approved.ChangedOn, approved.ChangedAt, approved.ApprovedBy],
+    ["maker", "2026-10-06", "02:07:01", "checker", "2026-10-06", "12:10:21", "checker"],
+  );
+  assert.deepEqual(
+    [unchanged.CreatedBy, unchanged.CreatedOn, unchanged.CreatedAt, unchanged.ChangedBy, unchanged.ChangedOn, unchanged.ChangedAt],
+    ["FS_DEV", "2026-10-06", "06:30:00", "", "", ""],
+  );
 });

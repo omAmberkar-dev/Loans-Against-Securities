@@ -282,22 +282,27 @@ function CollateralDetail({ record: r, productType, onClose }) {
       onClose={onClose}
     >
       <div className="modal-body">
-        <h3 className="section-label">SAP security class</h3>
-        {details([
-          ["Security class", r.securityClass],
-          ["Product type", productType ? productType.label : r.productType],
-          ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
-          ["Long name", r.longName],
-          ["Short name", r.shortName],
-          ["Issuer", r.issuerName ? `${unpadded(r.issuer)} – ${r.issuerName}` : unpadded(r.issuer)],
-          ["Issue start", r.issueStart && date(r.issueStart)],
-          ["Nominal value", r.nominalValue != null && `${num(r.nominalValue)} ${r.currency || ""}`.trim()],
-        ])}
-        <h3 className="section-label">Kept by LAS</h3>
-        {details([
-          ["ISIN", r.isin],
-          ["LTV (%)", r.ltvPercent != null && r.ltvPercent + "%"],
-        ])}
+        {details(
+          [
+            ["Security class", r.securityClass],
+            ["Product type", productType ? productType.label : r.productType],
+            ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
+            ["Long name", r.longName],
+            ["Short name", r.shortName],
+            ["Issuer", r.issuerName ? `${unpadded(r.issuer)} – ${r.issuerName}` : unpadded(r.issuer)],
+            ["Issue start", r.issueStart && date(r.issueStart)],
+            ["Nominal value", r.nominalValue != null && `${num(r.nominalValue)} ${r.currency || ""}`.trim()],
+          ],
+          "SAP security class",
+        )}
+        {/* Not kept yet is worth saying here: "Not set", never an assumed value. */}
+        {details(
+          [
+            ["ISIN", r.isin || "Not set"],
+            ["LTV (%)", r.ltvPercent != null ? r.ltvPercent + "%" : "Not set"],
+          ],
+          "Kept by LAS",
+        )}
       </div>
       <footer className="modal-foot">
         <Button secondary onClick={onClose}>

@@ -58,21 +58,45 @@ verification, 2026-09-23" below. Automated tests still run against a local fake 
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
 repeatable in CI, because each run creates a permanent business partner.
 
-### Loan application → SAP facility (ZFS_SD_TRMFAC, OData V4)
+### Checker's Approve → SecurityDeal, Facility, LasSanction (OData V4)
 
 The maker's save creates no facility, and the application has no Sanction No until a
-checker approves it. The checker's **Approve** in the application pop-up (stage 30,
-sanction approval) then POSTs a `Facility` to service `trmFac` in `live` mode
-(`server/integrations/sap/facility.mjs`). The POST happens before the local transaction,
-and only after the approval has passed every LAS check (checker role, four eyes,
-eligible collateral) on a throwaway copy. The server fetches the CSRF token and session
-cookie and reuses them (`client.mjs`). The browser never holds SAP credentials and never
-sends a Sanction No. SAP's generated `FinancialTransaction` becomes the Sanction No, and
-the application moves to stage 31; simulation assigns a `SIM-SAN-` reference instead.
-The POST is never retried. On success the checker sees "Successfully Approved /
-Sanction No done: …". On any SAP error the checker sees SAP's message in an error
-pop-up, and the application stays pending. Audit: `SAP_FACILITY_CREATED`,
-`SAP_FACILITY_FAILED`, `SAP_FACILITY_ORPHANED`.
+checker approves it. The checker's **Approve** in the application pop-up (any pending
+application, Status 01) runs three SAP stages in `live` mode, strictly in order, each
+only after the one before has succeeded (`approveApplication` in
+`server/integrations/sap/facility.mjs`):
+
+1. **SecurityDeal** (`trmSecDeal`, `security-deal.mjs`): one POST per collateral line.
+   Mapping: company code, the security's product type and class, the borrower's BP as
+   `Partner`, quantity → `NumberOfUnits`, collateral value (per unit) → `Price`, total
+   value (quantity × collateral value) → `PaymentAmount`, the approval date for the four
+   dates. `TransactionType`, `SecuritiesAccount` and `ValuationClass` come from the
+   service's `defaults` in `config/sap-services.json` (`100` purchase, `1000`, `3`; confirmed 2026-10-06).
+   Right after each deal, its collateral line (`LasSanctionCollateral`, ZFS_LAS_WEB_T003,
+   key CompanyCode + SrNo + Security) is PATCHed with If-Match from SAP's 201:
+   `PurCoCode` ← `CompanyCode`, `PurPrdType` ← `ProductType`, `PurTransaction` ←
+   `FinancialTransaction`, `Quantity` ← `NumberOfUnits` (all four writable; verified on
+   `$metadata` 2026-10-06). A 412 is retried once with a fresh ETag. A line whose
+   `PurTransaction` SAP already holds is skipped (never a second deal). A line that fails
+   does not stop the others; the stage then fails with a ✓/✗ summary of every line, and
+   the next Approve reuses the deals made, repeating only a line write that failed.
+2. **Facility** (`trmFac`): SAP's generated `FinancialTransaction` is the Sanction No.
+3. **LasSanction** (`lasSanction`): the application's row is PATCHed with that Sanction
+   No and Status `02`. The `Sale*` fields of the lines stay blank. The Sanction details
+   show each line's transaction number.
+
+All three happen before the local transaction, and only after the approval has passed
+every LAS check (checker role, four eyes, eligible collateral) on a throwaway copy. Each
+service fetches its own CSRF token and session cookie (`client.mjs`). The browser never
+holds SAP credentials and never sends a Sanction No or status. A failed stage stops the
+approval: LAS saves nothing, and the checker sees "SecurityDeal creation failed", "Facility
+creation failed" or "LAS Sanction update failed" with SAP's own message. What SAP already
+created is kept on the application (`sapApproval`) and reused by the next Approve, so a
+retry creates no second deal or facility. No POST is retried automatically. On success
+the application moves to stage 31 and the checker sees "Successfully Approved / Sanction
+No: …"; simulation assigns a `SIM-SAN-` reference instead. Audit:
+`SAP_SECURITY_DEAL_CREATED`, `SAP_SECURITY_DEAL_FAILED`, `SAP_FACILITY_CREATED`,
+`SAP_FACILITY_FAILED`, `SAP_LAS_SANCTION_FAILED`, `SAP_FACILITY_ORPHANED`.
 
 Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,
 `ContractDate` and `CreditLineValidFrom`; end date → `EndTerm`; requested amount →
@@ -81,63 +105,16 @@ Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `Start
 FAC"). Penal interest, collateral, LTV and max loan have no property or related entity in
 the service and stay on the LAS application only.
 
-**Open item: not yet created live.** The 2026-09-30 attempt was refused by SAP's own
-validation: `VTBFHA-RCOMVALCL` (general valuation class, the API's `ValuationClass`) is
-required and "no derivation procedure found for partner 700000121", and "no payment
-details entered for transaction". Existing facilities use several valuation classes even
-for one partner, so LAS does not pick one. Either FI/TRM configures the derivation, or
-the valuation class for LAS facilities is confirmed and added to `buildFacilityPayload`.
+**Valuation class.** SAP requires `VTBFHA-RCOMVALCL` (the API's `ValuationClass`) and,
+when it is not sent, derives it from the partner; with no derivation procedure the
+facility is refused ("no derivation procedure found for partner …"). Since 2026-10-06
+every LAS facility is sent `ValuationClass` `006` (long term), `FACILITY_VALUATION_CLASS`
+in `facility.mjs`.
 
-### Loan application → LasSanction, T001 / T003 (ZFS_SD_LASSANCTION, OData V4 RAP)
-
-In `live` mode the maker's save also stores the application in SAP, through service
-`lasSanction` (`server/integrations/sap/las-sanction.mjs`), as one deep-insert POST to
-`LasSanction`. The customer and loan terms are the header (T001); each collateral line
-is a `LasSanctionCollateral` child (T003) under `_Collateral`, so SAP stores both or
-neither. As with the facility, the application first runs on a throwaway copy, so
-nothing LAS would refuse reaches SAP. The POST is never retried. SAP's refusal blocks
-the save and shows SAP's message. Simulation writes nothing. Audit:
-`SAP_LAS_SANCTION_CREATED`, `SAP_LAS_SANCTION_FAILED`, `SAP_LAS_SANCTION_ORPHANED`.
-
-Header: company code → `CompanyCode`; proposal date → `ProposalDate`; BP →
-`CustomerCode`; SAP's name and category → `CustomerName`, `CustomerType` (upper case,
-as DS4 stores it); `LoanType` `LAS`; requested amount → `RequestedAmount`; dates →
-`StartDate`, `EndDate`; penal interest → `PenalInterest`; `Currency` `INR`. Each line:
-SAP security class → `Security`, plus `Quantity`, `CollateralValue`, `LtvPct` (the
-collateral master's), `MaxLoanAmount` and `Currency`. LAS never sends `Status`,
-`SanctionNo` or `SrNo`, and leaves the header's collateral properties empty. SAP's key
-(`CompanyCode`, `SrNo`) ties header and lines together; LAS keeps `SrNo` on the
-application as `sapSrNo`.
-
-**Not yet exercised live**: tests run against the fake gateway only. The first live save
-creates a permanent T001/T003 record.
-
-#### $metadata verified on 2026-10-05: open items
-
-The service's `$metadata` (sap-client 100) differs from the target design in these
-ways. Each needs a decision before the checker's Approve can move to this service, so
-the approve flow still uses the Facility POST above.
-
-- **No `approve` action.** The service exposes no action or function. The checker
-  cannot call `LasSanction(CompanyCode='…',SrNo='…')/SAP__self.approve` until the
-  behaviour definition adds it and the service binding is republished. <== VERIFY
-- **Status and SanctionNo are writable.** Neither carries `Core.Computed` or
-  `Core.Immutable`, so the behaviour definition does not yet make them read-only. LAS
-  never sends them anyway. <== VERIFY
-- **Status codes.** The existing DS4 record carries `Status` `01`; the target scheme
-  has `00` Pending, `10` Approved, `20` Rejected, `90` Reversed. Which value RAP sets
-  on create is not confirmed. <== VERIFY
-- **No product type on T003.** `LasSanctionCollateral` has no product type (collateral
-  type) or SALE_/PUR_ fields; only the header has `CollateralType` (3 characters).
-  Collateral type stays on the LAS record for now. <== VERIFY
-- **Keys.** `LasSanction`: `CompanyCode` + `SrNo` (SrNo computed by SAP).
-  `LasSanctionCollateral`: `CompanyCode` + `SrNo` + `Security`. Children are insertable
-  only through `_Collateral`.
-- **BAPI mapping.** `BAPI_FTR_FAC_DEALCREATE` belongs to the ABAP behaviour
-  implementation, which is not in this repository. Its associated types must be read
-  in SE37. The target mapping's product type `PSL` conflicts with the Facility API's
-  "only FAC". Valuation class `0005` is the value that would close the Facility
-  open item above. <== VERIFY
+**Open item: payment details.** SAP also refuses a facility with "no payment details
+entered for transaction". The service has no payment property, so this is SAP setup:
+standing instructions on the business partner (role TR0151), or defaults filled inside
+ZFS_SD_TRMFAC.
 
 ### Collateral master maintenance (ZFS_SD_TRMSECCLASS, OData V4)
 
@@ -155,10 +132,6 @@ class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
 - `ShortName` (required, 15 characters) is the first 15 characters of the long name, as
   on the DS4 classes, and the form shows it. `Quotation` `2` (per unit) is sent on
   create: SAP requires it, and it is the value almost every DS4 class carries.
-- ISIN and LTV % are sent as `Isin` and `Ltv` on `InvestmentCertificate` and `Bond`
-  (added to the service after 2026-09-30); `Stock` has neither. LAS also keeps both in
-  `collateralMaster`, keyed by entity set and security class. SAP fails a `$filter` or
-  `$select` naming `Isin` ("database column 'ISIN' is unknown"), so LAS never names it.
 - ISIN and LTV %: for a **Bond** or **InvestmentCertificate** they are SAP's. Since
   2026-10-01 both entities have `Isin` and `Ltv`, kept in `ZFS_LAS_WEB_T002` (the LAS collateral table, keyed by class id). LAS sends both
   on create and update and reads them back from SAP. A bond without a T002 row answers

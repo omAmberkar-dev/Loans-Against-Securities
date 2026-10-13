@@ -20,11 +20,13 @@
  * When LAS writes (human, 2026-10-01; live mode only):
  *   - POST when the application is saved; SAP's SrNo is stored on it (sapSrNo). A refused
  *     POST refuses the save.
- *   - PATCH after every stage change and a rejection, with the current values. SanctionNo
+ *   - PATCH after every stage change, rejection, return and resubmission, with the current values. SanctionNo
  *     is the facility number the checker's approval set.
  *   - DELETE when a maker deletes an application before approval (stage 10 or 20).
- *   - Status is "01" on create and LAS never changes it (no other ZDE_LAS_STATUS values
- *     are defined yet).
+ *   - Status is "01" (pending) on create; the checker's decision sets "02" approved (with
+ *     the SanctionNo SAP generated for the facility), "03" rejected (SAP removes rejected
+ *     rows after a month) or "04" returned to the maker, which the maker's resubmission
+ *     sets back to "01" (human, 2026-10-05).
  *   - The header keeps the totals (collateral value, max loan, blended LTV). Its own
  *     CollateralType / Security / Quantity stay blank: every collateral line is a row of
  *     ZFS_LAS_WEB_T003, the child entity LasSanctionCollateral (key CompanyCode, SrNo,
@@ -36,25 +38,43 @@
  *     (the lines cascade), so the save is refused whole. Deleting the header deletes its
  *     lines.
  */
-import { DomainError, command } from "../../services/index.mjs";
+import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 
 export const LAS_SANCTION_SET = "LasSanction";
 export const CREATE_STATUS = "01";
+// ZDE_LAS_STATUS after the checker's decision: approved, rejected, returned to the maker.
+export const APPROVED_STATUS = "02";
+export const REJECTED_STATUS = "03";
+export const RETURNED_STATUS = "04";
+/* The row's status for the application as it stands: pending (01) until the checker
+   decides, and pending again once the maker resubmits a returned one. */
+export const lasSanctionStatus = (p) =>
+  p.stage === 99
+    ? REJECTED_STATUS
+    : p.returned
+      ? RETURNED_STATUS
+      : p.approvedBy
+        ? APPROVED_STATUS
+        : CREATE_STATUS;
 
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 export const lasSanctionPath = (companyCode, srNo) =>
   `${LAS_SANCTION_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
+/* One collateral line of ZFS_LAS_WEB_T003, keyed by the header's key and its Security. */
+export const collateralLinePath = (companyCode, srNo, security) =>
+  `LasSanctionCollateral(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}',Security='${quote(security)}')`;
 
 /*
  * The saved LAS application (as proposalCreate builds it) → the row's changeable values;
- * on create also CompanyCode and Status. Dates are only sent when set: SAP has no use for
- * an empty Edm.Date string.
+ * on create also CompanyCode. Status is lasSanctionStatus. Dates are only sent when set:
+ * SAP has no use for an empty Edm.Date string.
  */
 export function buildLasSanctionPayload(p, { create }) {
   return {
-    ...(create ? { CompanyCode: p.companyCode, Status: CREATE_STATUS } : {}),
+    ...(create ? { CompanyCode: p.companyCode } : {}),
+    Status: lasSanctionStatus(p),
     ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
     CustomerCode: p.partner || "",
     CustomerName: String(p.partnerDesc || "").slice(0, 255),
@@ -78,15 +98,42 @@ export function buildLasSanctionPayload(p, { create }) {
 const unreachable = (what, body, after) =>
   new DomainError(`SAP could not be reached, so the ${what} was not confirmed. ${odataErrorMessage(body)} ${after}`, 503);
 
-/* One stored collateral line → its LasSanctionCollateral row (ZFS_LAS_WEB_T003). */
-export const buildCollateralLinePayload = (l, currency) => ({
-  Security: l.securityClass,
-  Quantity: l.quantity,
-  CollateralValue: l.value,
-  LtvPct: l.ltvPercent,
-  MaxLoanAmount: l.maxLoanAmount,
-  Currency: currency || "INR",
-});
+/*
+ * One stored collateral line → its LasSanctionCollateral row (ZFS_LAS_WEB_T003), from
+ * the line proposalCreate stored (loan-application.mjs collateralLinesFromMaster), which
+ * is what the form showed:
+ *   Security        the collateral master's SecurityClass (the technical key, not a name)
+ *   Quantity        the units typed on the line
+ *   CollateralValue the value of one unit, as typed
+ *   LtvPct          the security's LTV from the collateral master, in percent (50 = 50%)
+ *   MaxLoanAmount   Quantity × CollateralValue × LtvPct ÷ 100
+ *   Currency        the application's currency; $metadata marks it Computed (SAP shows the
+ *                   header's), but SAP refuses amounts sent without it (L-697)
+ * Not sent: CompanyCode and SrNo ($metadata: Computed — SAP takes them from the header the
+ * line is created under), the audit fields (Computed), and the Sale* / Pur* fields: a
+ * line has no deal yet when it is saved. The Pur* fields are written at the checker's
+ * Approve (recordSecurityDeals below); the Sale* ones stay blank (LAS posts no sale).
+ * A line stored before the quantity × value rule carries only its total (value).
+ */
+export function buildCollateralLinePayload(l, currency) {
+  const payload = {
+    Security: l.securityClass,
+    Quantity: l.quantity,
+    CollateralValue: l.unitValue ?? l.value,
+    LtvPct: l.ltvPercent,
+    MaxLoanAmount: l.maxLoanAmount,
+    Currency: currency || "INR",
+  };
+  // Never send a row that contradicts its own figures (e.g. 12 × 400 at 50% with 200).
+  if (l.unitValue != null) {
+    const expected = Math.round(Math.round(l.quantity * l.unitValue * 100) / 100 * l.ltvPercent) / 100;
+    if (payload.MaxLoanAmount !== expected)
+      throw new DomainError(
+        `Collateral line ${l.securityClass}: max loan ${payload.MaxLoanAmount} does not equal quantity × collateral value × LTV ÷ 100 (${expected}). Nothing was sent to SAP.`,
+      );
+  }
+  return payload;
+}
 
 /* The header POST, then one POST per collateral line. Never retried: SAP numbers the
    row, so a blind repost after a timeout could create a second one. A refused line
@@ -146,6 +193,52 @@ export async function updateLasSanction(p, service) {
   if (res.status === 502) throw unreachable("change", res.body, "");
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not accept the change: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/*
+ * The checker's Approve: a collateral line's purchase security deal (transaction type
+ * 100) on its T003 row, as soon as SAP has made the deal (human, 2026-10-06):
+ *   PurCoCode       the deal's CompanyCode
+ *   PurPrdType      the deal's ProductType
+ *   PurTransaction  the deal's FinancialTransaction (SAP's number, never typed)
+ *   Quantity        the deal's NumberOfUnits
+ * All four are writable on LasSanctionCollateral ($metadata, 2026-10-06); Currency travels
+ * with Quantity. A deal kept from
+ * an Approve before this carried only its number: the rest is what it was made from.
+ * The PATCH sets the same values again when repeated, so a retry is safe; a 412 (the
+ * line changed since its ETag was read) is retried once with a fresh ETag.
+ */
+export const buildPurchaseDealPayload = (p, l, deal) => ({
+  PurCoCode: deal.companyCode || p.companyCode,
+  PurPrdType: deal.productType || l.productType,
+  PurTransaction: deal.number,
+  Quantity: deal.quantity ?? l.quantity,
+  // SAP refuses Quantity without it: "Together with property 'Quantity' also property
+  // 'Currency' needs to be provided" (DS4, 2026-10-06), as on a line's create (L-697).
+  Currency: p.currency || "INR",
+});
+export async function recordSecurityDeal(p, l, deal, service) {
+  const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
+  const body = buildPurchaseDealPayload(p, l, deal);
+  for (let attempt = 1; ; attempt++) {
+    const etag = await etagOf(service, path);
+    if (!etag)
+      throw new DomainError(`SAP has no collateral line ${l.securityClass} under serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
+    const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+    if (res.status >= 200 && res.status <= 299) return;
+    if (res.status === 412 && attempt === 1) continue;
+    if (res.status === 502) throw unreachable("collateral line", res.body, "");
+    throw new DomainError(odataErrorMessage(res.body, `HTTP ${res.status}.`), 502);
+  }
+}
+/* The application's collateral lines as SAP holds them, by Security: a line whose
+   PurTransaction is filled already has its deal, and never gets a second. */
+export async function readCollateralLines(p, service) {
+  const res = await sapRequest(service, "GET", lasSanctionPath(p.companyCode, p.sapSrNo), "$expand=_Collateral");
+  if (res.status === 502) throw unreachable("collateral lines", res.body, "");
+  if (res.status !== 200)
+    throw new DomainError(`SAP refused to read the collateral lines: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  return new Map((res.body?._Collateral || []).map((c) => [String(c.Security).trim(), c]));
 }
 
 /* Removes the row. A row SAP no longer has counts as removed. */
@@ -226,17 +319,40 @@ export async function syncApplicationSanction(p, service) {
 }
 
 /*
+ * SAP stamps CreatedDate/Time and ChangedDate/Time in UTC: on DS4 they equal
+ * LocalLastChangedAt, which carries "Z" (read 2026-10-06), so 06:37 there is 12:07 IST.
+ * Shown in local time. A row never changed has ChangedDate null and ChangedTime
+ * "00:00:00": no change, not midnight.
+ */
+export function sapStamp(d, t) {
+  if (!d) return { date: "", time: "" };
+  const at = new Date(`${d}T${t || "00:00:00"}Z`);
+  return Number.isNaN(at.getTime()) ? { date: d, time: t || "" } : localStamp(at);
+}
+
+/*
+ * Who made the row's last change. SAP's CreatedBy / ChangedBy are always the technical
+ * user LAS calls it with (FS_DEV), so the LAS users are shown where LAS knows them: the
+ * maker who raised the application, and the checker whose decision set the row's Status.
+ */
+const DECIDED_BY = { [APPROVED_STATUS]: "approvedBy", [REJECTED_STATUS]: "rejectedBy", [RETURNED_STATUS]: "returnedBy" };
+
+/*
  * The Sanctions tab in live mode: SAP's rows, shaped like the sample SanctionSet records,
  * joined to the LAS application that owns each row (by company code and SrNo) for what
- * the row does not hold (LAN, term, rate, utilisation). Newest first.
+ * the row does not hold (LAN, term, rate, utilisation). Approved, rejected and reversed rows
+ * (Status 02, 03, 04): pending ones (01) are on the Applications tab. Newest first.
  */
 export function sanctionRecords(rows, s, utilisation) {
   const byKey = new Map(s.proposals.filter((p) => p.sapSrNo).map((p) => [`${p.companyCode}/${p.sapSrNo}`, p]));
   return rows
+    .filter((r) => [APPROVED_STATUS, REJECTED_STATUS, RETURNED_STATUS].includes(r.Status))
     .map((r) => {
       const p = byKey.get(`${r.CompanyCode}/${r.SrNo}`);
       const limit = Number(r.RequestedAmount) || 0,
-        utilized = p ? utilisation(p) : null;
+        utilized = p ? utilisation(p) : null,
+        created = sapStamp(r.CreatedDate, r.CreatedTime),
+        changed = sapStamp(r.ChangedDate, r.ChangedTime);
       return {
         id: `${r.CompanyCode}/${r.SrNo}`,
         CompanyCode: r.CompanyCode,
@@ -266,6 +382,8 @@ export function sanctionRecords(rows, s, utilisation) {
         // The collateral lines, ZFS_LAS_WEB_T003 (LasSanctionCollateral).
         CollateralLines: (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => ({
           Security: c.Security,
+          // The purchase security deal the checker's Approve recorded on the line.
+          Transaction: String(c.PurTransaction ?? "").trim(),
           Quantity: c.Quantity ?? null,
           CollateralValue: c.CollateralValue ?? null,
           LtvPct: c.LtvPct ?? null,
@@ -275,11 +393,13 @@ export function sanctionRecords(rows, s, utilisation) {
         LtvPct: r.LtvPct ?? null,
         MaxLoanAmount: r.MaxLoanAmount ?? null,
         Status: r.Status || "",
-        CreatedBy: r.CreatedBy || "",
-        CreatedOn: r.CreatedDate || "",
-        CreatedAt: r.CreatedTime || "",
-        ChangedBy: r.ChangedBy || "",
-        ChangedOn: r.ChangedDate || "",
+        CreatedBy: p?.createdBy || r.CreatedBy || "",
+        CreatedOn: created.date,
+        CreatedAt: created.time,
+        ChangedBy: changed.date ? p?.[DECIDED_BY[r.Status]] || r.ChangedBy || "" : "",
+        ChangedOn: changed.date,
+        ChangedAt: changed.time,
+        ApprovedBy: p?.approvedBy || "",
         ApprovedOn: p?.approvedOn || null,
         ApprovedAt: p?.approvedTime || null,
         UtilizedAmount: utilized,

@@ -7,6 +7,10 @@
    them (the seed's), still accepted from a caller that sends no collateral lines. */
 export const COLLATERAL_TYPES = ["Equity Shares", "Equity MF", "Debt MF"];
 const paise = (n) => Math.round(n * 100) / 100;
+/* A line's total value: quantity × collateral value (per unit), to the paisa, as
+   src/utils/amount.js lineValue. */
+export const lineValue = (quantity, collateralValue) =>
+  paise(quantity * collateralValue);
 
 /*
  * Collateral lines as sent ({ productType, entitySet, securityClass, quantity,
@@ -15,7 +19,9 @@ const paise = (n) => Math.round(n * 100) / 100;
  * of the product type the line names, and `lendable`: a bond with its row in
  * ZFS_LAS_WEB_T002, the LAS collateral table (human, 2026-10-01). Its LTV is the one
  * that row holds, never the client's: an LTV sent that differs means the row changed
- * while the form was open. The collateral value is the one typed.
+ * while the form was open. The collateral value is the one typed, per unit: the line's
+ * total value is quantity × collateral value (lineValue), and its max loan that total ×
+ * LTV ÷ 100.
  * `fail(message)` throws; it is the caller's validation error.
  */
 export function collateralLinesFromMaster(lines, records, fail) {
@@ -47,13 +53,14 @@ export function collateralLinesFromMaster(lines, records, fail) {
       Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-6
     )
       fail(n + "enter a quantity above zero (up to 3 decimals).");
-    const value = Number(l.collateralValue);
+    const unitValue = Number(l.collateralValue);
     if (
-      !(value > 0) ||
-      value > 1e15 ||
-      Math.abs(value * 100 - Math.round(value * 100)) > 1e-6
+      !(unitValue > 0) ||
+      unitValue > 1e15 ||
+      Math.abs(unitValue * 100 - Math.round(unitValue * 100)) > 1e-6
     )
       fail(n + "enter a collateral value above zero, to the paisa.");
+    const value = lineValue(quantity, unitValue);
     const ltvPercent = r.ltvPercent;
     const sent = l.ltvPercent;
     if (sent !== undefined && sent !== null && sent !== "" && Number(sent) !== ltvPercent)
@@ -69,6 +76,7 @@ export function collateralLinesFromMaster(lines, records, fail) {
       name,
       isin: r.isin || "",
       quantity,
+      unitValue,
       value,
       ltvPercent,
       maxLoanAmount: maxLoanAmount(value, ltvPercent),

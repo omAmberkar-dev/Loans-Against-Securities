@@ -4,7 +4,7 @@
  * collateral lines (collateral type, security and LTV). Both go through the same two
  * endpoints, so they always show the same SAP data: there is no second list.
  */
-import { getCollateralMaster, getProductTypes } from "../api/endpoints.js";
+import { getCollateralMaster, getProductTypes, getSanctionCollateralTypes } from "../api/endpoints.js";
 
 /* SAP's product types (ZFS_SD_TRMMASTER) as pick-list options; the code is submitted. */
 export const productTypeOptions = () =>
@@ -16,6 +16,21 @@ export const productTypeOptions = () =>
   );
 
 /* The security classes, as the Collateral Master Maintenance table lists them. */
+/* The loan application's collateral types (human, 2026-10-08): SAP's 23C "Collateral:
+   Equity" shown as Equity, and 26B "Inv: Mutual Funds" as MF's. Only those SAP returns are
+   offered; the SAP code is what a line saves. */
+export const SANCTION_COLLATERAL_TYPES = [
+  { code: "23C", label: "Equity" },
+  { code: "26B", label: "MF's" },
+];
+export const sanctionCollateralTypeOptions = () =>
+  getSanctionCollateralTypes().then((r) =>
+    SANCTION_COLLATERAL_TYPES.filter((t) => r.records.some((p) => p.code === t.code)).map((t) => ({
+      value: t.code,
+      label: t.label,
+    })),
+  );
+
 export const collateralMasterRecords = () =>
   getCollateralMaster().then((r) => r.records);
 

@@ -18,14 +18,17 @@ export function saleDetail(workspace) {
   body = (
     <>
       <Badge>{s.status}</Badge>
-      {details([
-        ["Customer", customerName(s.proposalId)],
-        ["Quantity", s.quantity],
-        ["Broker", s.broker],
-        ["Maker", s.createdBy],
-        ["Settlement date", date(s.settlementDate)],
-        ["Proceeds", money(s.proceeds)],
-      ])}
+      {details(
+        [
+          ["Customer", customerName(s.proposalId)],
+          ["Quantity", s.quantity],
+          ["Broker", s.broker],
+          ["Settlement date", date(s.settlementDate)],
+          ["Proceeds", s.proceeds ? money(s.proceeds) : ""],
+          ["Maker", s.createdBy],
+        ],
+        "Sale instruction",
+      )}
       <p className="muted">
         Each stage records a simulation reference. No instructions are sent
         to depositories or brokers.

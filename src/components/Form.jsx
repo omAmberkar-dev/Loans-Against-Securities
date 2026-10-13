@@ -18,14 +18,23 @@ import { indian, parseAmount, parsePercent } from "../utils/amount.js";
  *    it), shows under the field and blocks the save. There is no fallback list.
  *  - warn(values): a caution shown under the field that does NOT block the save (a
  *    check() message does).
- *  - combo: true — a select drawn as a compact list that always opens downwards, with a
- *    search box when it is long (Combo.jsx). Required unless `required: false`.
+ *  - options / load(): a pick list. Every one is a Combo (Combo.jsx): it opens
+ *    downwards with a search box. Required unless `required: false`. `options` may be
+ *    a function of the form's values, for a list that narrows on an earlier pick; a
+ *    value no longer in it must be picked again.
+ *  - then(value, values): run when a pick list is picked; the fields it returns are set
+ *    with it (clearing the picks below it, filling defaults from what was picked).
  *  - span: 2 — the field takes two columns of a three-column form (a long name, say).
+ *  - tab: the name of the tab the field sits on. If any field names one, the form shows
+ *    tabs: the fields without one on BASIC_TAB (open first), the others on theirs, in the
+ *    order they first appear. Every tab stays mounted (only hidden), so switching never
+ *    clears what was entered; one submit sends every tab.
  *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
  *  - component: the field draws itself across the grid (a list of lines, say), given
- *    { value, onChange, error, ...props }; serialize(value) turns what it holds into
- *    what is submitted. Its check() message shows once a save has been tried.
+ *    { value, onChange, error, values, ...props } (values: the whole form's, normalised);
+ *    serialize(value) turns what it holds into what is submitted. Its check() message
+ *    shows once a save has been tried.
  * `columns={3}` lays the fields out three to a row (two on a tablet, one on a phone),
  * each heading opening its own section; without it the form keeps its two columns.
  */
@@ -39,6 +48,10 @@ const tipOf = (f) =>
   f.tip ||
   (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]);
 const isInput = (f) => f.type !== "heading" && !f.compute;
+export const BASIC_TAB = "Basic Details";
+const tabOf = (f) => f.tab || BASIC_TAB;
+/* A pick list's options: a fixed list, or one worked out from the form's values. */
+const optionsOf = (f, values) => (typeof f.options === "function" ? f.options(values) : f.options);
 /* Typed values → submitted values, with a message for each field that cannot be read. */
 function normalise(fields, values) {
   const out = { ...values },
@@ -52,9 +65,13 @@ function normalise(fields, values) {
       errors[f.name] = f.minMessage || `Must be at least ${f.min}.`;
     out[f.name] = value;
   }
-  // A combo is not a native select, so the browser's own "required" does not cover it.
-  for (const f of fields.filter((f) => f.combo && f.required !== false))
+  // A pick list is a Combo, not a native select, so the browser's "required" does not cover it.
+  for (const f of fields.filter((f) => (f.options || f.load) && f.required !== false))
     if (values[f.name] === "" || values[f.name] == null) errors[f.name] = "Select one.";
+  // A pick an earlier one has ruled out (the list narrowed after it was made).
+  for (const f of fields.filter((f) => typeof f.options === "function" && !errors[f.name]))
+    if (values[f.name] !== "" && !f.options(values).some((o) => String(o.value ?? o) === String(values[f.name])))
+      errors[f.name] = "Select one.";
   for (const f of fields.filter((f) => f.serialize))
     out[f.name] = f.serialize(values[f.name]);
   for (const f of fields.filter((f) => f.compute)) out[f.name] = f.compute(out);
@@ -66,67 +83,23 @@ function normalise(fields, values) {
   return { out, errors };
 }
 /*
- * A select. With `display(value)`, the open list keeps each option's full label
- * ("C0001 · Anil Gupta") while the closed field shows only display(value) ("C0001"):
- * the select's own text is made transparent and the short form is drawn over it, so
- * it stays a native, keyboard-accessible select.
+ * A pick list, always a Combo with a search box. With `display(value)`, the open list
+ * keeps each option's full label ("C0001 · Anil Gupta") while the closed field shows
+ * only display(value) ("C0001").
  */
-function Picker({ f, value, onChange, remote }) {
-  const short = f.display && value !== "" ? f.display(value) : null;
-  const options = remote ? remote.options : f.options;
-  const ink = f.display ? { color: "var(--ink)" } : undefined;
-  if (f.combo)
-    return (
-      <Combo
-        label={f.label}
-        options={options.map((o) => ({ value: o.value ?? o, label: o.label ?? o }))}
-        value={value}
-        onChange={onChange}
-        disabled={remote ? !options.length : undefined}
-        busy={remote?.loading}
-        placeholder={remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
-      />
-    );
-  const select = (
-    <select
-      value={value}
-      required={f.required !== false}
-      disabled={remote ? !options.length : undefined}
-      aria-busy={remote?.loading || undefined}
-      style={short != null ? { color: "transparent" } : undefined}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="" style={ink}>
-        {remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
-      </option>
-      {options.map((o) => (
-        <option key={o.value ?? o} value={o.value ?? o} style={ink}>
-          {o.label ?? o}
-        </option>
-      ))}
-    </select>
-  );
-  if (short == null) return select;
+function Picker({ f, value, onChange, remote, values }) {
+  const options = remote ? remote.options : optionsOf(f, values);
   return (
-    <div style={{ position: "relative" }}>
-      {select}
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: 11,
-          right: 30,
-          top: "50%",
-          transform: "translateY(-50%)",
-          pointerEvents: "none",
-          color: "var(--ink)",
-          overflow: "hidden",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {short}
-      </span>
-    </div>
+    <Combo
+      label={f.label}
+      options={options.map((o) => ({ value: o.value ?? o, label: o.label ?? o }))}
+      value={value}
+      onChange={onChange}
+      display={f.display}
+      disabled={remote ? !options.length : undefined}
+      busy={remote?.loading}
+      placeholder={remote?.loading ? "Loading…" : remote?.error ? "Unavailable" : "Select…"}
+    />
   );
 }
 export function Form({
@@ -182,6 +155,11 @@ export function Form({
       open = false;
     };
   }, [fields]);
+  // Tabs, if any field names one: [name, fields] in order, Basic Details first.
+  const groups = fields.some((f) => f.tab)
+    ? [...new Set([BASIC_TAB, ...fields.map(tabOf)])].map((name) => [name, fields.filter((f) => tabOf(f) === name)])
+    : null;
+  const [tab, setTab] = useState(BASIC_TAB);
   const { out, errors } = normalise(fields, values);
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";
@@ -191,7 +169,11 @@ export function Form({
     if (saving.current) return;
     setTried(true);
     const bad = fields.find((f) => errors[f.name]);
-    if (bad) return setError(`${bad.label}: ${errors[bad.name]}`);
+    if (bad) {
+      // The problem's own tab, so its message is in view.
+      if (groups) setTab(tabOf(bad));
+      return setError(`${bad.label}: ${errors[bad.name]}`);
+    }
     saving.current = true;
     setBusy(true);
     setError("");
@@ -211,13 +193,34 @@ export function Form({
   return (
     <form onSubmit={save}>
       <div className="modal-body">
-        <div className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
-          {fields.map((f, i) =>
+        {groups && (
+          <div className="tabs" role="tablist" aria-label="Form sections">
+            {groups.map(([name]) => (
+              <button
+                type="button"
+                key={name}
+                role="tab"
+                aria-selected={tab === name}
+                className={tab === name ? "active" : ""}
+                onClick={() => setTab(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* Each tab is a plain wrapper that carries `hidden`: on the grid itself, .form-grid's
+            display: grid would override it and show every tab at once. */}
+        {(groups || [[BASIC_TAB, fields]]).map(([name, list]) => {
+          const grid = (
+        <div key={name} className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
+          {list.map((f, i) =>
             f.component ? (
               <f.component
                 key={f.name}
                 {...f.props}
                 value={values[f.name]}
+                values={out}
                 onChange={(v) => setValues({ ...values, [f.name]: v })}
                 error={tried ? errors[f.name] : undefined}
               />
@@ -288,11 +291,17 @@ export function Form({
                     f={f}
                     remote={remote[f.name]}
                     value={values[f.name]}
-                    onChange={(v) => setValues({ ...values, [f.name]: v })}
+                    values={values}
+                    onChange={(v) =>
+                      setValues({ ...values, [f.name]: v, ...f.then?.(v, values) })
+                    }
                   />
                 ) : f.type === "textarea" ? (
                   <textarea
                     rows="3"
+                    placeholder={f.placeholder}
+                    required={f.required !== false}
+                    aria-invalid={tried && !!errors[f.name]}
                     value={values[f.name]}
                     onChange={(e) =>
                       setValues({ ...values, [f.name]: e.target.value })
@@ -368,6 +377,16 @@ export function Form({
             ),
           )}
         </div>
+          );
+          // Without tabs the grid is the form, exactly as before.
+          return groups ? (
+            <div key={name} role="tabpanel" aria-label={name} hidden={tab !== name}>
+              {grid}
+            </div>
+          ) : (
+            grid
+          );
+        })}
         {error && (
           <div className="error" role="alert">
             {error}

@@ -1,0 +1,302 @@
+/* Loan & Drawdowns (Maker) only: every selector is prefixed .ld-, on the existing theme variables. */
+.ld-head {
+  margin: 4px 0 14px;
+}
+.ld-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.ld-summary b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ld-summary div,
+.ld-facts div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.ld-summary small,
+.ld-facts small,
+.ld-facility small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ld-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.ld-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 0;
+}
+.ld-filters input,
+.ld-filters select {
+  height: 36px;
+  width: auto;
+  flex: 0 1 170px;
+}
+.ld-filters .search {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+.ld-filters .search input {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.ld-rows,
+.ld-foot-right label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ld-table {
+  min-width: 1400px;
+}
+.ld-table th button {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ld-table th {
+  white-space: nowrap;
+}
+.ld-colfilters th input {
+  width: 100%;
+  min-width: 90px;
+  height: 30px;
+}
+.ld-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ld-table tfoot td {
+  font-weight: 700;
+  background: var(--sunk);
+}
+/* The note under a Drawdown No that SAP has not numbered. */
+.ld-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.ld-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ld-pill.blue {
+  background: var(--sunk);
+  color: var(--blue);
+}
+.ld-pill.green {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+.ld-pill.amber {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+}
+.ld-pill.red {
+  background: var(--red-soft);
+  color: var(--red-ink);
+}
+.ld-add {
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ld-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ld-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ld-pager {
+  display: flex;
+  gap: 4px;
+}
+.ld-pager button {
+  min-width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ld-pager button.active {
+  background: var(--sky);
+  border-color: var(--sky);
+  color: var(--on-sky);
+}
+.ld-pager button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ld-facility {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunk);
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.ld-facility-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.ld-facility-top div {
+  display: grid;
+  gap: 2px;
+}
+.ld-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.ld-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+/* The drawdown popup: two columns of sensibly sized fields, one on a narrow screen. */
+.ld-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+@media (max-width: 640px) {
+  .ld-grid.two {
+    grid-template-columns: 1fr;
+  }
+}
+.ld-modal .section-label {
+  margin: 14px 0 8px;
+}
+/* The Month End tick box, level with the fields beside it. */
+.ld-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 22px;
+  font-size: 13px;
+}
+.ld-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.ld-err {
+  color: var(--red-ink);
+}
+.ld-warn {
+  color: var(--yellow-ink);
+}
+
+
+/* The checker's drawdown approval (DrawdownApproval.jsx): the header and footer stay put
+   while the body scrolls; read-only label / value cards. Scoped to this popup only. */
+.modal:has(.dd-approval) {
+  overflow: hidden;
+}
+.modal:has(.dd-approval) > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+.dd-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dd-approval {
+  display: grid;
+  gap: 12px;
+}
+.dd-approval dl {
+  margin: 0;
+}
+.dd-approval dt {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dd-approval dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dd-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunk);
+}
+.dd-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.dd-card h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--navy);
+}
+.dd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 16px;
+}
+.dd-remarks {
+  display: grid;
+  gap: 4px;
+}
+.dd-remarks > span {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dd-remarks textarea {
+  resize: vertical;
+}

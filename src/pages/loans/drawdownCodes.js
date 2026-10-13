@@ -1,0 +1,27 @@
+/*
+ * A drawdown's terms, key → value (human, 2026-10-08). The form sends the key (`value`
+ * here, as a pick list option); LAS stores the value (`label`, e.g. "Monthly"); only the
+ * call to SAP's LasDrawdown passes the key again. Mirrors INTEREST_CATEGORIES,
+ * DRAWDOWN_FREQUENCIES, CALC_METHODS and MONTH_END in server/services/commands/loans.mjs.
+ */
+export const INTEREST_CATEGORIES = [
+  { value: "1", label: "Fixed" },
+  { value: "2", label: "Variable" },
+];
+export const FREQUENCIES = [
+  { value: "01", label: "Monthly" },
+  { value: "02", label: "Quarterly" },
+  { value: "03", label: "Semi-Annually" },
+  { value: "04", label: "Annually" },
+  { value: "05", label: "End of Term" },
+];
+export const CALC_METHODS = [
+  { value: "3", label: "ACT/365" },
+  { value: "4", label: "ACT/366" },
+  { value: "6", label: "ACT/ACTY" },
+];
+export const MONTH_END = { yes: "01", no: "02" };
+
+/* A key → its value; a stored value ("Monthly") is shown as it is. */
+export const labelOf = (list, v) => list.find((o) => o.value === v)?.label || v;
+export const monthEndLabel = (v) => (v === MONTH_END.yes ? "Yes" : v === MONTH_END.no ? "No" : v);

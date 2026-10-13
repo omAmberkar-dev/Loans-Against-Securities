@@ -71,17 +71,28 @@ function config(fake) {
   );
   return file;
 }
+/* The classes SAP holds, which a create adds to: a create reads them first (a retry
+   finds its class there) and again when SAP does not answer. */
+let held = [];
+const heldSet = (set) => () => ({ status: 200, body: { value: held.filter((r) => r.set === set).map(({ set, ...r }) => r) } });
 /* SAP's answers: a create returns the class it numbered, a change 200, a delete 204. */
-const sapAnswers = (payload, url, method) =>
-  method === "POST"
-    ? { status: 201, body: { ...payload, SecurityClass: "200300", ProductCategory: "40", SAP__Messages: [] } }
-    : method === "DELETE"
-      ? { status: 204 }
-      : { status: 200, body: bond("200300", payload) };
+const sapAnswers = (payload, url, method) => {
+  if (method === "POST") {
+    const row = { ...payload, SecurityClass: "200300", ProductCategory: "40", SAP__Messages: [] };
+    held.push({ set: url.pathname.split("/").pop(), ...row });
+    return { status: 201, body: row };
+  }
+  return method === "DELETE" ? { status: 204 } : { status: 200, body: bond("200300", payload) };
+};
 async function live(fn, options) {
   process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
-  const fake = await startFakeSap({ sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES }, respond: sapAnswers, ...options });
+  held = [];
+  const fake = await startFakeSap({
+    sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES, Bond: heldSet("Bond"), InvestmentCertificate: heldSet("InvestmentCertificate") },
+    respond: sapAnswers,
+    ...options,
+  });
   try {
     await fn(fake, config(fake));
   } finally {
@@ -98,29 +109,21 @@ async function run(s, action, b, cfg) {
 test("the collateral model maps onto the security class entity's own properties", () => {
   assert.equal(shortNameOf("Prime Industries 8.5% NCD 2029"), "Prime Industrie");
   const v = { ...collateral(), isin: "INE002A01018" };
-  assert.deepEqual(buildSecurityClassPayload(v, { create: true, entitySet: "Bond" }), {
+  assert.deepEqual(buildSecurityClassPayload(v, { create: true }), {
     ProductType: "22B",
     IssueCurrency: "INR",
     Quotation: "2",
+    // Created active: left blank, SAP made the class inactive and refused deals on it.
+    Status: "01",
     ShortName: "Prime Industrie",
     LongName: "Prime Industries 8.5% NCD 2029",
     Issuer: "0700000046",
     NominalValue: 25000000,
     IssueStart: "2026-10-01",
-    Isin: "INE002A01018",
-    Ltv: 50,
   });
-  // ProductType and IssueCurrency are Immutable; Isin and Ltv change like the rest.
-  const update = buildSecurityClassPayload(v, { create: false, entitySet: "InvestmentCertificate" });
-  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ltvPercent"]) assert.ok(!(k in update), k);
-  assert.equal(update.Isin, "INE002A01018");
-  assert.equal(update.Ltv, 50);
-  // Stock has no Isin or Ltv property.
-  const stock = buildSecurityClassPayload(v, { create: true, entitySet: "Stock" });
-  assert.ok(!("Isin" in stock) && !("Ltv" in stock));
   // ProductType and IssueCurrency are Immutable; outside Bond, ISIN and LTV have no SAP property.
   const update = buildSecurityClassPayload(v, { create: false, entitySet: "Stock" });
-  for (const k of ["ProductType", "IssueCurrency", "Quotation", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
+  for (const k of ["ProductType", "IssueCurrency", "Quotation", "Status", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
   // A bond carries both: SAP keeps them in ZFS_LAS_WEB_T002.
   const bondCreate = buildSecurityClassPayload(v, { create: true, entitySet: "Bond" });
   assert.equal(bondCreate.Isin, "INE002A01018");
@@ -221,6 +224,45 @@ test("a second class with the same ISIN is refused before SAP is asked", async (
       /ISIN INE002A01018 is already recorded on security class 200300/,
     );
     assert.equal(fake.state.requests.length, 1);
+  });
+});
+
+test("a create SAP saves but answers too late for is reported as created, not failed", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
+      assert.equal(fake.state.requests.length, 1, "posted once");
+      assert.equal(id, "Bond/200300");
+      assert.match(pre.message, /security class 200300 .*SAP was slow to answer, but it saved the class/);
+      assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_CLASS_CREATED"));
+    },
+    {
+      // SAP saves the class, then answers after LAS (timeoutMs 300) has stopped waiting.
+      respond: async (payload, url, method) => {
+        const answer = sapAnswers(payload, url, method);
+        await new Promise((r) => setTimeout(r, 600));
+        return answer;
+      },
+    },
+  );
+});
+
+test("a retry finds the class SAP already saved and does not post it again", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    held.push({ set: "Bond", ...bond("200310", { Isin: "INE002A01018", LongName: collateral().longName, ProductType: "22B" }) });
+    const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
+    assert.equal(fake.state.requests?.length ?? 0, 0, "nothing posted");
+    assert.equal(id, "Bond/200310");
+    assert.match(pre.message, /security class 200310 .*SAP had already saved it; it was not created twice/);
+    // The same ISIN on a different security is refused, again without posting.
+    const t = seed();
+    await assert.rejects(
+      prepareCommand(t, maker, "collateralMasterCreate", collateral({ longName: "Another bond" }), cfg),
+      /ISIN INE002A01018 is already on security class 200310 in SAP/,
+    );
+    assert.equal(fake.state.requests?.length ?? 0, 0);
   });
 });
 
@@ -347,5 +389,44 @@ test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pag
     );
   } finally {
     await fake.close();
+  }
+});
+
+test("a create SAP has not finished is never posted again: the retry is held until SAP shows it", async () => {
+  const { SETTLE } = await import("../server/integrations/sap/security-class.mjs");
+  const saved = { ...SETTLE };
+  Object.assign(SETTLE, { tries: 2, everyMs: 50 }); // look twice, quickly
+  let finish;
+  try {
+    await live(
+      async (fake, cfg) => {
+        const s = seed();
+        const b = collateral({ isin: "ine002a01026", longName: "Slow bond" });
+        // SAP takes longer than LAS waits (timeoutMs 300) and has not saved it when LAS looks.
+        await assert.rejects(
+          prepareCommand(s, maker, "collateralMasterCreate", b, cfg),
+          (e) => e.status === 503 && /SAP has not confirmed the new security class yet/.test(e.message) && /Creating ISIN INE002A01026 again is held for 10 minutes/.test(e.message),
+        );
+        assert.equal(fake.state.requests.length, 1);
+        // The user retries at once: refused, nothing posted.
+        await assert.rejects(prepareCommand(s, maker, "collateralMasterCreate", b, cfg), (e) => e.status === 409 && /SAP is still saving the security class for ISIN INE002A01026/.test(e.message));
+        assert.equal(fake.state.requests.length, 1, "never posted twice");
+        // SAP finishes; the next attempt finds its class and records it, still without posting.
+        finish();
+        await new Promise((r) => setTimeout(r, 50));
+        const { pre } = await run(s, "collateralMasterCreate", b, cfg);
+        assert.equal(fake.state.requests.length, 1);
+        assert.match(pre.message, /security class 200300 .*SAP had already saved it; it was not created twice/);
+      },
+      {
+        respond: async (payload, url, method) => {
+          await new Promise((r) => (finish = r));
+          return sapAnswers(payload, url, method);
+        },
+      },
+    );
+  } finally {
+    Object.assign(SETTLE, saved);
+    finish?.();
   }
 });

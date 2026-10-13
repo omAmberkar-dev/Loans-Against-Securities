@@ -80,3 +80,11 @@ export const indian = (n, symbol = false) =>
         minimumFractionDigits: 0,
         maximumFractionDigits: 2,
       }).format(n);
+
+/* A collateral line's total value = quantity × collateral value (per unit), to the
+   paisa; its max loan is maxLoanAmount(lineValue, LTV). The server
+   (server/services/loan-application.mjs) applies the same rule. */
+export const lineValue = (quantity, collateralValue) =>
+  quantity == null || collateralValue == null
+    ? null
+    : Math.round(quantity * collateralValue * 100) / 100;

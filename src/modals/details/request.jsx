@@ -5,28 +5,43 @@ import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { date, money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
+import { drawdownApprovalDetail } from "../../pages/loans/DrawdownApproval.jsx";
 export function requestDetail(workspace) {
   const { approveRequest, checker, customerName, data, modal } = workspace;
   let title = "",
     sub = "",
     body = null,
     actions = null;
+  // A drawdown opened from the Approval Queue: its own read-only view, from the API record.
+  if (modal.drawdown) return drawdownApprovalDetail(workspace, modal.drawdown);
   const r = data.requests.find((r) => r.id === modal.id);
+  const fp = data.proposals.find((p) => p.id === r.proposalId);
+  // The facility's number with what it is (its sanction name).
+  const facilityNo = fp?.sanctionNo && [fp.sanctionNo, fp.sanctionName].filter(Boolean).join(" – ");
   title = r.type + " request";
   sub = r.id;
   body = (
     <>
       <Badge>{r.status}</Badge>
-      {details([
-        ["Customer", customerName(r.proposalId)],
-        ["Facility", r.proposalId],
-        ["Amount", money(r.amount)],
-        ["Maker", r.createdBy],
-        ["Reference", r.reference],
-        ["Created", date(r.createdAt)],
-        ["Checker", r.approvedBy],
-        ["Reason", r.reason],
-      ])}
+      {details(
+        [
+          ["Customer", customerName(r.proposalId)],
+          ["Facility No", facilityNo || "No facility no. yet"],
+          ["LAS application", r.proposalId],
+          ["Amount", money(r.amount)],
+          ["Reference", r.reference],
+        ],
+        "Request",
+      )}
+      {details(
+        [
+          ["Maker", r.createdBy],
+          ["Created", date(r.createdAt)],
+          ["Checker", r.approvedBy],
+          ["Remarks", r.reason],
+        ],
+        "Workflow",
+      )}
     </>
   );
   actions = checker && r.status === "Pending" && (

@@ -33,6 +33,9 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const user = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-005");
   assert.equal(p.stage, 30);
+  // Another application, saved in SAP: listed by SAP's serial number, not LAS's id.
+  const saved = state.proposals.find((x) => x.id !== p.id && x.stage < 31);
+  Object.assign(saved, { sapSrNo: "10000047", companyCode: "9990", sanctionName: "UTI LAS credit line" });
   const requests = [];
   let release,
     attempt = 0;
@@ -66,16 +69,27 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const dialogs = () => [...doc.querySelectorAll("[role=dialog]")];
   const button = (root, text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const openApplication = async () => {
-    await until(() => [...doc.querySelectorAll(".table-link")].some((b) => b.textContent === p.id), "applications list");
-    [...doc.querySelectorAll(".table-link")].find((b) => b.textContent === p.id).click();
+    await until(() => [...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === p.id), "applications list");
+    [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === p.id).click();
     await until(() => dialogs().length === 1, "review dialog");
   };
 
   await openApplication();
+  // Application No (SAP): SAP's serial number and company code; LAS's id only where SAP has none.
+  const links = [...doc.querySelectorAll(".table-link")];
+  const savedLink = links.find((b) => b.querySelector("b")?.textContent === "10000047");
+  assert.ok(savedLink, "the SAP serial number is the link");
+  // The sanction description under the number, not the company.
+  assert.equal(savedLink.textContent, "10000047UTI LAS credit line");
+  assert.ok(!links.some((b) => b.querySelector("b")?.textContent === saved.id), "no LAS id for an application SAP holds");
+  assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).textContent, /Not in SAP; LAS reference/);
   const review = dialogs()[0];
   assert.match(review.textContent, /Pending sanction approval/);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
+  // The third decision reads Pushback (it still returns the application to the maker).
+  assert.ok(button(review, "Pushback"), "Pushback shown to a checker");
+  assert.ok(!button(review, "Return to maker"));
 
   // Two quick clicks send one request; the button is disabled and busy while SAP works.
   approve.click();
@@ -83,7 +97,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   await until(() => requests.length === 1, "approve request");
   await pause();
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0], { action: "proposalAdvance", payload: { id: p.id, reference: "Sanction approved" } });
+  assert.deepEqual(requests[0], { action: "proposalAdvance", payload: { id: p.id, approve: true, reference: "Sanction approved" } });
   const busy = [...review.querySelectorAll("button")].find((b) => b.textContent.includes("Approving"));
   assert.ok(busy.disabled && busy.getAttribute("aria-busy") === "true");
 
@@ -105,16 +119,13 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   await until(() => requests.length === 2, "second request");
   release();
   await until(() => dialogs().length === 1 && /Successfully Approved/.test(dialogs()[0].textContent), "success pop-up");
-  assert.match(dialogs()[0].textContent, /Sanction No done: 100352/);
+  assert.match(dialogs()[0].textContent, /Sanction No: 100352/);
   assert.equal(p.stage, 31);
   button(dialogs()[0], "OK").click();
   await until(() => dialogs().length === 0, "closed");
 
-  // The refreshed list no longer shows it at sanction approval, and it carries the number.
-  const row = [...doc.querySelectorAll("tbody tr")].find((r) => r.textContent.includes(p.id));
-  assert.doesNotMatch(row.textContent, /Sanction approval/);
-  await openApplication();
-  assert.match(dialogs()[0].textContent, /100352/);
-  assert.equal(button(dialogs()[0], "Approve"), undefined, "no Approve once approved");
+  // Approved, it leaves the Applications list (it is listed under Sanctions), with the number.
+  await until(() => ![...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === p.id), "left the applications list");
+  assert.equal(p.sanctionNo, "100352");
   dom.window.close();
 });

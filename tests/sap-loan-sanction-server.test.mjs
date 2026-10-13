@@ -98,7 +98,7 @@ test("a live application is created, patched, listed and deleted through LasSanc
     const saved = await cmd("proposalCreate", application);
     assert.equal(saved.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.srNo, "10000004");
-    assert.match(saved.data.message, /SAP serial number 10000004/);
+    assert.match(saved.data.message, /Sanction Request No\. 10000004/);
     const id = saved.data.id;
     assert.deepEqual(writes(), [["POST", "LasSanction", undefined], ["POST", "_Collateral", undefined]]);
 
@@ -108,12 +108,10 @@ test("a live application is created, patched, listed and deleted through LasSanc
     assert.equal(advanced.data.warning, undefined);
     assert.deepEqual(writes()[2], ["PATCH", ROW, ETAG]);
 
+    // Still pending (Status 01): SAP holds the row, but the Sanctions tab lists approved ones only.
     const sanctions = await req("sanctions", undefined, maker);
     assert.equal(sanctions.data.source, "sap");
-    assert.deepEqual(
-      sanctions.data.records.map((r) => [r.SrNo, r.ApplicationId, r.Status, r.CollateralLines.map((l) => l.Security).join()]),
-      [["10000004", id, "01", "200300"]],
-    );
+    assert.deepEqual(sanctions.data.records, []);
 
     const state = (await req("state", undefined, maker)).data;
     const p = state.proposals.find((x) => x.id === id);

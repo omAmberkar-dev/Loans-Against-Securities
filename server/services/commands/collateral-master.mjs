@@ -4,10 +4,10 @@
  * call before the transaction opens, after running these same handlers on a throwaway
  * copy, so nothing LAS would refuse ever reaches SAP.
  *
- * These handlers keep LAS's copy of the ISIN and the LTV %, in collateralMaster, keyed by
- * SAP's own entity set and SecurityClass. SAP holds both too on InvestmentCertificate and
- * Bond (Isin, Ltv), but Stock has no property for either, and this copy is what the
- * uniqueness check reads (see server/integrations/sap/security-class.mjs).
+ * These handlers keep what the SAP contract cannot hold: the ISIN and the LTV %. None of
+ * the service's entities has a property for either (see
+ * server/integrations/sap/security-class.mjs), so they live here, in collateralMaster,
+ * keyed by SAP's own entity set and SecurityClass.
  */
 import { check, date, number, text, today } from "../validation.mjs";
 import { audit } from "../ledger.mjs";

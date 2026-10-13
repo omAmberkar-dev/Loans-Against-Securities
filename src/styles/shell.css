@@ -3,6 +3,17 @@
 .sidebar-backdrop {
   display: none;
 }
+/* The sidebar's scrollbar thumb: the theme's muted ink, faint. */
+.sidebar {
+  --sidebar-thumb: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar::-webkit-scrollbar-thumb {
+  background: var(--sidebar-thumb);
+  border-radius: 3px;
+}
 @media (min-width: 601px) {
   .app {
     display: flex;
@@ -24,6 +35,26 @@
   .sidebar:hover,
   .sidebar:has(:focus-visible) {
     width: 288px;
+  }
+  /* The rail still scrolls (wheel, trackpad, keyboard focus, touch) when its links
+     outgrow the window, but draws no scrollbar down its 64px while collapsed; open, it
+     shows a slim, quiet one. Firefox and Chromium read scrollbar-width/-color (and then
+     ignore the -webkit- rules), Safari the -webkit- ones. */
+  .sidebar {
+    scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+  .sidebar:hover,
+  .sidebar:has(:focus-visible) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sidebar-thumb) transparent;
+  }
+  .sidebar:hover::-webkit-scrollbar,
+  .sidebar:has(:focus-visible)::-webkit-scrollbar {
+    width: 6px;
   }
   .main {
     margin-left: 0;
@@ -170,6 +201,12 @@
     transition: transform 0.18s ease;
     z-index: 31;
     overflow-y: auto;
+    /* The open drawer: a slim, quiet scrollbar. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--sidebar-thumb) transparent;
+  }
+  .sidebar::-webkit-scrollbar {
+    width: 6px;
   }
   .sidebar.open {
     transform: translateX(0);

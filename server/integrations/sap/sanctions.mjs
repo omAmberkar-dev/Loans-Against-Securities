@@ -9,6 +9,7 @@
  * `source` tells the screen which of the two it is looking at.
  */
 import { valuation } from "../../services/valuation.mjs";
+import { lasSanctionStatus } from "./loan-sanction.mjs";
 
 /* One sample row per record. Only the Debt MF rows carry ISIN / issue / face value /
    redemption / security details; equity sanctions leave them blank. */
@@ -69,7 +70,7 @@ const SAMPLE = [
       InterestFrequency,
       RedemptionPremium: debt ? 0.5 : null,
       Remarks: "Illustrative sanction record",
-      Status: "01",
+      Status: "02",
       SecurityNumber: debt ? `SEC0${i + 4}` : "",
       CreatedBy: "seed",
       CreatedOn: StartDate,
@@ -83,15 +84,17 @@ const SAMPLE = [
   },
 );
 
-/* A local application raised through the form with a sanction number, in the same
-   shape. It has no SAP deal yet, so it has no transaction number. */
+/* A local application, approved or awaiting sanction approval, in the same shape. It
+   has no SAP deal yet, so it has no transaction number. */
 function fromProposal(s, p) {
   const c = s.customers.find((x) => x.id === p.customerId),
     prod = s.products.find((x) => x.id === p.productId),
     utilized = valuation(s, p.id).outstanding;
   return {
+    id: p.id,
     CompanyCode: p.companyCode,
-    SanctionNumber: p.sanctionNo,
+    SanctionNumber: p.sanctionNo || "",
+    ApplicationId: p.id,
     LAN: p.lan,
     BusinessPartner: p.partner || c?.sapCustomer || p.customerId,
     BusinessPartnerDescription: p.partnerDesc || c?.name || "",
@@ -118,7 +121,7 @@ function fromProposal(s, p) {
     InterestFrequency: p.frequency,
     RedemptionPremium: p.redemptionPremium,
     Remarks: p.notes,
-    Status: "01",
+    Status: lasSanctionStatus(p),
     SecurityNumber: p.securityNo,
     CreatedBy: p.createdBy,
     CreatedOn: p.createdAt,
@@ -134,13 +137,16 @@ function fromProposal(s, p) {
 /* Newest first, as the report reads T004: created on, created at, sanction number. */
 export function readSanctions(s) {
   const records = [
-    ...s.proposals.filter((p) => p.sanctionNo).map((p) => fromProposal(s, p)),
+    // Approved, rejected and returned (reversed): pending ones are on the Applications tab.
+    ...s.proposals
+      .filter((p) => (p.sanctionNo && p.stage >= 31) || p.stage === 99 || p.returned)
+      .map((p) => fromProposal(s, p)),
     ...SAMPLE,
   ].sort(
     (a, b) =>
-      b.CreatedOn.localeCompare(a.CreatedOn) ||
-      b.CreatedAt.localeCompare(a.CreatedAt) ||
-      b.SanctionNumber.localeCompare(a.SanctionNumber),
+      String(b.CreatedOn || "").localeCompare(String(a.CreatedOn || "")) ||
+      String(b.CreatedAt || "").localeCompare(String(a.CreatedAt || "")) ||
+      String(b.SanctionNumber || "").localeCompare(String(a.SanctionNumber || "")),
   );
   return { source: "sample", records };
 }

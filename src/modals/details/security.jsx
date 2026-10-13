@@ -11,12 +11,15 @@ export function securityDetail(workspace) {
   const s = security(modal.id);
   title = s.name;
   sub = s.isin;
-  body = details([
-    ["Class ID", s.classId],
-    ["Type", s.type],
-    ["Price", money(s.price)],
-    ["Price date", date(s.priceDate)],
-    ["Eligibility", s.eligible ? "Approved" : "Inactive"],
-  ]);
+  body = details(
+    [
+      ["Class ID", s.classId],
+      ["Type", s.type],
+      ["Price", money(s.price)],
+      ["Price date", date(s.priceDate)],
+      ["Eligibility", s.eligible ? "Approved" : "Inactive"],
+    ],
+    "Security",
+  );
   return { title, sub, body, actions };
 }

@@ -1,0 +1,268 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs, { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeSap } from "./helpers/fake-sap.mjs";
+import { FREQUENCY_STRATEGY, buildConditionPatch, firstPeriodEnd } from "../server/integrations/sap/irate.mjs";
+import { prepareCommand } from "../server/integrations/sap/customer.mjs";
+import { seed } from "../server/db/seed.mjs";
+import { command, localStamp } from "../server/services/index.mjs";
+
+/*
+ * The checker's Approve on a drawdown in live mode: API 1 creates the Interest Rate
+ * Instrument, API 2 sets its interest frequency on the deal's interest condition, then the
+ * LasDrawdown row gets status 02 and the deal number — and only then does LAS approve.
+ */
+const checker = { username: "checker", role: "checker" };
+
+function config(fake) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "las-irate-test-")), "sap-services.json");
+  const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 1000, base: fake.base };
+  writeFileSync(
+    file,
+    JSON.stringify({
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      services: {
+        lasDrawdown: svc,
+        trmDealItem: svc,
+        trmIrate: { ...svc, defaults: { TransactionType: "100", ValuationClass: "006" } },
+      },
+    }),
+  );
+  return file;
+}
+/* SAP as the test deal showed it: the 23A deal's interest condition is type 1230. */
+function sap({ refuse = {} } = {}) {
+  return startFakeSap({
+    sets: {
+      Condition: () => ({
+        status: 200,
+        body: {
+          value: [
+            { CompanyCode: "9990", FinancialTransaction: "70000001", Side: "0", ConditionKey: "0100020261008", ConditionTypeCode: "1230", Frequency: "0", FrequencyUnit: "0" },
+            { CompanyCode: "9990", FinancialTransaction: "70000001", Side: "0", ConditionKey: "0200020261008", ConditionTypeCode: "1160", Frequency: "0", FrequencyUnit: "0" },
+          ],
+        },
+      }),
+      "LasDrawdown(CompanyCode='9990',SrNo='20000007')": () => ({ status: 200, body: { SrNo: "20000007", status: "01", "@odata.etag": 'W/"dd-1"' } }),
+    },
+    respond: (payload, url, method) => {
+      const at = decodeURIComponent(url.pathname);
+      if (at.endsWith("/InterestRateInstrument"))
+        return refuse.instrument ? { status: 400, body: { error: { code: "X", message: refuse.instrument } } } : { status: 201, body: { ...payload, FinancialTransaction: "70000001" } };
+      if (at.endsWith("/AdditionalFlow"))
+        return globalThis.refuseFee === payload.FlowType
+          ? { status: 400, body: { error: { code: "X", message: `Flow type ${payload.FlowType} not allowed for this product type` } } }
+          : { status: 201, body: { ...payload, FlowKey: "F" + payload.FlowType } };
+      if (at.includes("/Condition("))
+        return refuse.condition ? { status: 400, body: { error: { code: "X", message: refuse.condition } } } : { status: 200, body: payload };
+      return { status: 200, body: {} };
+    },
+  });
+}
+async function live(fn, options) {
+  process.env.SAP_MODE = "live";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const fake = await sap(options);
+  try {
+    await fn(fake, config(fake));
+  } finally {
+    process.env.SAP_MODE = "simulation";
+    await fake.close();
+  }
+}
+/* A drawdown the maker raised in live mode on an SAP sanction (terms stored as values). */
+function pending(s, terms = {}) {
+  const p = s.proposals.find((x) => x.id === "P2026-002");
+  Object.assign(p, { companyCode: "9990", partner: "0700000461", sanctionNo: "100451", currency: "INR" });
+  s.requests.push({
+    id: "REQ-1",
+    type: "Drawdown",
+    proposalId: p.id,
+    amount: 1000,
+    status: "Pending",
+    createdBy: "maker",
+    createdAt: "2026-10-08",
+    sapSrNo: "20000007",
+    terms: { startDate: p.startDate, endDate: p.endDate, productType: "23A", interestCategory: "Fixed", rate: 5, frequency: "Quarterly", interestCalc: "ACT/366", monthEnd: "No", ...terms },
+  });
+  return p;
+}
+const writes = (fake) => (fake.state.requests || []).map((r) => `${r.method} ${decodeURIComponent(r.path).split("/").pop().replace(/\(.*$/, "")}`);
+
+test("Approve (Quarterly): the instrument, then its interest condition, then the LasDrawdown row, then LAS", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const p = pending(s);
+    const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "PATCH LasDrawdown"]);
+    const [post, cond, row] = fake.state.requests;
+    // API 1: the maker's data, keys where SAP wants them; no frequency (SAP ignores it on 23A).
+    assert.deepEqual(post.payload, {
+      CompanyCode: "9990",
+      ProductType: "23A",
+      TransactionType: "100",
+      Partner: "0700000461",
+      ContractDate: localStamp().date,
+      Currency: "INR",
+      StartTerm: p.startDate,
+      EndTerm: p.endDate,
+      NominalAmount: 1000,
+      InterestRate: 5,
+      InterestCalcMethod: "4",
+      ValuationClass: "006",
+    });
+    // API 2: the deal's interest condition (type 1230), by API 1's deal number.
+    assert.match(decodeURIComponent(cond.path), /Condition\(CompanyCode='9990',FinancialTransaction='70000001',Side='0',ConditionKey='0100020261008'\)$/);
+    const first = firstPeriodEnd(p.startDate, p.endDate, 3, false);
+    assert.deepEqual(cond.payload, { Frequency: "3", FrequencyUnit: "0", CalcDate: first, DueDate: first, CalcDateMonthEnd: false });
+    // The LasDrawdown row: the deal number (no status: the service has none today).
+    assert.deepEqual([row.payload, row.ifMatch], [{ TransactionNo: "70000001" }, 'W/"dd-1"']);
+    assert.deepEqual(pre.instrument, { number: "70000001", companyCode: "9990", frequency: "Quarterly", via: "condition", feesPosted: 0 });
+    // Nothing in LAS until the command runs; then the request and its loan keep the deal.
+    assert.equal(s.requests[0].status, "Pending");
+    command(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, pre);
+    assert.equal(s.requests[0].status, "Approved");
+    assert.equal(s.requests[0].sapInstrument.number, "70000001");
+    assert.equal(s.loans.find((l) => l.requestId === "REQ-1").sapTransaction, "70000001");
+  });
+});
+
+test("End of Term is the instrument's own schedule: no condition update", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    pending(s, { frequency: "End of Term" });
+    const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH LasDrawdown"]);
+    assert.equal(pre.instrument.via, "native");
+  });
+});
+
+test("API 2 refusing: no approval; the deal is kept and the next Approve only finishes it", async () => {
+  let refuse = { condition: "Frequency unit 0 not allowed" };
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      pending(s);
+      let failure;
+      await assert.rejects(
+        prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg),
+        (e) =>
+          (failure = e) &&
+          /^Conditional frequency configuration failed\. Instrument 70000001 was created in SAP \(company code 9990\); Approve again to finish it\. Frequency unit 0 not allowed/.test(e.message) &&
+          e.audit === "SAP_DRAWDOWN_INSTRUMENT_FAILED",
+      );
+      assert.deepEqual(failure.sapProgress, { number: "70000001", companyCode: "9990", frequencySet: false, feesPosted: 0 });
+      // Not approved anywhere: no LasDrawdown write, LAS still pending.
+      assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition"]);
+      assert.equal(s.requests[0].status, "Pending");
+      // The controller keeps the progress on the request; the retry makes no second deal.
+      s.requests[0].sapInstrument = failure.sapProgress;
+      refuse.condition = "";
+      const sent = fake.state.requests.length;
+      const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+      assert.deepEqual(writes(fake).slice(sent), ["PATCH Condition", "PATCH LasDrawdown"]);
+      assert.equal(pre.instrument.number, "70000001");
+    },
+    { get refuse() { return refuse; } },
+  );
+});
+
+test("API 1 refusing: no API 2, no LasDrawdown change, no approval", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      pending(s);
+      await assert.rejects(
+        prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg),
+        (e) => /^Drawdown \/ Interest Rate Instrument creation failed\. Partner 700000461 not authorized/.test(e.message) && !e.sapProgress,
+      );
+      assert.deepEqual(writes(fake), ["POST InterestRateInstrument"]);
+      assert.equal(s.requests[0].status, "Pending");
+    },
+    { refuse: { instrument: "Partner 700000461 not authorized for selected transaction type" } },
+  );
+});
+
+test("Reject creates no deal; with no status field SAP's row is left as it is", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    pending(s);
+    const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Reject", reason: "Not now" }, cfg);
+    assert.deepEqual(writes(fake), [], "nothing sent: the row has nothing a rejection changes");
+    assert.equal(pre.lasDrawdownStatus.status, "");
+  });
+});
+
+test("once the service has a status again (StatusProperty), decisions set it", async () => {
+  await live(async (fake, cfg) => {
+    const file = JSON.parse(fs.readFileSync(cfg, "utf8"));
+    file.services.lasDrawdown.defaults = { StatusProperty: "status" };
+    fs.writeFileSync(cfg, JSON.stringify(file));
+    const s = seed();
+    pending(s);
+    await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Reject", reason: "Not now" }, cfg);
+    assert.deepEqual(fake.state.requests.at(-1).payload, { status: "03" });
+    s.requests[0].status = "Pending";
+    await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(fake.state.requests.at(-1).payload, { status: "02", TransactionNo: "70000001" });
+  });
+});
+
+test("the frequency strategy and the first period: same day, or month end", () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(FREQUENCY_STRATEGY).map(([k, v]) => [k, `${v.months}/${v.via}`])),
+    { Monthly: "1/condition", Quarterly: "3/condition", "Semi-Annually": "6/condition", Annually: "12/condition", "End of Term": "0/native" },
+  );
+  // Month End "No": the same day each period; "Yes": the end of the month it runs into.
+  assert.equal(firstPeriodEnd("2026-10-08", "2027-10-07", 3, false), "2027-01-08");
+  assert.equal(firstPeriodEnd("2026-10-08", "2027-10-07", 3, true), "2026-12-31");
+  assert.equal(firstPeriodEnd("2026-10-08", "2027-10-07", 1, true), "2026-10-31");
+  assert.equal(firstPeriodEnd("2026-10-08", "2027-10-07", 6, false), "2027-04-08");
+  // Never past the end date.
+  assert.equal(firstPeriodEnd("2026-10-08", "2027-10-07", 12, false), "2027-10-07");
+  assert.deepEqual(buildConditionPatch({ startDate: "2026-10-08", endDate: "2027-10-07", monthEnd: "Yes" }, { months: 3 }), {
+    Frequency: "3",
+    FrequencyUnit: "0",
+    CalcDate: "2026-12-31",
+    DueDate: "2026-12-31",
+    CalcDateMonthEnd: true,
+  });
+});
+
+test("Fee/Charges: posted on the new deal after its frequency, before the LasDrawdown row; a refusal posts the rest next time", async () => {
+  globalThis.refuseFee = "1909";
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      pending(s);
+      s.requests[0].fees = [
+        { flowType: "1901", amount: 10000, date: "2026-10-09" },
+        { flowType: "1909", amount: 2500, date: "2026-10-10" },
+      ];
+      let failure;
+      await assert.rejects(prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg), (e) => {
+        failure = e;
+        return (
+          /^Fee\/Charge posting failed \(fee 2 of 2, flow type 1909, 2500 INR on 2026-10-10\) on deal 70000001\. Flow type 1909 not allowed/.test(e.message) &&
+          /Instrument 70000001 was created in SAP \(company code 9990\); Approve again to post the remaining fees\./.test(e.message)
+        );
+      });
+      assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST AdditionalFlow", "POST AdditionalFlow"]);
+      // Each fee: the real deal number, its flow type, amount and date; direction "-" and INR.
+      const posts = fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).map((r) => r.payload);
+      assert.deepEqual(posts[0], { CompanyCode: "9990", FinancialTransaction: "70000001", FlowType: "1901", PaymentDate: "2026-10-09", PaymentAmount: 10000, FlowSign: "-", PaymentCur: "INR" });
+      assert.deepEqual(failure.sapProgress, { number: "70000001", companyCode: "9990", frequencySet: true, feesPosted: 1 });
+      assert.equal(s.requests[0].status, "Pending", "not approved");
+      // Approve again: only fee 2, then the row; no second deal, frequency or fee 1.
+      s.requests[0].sapInstrument = failure.sapProgress;
+      globalThis.refuseFee = "";
+      const sent = fake.state.requests.length;
+      const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+      assert.deepEqual(writes(fake).slice(sent), ["POST AdditionalFlow", "PATCH LasDrawdown"]);
+      assert.equal(fake.state.requests[sent].payload.FlowType, "1909");
+      assert.equal(pre.instrument.feesPosted, 2);
+    },
+  );
+});

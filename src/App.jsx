@@ -17,11 +17,13 @@ import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
 import { workflowForms } from "./forms/workflowForms.js";
 import { AppShell } from "./layout/AppShell.jsx";
 import { AccountingPage } from "./pages/AccountingPage.jsx";
+import { AllocationsPage } from "./pages/AllocationsPage.jsx";
 import { ApplicationsPage } from "./pages/ApplicationsPage.jsx";
 import { CollateralMasterPage } from "./pages/CollateralMasterPage.jsx";
 import { CollateralPage } from "./pages/CollateralPage.jsx";
 import { CollectionsPage } from "./pages/CollectionsPage.jsx";
 import { CustomersPage } from "./pages/CustomersPage.jsx";
+import { InvoicingPage } from "./pages/InvoicingPage.jsx";
 import { LoansPage } from "./pages/LoansPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { MasterDataPage } from "./pages/MasterDataPage.jsx";
@@ -42,6 +44,8 @@ const PAGES = {
   collateral: CollateralPage,
   loans: LoansPage,
   collections: CollectionsPage,
+  allocations: AllocationsPage,
+  invoicing: InvoicingPage,
   risk: RiskPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,

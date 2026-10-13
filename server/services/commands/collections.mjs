@@ -7,7 +7,9 @@
  * created when that differs from b.id; commands/index.mjs audits and returns it.
  */
 import { businessDate } from "../calendar.mjs";
+import { DomainError } from "../errors.mjs";
 import { accrue, allocate, issueInvoice, journal } from "../ledger.mjs";
+import { MAX_RECEIPTS_PER_SUBMISSION, RECEIPT_STATUS, buildReceipt } from "../receipts.mjs";
 import {
   check,
   find,
@@ -120,38 +122,66 @@ export const collectionsCommands = {
     entity = pr.id;
     return entity;
   },
-  receiptCreate(s, u, b) {
-    let entity;
-    const p = find(s.proposals, b.proposalId);
-    check(p.stage === 80, "Choose an active facility.");
-    const reference = text(b.reference, "Bank reference");
+  /*
+   * The receipt workflow (server/services/receipts.mjs): the maker submits one or more
+   * receipts, each its own record awaiting the checker; the checker approves or rejects
+   * each; the maker allocates an approved one, which needs no further approval.
+   *
+   * A submission is one transaction: every entry is checked and every problem reported
+   * together, and either all the receipts are stored or none is.
+   */
+  receiptSubmit(s, u, b) {
+    const rows = b.receipts;
+    check(Array.isArray(rows) && rows.length > 0, "Add at least one receipt.");
     check(
-      !s.receipts.some((r) => r.reference === reference),
-      "Bank reference has already been recorded.",
+      rows.length <= MAX_RECEIPTS_PER_SUBMISSION,
+      `Submit at most ${MAX_RECEIPTS_PER_SUBMISSION} receipts at a time.`,
     );
-    const r = {
-      id: id("RCT"),
-      proposalId: p.id,
-      amount: number(b.amount, 0.01),
-      tds: number(b.tds || 0),
-      principal: !!b.principal,
-      date: today(),
-      reference,
-      status: "Pending",
-      createdBy: u.username,
-      allocations: [],
-      unallocated: 0,
-    };
-    s.receipts.unshift(r);
-    entity = r.id;
-    return entity;
+    const batchId = id("RCB"),
+      seen = new Set(),
+      made = [],
+      problems = [];
+    rows.forEach((row, i) => {
+      try {
+        made.push(buildReceipt(s, u, row, batchId, seen));
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e;
+        problems.push(`Receipt ${i + 1}: ${e.message}`);
+      }
+    });
+    check(!problems.length, problems.join("\n"));
+    s.receipts.unshift(...made);
+    return made.map((r) => r.id).join(", ");
+  },
+  receiptApprove(s, u, b) {
+    const r = find(s.receipts, b.id);
+    check(r.status === RECEIPT_STATUS.awaiting, "Receipt has already been processed.");
+    own(u, r);
+    r.status = RECEIPT_STATUS.approved;
+    r.approvedBy = u.username;
+    r.approvedOn = today();
+  },
+  receiptReject(s, u, b) {
+    const r = find(s.receipts, b.id);
+    check(r.status === RECEIPT_STATUS.awaiting, "Receipt has already been processed.");
+    own(u, r);
+    r.reason = text(b.reason, "Rejection reason");
+    r.status = RECEIPT_STATUS.rejected;
+    r.rejectedBy = u.username;
+    r.rejectedOn = today();
   },
   receiptAllocate(s, u, b) {
     const r = find(s.receipts, b.id);
-    own(u, r);
-    check(r.status === "Pending", "Receipt has already been allocated.");
+    check(r.status !== RECEIPT_STATUS.allocated, "Receipt has already been allocated.");
+    check(r.status === RECEIPT_STATUS.approved, "Only an approved receipt can be allocated.");
+    // Allocation pays a sanction's dues; a receipt submitted without one has none to pay.
+    check(r.proposalId, `Receipt ${r.id} has no sanction, so it cannot be allocated.`);
+    // The maker's choice at allocation; interest dues come first either way.
+    if (b.principal !== undefined) r.principal = !!b.principal;
     accrue(s, today());
     allocate(s, r);
+    r.allocatedBy = u.username;
+    r.allocatedOn = today();
   },
   invoice(s, u, b) {
     let entity;

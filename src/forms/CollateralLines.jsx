@@ -1,12 +1,12 @@
 /*
  * The loan application's collateral, one line per security (workbook Loan Application
  * sheet). Both pick lists are the collateral master's own (collateralMaster.js): the
- * collateral type is SAP's product type, as on Collateral Master Maintenance, and the
- * security is one of the bonds that screen lists with a row in the LAS collateral table
- * (ZFS_LAS_WEB_T002), narrowed to the type chosen. The LTV is that row's, and cannot be typed;
- * the quantity and the collateral value are. The quantity is recorded with the line
- * (the master holds no price, so it does not make the value). Each line carries its
- * own value × LTV; the
+ * collateral type is any of SAP's product types, as on Collateral Master Maintenance, and
+ * the security is any security that screen lists, narrowed to the type chosen. The LTV is
+ * its row's in the LAS collateral table (ZFS_LAS_WEB_T002), and cannot be typed; a
+ * security without one is flagged under its line and cannot be saved;
+ * the quantity and the collateral value (per unit) are. A line's total value is
+ * quantity × collateral value, and its max loan that total × LTV ÷ 100; the
  * application's max loan is their total. "+" adds a line; ticked lines can be deleted
  * together.
  */
@@ -14,11 +14,11 @@ import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
-import { indian, maxLoanAmount, parseAmount } from "../utils/amount.js";
+import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
 import {
-  lendableRecords,
+  collateralMasterRecords,
   missingLtv,
-  productTypeOptions,
+  sanctionCollateralTypeOptions,
   securityLabel,
 } from "./collateralMaster.js";
 
@@ -72,10 +72,11 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
     // Lines whose value has been left once: a value that cannot be read shows then.
     [left, setLeft] = useState({});
-  const types = useList(productTypeOptions, "SAP returned no product types.");
+  const types = useList(sanctionCollateralTypeOptions, "SAP returned neither Equity (23C) nor MF's (26B).");
+  // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
-    lendableRecords,
-    "No bond in the collateral master has an LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Set one in Collateral Master Maintenance first.",
+    collateralMasterRecords,
+    "The collateral master holds no securities yet. Add them in Collateral Master Maintenance first.",
     (items, problem) => {
       master.records = new Map(items.map((r) => [r.id, r]));
       master.problem = problem;
@@ -88,10 +89,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     setTicked([]);
   };
   const all = lines.length > 0 && ticked.length === lines.length;
-  /* Only the product types that have a lendable security. */
-  const lendableTypes = types.items.filter((t) =>
-    records.items.some((r) => r.productType === t.value),
-  );
+  /* Every SAP product type, as Collateral Master Maintenance lists them. */
+  const typeOptions = types.items;
+  const ofType = (type) => records.items.filter((r) => r.productType === type);
   const placeholder = (list, ready) =>
     list.loading ? "Loading…" : list.error ? "Unavailable" : ready;
   return (
@@ -107,7 +107,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
       >
         {/* Fixed layout: the security column takes what the others leave, so a long
             security name never pushes the table wider than the form. */}
-        <table style={{ tableLayout: "fixed", minWidth: 1000 }}>
+        <table style={{ tableLayout: "fixed", minWidth: 1140 }}>
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }}>
@@ -124,13 +124,16 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               <th style={{ ...cell, width: 110 }} className="numeric" data-tip="Units held, up to 3 decimals. Saved with the line.">
                 Quantity *
               </th>
-              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value lent against. Type 10,00,000, 10L or 1Cr.">
+              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value of one unit. Type 10,00,000, 10L or 1Cr.">
                 Collateral value (₹) *
+              </th>
+              <th style={{ ...cell, width: 140 }} className="numeric" data-tip="Quantity × collateral value">
+                Total value (₹)
               </th>
               <th style={{ ...cell, width: 90 }} className="numeric" data-tip="The security's LTV from the collateral master. It cannot be edited.">
                 LTV %
               </th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Collateral value × LTV ÷ 100">
+              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Total value × LTV ÷ 100">
                 Max loan (₹)
               </th>
             </tr>
@@ -140,7 +143,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               const sec = master.records.get(l.securityId),
                 parsed = parseAmount(l.collateralValue),
                 ltv = sec?.ltvPercent ?? null,
-                max = maxLoanAmount(parsed.value ?? null, ltv),
+                // Total value = quantity × collateral value; max loan = total × LTV ÷ 100.
+                total = lineValue(units(l.quantity), parsed.value ?? null),
+                max = maxLoanAmount(total, ltv),
                 noLtv = missingLtv(sec);
               return (
                 <React.Fragment key={l.key}>
@@ -162,10 +167,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Collateral type, line ${i + 1}`}
-                        options={lendableTypes}
+                        options={typeOptions}
                         value={l.productType}
                         busy={types.loading}
-                        disabled={!lendableTypes.length}
+                        disabled={!typeOptions.length}
                         placeholder={placeholder(types, "Select…")}
                         onChange={(productType) =>
                           /* The security list is the new type's: a security of the
@@ -181,15 +186,20 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Security, line ${i + 1}`}
-                        options={records.items
-                          .filter((r) => r.productType === l.productType)
-                          .map((r) => ({ value: r.id, label: securityLabel(r) }))}
+                        options={ofType(l.productType).map((r) => ({
+                          value: r.id,
+                          label: securityLabel(r),
+                        }))}
                         value={l.securityId}
                         busy={records.loading}
-                        disabled={!l.productType || !records.items.length}
+                        disabled={!l.productType || !ofType(l.productType).length}
                         placeholder={placeholder(
                           records,
-                          l.productType ? "Select…" : "Choose a type first",
+                          !l.productType
+                            ? "Choose a type first"
+                            : ofType(l.productType).length
+                              ? "Select…"
+                              : "No securities of this type",
                         )}
                         onChange={(securityId) => set(l.key, { securityId })}
                       />
@@ -234,6 +244,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         </small>
                       )}
                     </td>
+                    <td style={cell} className="numeric" aria-label={`Total value, line ${i + 1}`}>
+                      {total != null ? indian(total) : "—"}
+                    </td>
                     <td style={cell}>
                       {/* The security's own LTV: read-only, never typed or assumed. */}
                       <input
@@ -256,7 +269,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                   {noLtv && (
                     <tr>
                       <td />
-                      <td colSpan="6" style={{ ...cell, paddingTop: 0 }}>
+                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
                         <small role="alert">
                           <em style={alert}>{noLtv}</em>
                         </small>
@@ -268,7 +281,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
             })}
             {!lines.length && (
               <tr>
-                <td colSpan="7" style={{ ...cell, color: "var(--muted)" }}>
+                <td colSpan="8" style={{ ...cell, color: "var(--muted)" }}>
                   No collateral added. Use “Add collateral” to add a security.
                 </td>
               </tr>

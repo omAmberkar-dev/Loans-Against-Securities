@@ -12,6 +12,7 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
 import { compact, date, day, num } from "../utils/format.js";
+import { facilityNoCol } from "../tables/facilityNo.jsx";
 export function RiskPage() {
   const {
     customer,
@@ -31,6 +32,9 @@ export function RiskPage() {
     .filter((p) => p.stage === 80)
     .map((p) => ({
       id: p.id,
+      facilityNo: p.sanctionNo || "",
+      facilityDesc: p.sanctionName || "",
+      applicationId: p.id,
       name: customer(p.customerId)?.name,
       customerCode: customer(p.customerId)?.customerCode || "—",
       ...data.valuations[p.id],
@@ -91,7 +95,7 @@ export function RiskPage() {
         >
           <Table
             cols={[
-              { key: "id", label: "Facility" },
+              facilityNoCol(),
               { key: "name", label: "Customer" },
               { key: "customerCode", label: "Customer code" },
               {
@@ -210,6 +214,7 @@ export function RiskPage() {
           scenarios={data.scenarios}
           customerName={customerName}
           customerCodeOf={customerCodeOf}
+          proposalOf={(id) => data.proposals.find((p) => p.id === id)}
           issuerOf={(id) => security(id)?.issuer || "—"}
         />
       ) : tab === "sales" ? (

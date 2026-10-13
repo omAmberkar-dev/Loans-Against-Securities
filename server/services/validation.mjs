@@ -20,6 +20,24 @@ export const number = (v, min = 0, max = 1e12) => {
 export const round = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const id = (p) => `${p}-${randomUUID().slice(0, 8).toUpperCase()}`;
 export const today = () => new Date().toISOString().slice(0, 10);
+/* A log stamp (created, approved, rejected, returned) in the bank's time zone, not the
+   server's UTC: the date and time beside "Approved on / at" are the ones on the user's
+   clock. An instant before 05:30 IST would otherwise carry the previous day's date. */
+export const TIME_ZONE = process.env.LAS_TIME_ZONE || "Asia/Kolkata";
+const stampFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+export const localStamp = (at = new Date()) => {
+  const v = Object.fromEntries(stampFormat.formatToParts(at).map((x) => [x.type, x.value]));
+  return { date: `${v.year}-${v.month}-${v.day}`, time: `${v.hour}:${v.minute}:${v.second}` };
+};
 /* Dates are stored and compared as ISO so string ordering stays correct; text that a
    customer reads shows DD-MM-YYYY. `date` above is the ISO validator, hence the name. */
 export const shown = (iso) => String(iso).split("-").reverse().join("-");

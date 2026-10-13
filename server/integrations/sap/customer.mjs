@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { approveApplicationFacility } from "./facility.mjs";
-import { prepareLasSanction } from "./las-sanction.mjs";
+import { createDrawdownRow, decideDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownInstrument } from "./irate.mjs";
+import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 
@@ -309,20 +310,41 @@ export async function prepareCommand(s, u, action, b, configPath) {
       prepareApplication(b, bpService),
       lines ? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService) : undefined,
     ]);
-    const confirmed = lines ? { ...pre, collateralMaster } : pre;
-    /* Live mode also stores the application in SAP (las-sanction.mjs): the header in
-       T001, the collateral lines in T003. Simulation writes nothing. */
-    if (effectiveSapMode() !== "live" || !confirmed?.businessPartner) return confirmed;
-    return {
-      ...confirmed,
-      lasSanction: await prepareLasSanction(s, u, b, confirmed, sapService("lasSanction", configPath)),
-    };
     const pre = lines ? { ...found, collateralMaster } : found;
     /* Live mode saves the application's row in SAP first (LasSanction); SAP's serial
        number is stored on the application. A refusal refuses the save. */
     const service = sapLasSanctionService(configPath);
     if (!service) return pre;
     return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
+  }
+  /* A drawdown request, in live mode: its LasDrawdown row first (drawdown.mjs); SAP's
+     SrNo is kept on the request. A refusal refuses the request. */
+  if (action === "drawdownRequest") {
+    if (effectiveSapMode() !== "live") return undefined;
+    return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
+  }
+  /* The checker's decision on a drawdown, in live mode. Approve: the drawdown's TRM deal
+     (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
+     LasDrawdown row (status 02 and the deal number). Reject: the row's status 03 only.
+     Other requests are LAS's own. */
+  if (action === "requestDecide") {
+    if (effectiveSapMode() !== "live") return undefined;
+    const r = s.requests.find((x) => x.id === b.id);
+    if (r?.type !== "Drawdown") return undefined;
+    let instrument;
+    if (b.decision === "Approve")
+      instrument = await createDrawdownInstrument(s, u, b, {
+        instrument: sapService("trmIrate", configPath),
+        dealItem: sapService("trmDealItem", configPath),
+      });
+    try {
+      const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), instrument?.number);
+      return { ...(instrument && { instrument }), ...(lasDrawdownStatus && { lasDrawdownStatus }) };
+    } catch (e) {
+      // The deal and its frequency are made: the next Approve reuses them.
+      if (instrument) e.sapProgress = { number: instrument.number, companyCode: instrument.companyCode, frequencySet: true, feesPosted: instrument.feesPosted };
+      throw e;
+    }
   }
   /* Deleting an application deletes its SAP row first (live mode). */
   if (action === "proposalDelete") {
@@ -331,13 +353,25 @@ export async function prepareCommand(s, u, action, b, configPath) {
     const lasSanction = await deleteApplicationSanction(s, u, b, service);
     return lasSanction ? { lasSanction } : undefined;
   }
-  /* The checker's sanction approval (stage 30) creates the SAP facility in live mode
-     (facility.mjs); SAP's number becomes the Sanction No. Every other stage is local. */
+  /* The checker's Approve, in live mode: a security deal per collateral line, then the
+     facility (its number is the Sanction No), then the LasSanction row (facility.mjs).
+     Every other stage is local. */
   if (action === "proposalAdvance") {
-    if (s.proposals.find((p) => p.id === b.id)?.stage !== 30) return undefined;
+    // Stage 30, or the checker's Approve from stage 10 or 20 (proposalAdvance's b.approve).
+    const stage = s.proposals.find((p) => p.id === b.id)?.stage;
+    if (!(stage === 30 || (b.approve === true && [10, 20].includes(stage)))) return undefined;
     const service = sapFacilityService(configPath);
     if (!service) return undefined;
-    return { facility: await approveApplicationFacility(s, u, b, service) };
+    // SecurityDeal per collateral line → Facility (Sanction No) → LasSanction (facility.mjs).
+    return await approveApplication(s, u, b, {
+      securityDeal: sapService("trmSecDeal", configPath),
+      facility: service,
+      lasSanction: sapLasSanctionService(configPath),
+      // Only looked up when there is a fee to post: an approval without fees needs none.
+      get dealItem() {
+        return sapService("trmDealItem", configPath);
+      },
+    });
   }
   /* Collateral master maintenance is a write to SAP and nothing else, so simulation
      refuses it rather than inventing a class the SAP list will never show. */

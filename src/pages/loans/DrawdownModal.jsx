@@ -1,0 +1,299 @@
+/* The "+ Drawdown" popup for one facility: two tabs, Basic Details and Fees & Charges,
+   both kept mounted (only hidden) so switching never clears them; one Create sends both. */
+import React, { useEffect, useRef, useState } from "react";
+import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
+import { Field } from "../../components/Field.jsx";
+import { Loader } from "../../components/Loader.jsx";
+import { Modal } from "../../components/Modal.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { indian } from "../../utils/amount.js";
+import { date } from "../../utils/format.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./drawdownCodes.js";
+import { fmtAmount } from "./loanRules.js";
+import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
+import { loadProductTypes } from "./loanService.js";
+import { FeeCharges, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
+import { NO_FACILITY } from "../../tables/facilityNo.jsx";
+
+const has = (list, v) => list.some((o) => o.value === v);
+/* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
+   category 550), shown as LAS (23A); only it is offered (human, 2026-10-08). */
+const DRAWDOWN_PRODUCT_TYPE = { code: "23A", label: "LAS (23A)" };
+
+export function DrawdownModal({ facility, onClose, onCreate }) {
+  const { data } = useWorkspace();
+  // What the sanction may still draw (LAS's drawing power, net of pending requests).
+  const drawable = data.drawingPower?.[facility.applicationId];
+  const [busy, setBusy] = useState(false),
+    [errors, setErrors] = useState({}),
+    [failure, setFailure] = useState(""),
+    // SAP's product types: { loading } → { list } or { list: [], error }.
+    [types, setTypes] = useState({ loading: true, list: [], error: "" }),
+    [form, setForm] = useState({
+      productType: "",
+      startDate: "",
+      endDate: "",
+      amountText: "",
+      // SAP's codes, never the labels: Fixed "1", Monthly "01", ACT/365 "3", Month End "02".
+      interestCategory: INTEREST_CATEGORIES[0].value,
+      rate: "",
+      calcMethod: CALC_METHODS[0].value,
+      frequency: FREQUENCIES[0].value,
+      monthEnd: false,
+    });
+  // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
+  const [fees, setFees] = useState([]);
+  const TABS = ["Basic Details", "Fees & Charges"];
+  const [tab, setTab] = useState(TABS[0]);
+  // Set at once on submit: a double click lands two submits before `busy` renders.
+  const sending = useRef(false);
+  function fetchTypes() {
+    setTypes({ loading: true, list: [], error: "" });
+    loadProductTypes().then(
+      (all) => {
+        // SAP's list, kept to LAS (23A): its code and SAP's own description stay as they are.
+        const list = all.filter((p) => p.value === DRAWDOWN_PRODUCT_TYPE.code);
+        setTypes({ loading: false, list, error: list.length ? "" : "SAP's product type list has no LAS (23A)." });
+      },
+      (e) => setTypes({ loading: false, list: [], error: e.message }),
+    );
+  }
+  useEffect(fetchTypes, []);
+  // From the latest state, so two quick changes never undo each other.
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setForm((f) => ({ ...f, [k]: v }));
+  };
+  const pick = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  // The same figure the server checks against (LoanDrawdownsMaker.jsx rows).
+  const available = facility.available ?? facility.limit - facility.utilised;
+  const amount = parseDrawdownAmount(form.amountText);
+  // Whether the amount has been left or entered once: its error shows from then on.
+  const [amountLeft, setAmountLeft] = useState(false);
+  /* On leaving the field or pressing Enter in it: a readable amount is rewritten as its
+     figure ("2.5Cr" → "2,50,00,000" for INR); anything else is left as typed. */
+  function convertAmount() {
+    setAmountLeft(true);
+    const r = parseDrawdownAmount(form.amountText);
+    if (!r.error && r.value != null) setForm((f) => ({ ...f, amountText: formatDrawdownAmount(r.value, facility.currency) }));
+  }
+  /* Amount above Available is a warning, not an error: facilities can be over-utilised. */
+  const overAvailable = amount.value > available;
+
+  function validate() {
+    const e = {};
+    if (!form.productType) e.productType = types.error ? "Product types could not be loaded from SAP" : "Required";
+    if (!form.startDate) e.startDate = "Required";
+    if (!form.endDate) e.endDate = "Required";
+    if (amount.error) e.amount = amount.error;
+    else if (amount.value == null) e.amount = "Required";
+    else if (!(amount.value > 0)) e.amount = "Must be greater than 0";
+    else if (drawable != null && amount.value > drawable) e.amount = `Cannot exceed the ₹${indian(drawable)} this sanction may still draw`;
+    const rate = form.rate.trim().replace(/%$/, "");
+    if (rate === "") e.rate = "Required";
+    else if (!/^\d+(\.\d+)?$/.test(rate)) e.rate = "Enter a number, e.g. 8.50";
+    if (!has(INTEREST_CATEGORIES, form.interestCategory)) e.interestCategory = "Required";
+    if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
+    if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
+    if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
+    const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
+    const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
+    const fee = feeProblem(serializeFees(fees));
+    if (fee) e.fees = fee;
+    if (form.startDate && !within(form.startDate)) e.startDate = range;
+    if (form.endDate && !e.endDate && !within(form.endDate)) e.endDate = range;
+    return e;
+  }
+
+  async function submit(ev) {
+    ev.preventDefault();
+    if (sending.current) return;
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length) {
+      // The tab with the first problem, so it is in view: the details first, then the fees.
+      setTab(Object.keys(e).some((k) => k !== "fees") ? TABS[0] : TABS[1]);
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setFailure("");
+    try {
+      const productDesc = types.list.find((p) => p.value === form.productType)?.description || "";
+      await onCreate(facility, {
+        ...form,
+        productDesc,
+        amount: amount.value,
+        rate: Number(form.rate.trim().replace(/%$/, "")),
+        monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
+        fees: serializeFees(fees),
+      });
+    } catch (err) {
+      // The popup stays open with what was typed; the button comes back.
+      setFailure(err.message);
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
+  const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
+
+  return (
+    <Modal title="Drawdown Management" subtitle="Enter the new drawdown details below" onClose={onClose}>
+      <form onSubmit={submit} noValidate className="ld-modal">
+        <div className="modal-body">
+          <div className="ld-facility">
+            <div className="ld-facility-top">
+              <div>
+                <small>Selected Facility</small>
+                <b>{facility.facilityNo || NO_FACILITY}</b>
+                <span>
+                  BP {facility.bp} - {facility.bpName}
+                </span>
+              </div>
+              <span className="ld-pill blue">{facility.currency} FACILITY</span>
+            </div>
+            <div className="ld-facts">
+              {[
+                ["Limit Amount", fmtAmount(facility.limit, facility.currency)],
+                ["Current Amount", fmtAmount(facility.utilised, facility.currency)],
+                ["Available Amount", fmtAmount(available, facility.currency)],
+                ["Start Date", date(facility.startDate)],
+                ["End Date", date(facility.endDate)],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <b>{v}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="tabs" role="tablist" aria-label="Drawdown sections">
+            {TABS.map((name) => (
+              <button type="button" key={name} role="tab" aria-selected={tab === name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={TABS[0]} hidden={tab !== TABS[0]}>
+          <h3 className="section-label">Transaction Details</h3>
+          <div className="ld-grid two">
+            <Field label="Co. Code" value={facility.coCode} readOnly />
+            <Field label="Product Type" required>
+              <Combo
+                label="Product Type"
+                options={types.list.map((p) => ({ value: p.value, label: DRAWDOWN_PRODUCT_TYPE.label }))}
+                value={form.productType}
+                onChange={pick("productType")}
+                disabled={types.loading || !types.list.length}
+                busy={types.loading}
+                invalid={!!errors.productType}
+                placeholder={types.loading ? "Loading…" : types.error ? "Unavailable" : "Select…"}
+              />
+              {types.loading ? (
+                <small className="ld-busy">
+                  <Loader label="Loading product types" /> Loading product types from SAP…
+                </small>
+              ) : types.error ? (
+                <small className="ld-err" role="alert">
+                  {types.error}{" "}
+                  <button type="button" className="text-button" onClick={fetchTypes}>
+                    Retry
+                  </button>
+                </small>
+              ) : (
+                err("productType")
+              )}
+            </Field>
+            <Field label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
+            <Field label="Facility No" value={facility.facilityNo} readOnly />
+          </div>
+
+          <h3 className="section-label">Amount and Term</h3>
+          <div className="ld-grid two">
+            <Field label="Start Date" required>
+              <input type="date" value={form.startDate} onChange={set("startDate")} />
+              {err("startDate")}
+            </Field>
+            <Field label="End Date" required>
+              <input type="date" value={form.endDate} onChange={set("endDate")} />
+              {err("endDate")}
+            </Field>
+            <Field label="Drawdown Amount" required>
+              <input
+                className="amount"
+                inputMode="decimal"
+                placeholder="e.g. 2.5Cr, 25L, 10T or 1.5M"
+                aria-invalid={!!(amount.error && (amountLeft || errors.amount)) || undefined}
+                value={form.amountText}
+                onChange={set("amountText")}
+                onBlur={convertAmount}
+                onKeyDown={(e) => {
+                  // Enter converts the amount here; it does not submit the form.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    convertAmount();
+                  }
+                }}
+              />
+              {/* What the field holds now wins over an error from the last submit. */}
+              {amountLeft && amount.error ? <small className="ld-err">{amount.error}</small> : err("amount")}
+              {!errors.amount && overAvailable && <small className="ld-warn">Amount exceeds the facility's available amount.</small>}
+            </Field>
+            <Field label="Currency" value={facility.currency} readOnly />
+          </div>
+
+          <h3 className="section-label">Interest Details</h3>
+          <div className="ld-grid two">
+            <Field label="Interest Category" required>
+              <Combo label="Interest Category" options={INTEREST_CATEGORIES} value={form.interestCategory} onChange={pick("interestCategory")} />
+              {err("interestCategory")}
+            </Field>
+            <Field label="Interest Rate (%)" required>
+              <input className="amount" inputMode="decimal" placeholder="e.g. 8.50" value={form.rate} onChange={set("rate")} />
+              {err("rate")}
+            </Field>
+            <Field label="Interest Frequency" required>
+              <Combo label="Interest Frequency" options={FREQUENCIES} value={form.frequency} onChange={pick("frequency")} />
+              {err("frequency")}
+            </Field>
+            <Field label="Interest Calculation Method" required>
+              <Combo label="Interest Calculation Method" options={CALC_METHODS} value={form.calcMethod} onChange={pick("calcMethod")} />
+              {err("calcMethod")}
+            </Field>
+            <label className="ld-check">
+              <input type="checkbox" checked={form.monthEnd} onChange={(e) => setForm((f) => ({ ...f, monthEnd: e.target.checked }))} />
+              Month End
+            </label>
+          </div>
+          </div>
+
+          <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
+            <FeeCharges value={fees} onChange={setFees} error={errors.fees} />
+          </div>
+          {failure && (
+            <div className="error" role="alert" style={{ marginTop: 14 }}>
+              {failure}
+            </div>
+          )}
+        </div>
+        <footer className="modal-foot">
+          <Button type="button" secondary onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
+            {busy ? (
+              <>
+                <Loader label="Creating drawdown" /> Creating…
+              </>
+            ) : (
+              "Create Drawdown"
+            )}
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

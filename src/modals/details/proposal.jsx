@@ -5,43 +5,24 @@ import { Download, RefreshCw } from "lucide-react";
 import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
-import { nf } from "../../forms/fields.js";
+import { nf, remarks } from "../../forms/fields.js";
 import { download } from "../../utils/export.js";
 import { date, money, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
-import { details } from "./detailsGrid.jsx";
+import { details, section } from "./detailsGrid.jsx";
+import { CompanyCode } from "../../components/SapName.jsx";
 
 /*
- * Deletes an application raised in error, before sanction approval. In live mode the
- * server deletes its SAP row (LasSanction) first. Asks once before going.
+ * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
+ * In live mode the server runs three SAP stages before saving the approval — a security
+ * deal per collateral line, the facility (SAP's number is the Sanction No), then the
+ * LasSanction row (Sanction No, Status 02) — and stops at the first that fails, whose
+ * message is shown. The browser never sends a Sanction No or status. Disabled, with a
+ * spinner, from the first click until SAP has answered, so a double click cannot create
+ * anything twice. onDone runs once the approval is saved, before the result opens.
  */
-function DeleteButton({ p }) {
-  const { act } = useWorkspace();
-  const [busy, setBusy] = useState(false);
-  async function remove() {
-    if (busy || !window.confirm(`Delete application ${p.id}${p.sapSrNo ? ` and its SAP row ${p.sapSrNo}` : ""}? This cannot be undone.`)) return;
-    setBusy(true);
-    try {
-      await act("proposalDelete", { id: p.id });
-    } catch {
-      setBusy(false);
-    }
-  }
-  return (
-    <Button secondary danger disabled={busy} aria-busy={busy || undefined} onClick={remove}>
-      {busy ? "Deleting…" : "Delete application"}
-    </Button>
-  );
-}
-
-/*
- * The checker's Approve (stage 30, sanction approval). In live mode the server creates
- * the facility in SAP before saving the approval, and SAP's number is the Sanction No;
- * the browser never sends one. Disabled, with a spinner, from the first click until SAP
- * has answered, so a double click cannot create two facilities.
- */
-function ApproveButton({ p }) {
+export function ApproveButton({ p, onDone }) {
   const { reload, setModal } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
@@ -51,11 +32,15 @@ function ApproveButton({ p }) {
     going.current = true;
     setBusy(true);
     try {
-      const r = await runCommand("proposalAdvance", { id: p.id, reference: "Sanction approved" });
+      const r = await runCommand("proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
       const fresh = await reload();
-      const sanctionNo = r.sanctionNo || fresh?.proposals?.find((x) => x.id === p.id)?.sanctionNo || "";
+      onDone?.();
+      const saved = fresh?.proposals?.find((x) => x.id === p.id);
+      const sanctionNo = r.sanctionNo || saved?.sanctionNo || "";
+      // Each collateral line's security deal, as SAP numbered it.
+      const deals = (saved?.securityDeals || []).map((d) => `Collateral ${d.securityClass}: transaction ${d.number}`);
       // Replaces the review dialog: the application is no longer pending.
-      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No done: ${sanctionNo}`, ...(r.warning ? [r.warning] : [])] });
+      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No: ${sanctionNo}`, ...deals, ...(r.warning ? [r.warning] : [])] });
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -69,7 +54,7 @@ function ApproveButton({ p }) {
         {busy ? (
           <>
             <RefreshCw size={14} className="spin" aria-hidden="true" />
-            Approving…
+            Approving in SAP…
           </>
         ) : (
           "Approve"
@@ -79,13 +64,66 @@ function ApproveButton({ p }) {
         <ResultModal
           tone="error"
           title="Approval failed"
-          lines={[failure, "The application is still pending sanction approval."]}
+          // One paragraph per line: what failed, SAP's words, what SAP holds, what T001 has.
+          lines={[...failure.split("\n"), "The application is still pending. Nothing was approved."]}
           onClose={() => setFailure("")}
         />
       )}
     </>
   );
 }
+/* An application waiting for the checker: saved by the maker (stage 10, 20 or 30) and
+   not returned to the maker. */
+export const pendingApproval = (p) =>
+  !!p && [10, 20, 30].includes(p.stage) && !p.returned;
+/* Approved by the checker (stage 31 onwards, not rejected): listed under Sanctions. */
+export const isApproved = (p) => !!p && p.stage >= 31 && p.stage !== 99;
+
+/*
+ * The checker's three decisions on a pending application: Approve (SAP facility and
+ * Sanction No), Reject, or Pushback (return to the maker). onDone closes the dialog it sits in before
+ * the reason form opens (the Sanctions tab's own dialog).
+ */
+export function CheckerDecision({ p, onDone }) {
+  const { form } = useWorkspace();
+  if (!pendingApproval(p)) return null;
+  const decide = (title, action, label) => () => {
+    onDone?.();
+    form(title, action, [remarks("reference", label)], {}, { id: p.id });
+  };
+  return (
+    <>
+      <ApproveButton p={p} onDone={onDone} />
+      <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection remarks")}>
+        Reject
+      </Button>
+      <Button secondary onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
+        Pushback
+      </Button>
+    </>
+  );
+}
+
+/* The maker sends an application the checker returned back for approval. */
+function ResubmitButton({ p }) {
+  const { act } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  async function resubmit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await act("proposalResubmit", { id: p.id });
+    } catch {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button disabled={busy} aria-busy={busy || undefined} onClick={resubmit}>
+      {busy ? "Resubmitting…" : "Resubmit for approval"}
+    </Button>
+  );
+}
+
 export function proposalDetail(workspace) {
   const {
     addCollateral,
@@ -106,114 +144,134 @@ export function proposalDetail(workspace) {
     body = null,
     actions = null;
   const p = proposal(modal.id);
-  title = p.id;
-  sub = customer(p.customerId)?.name;
+  // SAP's number for the application (its ZFS_LAS_WEB_T001 serial number) when SAP holds it.
+  title = p.sapSrNo ? `Application ${p.sapSrNo}` : p.id;
+  sub = [customer(p.customerId)?.name, p.companyCode && `Company code ${p.companyCode}`].filter(Boolean).join(" · ");
+  const c = customer(p.customerId);
   body = (
     <>
-      <h3 className="section-label">Customer &amp; application details</h3>
-      {details([
-        ["Company code", p.companyCode],
-        ["SAP serial no.", p.sapSrNo],
-        // SAP's facility number (FinancialTransaction), set when the checker approves.
-        ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
-        // SAP's serial number for the application's T001/T003 record (live mode only).
-        ...(p.sapSrNo ? [["SAP Sr No", p.sapSrNo]] : []),
-        ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
-        ["Customer type", customer(p.customerId)?.type],
-      ])}
-      <h3 className="section-label">Collateral details</h3>
-      <Table
-        cols={[
-          /* Lines from the collateral master carry its product type and SAP security
-             class; older ones (the seed's) a collateral type and a master price. */
-          {
-            key: "productType",
-            label: "Collateral type",
-            render: (r) => r.productType || r.collateralType,
-            export: (r) => r.productType || r.collateralType,
-          },
-          {
-            key: "name",
-            label: "Security",
-            render: (r) => (
-              <>
-                <b>{r.name}</b>
-                <small>
-                  {[r.securityClass || r.securityId, r.isin]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </>
-            ),
-          },
-          { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
-          ...(p.collateralLines || []).some((l) => l.price != null)
-            ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
-            : [],
-          { key: "value", label: "Value (₹)", render: (r) => num(r.value) },
-          {
-            key: "ltvPercent",
-            label: "LTV (%)",
-            render: (r) => (r.ltvPercent == null ? "—" : r.ltvPercent + "%"),
-          },
-          {
-            key: "maxLoanAmount",
-            label: "Max loan (₹)",
-            render: (r) =>
-              r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount),
-          },
-        ]}
-        rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
-        name="Collateral details"
-      />
-      <h3 className="section-label">Collateral summary</h3>
-      {details([
+      {details(
         [
-          "Collateral value (₹)",
-          p.collateralValue != null && money(p.collateralValue),
+          ["Sanction Request No.", p.sapSrNo],
+          ["Company code", p.companyCode && <CompanyCode code={p.companyCode} />],
+          // SAP's facility number (FinancialTransaction), set when the checker approves.
+          ["Facility No", p.sanctionNo ? [p.sanctionNo, p.sanctionName].filter(Boolean).join(" – ") : p.stage < 31 ? "Pending sanction approval" : ""],
+          ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
+          ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
+          ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],
+          // LAS's own reference, only where SAP has not numbered the application.
+          ["LAS reference", !p.sapSrNo && p.id],
         ],
+        "Application",
+      )}
+      {details(
         [
-          "Max loan amount (₹)",
-          p.maxLoanAmount != null && money(p.maxLoanAmount),
+          ["Customer", c ? `${c.customerCode || p.customerId} – ${c.name}` : p.customerId],
+          ["Customer type", c?.type],
+          ["Business partner (SAP)", p.partner && `${p.partner}${p.partnerDesc ? ` – ${p.partnerDesc}` : ""}`],
         ],
-      ])}
-      <h3 className="section-label">Loan application details</h3>
-      {details([
-        ["Requested amount (₹)", money(p.requested)],
-        ["Start date", p.startDate && date(p.startDate)],
-        ["End date", p.endDate && date(p.endDate)],
+        "Customer",
+      )}
+      {p.returned && (
+        <div className="notice amber" role="status">
+          <span>
+            Pushed back to the maker by {p.returnedBy}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason}
+          </span>
+        </div>
+      )}
+      {p.stage === 99 && p.rejectionReason && (
+        <div className="error" role="status">
+          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks: {p.rejectionReason}
+        </div>
+      )}
+      {/* In the form's order: collateral above the loan terms. */}
+      {section(
+        "Collateral",
+        <>
+          <Table
+            cols={[
+              /* Lines from the collateral master carry its product type and SAP security
+                 class; older ones (the seed's) a collateral type and a master price. */
+              {
+                key: "productType",
+                label: "Collateral type",
+                render: (r) => r.productType || r.collateralType,
+                export: (r) => r.productType || r.collateralType,
+              },
+              {
+                key: "name",
+                label: "Security",
+                render: (r) => (
+                  <>
+                    <b>{r.name}</b>
+                    <small>
+                      {[r.securityClass || r.securityId, r.isin]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </>
+                ),
+              },
+              { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
+              ...(p.collateralLines || []).some((l) => l.price != null)
+                ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
+                : [],
+              // Per unit, as typed; the total is quantity × that value.
+              ...(p.collateralLines || []).some((l) => l.unitValue != null)
+                ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
+                : [],
+              { key: "value", label: "Total value (₹)", render: (r) => num(r.value) },
+              {
+                key: "ltvPercent",
+                label: "LTV (%)",
+                render: (r) => (r.ltvPercent == null ? "—" : r.ltvPercent + "%"),
+              },
+              {
+                key: "maxLoanAmount",
+                label: "Max loan (₹)",
+                render: (r) =>
+                  r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount),
+              },
+            ]}
+            rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
+            name="Collateral details"
+            plain
+          />
+          {details([
+            ["Total collateral value (₹)", p.collateralValue != null && money(p.collateralValue)],
+            ["Max loan amount (₹)", p.maxLoanAmount != null && money(p.maxLoanAmount)],
+          ])}
+        </>,
+      )}
+      {details(
         [
-          "Penal interest (%)",
-          p.penalCharges != null && p.penalCharges + "%",
+          ["Requested amount (₹)", money(p.requested)],
+          ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && money(p.sanction)],
+          ["Start date", p.startDate && date(p.startDate)],
+          ["End date", p.endDate && date(p.endDate)],
+          ["Penal interest (%)", p.penalCharges != null && p.penalCharges + "%"],
         ],
-      ])}
+        "Loan terms",
+      )}
     </>
   );
   actions = (
     <>
-      {p.stage === 30 && checker && <ApproveButton p={p} />}
-      {p.stage < 70 && p.stage !== 30 && maker && (
+      {checker && <CheckerDecision p={p} />}
+      {/* The maker sees the checker's Approve on a pending application, disabled. */}
+      {!checker && maker && pendingApproval(p) && (
+        <Button disabled tip="Only a checker can approve an application">
+          Approve
+        </Button>
+      )}
+      {maker && p.returned && <ResubmitButton p={p} />}
+      {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
+      {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>
           {"Complete " + data.stages[p.stage]}
         </Button>
       )}
-      {p.stage === 30 && checker && (
-        <Button
-          secondary
-          onClick={() =>
-            form(
-              "Reject sanction",
-              "proposalReject",
-              [nf("reference", "Rejection reason")],
-              {},
-              { id: p.id },
-            )
-          }
-        >
-          Reject sanction
-        </Button>
-      )}
-      {maker && [10, 20].includes(p.stage) && <DeleteButton p={p} />}
       {maker && p.stage < 90 && (
         <Button secondary onClick={() => addCollateral(p.id)}>
           Add collateral

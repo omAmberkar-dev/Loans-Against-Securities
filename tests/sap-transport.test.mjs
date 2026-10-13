@@ -56,7 +56,11 @@ test("an unreachable service reports 502 and never leaks the host", async () => 
   resetSession(unreachable.key);
   const res = await sapRequest(unreachable, "GET", "A_BusinessPartner", "$format=json");
   assert.equal(res.status, 502, "502 is the only status meaning never completed");
-  assert.equal(res.body.error.message.value, UNREACHABLE_MESSAGE);
+  // The cause in plain words, then the fixed sentence.
+  assert.equal(
+    res.body.error.message.value,
+    `No connection to the SAP server could be opened: check that the VPN is connected. ${UNREACHABLE_MESSAGE}`,
+  );
   const serialized = JSON.stringify(res.body);
   assert.doesNotMatch(serialized, /127\.0\.0\.1/, "must not leak the address");
   assert.doesNotMatch(serialized, /ECONN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH/, "must not leak a Node error code");
@@ -82,4 +86,36 @@ test("a service whose password is unset is unavailable, not fatal", async () => 
   const bp = loadServices(file).get("bp");
   assert.ok(bp.unavailable, "marked unavailable");
   assert.match(bp.unavailable, /LAS_TEST_SAP_PASSWORD/);
+});
+
+test("an unreachable request says why in words, never with the host or the Node code", async () => {
+  const { unreachableReason } = await import("../server/integrations/sap/client.mjs");
+  assert.match(unreachableReason({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND vhnlqds4ap01" }), /could not be resolved: check that the VPN/);
+  assert.match(unreachableReason({ code: "ETIMEDOUT", message: "connect ETIMEDOUT 10.40.1.33:44300" }), /could be opened: check that the VPN/);
+  assert.equal(unreachableReason({ message: "SAP request timed out after 30000ms" }), "SAP did not answer in time.");
+  assert.equal(unreachableReason({ code: "ECONNRESET", message: "read ECONNRESET" }), "The connection to SAP was dropped mid-request.");
+  assert.equal(unreachableReason({ message: "something else" }), "");
+});
+
+test("a read SAP fails on its side is retried once without the session it was sent with", async () => {
+  const http = await import("node:http");
+  const seen = [];
+  // SAP answers 500 to the session it handed out first, and 200 to a request without it.
+  const server = http.createServer((req, res) => {
+    seen.push(req.headers.cookie || "");
+    const broken = /SAP_SESSIONID=stuck/.test(req.headers.cookie || "");
+    res.writeHead(broken ? 500 : 200, { "content-type": "application/json", ...(seen.length === 1 && { "set-cookie": "SAP_SESSIONID=stuck; path=/" }) });
+    res.end(JSON.stringify(broken ? { error: { message: "Text hidden for information disclosure" } } : { value: [] }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const service = { key: "read-retry", base: `http://127.0.0.1:${server.address().port}`, client: "100", authHeader: "Basic test", rejectUnauthorized: false, timeoutMs: 2000 };
+  resetSession(service.key);
+  try {
+    assert.equal((await sapRequest(service, "GET", "ProductType")).status, 200, "first read: no session yet");
+    // The next read carries the session SAP handed out, fails, and is retried without it.
+    assert.equal((await sapRequest(service, "GET", "ProductType")).status, 200);
+    assert.deepEqual(seen, ["", "SAP_SESSIONID=stuck", ""]);
+  } finally {
+    server.close();
+  }
 });

@@ -66,21 +66,15 @@ test("complete new application to disbursement, repayment, release and closure",
   tx(s, checker, "collateralConfirm", { id: c.id });
   tx(s, maker, "proposalAdvance", { id: p.id });
   const draw = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, p.id),
     proposalId: p.id,
     amount: 500000,
-    reference: "BANK",
   });
   tx(s, checker, "requestDecide", { id: draw.id, decision: "Approve" });
   const l = s.loans.find((l) => l.proposalId === p.id);
   assert.equal(l.schedule.length, 12);
   assert.equal(l.principal, 500000);
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: p.id,
-    amount: 500000,
-    principal: true,
-    reference: "FINAL",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, p.id, { amount: 500000, principal: true, reference: "FINAL" });
   const release = tx(s, maker, "releaseRequest", {
     proposalId: p.id,
     collateralId: c.id,
@@ -99,9 +93,9 @@ test("limit revision is independently reviewed and reserves pending drawdowns", 
     reference: "Reduce limit",
   });
   tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "PENDING",
   });
   assert.throws(
     () =>
@@ -110,11 +104,59 @@ test("limit revision is independently reviewed and reserves pending drawdowns", 
   );
   assert.equal(s.proposals[0].sanction, 2000000);
 });
+/* A drawdown's terms as the form fills them in from its sanction: its dates, its rate,
+   frequency and repayment type, and the one interest calculation. */
+/* The day before the sanction's tenure runs out, for a sanction saved without an end date. */
+function tenureEnd(p) {
+  const d = new Date(new Date().toISOString().slice(0, 10));
+  d.setUTCMonth(d.getUTCMonth() + p.tenure);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+function sanctionTerms(s, pid) {
+  const p = s.proposals.find((x) => x.id === pid);
+  return {
+    startDate: p.startDate || new Date().toISOString().slice(0, 10),
+    endDate: p.endDate || tenureEnd(p),
+    interestCategory: "1",
+    rate: p.rate,
+    // SAP's codes: the sanction's frequency (Monthly "01", Quarterly "02"), ACT/365 "3", no month end.
+    frequency: { Monthly: "01", Quarterly: "02" }[p.frequency],
+    interestCalc: "3",
+    monthEnd: "02",
+    repayment: p.repayment,
+  };
+}
 function tx(s, u, a, b) {
   const next = structuredClone(s);
   const r = command(next, u, a, b);
   Object.assign(s, next);
   return r;
+}
+/* The receipt workflow (maker submits, checker approves, maker allocates) on a facility:
+   the facility gets the SAP links a receipt carries (company code, customer, sanction)
+   and an approved drawdown to name, as an approved SAP sanction has. */
+function receiptRow(s, pid, { amount, reference }) {
+  const p = s.proposals.find((x) => x.id === pid);
+  p.companyCode ||= "1000";
+  p.partner ||= "0700000001";
+  p.sanctionNo ||= "SN-" + pid;
+  let d = s.requests.find((r) => r.type === "Drawdown" && r.proposalId === pid && r.status === "Approved");
+  if (!d) s.requests.push((d = { id: "DRW-" + pid, type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker" }));
+  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "01", utrType: "R", utrNo: reference, date: today(), amount };
+}
+/* Submitted and approved, not yet allocated; tds is set on the stored record (the
+   workflow's form has no TDS field, the ledger still checks it). */
+function approvedReceipt(s, pid, { amount, tds = 0, reference }) {
+  const { id } = tx(s, maker, "receiptSubmit", { receipts: [receiptRow(s, pid, { amount, reference })] });
+  s.receipts.find((r) => r.id === id).tds = tds;
+  tx(s, checker, "receiptApprove", { id });
+  return id;
+}
+function receive(s, pid, { principal = true, ...r }) {
+  const id = approvedReceipt(s, pid, r);
+  tx(s, checker, "receiptAllocate", { id, principal });
+  return id;
 }
 test("workbook equity and debt margins calculate per security", () => {
   const s = seed();
@@ -141,16 +183,16 @@ test("pending, stale, ineligible and expired collateral cannot support drawing",
 test("drawdown reserves pending requests and blocks overdraw", () => {
   const s = seed();
   tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 150000,
-    reference: "TEST",
   });
   assert.throws(
     () =>
       tx(s, maker, "drawdownRequest", {
+        ...sanctionTerms(s, "P2026-001"),
         proposalId: "P2026-001",
         amount: 60000,
-        reference: "TEST2",
       }),
     /drawing power/,
   );
@@ -159,9 +201,9 @@ test("drawdown reserves pending requests and blocks overdraw", () => {
 test("maker cannot approve and administrator cannot self approve", () => {
   const s = seed();
   let r = tx(s, admin, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   assert.throws(
     () => tx(s, admin, "requestDecide", { id: r.id, decision: "Approve" }),
@@ -175,9 +217,9 @@ test("maker cannot approve and administrator cannot self approve", () => {
 test("drawdown rechecks collateral at approval and rolls back failed changes", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   s.securities[1].eligible = false;
   assert.throws(
@@ -190,9 +232,9 @@ test("drawdown rechecks collateral at approval and rolls back failed changes", (
 test("regular credit line increases existing loan and posts balanced journal", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
-    reference: "T",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
   assert.equal(s.loans.length, 3);
@@ -206,9 +248,9 @@ test("regular credit line increases existing loan and posts balanced journal", (
 test("tranche credit line creates an independent loan", () => {
   const s = seed();
   const r = tx(s, maker, "drawdownRequest", {
+    ...sanctionTerms(s, "P2026-002"),
     proposalId: "P2026-002",
     amount: 100000,
-    reference: "T",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
   assert.equal(s.loans.filter((l) => l.proposalId === "P2026-002").length, 2);
@@ -241,14 +283,7 @@ test("receipt allocates interest then FIFO principal with TDS", () => {
   const s = seed();
   s.loans[0].accrued = 1000;
   tx(s, maker, "invoice", { proposalId: "P2026-001" });
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 1900,
-    tds: 100,
-    principal: true,
-    reference: "BANK1",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-001", { amount: 1900, tds: 100, principal: true, reference: "BANK1" });
   assert.equal(s.invoices[0].balance, 0);
   assert.equal(s.loans[0].interest, 0);
   assert.equal(s.loans[0].principal, 1799000);
@@ -260,44 +295,29 @@ test("receipt allocates interest then FIFO principal with TDS", () => {
 });
 test("TDS cannot be applied to principal and invalid allocation rolls back", () => {
   const s = seed();
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 100,
-    tds: 500,
-    principal: true,
-    reference: "BANK2",
-  });
-  assert.throws(() => tx(s, checker, "receiptAllocate", { id: r.id }), /TDS/);
-  assert.equal(s.receipts[0].status, "Pending");
+  const id = approvedReceipt(s, "P2026-001", { amount: 100, tds: 500, reference: "BANK2" });
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id, principal: true }), /TDS/);
+  // The failed allocation changed nothing: the receipt is still approved, not allocated.
+  assert.equal(s.receipts[0].status, "Approved");
   assert.equal(s.loans[0].principal, 1800000);
 });
-test("duplicate bank references and repeated allocations are rejected", () => {
+test("duplicate UTR numbers and repeated allocations are rejected", () => {
   const s = seed();
-  const b = {
-    proposalId: "P2026-001",
-    amount: 100,
-    principal: true,
-    reference: "BANK3",
-  };
-  const r = tx(s, maker, "receiptCreate", b);
-  assert.throws(() => tx(s, maker, "receiptCreate", b), /already/);
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  const row = receiptRow(s, "P2026-001", { amount: 100, reference: "BANK3" });
+  const r = tx(s, maker, "receiptSubmit", { receipts: [row] });
+  assert.throws(() => tx(s, maker, "receiptSubmit", { receipts: [row] }), /already been recorded/);
+  tx(s, checker, "receiptApprove", { id: r.id });
+  tx(s, checker, "receiptAllocate", { id: r.id, principal: true });
   assert.throws(
     () => tx(s, checker, "receiptAllocate", { id: r.id }),
-    /already/,
+    /already been allocated/,
   );
 });
 test("proportional allocation conserves exact receipt cents", () => {
   const s = seed();
   s.settings.allocation = "Proportional";
   s.loans.push({ ...s.loans[0], id: "SECOND", principal: 900000 });
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-001",
-    amount: 100,
-    principal: true,
-    reference: "PROP",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-001", { amount: 100, principal: true, reference: "PROP" });
   assert.equal(
     s.receipts[0].allocations.reduce((a, x) => a + x.amount, 0),
     100,
@@ -323,13 +343,7 @@ test("margin scan is repeat safe; repayment resolves breach", () => {
   assert.equal(s.margins.length, 1);
   assert.equal(s.margins[0].shortfall, 76000);
   assert.throws(() => tx(s, maker, "eod", { date: today() }), /already/);
-  const r = tx(s, maker, "receiptCreate", {
-    proposalId: "P2026-003",
-    amount: 300000,
-    principal: true,
-    reference: "CURE",
-  });
-  tx(s, checker, "receiptAllocate", { id: r.id });
+  receive(s, "P2026-003", { amount: 300000, principal: true, reference: "CURE" });
   assert.equal(s.margins[0].status, "Resolved");
 });
 test("working-day cure excludes weekends and configured holidays", () => {
@@ -521,4 +535,55 @@ test("a pincode must be six digits", () => {
       }),
     /six-digit/i,
   );
+});
+
+test("the checker approves an application the maker saved, straight from stage 10", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  assert.equal(p.stage, 10);
+  // Only a checker approves.
+  assert.throws(() => command(s, maker, "proposalAdvance", { id: p.id, approve: true }), /Sanction requires a checker/);
+  assert.equal(p.stage, 10);
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  assert.equal(p.stage, 31);
+  assert.equal(p.approvedBy, checker.username);
+  assert.match(p.sanctionNo, /^SIM-SAN/);
+  // Without the flag a stage-10 application still needs the maker's next step.
+  const q = s.proposals.find((x) => x.id === "P2026-004");
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id }), /requires a maker/);
+});
+
+test("the checker returns an application to the maker, who resubmits it; or rejects it", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  command(s, checker, "proposalReverse", { id: p.id, reference: "Attach the demat statement" });
+  assert.deepEqual([p.stage, p.returned, p.returnReason], [10, true, "Attach the demat statement"]);
+  // Out of the checker's hands until the maker resubmits it.
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: p.id, approve: true }), /resubmit/);
+  assert.throws(() => command(s, checker, "proposalReject", { id: p.id, reference: "No" }), /pending approval/);
+  assert.throws(() => command(s, checker, "proposalResubmit", { id: p.id }), /role/);
+  command(s, maker, "proposalResubmit", { id: p.id });
+  assert.equal(p.returned, false);
+  // Pending again: the checker can now reject it, from stage 10.
+  command(s, checker, "proposalReject", { id: p.id, reference: "Collateral not acceptable" });
+  assert.deepEqual([p.stage, p.rejectedBy], [99, checker.username]);
+});
+
+test("an application with collateral lines is approved against its max loan, not the pledge records", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  // Collateral lines as the form saves them: 1,000 × 2,000 at 50% → max loan 10,00,000.
+  Object.assign(p, {
+    collateralLines: [{ securityClass: "200300", quantity: 1000, unitValue: 2000, value: 2000000, ltvPercent: 50, maxLoanAmount: 1000000 }],
+    maxLoanAmount: 1000000,
+    sanction: 1000000,
+  });
+  s.collateral = s.collateral.filter((c) => c.proposalId !== p.id); // no pledge records at all
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  assert.equal(p.stage, 31);
+  // Above the max loan it is still refused.
+  const q = s.proposals.find((x) => x.id === "P2026-004");
+  Object.assign(q, { collateralLines: p.collateralLines, maxLoanAmount: 1000000, sanction: 1000001 });
+  s.collateral = s.collateral.filter((c) => c.proposalId !== q.id);
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id, approve: true }), /Sanction exceeds eligible collateral value/);
 });

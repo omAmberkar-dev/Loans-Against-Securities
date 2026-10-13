@@ -26,9 +26,13 @@ export function workspaceModel(workspace) {
     value: p.id,
     label: `${p.id} · ${customer(p.customerId)?.name}`,
   }));
+  // Mirrors drawable in server/services/commands/loans.mjs: any approved sanction.
+  const drawableSanctions = data.proposals.filter(
+    (p) => p.stage >= 31 && p.stage <= 80 && !p.returned,
+  );
   const total = (key) =>
     Object.values(data.valuations).reduce((a, v) => a + v[key], 0);
   const pending = data.requests.filter((r) => r.status === "Pending"),
     openMargins = data.margins.filter((m) => m.status !== "Resolved");
-  return { maker, checker, operations, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, total, pending, openMargins };
+  return { maker, checker, operations, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, drawableSanctions, total, pending, openMargins };
 }

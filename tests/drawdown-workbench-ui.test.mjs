@@ -1,0 +1,331 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM, VirtualConsole } from "jsdom";
+import { build } from "esbuild";
+import { seed } from "../server/db/seed.mjs";
+import { command, snapshot } from "../server/services/index.mjs";
+
+/*
+ * The Drawdown Workbench's "+ Drawdown" popup, in an in-memory DOM: Basic Details only
+ * (no Repayment Structure; Month End and a Fee/Charges section are back), SAP's loan product types with a
+ * loader while they load and a Retry when they fail, the five interest frequencies, the
+ * required fields, and one Create Drawdown per click — a real drawdownRequest on the
+ * facility's LAS application, as the Loans page's "Request drawdown" made. The loader
+ * shows while facilities, product types and the create are under way. Not a visual check.
+ */
+const appBundle = () =>
+  build({
+    entryPoints: ["src/main.jsx"],
+    bundle: true,
+    write: false,
+    format: "iife",
+    loader: { ".png": "dataurl" },
+    plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
+    define: { "process.env.NODE_ENV": '"test"' },
+    logLevel: "silent",
+  }).then((r) => r.outputFiles[0].text);
+
+test("Drawdown popup: SAP product types, five frequencies, no removed fields, one real request", async () => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "http://localhost/#loans",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    virtualConsole: new VirtualConsole(),
+  });
+  const state = seed();
+  const user = { username: "maker", role: "maker" };
+  // A seeded tranche facility, as the Sanctions feed lists it with its LAS application.
+  const p = state.proposals.find((x) => x.id === "P2026-002");
+  const sanction = {
+    id: "1000/10000024",
+    Status: "02",
+    ApplicationId: p.id,
+    CompanyCode: "1000",
+    SanctionNumber: "100449",
+    BusinessPartner: "700000461",
+    BusinessPartnerDescription: "UTI Mutual Fund House",
+    StartDate: p.startDate,
+    EndDate: p.endDate,
+    LimitAmount: p.sanction,
+    Currency: "INR",
+    UtilizedAmount: 0,
+  };
+  const dayBefore = (iso) => new Date(Date.parse(iso) - 86400000).toISOString().slice(0, 10);
+  // Held until released: the facilities, the second product type request, the create.
+  let releaseSanctions, releaseTypes, releaseCreate;
+  const commands = [];
+  let typeCalls = 0;
+  dom.window.fetch = async (url, init) => {
+    const ok = (data) => ({ ok: true, json: async () => data });
+    if (url === "/api/me") return ok({ user });
+    if (url === "/api/state") return ok(snapshot(state));
+    // The configured Fee/Charges flow types, as SAP describes them.
+    if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }, { code: "1909", name: "Loan: Legal Fees" }] });
+    if (url === "/api/sanctions") {
+      await new Promise((r) => (releaseSanctions = r));
+      return ok({ records: [sanction] });
+    }
+    if (url === "/api/command") {
+      const b = JSON.parse(init.body);
+      commands.push(b);
+      await new Promise((r) => (releaseCreate = r));
+      try {
+        // As the command controller answers: { ok: true, ...the command's result }.
+        return ok({ ok: true, ...command(state, user, b.action, b.payload) });
+      } catch (e) {
+        return { ok: false, json: async () => ({ error: e.message }) };
+      }
+    }
+    if (url === "/api/sap/drawdown-product-types") {
+      if (++typeCalls === 1) return { ok: false, json: async () => ({ error: "SAP could not be reached." }) };
+      await new Promise((r) => (releaseTypes = r));
+      return ok({ records: [{ code: "23A", name: "Loan Txn: LAS", category: "550" }, { code: "23E", name: "Loan Txn: Term Loans", category: "550" }] });
+    }
+    return ok({ records: [] });
+  };
+  dom.window.eval(await appBundle());
+  const doc = dom.window.document;
+  const pause = () => new Promise((r) => setTimeout(r, 30));
+  async function until(fn, what = "") {
+    for (let i = 0; i < 250; i++) {
+      if (fn()) return;
+      await pause();
+    }
+    throw new Error(`Not reached ${what}: ` + doc.body.textContent.slice(0, 400));
+  }
+  const dialog = () => doc.querySelector("[role=dialog]");
+  const field = (label) =>
+    [...dialog().querySelectorAll(".field")].find((f) => f.querySelector("span").textContent.replace(" *", "") === label);
+  const trigger = (label) => field(label).querySelector(".combo-trigger");
+  const type = (label, value) => {
+    const el = field(label).querySelector("input");
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  };
+  const optionsOf = async (label) => {
+    trigger(label).click();
+    await until(() => doc.querySelector(".combo-panel [role=listbox]"), label + " list");
+    const shown = [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]);
+    doc.querySelector(".combo-panel").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => !doc.querySelector(".combo-panel"), label + " closed");
+    return shown;
+  };
+
+  // The workbench waits for its facilities behind the loader.
+  await until(() => doc.querySelector(".ld-busy .loader") && releaseSanctions, "facilities loader");
+  assert.match(doc.body.textContent, /Loading facilities/);
+  releaseSanctions();
+  await until(() => doc.querySelector(".ld-add"), "workbench row");
+  // The row's Utilised and Available (columns 10 and 11): the figures the server checks with.
+  const figures = () => {
+    const cells = [...doc.querySelector(".ld-add").closest("tr").querySelectorAll("td")].map((td) => td.textContent);
+    return [cells[9], cells[10]];
+  };
+  const inr = (n) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n);
+  const powerBefore = snapshot(state).drawingPower[p.id];
+  assert.equal(figures()[1], inr(powerBefore));
+  doc.querySelector(".ld-add").click();
+  await until(() => dialog(), "popup");
+  const card = [...dialog().querySelectorAll(".ld-facts div")].find((d) => /Available Amount/.test(d.textContent));
+  assert.equal(card.querySelector("b").textContent, inr(powerBefore));
+
+  // Basic details only: none of the removed tab or repayment fields.
+  const text = dialog().textContent;
+  // Two tabs, Basic Details open first.
+  const tabs = () => [...dialog().querySelectorAll('[role="tab"]')];
+  assert.deepEqual(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"]]);
+  for (const gone of ["Repayment Structure", "Repayment Method"])
+    assert.ok(!text.includes(gone), `${gone} is gone`);
+  // Month End is back (LasDrawdown has it): the one tick box.
+  assert.equal(dialog().querySelectorAll('input[type="checkbox"]').length, 1);
+
+  // The first product type request fails: its error and Retry, no values made up.
+  await until(() => /SAP could not be reached/.test(field("Product Type").textContent), "product type error");
+  assert.ok(trigger("Product Type").disabled);
+  const retry = [...field("Product Type").querySelectorAll("button")].find((b) => b.textContent === "Retry");
+  retry.click();
+  // While SAP answers: the loader, in the logo's four dots.
+  await until(() => field("Product Type").querySelector(".loader") && releaseTypes, "loader");
+  assert.equal(field("Product Type").querySelectorAll(".loader i").length, 4);
+  releaseTypes();
+  await until(() => !trigger("Product Type").disabled, "product types loaded");
+  assert.equal(typeCalls, 2);
+  // SAP returns 23A and 23E; only LAS (23A) is offered, its code kept.
+  assert.deepEqual(await optionsOf("Product Type"), [["23A", "LAS (23A)"]]);
+
+  // Exactly the five frequencies and three calculation methods: labels shown, SAP's codes kept.
+  assert.deepEqual(await optionsOf("Interest Frequency"), [
+    ["01", "Monthly"],
+    ["02", "Quarterly"],
+    ["03", "Semi-Annually"],
+    ["04", "Annually"],
+    ["05", "End of Term"],
+  ]);
+  assert.deepEqual(await optionsOf("Interest Calculation Method"), [["3", "ACT/365"], ["4", "ACT/366"], ["6", "ACT/ACTY"]]);
+  assert.deepEqual(await optionsOf("Interest Category"), [["1", "Fixed"], ["2", "Variable"]]);
+
+  // Required fields and the date and rate rules, before anything is created.
+  const submit = () => dialog().querySelector('.modal-foot button[type="submit"]');
+  submit().click();
+  await pause();
+  assert.match(field("Product Type").textContent, /Required/);
+  assert.match(field("Drawdown Amount").textContent, /Required/);
+  // Drawdown Amount: shorthand becomes the figure on leaving the field or on Enter.
+  const amountInput = () => field("Drawdown Amount").querySelector("input");
+  const leave = () => amountInput().dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  const enter = () => amountInput().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  for (const [typed, shownAs, how] of [["2.5Cr", "2,50,00,000", leave], ["1.5t", "1,500", enter], ["2.25 L", "2,25,000", leave], ["1.5M", "15,00,000", enter], ["1h", "100", leave], ["100000", "1,00,000", leave]]) {
+    type("Drawdown Amount", typed);
+    await pause();
+    how();
+    await until(() => amountInput().value === shownAs, `${typed} shown as ${shownAs}`);
+  }
+  // Invalid input stays as typed, with the error under the field, and blocks the save.
+  for (const bad of ["1x", "1T2", "2Cr5", "1.2.3L"]) {
+    type("Drawdown Amount", bad);
+    await pause();
+    leave();
+    await until(() => /Enter an amount such as/.test(field("Drawdown Amount").textContent), bad + " error");
+    assert.equal(amountInput().value, bad);
+  }
+  submit().click();
+  await pause();
+  assert.equal(commands.length, 0, "nothing sent while the amount is invalid");
+  type("Start Date", p.startDate);
+  type("End Date", dayBefore(p.startDate));
+  type("Drawdown Amount", "10K");
+  type("Interest Rate (%)", "-1");
+  await pause();
+  submit().click();
+  await pause();
+  assert.match(field("End Date").textContent, /Cannot be before the Start Date/);
+  assert.match(field("Interest Rate (%)").textContent, /Enter a number/);
+
+  // Defaults: ACT/365, Monthly, Fixed, no month end; the currency is the facility's.
+  assert.equal(trigger("Interest Calculation Method").textContent, "ACT/365");
+  assert.equal(trigger("Interest Frequency").textContent, "Monthly");
+  assert.equal(dialog().querySelector(".ld-check input").checked, false);
+  assert.equal(field("Currency").querySelector("input").value, "INR");
+  // Semi-Annually, ACT/ACTY and Month End: their codes must be what is sent.
+  const choose = async (label, code) => {
+    trigger(label).click();
+    await until(() => doc.querySelector(".combo-panel [role=option]"), label + " list");
+    [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === code).click();
+    await until(() => !doc.querySelector(".combo-panel"), label + " closed");
+  };
+  await choose("Interest Frequency", "03");
+  await choose("Interest Calculation Method", "6");
+  dialog().querySelector(".ld-check input").click();
+
+  // Fees & Charges tab: what Basic Details holds stays while it is away.
+  const rateBefore = field("Interest Rate (%)").querySelector("input").value;
+  tabs()[1].click();
+  await until(() => tabs()[1].getAttribute("aria-selected") === "true", "fees tab");
+  assert.ok(dialog().querySelector('[role="tabpanel"][aria-label="Basic Details"]').hidden);
+  assert.ok(!dialog().querySelector('[role="tabpanel"][aria-label="Fees & Charges"]').hidden);
+  // Fee/Charges: Add Charges three times, Mark All / Demark All, delete the third.
+  const feeButton = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  const feeRows = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] tbody tr')].filter((tr) => tr.querySelector("input"));
+  for (let i = 0; i < 3; i++) feeButton("Add Charges").click();
+  await until(() => feeRows().length === 3, "three fee rows");
+  feeButton("Mark All").click();
+  await pause();
+  assert.ok(feeRows().every((tr) => tr.querySelector('input[type="checkbox"]').checked));
+  feeButton("Demark All").click();
+  await pause();
+  assert.ok(feeRows().every((tr) => !tr.querySelector('input[type="checkbox"]').checked));
+  assert.ok(feeButton("Delete Marked").disabled, "nothing marked, nothing to delete");
+  feeRows()[2].querySelector('input[type="checkbox"]').click();
+  await pause();
+  feeButton("Delete Marked").click();
+  await until(() => feeRows().length === 2, "third row deleted");
+  // Only Flow Type, Amount and Date are typed: no direction or currency input.
+  assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Amount (₹) *", "Date *"]);
+  // SAP's descriptions shown, the codes kept (each row's dropdown is labelled per row).
+  const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
+  await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");
+  feeType(1).click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list");
+  assert.deepEqual(
+    [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]),
+    [["1901", "Loan: Processing Fees (1901)"], ["1909", "Loan: Legal Fees (1909)"]],
+  );
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1901").click();
+  await until(() => !doc.querySelector(".combo-panel"), "list closed");
+  feeType(2).click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list 2");
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1909").click();
+  await until(() => !doc.querySelector(".combo-panel"), "list 2 closed");
+  const feeInput = (label) => dialog().querySelector(`[aria-label="${label}"]`);
+  const typeInto = (el, v) => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  };
+  typeInto(feeInput("Amount, fee 1"), "10K");
+  feeInput("Amount, fee 1").dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
+  typeInto(feeInput("Amount, fee 2"), "2500");
+  typeInto(feeInput("Date, fee 1"), p.startDate);
+  typeInto(feeInput("Date, fee 2"), p.endDate);
+  await until(() => feeInput("Amount, fee 1").value === "10,000", "fee amount converted");
+  // Back to Basic Details: its values are still there; the fee rows stay too.
+  tabs()[0].click();
+  await until(() => tabs()[0].getAttribute("aria-selected") === "true", "basic tab");
+  assert.equal(field("Interest Rate (%)").querySelector("input").value, rateBefore);
+  assert.equal(trigger("Interest Frequency").textContent, "Semi-Annually");
+  tabs()[1].click();
+  await pause();
+  assert.equal(feeRows().length, 2);
+  assert.equal(feeInput("Amount, fee 2").value, "2500");
+  tabs()[0].click();
+  await pause();
+
+  // Corrected: one request, with the loader in the button while it is sent.
+  trigger("Product Type").click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "product list");
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "23A").click();
+  type("End Date", p.endDate);
+  type("Interest Rate (%)", "8.5");
+  await pause();
+  submit().click();
+  submit().click();
+  await until(() => commands.length === 1 && submit().querySelector(".loader"), "create loader");
+  assert.ok(submit().disabled);
+  await pause();
+  assert.equal(commands.length, 1, "a double click sends one request");
+  assert.deepEqual(commands[0], {
+    action: "drawdownRequest",
+    payload: {
+      proposalId: p.id,
+      productType: "23A",
+      startDate: p.startDate,
+      endDate: p.endDate,
+      amount: 10000,
+      interestCategory: "1",
+      rate: 8.5,
+      frequency: "03",
+      interestCalc: "6",
+      monthEnd: "01",
+      // The two rows: SAP's flow type codes, plain amounts, the dates.
+      fees: [
+        { flowType: "1901", amount: 10000, date: p.startDate },
+        { flowType: "1909", amount: 2500, date: p.endDate },
+      ],
+    },
+  });
+  releaseCreate();
+  await until(() => !dialog(), "popup closed");
+  // A pending request for the checker, as "Request drawdown" made it.
+  const r = state.requests.find((x) => x.type === "Drawdown" && x.proposalId === p.id && x.status === "Pending");
+  assert.equal(r.status, "Pending");
+  assert.deepEqual(
+    [r.amount, r.terms.productType, r.terms.frequency, r.terms.interestCalc, r.terms.interestCategory, r.terms.monthEnd, r.terms.rate],
+    // Stored as the values; the request above carried the keys.
+    [10000, "23A", "Semi-Annually", "ACT/ACTY", "Fixed", "Yes", 8.5],
+  );
+  // The pending request counts at once: Utilised up by it, Available down by it.
+  await until(() => figures()[1] === inr(powerBefore - 10000), "available after the request");
+  assert.equal(figures()[1], inr(snapshot(state).drawingPower[p.id]));
+  // Simulation: no SAP row, so LAS's request id names it.
+  await until(() => new RegExp(`Drawdown request ${r.id} created\\. Facility 100449: sent to the checker`).test(doc.body.textContent), "notice");
+  dom.window.close();
+});

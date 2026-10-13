@@ -48,6 +48,7 @@ export async function runCommand({ req, res, user: u }) {
       collateralMasterCreate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterUpdate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
+      drawdownRequest: "SAP_LAS_DRAWDOWN_FAILED",
     }[b.action];
     if (failed && effectiveSapMode() === "live") {
       try {
@@ -57,6 +58,22 @@ export async function runCommand({ req, res, user: u }) {
           `Could not record ${failed}:`,
           auditError?.message || String(auditError),
         );
+      }
+    }
+    /* An approval that stopped after SAP had already created security deals or the
+       facility: kept on the application (not approved), so the next Approve reuses them
+       instead of creating them twice (facility.mjs approveApplication). */
+    if (e.sapProgress) {
+      try {
+        inTransaction((s) => {
+          const p = s.proposals.find((x) => x.id === b.payload?.id);
+          if (p) p.sapApproval = e.sapProgress;
+          // A drawdown's TRM deal made before a later step failed (irate.mjs).
+          const r = !p && s.requests.find((x) => x.id === b.payload?.id);
+          if (r) r.sapInstrument = e.sapProgress;
+        });
+      } catch (saveError) {
+        console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
       }
     }
     throw e;
@@ -85,17 +102,23 @@ export async function runCommand({ req, res, user: u }) {
           );
         } else if (pre?.facility) {
           // The same rule for a facility: SAP created it, the application did not save.
-          detail = `SAP facility ${pre.facility.number} was created in company code ${pre.facility.companyCode} for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
+          detail = `SAP facility ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
-        } else if (pre?.lasSanction) {
-          // The same rule for the application's own record: SAP stored it, LAS did not.
-          detail = `SAP stored loan application Sr No ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} but LAS did not save it: ${e.message}`;
         } else if (pre?.lasSanction && b.action === "proposalCreate") {
           detail = `SAP row ${pre.lasSanction.srNo} was created in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001) but the application was not saved: ${e.message}`;
           console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
         } else if (pre?.lasSanction && b.action === "proposalDelete") {
           detail = `SAP row ${pre.lasSanction.srNo} in company code ${pre.lasSanction.companyCode} was deleted but application ${b.payload?.id || "unknown"} was not: ${e.message}`;
           console.error(`SAP_LAS_SANCTION_ORPHANED ${detail}`);
+        } else if (pre?.instrument) {
+          detail = `SAP Interest Rate Instrument ${pre.instrument.number} (company code ${pre.instrument.companyCode}) was created for drawdown request ${b.payload?.id || "unknown"} but the approval was not saved in LAS: ${e.message}`;
+          console.error(`SAP_DRAWDOWN_INSTRUMENT_ORPHANED ${detail}`);
+        } else if (pre?.lasDrawdownStatus) {
+          detail = `SAP drawdown ${pre.lasDrawdownStatus.srNo} (company code ${pre.lasDrawdownStatus.companyCode}) was updated (${pre.lasDrawdownStatus.status ? `status ${pre.lasDrawdownStatus.status}` : "no status field"}) but the decision was not saved in LAS: ${e.message}`;
+          console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
+        } else if (pre?.lasDrawdown) {
+          detail = `SAP drawdown row ${pre.lasDrawdown.srNo} was created in company code ${pre.lasDrawdown.companyCode} (LasDrawdown) but the drawdown request was not saved: ${e.message}`;
+          console.error(`SAP_LAS_DRAWDOWN_ORPHANED ${detail}`);
         } else if (pre?.record) {
           // A collateral master change SAP applied while LAS's side (ISIN, LTV) did not save.
           detail = `${pre.message} LAS did not save its side of it (ISIN, LTV): ${e.message}`;
@@ -112,9 +135,11 @@ export async function runCommand({ req, res, user: u }) {
         ? "SAP_FACILITY_ORPHANED"
         : pre?.lasSanction
           ? "SAP_LAS_SANCTION_ORPHANED"
-          : pre?.record
-          ? "SAP_SECURITY_CLASS_ORPHANED"
-          : "";
+          : pre?.instrument
+            ? "SAP_DRAWDOWN_INSTRUMENT_ORPHANED"
+            : pre?.lasDrawdown || pre?.lasDrawdownStatus
+              ? "SAP_LAS_DRAWDOWN_ORPHANED"
+            : pre?.record
             ? "SAP_SECURITY_CLASS_ORPHANED"
             : "";
     if (orphan) {
@@ -128,12 +153,24 @@ export async function runCommand({ req, res, user: u }) {
         );
       }
     }
+    // An approval SAP completed but LAS did not save: kept, so the next Approve reuses it.
+    if (pre?.facility) {
+      try {
+        inTransaction((s) => {
+          const p = s.proposals.find((x) => x.id === b.payload?.id);
+          if (p) p.sapApproval = { securityDeals: pre.securityDeals || [], facility: pre.facility };
+        });
+      } catch (saveError) {
+        console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
+      }
+    }
     throw e;
   }
   /* A stage change or rejection that committed is copied to the application's SAP row
      (live mode). After the commit, never before: LAS owns the stage, so SAP refusing
      the copy must not undo an approval. A failure is audited and reported as a warning. */
-  const synced = await syncAfterCommit(u, b);
+  // An approval updated the row itself, before the commit (stage 3), so it is not synced again.
+  const synced = pre?.facility ? {} : await syncAfterCommit(u, b);
   if (synced.warning) result.warning = synced.warning;
   /* A facility SAP created goes back with the result, so the screen can name it. */
   if (pre?.facility)
@@ -147,19 +184,39 @@ export async function runCommand({ req, res, user: u }) {
       sanctionNo: pre.facility.number,
       message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
-  /* An application SAP stored names its SAP serial number. */
   /* An application saved or deleted in live mode names its SAP row. */
   if (pre?.lasSanction)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      sapSrNo: pre.lasSanction.srNo,
-      message: `Loan application stored in SAP as Sr No ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
       srNo: pre.lasSanction.srNo,
       message:
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
-          : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+          : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+    });
+  /* A drawdown approved in live mode names its TRM deal. */
+  if (pre?.instrument)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      transactionNo: pre.instrument.number,
+      message: `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
+    });
+  /* A drawdown decision in live mode says what SAP's row now holds. */
+  if (pre?.lasDrawdownStatus)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Drawdown ${pre.lasDrawdownStatus.srNo} ${b.payload?.decision === "Approve" ? "approved" : "rejected"}${pre.lasDrawdownStatus.status ? `; SAP status ${pre.lasDrawdownStatus.status}` : ""}.`,
+    });
+  /* A drawdown request in live mode names SAP's number for it. */
+  if (pre?.lasDrawdown)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      srNo: pre.lasDrawdown.srNo,
+      message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)
@@ -172,7 +229,7 @@ export async function runCommand({ req, res, user: u }) {
   return sendJson(res, 200, { ok: true, ...result });
 }
 
-const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject"]);
+const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"]);
 async function syncAfterCommit(u, b) {
   if (!SYNCED_ACTIONS.has(b.action) || effectiveSapMode() !== "live") return {};
   const id = b.payload?.id;

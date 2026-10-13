@@ -17,13 +17,6 @@
  * is a logical deletion (Status 2, see DELETED_STATUS).
  * $search is not supported (Searchable false); $filter with eq/contains is.
  *
- * ISIN and LTV %: InvestmentCertificate and Bond carry Isin (Edm.String 20) and Ltv
- * (Edm.Decimal 10,7, "Loan to value (%)"), both Nullable false, added to the service after
- * 2026-09-30 (read on 2026-10-01). Stock has neither. LAS sends them on those two sets and
- * still keeps its own copy of both (commands/collateral-master.mjs), the only one a Stock
- * class has. SAP answers Isin in a plain read, but a $filter or $select naming it fails
- * ("The database column 'ISIN' is unknown", DS4/100 on 2026-10-01), so LAS never asks
- * for it by name.
  * ISIN and LTV %: the Bond and (since 2026-10-01, L-699) InvestmentCertificate entities
  * carry Isin and Ltv, which SAP keeps in ZFS_LAS_WEB_T002 (the LAS collateral table, keyed
  * by class id) and joins in on read. A class without a T002 row answers Isin "" and Ltv 0.
@@ -45,8 +38,8 @@ import { collateralMasterInput } from "../../services/commands/collateral-master
    digits (precision − scale) and scale of NominalValue. */
 export const ENTITY_LIMITS = {
   Stock: { longName: 60, nominalDigits: 9, nominalScale: 6 },
-  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6, isinLtv: true },
-  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4, isinLtv: true },
+  InvestmentCertificate: { longName: 60, nominalDigits: 9, nominalScale: 6 },
+  Bond: { longName: 60, nominalDigits: 19, nominalScale: 4 },
 };
 const ENTITY_LABEL = { Stock: "Stock", InvestmentCertificate: "Investment certificate", Bond: "Bond" };
 
@@ -86,8 +79,7 @@ export const COLLATERAL_CATEGORIES = ["20", "40"];
 
 /* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
    rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
-export async function readProductTypes(masterService) {
-  const categories = COLLATERAL_CATEGORIES;
+export async function readProductTypes(masterService, categories = COLLATERAL_CATEGORIES) {
   const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
   const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
   return rows
@@ -98,7 +90,27 @@ export async function readProductTypes(masterService) {
         : null;
     })
     // SAP filters already; a row of another category is still never offered.
-    .filter((p) => p && COLLATERAL_CATEGORIES.includes(String(Number(p.category))))
+    .filter((p) => p && categories.includes(String(Number(p.category))))
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+/* The categories the loan application's collateral types come from: 10 (stocks, for
+   23C "Collateral: Equity") and 20 (mutual funds, for 26B "Inv: Mutual Funds"); the form
+   offers only those two (human, 2026-10-08). Collateral Master Maintenance keeps its own. */
+export const SANCTION_COLLATERAL_CATEGORIES = ["10", "20"];
+
+/*
+ * The product types a drawdown is made with: ZFS_SD_TRMMASTER's ProductType rows of
+ * category 550, SAP's money-market loans (e.g. 23A "Loan Txn: LAS", 23E "Loan Txn: Term
+ * Loans"; human, 2026-10-07), filtered by SAP. Key ProductType (3), description
+ * ProductTypeName (30), from the service's $metadata (2026-10-07).
+ */
+export const DRAWDOWN_CATEGORIES = ["550"];
+export async function readDrawdownProductTypes(masterService) {
+  const filter = DRAWDOWN_CATEGORIES.map((c) => `ProductCategory eq '${c}'`).join(" or ");
+  const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
+  return rows
+    .filter((r) => typeof r.ProductType === "string" && r.ProductType.trim() && DRAWDOWN_CATEGORIES.includes(String(r.ProductCategory).trim()))
+    .map((r) => ({ code: r.ProductType.trim(), name: String(r.ProductTypeName ?? "").trim(), category: String(r.ProductCategory).trim() }))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
 async function productType(code, masterService) {
@@ -119,26 +131,31 @@ export const shortNameOf = (longName) => String(longName ?? "").trim().slice(0, 
  */
 export const DEFAULT_QUOTATION = "2";
 
+/*
+ * Every class LAS creates is created active, Status "01" (human, 2026-10-05). Left out,
+ * SAP created it inactive ("0"), and a security deal on it is then refused at the
+ * checker's Approve ("Class … has Status Inactive"). Status is Edm.String(2), a digit
+ * sequence, so SAP reads "01" back as "1", as on the classes already active on DS4.
+ */
+export const ACTIVE_STATUS = "01";
+
 /* The entity sets whose ISIN and LTV SAP keeps (in ZFS_LAS_WEB_T002): bonds and
    investment certificates (L-699), the two categories the product type list offers. */
 export const T002_SETS = ["Bond", "InvestmentCertificate"];
 
 /* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
-   an update may not, so it sends only the changeable properties. Isin and Ltv go only to
-   the entity sets that have them (ENTITY_LIMITS isinLtv). */
    an update may not, so it sends only the changeable properties. A bond or investment
    certificate also carries its ISIN and LTV, which SAP writes to ZFS_LAS_WEB_T002. */
 export function buildSecurityClassPayload(v, { create, entitySet }) {
   return {
     ...(create
-      ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION }
+      ? { ProductType: v.productType, IssueCurrency: "INR", Quotation: DEFAULT_QUOTATION, Status: ACTIVE_STATUS }
       : {}),
     ShortName: shortNameOf(v.longName),
     LongName: v.longName,
     Issuer: v.issuer,
     NominalValue: v.nominalValue,
     IssueStart: v.issueStart,
-    ...(ENTITY_LIMITS[entitySet]?.isinLtv ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
     ...(T002_SETS.includes(entitySet) ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
   };
 }
@@ -162,10 +179,6 @@ const readSet = (service, set) =>
 export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.Ltv) > 0;
 
 /*
- * The table's rows: SAP's classes, with the issuer's name from businessPartnerSet. ISIN
- * and LTV are LAS's own copy, else SAP's (a class created outside LAS; SAP answers an
- * unset Ltv as 0). `issuer` is the BP number as businessPartnerSet spells it, so it
- * matches the Issuer list; SAP itself answers it without leading zeros.
  * The table's rows: only the classes that have a row in ZFS_LAS_WEB_T002, the LAS
  * collateral table (human, 2026-10-01): bonds and investment certificates, the entity sets
  * SAP joins it to. ISIN and LTV are that row's. `lendable` marks one whose row holds an LTV: the only
@@ -200,8 +213,6 @@ export async function readCollateralMaster(s, service, bpService) {
         nominalValue: r.NominalValue,
         currency: r.IssueCurrency,
         status: r.Status,
-        isin: own?.isin || String(r.Isin ?? "").trim(),
-        ltvPercent: own?.ltvPercent ?? (Number(r.Ltv) > 0 ? Number(r.Ltv) : null),
         isin: String(r.Isin ?? "").trim(),
         ltvPercent: ltv,
         lendable: ltv != null,
@@ -219,6 +230,57 @@ async function write(service, method, path, body, what) {
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not accept the ${what}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
   return res.body || {};
+}
+
+/*
+ * The class SAP already holds for this create, if any: same ISIN where SAP keeps one
+ * (bonds and investment certificates), else the same product type, long name and issuer.
+ * DS4 can take longer to save a class than LAS waits for its answer, so a create that
+ * "did not complete" may have been saved after all (seen 2026-10-06); and the user's
+ * retry must find that class rather than post a second one.
+ */
+async function findCreated(service, entitySet, v) {
+  const rows = await readSet(service, entitySet);
+  const isin = T002_SETS.includes(entitySet) && v.isin;
+  const match = (r) =>
+    isin
+      ? String(r.Isin ?? "").trim().toUpperCase() === isin
+      : r.ProductType === v.productType &&
+        String(r.LongName ?? "").trim() === v.longName &&
+        unpadded(r.Issuer) === unpadded(v.issuer);
+  return rows.find(match) || null;
+}
+/* An existing class is this create's own when it carries what the form sent; one with the
+   same ISIN but other values is a different security, and the create is refused. */
+function sameCreate(r, v) {
+  return r.ProductType === v.productType && String(r.LongName ?? "").trim() === v.longName;
+}
+
+/*
+ * Creates SAP did not answer in time, by the security they create (its ISIN, else its
+ * product type and long name). DS4 takes about 30 s to save one class whatever it holds
+ * (timed 2026-10-08: 30.6 s and 30.3 s, with or without Status; a delete takes 0.3 s),
+ * and handles creates one after another, so a create can wait behind others and outlast
+ * LAS's patience. SAP then saves it anyway, after LAS has said it failed; a retry in that
+ * window posted the same security twice (300072 and 300073, one ISIN). So after a
+ * timeout LAS keeps looking for the class for a while, and for PENDING_MS refuses to post
+ * the same security again until SAP shows it.
+ */
+const pendingAtSap = new Map();
+export const PENDING_MS = 10 * 60 * 1000;
+/* How long, and how often, LAS looks for a class SAP did not confirm in time. */
+export const SETTLE = { tries: 6, everyMs: 10000 };
+const pendingKey = (entitySet, v) =>
+  T002_SETS.includes(entitySet) && v.isin ? `ISIN ${v.isin}` : `${v.productType} ${v.longName}`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/* The class SAP saved after not answering in time, looked for SETTLE.tries times. */
+async function settled(service, entitySet, v) {
+  for (let i = 0; i < SETTLE.tries; i++) {
+    const found = await findCreated(service, entitySet, v).catch(() => null);
+    if (found) return found;
+    if (i < SETTLE.tries - 1) await wait(SETTLE.everyMs);
+  }
+  return null;
 }
 
 /* Writes in flight, by class (or, for a create, by product type and long name), so a
@@ -277,15 +339,50 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
   const draft = { entitySet: type.entitySet, securityClass: "(new)" };
   dryRun({ record: draft, limits });
   const v = collateralMasterInput(b, limits);
-  const body = await once(`${type.code}|${v.longName}`, () =>
-    write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class"),
-  );
-  const securityClass = String(body.SecurityClass ?? "").trim();
-  if (!securityClass)
-    throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);
-  return {
+  const label = `${type.code}${type.name ? " " + type.name : ""}`;
+  const created = (securityClass, why = "") => ({
     record: { entitySet: type.entitySet, securityClass },
     limits,
-    message: `Collateral created in SAP: security class ${securityClass} (${type.code}${type.name ? " " + type.name : ""}).`,
-  };
+    message: `Collateral created in SAP: security class ${securityClass} (${label}).${why ? " " + why : ""}`,
+  });
+  const pending = pendingKey(type.entitySet, v);
+  return once(`${type.code}|${v.longName}`, async () => {
+    // A retry after a slow answer: SAP may already hold this class.
+    const before = await findCreated(service, type.entitySet, v);
+    if (before) {
+      pendingAtSap.delete(pending);
+      if (!sameCreate(before, v))
+        throw new DomainError(`ISIN ${v.isin} is already on security class ${before.SecurityClass} in SAP (${String(before.LongName ?? "").trim()}).`);
+      return created(before.SecurityClass, "SAP had already saved it; it was not created twice.");
+    }
+    // An earlier create of this security that SAP has not finished: never post it twice.
+    const since = pendingAtSap.get(pending);
+    if (since && Date.now() - since < PENDING_MS)
+      throw new DomainError(
+        `SAP is still saving the security class for ${pending} (sent ${Math.max(1, Math.round((Date.now() - since) / 60000))} min ago; SAP takes about 30 s per class and saves them one at a time). Refresh the list in a minute instead of creating it again.`,
+        409,
+      );
+    let body;
+    try {
+      body = await write(service, "POST", type.entitySet, buildSecurityClassPayload(v, { create: true, entitySet: type.entitySet }), "new security class");
+    } catch (e) {
+      // No answer is not "not created": look for a while before reporting a failure.
+      if (e.status !== 503) throw e;
+      const after = await settled(service, type.entitySet, v);
+      if (after && sameCreate(after, v)) return created(after.SecurityClass, "SAP was slow to answer, but it saved the class.");
+      pendingAtSap.set(pending, Date.now());
+      throw Object.assign(
+        new DomainError(
+          `SAP has not confirmed the new security class yet: it takes about 30 s per class and saves them one at a time, so it may still be saving it. ${e.message.replace(/^SAP could not be reached, so the new security class was not confirmed\.\s*/, "")} Creating ${pending} again is held for ${PENDING_MS / 60000} minutes so it is not saved twice.`,
+          503,
+        ),
+        { audit: e.audit },
+      );
+    }
+    pendingAtSap.delete(pending);
+    const securityClass = String(body.SecurityClass ?? "").trim();
+    if (!securityClass)
+      throw new DomainError("SAP answered without a security class number. Refresh the list to see whether it was created before trying again.", 502);
+    return created(securityClass);
+  });
 }

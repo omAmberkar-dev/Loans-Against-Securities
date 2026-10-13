@@ -11,11 +11,17 @@ import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { details } from "../modals/details/detailsGrid.jsx";
+import { details, section } from "../modals/details/detailsGrid.jsx";
+import { NO_FACILITY } from "../tables/facilityNo.jsx";
+import { pendingApproval } from "../modals/details/proposal.jsx";
 import { date, money, num } from "../utils/format.js";
+import { CompanyCode } from "../components/SapName.jsx";
 export function ApplicationsPage() {
-  const { data, maker, mc, newProposal, proposalRows, setModal, tab, tabs } =
-    useWorkspace();
+  const { maker, mc, newProposal, proposalRows, setModal, tab, tabs } = useWorkspace();
+  /* Applications: the pending ones (Status 01), for maker and checker alike. Approved,
+     rejected and returned (reversed) ones are under Sanctions. */
+  const applied = proposalRows.filter(pendingApproval);
+  const statuses = [...new Set(applied.map((r) => r.status))];
   return (
     <>
       {tabs([
@@ -24,8 +30,8 @@ export function ApplicationsPage() {
       ])}
       {(tab || "applications") === "applications" ? (
         <Panel
-          title="Applications & sanctions"
-          subtitle="Select an application to review its journey, collateral and approval history"
+          title="Applications"
+          subtitle="Pending applications (Status 01). Select one to review it; approved, rejected and reversed ones are under Sanctions."
           action={
             maker && (
               <Button onClick={newProposal}>
@@ -37,10 +43,10 @@ export function ApplicationsPage() {
         >
           <Table
             cols={mc}
-            rows={proposalRows}
+            rows={applied}
             name="Applications"
             filterKey="status"
-            filters={Object.values(data.stages)}
+            filters={statuses}
             onRow={(r) => setModal({ type: "proposal", id: r.id })}
           />
         </Panel>
@@ -52,17 +58,45 @@ export function ApplicationsPage() {
 }
 
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "");
+/* Who and when, as one value: "maker · 13-10-2026 10:00:00"; "" when there is neither. */
+const stamp = (by, on, at) => (on ? [by, [date(on), at].filter(Boolean).join(" ")] : [by]).filter(Boolean).join(" · ");
 const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
+// ZDE_LAS_STATUS (loan-sanction.mjs).
+const statusLabel = (v) =>
+  ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Reversed" })[v] || v;
 
+/* The request number first, always (human, 2026-10-13); the Facility No is the link. */
 const sanctionCols = [
+  // The request number with its customer's name against it.
+  {
+    key: "SrNo",
+    label: "Sanction Request No.",
+    render: (r) =>
+      r.SrNo ? (
+        <>
+          <b>{r.SrNo}</b>
+          {r.BusinessPartnerDescription && <small>{r.BusinessPartnerDescription}</small>}
+        </>
+      ) : (
+        "—"
+      ),
+    export: (r) => (r.SrNo ? [r.SrNo, r.BusinessPartnerDescription].filter(Boolean).join(" – ") : ""),
+  },
   {
     key: "SanctionNumber",
-    label: "Sanction number",
-    // Before approval a SAP row has no sanction number yet; it opens by its serial number.
-    render: (r) => r.SanctionNumber || (r.SrNo ? "Pending · " + r.SrNo : "—"),
+    label: "Facility No",
+    link: true,
+    // SAP's facility number only. A rejected or reversed application has none: it says so,
+    // with the application it is, rather than showing another number as if it were one.
+    render: (r) => (
+      <>
+        <b>{r.SanctionNumber || NO_FACILITY}</b>
+        {!r.SanctionNumber && (r.SrNo || r.ApplicationId) && <small>Application {r.SrNo || r.ApplicationId}</small>}
+      </>
+    ),
+    export: (r) => r.SanctionNumber || "",
   },
-  { key: "SrNo", label: "SAP serial no." },
   { key: "SanctionName", label: "Sanction name" },
   {
     key: "BusinessPartnerDescription",
@@ -75,7 +109,8 @@ const sanctionCols = [
     ),
   },
   { key: "ProductCategory", label: "Product category" },
-  { key: "LoanType", label: "Loan type" },
+  // SAP's LoanType on the application row (e.g. LAS), named as the business does.
+  { key: "LoanType", label: "Product type" },
   {
     key: "LimitAmount",
     label: "Limit (₹)",
@@ -103,7 +138,7 @@ const sanctionCols = [
     render: (r) => date(r.EndDate),
     export: (r) => date(r.EndDate),
   },
-  { key: "Status", label: "Status", render: (r) => <Badge>{r.Status}</Badge> },
+  { key: "Status", label: "Status", render: (r) => <Badge>{statusLabel(r.Status)}</Badge> },
 ];
 
 /* A sanction's collateral lines as SAP holds them (LasSanctionCollateral). */
@@ -113,10 +148,11 @@ const collateralLineCols = [
   { key: "CollateralValue", label: "Value (₹)", render: (l) => amount(l.CollateralValue) },
   { key: "LtvPct", label: "LTV", render: (l) => pct(l.LtvPct) },
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
+  { key: "Transaction", label: "Transaction no." },
 ];
 
-/* Sanction records from GET /api/sanctions, re-read whenever the workspace changes so
-   an application raised with a sanction number shows up here too. */
+/* The approved sanctions from GET /api/sanctions, re-read whenever the workspace
+   changes so an application the checker has just approved shows up here. */
 function Sanctions() {
   const { data } = useWorkspace();
   const [result, setResult] = useState(null),
@@ -146,14 +182,13 @@ function Sanctions() {
           <Landmark size={18} />
           <span>
             Sample sanction records · The SAP sanction OData service is not
-            connected yet. Applications raised with a sanction number are listed
-            too.
+            connected yet. Applications approved in LAS are listed too.
           </span>
         </div>
       )}
       <Panel
         title="Sanctions"
-        subtitle="Sanction records with their limit, utilisation and debenture details"
+        subtitle="Approved, rejected and reversed applications, with their limit, utilisation and debenture details"
       >
         {error ? (
           <div className="error" role="alert">
@@ -177,17 +212,21 @@ function Sanctions() {
   );
 }
 
+/* An approved sanction. One raised from LAS opens its application, where the maker
+   carries it on (fee collection, KYC, agreement, pledges, drawdown). */
 function SanctionDetail({ s, onClose }) {
+  const { proposal, setModal } = useWorkspace();
+  const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
   return (
     <Modal
       wide
-      title={s.SanctionNumber || (s.SrNo ? "SAP serial no. " + s.SrNo : "")}
+      title={s.SanctionNumber ? "Facility " + s.SanctionNumber : "Application " + (s.SrNo || s.ApplicationId || "")}
       subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       <div className="modal-body">
         <div className="detail-heading">
-          <Badge>{s.Status}</Badge>
+          <Badge>{statusLabel(s.Status)}</Badge>
           <span>Created {date(s.CreatedOn)}</span>
         </div>
         <div className="detail-stats">
@@ -208,26 +247,24 @@ function SanctionDetail({ s, onClose }) {
             <b>{pct(s.InterestPercentage)} p.a.</b>
           </div>
         </div>
-        <h3 className="section-label">Sanction details</h3>
         {details([
-          ["Company code", s.CompanyCode],
-          ["SAP serial number", s.SrNo],
+          ["Company code", s.CompanyCode && <CompanyCode code={s.CompanyCode} />],
+          ["Sanction Request No.", s.SrNo],
           ["LAS application", s.ApplicationId],
-          ["Sanction number", s.SanctionNumber],
+          ["Facility No", s.SanctionNumber],
+          ["Facility description", s.SanctionNumber && s.SanctionName],
           ["LAN", s.LAN],
-          ["Business partner", s.BusinessPartner],
-          ["Business partner description", s.BusinessPartnerDescription],
+          ["Business partner", [s.BusinessPartner, s.BusinessPartnerDescription].filter(Boolean).join(" – ")],
           ["Sanction name", s.SanctionName],
           ["Transaction number", s.TransactionNumber],
-        ])}
-        <h3 className="section-label">Product / loan details</h3>
+        ], "Sanction details")}
         {details([
-          ["Product type", s.ProductType],
+          ["Product type", s.LoanType],
           ["Product category", s.ProductCategory],
-          ["Loan type", s.LoanType],
+          // The LAS product master's SAP code, kept apart from the product type above.
+          ["LAS product (SAP code)", s.ProductType],
           ["Term", s.Term ? s.Term + " months" : ""],
-        ])}
-        <h3 className="section-label">Financial details</h3>
+        ], "Product / loan details")}
         {details([
           ["Limit amount", amount(s.LimitAmount)],
           ["Limit currency", s.LimitCurrency],
@@ -236,8 +273,7 @@ function SanctionDetail({ s, onClose }) {
           ["Additional interest", pct(s.AdditionalInterest)],
           ["Incremental", yesNo(s.Incremental)],
           ["GST applicable", yesNo(s.GST)],
-        ])}
-        <h3 className="section-label">Interest / security details</h3>
+        ], "Financial details")}
         {details([
           ["ISIN", s.ISIN],
           ["Issue start", s.IssueStart && date(s.IssueStart)],
@@ -248,40 +284,54 @@ function SanctionDetail({ s, onClose }) {
           ["Interest frequency", s.InterestFrequency],
           ["Redemption premium", pct(s.RedemptionPremium)],
           ["Security number", s.SecurityNumber],
-        ])}
-        {s.SrNo && (
-          <>
-            <h3 className="section-label">Collateral (SAP, ZFS_LAS_WEB_T003)</h3>
-            <Table
-              cols={collateralLineCols}
-              rows={(s.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
-              name="Collateral lines"
-            />
-            {details([
-              ["Collateral value", amount(s.CollateralValue)],
-              ["LTV (blended)", pct(s.LtvPct)],
-              ["Max loan amount", amount(s.MaxLoanAmount)],
-            ])}
-          </>
-        )}
-        <h3 className="section-label">Validity / remarks</h3>
+        ], "Interest / security details")}
+        {s.SrNo &&
+          section(
+            "Collateral (SAP, ZFS_LAS_WEB_T003)",
+            <>
+              <Table
+                cols={collateralLineCols}
+                rows={(s.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
+                name="Collateral lines"
+                plain
+              />
+              {details([
+                ["Collateral value", amount(s.CollateralValue)],
+                ["LTV (blended)", pct(s.LtvPct)],
+                ["Max loan amount", amount(s.MaxLoanAmount)],
+              ])}
+            </>,
+          )}
         {details([
           ["Start date", s.StartDate && date(s.StartDate)],
           ["End date", s.EndDate && date(s.EndDate)],
           ["Remarks", s.Remarks],
-        ])}
-        <h3 className="section-label">Record</h3>
+        ], "Validity / remarks")}
         {details([
-          ["Status", s.Status],
-          ["Created by", s.CreatedBy],
-          ["Created on", s.CreatedOn && date(s.CreatedOn)],
-          ["Created at", s.CreatedAt],
-          ["Changed by", s.ChangedBy],
-          ["Changed on", s.ChangedOn && date(s.ChangedOn)],
-          ["Approved on", s.ApprovedOn && date(s.ApprovedOn)],
-          ["Approved at", s.ApprovedAt],
-        ])}
+          ["Status", statusLabel(s.Status)],
+          // Who and when, one line each: "maker · 13-10-2026 10:00:00".
+          ["Created", stamp(s.CreatedBy, s.CreatedOn, s.CreatedAt)],
+          ["Changed", stamp(s.ChangedBy, s.ChangedOn, s.ChangedAt)],
+          ["Approved", stamp(s.ApprovedBy, s.ApprovedOn, s.ApprovedAt)],
+        ], "Record")}
       </div>
+      <footer className="modal-foot">
+        <Button secondary onClick={onClose}>
+          Close
+        </Button>
+        <div className="button-row">
+          {p && (
+            <Button
+              onClick={() => {
+                onClose();
+                setModal({ type: "proposal", id: p.id });
+              }}
+            >
+              Open application
+            </Button>
+          )}
+        </div>
+      </footer>
     </Modal>
   );
 }
