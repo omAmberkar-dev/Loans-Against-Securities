@@ -14,16 +14,13 @@ A LAS customer carries two separate identifiers:
   independent of SAP.
 - `sapCustomer` — the SAP business partner number, allocated at operations approval.
 
-`SAP_MODE` controls what operations approval does:
-
-- `simulation` (the default) — `sapCustomer` is stamped locally as `SIM-C-<id>`. No
-  network call is made.
-- `live` — `server/integrations/sap/customer.mjs` posts a deep-insert create to SAP's
-  `API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
-  becomes the real SAP business partner number SAP returns (or the number of an existing
-  partner, if one is adopted — see Idempotency below). `live` without a configured
-  service or an unset password fails with a 503 error; it never silently falls back to
-  simulation.
+LAS always works against SAP; there is no simulation mode. On operations approval,
+`server/integrations/sap/customer.mjs` posts a deep-insert create to SAP's
+`API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
+becomes the real SAP business partner number SAP returns (or the number of an existing
+partner, if one is adopted — see Idempotency below). A missing service or an unset
+password (`SAP_DS4_100_NIIF_PASSWORD`) fails with a 503 error, as does SAP being
+unreachable; the customer is not approved and no number is assigned locally.
 
 Audit actions recorded for this: `SAP_CUSTOMER_CREATED` (customer created or an existing
 one adopted), `SAP_CUSTOMER_FAILED` (logged server-side; the caller sees the HTTP
@@ -38,7 +35,7 @@ The loan application's **Company code** and **Customer** dropdowns are read from
 (service `lasSanc`) each time the form opens, through `GET /api/sap/company-codes`
 (`companyCodeSet`: `Companycode`, `Companyname`) and `GET /api/sap/business-partners`
 (`businessPartnerSet`: `BusinessPartner`, `PartnerCategory`, `Name1`, `Name2`). These
-are reads, so they go to SAP in both `SAP_MODE`s. There is no fallback list: an outage,
+are reads from SAP. There is no fallback list: an outage,
 an SAP error or an unexpected response shape shows under the field and blocks the save.
 The service implements no `$top`, `$filter` or single-entity GET (501), so each lookup
 reads the whole set.
@@ -53,7 +50,7 @@ against the LAS customer whose `sapCustomer` equals that BP. If there is none, a
 KYC must be completed before the application passes stage 40, and its operations
 approval adopts the existing BP rather than creating another.
 
-**The live path has now been exercised against DS4 with a real write.** See "Live
+**The SAP write path has now been exercised against DS4 with a real write.** See "Live
 verification, 2026-09-23" below. Automated tests still run against a local fake SAP
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
 repeatable in CI, because each run creates a permanent business partner.
@@ -62,7 +59,7 @@ repeatable in CI, because each run creates a permanent business partner.
 
 The maker's save creates no facility, and the application has no Sanction No until a
 checker approves it. The checker's **Approve** in the application pop-up (any pending
-application, Status 01) runs three SAP stages in `live` mode, strictly in order, each
+application, Status 01) runs three SAP stages, strictly in order, each
 only after the one before has succeeded (`approveApplication` in
 `server/integrations/sap/facility.mjs`):
 
@@ -94,7 +91,7 @@ creation failed" or "LAS Sanction update failed" with SAP's own message. What SA
 created is kept on the application (`sapApproval`) and reused by the next Approve, so a
 retry creates no second deal or facility. No POST is retried automatically. On success
 the application moves to stage 31 and the checker sees "Successfully Approved / Sanction
-No: …"; simulation assigns a `SIM-SAN-` reference instead. Audit:
+No: …". No Sanction No is ever assigned locally. Audit:
 `SAP_SECURITY_DEAL_CREATED`, `SAP_SECURITY_DEAL_FAILED`, `SAP_FACILITY_CREATED`,
 `SAP_FACILITY_FAILED`, `SAP_LAS_SANCTION_FAILED`, `SAP_FACILITY_ORPHANED`.
 
@@ -123,7 +120,8 @@ Edit open the form in the shared form dialog, as "New application" does. Classes
 created, changed and deleted directly (no maker-checker) through service `trmSecClass`
 (`server/integrations/sap/security-class.mjs`). The product type decides the entity set:
 `Stock` (category 010), `InvestmentCertificate` (020) or `Bond` (040). SAP numbers the
-class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
+class (`SecurityClass`). Creates, updates and deletes always go to SAP; if SAP is not
+configured or unreachable they are refused.
 
 - Product types come from ZFS_SD_TRMMASTER (service `trmMaster`, read-only): its
   `ProductType` rows of categories 10, 20 and 40, shown with `ProductTypeName`.
@@ -156,8 +154,8 @@ and deleted through the application's own API.
 
 Service `lasSanction` (`server/integrations/sap/loan-sanction.mjs`): one row of
 `ZFS_LAS_WEB_T001` per application, keyed by `CompanyCode` + `SrNo`. SAP draws `SrNo`
-from number range `ZFS_LAS01`. Live mode only. In simulation the application stays in
-LAS and the Sanctions tab shows the sample records.
+from number range `ZFS_LAS01`. Every application save writes this row; the Sanctions tab
+always reads SAP.
 
 | LAS event | SAP call | When |
 |---|---|---|
@@ -209,8 +207,8 @@ The hostname `vhnlqds4ap01.sap.niififl.in` resolves only through a `hosts` entry
 pointing at `10.40.1.33`, and only while the NIIF VPN tunnel is up. Off the tunnel,
 every request to this service reports HTTP status 502 (`server/integrations/sap/client.mjs` treats 502 as
 the sole "request never completed" status — every other status means SAP answered).
-There is no automatic fallback to simulation when the tunnel is down; a `live`-mode
-request off the VPN simply fails.
+There is no simulation fallback when the tunnel is down; a request off the VPN simply
+fails and the action is refused.
 
 ## Probe findings, 2026-09-22
 
@@ -240,7 +238,7 @@ finance-approved chart-of-accounts mapping.
 ## Live verification, 2026-09-23
 
 An organisation customer was created end to end through the product itself — maker
-creates, checker verifies, operations approves — with `SAP_MODE=live` and the NIIF tunnel
+creates, checker verifies, operations approves — with the NIIF tunnel
 up. Nothing was posted by hand; the write was the application's own `customerOpsApprove`.
 
 | | |
@@ -272,7 +270,7 @@ Built by `buildCustomerPayload` in `server/integrations/sap/customer.mjs`:
 
 - `BusinessPartnerCategory`: `"1"` for an individual, `"2"` for an organisation.
 - `BusinessPartnerGrouping`: the organisation grouping `7000` for organisations; for
-  individuals, see "Open item 1" below — live creation of individuals is refused before
+  individuals, see "Open item 1" below — creation of individuals is refused before
   this is ever sent.
 - Name: `FirstName`/`LastName` for an individual; for an organisation, the name is split
   across the four 40-character `OrganizationBPName1..4` fields SAP provides.
@@ -371,8 +369,8 @@ seeded only from what was observed in live DS4 address data on the probe date:
 
 A state not in this table fails loudly (`regionFor` throws a `DomainError`) rather than
 defaulting to something — a wrong region would silently land master data in the wrong
-tax jurisdiction. A customer in any state not listed above cannot be created in live
-mode until someone adds that state's key from T005S.
+tax jurisdiction. A customer in any state not listed above cannot be created in SAP
+until someone adds that state's key from T005S.
 
 Delhi is deliberately absent. Both region `30` and region `33` appear against Delhi city
 names in DS4 address data, and FI has not confirmed which is the correct key, so

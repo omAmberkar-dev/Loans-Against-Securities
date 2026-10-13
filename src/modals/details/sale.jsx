@@ -30,8 +30,8 @@ export function saleDetail(workspace) {
         "Sale instruction",
       )}
       <p className="muted">
-        Each stage records a simulation reference. No instructions are sent
-        to depositories or brokers.
+        Each stage records the reference entered. No instructions are sent to
+        depositories or brokers: none is connected.
       </p>
     </>
   );

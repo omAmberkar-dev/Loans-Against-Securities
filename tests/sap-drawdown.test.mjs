@@ -6,7 +6,7 @@ import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { buildLasDrawdownPayload } from "../server/integrations/sap/drawdown.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 
 /*
@@ -25,13 +25,11 @@ function config(fake) {
   return file;
 }
 async function live(fn, respond) {
-  process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ respond });
   try {
     await fn(fake, config(fake));
   } finally {
-    process.env.SAP_MODE = "simulation";
     await fake.close();
   }
 }

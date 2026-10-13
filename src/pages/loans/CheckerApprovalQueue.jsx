@@ -33,7 +33,7 @@ export function useApiDrawdowns(data, enabled) {
 }
 
 /* The queue's rows: each drawdown as its API record carries it, then LAS's other requests.
-   proposalOf(applicationId) is that LAS application (its facility number and sanction name). */
+   proposalOf(applicationId) is that LAS application (its facility number). */
 export function queueRows(drawdowns, requests, customerName, proposalOf = () => undefined) {
   return [
     ...drawdowns.map((d) => ({
@@ -41,7 +41,6 @@ export function queueRows(drawdowns, requests, customerName, proposalOf = () => 
       srNo: d.srNo,
       type: "Drawdown",
       facilityNo: d.sanctionNo || "",
-      facilityDesc: d.sanctionName || "",
       applicationId: d.proposalId || "",
       party: d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || "–"}` : "–",
       amount: d.amount,
@@ -57,7 +56,6 @@ export function queueRows(drawdowns, requests, customerName, proposalOf = () => 
         srNo: "",
         type: r.type,
         facilityNo: proposalOf(r.proposalId)?.sanctionNo || "",
-        facilityDesc: proposalOf(r.proposalId)?.sanctionName || "",
         applicationId: r.proposalId,
         party: customerName(r.proposalId),
         amount: r.amount,
@@ -70,7 +68,7 @@ export function queueRows(drawdowns, requests, customerName, proposalOf = () => 
 
 /* The request's number: SAP's Drawdown Request ID (LasDrawdown SrNo) for a drawdown SAP holds;
    LAS's own REQ- reference only where SAP has none (a release, waiver or refund is LAS's
-   own request; a drawdown in simulation), marked as such. The row's id stays LAS's key. */
+   own request), marked as such. The row's id stays LAS's key. */
 const COLS = [
   {
     key: "srNo",

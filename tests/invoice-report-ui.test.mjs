@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, snapshot } from "../server/services/index.mjs";
 import { filterInvoiceReport, invoiceReportRows } from "../src/pages/collections/invoiceReport.js";
 
@@ -169,7 +169,8 @@ test("Invoice Report: checker only, read-only, filtered by company, due dates an
   // The company code with its name, from the same SAP list as the filter.
   assert.equal(cells[3], "1000 – NIIF IFL");
   assert.equal(cells[4], "Acme Infra Limited0700000121");
-  assert.equal(cells[5], "100352Acme LAS");
+  // The facility's number alone, no description under it.
+  assert.equal(cells[5], "100352");
   assert.match(cells[7], /1,500\.50/);
   assert.equal(cells[9], "INR");
   assert.equal(cells[10], "Actual / 365");

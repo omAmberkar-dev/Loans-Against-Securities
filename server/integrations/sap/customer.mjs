@@ -139,23 +139,10 @@ export function sapErrorMessage(
   return fallback;
 }
 
-/*
- * The single place that decides whether LAS talks to SAP. SAP_MODE is matched exactly, so
- * "Live" or "live " are simulation — effectiveSapMode() reports what that comparison
- * actually yields, and sapModeWarning() names a value that is neither, so a typo cannot
- * silently mean simulation. /api/health and the startup banner both read these.
- */
-export const effectiveSapMode = () =>
-  process.env.SAP_MODE === "live" ? "live" : "simulation";
-export function sapModeWarning() {
-  const raw = process.env.SAP_MODE;
-  if (raw === undefined || raw === "" || raw === "live" || raw === "simulation") return "";
-  return `SAP_MODE is set to ${JSON.stringify(raw)}, which is neither "live" nor "simulation". LAS is running in SIMULATION and will not write to SAP.`;
-}
-
+/* LAS always works against SAP: there is no simulation mode (human, 2026-10-13). A
+   service SAP_SERVICES_CONFIG does not define, or cannot authenticate, refuses with why. */
 let registry;
 export function sapCustomerService(configPath) {
-  if (effectiveSapMode() !== "live") return undefined;
   const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
   const service = services.get("bp");
   if (!service)
@@ -165,22 +152,17 @@ export function sapCustomerService(configPath) {
   return service;
 }
 
-/* The TRM facility service a checker's sanction approval creates the facility in;
-   undefined in simulation, where the approval assigns a SIM-SAN reference instead. */
+/* The TRM facility service a checker's sanction approval creates the facility in. */
 export function sapFacilityService(configPath) {
-  if (effectiveSapMode() !== "live") return undefined;
   return sapService("trmFac", configPath);
 }
 
-/* The loan application's own SAP row (ZFS_SD_LASSANCTION, loan-sanction.mjs);
-   undefined in simulation, where the application is kept in LAS only. */
+/* The loan application's own SAP row (ZFS_SD_LASSANCTION, loan-sanction.mjs). */
 export function sapLasSanctionService(configPath) {
-  if (effectiveSapMode() !== "live") return undefined;
   return sapService("lasSanction", configPath);
 }
 
-/* A registry service by key, configured or refused with the reason. Reads use it in
-   either mode; writes only once effectiveSapMode() is "live". */
+/* A registry service by key, configured or refused with the reason. */
 export function sapService(key, configPath) {
   const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
   const service = services.get(key);
@@ -296,13 +278,13 @@ const inFlight = new Set();
  * `command()` is synchronous and runs inside BEGIN IMMEDIATE; holding that open across a
  * 30-second SAP round trip would block every other writer.
  *
- * Returns undefined for every action that does not talk to SAP, and in simulation mode,
- * so the caller's fast path is unchanged.
+ * Returns undefined for every action that does not talk to SAP, so the caller's fast path
+ * is unchanged.
  */
 export async function prepareCommand(s, u, action, b, configPath) {
   /* The loan application reads SAP's customer and company code lists (lookups.mjs)
      and, for its collateral lines, the collateral master exactly as Collateral Master
-     Maintenance lists it — a read, so whatever SAP_MODE says, like the pick lists. */
+     Maintenance lists it. */
   if (action === "proposalCreate") {
     const bpService = configPath ? lasSancService(configPath) : undefined;
     const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;
@@ -317,18 +299,16 @@ export async function prepareCommand(s, u, action, b, configPath) {
     if (!service) return pre;
     return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
   }
-  /* A drawdown request, in live mode: its LasDrawdown row first (drawdown.mjs); SAP's
-     SrNo is kept on the request. A refusal refuses the request. */
+  /* A drawdown request: its LasDrawdown row first (drawdown.mjs); SAP's SrNo is kept on
+     the request. A refusal refuses the request. */
   if (action === "drawdownRequest") {
-    if (effectiveSapMode() !== "live") return undefined;
     return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   }
-  /* The checker's decision on a drawdown, in live mode. Approve: the drawdown's TRM deal
+  /* The checker's decision on a drawdown. Approve: the drawdown's TRM deal
      (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
      LasDrawdown row (status 02 and the deal number). Reject: the row's status 03 only.
      Other requests are LAS's own. */
   if (action === "requestDecide") {
-    if (effectiveSapMode() !== "live") return undefined;
     const r = s.requests.find((x) => x.id === b.id);
     if (r?.type !== "Drawdown") return undefined;
     let instrument;
@@ -346,14 +326,14 @@ export async function prepareCommand(s, u, action, b, configPath) {
       throw e;
     }
   }
-  /* Deleting an application deletes its SAP row first (live mode). */
+  /* Deleting an application deletes its SAP row first. */
   if (action === "proposalDelete") {
     const service = sapLasSanctionService(configPath);
     if (!service) return undefined;
     const lasSanction = await deleteApplicationSanction(s, u, b, service);
     return lasSanction ? { lasSanction } : undefined;
   }
-  /* The checker's Approve, in live mode: a security deal per collateral line, then the
+  /* The checker's Approve: a security deal per collateral line, then the
      facility (its number is the Sanction No), then the LasSanction row (facility.mjs).
      Every other stage is local. */
   if (action === "proposalAdvance") {
@@ -373,14 +353,8 @@ export async function prepareCommand(s, u, action, b, configPath) {
       },
     });
   }
-  /* Collateral master maintenance is a write to SAP and nothing else, so simulation
-     refuses it rather than inventing a class the SAP list will never show. */
+  /* Collateral master maintenance is a write to SAP and nothing else. */
   if (COLLATERAL_MASTER_ACTIONS.includes(action)) {
-    if (effectiveSapMode() !== "live")
-      throw new DomainError(
-        "Collateral master records are maintained in SAP, and LAS is running in simulation (SAP_MODE). Set SAP_MODE=live to create, change or delete them.",
-        503,
-      );
     return prepareCollateralMaster(
       s,
       u,

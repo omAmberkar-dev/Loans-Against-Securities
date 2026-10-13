@@ -2,7 +2,6 @@ import { inTransaction, readWorkspace } from "../db/workspace.repository.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import {
-  effectiveSapMode,
   prepareCommand,
   sapLasSanctionService,
 } from "../integrations/sap/customer.mjs";
@@ -50,7 +49,7 @@ export async function runCommand({ req, res, user: u }) {
       collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
       drawdownRequest: "SAP_LAS_DRAWDOWN_FAILED",
     }[b.action];
-    if (failed && effectiveSapMode() === "live") {
+    if (failed) {
       try {
         recordAudit(u, failed, b.payload?.id || "Workspace", e.message);
       } catch (auditError) {
@@ -231,7 +230,7 @@ export async function runCommand({ req, res, user: u }) {
 
 const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"]);
 async function syncAfterCommit(u, b) {
-  if (!SYNCED_ACTIONS.has(b.action) || effectiveSapMode() !== "live") return {};
+  if (!SYNCED_ACTIONS.has(b.action)) return {};
   const id = b.payload?.id;
   const p = readWorkspace().proposals.find((x) => x.id === id);
   if (!p?.sapSrNo) return {};

@@ -6,7 +6,7 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 
 | Worksheet / source | Implemented application area | Notes |
 | --- | --- | --- |
-| LAS Process A3:C9 | Customer onboarding | Basic identity, GST/PAN/TAN/LEI fields, uploaded documents, dedupe, checker verification (allocates a LAS customer code, `LASC-000001` upward) and a separate operations approval stage. Operations approval creates the SAP customer: a local `SIM-C-` reference by default, or a live SAP business partner via `API_BUSINESS_PARTNER` under `SAP_MODE=live` (see [SAP-INTEGRATION.md](SAP-INTEGRATION.md)). Individual (natural-person) customers cannot yet be created in live mode — the SAP business partner grouping for that case is unconfirmed, so the app refuses rather than guesses; organisation customers are unaffected. |
+| LAS Process A3:C9 | Customer onboarding | Basic identity, GST/PAN/TAN/LEI fields, uploaded documents, dedupe, checker verification (allocates a LAS customer code, `LASC-000001` upward) and a separate operations approval stage. Operations approval creates the SAP customer: an SAP business partner via `API_BUSINESS_PARTNER` (see [SAP-INTEGRATION.md](SAP-INTEGRATION.md)); if SAP is not configured or unreachable the approval is refused. Individual (natural-person) customers cannot yet be created — the SAP business partner grouping for that case is unconfirmed, so the app refuses rather than guesses; organisation customers are unaffected. |
 | LAS Process E3:F14 | Collections and servicing | Receipts, allocation, EOD, TDS, principal prepayment, collateral additions, invoices, closure, waiver and refund requests. |
 | LAS Process H3:I12 | Collateral & pledges, risk | Creation/linkage, pledge references, expiry drafts, additions, valuation, return/release and controlled sale realization. Customer document storage also permits Collateral documents. |
 | LAS Process K3:M10 | Securities master | Equity and mutual funds plus insurance, FD and guarantee asset categories. No FD/guarantee lending value is invented. |
@@ -29,14 +29,14 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 2. **SAP product codes:** Customizing uses 23A for loans, 23B mutual funds and 23C equity. Sheet4 uses 20A/B/C for product/asset entries. The UI shows 23A for all three loan products and preserves the Sheet4 alternatives in the mapping table. Final live SAP mapping requires approval.
 3. **Invalid source validity periods:** Sheet4 E11:F19 contains 2026 start dates and 1999 end dates, despite LTV percentage labels. These were not imported as active validity ranges. Current eligibility uses explicit security approval, current price date and collateral expiry.
 4. **Customer/tranche cardinality:** Discussion Notes says both one customer = one tranche and multi-tranche working capital. The implemented model permits multiple facilities per customer, one loan per LAS02 drawdown, one revolving loan for LAS01, and one disbursement for LAS03.
-5. **Mutual fund samples:** The notes ask for five funds but also three debt plus three equity. Six clearly named sample funds are provided. Their identifiers are DEMO values, not asserted live ISINs.
+5. **Mutual fund samples:** The notes ask for five funds but also three debt plus three equity. No sample funds are shipped: the workspace starts with an empty securities master.
 6. **Regulatory labels:** Sheet4 lists SMA 1, SMA 2 and SMA 3 without approved thresholds. The app calculates numeric DPD from outstanding invoice/principal schedule dates; it does not invent a regulatory classification.
-7. **Sale settlement:** The workbook states T+2. Simulation uses two working days excluding configured holidays. A live broker adapter must provide the actual settlement date and contract notes rather than treating this example as a universal market rule.
+7. **Sale settlement:** The workbook states T+2. The local sale stages use two working days excluding configured holidays; no broker is connected. A live broker adapter must provide the actual settlement date and contract notes rather than treating this example as a universal market rule.
 
 ## Explicit implementation conventions
 
 - INR values use two-decimal rounding; quantity may be fractional for mutual funds. No foreign-exchange conversion is provided.
-- Illustrative market prices carry the workspace initialization date, not a live feed timestamp. Price age greater than the configured maximum gives zero lending value. Expired or ineligible securities also give zero lending value.
+- Market prices are entered manually with their price date; no live feed is connected. Price age greater than the configured maximum gives zero lending value. Expired or ineligible securities also give zero lending value.
 - Market value = units × price. Eligible value is the sum of each valid security's value × asset LTV. Drawing limit = min(sanction, eligible value). Shortfall = max(0, principal + billed interest + accrued interest − drawing limit).
 - Interest is simple Actual/365 on principal, with no capitalization, penalty interest, GST on interest or fees inferred. Accrual is rounded to paise per invocation and its date advances, so repeated runs do not charge twice. This rounding convention needs production-policy acceptance.
 - Term loan Installment means equal principal monthly, with a final rounding adjustment. Bullet means the principal matures at the end of the configured tenure. Interest invoices may be monthly or quarterly. Principal prepayment reduces earliest scheduled dues first. No annuity/EMI calculation is claimed.
@@ -45,7 +45,7 @@ All nonempty cells and formulas were extracted to `workbook.json`. All seven she
 - Margin cure uses three working days by default; weekends and configured holiday dates are excluded. Notifications are downloadable drafts. No emails are sent.
 - Agreement and fee stages capture documentary references. They do not execute legal agreements or confirm an actual payment provider transaction.
 - Dedupe is a local PAN/demat uniqueness check. KYC approval represents a reviewer action on uploaded documents, not government/database verification.
-- The preconfigured seed users and sample records allow local evaluation. Production-ready identity, data retention, jurisdictional rules and integration certification remain external requirements.
+- The preconfigured demo users allow local evaluation; the workspace starts empty (configuration only, no sample records). Production-ready identity, data retention, jurisdictional rules and integration certification remain external requirements.
 
 ## References reviewed
 

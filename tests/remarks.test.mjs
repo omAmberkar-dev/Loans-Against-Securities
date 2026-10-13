@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, today } from "../server/services/index.mjs";
 import { remarks } from "../src/forms/fields.js";
 

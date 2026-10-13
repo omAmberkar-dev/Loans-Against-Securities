@@ -63,7 +63,7 @@ test("a live application is created, patched, listed and deleted through LasSanc
     }),
   );
   const proc = spawn(process.execPath, ["server/index.mjs"], {
-    env: { ...process.env, LAS_DATA_DIR: dir, PORT: port, SAP_MODE: "live", SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret" },
+    env: { ...process.env, LAS_DATA_DIR: dir, PORT: port, SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const url = "http://127.0.0.1:" + port;

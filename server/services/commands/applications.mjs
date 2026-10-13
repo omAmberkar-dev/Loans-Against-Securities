@@ -171,8 +171,8 @@ export const applicationCommands = {
       ltvPercent: optNumber(b.ltvPercent, 0, 100),
       companyCode: optText(b.companyCode, "Company code").toUpperCase(),
       /* Never entered, and empty until the checker approves the sanction (stage 30):
-         then it is the facility number SAP generated (FinancialTransaction), or a SIM-
-         reference in simulation. See proposalAdvance. */
+         then it is the facility number SAP generated (FinancialTransaction). See
+         proposalAdvance. */
       sanctionNo: "",
       lan: optText(b.lan, "LAN"),
       // SAP's own values for a business partner chosen on the form, never the client's.
@@ -214,7 +214,7 @@ export const applicationCommands = {
       approvedOn: null,
       approvedTime: null,
       /* SAP's serial number of the application's row in ZFS_LAS_WEB_T001 (LasSanction),
-         which prepareCommand created in live mode; "" in simulation. */
+         which prepareCommand created. */
       sapSrNo: pre?.lasSanction?.srNo || "",
     };
     check(
@@ -286,7 +286,7 @@ export const applicationCommands = {
     return entity;
   },
   /* A maker removes an application raised in error, before it reaches sanction
-     approval. Its SAP row (live mode) was deleted by prepareCommand first. Collateral
+     approval. Its SAP row was deleted by prepareCommand first. Collateral
      already recorded against it would be left without an application, so it blocks. */
   proposalDelete(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id);
@@ -338,10 +338,11 @@ export const applicationCommands = {
       p.approvedBy = u.username;
       p.approvedOn = dateNow();
       p.approvedTime = timeNow();
-      /* The Sanction No is SAP's: the facility prepareCommand created for this approval
-         (live), or a SIM- reference (simulation). Never taken from the request. */
-      p.sanctionNo = pre?.facility?.number || id("SIM-SAN");
-      // The SecurityDeal SAP created for each collateral line (live), before the facility.
+      /* The Sanction No is SAP's: the facility prepareCommand created for this approval.
+         Never taken from the request, and never made up: no facility, no approval. */
+      check(pre?.facility?.number, "SAP did not return a facility number, so the sanction was not approved.");
+      p.sanctionNo = pre.facility.number;
+      // The SecurityDeal SAP created for each collateral line, before the facility.
       p.securityDeals = pre?.securityDeals || [];
       delete p.sapApproval;
       if (p.securityDeals.length)

@@ -139,17 +139,9 @@ export function InvoiceReportTab() {
             {
               key: "sanctionNo",
               label: "Sanction",
-              render: (r) => (
-                <>
-                  {dash(r.sanctionNo)}
-                  {r.sanctionName && (
-                    <span className="rc-sub" title={r.sanctionName}>
-                      {r.sanctionName}
-                    </span>
-                  )}
-                </>
-              ),
-              export: (r) => `${r.sanctionNo} ${r.sanctionName}`.trim(),
+              // The number alone: no description under a facility (human, 2026-10-13).
+              render: (r) => dash(r.sanctionNo),
+              export: (r) => r.sanctionNo || "",
             },
             { key: "due", label: "Due Date", render: (r) => date(r.due), export: (r) => date(r.due) },
             amount("amount", "Due Amount"),

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import {
   command,
   valuation,
@@ -436,11 +436,15 @@ test("only operations and admin may approve onboarding", () => {
 test("operations approval completes onboarding", () => {
   const s = seed();
   const c = verifiedCustomer(s);
-  command(s, operations, "customerOpsApprove", { id: c.id });
+  // Never approved without SAP's business partner.
+  assert.throws(() => command(s, operations, "customerOpsApprove", { id: c.id }), /SAP did not return a business partner/);
+  assert.equal(s.customers.find((x) => x.id === c.id).status, "Verified");
+  // With the business partner SAP created (as prepareCommand passes it).
+  command(s, operations, "customerOpsApprove", { id: c.id }, { sapCustomer: "0700000999" });
   const after = s.customers.find((x) => x.id === c.id);
   assert.equal(after.status, "Ops approved");
   assert.equal(after.opsApprovedBy, "ops");
-  assert.equal(after.sapCustomer, `SIM-C-${c.id}`);
+  assert.equal(after.sapCustomer, "0700000999");
 });
 
 test("the maker and the verifying checker may not approve as operations", () => {

@@ -4,9 +4,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, snapshot } from "../server/services/index.mjs";
-import { lasDrawdownRecords } from "../server/integrations/sap/drawdown.mjs";
+import { lasDrawdownRecords } from "./helpers/sample-drawdowns.mjs";
 
 /*
  * The maker's List of Drawdowns (Loan & Drawdowns), in an in-memory DOM: its rows are
@@ -124,9 +124,8 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.ok(facilityLink, "the facility number is a link");
   // Descriptions: the company code with its name, the facility with what it is.
   await until(() => /1000 – Fourth Signal Finance Ltd/.test(facilityLink.closest("tr").textContent), "company name");
-  assert.match(facilityLink.closest("td").textContent, /^100449UTI LAS credit line/);
-  // Never the BP's name: it has its own column.
-  assert.doesNotMatch(facilityLink.closest("td").textContent, /UTI Mutual Fund House/);
+  // The facility's number alone: no description (sanction name or BP) under it.
+  assert.equal(facilityLink.closest("td").textContent, "100449");
   assert.equal(facilityLink.closest("tr").querySelectorAll(".table-link").length, 1, "only the facility number is a link");
   facilityLink.click();
   await until(() => dialog(), "application dialog");

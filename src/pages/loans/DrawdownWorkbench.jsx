@@ -126,7 +126,6 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
                     <button type="button" className="table-link" aria-label={`Open facility ${r.facilityNo || r.id}`} onClick={() => onFacility(r)}>
                       {r.facilityNo || NO_FACILITY}
                     </button>
-                    {r.facilityDesc && <small className="ld-sub">{r.facilityDesc}</small>}
                     {!r.applicationId && <small className="ld-sub">{NO_APPLICATION}</small>}
                   </td>
                   <td>{r.bp}</td>

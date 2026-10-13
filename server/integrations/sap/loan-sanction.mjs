@@ -294,9 +294,9 @@ export async function createApplicationSanction(s, u, b, pre, service) {
 }
 
 /*
- * proposalDelete's SAP half in live mode: the deletion is validated on a throwaway copy
- * first, then SAP's row goes. An application saved without a row (in simulation, or
- * before this integration) has nothing to remove.
+ * proposalDelete's SAP half: the deletion is validated on a throwaway copy
+ * first, then SAP's row goes. An application saved without a row (before this
+ * integration) has nothing to remove.
  */
 export async function deleteApplicationSanction(s, u, b, service) {
   command(structuredClone(s), u, "proposalDelete", b);
@@ -310,7 +310,7 @@ export async function deleteApplicationSanction(s, u, b, service) {
  * A saved application → SAP, after a stage change or a rejection committed. LAS is the
  * system of record for the stage, so this runs after the commit: a failure leaves SAP's
  * row behind, never an approval half-saved. Returns undefined when there is nothing to
- * sync (no row, simulation), else { srNo }.
+ * sync (no row), else { srNo }.
  */
 export async function syncApplicationSanction(p, service) {
   if (!service || !p?.sapSrNo) return undefined;

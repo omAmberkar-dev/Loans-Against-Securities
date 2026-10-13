@@ -33,7 +33,6 @@ export function RiskPage() {
     .map((p) => ({
       id: p.id,
       facilityNo: p.sanctionNo || "",
-      facilityDesc: p.sanctionName || "",
       applicationId: p.id,
       name: customer(p.customerId)?.name,
       customerCode: customer(p.customerId)?.customerCode || "—",

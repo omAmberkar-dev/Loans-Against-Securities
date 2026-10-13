@@ -13,7 +13,7 @@ import {
 import { isinProblem } from "../server/services/commands/collateral-master.mjs";
 import { isinCheckDigitWarning, isinProblem as formIsinProblem } from "../src/utils/isin.js";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 
 const maker = { username: "maker", role: "maker" };
@@ -85,7 +85,6 @@ const sapAnswers = (payload, url, method) => {
   return method === "DELETE" ? { status: 204 } : { status: 200, body: bond("200300", payload) };
 };
 async function live(fn, options) {
-  process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   held = [];
   const fake = await startFakeSap({
@@ -96,7 +95,6 @@ async function live(fn, options) {
   try {
     await fn(fake, config(fake));
   } finally {
-    process.env.SAP_MODE = "simulation";
     await fake.close();
   }
 }
@@ -316,20 +314,6 @@ test("SAP's own error text reaches the caller and nothing is saved", async () =>
       }),
     },
   );
-});
-
-test("simulation refuses collateral master writes rather than faking them", async () => {
-  process.env.SAP_MODE = "simulation";
-  const fake = await startFakeSap({ sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES }, respond: sapAnswers });
-  try {
-    await assert.rejects(
-      prepareCommand(seed(), maker, "collateralMasterCreate", collateral(), config(fake)),
-      (e) => e.status === 503 && /SAP_MODE=live/.test(e.message),
-    );
-    assert.equal(fake.state.requests?.length ?? 0, 0);
-  } finally {
-    await fake.close();
-  }
 });
 
 test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pages and joins the issuer's name", async () => {

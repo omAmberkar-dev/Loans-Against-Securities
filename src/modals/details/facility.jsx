@@ -29,7 +29,6 @@ export function facilityDetail(workspace) {
           [
             ["Company code", f.coCode && <CompanyCode code={f.coCode} />],
             ["Facility No", f.facilityNo],
-            ["Description", f.facilityDesc],
             ["Business partner", [f.bp, f.bpName].filter(Boolean).join(" – ")],
             ["Start date", f.startDate && date(f.startDate)],
             ["End date", f.endDate && date(f.endDate)],

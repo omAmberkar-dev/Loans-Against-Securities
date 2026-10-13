@@ -1,6 +1,6 @@
 /*
  * The SQLite database: opened once per process, schema created on first run, and the
- * workspace seeded with the illustrative data in seed.mjs if it is empty.
+ * workspace created empty (seed.mjs: configuration only, no sample data) on first run.
  *
  * The whole workspace is one JSON document in `workspace`; `sessions` holds sign-ins.
  */

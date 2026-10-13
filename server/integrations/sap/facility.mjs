@@ -187,9 +187,10 @@ export async function approveApplication(s, u, b, services) {
   const progress = { securityDeals: [], facility: null, feesPosted: 0 };
   try {
     const draft = structuredClone(s);
-    command(draft, u, "proposalAdvance", b);
+    // The dry run stands in for the facility SAP has not made yet; this copy is never saved.
+    command(draft, u, "proposalAdvance", b, { facility: { number: "(dry run)" }, securityDeals: [] });
     const p = draft.proposals.find((x) => x.id === b.id);
-    if (!p?.partner || /^SIM-/.test(p.partner))
+    if (!p?.partner)
       throw new DomainError(
         `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its security deals or facility. Applications raised from SAP's customer list carry one.`,
       );

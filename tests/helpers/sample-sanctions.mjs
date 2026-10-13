@@ -8,18 +8,18 @@
  * together with any local application that was raised with a sanction number.
  * `source` tells the screen which of the two it is looking at.
  */
-import { valuation } from "../../services/valuation.mjs";
-import { lasSanctionStatus } from "./loan-sanction.mjs";
+import { valuation } from "../../server/services/valuation.mjs";
+import { lasSanctionStatus } from "../../server/integrations/sap/loan-sanction.mjs";
 
 /* One sample row per record. Only the Debt MF rows carry ISIN / issue / face value /
    redemption / security details; equity sanctions leave them blank. */
 const SAMPLE = [
   // SanctionNumber, LAN, BusinessPartner, BusinessPartnerDescription, ProductCategory, LoanType, LimitAmount, UtilizedAmount, StartDate, EndDate, Term, InterestPercentage, InterestFrequency, TransactionNumber
-  ["SAN-2026-0001", "LAN0000001", "SIM-C-1001", "Anil Gupta", "Equity Shares", "Credit Line · Regular", 2000000, 1200000, "2026-04-01", "2027-03-31", 12, 12, "Monthly", "1000000101"], // prettier-ignore
-  ["SAN-2026-0002", "LAN0000002", "SIM-C-1002", "Meera Shah", "Equity MF", "Credit Line · Tranche-based", 3000000, 1750000, "2026-05-01", "2027-04-30", 12, 11.5, "Monthly", "1000000102"], // prettier-ignore
-  ["SAN-2026-0003", "LAN0000003", "SIM-C-1003", "Arjun Mehta", "Debt MF", "Term Loan", 3000000, 2650000, "2026-06-01", "2028-05-31", 24, 10.75, "Quarterly", "1000000103"], // prettier-ignore
-  ["SAN-2026-0004", "", "SIM-C-1001", "Anil Gupta", "Debt MF", "Credit Line · Regular", 1500000, 0, "2026-09-01", "2027-08-31", 12, 10.5, "Monthly", ""], // prettier-ignore
-  ["SAN-2026-0005", "", "SIM-C-1002", "Meera Shah", "Equity Shares", "Term Loan", 4000000, 0, "2026-09-15", "2029-09-14", 36, 12.5, "Quarterly", ""], // prettier-ignore
+  ["SAN-2026-0001", "LAN0000001", "0700001001", "Anil Gupta", "Equity Shares", "Credit Line · Regular", 2000000, 1200000, "2026-04-01", "2027-03-31", 12, 12, "Monthly", "1000000101"], // prettier-ignore
+  ["SAN-2026-0002", "LAN0000002", "0700001002", "Meera Shah", "Equity MF", "Credit Line · Tranche-based", 3000000, 1750000, "2026-05-01", "2027-04-30", 12, 11.5, "Monthly", "1000000102"], // prettier-ignore
+  ["SAN-2026-0003", "LAN0000003", "0700001003", "Arjun Mehta", "Debt MF", "Term Loan", 3000000, 2650000, "2026-06-01", "2028-05-31", 24, 10.75, "Quarterly", "1000000103"], // prettier-ignore
+  ["SAN-2026-0004", "", "0700001001", "Anil Gupta", "Debt MF", "Credit Line · Regular", 1500000, 0, "2026-09-01", "2027-08-31", 12, 10.5, "Monthly", ""], // prettier-ignore
+  ["SAN-2026-0005", "", "0700001002", "Meera Shah", "Equity Shares", "Term Loan", 4000000, 0, "2026-09-15", "2029-09-14", 36, 12.5, "Quarterly", ""], // prettier-ignore
 ].map(
   (
     [

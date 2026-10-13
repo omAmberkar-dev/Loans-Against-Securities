@@ -46,7 +46,7 @@ export function tableRows(workspace) {
   });
   /* A loan's SAP numbers: its facility's Sanction No and the TRM deal SAP made for each
      approved drawdown on it (r.sapInstrument, live mode). LAS's own LOAN- id is shown only
-     where SAP has numbered neither (simulation). */
+     where SAP has numbered neither. */
   const dealsOf = (proposalId) =>
     data.requests
       .filter((r) => r.proposalId === proposalId && r.type === "Drawdown" && r.status === "Approved" && r.sapInstrument?.number)

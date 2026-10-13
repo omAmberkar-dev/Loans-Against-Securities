@@ -44,7 +44,8 @@ export const collectionsCommands = {
       bank: text(b.bank, "Bank"),
       accountLast4: text(b.accountLast4, "Account (last 4 digits)").slice(-4),
       maxAmount: number(b.maxAmount, 1),
-      umrn: `SIM-UMRN-${id("").slice(1)}`,
+      // The bank assigns the UMRN on registration; LAS has no NACH connection to receive it.
+      umrn: "",
       status: "Pending",
       createdAt: today(),
       createdBy: u.username,

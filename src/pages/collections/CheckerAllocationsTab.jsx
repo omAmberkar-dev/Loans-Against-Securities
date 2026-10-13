@@ -16,7 +16,7 @@
  *   allocations  r.allocations: { type "Interest" | "Principal", reference (the invoice
  *                or loan paid), amount } — the appropriation lines
  *   journals     s.journals with entity = the receipt id: the accounting entries the
- *                allocation posted (simulation mode; no SAP posting exists yet)
+ *                allocation recorded (LAS's own; no SAP posting service exists yet)
  * The allocated total is the sum of the receipt's own lines; nothing else is computed.
  * A receipt allocated before this workflow (a bank presentation's) has no company code,
  * sanction or disbursement: those show "—".

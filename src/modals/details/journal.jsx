@@ -2,11 +2,10 @@
    the signed-in role may take on it. */
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
-import { Button } from "../../components/Button.jsx";
 import { money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
 export function journalDetail(workspace) {
-  const { checker, data, modal, run } = workspace;
+  const { data, modal } = workspace;
   let title = "",
     sub = "",
     body = null,
@@ -35,10 +34,6 @@ export function journalDetail(workspace) {
       )}
     </>
   );
-  actions = checker && j.status === "Ready" && (
-    <Button onClick={() => run("journalPost", { id: j.id })}>
-      Post in simulation
-    </Button>
-  );
+  // No SAP posting service is connected, so a journal has no action.
   return { title, sub, body, actions };
 }

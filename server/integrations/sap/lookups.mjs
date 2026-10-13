@@ -6,8 +6,7 @@
  *   companyCodeSet      key Companycode; Companyname
  *   businessPartnerSet  key BusinessPartner; PartnerCategory, PartnerType, Name1, Name2
  *
- * These are reads, so they go to SAP whatever SAP_MODE says (SAP_MODE only decides
- * whether LAS writes). There is no fallback list: when SAP cannot answer, the form says
+ * There is no fallback list: when SAP cannot answer, the form says
  * so and the application cannot be saved. The service implements neither $top, $filter
  * nor a single-entity GET (…Set('x') answers 501), so a lookup reads the whole set.
  */

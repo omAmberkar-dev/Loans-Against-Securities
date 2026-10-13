@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { snapshot, command } from "../server/services/index.mjs";
-import { readSanctions } from "../server/integrations/sap/sanctions.mjs";
+import { readSanctions } from "./helpers/sample-sanctions.mjs";
 
 /* One esbuild bundle, shared by the tests below: building src/main.jsx twice doubles the
    slowest part of this file for no extra coverage. */
@@ -208,7 +208,7 @@ test("React screens render and application form persists through the API boundar
     `no customer code in the first row: ${cells.join(" | ")}`,
   );
   assert.ok(
-    cells.some((v) => v.startsWith("SIM-C-")),
+    cells.some((v) => /^07000010\d{2}$/.test(v)),
     `no SAP customer in the first row: ${cells.join(" | ")}`,
   );
 
@@ -603,7 +603,7 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].tenure, 36);
   assert.equal(state.proposals[0].stage, 10);
   // Saving opens the new application by its Application ID. It has no Sanction No
-  // until the checker approves it (SAP's facility number, or SIM-SAN- in simulation).
+  // until the checker approves it (SAP's facility number).
   assert.equal(state.proposals[0].sanctionNo, "");
   await until(() =>
     doc
@@ -732,7 +732,9 @@ test("operations approves and rejects a verified customer from the customer moda
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
-        data = command(next, user, b.action, b.payload);
+        // The business partner SAP creates on an operations approval, as prepareCommand passes it.
+        const pre = b.action === "customerOpsApprove" ? { sapCustomer: "0700000999" } : undefined;
+        data = command(next, user, b.action, b.payload, pre);
         Object.assign(state, next);
       } else throw new Error("Unknown API path");
       return { ok: true, json: async () => data };
@@ -846,8 +848,8 @@ test("operations approves and rejects a verified customer from the customer moda
   button("Approve for operations").click();
   await until(() => customer().status === "Ops approved");
   assert.equal(customer().opsApprovedBy, "operations");
-  // Simulation writes a local reference; live mode writes the real SAP number here.
-  assert.match(customer().sapCustomer, /^SIM-C-/);
+  // The business partner SAP created (prepareCommand's answer).
+  assert.equal(customer().sapCustomer, "0700000999");
   assert.deepEqual(errors, []);
   dom.window.close();
 });

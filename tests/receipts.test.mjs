@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/db/seed.mjs";
+import { seed, withSampleData } from "./helpers/sample-workspace.mjs";
 import { command, today } from "../server/services/index.mjs";
 import { COLLECTION_PURPOSES as SERVER_PURPOSES, UTR_TYPES as SERVER_UTR_TYPES } from "../server/services/receipts.mjs";
 import {
@@ -325,7 +325,7 @@ test("receipts and their status live in the database: a restarted server sees th
   const { execFileSync } = await import("node:child_process");
   const os = await import("node:os");
   const path = await import("node:path");
-  const dir = await mkdtemp(path.join(os.tmpdir(), "las-receipts-"));
+  const dir = await withSampleData(await mkdtemp(path.join(os.tmpdir(), "las-receipts-")));
   process.env.LAS_DATA_DIR = dir;
   try {
     const { inTransaction } = await import("../server/db/workspace.repository.mjs");

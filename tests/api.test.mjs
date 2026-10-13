@@ -4,8 +4,9 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { withSampleData } from "./helpers/sample-workspace.mjs";
 test("HTTP authentication, authorization, persistence and transaction rollback", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "las-test-"));
+  const dir = await withSampleData(await mkdtemp(path.join(os.tmpdir(), "las-test-")));
   const port = String(31000 + Math.floor(Math.random() * 2000));
   let proc;
   async function start() {
@@ -61,23 +62,13 @@ test("HTTP authentication, authorization, persistence and transaction rollback",
       await req("login", { username: "checker", password: "LasDemo!2026" })
     ).cookie;
     assert.ok(m);
+    /* A request LAS keeps itself (a limit revision): a drawdown goes to SAP, and its SAP
+       half has its own tests against a fake SAP (sap-drawdown*.test.mjs). */
     let result = await req(
       "command",
       {
-        action: "drawdownRequest",
-        payload: {
-          proposalId: "P2026-001",
-          amount: 100000,
-          // The drawdown's terms, as the form fills them in from the seeded sanction.
-          startDate: new Date().toISOString().slice(0, 10),
-          endDate: new Date().toISOString().slice(0, 10),
-          interestCategory: "1",
-          rate: 12,
-          frequency: "01",
-          interestCalc: "3",
-          monthEnd: "02",
-          repayment: "Bullet",
-        },
+        action: "limitRequest",
+        payload: { proposalId: "P2026-001", amount: 2500000, reference: "test" },
       },
       m,
     );
@@ -109,14 +100,12 @@ test("HTTP authentication, authorization, persistence and transaction rollback",
       ).status,
       200,
     );
-    assert.equal(
-      (await req("state", null, m)).data.loans[0].principal,
-      1900000,
-    );
+    // The checker's approval revised the limit.
+    assert.equal((await req("state", null, m)).data.proposals.find((p) => p.id === "P2026-001").sanction, 2500000);
     await stop();
     await start();
     const saved = (await req("state", null, m)).data;
-    assert.equal(saved.loans[0].principal, 1900000);
+    assert.equal(saved.proposals.find((p) => p.id === "P2026-001").sanction, 2500000);
     assert.equal(saved.requests[0].status, "Approved");
     const release = (
       await req(

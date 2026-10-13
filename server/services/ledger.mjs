@@ -56,7 +56,6 @@ export function journal(s, entity, amount, debit, credit, flow) {
     flow,
     status: "Ready",
     date: today(),
-    mode: "Simulation",
   });
 }
 /* Exported so the command controller writes its out-of-band rows (SAP_CUSTOMER_FAILED,

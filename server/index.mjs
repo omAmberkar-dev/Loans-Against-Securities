@@ -13,23 +13,9 @@
 import http from "node:http";
 import { handleRequest } from "./app.mjs";
 import { port } from "./config.mjs";
-import {
-  effectiveSapMode,
-  sapModeWarning,
-} from "./integrations/sap/customer.mjs";
 
 const server = http.createServer(handleRequest);
 server.listen(port, "127.0.0.1", () => {
-  /* The banner names the mode the code will actually take, not the raw variable: SAP_MODE
-     is matched exactly, so "Live" or "live " are simulation and must not read as live.
-     A value that is neither is called out rather than silently downgraded. */
-  const warning = sapModeWarning();
-  if (warning) console.warn(`WARNING: ${warning}`);
-  console.log(
-    `LAS Central running at http://127.0.0.1:${port} · ${effectiveSapMode()}${
-      effectiveSapMode() === "live"
-        ? " · LIVE SAP: approvals create real, undeletable business partners"
-        : ""
-    }`,
-  );
+  // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
+  console.log(`LAS Central running at http://127.0.0.1:${port} · SAP: every approval creates real records in SAP`);
 });

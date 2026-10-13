@@ -138,21 +138,19 @@ export function SettingsPage() {
       </Panel>
       <Panel
         title="Integration readiness"
-        subtitle="Local simulation adapters; provider credentials and API contracts are required for live operation"
+        subtitle="What LAS is connected to. Services not yet connected need provider credentials and API contracts"
       >
         <div className="integration-grid">
           {[
             [
               "SAP S/4HANA",
               "Business partners, loan contracts & accounting",
-              data.mode === "live"
-                ? "Live · business partner API"
-                : "Simulation",
+              "Live",
             ],
             [
               "NSDL / CDSL",
               "Pledge confirmation, invocation & release",
-              "Manual simulation",
+              "Not connected",
             ],
             [
               "FS DataBridge",
@@ -182,7 +180,7 @@ export function SettingsPage() {
             [
               "Payments & brokers",
               "Disbursement, refunds and sale realization",
-              "Simulation",
+              "Not connected",
             ],
           ].map(([a, b, c]) => (
             <div className="integration" key={a}>

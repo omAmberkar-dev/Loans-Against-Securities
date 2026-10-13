@@ -1,8 +1,7 @@
 /*
  * The checker's view of a drawdown (Loan & Drawdowns → Approval Queue), read-only and
- * drawn only from GET /api/sap/drawdowns: in live mode SAP's LasDrawdown row, its facility
- * and partner from SAP, its coded terms shown as their values; in simulation LAS's own
- * request in the same shape. Reject and Approve send the same requestDecide { id,
+ * drawn only from GET /api/sap/drawdowns: SAP's LasDrawdown row, its facility and partner
+ * from SAP, its coded terms shown as their values. Reject and Approve send the same requestDecide { id,
  * decision, reason } the review form sent, on the LAS request SAP's SrNo belongs to;
  * Reject needs the checker's remarks, which the server already requires as its reason.
  * A row raised outside LAS has no request, so it can only be read here. The maker opens
@@ -108,7 +107,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
       <section className="dd-card">
         <h3>Facility Summary</h3>
         <dl className="dd-grid">
-          <Item label="Facility No">{d.sanctionNo ? [d.sanctionNo, d.sanctionName].filter(Boolean).join(" – ") : DASH}</Item>
+          <Item label="Facility No">{shown(d.sanctionNo)}</Item>
           {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
           <Item label="BP – BP Name">{bp}</Item>
           <Item label="Currency">{d.currency ? <span className="ld-pill blue">{d.currency}</span> : DASH}</Item>

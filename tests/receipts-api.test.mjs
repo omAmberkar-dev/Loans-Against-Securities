@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { withSampleData } from "./helpers/sample-workspace.mjs";
 
 /*
  * Only the checker allocates (human, 2026-10-13), enforced by the server, not the
@@ -12,7 +13,7 @@ import path from "node:path";
  * allocates once, and a replay of it is refused.
  */
 test("HTTP: a maker cannot allocate by calling the API; the checker allocates once", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "las-receipt-api-"));
+  const dir = await withSampleData(await mkdtemp(path.join(os.tmpdir(), "las-receipt-api-")));
   process.env.LAS_DATA_DIR = dir;
   const { inTransaction, readWorkspace } = await import("../server/db/workspace.repository.mjs");
   const { command, today } = await import("../server/services/index.mjs");

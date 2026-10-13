@@ -55,7 +55,6 @@ test("a SAP customer created while the local approval is rejected is recorded as
       ...process.env,
       LAS_DATA_DIR: dir,
       PORT: port,
-      SAP_MODE: "live",
       SAP_SERVICES_CONFIG: services,
       SAP_DS4_100_NIIF_PASSWORD: "secret",
     },
@@ -93,11 +92,11 @@ test("a SAP customer created while the local approval is rejected is recorded as
       });
       proc.once("error", reject);
     });
-    assert.match(banner, /· live/, "the banner must name the live mode it is running in");
+    assert.match(banner, /· SAP: every approval creates real records in SAP/, "the banner must say LAS writes to SAP");
     assert.equal(
-      (await fetch(url + "/api/health").then((r) => r.json())).mode,
-      "live",
-      "/api/health must report the effective mode",
+      (await fetch(url + "/api/health").then((r) => r.json())).status,
+      "ok",
+      "/api/health answers",
     );
 
     const maker = await login("maker");
@@ -208,7 +207,6 @@ test("a live SAP attempt that fails is recorded as SAP_CUSTOMER_FAILED", async (
       ...process.env,
       LAS_DATA_DIR: dir,
       PORT: port,
-      SAP_MODE: "live",
       SAP_SERVICES_CONFIG: services,
       SAP_DS4_100_NIIF_PASSWORD: "secret",
     },

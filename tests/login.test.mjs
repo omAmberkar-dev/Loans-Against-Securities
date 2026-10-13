@@ -17,7 +17,7 @@ test("DSA-style login preserves role selection, password toggle and sign-in beha
   let request = null;
   dom.window.fetch = async (url, init) => {
     if (url === "/api/health")
-      return { ok: true, json: async () => ({ mode: "simulation" }) };
+      return { ok: true, json: async () => ({ status: "ok" }) };
     request = JSON.parse(init.body);
     return {
       ok: true,
@@ -52,7 +52,8 @@ test("DSA-style login preserves role selection, password toggle and sign-in beha
       throw new Error("Login state not reached");
     };
     await until(() =>
-      doc.querySelector(".login-note")?.textContent.includes("simulation"),
+      // LAS always works against SAP: the note says so, with no simulation to mention.
+      doc.querySelector(".login-note")?.textContent.includes("SAP live"),
     );
     assert.equal(doc.querySelectorAll(".login-flow li").length, 4);
     assert.equal(doc.querySelectorAll(".login-capabilities>div").length, 3);

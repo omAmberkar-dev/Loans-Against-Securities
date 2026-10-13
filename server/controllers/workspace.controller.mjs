@@ -1,17 +1,10 @@
 import { readWorkspace } from "../db/workspace.repository.mjs";
 import { sendJson } from "../http/response.mjs";
-import { effectiveSapMode } from "../integrations/sap/customer.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
 
-/* GET /api/state — the whole workspace as the client sees it.
-   The SAP mode travels with the workspace so every screen can say the same thing
-   about it. It is not part of the workspace state — it is how this server was
-   started — so it is attached here rather than inside snapshot(). */
+/* GET /api/state — the whole workspace as the client sees it. */
 export function getState({ res }) {
-  return sendJson(res, 200, {
-    ...snapshot(readWorkspace()),
-    mode: effectiveSapMode(),
-  });
+  return sendJson(res, 200, snapshot(readWorkspace()));
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.
