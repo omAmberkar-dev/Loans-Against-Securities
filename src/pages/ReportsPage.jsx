@@ -151,6 +151,7 @@ export function Reports({
         customerCode: cust?.customerCode || "—",
         pan: cust?.pan,
         facilityNo: proposal?.sanctionNo || "",
+        facilityDesc: proposal?.sanctionName || "",
         applicationId: c.proposalId,
         value: c.quantity * (sec?.price || 0),
       };
@@ -167,6 +168,7 @@ export function Reports({
   const ltv = data.proposals.map((p) => ({
     id: p.id,
     facilityNo: p.sanctionNo || "",
+    facilityDesc: p.sanctionName || "",
     applicationId: p.id,
     customer: customerName(p.id),
     customerCode: customerCode(p.id),

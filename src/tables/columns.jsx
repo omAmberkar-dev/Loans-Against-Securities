@@ -9,16 +9,16 @@ export function tableColumns(workspace) {
   const { customerName, data, security } = workspace;
   const mc = [
     /* SAP's number for the application: the serial number (SrNo) SAP gave its
-       ZFS_LAS_WEB_T001 row when it was saved, with its company code. LAS's own id (the
+       ZFS_LAS_WEB_T001 row when it was saved, with the sanction description under it. LAS's own id (the
        record's key, still what opens it) is shown only for an application SAP does not
        hold (simulation, or raised before the SAP link), and says so. */
     {
       key: "sapSrNo",
-      label: "Application No (SAP)",
+      label: "Sanction Request No.",
       render: (r) => (
         <>
           <b>{r.sapSrNo || r.id}</b>
-          <small>{r.sapSrNo ? `Company code ${r.companyCode || "—"}` : "Not in SAP; LAS reference"}</small>
+          <small>{r.sapSrNo ? r.sanctionName || "" : "Not in SAP; LAS reference"}</small>
         </>
       ),
       export: (r) => r.sapSrNo || r.id,
@@ -103,14 +103,14 @@ export function tableColumns(workspace) {
     },
   ];
   const lc = [
-    // SAP's numbers for the loan (rows.js loanRows): the Facility No, its TRM deals under it.
+    // SAP's numbers for the loan (rows.js loanRows): the Facility No, its Drawdown Nos (TRM deals) under it.
     {
       key: "sanctionNo",
-      label: "Facility No / TRM deal",
+      label: "Facility No / Drawdown No",
       render: (r) => (
         <>
           <b>{r.sanctionNo || r.id}</b>
-          <small>{r.deals ? `TRM deal ${r.deals}` : r.sanctionNo ? "No TRM deal yet" : "LAS loan; no SAP number"}</small>
+          <small>{r.deals ? `Drawdown No ${r.deals}` : r.sanctionNo ? "No drawdown no. yet" : "LAS loan; no SAP number"}</small>
         </>
       ),
       export: (r) => [r.sanctionNo || r.id, r.deals].filter(Boolean).join(" / "),

@@ -4,7 +4,7 @@
  * here is a real LAS drawdown request for the checker (drawdownRequest). The register
  * (List of Drawdowns) is GET /api/sap/drawdowns, the list the checker's queue reads: SAP's
  * LasDrawdown rows in live mode, LAS's own requests in simulation. No number is made up
- * here: the Drawdown No is SAP's SrNo and the TRM deal SAP's TransactionNo.
+ * here: the Drawdown Request ID is SAP's SrNo and the Drawdown No the TRM deal SAP makes on approval (TransactionNo).
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
 import { unpadded } from "../../forms/workflowForms.js";
@@ -22,6 +22,8 @@ export async function loadFacilities() {
       // SAP's facility number (the Sanction No): never the application's serial number or
       // a deal number in its place. "" when SAP has not given the facility one.
       facilityNo: r.SanctionNumber || "",
+      // What the facility is: its sanction name (the BP has its own column).
+      facilityDesc: r.SanctionName || "",
       bp: r.BusinessPartner || "",
       bpName: r.BusinessPartnerDescription || "",
       startDate: String(r.StartDate || "").slice(0, 10),
@@ -48,6 +50,8 @@ export const drawdownRows = (records) =>
     requestId: d.requestId || "",
     transactionNo: d.transactionNo || "",
     facilityNo: d.sanctionNo || "",
+    facilityDesc: d.sanctionName || "",
+    companyCode: d.companyCode || "",
     bp: unpadded(String(d.businessPartner || "")),
     bpName: d.bpName || "",
     productType: d.productType || "",
@@ -80,7 +84,7 @@ export function loadProductTypes() {
  * Create Drawdown: the drawdownRequest command, which checks the sanction, the dates, the
  * terms and the drawing power, creates the drawdown's LasDrawdown row in SAP (live mode,
  * server/integrations/sap/drawdown.mjs), and puts the request in the checker's Approval
- * queue. The terms travel as SAP's codes. Returns SAP's Drawdown No (srNo; live mode only,
+ * queue. The terms travel as SAP's codes. Returns SAP's Drawdown Request ID (srNo; live mode only,
  * and the server refuses a create SAP answers without one), the LAS request's id and the
  * server's message. The register re-reads the list rather than making a row up.
  */

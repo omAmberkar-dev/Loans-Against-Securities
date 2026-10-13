@@ -220,6 +220,7 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         businessPartner: d.BusinessPartner || "",
         bpName: nameOf.get(unpadded(d.BusinessPartner)) || "",
         sanctionNo: d.SanctionNo || "",
+        sanctionName: p?.sanctionName || "",
         startDate: d.StartDate || "",
         endDate: d.EndDate || "",
         amount: d.DrawdownAmount ?? null,
@@ -270,6 +271,7 @@ export function lasDrawdownRecords(s, { utilisation, available }) {
         bpName: p?.partnerDesc || "",
         // The facility number only; none in SAP yet is "" (the LAS application is proposalId).
         sanctionNo: p?.sanctionNo || "",
+        sanctionName: p?.sanctionName || "",
         startDate: t.startDate || "",
         endDate: t.endDate || "",
         amount: r.amount,

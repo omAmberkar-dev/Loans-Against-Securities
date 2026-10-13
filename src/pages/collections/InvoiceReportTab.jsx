@@ -32,6 +32,7 @@ import { date, num } from "../../utils/format.js";
 import { useFresh } from "./CheckerAllocationsTab.jsx";
 import { ALL, EMPTY, filterInvoiceReport, invoiceReportRows } from "./invoiceReport.js";
 import { companyOptions } from "./receiptOptions.js";
+import { CompanyCode } from "../../components/SapName.jsx";
 import "./collections.css";
 
 const dash = (v) => v || "—";
@@ -121,7 +122,7 @@ export function InvoiceReportTab() {
             { key: "id", label: "Invoice No." },
             { key: "date", label: "Invoice Date", render: (r) => date(r.date), export: (r) => date(r.date) },
             { key: "flowType", label: "Flow Type", render: (r) => (r.reference ? <>{r.flowType}<span className="rc-sub">{r.reference}</span></> : r.flowType), export: (r) => r.flowType },
-            { key: "companyCode", label: "Company Code", render: (r) => dash(r.companyCode) },
+            { key: "companyCode", label: "Company Code", render: (r) => <CompanyCode code={r.companyCode} /> },
             {
               key: "customerName",
               label: "Customer",

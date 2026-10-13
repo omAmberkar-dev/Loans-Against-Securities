@@ -20,7 +20,7 @@ export function StressPanel({
   scenarios,
   customerName,
   customerCodeOf,
-  facilityNoOf = () => "",
+  proposalOf = () => undefined,
   issuerOf,
 }) {
   const [shock, setShock] = useState(-20);
@@ -139,7 +139,8 @@ export function StressPanel({
               rows={shown.facilities.map((f) => ({
                 ...f,
                 customerCode: customerCodeOf(f.id),
-                facilityNo: facilityNoOf(f.id) || "",
+                facilityNo: proposalOf(f.id)?.sanctionNo || "",
+                facilityDesc: proposalOf(f.id)?.sanctionName || "",
                 applicationId: f.id,
               }))}
             />

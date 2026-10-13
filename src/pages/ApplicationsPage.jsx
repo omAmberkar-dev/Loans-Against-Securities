@@ -15,6 +15,7 @@ import { details, section } from "../modals/details/detailsGrid.jsx";
 import { NO_FACILITY } from "../tables/facilityNo.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
 import { date, money, num } from "../utils/format.js";
+import { CompanyCode } from "../components/SapName.jsx";
 export function ApplicationsPage() {
   const { maker, mc, newProposal, proposalRows, setModal, tab, tabs } = useWorkspace();
   /* Applications: the pending ones (Status 01), for maker and checker alike. Approved,
@@ -65,10 +66,27 @@ const amount = (v) => (v === null || v === undefined ? "" : money(v));
 const statusLabel = (v) =>
   ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Reversed" })[v] || v;
 
+/* The request number first, always (human, 2026-10-13); the Facility No is the link. */
 const sanctionCols = [
+  // The request number with its customer's name against it.
+  {
+    key: "SrNo",
+    label: "Sanction Request No.",
+    render: (r) =>
+      r.SrNo ? (
+        <>
+          <b>{r.SrNo}</b>
+          {r.BusinessPartnerDescription && <small>{r.BusinessPartnerDescription}</small>}
+        </>
+      ) : (
+        "—"
+      ),
+    export: (r) => (r.SrNo ? [r.SrNo, r.BusinessPartnerDescription].filter(Boolean).join(" – ") : ""),
+  },
   {
     key: "SanctionNumber",
     label: "Facility No",
+    link: true,
     // SAP's facility number only. A rejected or reversed application has none: it says so,
     // with the application it is, rather than showing another number as if it were one.
     render: (r) => (
@@ -79,7 +97,6 @@ const sanctionCols = [
     ),
     export: (r) => r.SanctionNumber || "",
   },
-  { key: "SrNo", label: "SAP serial no." },
   { key: "SanctionName", label: "Sanction name" },
   {
     key: "BusinessPartnerDescription",
@@ -92,7 +109,8 @@ const sanctionCols = [
     ),
   },
   { key: "ProductCategory", label: "Product category" },
-  { key: "LoanType", label: "Loan type" },
+  // SAP's LoanType on the application row (e.g. LAS), named as the business does.
+  { key: "LoanType", label: "Product type" },
   {
     key: "LimitAmount",
     label: "Limit (₹)",
@@ -230,19 +248,21 @@ function SanctionDetail({ s, onClose }) {
           </div>
         </div>
         {details([
-          ["Company code", s.CompanyCode],
-          ["SAP serial number", s.SrNo],
+          ["Company code", s.CompanyCode && <CompanyCode code={s.CompanyCode} />],
+          ["Sanction Request No.", s.SrNo],
           ["LAS application", s.ApplicationId],
           ["Facility No", s.SanctionNumber],
+          ["Facility description", s.SanctionNumber && s.SanctionName],
           ["LAN", s.LAN],
           ["Business partner", [s.BusinessPartner, s.BusinessPartnerDescription].filter(Boolean).join(" – ")],
           ["Sanction name", s.SanctionName],
           ["Transaction number", s.TransactionNumber],
         ], "Sanction details")}
         {details([
-          ["Product type", s.ProductType],
+          ["Product type", s.LoanType],
           ["Product category", s.ProductCategory],
-          ["Loan type", s.LoanType],
+          // The LAS product master's SAP code, kept apart from the product type above.
+          ["LAS product (SAP code)", s.ProductType],
           ["Term", s.Term ? s.Term + " months" : ""],
         ], "Product / loan details")}
         {details([

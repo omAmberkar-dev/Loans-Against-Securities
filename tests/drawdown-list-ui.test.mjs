@@ -11,7 +11,7 @@ import { lasDrawdownRecords } from "../server/integrations/sap/drawdown.mjs";
 /*
  * The maker's List of Drawdowns (Loan & Drawdowns), in an in-memory DOM: its rows are
  * GET /api/sap/drawdowns records, numbered as SAP numbers them (leading zeros kept), never
- * the placeholder numbers the browser used to make up; each Drawdown No is a link that
+ * the placeholder numbers the browser used to make up; each Drawdown Request ID is a link that
  * opens that drawdown's own detail, read-only for the maker; a facility's Facility No opens its
  * LAS application. Not a visual check.
  */
@@ -65,6 +65,7 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
     SanctionNumber: "100449",
     BusinessPartner: "700000461",
     BusinessPartnerDescription: "UTI Mutual Fund House",
+    SanctionName: "UTI LAS credit line",
     StartDate: p.startDate,
     EndDate: p.endDate,
     LimitAmount: p.sanction,
@@ -90,6 +91,8 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
       drawdownCalls++;
       return ok({ source: "sap", records });
     }
+    // The company names the screens show next to a company code.
+    if (url === "/api/sap/company-codes") return ok({ records: [{ code: "1000", name: "Fourth Signal Finance Ltd" }] });
     if (url === "/api/sap/drawdown-product-types") return ok({ records: [{ code: "23A", name: "Loan Txn: LAS", category: "550" }] });
     return ok({ records: [] });
   };
@@ -119,6 +122,11 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.doesNotMatch(noFacility.closest("tr").textContent, /10000099|1000000999/);
   const facilityLink = doc.querySelector('button.table-link[aria-label="Open facility 100449"]');
   assert.ok(facilityLink, "the facility number is a link");
+  // Descriptions: the company code with its name, the facility with what it is.
+  await until(() => /1000 – Fourth Signal Finance Ltd/.test(facilityLink.closest("tr").textContent), "company name");
+  assert.match(facilityLink.closest("td").textContent, /^100449UTI LAS credit line/);
+  // Never the BP's name: it has its own column.
+  assert.doesNotMatch(facilityLink.closest("td").textContent, /UTI Mutual Fund House/);
   assert.equal(facilityLink.closest("tr").querySelectorAll(".table-link").length, 1, "only the facility number is a link");
   facilityLink.click();
   await until(() => dialog(), "application dialog");
@@ -151,20 +159,28 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   await until(() => register()?.querySelectorAll("tbody tr").length === 3 && /00000043/.test(doc.body.textContent), "register rows");
   assert.ok(drawdownCalls >= 1);
   assert.doesNotMatch(doc.body.textContent, /DD0000001/);
+  const heads = [...register().querySelectorAll("thead th")].map((th) => th.textContent);
+  assert.ok(heads.includes("Drawdown Request ID") && heads.includes("Drawdown No") && !heads.includes("TRM Deal No"), heads.join());
+  // The link is the Drawdown No (the TRM deal SAP makes on approval), on every row; the
+  // Drawdown Request ID is plain text.
   const links = [...register().querySelectorAll("tbody button.table-link")];
-  assert.deepEqual(links.map((b) => b.textContent).sort(), ["00000042", "00000043", requestId].sort());
-  // The one SAP has not numbered says what its number is.
-  const unnumbered = links.find((b) => b.textContent === requestId).closest("td");
-  assert.match(unnumbered.textContent, /LAS request; no SAP number/);
-  const row = (no) => links.find((b) => b.textContent === no).closest("tr");
-  assert.match(row("00000043").textContent, /1000000123/);
+  assert.equal(links.length, 3);
+  const row = (requestNo) => [...register().querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes(requestNo));
+  const linkOf = (requestNo) => row(requestNo).querySelector("button.table-link");
+  assert.equal(linkOf("00000043").textContent, "1000000123");
   assert.match(row("00000043").textContent, /Approved/);
+  // Not approved yet: the link says so, and why.
+  assert.equal(linkOf("00000042").textContent, "Not assigned yet");
+  assert.match(linkOf("00000042").closest("td").textContent, /SAP assigns it when the checker approves/);
+  // The Request IDs are not links; the one SAP has not numbered says what it is.
+  assert.ok(!links.some((b) => ["00000042", "00000043", requestId].includes(b.textContent)));
+  assert.match(row(requestId).textContent, /LAS request; no SAP number/);
 
   // Each link opens its own drawdown, read-only for the maker.
-  links.find((b) => b.textContent === "00000043").click();
+  linkOf("00000043").click();
   await until(() => dialog(), "drawdown dialog");
   assert.equal(dialog().getAttribute("aria-label"), "Drawdown");
-  assert.match(dialog().textContent, /Drawdown No 00000043/);
+  assert.match(dialog().textContent, /Drawdown Request ID 00000043/);
   assert.match(dialog().textContent, /1000000123/);
   assert.match(dialog().textContent, /75,000/);
   assert.ok(!dialog().querySelector("textarea"), "no remarks box for the maker");
@@ -173,9 +189,9 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.doesNotMatch(dialog().textContent, /Raised outside LAS/);
   await closeDialog();
 
-  links.find((b) => b.textContent === "00000042").click();
+  linkOf("00000042").click();
   await until(() => dialog(), "second drawdown dialog");
-  assert.match(dialog().textContent, /Drawdown No 00000042/);
+  assert.match(dialog().textContent, /Drawdown Request ID 00000042/);
   assert.match(dialog().textContent, /25,000/);
   assert.match(dialog().textContent, new RegExp(requestId));
   assert.ok(!dialog().querySelector("textarea"), "a pending drawdown is read-only for the maker too");

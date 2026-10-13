@@ -15,6 +15,9 @@ export function requestDetail(workspace) {
   // A drawdown opened from the Approval Queue: its own read-only view, from the API record.
   if (modal.drawdown) return drawdownApprovalDetail(workspace, modal.drawdown);
   const r = data.requests.find((r) => r.id === modal.id);
+  const fp = data.proposals.find((p) => p.id === r.proposalId);
+  // The facility's number with what it is (its sanction name).
+  const facilityNo = fp?.sanctionNo && [fp.sanctionNo, fp.sanctionName].filter(Boolean).join(" – ");
   title = r.type + " request";
   sub = r.id;
   body = (
@@ -23,7 +26,7 @@ export function requestDetail(workspace) {
       {details(
         [
           ["Customer", customerName(r.proposalId)],
-          ["Facility No", data.proposals.find((p) => p.id === r.proposalId)?.sanctionNo || "No facility no. yet"],
+          ["Facility No", facilityNo || "No facility no. yet"],
           ["LAS application", r.proposalId],
           ["Amount", money(r.amount)],
           ["Reference", r.reference],

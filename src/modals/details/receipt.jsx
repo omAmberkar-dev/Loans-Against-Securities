@@ -9,6 +9,7 @@ import { Table } from "../../components/Table.jsx";
 import { date, money, num } from "../../utils/format.js";
 import { purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
 import { details, section } from "./detailsGrid.jsx";
+import { CompanyCode } from "../../components/SapName.jsx";
 export function receiptDetail(workspace) {
   const { busy, checker, customerName, data, modal, rejectReceipt, run, user } = workspace;
   let title = "",
@@ -24,7 +25,7 @@ export function receiptDetail(workspace) {
       <Badge>{statusLabel(r.status)}</Badge>
       {details(
         [
-          ["Company Code", dash(r.companyCode)],
+          ["Company Code", r.companyCode && <CompanyCode code={r.companyCode} />],
           ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
           ["Sanction", dash(r.sanctionNo)],
           ["Disbursement", dash(r.disbursementNo)],

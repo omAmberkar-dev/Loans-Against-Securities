@@ -1,8 +1,10 @@
 /*
  * Tab 2: the drawdown register, with a global search, per-column filters and sorting.
- * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No
- * is SAP's SrNo and opens that drawdown's detail; a row SAP has not numbered (simulation)
- * shows the LAS request it is, marked as such, never an invented number.
+ * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No (the
+ * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
+ * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
+ * not numbered (simulation) shows the LAS request it is, marked as such, never an invented
+ * number.
  */
 import React, { useEffect, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
@@ -16,9 +18,11 @@ import { date } from "../../utils/format.js";
 
 /* [key, label, shown text, kind]. A filter matches the shown text, so dates filter as DD-MM-YYYY. */
 const COLS = [
-  ["drawdownNo", "Drawdown No", (r) => r.drawdownNo || r.requestId, "link"],
-  ["transactionNo", "TRM Deal No", (r) => r.transactionNo || "–"],
-  ["facilityNo", "Facility No", (r) => r.facilityNo],
+  // SAP's number for the drawdown request (LasDrawdown SrNo), named as the business does.
+  ["drawdownNo", "Drawdown Request ID", (r) => r.drawdownNo || r.requestId, "request"],
+  // The drawdown's TRM deal, which SAP makes when the checker approves: the link.
+  ["transactionNo", "Drawdown No", (r) => r.transactionNo || NOT_ASSIGNED, "link"],
+  ["facilityNo", "Facility No", (r) => r.facilityNo, "facility"],
   ["bp", "BP", (r) => r.bp],
   ["bpName", "BP Name", (r) => r.bpName],
   ["productType", "Product Type", (r) => r.productType],
@@ -32,23 +36,34 @@ const COLS = [
 ];
 const sortValue = (key, r) => (key === "drawdownNo" ? r.drawdownNo || r.requestId : r[key]) ?? "";
 
-/* The Drawdown No cell: a link to the drawdown's detail, SAP's number in it. */
+/* The Drawdown No cell: the link to the drawdown's detail. Every row has one; a drawdown
+   SAP has not given its number yet (it does on the checker's approval) says so, and why. */
+const NOT_ASSIGNED = "Not assigned yet";
+const notAssignedWhy = (r) =>
+  r.status === "Rejected" ? "Rejected: SAP gives no Drawdown No" : "SAP assigns it when the checker approves";
 function DrawdownNo({ r, onOpen }) {
-  const sap = !!r.drawdownNo;
   return (
     <>
       <button
         type="button"
         className="table-link"
-        aria-label={`Open drawdown ${r.drawdownNo || r.requestId}`}
+        aria-label={`Open drawdown ${r.transactionNo || r.drawdownNo || r.requestId}`}
         onClick={() => onOpen(r)}
       >
-        {r.drawdownNo || r.requestId}
+        {r.transactionNo || NOT_ASSIGNED}
       </button>
-      {!sap && <small className="ld-sub">LAS request; no SAP number</small>}
+      {!r.transactionNo && <small className="ld-sub">{notAssignedWhy(r)}</small>}
     </>
   );
 }
+
+/* The Drawdown Request ID cell: SAP's number for the request, as text. */
+const RequestId = ({ r }) => (
+  <>
+    {r.drawdownNo || r.requestId}
+    {!r.drawdownNo && <small className="ld-sub">LAS request; no SAP number</small>}
+  </>
+);
 
 export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, active = true }) {
   // Each row's product description from SAP's product types (none until they load),
@@ -62,6 +77,10 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     );
   }, [active, types]);
   const drawdowns = rows.map((r) => ({ ...r, productDesc: r.productDesc || types?.get(r.productType) || "" }));
+  // A column with nothing in it on any row is left out (the numbers' columns always stay).
+  const shownCols = COLS.filter(
+    ([, , show, kind]) => kind === "link" || kind === "request" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
+  );
   const [search, setSearch] = useState(""),
     [cols, setCols] = useState({}),
     [size, setSize] = useState(20),
@@ -89,7 +108,20 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     setSort({ key: "startDate", dir: -1 });
   };
   const cell = (r, k, show, kind) =>
-    kind === "link" ? <DrawdownNo r={r} onOpen={onOpen} /> : kind === "status" ? (r.status ? <Badge>{r.status}</Badge> : "–") : show(r);
+    kind === "link" ? (
+      <DrawdownNo r={r} onOpen={onOpen} />
+    ) : kind === "request" ? (
+      <RequestId r={r} />
+    ) : kind === "status" ? (
+      r.status ? <Badge>{r.status}</Badge> : "–"
+    ) : kind === "facility" ? (
+      <>
+        {r.facilityNo || "–"}
+        {r.facilityNo && r.facilityDesc && <small className="ld-sub">{r.facilityDesc}</small>}
+      </>
+    ) : (
+      show(r)
+    );
   return (
     <section className="panel">
       <header className="panel-head">
@@ -124,7 +156,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
         <table className="ld-table">
           <thead>
             <tr>
-              {COLS.map(([k, label, , kind]) => (
+              {shownCols.map(([k, label, , kind]) => (
                 <th key={k} className={kind === "num" ? "numeric" : undefined}>
                   <button onClick={() => setSort({ key: k, dir: sort.key === k ? -sort.dir : 1 })}>
                     {label}
@@ -134,7 +166,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
               ))}
             </tr>
             <tr className="ld-colfilters">
-              {COLS.map(([k, label, , kind]) => (
+              {shownCols.map(([k, label, , kind]) => (
                 <th key={k}>
                   <input
                     aria-label={"Filter " + label}
@@ -149,7 +181,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
           <tbody>
             {shown.map((r) => (
               <tr key={r.id}>
-                {COLS.map(([k, , show, kind]) => (
+                {shownCols.map(([k, , show, kind]) => (
                   <td key={k} className={kind === "num" ? "numeric" : undefined}>
                     {cell(r, k, show, kind)}
                   </td>

@@ -9,6 +9,7 @@ import { bucketOf, fmtAmount, pctText, statusOf, utilisationPct } from "./loanRu
 import { date } from "../../utils/format.js";
 import { NO_APPLICATION } from "../../modals/details/facility.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
+import { CompanyCode } from "../../components/SapName.jsx";
 
 const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "red", ACTIVE: "green" };
 const blank = { q: "", txn: "", co: "", status: "", bucket: "" };
@@ -118,11 +119,14 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
               {shown.map((r, i) => (
                 <tr key={r.id}>
                   <td>{current * size + i + 1}</td>
-                  <td>{r.coCode}</td>
+                  <td>
+                    <CompanyCode code={r.coCode} fallback="" />
+                  </td>
                   <td>
                     <button type="button" className="table-link" aria-label={`Open facility ${r.facilityNo || r.id}`} onClick={() => onFacility(r)}>
                       {r.facilityNo || NO_FACILITY}
                     </button>
+                    {r.facilityDesc && <small className="ld-sub">{r.facilityDesc}</small>}
                     {!r.applicationId && <small className="ld-sub">{NO_APPLICATION}</small>}
                   </td>
                   <td>{r.bp}</td>

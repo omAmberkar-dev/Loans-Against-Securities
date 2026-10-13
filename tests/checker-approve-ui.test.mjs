@@ -35,7 +35,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.equal(p.stage, 30);
   // Another application, saved in SAP: listed by SAP's serial number, not LAS's id.
   const saved = state.proposals.find((x) => x.id !== p.id && x.stage < 31);
-  Object.assign(saved, { sapSrNo: "10000047", companyCode: "9990" });
+  Object.assign(saved, { sapSrNo: "10000047", companyCode: "9990", sanctionName: "UTI LAS credit line" });
   const requests = [];
   let release,
     attempt = 0;
@@ -79,7 +79,8 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const links = [...doc.querySelectorAll(".table-link")];
   const savedLink = links.find((b) => b.querySelector("b")?.textContent === "10000047");
   assert.ok(savedLink, "the SAP serial number is the link");
-  assert.match(savedLink.textContent, /Company code 9990/);
+  // The sanction description under the number, not the company.
+  assert.equal(savedLink.textContent, "10000047UTI LAS credit line");
   assert.ok(!links.some((b) => b.querySelector("b")?.textContent === saved.id), "no LAS id for an application SAP holds");
   assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).textContent, /Not in SAP; LAS reference/);
   const review = dialogs()[0];

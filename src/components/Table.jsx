@@ -11,12 +11,25 @@ import { money } from "../utils/format.js";
  */
 const numeric = (c) => c.numeric ?? /\(₹\)/.test(c.label);
 /*
+ * A column with nothing in it is left out (human, 2026-10-13): one whose every row is blank
+ * ("", null, or the "—" / "–" placeholders), judged on all the rows, not the filtered ones,
+ * so columns do not come and go while filtering. Kept whatever it holds: the link column,
+ * a column marked `keep`, one drawn from other fields (a render whose key is on no row:
+ * an action button, say), and every column while there are no rows at all.
+ */
+const blank = (v) => v === undefined || v === null || v === "" || v === "—" || v === "–";
+const hasData = (c, rows) =>
+  c.keep ||
+  !rows.length ||
+  (c.render && !rows.some((r) => Object.hasOwn(r, c.key))) ||
+  rows.some((r) => !blank(c.export ? c.export(r) : r[c.key]));
+/*
  * A row opens from its first cell — the id, reference or name that identifies it — or
  * from the column marked `link: true` when the identifier is not the first column. There
  * is no separate "View" column: the same click, in the place the eye already is.
  */
 export function Table({
-  cols,
+  cols: allCols,
   rows,
   name = "Records",
   onRow,
@@ -59,7 +72,8 @@ export function Table({
     });
   const size = plain ? Math.max(1, list.length) : 8;
   const pages = Math.max(1, Math.ceil(list.length / size));
-  const linkAt = Math.max(0, cols.findIndex((c) => c.link));
+  const linkCol = allCols[Math.max(0, allCols.findIndex((c) => c.link))];
+  const cols = allCols.filter((c) => c === linkCol || hasData(c, rows));
   const current = Math.min(page, pages - 1);
   return (
     <div className={"data-table" + (plain ? " plain" : "")}>
@@ -159,7 +173,7 @@ export function Table({
           <tbody>
             {list.slice(current * size, current * size + size).map((r, i) => (
               <tr key={r.id || i}>
-                {cols.map((c, j) => (
+                {cols.map((c) => (
                   <td
                     key={c.key}
                     className={
@@ -168,7 +182,7 @@ export function Table({
                         .join(" ") || undefined
                     }
                   >
-                    {j === linkAt && onRow ? (
+                    {c === linkCol && onRow ? (
                       <button
                         className="table-link"
                         aria-label={"Open " + (r.name || r.id || "record")}

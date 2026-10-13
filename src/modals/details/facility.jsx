@@ -6,6 +6,7 @@ import React from "react";
 import { fmtAmount } from "../../pages/loans/loanRules.js";
 import { date } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
+import { CompanyCode } from "../../components/SapName.jsx";
 
 /* The reason, as the workbench row's note and this dialog give it. */
 export const NO_APPLICATION = "No LAS application";
@@ -26,8 +27,9 @@ export function facilityDetail(workspace) {
         </div>
         {details(
           [
-            ["Company code", f.coCode],
+            ["Company code", f.coCode && <CompanyCode code={f.coCode} />],
             ["Facility No", f.facilityNo],
+            ["Description", f.facilityDesc],
             ["Business partner", [f.bp, f.bpName].filter(Boolean).join(" – ")],
             ["Start date", f.startDate && date(f.startDate)],
             ["End date", f.endDate && date(f.endDate)],

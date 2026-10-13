@@ -193,7 +193,7 @@ export async function runCommand({ req, res, user: u }) {
       message:
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
-          : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+          : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
     });
   /* A drawdown approved in live mode names its TRM deal. */
   if (pre?.instrument)
@@ -201,7 +201,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       transactionNo: pre.instrument.number,
-      message: `Drawdown approved. Interest Rate Instrument ${pre.instrument.number} created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
+      message: `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
     });
   /* A drawdown decision in live mode says what SAP's row now holds. */
   if (pre?.lasDrawdownStatus)
@@ -216,7 +216,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       srNo: pre.lasDrawdown.srNo,
-      message: `Drawdown created. Drawdown No: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
+      message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

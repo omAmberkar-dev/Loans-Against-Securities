@@ -89,7 +89,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   };
 
   await open(toReject);
-  // Request No: SAP's Drawdown No where SAP holds one; in simulation the LAS reference, marked.
+  // Request No: SAP's Drawdown Request ID where SAP holds one; in simulation the LAS reference, marked.
   assert.equal(doc.querySelector(`button[aria-label="Open ${toReject}"]`).textContent, `${toReject}LAS request; not in SAP`);
   const head = dialog().querySelector(".modal-head").textContent;
   assert.match(head, /Drawdown Approval/);

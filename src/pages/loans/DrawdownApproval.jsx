@@ -6,7 +6,7 @@
  * decision, reason } the review form sent, on the LAS request SAP's SrNo belongs to;
  * Reject needs the checker's remarks, which the server already requires as its reason.
  * A row raised outside LAS has no request, so it can only be read here. The maker opens
- * the same view from the List of Drawdowns (its Drawdown No link), read-only: no remarks
+ * the same view from the List of Drawdowns (its Drawdown Request ID link), read-only: no remarks
  * box and no decision.
  */
 import React, { useEffect, useState, useSyncExternalStore } from "react";
@@ -16,6 +16,7 @@ import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { unpadded } from "../../forms/workflowForms.js";
 import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
+import { CompanyCode } from "../../components/SapName.jsx";
 
 const DASH = "–";
 const shown = (v) => (v === undefined || v === null || v === "" ? DASH : v);
@@ -97,16 +98,17 @@ function DrawdownApprovalBody({ d, canDecide }) {
       <dl className="dd-strip">
         <Item label="Maker / Created by">{shown(d.maker)}</Item>
         <Item label="Submitted on">{dmy(d.createdOn)}</Item>
-        <Item label="Drawdown No (SAP)">{shown(d.srNo)}</Item>
+        <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
         <Item label="LAS request">{shown(d.requestId)}</Item>
-        <Item label="TRM deal (Instrument)">{shown(d.transactionNo)}</Item>
+        {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
+        <Item label="Drawdown No">{shown(d.transactionNo)}</Item>
         {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
       </dl>
 
       <section className="dd-card">
         <h3>Facility Summary</h3>
         <dl className="dd-grid">
-          <Item label="Facility No">{shown(d.sanctionNo)}</Item>
+          <Item label="Facility No">{d.sanctionNo ? [d.sanctionNo, d.sanctionName].filter(Boolean).join(" – ") : DASH}</Item>
           {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
           <Item label="BP – BP Name">{bp}</Item>
           <Item label="Currency">{d.currency ? <span className="ld-pill blue">{d.currency}</span> : DASH}</Item>
@@ -119,7 +121,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
       </section>
 
       <Card title="Transaction Details">
-        <Item label="Company Code">{shown(d.companyCode)}</Item>
+        <Item label="Company Code">
+          <CompanyCode code={d.companyCode} fallback={DASH} />
+        </Item>
         <Item label="Business Partner">{bp}</Item>
         <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
       </Card>
@@ -204,7 +208,7 @@ export function drawdownApprovalDetail(workspace, d) {
     title: workspace.checker ? "Drawdown Approval" : "Drawdown",
     sub: (
       <span className="dd-head">
-        {d.srNo ? `Drawdown No ${d.srNo}` : d.requestId} <span className={"ld-pill " + tone}>{text}</span>
+        {d.srNo ? `Drawdown Request ID ${d.srNo}` : d.requestId} <span className={"ld-pill " + tone}>{text}</span>
       </span>
     ),
     body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,

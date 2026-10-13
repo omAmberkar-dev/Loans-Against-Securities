@@ -11,6 +11,7 @@ import { date, money, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
 import { details, section } from "./detailsGrid.jsx";
+import { CompanyCode } from "../../components/SapName.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -151,10 +152,10 @@ export function proposalDetail(workspace) {
     <>
       {details(
         [
-          ["Application No (SAP)", p.sapSrNo],
-          ["Company code", p.companyCode],
+          ["Sanction Request No.", p.sapSrNo],
+          ["Company code", p.companyCode && <CompanyCode code={p.companyCode} />],
           // SAP's facility number (FinancialTransaction), set when the checker approves.
-          ["Facility No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
+          ["Facility No", p.sanctionNo ? [p.sanctionNo, p.sanctionName].filter(Boolean).join(" – ") : p.stage < 31 ? "Pending sanction approval" : ""],
           ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
           ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
           ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],

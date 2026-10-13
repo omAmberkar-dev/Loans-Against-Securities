@@ -26,7 +26,7 @@ export function LoansPage() {
   const queue = useApiDrawdowns(data, !maker);
   // The maker's page is the Drawdown Workbench; the checker keeps the original page below.
   if (maker) return <LoanDrawdownsMaker />;
-  const rows = queueRows(queue.records, data.requests, customerName, (id) => data.proposals.find((p) => p.id === id)?.sanctionNo);
+  const rows = queueRows(queue.records, data.requests, customerName, (id) => data.proposals.find((p) => p.id === id));
   const waiting = rows.filter((r) => r.status === "Pending").length;
   return (
     <>

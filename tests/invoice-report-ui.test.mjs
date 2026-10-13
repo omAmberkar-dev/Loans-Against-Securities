@@ -161,10 +161,13 @@ test("Invoice Report: checker only, read-only, filtered by company, due dates an
   const head = [...c.doc.querySelectorAll(".rc-workflow .panel")[1].querySelectorAll("thead th")].map((th) => th.textContent);
   assert.deepEqual(head.map((h) => h.replace(/\s*⇅?$/, "")).slice(0, 12), ["Invoice No.", "Invoice Date", "Flow Type", "Company Code", "Customer", "Sanction", "Due Date", "Due Amount", "Outstanding", "Currency", "Interest Calc.", "Status"]);
   const rowOf = (id) => [...c.doc.querySelectorAll(".rc-workflow .panel")[1].querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td").textContent === id);
+  // The company's name arrives with SAP's company list, after the row itself.
+  await c.until(() => /1000 – NIIF IFL/.test(rowOf("INV-A")?.textContent || ""), "company name");
   const cells = [...rowOf("INV-A").querySelectorAll("td")].map((td) => td.textContent);
   assert.equal(cells[0], "INV-A");
   assert.equal(cells[2], "Interest");
-  assert.equal(cells[3], "1000");
+  // The company code with its name, from the same SAP list as the filter.
+  assert.equal(cells[3], "1000 – NIIF IFL");
   assert.equal(cells[4], "Acme Infra Limited0700000121");
   assert.equal(cells[5], "100352Acme LAS");
   assert.match(cells[7], /1,500\.50/);

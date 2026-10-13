@@ -332,7 +332,7 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
           "Workbook Sheet4 A9:F13",
           [
             { key: "code", label: "Code" },
-            { key: "workbook", label: "Loan type", wrap: true },
+            { key: "workbook", label: "Product type", wrap: true },
             { key: "sheetSap", label: "SAP product · Sheet4" },
             { key: "productSap", label: "SAP product · LAS Central" },
             { key: "rate", label: "Rate · Sheet4" },

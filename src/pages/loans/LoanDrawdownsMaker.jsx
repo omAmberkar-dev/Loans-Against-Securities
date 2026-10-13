@@ -3,7 +3,7 @@
  * stay mounted, so switching tabs keeps each one's filters. Create Drawdown raises a real
  * LAS drawdown request (loanService.js). The List of Drawdowns is GET /api/sap/drawdowns,
  * re-read whenever the workspace changes (so a new drawdown shows with SAP's number), and
- * each Drawdown No opens that drawdown's detail.
+ * each Drawdown Request ID opens that drawdown's detail.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";

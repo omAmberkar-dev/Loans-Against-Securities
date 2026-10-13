@@ -33,6 +33,7 @@ export function RiskPage() {
     .map((p) => ({
       id: p.id,
       facilityNo: p.sanctionNo || "",
+      facilityDesc: p.sanctionName || "",
       applicationId: p.id,
       name: customer(p.customerId)?.name,
       customerCode: customer(p.customerId)?.customerCode || "—",
@@ -213,7 +214,7 @@ export function RiskPage() {
           scenarios={data.scenarios}
           customerName={customerName}
           customerCodeOf={customerCodeOf}
-          facilityNoOf={(id) => data.proposals.find((p) => p.id === id)?.sanctionNo}
+          proposalOf={(id) => data.proposals.find((p) => p.id === id)}
           issuerOf={(id) => security(id)?.issuer || "—"}
         />
       ) : tab === "sales" ? (
