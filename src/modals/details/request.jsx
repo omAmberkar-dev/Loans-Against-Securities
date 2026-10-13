@@ -28,7 +28,7 @@ export function requestDetail(workspace) {
         ["Reference", r.reference],
         ["Created", date(r.createdAt)],
         ["Checker", r.approvedBy],
-        ["Reason", r.reason],
+        ["Remarks", r.reason],
       ])}
     </>
   );

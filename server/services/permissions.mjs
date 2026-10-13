@@ -28,8 +28,9 @@ export const permissions = {
   receiptSubmit: ["maker", "admin"],
   receiptApprove: ["checker", "admin"],
   receiptReject: ["checker", "admin"],
-  // The maker allocates what the checker approved; allocation has no second approval.
-  receiptAllocate: ["maker", "admin"],
+  // Only the checker allocates an approved receipt, with no second approval (human,
+  // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
+  receiptAllocate: ["checker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],

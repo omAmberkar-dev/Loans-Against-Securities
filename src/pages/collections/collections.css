@@ -370,3 +370,32 @@
 .rc-clip.rc-clip-s {
   max-width: 120px;
 }
+
+/* Invoice Report (checker): the selection criteria in one row, wrapping on narrow screens. */
+.rc-criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px 16px;
+  align-items: end;
+  padding: 2px 20px 18px;
+}
+.rc-criteria input[type="date"] {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.rc-criteria input[aria-invalid="true"] {
+  border-color: var(--rc-red);
+}
+.rc-criteria .combo-trigger {
+  height: 38px;
+  min-height: 38px;
+  border-radius: 6px;
+}
+.rc-criteria-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.rc-criteria-note {
+  margin: -6px 20px 16px;
+}

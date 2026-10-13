@@ -39,9 +39,11 @@ import "./collections.css";
 let nextKey = 0;
 const newRow = () => ({ key: ++nextKey, customer: "", sanctionNo: "", disbursement: "", purpose: "", utrType: "R", utrNo: "", date: "", amount: "" });
 
-/* The grid's columns, in the reference's order; every one is required. */
+/* The grid's columns, in the reference's order; all but Sanction and Disbursement No. are
+   required (human, 2026-10-12). */
 const COLUMNS = ["Customer", "Sanction", "Disbursement No.", "Purpose of Collection", "UTR Type", "UTR No.", "Receipt Date", "Receipt Amount (₹)"];
 const COLUMN_CLASS = ["rc-c-customer", "rc-c-sanction", "rc-c-disb", "rc-c-purpose", "rc-c-utrtype", "rc-c-utr", "rc-c-date", "rc-c-amount"];
+const OPTIONAL = ["Sanction", "Disbursement No."];
 
 export function CreateReceiptTab() {
   const { reload, setNotice } = useWorkspace();
@@ -108,8 +110,6 @@ export function CreateReceiptTab() {
     for (const r of rows) {
       const f = {};
       if (!r.customer) f.customer = "Select Customer";
-      if (!r.sanctionNo) f.sanctionNo = "Select Sanction";
-      if (!r.disbursement) f.disbursement = "Select Disbursement";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
       const utr = r.utrNo.trim().toUpperCase();
@@ -223,7 +223,7 @@ export function CreateReceiptTab() {
                     {COLUMNS.map((c, i) => (
                       <th key={c} className={COLUMN_CLASS[i] + (c.includes("(₹)") ? " numeric" : "")}>
                         {c}
-                        <em> *</em>
+                        {!OPTIONAL.includes(c) && <em> *</em>}
                       </th>
                     ))}
                   </tr>

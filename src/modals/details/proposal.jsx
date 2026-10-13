@@ -5,7 +5,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
-import { nf } from "../../forms/fields.js";
+import { nf, remarks } from "../../forms/fields.js";
 import { download } from "../../utils/export.js";
 import { date, money, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -88,15 +88,15 @@ export function CheckerDecision({ p, onDone }) {
   if (!pendingApproval(p)) return null;
   const decide = (title, action, label) => () => {
     onDone?.();
-    form(title, action, [nf("reference", label)], {}, { id: p.id });
+    form(title, action, [remarks("reference", label)], {}, { id: p.id });
   };
   return (
     <>
       <ApproveButton p={p} onDone={onDone} />
-      <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection reason")}>
+      <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection remarks")}>
         Reject
       </Button>
-      <Button secondary onClick={decide("Pushback", "proposalReverse", "Reason for returning")}>
+      <Button secondary onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
         Pushback
       </Button>
     </>
@@ -159,14 +159,14 @@ export function proposalDetail(workspace) {
       {p.returned && (
         <div className="notice amber" role="status">
           <span>
-            Returned to the maker by {p.returnedBy}
-            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}: {p.returnReason}
+            Pushed back to the maker by {p.returnedBy}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason}
           </span>
         </div>
       )}
       {p.stage === 99 && p.rejectionReason && (
         <div className="error" role="status">
-          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}: {p.rejectionReason}
+          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks: {p.rejectionReason}
         </div>
       )}
       {/* In the form's order: collateral above the loan terms. */}

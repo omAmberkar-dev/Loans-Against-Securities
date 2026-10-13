@@ -3,7 +3,7 @@
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { nf } from "../../forms/fields.js";
+import { nf, remarks } from "../../forms/fields.js";
 import { date, money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
 export function collateralDetail(workspace) {
@@ -41,7 +41,7 @@ export function collateralDetail(workspace) {
         ["Expiry", date(c.expiry)],
         ["Maker", c.createdBy],
         ...(c.otpReference ? [["Borrower OTP", c.otpReference]] : []),
-        ...(c.rejectionReason ? [["DP reason", c.rejectionReason]] : []),
+        ...(c.rejectionReason ? [["Rejection remarks", c.rejectedBy ? `${c.rejectionReason} (${c.rejectedBy}${c.rejectedOn ? ", " + date(c.rejectedOn) : ""})` : c.rejectionReason]] : []),
         ...(c.substitutedFor ? [["Replaced", c.substitutedFor]] : []),
         ...(c.substitutedBy ? [["Replaced by", c.substitutedBy]] : []),
       ])}
@@ -121,7 +121,7 @@ export function collateralDetail(workspace) {
             form(
               "Record depository rejection",
               "pledgeReject",
-              [nf("reason", "Rejection reason")],
+              [remarks("reason", "Rejection remarks")],
               {},
               { id: c.id },
             )

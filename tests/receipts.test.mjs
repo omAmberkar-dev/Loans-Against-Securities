@@ -158,7 +158,31 @@ test("a receipt must name a real approved sanction of its customer and one of it
   submit(s, [row(d, { customer: "700000121" })]);
 });
 
-test("only a maker submits; only a checker decides; only a maker allocates", () => {
+test("Sanction and Disbursement are optional; a receipt without a sanction is approved but not allocated", () => {
+  const s = seed();
+  const { d } = facility(s);
+  // A sanction with no disbursement: allocated on the sanction as before.
+  const onSanction = submit(s, [row(d, { utrNo: "S-1", disbursement: "" })]).id;
+  const r1 = s.receipts.find((r) => r.id === onSanction);
+  assert.deepEqual([r1.proposalId, r1.sanctionNo, r1.disbursementId, r1.disbursementNo], ["P2026-001", "100352", "", ""]);
+  tx(s, checker, "receiptApprove", { id: onSanction });
+  tx(s, checker, "receiptAllocate", { id: onSanction });
+  assert.equal(s.receipts.find((r) => r.id === onSanction).status, "Allocated");
+
+  // Neither: stored for the customer, named from its LAS application.
+  const bare = submit(s, [row(d, { utrNo: "S-2", sanctionNo: "", disbursement: undefined })]).id;
+  const r2 = s.receipts.find((r) => r.id === bare);
+  assert.deepEqual([r2.proposalId, r2.sanctionNo, r2.disbursementNo, r2.customerName, r2.status], [null, "", "", "Acme Infra Limited", "Pending"]);
+  tx(s, checker, "receiptApprove", { id: bare });
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id: bare }), /has no sanction, so it cannot be allocated/);
+  assert.equal(s.receipts.find((r) => r.id === bare).status, "Approved");
+
+  // A disbursement still needs its sanction; the customer must still be one LAS holds.
+  assert.throws(() => submit(s, [row(d, { utrNo: "S-3", sanctionNo: "" })]), /A Disbursement needs its Sanction/);
+  assert.throws(() => submit(s, [row(d, { utrNo: "S-4", sanctionNo: "", disbursement: "", customer: "0700000999" })]), /has no LAS application in company code 1000/);
+});
+
+test("only a maker submits; only a checker decides; only a checker allocates", () => {
   const s = seed();
   const { d } = facility(s);
   assert.throws(() => submit(s, [row(d)], checker), /role cannot/);
@@ -166,15 +190,25 @@ test("only a maker submits; only a checker decides; only a maker allocates", () 
   assert.throws(() => tx(s, maker, "receiptApprove", { id }), /role cannot/);
   assert.throws(() => tx(s, maker, "receiptReject", { id, reason: "x" }), /role cannot/);
   tx(s, checker, "receiptApprove", { id });
-  assert.throws(() => tx(s, checker, "receiptAllocate", { id }), /role cannot/);
-  tx(s, maker, "receiptAllocate", { id, principal: true });
+  // The maker cannot allocate, and the refusal changes nothing.
+  assert.throws(() => tx(s, maker, "receiptAllocate", { id, principal: true }), /role cannot/);
+  assert.equal(s.receipts.find((x) => x.id === id).status, "Approved");
+  tx(s, checker, "receiptAllocate", { id, principal: true });
+  const r = s.receipts.find((x) => x.id === id);
+  assert.deepEqual([r.status, r.allocatedBy], ["Allocated", "checker"]);
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id }), /already been allocated/);
+  assert.throws(() => tx(s, maker, "receiptAllocate", { id }), /role cannot/);
+  // Admin holds both roles, as for every other checker command.
+  const second = submit(s, [row(d, { utrNo: "UTR0002" })]).id;
+  tx(s, checker, "receiptApprove", { id: second });
+  tx(s, admin, "receiptAllocate", { id: second });
 });
 
 test("a pending or rejected receipt cannot be allocated; approval and rejection happen once", () => {
   const s = seed();
   const { d } = facility(s);
   const pending = submit(s, [row(d, { utrNo: "P-1" })]).id;
-  assert.throws(() => tx(s, maker, "receiptAllocate", { id: pending }), /Only an approved receipt/);
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id: pending }), /Only an approved receipt/);
   assert.equal(s.receipts.find((r) => r.id === pending).status, "Pending");
 
   tx(s, checker, "receiptApprove", { id: pending });
@@ -186,7 +220,7 @@ test("a pending or rejected receipt cannot be allocated; approval and rejection 
   tx(s, checker, "receiptReject", { id: bad, reason: "UTR not on the statement" });
   const rejected = s.receipts.find((r) => r.id === bad);
   assert.deepEqual([rejected.status, rejected.reason, rejected.rejectedBy], ["Rejected", "UTR not on the statement", "checker"]);
-  assert.throws(() => tx(s, maker, "receiptAllocate", { id: bad }), /Only an approved receipt/);
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id: bad }), /Only an approved receipt/);
   assert.throws(() => tx(s, checker, "receiptApprove", { id: bad }), /already been processed/);
   // A rejected receipt's UTR may be entered again.
   submit(s, [row(d, { utrNo: "R-1" })]);
@@ -212,14 +246,14 @@ test("allocation needs no second approval, is persisted, and cannot be repeated"
   assert.equal(approved.status, "Approved");
   assert.deepEqual(approved.allocations, []);
 
-  tx(s, maker, "receiptAllocate", { id, principal: false });
+  tx(s, checker, "receiptAllocate", { id, principal: false });
   const done = s.receipts.find((r) => r.id === id);
   assert.equal(done.status, "Allocated"); // one step from Approved: no approval of the allocation
-  assert.equal(done.allocatedBy, "maker");
+  assert.equal(done.allocatedBy, "checker");
   assert.equal(done.allocatedOn, today());
   assert.equal(done.allocations.reduce((a, x) => a + x.amount, 0), 1000);
   assert.equal(s.invoices[0].balance, 0);
-  assert.throws(() => tx(s, maker, "receiptAllocate", { id }), /already been allocated/);
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id }), /already been allocated/);
   assert.equal(s.invoices[0].balance, 0);
 });
 

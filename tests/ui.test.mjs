@@ -792,9 +792,12 @@ test("operations approves and rejects a verified customer from the customer moda
   // sentence is what the operator is shown.
   button("Reject for operations").click();
   await until(() => doc.querySelector("[role=dialog] form"));
-  const reason = doc.querySelector("[role=dialog] form input");
+  // The remarks are a multi-line box.
+  const reason = doc.querySelector("[role=dialog] form textarea");
+  assert.ok(reason, "no remarks box");
+  assert.match(doc.querySelector("[role=dialog] form").textContent, /Rejection remarks/);
   Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
+    dom.window.HTMLTextAreaElement.prototype,
     "value",
   ).set.call(reason, "no");
   reason.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -817,7 +820,7 @@ test("operations approves and rejects a verified customer from the customer moda
 
   // The same form with a real reason returns the customer to the maker.
   Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
+    dom.window.HTMLTextAreaElement.prototype,
     "value",
   ).set.call(reason, "documents do not match PAN");
   reason.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -829,6 +832,11 @@ test("operations approves and rejects a verified customer from the customer moda
     );
   await until(() => customer().status === "Draft");
   assert.equal(customer().verifiedBy, "");
+  // The remarks are kept on the customer for the maker, with who and when.
+  assert.deepEqual(
+    [customer().opsRejectionReason, customer().opsRejectedBy],
+    ["documents do not match PAN", "operations"],
+  );
 
   // Walk it back to Verified and approve it through the modal instead.
   command(state, maker, "customerDedupe", { id: created.id });

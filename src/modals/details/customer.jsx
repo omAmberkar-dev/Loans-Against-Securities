@@ -5,8 +5,9 @@ import { Download, FileText } from "lucide-react";
 import { documentUrl } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
+import { date } from "../../utils/format.js";
 import { DocumentUpload } from "../../forms/DocumentUploadForm.jsx";
-import { nf } from "../../forms/fields.js";
+import { nf, remarks } from "../../forms/fields.js";
 import { details } from "./detailsGrid.jsx";
 export function customerDetail(workspace) {
   const {
@@ -50,6 +51,10 @@ export function customerDetail(workspace) {
         ["SAP customer", c.sapCustomer],
         ["Verified by", c.verifiedBy],
         ["Operations approval", c.opsApprovedBy],
+        // Operations' remarks when it last sent the customer back to the maker.
+        ...(c.opsRejectionReason
+          ? [["Operations rejection remarks", `${c.opsRejectionReason} (${c.opsRejectedBy}${c.opsRejectedOn ? ", " + date(c.opsRejectedOn) : ""})`]]
+          : []),
         [
           "City / State / Pincode",
           [c.city, c.state, c.pincode].filter(Boolean).join(" / "),
@@ -117,7 +122,7 @@ export function customerDetail(workspace) {
               form(
                 "Reject customer",
                 "customerOpsReject",
-                [nf("reason", "Rejection reason")],
+                [remarks("reason", "Rejection remarks")],
                 {},
                 { id: c.id },
               )

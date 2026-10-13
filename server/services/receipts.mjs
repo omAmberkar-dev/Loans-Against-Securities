@@ -61,40 +61,58 @@ const oneOf = (list, v, label) => {
   return code;
 };
 
+const optional = (v) => (typeof v === "string" ? v.trim() : "");
+
 /*
  * One submitted entry → the receipt record to store, or a DomainError saying what is
  * wrong with it. `seen` holds the UTR numbers earlier entries of the same submission use.
- * The sanction, its customer and the disbursement are checked against the LAS records
- * they must be allocated on: a sanction with no LAS application cannot be allocated.
+ *
+ * Sanction and Disbursement are optional (human, 2026-10-12). When given, they are
+ * checked against the LAS records they will be allocated on: a sanction with no LAS
+ * application cannot be allocated, and a disbursement must be an approved drawdown of
+ * that sanction. A receipt without a sanction is stored with no proposalId: it can be
+ * approved but not allocated (receiptAllocate says so), since allocation pays a
+ * sanction's dues — VERIFY REQUIRED: how such a receipt is to be allocated.
  */
 export function buildReceipt(s, u, row, batchId, seen) {
   const companyCode = required(row?.companyCode, "Company Code");
   const customer = required(row?.customer, "Customer");
-  const sanctionNo = required(row?.sanctionNo, "Sanction");
-  const disbursementId = required(row?.disbursement, "Disbursement");
+  const sanctionNo = optional(row?.sanctionNo);
+  const disbursementId = optional(row?.disbursement);
   const purpose = oneOf(COLLECTION_PURPOSES, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
   const utrNo = required(row.utrNo, "UTR No.");
   const when = isoDate(row.date);
   if (when > today()) throw new DomainError("Receipt Date cannot be in the future.");
   const amount = round(number(row.amount, 0.01));
+  if (disbursementId && !sanctionNo) throw new DomainError("A Disbursement needs its Sanction.");
 
-  const p = s.proposals.find((x) => x.companyCode === companyCode && String(x.sanctionNo ?? "") === sanctionNo);
-  if (!p)
-    throw new DomainError(
-      `Sanction ${sanctionNo} in company code ${companyCode} has no LAS application, so a receipt on it cannot be allocated.`,
+  let p = null,
+    d = null;
+  if (sanctionNo) {
+    p = s.proposals.find((x) => x.companyCode === companyCode && String(x.sanctionNo ?? "") === sanctionNo);
+    if (!p)
+      throw new DomainError(
+        `Sanction ${sanctionNo} in company code ${companyCode} has no LAS application, so a receipt on it cannot be allocated.`,
+      );
+    if (p.stage === 99 || p.returned) throw new DomainError(`Sanction ${sanctionNo} is not an approved sanction.`);
+    if (unpadded(p.partner) !== unpadded(customer))
+      throw new DomainError(`Sanction ${sanctionNo} does not belong to customer ${customer}.`);
+  }
+  if (disbursementId) {
+    d = s.requests.find(
+      (r) =>
+        r.type === "Drawdown" &&
+        r.proposalId === p.id &&
+        (r.id === disbursementId || (r.sapSrNo && `${p.companyCode}/${r.sapSrNo}` === disbursementId)),
     );
-  if (p.stage === 99 || p.returned) throw new DomainError(`Sanction ${sanctionNo} is not an approved sanction.`);
-  if (unpadded(p.partner) !== unpadded(customer))
-    throw new DomainError(`Sanction ${sanctionNo} does not belong to customer ${customer}.`);
-  const d = s.requests.find(
-    (r) =>
-      r.type === "Drawdown" &&
-      r.proposalId === p.id &&
-      (r.id === disbursementId || (r.sapSrNo && `${p.companyCode}/${r.sapSrNo}` === disbursementId)),
-  );
-  if (!d) throw new DomainError(`Disbursement ${disbursementId} is not a drawdown of sanction ${sanctionNo}.`);
-  if (d.status !== "Approved") throw new DomainError(`Disbursement ${disbursementId} has not been approved.`);
+    if (!d) throw new DomainError(`Disbursement ${disbursementId} is not a drawdown of sanction ${sanctionNo}.`);
+    if (d.status !== "Approved") throw new DomainError(`Disbursement ${disbursementId} has not been approved.`);
+  }
+  // With no sanction, the customer is still one LAS holds in the company (the screen
+  // offers only those); its name comes from that application.
+  const named = p || s.proposals.find((x) => x.companyCode === companyCode && unpadded(x.partner) === unpadded(customer));
+  if (!named) throw new DomainError(`Customer ${customer} has no LAS application in company code ${companyCode}.`);
 
   // One UTR, one receipt: a rejected receipt's UTR may be entered again.
   const key = utrNo.toUpperCase();
@@ -105,13 +123,13 @@ export function buildReceipt(s, u, row, batchId, seen) {
   return {
     id: id("RCT"),
     batchId,
-    proposalId: p.id,
+    proposalId: p ? p.id : null,
     companyCode,
     customerCode: customer,
-    customerName: p.partnerDesc || "",
+    customerName: named.partnerDesc || "",
     sanctionNo,
-    disbursementId: d.id,
-    disbursementNo: d.sapSrNo || d.id,
+    disbursementId: d ? d.id : "",
+    disbursementNo: d ? d.sapSrNo || d.id : "",
     purpose,
     utrType,
     utrNo,

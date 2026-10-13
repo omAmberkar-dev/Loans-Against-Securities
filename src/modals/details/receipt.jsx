@@ -1,7 +1,7 @@
 /* The receipt record in the detail modal: its title, subtitle, body and the actions
    the signed-in role may take on it. The checker reviews exactly the record the maker
-   submitted (all its fields, read-only) and approves or rejects it; the maker allocates
-   an approved one. */
+   submitted (all its fields, read-only) and approves or rejects it. Allocation is done on
+   the checker's Allocations page (Receipts to be Allocated), not here. */
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
@@ -10,7 +10,7 @@ import { date, money, num } from "../../utils/format.js";
 import { purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
 import { details } from "./detailsGrid.jsx";
 export function receiptDetail(workspace) {
-  const { allocateReceipt, busy, checker, customerName, data, maker, modal, rejectReceipt, run, user } = workspace;
+  const { busy, checker, customerName, data, modal, rejectReceipt, run, user } = workspace;
   let title = "",
     sub = "",
     body = null,
@@ -36,7 +36,7 @@ export function receiptDetail(workspace) {
         ["Unallocated", money(r.unallocated)],
         ["Maker", r.createdBy],
         ...(r.approvedBy ? [["Approved by", `${r.approvedBy} on ${date(r.approvedOn)}`]] : []),
-        ...(r.rejectedBy ? [["Rejected by", `${r.rejectedBy} on ${date(r.rejectedOn)}`], ["Rejection reason", r.reason]] : []),
+        ...(r.rejectedBy ? [["Rejected by", `${r.rejectedBy} on ${date(r.rejectedOn)}`], ["Rejection remarks", r.reason]] : []),
         ...(r.allocatedBy ? [["Allocated by", `${r.allocatedBy} on ${date(r.allocatedOn)}`]] : []),
         ["Principal allocation", r.principal ? "Enabled" : "Disabled"],
       ])}
@@ -69,11 +69,6 @@ export function receiptDetail(workspace) {
             Approve
           </Button>
         </>
-      )}
-      {maker && r.status === "Approved" && (
-        <Button disabled={busy} onClick={() => allocateReceipt(r)}>
-          Allocate
-        </Button>
       )}
     </>
   );

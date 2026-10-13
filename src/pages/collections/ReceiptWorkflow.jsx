@@ -1,10 +1,13 @@
 /*
- * The receipt workflow inside Collections & invoicing. A maker sees Create Receipt,
- * Approved Receipts and Allocations; a checker sees Receipt Approval, Approved
- * Receipts and Allocations. (An admin holds both roles and sees both first
- * tabs.) Every list reads the workspace's receipts (data.receipts), the one record a
- * maker submits, a checker decides and the maker allocates, so both roles see the same
- * receipts and allocations. Allocation has no approval step of its own.
+ * The receipt workflow on the Collections page (named "Collections & invoicing" until
+ * 2026-10-13): the maker creates and submits receipts; the checker approves or rejects
+ * them and is the only role that allocates an approved one (no second approval); both
+ * view the allocations. A maker sees Create Receipt, Approved Receipts and Allocated
+ * (read-only); a checker sees Receipts to be Approved and Approved Receipts, allocates on
+ * the separate Allocations page (AllocationsPage.jsx) and reports invoices on the
+ * separate Invoicing page (InvoicingPage.jsx). (An admin holds both roles and sees both
+ * sets of tabs.) Every list reads the workspace's receipts (data.receipts), so both roles see the same records. The server enforces who
+ * may allocate (permissions.mjs receiptAllocate); the screens only follow it.
  */
 import React, { useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
@@ -115,7 +118,7 @@ function ReceiptApprovalTab() {
   const c = useReceiptColumns();
   const rows = data.receipts.filter((r) => r.status === RECEIPT_STATUS.awaiting);
   return (
-    <Panel className="rc-card" title="Receipt approval" subtitle="Open a receipt to review what the maker submitted, then approve or reject it">
+    <Panel className="rc-card" title="Receipts to be approved" subtitle="Open a receipt to review what the maker submitted, then approve or reject it">
       <Table
         cols={[c.id, c.customerCo, c.sanctionDisb, c.purpose, c.utrPair, c.receiptDate, c.amount, { key: "createdBy", label: "Maker" }, c.status]}
         rows={rows}
@@ -127,31 +130,22 @@ function ReceiptApprovalTab() {
   );
 }
 
-/* Both roles, tab 2: approved receipts the maker has yet to allocate. */
+/* Both roles, tab 2: approved receipts not yet allocated, read-only here. The checker
+   allocates them on the Allocations page. */
 function ApprovedReceiptsTab() {
-  const { data, maker, allocateReceipt, setModal } = useWorkspace();
+  const { checker, data, setModal } = useWorkspace();
   const c = useReceiptColumns();
   const rows = data.receipts.filter((r) => r.status === RECEIPT_STATUS.approved);
   return (
     <Panel
       className="rc-card"
       title="Approved receipts"
-      subtitle={maker ? "Approved by the checker and ready for you to allocate" : "Approved by the checker; the maker allocates them"}
+      subtitle={checker ? "Approved receipts not yet allocated; allocate them under Allocations → Receipts to be Allocated" : "Approved by the checker, who allocates them"}
     >
       <Table
         cols={[
           c.id, c.customerCo, c.sanctionDisb, c.purpose, c.utrPair, c.receiptDate, c.amount,
           { key: "approvedBy", label: "Approved by", render: (r) => r.approvedBy || "—" },
-          {
-            key: "action",
-            label: "",
-            render: (r) =>
-              maker && (
-                <button className="rc-row-action" onClick={() => allocateReceipt(r)}>
-                  Allocate
-                </button>
-              ),
-          },
         ]}
         rows={rows}
         name="Approved receipts"
@@ -162,7 +156,8 @@ function ApprovedReceiptsTab() {
   );
 }
 
-/* Both roles, tab 3: the allocations already made. */
+/* Maker, tab 3 ("Allocated"): the allocations already made, read-only. The checker's
+   are on the Allocations page (Receipts Allocated). */
 function CompletedAllocationsTab() {
   const { data, setModal } = useWorkspace();
   const c = useReceiptColumns();
@@ -200,9 +195,9 @@ export function ReceiptWorkflow() {
   const { maker, checker } = useWorkspace();
   const items = [
     ...(maker ? [["create", "Create Receipt", CreateReceiptTab]] : []),
-    ...(checker ? [["approval", "Receipt Approval", ReceiptApprovalTab]] : []),
+    ...(checker ? [["approval", "Receipts to be Approved", ReceiptApprovalTab]] : []),
     ["approved", "Approved Receipts", ApprovedReceiptsTab],
-    ["completed", "Allocations", CompletedAllocationsTab],
+    ...(maker ? [["completed", "Allocated", CompletedAllocationsTab]] : []),
   ];
   const [active, setActive] = useState(items[0][0]);
   const Body = (items.find(([id]) => id === active) || items[0])[2];
