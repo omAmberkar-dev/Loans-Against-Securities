@@ -10,7 +10,7 @@ import { download } from "../../utils/export.js";
 import { date, money, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
-import { details } from "./detailsGrid.jsx";
+import { details, section } from "./detailsGrid.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -143,19 +143,34 @@ export function proposalDetail(workspace) {
     body = null,
     actions = null;
   const p = proposal(modal.id);
-  title = p.id;
-  sub = customer(p.customerId)?.name;
+  // SAP's number for the application (its ZFS_LAS_WEB_T001 serial number) when SAP holds it.
+  title = p.sapSrNo ? `Application ${p.sapSrNo}` : p.id;
+  sub = [customer(p.customerId)?.name, p.companyCode && `Company code ${p.companyCode}`].filter(Boolean).join(" · ");
+  const c = customer(p.customerId);
   body = (
     <>
-      <h3 className="section-label">Customer &amp; application details</h3>
-      {details([
-        ["Company code", p.companyCode],
-        ["SAP serial no.", p.sapSrNo],
-        // SAP's facility number (FinancialTransaction), set when the checker approves.
-        ["Sanction No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
-        ["Customer", `${p.customerId} – ${customer(p.customerId)?.name}`],
-        ["Customer type", customer(p.customerId)?.type],
-      ])}
+      {details(
+        [
+          ["Application No (SAP)", p.sapSrNo],
+          ["Company code", p.companyCode],
+          // SAP's facility number (FinancialTransaction), set when the checker approves.
+          ["Facility No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
+          ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
+          ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
+          ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],
+          // LAS's own reference, only where SAP has not numbered the application.
+          ["LAS reference", !p.sapSrNo && p.id],
+        ],
+        "Application",
+      )}
+      {details(
+        [
+          ["Customer", c ? `${c.customerCode || p.customerId} – ${c.name}` : p.customerId],
+          ["Customer type", c?.type],
+          ["Business partner (SAP)", p.partner && `${p.partner}${p.partnerDesc ? ` – ${p.partnerDesc}` : ""}`],
+        ],
+        "Customer",
+      )}
       {p.returned && (
         <div className="notice amber" role="status">
           <span>
@@ -170,76 +185,74 @@ export function proposalDetail(workspace) {
         </div>
       )}
       {/* In the form's order: collateral above the loan terms. */}
-      <h3 className="section-label">Collateral details</h3>
-      <Table
-        cols={[
-          /* Lines from the collateral master carry its product type and SAP security
-             class; older ones (the seed's) a collateral type and a master price. */
-          {
-            key: "productType",
-            label: "Collateral type",
-            render: (r) => r.productType || r.collateralType,
-            export: (r) => r.productType || r.collateralType,
-          },
-          {
-            key: "name",
-            label: "Security",
-            render: (r) => (
-              <>
-                <b>{r.name}</b>
-                <small>
-                  {[r.securityClass || r.securityId, r.isin]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </>
-            ),
-          },
-          { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
-          ...(p.collateralLines || []).some((l) => l.price != null)
-            ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
-            : [],
-          // Per unit, as typed; the total is quantity × that value.
-          ...(p.collateralLines || []).some((l) => l.unitValue != null)
-            ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
-            : [],
-          { key: "value", label: "Total value (₹)", render: (r) => num(r.value) },
-          {
-            key: "ltvPercent",
-            label: "LTV (%)",
-            render: (r) => (r.ltvPercent == null ? "—" : r.ltvPercent + "%"),
-          },
-          {
-            key: "maxLoanAmount",
-            label: "Max loan (₹)",
-            render: (r) =>
-              r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount),
-          },
-        ]}
-        rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
-        name="Collateral details"
-      />
-      <h3 className="section-label">Collateral summary</h3>
-      {details([
+      {section(
+        "Collateral",
+        <>
+          <Table
+            cols={[
+              /* Lines from the collateral master carry its product type and SAP security
+                 class; older ones (the seed's) a collateral type and a master price. */
+              {
+                key: "productType",
+                label: "Collateral type",
+                render: (r) => r.productType || r.collateralType,
+                export: (r) => r.productType || r.collateralType,
+              },
+              {
+                key: "name",
+                label: "Security",
+                render: (r) => (
+                  <>
+                    <b>{r.name}</b>
+                    <small>
+                      {[r.securityClass || r.securityId, r.isin]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </>
+                ),
+              },
+              { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
+              ...(p.collateralLines || []).some((l) => l.price != null)
+                ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
+                : [],
+              // Per unit, as typed; the total is quantity × that value.
+              ...(p.collateralLines || []).some((l) => l.unitValue != null)
+                ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
+                : [],
+              { key: "value", label: "Total value (₹)", render: (r) => num(r.value) },
+              {
+                key: "ltvPercent",
+                label: "LTV (%)",
+                render: (r) => (r.ltvPercent == null ? "—" : r.ltvPercent + "%"),
+              },
+              {
+                key: "maxLoanAmount",
+                label: "Max loan (₹)",
+                render: (r) =>
+                  r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount),
+              },
+            ]}
+            rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
+            name="Collateral details"
+            plain
+          />
+          {details([
+            ["Total collateral value (₹)", p.collateralValue != null && money(p.collateralValue)],
+            ["Max loan amount (₹)", p.maxLoanAmount != null && money(p.maxLoanAmount)],
+          ])}
+        </>,
+      )}
+      {details(
         [
-          "Collateral value (₹)",
-          p.collateralValue != null && money(p.collateralValue),
+          ["Requested amount (₹)", money(p.requested)],
+          ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && money(p.sanction)],
+          ["Start date", p.startDate && date(p.startDate)],
+          ["End date", p.endDate && date(p.endDate)],
+          ["Penal interest (%)", p.penalCharges != null && p.penalCharges + "%"],
         ],
-        [
-          "Max loan amount (₹)",
-          p.maxLoanAmount != null && money(p.maxLoanAmount),
-        ],
-      ])}
-      <h3 className="section-label">Loan application details</h3>
-      {details([
-        ["Requested amount (₹)", money(p.requested)],
-        ["Start date", p.startDate && date(p.startDate)],
-        ["End date", p.endDate && date(p.endDate)],
-        [
-          "Penal interest (%)",
-          p.penalCharges != null && p.penalCharges + "%",
-        ],
-      ])}
+        "Loan terms",
+      )}
     </>
   );
   actions = (

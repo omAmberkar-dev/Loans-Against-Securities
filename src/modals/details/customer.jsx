@@ -8,7 +8,7 @@ import { Button } from "../../components/Button.jsx";
 import { date } from "../../utils/format.js";
 import { DocumentUpload } from "../../forms/DocumentUploadForm.jsx";
 import { nf, remarks } from "../../forms/fields.js";
-import { details } from "./detailsGrid.jsx";
+import { details, section } from "./detailsGrid.jsx";
 export function customerDetail(workspace) {
   const {
     act,
@@ -31,63 +31,77 @@ export function customerDetail(workspace) {
   body = (
     <>
       <div className="detail-heading">
-        {c.customerCode && (
-          <span className="mono">Code {c.customerCode}</span>
-        )}
-        {c.sapCustomer && <span className="mono">SAP {c.sapCustomer}</span>}
         <Badge>{c.status}</Badge>
         <Badge>{c.dedupe}</Badge>
       </div>
-      {details([
-        ["Customer type", c.type],
-        ["PAN", c.pan],
-        ["Email", c.email],
-        ["Mobile", c.phone],
-        ["Address", c.address],
-        ["Demat bank", c.dematBank],
-        ["DP ID", c.dpId],
-        ["Demat account", c.dematId],
-        ["Customer code", c.customerCode],
-        ["SAP customer", c.sapCustomer],
-        ["Verified by", c.verifiedBy],
-        ["Operations approval", c.opsApprovedBy],
-        // Operations' remarks when it last sent the customer back to the maker.
-        ...(c.opsRejectionReason
-          ? [["Operations rejection remarks", `${c.opsRejectionReason} (${c.opsRejectedBy}${c.opsRejectedOn ? ", " + date(c.opsRejectedOn) : ""})`]]
-          : []),
+      {details(
         [
-          "City / State / Pincode",
-          [c.city, c.state, c.pincode].filter(Boolean).join(" / "),
+          ["Customer code", c.customerCode],
+          ["SAP business partner", c.sapCustomer],
+          ["Customer type", c.type],
+          ["PAN", c.pan],
+          ["GST / TAN / LEI", [c.gst, c.tan, c.lei].filter(Boolean).join(" / ")],
         ],
+        "Identity",
+      )}
+      {details(
         [
-          "GST / TAN / LEI",
-          [c.gst, c.tan, c.lei].filter(Boolean).join(" / "),
+          ["Email", c.email],
+          ["Mobile", c.phone],
+          ["Address", c.address],
+          ["City / State / Pincode", [c.city, c.state, c.pincode].filter(Boolean).join(" / ")],
         ],
-      ])}
-      <h3>Documents</h3>
-      <div className="document-list">
-        {c.documents.map((d) => (
-          <a key={d.id} href={documentUrl(d.id)}>
-            <FileText size={18} />
-            <span>
-              {d.type}
-              <small>{d.name}</small>
-            </span>
-            <Download size={16} />
-          </a>
-        ))}
-        {!c.documents.length && (
-          <p className="muted">
-            No documents uploaded. Seeded verified customers are
-            illustrative records.
-          </p>
-        )}
-      </div>
-      {maker && ["Draft", "In review"].includes(c.status) && (
-        <DocumentUpload
-          customerId={c.id}
-          onSave={(v) => act("documentAdd", v, false)}
-        />
+        "Contact",
+      )}
+      {details(
+        [
+          ["Demat bank", c.dematBank],
+          ["DP ID", c.dpId],
+          ["Demat account", c.dematId],
+        ],
+        "Demat account",
+      )}
+      {details(
+        [
+          ["Verified by", c.verifiedBy],
+          ["Operations approval", c.opsApprovedBy],
+          // Operations' remarks when it last sent the customer back to the maker.
+          [
+            "Operations rejection remarks",
+            c.opsRejectionReason &&
+              `${c.opsRejectionReason} (${c.opsRejectedBy}${c.opsRejectedOn ? ", " + date(c.opsRejectedOn) : ""})`,
+          ],
+        ],
+        "Approvals",
+      )}
+      {section(
+        "Documents",
+        <>
+          <div className="document-list">
+            {c.documents.map((d) => (
+              <a key={d.id} href={documentUrl(d.id)}>
+                <FileText size={18} />
+                <span>
+                  {d.type}
+                  <small>{d.name}</small>
+                </span>
+                <Download size={16} />
+              </a>
+            ))}
+            {!c.documents.length && (
+              <p className="muted">
+                No documents uploaded. Seeded verified customers are
+                illustrative records.
+              </p>
+            )}
+          </div>
+          {maker && ["Draft", "In review"].includes(c.status) && (
+            <DocumentUpload
+              customerId={c.id}
+              onSave={(v) => act("documentAdd", v, false)}
+            />
+          )}
+        </>,
       )}
     </>
   );

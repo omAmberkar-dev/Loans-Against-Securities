@@ -83,7 +83,7 @@ export function buildReceipt(s, u, row, batchId, seen) {
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
   const utrNo = required(row.utrNo, "UTR No.");
   const when = isoDate(row.date);
-  if (when > today()) throw new DomainError("Receipt Date cannot be in the future.");
+  // A future Receipt Date is accepted (human, 2026-10-13): e.g. a post-dated cheque.
   const amount = round(number(row.amount, 0.01));
   if (disbursementId && !sanctionNo) throw new DomainError("A Disbursement needs its Sanction.");
 

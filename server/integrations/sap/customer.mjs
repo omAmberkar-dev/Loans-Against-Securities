@@ -366,8 +366,6 @@ export async function prepareCommand(s, u, action, b, configPath) {
     return await approveApplication(s, u, b, {
       securityDeal: sapService("trmSecDeal", configPath),
       facility: service,
-      // The sanction's 23A Interest Rate Instrument (the Sanction No).
-      instrument: sapService("trmIrate", configPath),
       lasSanction: sapLasSanctionService(configPath),
       // Only looked up when there is a fee to post: an approval without fees needs none.
       get dealItem() {

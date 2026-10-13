@@ -1,12 +1,13 @@
 /*
  * The only module the Loan & Drawdowns UI talks to for data. Facilities come read-only
  * from the Sanctions feed (the source the Sanction screen itself uses). A drawdown made
- * here is a real LAS drawdown request for the checker (requestDrawdown); the register's
- * other rows are still mocked in loanMock.js.
+ * here is a real LAS drawdown request for the checker (drawdownRequest). The register
+ * (List of Drawdowns) is GET /api/sap/drawdowns, the list the checker's queue reads: SAP's
+ * LasDrawdown rows in live mode, LAS's own requests in simulation. No number is made up
+ * here: the Drawdown No is SAP's SrNo and the TRM deal SAP's TransactionNo.
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
-import { INTEREST_CATEGORIES } from "./drawdownCodes.js";
-import { DUMMY_UTILISED, dummyDrawdowns } from "./loanMock.js";
+import { unpadded } from "../../forms/workflowForms.js";
 
 /* Approved sanctions (Status 02; the sample rows carry it too) as workbench facilities. */
 export async function loadFacilities() {
@@ -18,17 +19,46 @@ export async function loadFacilities() {
       // The LAS application the sanction belongs to: what a drawdown request is raised on.
       applicationId: r.ApplicationId || "",
       coCode: r.CompanyCode || "",
-      txnNo: r.TransactionNumber || r.SanctionNumber || r.SrNo || "",
+      // SAP's facility number (the Sanction No): never the application's serial number or
+      // a deal number in its place. "" when SAP has not given the facility one.
+      facilityNo: r.SanctionNumber || "",
       bp: r.BusinessPartner || "",
       bpName: r.BusinessPartnerDescription || "",
       startDate: String(r.StartDate || "").slice(0, 10),
       endDate: String(r.EndDate || "").slice(0, 10),
       limit: Number(r.LimitAmount) || 0,
       currency: r.LimitCurrency || r.Currency || "INR",
-      utilised: r.UtilizedAmount ?? DUMMY_UTILISED,
+      // A facility whose SAP row carries no utilisation (a non-LAS row) is shown as unused.
+      utilised: r.UtilizedAmount ?? 0,
     }));
-  return { facilities, drawdowns: dummyDrawdowns(facilities) };
+  return { facilities };
 }
+
+/*
+ * GET /api/sap/drawdowns records → the List of Drawdowns' rows, each number the record's
+ * own: drawdownNo is SAP's SrNo (empty in simulation, where SAP numbers nothing),
+ * transactionNo the TRM deal SAP makes on approval, requestId the LAS request the row
+ * belongs to (none for a row raised outside LAS). `record` is what the drawdown's detail
+ * view (DrawdownApproval.jsx) shows.
+ */
+export const drawdownRows = (records) =>
+  records.map((d) => ({
+    id: d.id,
+    drawdownNo: d.srNo || "",
+    requestId: d.requestId || "",
+    transactionNo: d.transactionNo || "",
+    facilityNo: d.sanctionNo || "",
+    bp: unpadded(String(d.businessPartner || "")),
+    bpName: d.bpName || "",
+    productType: d.productType || "",
+    startDate: d.startDate || "",
+    endDate: d.endDate || "",
+    amount: d.amount,
+    currency: d.currency || "",
+    interestCategory: d.interestCategory || "",
+    status: d.status || "",
+    record: d,
+  }));
 
 /*
  * SAP's loan product types (ZFS_SD_TRMMASTER ProductType, category 550): ProductType is
@@ -50,12 +80,13 @@ export function loadProductTypes() {
  * Create Drawdown: the drawdownRequest command, which checks the sanction, the dates, the
  * terms and the drawing power, creates the drawdown's LasDrawdown row in SAP (live mode,
  * server/integrations/sap/drawdown.mjs), and puts the request in the checker's Approval
- * queue. The terms travel as SAP's codes. Returns the register row, numbered with SAP's
- * Drawdown No.
+ * queue. The terms travel as SAP's codes. Returns SAP's Drawdown No (srNo; live mode only,
+ * and the server refuses a create SAP answers without one), the LAS request's id and the
+ * server's message. The register re-reads the list rather than making a row up.
  */
 export async function createDrawdown(facility, form) {
   if (!facility.applicationId)
-    throw new Error(`Facility ${facility.txnNo} has no LAS application, so no drawdown can be requested on it.`);
+    throw new Error(`Facility ${facility.facilityNo || facility.id} has no LAS application, so no drawdown can be requested on it.`);
   const r = await runCommand("drawdownRequest", {
     proposalId: facility.applicationId,
     productType: form.productType,
@@ -70,21 +101,5 @@ export async function createDrawdown(facility, form) {
     // Fee/Charges rows (flow type code, plain amount, date); none is an empty list.
     fees: form.fees || [],
   });
-  return {
-    // SAP's Drawdown No (LasDrawdown SrNo, live mode), else LAS's request id.
-    txnNo: r.srNo || r.id,
-    message: r.message || "",
-    facilityId: facility.id,
-    facilityNo: facility.txnNo,
-    bp: facility.bp,
-    bpName: facility.bpName,
-    productType: form.productType,
-    productDesc: form.productDesc,
-    startDate: form.startDate,
-    endDate: form.endDate,
-    amount: form.amount,
-    currency: form.currency,
-    interestCategory: INTEREST_CATEGORIES.find((o) => o.value === form.interestCategory)?.label || form.interestCategory,
-    status: "Pending",
-  };
+  return { srNo: r.srNo || "", requestId: r.id, message: r.message || "" };
 }

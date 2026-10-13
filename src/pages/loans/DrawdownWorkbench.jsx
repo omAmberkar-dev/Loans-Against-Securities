@@ -1,15 +1,20 @@
-/* Tab 1: every facility, one row each, with a "+ Drawdown" action. */
+/* Tab 1: every facility, one row each, with a "+ Drawdown" action. Every facility's
+   Facility No (SAP's facility number, the Sanction No) is a link (onFacility): to its LAS application when it has one,
+   else to a read-only note of SAP's row and why LAS has no application for it, which the
+   row also says under the number. The BP is plain text. */
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { Pager } from "./Pager.jsx";
 import { bucketOf, fmtAmount, pctText, statusOf, utilisationPct } from "./loanRules.js";
 import { date } from "../../utils/format.js";
+import { NO_APPLICATION } from "../../modals/details/facility.jsx";
+import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "red", ACTIVE: "green" };
 const blank = { q: "", txn: "", co: "", status: "", bucket: "" };
-const HEAD = ["#", "Co.Code", "Txn No", "BP", "BP Name", "Start Date", "End Date", "Limit Amount", "Curr", "Utilised", "Available", "Utilisation %", "Bucket", "Status", "Action"];
+const HEAD = ["#", "Co.Code", "Facility No", "BP", "BP Name", "Start Date", "End Date", "Limit Amount", "Curr", "Utilised", "Available", "Utilisation %", "Bucket", "Status", "Action"];
 
-export function DrawdownWorkbench({ rows, onDrawdown }) {
+export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
   const [f, setF] = useState(blank),
     [size, setSize] = useState(10),
     [page, setPage] = useState(0);
@@ -29,7 +34,7 @@ export function DrawdownWorkbench({ rows, onDrawdown }) {
   const list = all.filter(
     (r) =>
       (!q || `${r.bp} ${r.bpName}`.toLowerCase().includes(q)) &&
-      (!f.txn || r.txnNo.toLowerCase().includes(f.txn.trim().toLowerCase())) &&
+      (!f.txn || r.facilityNo.toLowerCase().includes(f.txn.trim().toLowerCase())) &&
       (!f.co || r.coCode === f.co) &&
       (!f.status || r.status === f.status) &&
       (!f.bucket || r.bucket === f.bucket),
@@ -77,7 +82,7 @@ export function DrawdownWorkbench({ rows, onDrawdown }) {
             <Search size={15} />
             <input aria-label="Search BP or name" placeholder="Search BP / Name" value={f.q} onChange={set("q")} />
           </div>
-          <input aria-label="Txn No" placeholder="Txn No" value={f.txn} onChange={set("txn")} />
+          <input aria-label="Facility No" placeholder="Facility No" value={f.txn} onChange={set("txn")} />
           <select aria-label="Co.Code" value={f.co} onChange={set("co")}>
             <option value="">Co.Code: All</option>
             {options("coCode").map((v) => (
@@ -115,11 +120,12 @@ export function DrawdownWorkbench({ rows, onDrawdown }) {
                   <td>{current * size + i + 1}</td>
                   <td>{r.coCode}</td>
                   <td>
-                    <span className="ld-link">{r.txnNo}</span>
+                    <button type="button" className="table-link" aria-label={`Open facility ${r.facilityNo || r.id}`} onClick={() => onFacility(r)}>
+                      {r.facilityNo || NO_FACILITY}
+                    </button>
+                    {!r.applicationId && <small className="ld-sub">{NO_APPLICATION}</small>}
                   </td>
-                  <td>
-                    <span className="ld-link">{r.bp}</span>
-                  </td>
+                  <td>{r.bp}</td>
                   <td>{r.bpName}</td>
                   <td>{date(r.startDate)}</td>
                   <td>{date(r.endDate)}</td>

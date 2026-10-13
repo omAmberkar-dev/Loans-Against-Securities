@@ -29,12 +29,15 @@ export function marginDetail(workspace) {
   body = (
     <>
       <Badge>{m.status}</Badge>
-      {details([
-        ["Shortfall", money(m.shortfall)],
-        ["Actual LTV", m.ltv + "%"],
-        ["Opened", date(m.opened)],
-        ["Cure deadline", date(m.due)],
-      ])}
+      {details(
+        [
+          ["Shortfall", money(m.shortfall)],
+          ["Actual LTV", m.ltv + "%"],
+          ["Opened", date(m.opened)],
+          ["Cure deadline", date(m.due)],
+        ],
+        "Margin call",
+      )}
       <div className="notice amber">
         Restore cover with a repayment or additional eligible pledge. Sale
         instructions become available after the configured cure period.
@@ -47,6 +50,7 @@ export function marginDetail(workspace) {
       </p>
       <Table
         name="Sale estimates"
+        plain
         cols={[
           { key: "name", label: "Security" },
           { key: "quantity", label: "Estimated units" },

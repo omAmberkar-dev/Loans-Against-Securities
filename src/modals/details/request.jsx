@@ -20,16 +20,25 @@ export function requestDetail(workspace) {
   body = (
     <>
       <Badge>{r.status}</Badge>
-      {details([
-        ["Customer", customerName(r.proposalId)],
-        ["Facility", r.proposalId],
-        ["Amount", money(r.amount)],
-        ["Maker", r.createdBy],
-        ["Reference", r.reference],
-        ["Created", date(r.createdAt)],
-        ["Checker", r.approvedBy],
-        ["Remarks", r.reason],
-      ])}
+      {details(
+        [
+          ["Customer", customerName(r.proposalId)],
+          ["Facility No", data.proposals.find((p) => p.id === r.proposalId)?.sanctionNo || "No facility no. yet"],
+          ["LAS application", r.proposalId],
+          ["Amount", money(r.amount)],
+          ["Reference", r.reference],
+        ],
+        "Request",
+      )}
+      {details(
+        [
+          ["Maker", r.createdBy],
+          ["Created", date(r.createdAt)],
+          ["Checker", r.approvedBy],
+          ["Remarks", r.reason],
+        ],
+        "Workflow",
+      )}
     </>
   );
   actions = checker && r.status === "Pending" && (

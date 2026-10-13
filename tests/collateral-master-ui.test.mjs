@@ -137,8 +137,8 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   const detail = dialog().textContent;
   for (const shown of ["SBI Overnight Fund", "26B – Inv: Mutual Funds", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
     assert.ok(detail.includes(shown), shown);
-  // No ISIN or LTV kept yet: dashes, never an assumed value.
-  assert.match(detail, /ISIN—LTV \(%\)—/);
+  // No ISIN or LTV kept yet: "Not set", never an assumed value.
+  assert.match(detail, /ISINNot setLTV \(%\)Not set/);
   assert.equal(dialog().querySelector("form"), null);
   // Read-only: Edit and Delete stay on the row, and SAP's status code is not shown.
   assert.deepEqual([...dialog().querySelectorAll("button")].map((b) => b.textContent.trim()), ["", "Close"]);

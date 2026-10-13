@@ -127,7 +127,7 @@ test("a submission is whole or nothing, and every bad entry is named", () => {
         row(d, { utrNo: "BAD-2", purpose: "1" }), // not the code "01"
         row(d, { utrNo: "BAD-3", utrType: "RTGS" }), // a description, not the code
         row(d, { utrNo: "BAD-4", amount: 0 }),
-        row(d, { utrNo: "BAD-5", date: "2099-01-01" }),
+        row(d, { utrNo: "BAD-5", date: "not-a-date" }),
         row(d, { utrNo: "" }),
         row(d, { utrNo: "GOOD-1" }), // the same UTR twice in one submission
       ]),
@@ -135,7 +135,7 @@ test("a submission is whole or nothing, and every bad entry is named", () => {
       /Receipt 2: Purpose of Collection "1" is not one of the listed values\./.test(e.message) &&
       /Receipt 3: UTR Type "RTGS" is not one of the listed values\./.test(e.message) &&
       /Receipt 4:/.test(e.message) &&
-      /Receipt 5: Receipt Date cannot be in the future\./.test(e.message) &&
+      /Receipt 5:/.test(e.message) &&
       /Receipt 6: UTR No\. is required\./.test(e.message) &&
       /Receipt 7: UTR No\. GOOD-1 has already been recorded\./.test(e.message) &&
       !/Receipt 1:/.test(e.message),
@@ -143,6 +143,14 @@ test("a submission is whole or nothing, and every bad entry is named", () => {
   // The valid first entry was not stored either.
   assert.deepEqual(s.receipts, before);
   assert.throws(() => submit(s, []), /at least one receipt/);
+});
+
+test("a receipt may be dated in the future", () => {
+  const s = seed();
+  const { d } = facility(s);
+  const later = new Date(Date.parse(today()) + 30 * 86400000).toISOString().slice(0, 10);
+  const { id } = submit(s, [row(d, { utrNo: "FUTURE-1", date: later })]);
+  assert.equal(s.receipts.find((r) => r.id === id).date, later);
 });
 
 test("a receipt must name a real approved sanction of its customer and one of its approved disbursements", () => {

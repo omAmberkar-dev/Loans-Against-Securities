@@ -102,7 +102,7 @@ export async function runCommand({ req, res, user: u }) {
           );
         } else if (pre?.facility) {
           // The same rule for a facility: SAP created it, the application did not save.
-          detail = `SAP 23A Interest Rate Instrument ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
+          detail = `SAP facility ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
         } else if (pre?.lasSanction && b.action === "proposalCreate") {
           detail = `SAP row ${pre.lasSanction.srNo} was created in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001) but the application was not saved: ${e.message}`;
@@ -182,7 +182,7 @@ export async function runCommand({ req, res, user: u }) {
         companyCode: pre.facility.companyCode,
       },
       sanctionNo: pre.facility.number,
-      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP 23A Interest Rate Instrument, company code ${pre.facility.companyCode}).`,
+      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
   /* An application saved or deleted in live mode names its SAP row. */
   if (pre?.lasSanction)

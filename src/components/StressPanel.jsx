@@ -4,6 +4,7 @@ import { compact, num } from "../utils/format.js";
 import { Badge } from "./Badge.jsx";
 import { Panel } from "./Panel.jsx";
 import { Table } from "./Table.jsx";
+import { facilityNoCol } from "../tables/facilityNo.jsx";
 /*
  * Portfolio stress and concentration.
  *
@@ -19,6 +20,7 @@ export function StressPanel({
   scenarios,
   customerName,
   customerCodeOf,
+  facilityNoOf = () => "",
   issuerOf,
 }) {
   const [shock, setShock] = useState(-20);
@@ -83,7 +85,7 @@ export function StressPanel({
             <Table
               name={`Stress ${shock}%`}
               cols={[
-                { key: "id", label: "Facility" },
+                facilityNoCol(),
                 {
                   key: "customerId",
                   label: "Customer",
@@ -137,6 +139,8 @@ export function StressPanel({
               rows={shown.facilities.map((f) => ({
                 ...f,
                 customerCode: customerCodeOf(f.id),
+                facilityNo: facilityNoOf(f.id) || "",
+                applicationId: f.id,
               }))}
             />
           </>

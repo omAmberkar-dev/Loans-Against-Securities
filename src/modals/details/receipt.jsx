@@ -8,7 +8,7 @@ import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { date, money, num } from "../../utils/format.js";
 import { purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
-import { details } from "./detailsGrid.jsx";
+import { details, section } from "./detailsGrid.jsx";
 export function receiptDetail(workspace) {
   const { busy, checker, customerName, data, modal, rejectReceipt, run, user } = workspace;
   let title = "",
@@ -22,38 +22,56 @@ export function receiptDetail(workspace) {
   body = (
     <>
       <Badge>{statusLabel(r.status)}</Badge>
-      {details([
-        ["Company Code", dash(r.companyCode)],
-        ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
-        ["Sanction", dash(r.sanctionNo)],
-        ["Disbursement", dash(r.disbursementNo)],
-        ["Purpose of Collection", r.purpose ? `${purposeLabel(r.purpose)} (${r.purpose})` : "—"],
-        ["UTR Type", r.utrType ? `${utrTypeLabel(r.utrType)} (${r.utrType})` : "—"],
-        ["UTR No.", dash(r.utrNo || r.reference)],
-        ["Receipt Date", date(r.date)],
-        ["Receipt Amount", money(r.amount)],
-        ["TDS", money(r.tds)],
-        ["Unallocated", money(r.unallocated)],
-        ["Maker", r.createdBy],
-        ...(r.approvedBy ? [["Approved by", `${r.approvedBy} on ${date(r.approvedOn)}`]] : []),
-        ...(r.rejectedBy ? [["Rejected by", `${r.rejectedBy} on ${date(r.rejectedOn)}`], ["Rejection remarks", r.reason]] : []),
-        ...(r.allocatedBy ? [["Allocated by", `${r.allocatedBy} on ${date(r.allocatedOn)}`]] : []),
-        ["Principal allocation", r.principal ? "Enabled" : "Disabled"],
-      ])}
-      <h3>Appropriation details</h3>
-      <Table
-        cols={[
-          { key: "type", label: "Due type" },
-          { key: "reference", label: "Reference" },
-          {
-            key: "amount",
-            label: "Allocated (₹)",
-            render: (r) => num(r.amount),
-          },
-        ]}
-        rows={r.allocations || []}
-        name="Allocations"
-      />
+      {details(
+        [
+          ["Company Code", dash(r.companyCode)],
+          ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
+          ["Sanction", dash(r.sanctionNo)],
+          ["Disbursement", dash(r.disbursementNo)],
+        ],
+        "Customer & sanction",
+      )}
+      {details(
+        [
+          ["Purpose of Collection", r.purpose ? `${purposeLabel(r.purpose)} (${r.purpose})` : "—"],
+          ["UTR Type", r.utrType ? `${utrTypeLabel(r.utrType)} (${r.utrType})` : "—"],
+          ["UTR No.", dash(r.utrNo || r.reference)],
+          ["Receipt Date", date(r.date)],
+          ["Receipt Amount", money(r.amount)],
+          ["TDS", r.tds ? money(r.tds) : ""],
+          ["Unallocated", r.status === "Allocated" ? money(r.unallocated) : ""],
+          ["Principal allocation", r.principal ? "Enabled" : ""],
+        ],
+        "Payment",
+      )}
+      {details(
+        [
+          ["Maker", r.createdBy],
+          ["Approved by", r.approvedBy && `${r.approvedBy} on ${date(r.approvedOn)}`],
+          ["Rejected by", r.rejectedBy && `${r.rejectedBy} on ${date(r.rejectedOn)}`],
+          ["Rejection remarks", r.rejectedBy && r.reason],
+          ["Allocated by", r.allocatedBy && `${r.allocatedBy} on ${date(r.allocatedOn)}`],
+        ],
+        "Workflow",
+      )}
+      {(r.allocations || []).length > 0 &&
+        section(
+          "Appropriation details",
+          <Table
+            cols={[
+              { key: "type", label: "Due type" },
+              { key: "reference", label: "Reference" },
+              {
+                key: "amount",
+                label: "Allocated (₹)",
+                render: (r) => num(r.amount),
+              },
+            ]}
+            rows={r.allocations || []}
+            name="Allocations"
+            plain
+          />,
+        )}
     </>
   );
   // Maker and checker must be different people; the server enforces it, the button says so.

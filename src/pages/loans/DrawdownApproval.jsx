@@ -5,7 +5,9 @@
  * request in the same shape. Reject and Approve send the same requestDecide { id,
  * decision, reason } the review form sent, on the LAS request SAP's SrNo belongs to;
  * Reject needs the checker's remarks, which the server already requires as its reason.
- * A row raised outside LAS has no request, so it can only be read here.
+ * A row raised outside LAS has no request, so it can only be read here. The maker opens
+ * the same view from the List of Drawdowns (its Drawdown No link), read-only: no remarks
+ * box and no decision.
  */
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/Button.jsx";
@@ -74,7 +76,7 @@ const Card = ({ title, children }) => (
   </section>
 );
 
-function DrawdownApprovalBody({ d }) {
+function DrawdownApprovalBody({ d, canDecide }) {
   const st = useRemarks(remarksOf(d.id));
   const f = d.facility || {};
   // The product type's description, from SAP's product type list (cached).
@@ -88,7 +90,8 @@ function DrawdownApprovalBody({ d }) {
   }, [d.productType]);
   useEffect(() => () => stores.delete(d.id), [d.id]);
   const bp = d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || DASH}` : DASH;
-  const pending = d.status === "Pending" && d.requestId;
+  // Only a checker decides; anyone else (the maker opening it from the List of Drawdowns) reads.
+  const pending = canDecide && d.status === "Pending" && d.requestId;
   return (
     <div className="dd-approval">
       <dl className="dd-strip">
@@ -104,6 +107,7 @@ function DrawdownApprovalBody({ d }) {
         <h3>Facility Summary</h3>
         <dl className="dd-grid">
           <Item label="Facility No">{shown(d.sanctionNo)}</Item>
+          {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
           <Item label="BP – BP Name">{bp}</Item>
           <Item label="Currency">{d.currency ? <span className="ld-pill blue">{d.currency}</span> : DASH}</Item>
           <Item label="Limit">{money(f.limit, d.currency)}</Item>
@@ -149,7 +153,7 @@ function DrawdownApprovalBody({ d }) {
             </small>
           )}
         </label>
-      ) : !d.requestId ? (
+      ) : canDecide && !d.requestId ? (
         <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
       ) : (
         <dl className="dd-strip">
@@ -197,13 +201,13 @@ function DrawdownDecision({ d }) {
 export function drawdownApprovalDetail(workspace, d) {
   const [text, tone] = STATUS[d.status] || [String(d.status || "").toUpperCase(), "blue"];
   return {
-    title: "Drawdown Approval",
+    title: workspace.checker ? "Drawdown Approval" : "Drawdown",
     sub: (
       <span className="dd-head">
         {d.srNo ? `Drawdown No ${d.srNo}` : d.requestId} <span className={"ld-pill " + tone}>{text}</span>
       </span>
     ),
-    body: <DrawdownApprovalBody d={d} />,
+    body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,
     actions: workspace.checker && d.status === "Pending" && d.requestId && <DrawdownDecision d={d} />,
   };
 }

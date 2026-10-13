@@ -248,6 +248,9 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   // Existing Receipts lists them, awaiting approval, with the codes' descriptions.
   await m.until(() => /UTR-TWO/.test(m.doc.body.textContent) && /Awaiting approval/i.test(m.doc.body.textContent), "existing receipts");
   assert.match(m.doc.body.textContent, /Fund Transfer \(Internal Transfers - Same Bank\)/);
+  // The link in each row is its Receipt No. (not the Sanction No. in the first column).
+  const existingLinks = [...m.doc.querySelectorAll(".table-link")].map((b) => b.textContent);
+  assert.ok(existingLinks.length >= 2 && existingLinks.every((t) => /^RCT-/.test(t)), existingLinks.join());
   // Amounts in crores on request.
   m.button("Crores").click();
   await m.until(() => /Amount \(₹ Cr\)/.test(m.doc.body.textContent), "crores");

@@ -17,14 +17,22 @@ export function journalDetail(workspace) {
   body = (
     <>
       <Badge>{j.status}</Badge>
-      {details([
-        ["Debit", j.debit],
-        ["Credit", j.credit],
-        ["Amount", money(j.amount)],
-        ["Source", j.entity],
-        ["Flow / condition", j.flow],
-        ["SAP reference", j.sapRef],
-      ])}
+      {details(
+        [
+          ["Debit", j.debit],
+          ["Credit", j.credit],
+          ["Amount", money(j.amount)],
+          ["Flow / condition", j.flow],
+        ],
+        "Entry",
+      )}
+      {details(
+        [
+          ["Source", j.entity],
+          ["SAP reference", j.sapRef],
+        ],
+        "References",
+      )}
     </>
   );
   actions = checker && j.status === "Ready" && (

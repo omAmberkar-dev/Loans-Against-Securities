@@ -89,6 +89,8 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   };
 
   await open(toReject);
+  // Request No: SAP's Drawdown No where SAP holds one; in simulation the LAS reference, marked.
+  assert.equal(doc.querySelector(`button[aria-label="Open ${toReject}"]`).textContent, `${toReject}LAS request; not in SAP`);
   const head = dialog().querySelector(".modal-head").textContent;
   assert.match(head, /Drawdown Approval/);
   assert.match(head, new RegExp(`${toReject}\\s*PENDING APPROVAL`));
@@ -96,7 +98,10 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   assert.deepEqual(value("Maker / Created by"), ["maker"]);
   assert.deepEqual(value("Submitted on"), [dmy(state.requests.find((r) => r.id === toReject).createdAt)]);
   // The facility: no SAP company code on this seeded sanction, so "–", never blank.
-  assert.deepEqual(value("Facility No"), [p.id]);
+  // The facility number only, never the LAS id in its place: this seeded application has
+  // none, so "–", with the LAS application beside it.
+  assert.deepEqual(value("Facility No"), ["–"]);
+  assert.deepEqual(value("LAS application"), [p.id]);
   assert.deepEqual(value("Company Code"), ["–"]);
   assert.deepEqual(value("Facility Start"), [dmy(p.startDate)]);
   assert.deepEqual(value("Limit"), [new Intl.NumberFormat("en-IN").format(p.sanction)]);

@@ -19,13 +19,21 @@ export function invoiceDetail(workspace) {
   body = (
     <>
       <Badge>{i.status}</Badge>
-      {details([
-        ["Borrower", customerName(i.proposalId)],
-        ["Invoice date", date(i.date)],
-        ["Due date", date(i.due)],
-        ["Amount", money(i.amount)],
-        ["Balance", money(i.balance)],
-      ])}
+      {details(
+        [
+          ["Borrower", customerName(i.proposalId)],
+          ["Invoice date", date(i.date)],
+          ["Due date", date(i.due)],
+        ],
+        "Invoice",
+      )}
+      {details(
+        [
+          ["Amount", money(i.amount)],
+          ["Balance", money(i.balance)],
+        ],
+        "Amounts",
+      )}
     </>
   );
   actions = (
