@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed, withSampleData } from "./helpers/sample-workspace.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, today } from "../server/services/index.mjs";
 import { COLLECTION_PURPOSES as SERVER_PURPOSES, UTR_TYPES as SERVER_UTR_TYPES } from "../server/services/receipts.mjs";
 import {
@@ -320,33 +320,3 @@ test("the dropdown lists: eligibility, dependencies and clearing a parent's chil
   assert.equal(reconcile({ ...full, companyCode: "" }, pools).customer, "");
 });
 
-test("receipts and their status live in the database: a restarted server sees them", async () => {
-  const { mkdtemp, rm } = await import("node:fs/promises");
-  const { execFileSync } = await import("node:child_process");
-  const os = await import("node:os");
-  const path = await import("node:path");
-  const dir = await withSampleData(await mkdtemp(path.join(os.tmpdir(), "las-receipts-")));
-  process.env.LAS_DATA_DIR = dir;
-  try {
-    const { inTransaction } = await import("../server/db/workspace.repository.mjs");
-    const ids = inTransaction((s) => {
-      const { d } = facility(s);
-      return submit(s, [row(d, { utrNo: "KEEP-1" }), row(d, { utrNo: "KEEP-2" })]).id.split(", ");
-    });
-    inTransaction((s) => tx(s, checker, "receiptApprove", { id: ids[0] }));
-    // A new process, as after a restart or a page refresh: only what the database holds.
-    const out = execFileSync(
-      process.execPath,
-      ["--input-type=module", "-e", `import { readWorkspace } from "./server/db/workspace.repository.mjs";
-        console.log(JSON.stringify(readWorkspace().receipts.map((r) => [r.id, r.status, r.purpose, r.utrType, r.createdBy])));`],
-      { env: { ...process.env, LAS_DATA_DIR: dir }, cwd: process.cwd(), encoding: "utf8" },
-    );
-    const seen = JSON.parse(out.trim().split("\n").pop());
-    assert.deepEqual(
-      seen.filter(([id]) => ids.includes(id)).sort((a, b) => ids.indexOf(a[0]) - ids.indexOf(b[0])),
-      [[ids[0], "Approved", "01", "R", "maker"], [ids[1], "Pending", "01", "R", "maker"]],
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-});

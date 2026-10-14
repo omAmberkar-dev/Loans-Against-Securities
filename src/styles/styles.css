@@ -1725,14 +1725,143 @@ tbody tr:hover {
   box-shadow: var(--shadow);
   font-size: 12px;
 }
-.loading {
-  height: 100vh;
+/* The full-screen splash while the session and workspace load (components/Splash.jsx):
+   the logo in a ring that turns in the logo's colours, the step, and a sweeping bar.
+   The card rises in once; failed, the ring stops and greys out. */
+.splash {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background:
+    radial-gradient(circle at 50% 38%, var(--hover), transparent 55%),
+    var(--page);
+  color: var(--muted);
+}
+.splash-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 20px;
-  color: var(--muted);
+  gap: 14px;
+  width: min(340px, 100%);
+  text-align: center;
+  animation: splash-in 0.45s ease-out both;
+}
+.splash-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 6px;
+}
+.splash-mark img {
+  position: relative;
+  width: 54px;
+  height: auto;
+  animation: splash-breathe 2.4s ease-in-out infinite;
+}
+.splash-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--red) 0 22%,
+    transparent 22% 25%,
+    var(--yellow) 25% 47%,
+    transparent 47% 50%,
+    var(--green) 50% 72%,
+    transparent 72% 75%,
+    var(--muted) 75% 97%,
+    transparent 97%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  animation: spin 1.6s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+.splash-mark::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.splash-title {
+  color: var(--navy);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.splash-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+}
+.splash-step.error {
+  color: var(--red);
+  line-height: 1.6;
+}
+.splash-bar {
+  position: relative;
+  width: 180px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.splash-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--red), var(--yellow), var(--green));
+  animation: splash-sweep 1.4s ease-in-out infinite;
+}
+.splash.failed .splash-ring {
+  animation: none;
+  background: var(--line);
+}
+.splash.failed .splash-mark img {
+  animation: none;
+  opacity: 0.6;
+}
+@keyframes splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes splash-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.92);
+  }
+}
+@keyframes splash-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-card,
+  .splash-mark img,
+  .splash-ring,
+  .splash-bar i {
+    animation: none;
+  }
+  .splash-bar i {
+    width: 100%;
+    opacity: 0.6;
+  }
 }
 .spin {
   animation: spin 1s linear infinite;

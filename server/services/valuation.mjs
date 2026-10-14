@@ -13,8 +13,11 @@ export function drawingPower(s, p) {
   const v = valuation(s, p.id);
   const pledged = s.collateral.some((c) => c.proposalId === p.id && c.status === "Pledged");
   if (pledged || !p.collateralLines?.length) return v.available;
-  const cover = round(p.collateralLines.reduce((a, l) => a + (l.maxLoanAmount || 0), 0));
-  return round(Math.max(0, Math.min(p.sanction, cover) - v.outstanding));
+  /* What the facility may still draw (human, 2026-10-14): SAP's Max Loan Amount (the
+     application row's MaxLoanAmount, collateral value × LTV) less what its approved
+     drawdowns have drawn; pending ones are taken off by the drawdown check. */
+  const cover = p.maxLoanAmount ?? round(p.collateralLines.reduce((a, l) => a + (l.maxLoanAmount || 0), 0));
+  return round(Math.max(0, cover - v.outstanding));
 }
 export function valuation(
   s,

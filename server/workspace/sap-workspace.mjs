@@ -1,0 +1,241 @@
+/*
+ * The workspace, read from SAP on every request. LAS keeps no data of its own (human,
+ * 2026-10-14): no database, nothing stored between requests. Each read builds the
+ * workspace the business rules and screens work on from SAP alone:
+ *
+ *   applications    ZFS_LAS_WEB_T001 (LasSanction) with its collateral lines
+ *                   (ZFS_LAS_WEB_T003, _Collateral); the security names from the
+ *                   collateral master (ZFS_SD_TRMSECCLASS)
+ *   drawdowns       LasDrawdown (ZFS_SD_LASDRAWDOWN): pending until SAP holds its TRM
+ *                   deal (TransactionNo), approved once it does
+ *   loans           each approved facility's drawn total: the sum of its approved drawdowns
+ *   customers       SAP's business partners (businessPartnerSet)
+ *
+ * Everything else (pledges, receipts, invoices, margin calls, journals, the audit
+ * trail…) has no SAP service yet, so it is empty. When SAP cannot be reached (FortiVPN
+ * down), there is nothing to show and the request fails with that reason.
+ *
+ * An action works on this workspace and writes only to SAP (prepareCommand); its change
+ * to the workspace itself is discarded, and the next read shows what SAP now holds.
+ */
+import { DomainError } from "../services/index.mjs";
+import { round } from "../services/validation.mjs";
+import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../services/commands/loans.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { LAS_DRAWDOWN_SET } from "../integrations/sap/drawdown.mjs";
+import {
+  APPROVED_STATUS,
+  REJECTED_STATUS,
+  RETURNED_STATUS,
+  readLasSanctionRows,
+  sapStamp,
+} from "../integrations/sap/loan-sanction.mjs";
+import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
+import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
+import { seed } from "./seed.mjs";
+
+const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+const text = (v) => String(v ?? "").trim();
+const amount = (v) => (v == null || v === "" ? null : Number(v));
+/* Whole months from the start to the end date (the application's tenure). */
+function months(start, end) {
+  if (!start || !end) return null;
+  const [a, b] = [new Date(start), new Date(end)];
+  return Math.max(1, (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth());
+}
+
+/* SAP's status → LAS's stage: pending (01) is a saved application, which the maker may
+   still delete and the checker approves; approved is an active facility; rejected and
+   returned are as SAP says. */
+const STAGE = { [APPROVED_STATUS]: 80, [REJECTED_STATUS]: 99, [RETURNED_STATUS]: 10 };
+
+/* One ZFS_LAS_WEB_T001 row (with _Collateral) → the application the rules work on. */
+export function applicationFromSap(r, { securityOf = () => undefined, customerOf = () => undefined } = {}) {
+  const status = text(r.Status);
+  const created = sapStamp(r.CreatedDate, r.CreatedTime),
+    changed = sapStamp(r.ChangedDate, r.ChangedTime);
+  const lines = (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => {
+    const m = securityOf(text(c.Security));
+    const quantity = Number(c.Quantity) || 0,
+      unitValue = amount(c.CollateralValue);
+    return {
+      securityClass: text(c.Security),
+      securityId: text(c.Security),
+      entitySet: m?.entitySet || "",
+      productType: m?.productType || "",
+      name: m?.longName || text(c.Security),
+      isin: m?.isin || "",
+      quantity,
+      unitValue,
+      value: unitValue == null ? null : round(quantity * unitValue),
+      ltvPercent: amount(c.LtvPct),
+      maxLoanAmount: amount(c.MaxLoanAmount),
+      // The purchase security deal SAP recorded on the line at sanction approval.
+      transaction: text(c.PurTransaction),
+    };
+  });
+  const partner = text(r.CustomerCode);
+  const requested = amount(r.RequestedAmount) ?? 0;
+  return {
+    id: `${text(r.CompanyCode)}/${text(r.SrNo)}`,
+    sapSrNo: text(r.SrNo),
+    companyCode: text(r.CompanyCode),
+    customerId: customerOf(partner)?.id || partner,
+    partner,
+    partnerDesc: text(r.CustomerName),
+    customerType: text(r.CustomerType),
+    // LAS's one loan product for an application SAP holds (LoanType LAS): the regular credit line.
+    productId: "LAS01",
+    loanType: text(r.LoanType),
+    requested,
+    sanction: requested,
+    stage: STAGE[status] ?? 10,
+    returned: status === RETURNED_STATUS,
+    rate: null,
+    tenure: months(r.StartDate, r.EndDate),
+    proposalDate: r.ProposalDate || "",
+    startDate: r.StartDate || "",
+    endDate: r.EndDate || "",
+    currency: text(r.Currency) || "INR",
+    penalCharges: amount(r.PenalInterest),
+    collateralValue: amount(r.CollateralValue),
+    ltvPercent: amount(r.LtvPct),
+    maxLoanAmount: amount(r.MaxLoanAmount),
+    collateralLines: lines,
+    securityDeals: lines.filter((l) => l.transaction).map((l) => ({ securityClass: l.securityClass, number: l.transaction })),
+    sanctionNo: text(r.SanctionNo),
+    createdAt: created.date,
+    createdTime: created.time,
+    createdBy: text(r.CreatedBy),
+    // Who approved is not in SAP (one technical user makes every change): only when.
+    approvedBy: status === APPROVED_STATUS ? text(r.ChangedBy) || "SAP" : null,
+    approvedOn: status === APPROVED_STATUS ? changed.date || null : null,
+    feePaid: status === APPROVED_STATUS,
+    agreement: status === APPROVED_STATUS,
+  };
+}
+
+/* One LasDrawdown row → the drawdown request the rules work on, on the application
+   whose facility (SanctionNo) it draws. Approved once SAP holds its TRM deal. */
+export function drawdownFromSap(d, proposals) {
+  const companyCode = text(d.CompanyCode),
+    sanctionNo = text(d.SanctionNo);
+  const p = proposals.find((x) => x.companyCode === companyCode && x.sanctionNo && x.sanctionNo === sanctionNo);
+  const created = sapStamp(d.CreatedDate, d.CreatedTime);
+  const transactionNo = text(d.TransactionNo);
+  return {
+    id: `${companyCode}/${text(d.SrNo)}`,
+    type: "Drawdown",
+    proposalId: p?.id || "",
+    amount: Number(d.DrawdownAmount) || 0,
+    terms: {
+      startDate: d.StartDate || "",
+      endDate: d.EndDate || "",
+      productType: text(d.ProductType),
+      interestCategory: INTEREST_CATEGORIES[text(d.InterestCategory)] || text(d.InterestCategory),
+      rate: amount(d.InterestRate),
+      frequency: DRAWDOWN_FREQUENCIES[text(d.InterestFrequency)] || text(d.InterestFrequency),
+      interestCalc: CALC_METHODS[text(d.InterestCalculationMethod)] || text(d.InterestCalculationMethod),
+      monthEnd: MONTH_END[text(d.MonthEnd)] || text(d.MonthEnd),
+    },
+    fees: [],
+    sapSrNo: text(d.SrNo),
+    status: transactionNo ? "Approved" : "Pending",
+    ...(transactionNo && { sapInstrument: { number: transactionNo, companyCode } }),
+    createdAt: created.date,
+    createdBy: text(d.CreatedBy),
+  };
+}
+
+/* Each facility's drawn total, as the loan the rules value it by: its approved drawdowns. */
+export function loansFromDrawdowns(requests) {
+  const byFacility = new Map();
+  for (const r of requests.filter((x) => x.status === "Approved" && x.proposalId)) {
+    const l = byFacility.get(r.proposalId) || {
+      id: `LOAN/${r.proposalId}`,
+      proposalId: r.proposalId,
+      principal: 0,
+      original: 0,
+      interest: 0,
+      accrued: 0,
+      status: "Active",
+      dpd: 0,
+      createdAt: r.createdAt,
+      disbursedAt: r.createdAt,
+      lastAccrued: r.createdAt,
+      maturity: r.terms.endDate,
+      // The running loan's terms are its first drawdown's: a credit line's further
+      // drawdowns join it on them (loans.mjs drawdownTerms).
+      requestId: r.id,
+      sapTransaction: r.sapInstrument?.number || "",
+      startDate: r.terms.startDate,
+      productType: r.terms.productType,
+      rate: r.terms.rate,
+      interestCategory: r.terms.interestCategory,
+      frequency: r.terms.frequency,
+      interestCalc: r.terms.interestCalc,
+      monthEnd: r.terms.monthEnd,
+    };
+    l.principal = round(l.principal + r.amount);
+    l.original = l.principal;
+    if (r.terms.endDate > l.maturity) l.maturity = r.terms.endDate;
+    byFacility.set(r.proposalId, l);
+  }
+  return [...byFacility.values()];
+}
+
+/* SAP's business partners as the customers the screens list. */
+export const customersFromPartners = (partners) =>
+  partners.map((bp) => ({
+    id: bp.partner,
+    name: bp.name || bp.partner,
+    type: bp.customerType === "Individual" ? "Individual" : "Corporate",
+    sapCustomer: bp.partner,
+    status: "Ops approved",
+    customerCode: "",
+    dedupe: "",
+    documents: [],
+    pan: "",
+    email: "",
+    phone: "",
+    address: "",
+    createdBy: "",
+    createdAt: "",
+  }));
+
+/* The workspace, from SAP rows already read (the pure half, for the tests). */
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [] }) {
+  const s = seed();
+  const security = new Map(securities.map((m) => [text(m.securityClass), m]));
+  s.customers = customersFromPartners(partners);
+  const customer = new Map(s.customers.map((c) => [unpadded(c.sapCustomer), c]));
+  s.proposals = applications.map((r) =>
+    applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)) }),
+  );
+  s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals));
+  s.loans = loansFromDrawdowns(s.requests);
+  return s;
+}
+
+/* The workspace, read from SAP now. Every list is required but the security names. */
+export async function loadWorkspace() {
+  try {
+    const [applications, drawdowns, partners, securities] = await Promise.all([
+      readLasSanctionRows(sapService("lasSanction")),
+      readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
+      readBusinessPartners(lasSancService()),
+      // Only the security names: the lines carry their own figures.
+      readCollateralMaster(null, sapService("trmSecClass"), lasSancService()).catch(() => []),
+    ]);
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities });
+    // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
+    // not enumerable, so never sent with the workspace.
+    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities } });
+    return s;
+  } catch (e) {
+    throw new DomainError(
+      `LAS keeps no data of its own and could not read SAP, so there is nothing to show. Check the FortiVPN connection and retry. ${e.message}`,
+      e.status === 503 || e.status === 502 ? e.status : 503,
+    );
+  }
+}

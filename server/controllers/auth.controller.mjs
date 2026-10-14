@@ -1,4 +1,4 @@
-import { createSession, deleteSession } from "../db/session.repository.mjs";
+import { createSession, deleteSession } from "../workspace/sessions.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { SESSION_COOKIE } from "../middleware/auth.mjs";

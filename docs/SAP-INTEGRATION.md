@@ -97,9 +97,12 @@ No: …". No Sanction No is ever assigned locally. Audit:
 
 Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,
 `ContractDate` and `CreditLineValidFrom`; end date → `EndTerm`; requested amount →
-`CreditLineAmount`; `Currency` `INR`; loan type LAS → `ProductType` `FAC`,
-`TransactionType` `100`. The API refuses `PSL`, which the older ABAP flow used ("only
-FAC"). Penal interest, collateral, LTV and max loan have no property or related entity in
+`CreditLineAmount`; `Currency` `INR`; loan type LAS → `ProductType` `LAS` (Facility - Loan
+Against Sec, category 560), `TransactionType` `100` ("Loan Application (Sanction)"), configurable as
+`trmFac.defaults.ProductType` in `config/sap-services.json`. Since 2026-10-14 the API accepts FAC and LAS
+(`ZCL_FS_TRM_FAC_QUERY=>is_supported_product`, used by its create, read, update and delete, and by the
+list query) and refuses every other category-560 type, `PSL` included, with `ZFS_TRM_MSG/060` ("only FAC,
+LAS"). Penal interest, collateral, LTV and max loan have no property or related entity in
 the service and stay on the LAS application only.
 
 **Valuation class.** SAP requires `VTBFHA-RCOMVALCL` (the API's `ValuationClass`) and,

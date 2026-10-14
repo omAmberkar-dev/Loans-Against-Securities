@@ -52,7 +52,7 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
       "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here",
-      "defaults": { "ProductType": "FAC", "$comment": "Sent as the facility's ProductType on the checker's Approve. SAP's service accepts only FAC (ZFS_TRM_MSG/060, 2026-10-13); set LAS once SAP allows it." }
+      "defaults": { "ProductType": "LAS", "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)." }
     },
     "trmSecDeal": {
       "kind": "odata",

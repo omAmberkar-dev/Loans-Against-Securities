@@ -21,7 +21,7 @@ import {
 import { audit } from "../ledger.mjs";
 import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
-import { productCategories } from "../../db/seed.mjs";
+import { productCategories } from "../../workspace/seed.mjs";
 import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,

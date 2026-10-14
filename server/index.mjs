@@ -7,7 +7,7 @@
  *   controllers/   HTTP in/out for each endpoint
  *   middleware/    session, same-origin and login throttling
  *   services/      business rules (no HTTP, no SQL)
- *   db/            SQLite connection, repositories and seed data
+ *   workspace/     the workspace read from SAP on every request, sessions, configuration (no database)
  *   integrations/  outbound systems (SAP)
  */
 import http from "node:http";

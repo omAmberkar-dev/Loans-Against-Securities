@@ -6,7 +6,7 @@
  * payload (b), and mutates the workspace in place. It returns the id of the record it
  * created when that differs from b.id; commands/index.mjs audits and returns it.
  */
-import { PLEDGE_FINAL } from "../../db/seed.mjs";
+import { PLEDGE_FINAL } from "../../workspace/seed.mjs";
 import { accrue, journal } from "../ledger.mjs";
 import { marginScan } from "../margin.mjs";
 import { addMonths, repaymentSchedule } from "../schedule.mjs";

@@ -130,14 +130,15 @@ test("the form's shorthand amounts are plain numbers before they reach SAP", () 
   assert.equal(maxLoanAmount(10100000, 50), 5050000);
 });
 
-test("the facility's product type is the service's configured ProductType", () => {
+test("the sanction is a LAS facility (product type LAS, transaction type 100); the config can override it", () => {
   const p = { companyCode: "9990", partner: "700000461", requested: 1000, startDate: "2026-10-07", endDate: "2028-10-07", loanType: "LAS" };
-  assert.equal(buildFacilityPayload(p).ProductType, "FAC");
-  assert.equal(buildFacilityPayload(p, { ProductType: "FAC" }).ProductType, "FAC");
-  // Once SAP's service accepts LAS, the config alone switches it.
+  // SAP's ZFS_SD_TRMFAC accepts LAS since 2026-10-14: the loan type's own product type.
+  assert.equal(buildFacilityPayload(p).ProductType, "LAS");
+  assert.equal(buildFacilityPayload(p).TransactionType, "100");
   assert.equal(buildFacilityPayload(p, { ProductType: "LAS" }).ProductType, "LAS");
-  assert.equal(buildFacilityPayload(p, { ProductType: "LAS" }).TransactionType, "100");
-  assert.equal(buildFacilityPayload(p, { ProductType: " " }).ProductType, "FAC");
+  assert.equal(buildFacilityPayload(p, { ProductType: " " }).ProductType, "LAS");
+  // The configured value wins (config/sap-services.json, trmFac.defaults.ProductType).
+  assert.equal(buildFacilityPayload(p, { ProductType: "FAC" }).ProductType, "FAC");
 });
 
 test("the application maps onto the Facility entity's own properties", () => {
@@ -156,7 +157,7 @@ test("the application maps onto the Facility entity's own properties", () => {
   });
   assert.deepEqual(payload, {
     CompanyCode: "1000",
-    ProductType: "FAC",
+    ProductType: "LAS",
     TransactionType: "100",
     Partner: "0700000121",
     ContractDate: "2026-10-01",
@@ -253,7 +254,7 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.equal(facilityPosts(fake).length, 1);
     assert.deepEqual(facilityPosts(fake)[0], {
       CompanyCode: "1000",
-      ProductType: "FAC",
+      ProductType: "LAS",
       TransactionType: "100",
       Partner: "0700000121",
       ContractDate: "2026-10-01",

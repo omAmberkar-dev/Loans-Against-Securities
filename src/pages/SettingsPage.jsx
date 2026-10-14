@@ -2,7 +2,7 @@
  * Settings & integrations: lending policy, external services and the danger zone.
  */
 import React from "react";
-import { Building2, Trash2 } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -11,7 +11,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
 import { money } from "../utils/format.js";
 export function SettingsPage() {
-  const { admin, data, form, setModal } = useWorkspace();
+  const { admin, data, form } = useWorkspace();
   return (
     <>
       <Panel
@@ -214,32 +214,6 @@ export function SettingsPage() {
           name="Product mappings"
         />
       </Panel>
-      {admin && (
-        <Panel
-          title="Danger zone"
-          subtitle="Administrator only"
-          className="danger-panel"
-        >
-          <div className="danger-zone">
-            <div>
-              <b>Reset workspace data</b>
-              <p>
-                Clears every customer, application, pledge, loan, invoice,
-                receipt, margin call, mandate, journal, notification and
-                end-of-day run, so the workspace can be worked through from
-                nothing. The master tables stay: loan products and their SAP
-                product types, the securities master, the lending policy and
-                the status tables. The audit trail is append-only and is kept,
-                with the reset recorded in it.
-              </p>
-            </div>
-            <Button danger onClick={() => setModal({ type: "reset" })}>
-              <Trash2 size={15} />
-              Reset workspace
-            </Button>
-          </div>
-        </Panel>
-      )}
     </>
   );
 }

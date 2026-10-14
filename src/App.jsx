@@ -4,14 +4,13 @@
  * in, it hands all of that to the pages through WorkspaceContext.
  */
 import React, { useState, useEffect } from "react";
-import { RefreshCw } from "lucide-react";
 import {
   getCurrentUser,
   getWorkspace,
   runCommand,
   signOut as endSession,
 } from "./api/endpoints.js";
-import { Button } from "./components/Button.jsx";
+import { Splash } from "./components/Splash.jsx";
 import { Tabs } from "./components/Tabs.jsx";
 import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
 import { workflowForms } from "./forms/workflowForms.js";
@@ -130,20 +129,18 @@ export function App() {
     }
   }
   const run = (a, p) => act(a, p, false).catch(() => {});
-  if (checking)
-    return (
-      <div className="loading">
-        <RefreshCw className="spin" />
-        Opening LAS Central…
-      </div>
-    );
+  if (checking) return <Splash step="Opening LAS Central…" />;
   if (!user) return <LoginPage onLogin={setUser} />;
   if (!data)
     return (
-      <div className="loading">
-        {error || "Loading your workspace…"}
-        <Button onClick={reload}>Retry</Button>
-      </div>
+      <Splash
+        step="Loading your workspace from SAP…"
+        error={error}
+        onRetry={() => {
+          setError("");
+          reload();
+        }}
+      />
     );
   /* `after` runs with the command's result once the form has saved (optional);
      `columns` (optional, 3) lays the form out three fields to a row; `submit`

@@ -1,10 +1,10 @@
-import { readWorkspace } from "../db/workspace.repository.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
+import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import {
   lasSancService,
   readBusinessPartners,
@@ -52,11 +52,11 @@ export async function getDrawdownProductTypes({ res }) {
   return sendJson(res, 200, { records: await readDrawdownProductTypes(sapService("trmMaster")) });
 }
 
-/* GET /api/sap/collateral-master — SAP's security classes with LAS's ISIN and LTV.
-   A read, like the pick lists. */
+/* GET /api/sap/collateral-master — SAP's security classes with their ISIN and LTV
+   (ZFS_LAS_WEB_T002). A read, like the pick lists. */
 export async function getCollateralMaster({ res }) {
   return sendJson(res, 200, {
-    records: await readCollateralMaster(readWorkspace(), sapService("trmSecClass"), lasSancService()),
+    records: await readCollateralMaster(null, sapService("trmSecClass"), lasSancService()),
   });
 }
 
@@ -66,7 +66,7 @@ export async function getCollateralMaster({ res }) {
  * what it may draw before this request (drawing power is net of it while pending).
  */
 export async function getDrawdowns({ res }) {
-  const s = readWorkspace();
+  const s = await loadWorkspace();
   const figures = {
     utilisation: (p) => valuation(s, p.id).outstanding,
     available: (p, r) =>

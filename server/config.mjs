@@ -10,7 +10,7 @@ export const rootDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-export const dataDir = process.env.LAS_DATA_DIR || path.join(rootDir, "data");
+
 export const distDir = path.join(rootDir, "dist");
 export const port = Number(process.env.PORT || 3016);
 export const demoPassword = process.env.LAS_DEMO_PASSWORD || "LasDemo!2026";

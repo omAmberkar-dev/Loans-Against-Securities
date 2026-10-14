@@ -1,6 +1,6 @@
 # Live integration boundary
 
-LAS always works against SAP; there is no simulation mode. Operations approval of a verified customer creates a business partner in SAP S/4HANA via `API_BUSINESS_PARTNER`; applications, sanctions (security deals and the FAC facility), drawdowns and the collateral master are written to SAP as well (see [SAP-INTEGRATION.md](SAP-INTEGRATION.md)). If SAP is not configured or unreachable, the action is refused; nothing is approved or numbered locally. Every other provider in the table below, and SAP journal posting, is not connected and is shown here with its actual local status. A local journal or pledge confirmation never claims a provider acknowledgement.
+LAS always works against SAP; there is no simulation mode. Operations approval of a verified customer creates a business partner in SAP S/4HANA via `API_BUSINESS_PARTNER`; applications, sanctions (security deals and the LAS facility), drawdowns and the collateral master are written to SAP as well (see [SAP-INTEGRATION.md](SAP-INTEGRATION.md)). If SAP is not configured or unreachable, the action is refused; nothing is approved or numbered locally. Every other provider in the table below, and SAP journal posting, is not connected and is shown here with its actual local status. A local journal or pledge confirmation never claims a provider acknowledgement.
 
 | Provider | Local behavior | Required for live implementation |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ LAS always works against SAP; there is no simulation mode. Operations approval o
 | NSDL/CDSL | Local pledge lifecycle: consent, holdings verified, pledge requested, awaiting DP approval, then lender confirmation or DP rejection | Depository/DP API agreement, credentials, callbacks, pledge/lien identifiers, partial-release and invocation responses. The local stage names follow CDSL's published LAS flow, so an adapter maps onto them rather than replacing them |
 | Mutual-fund RTA | RTA collateral route and manual confirmation | Registrar-specific non-demat lien API, units/NAV details, redemption and release contracts |
 | FS DataBridge | Admin-maintained prices (no feed connected) | Market-data subscription, NSE/AMFI identifiers, valuation timestamps, trading calendar and freshness rules |
-| Posidex / CCC | PAN/demat dedupe in local database | Customer matching request/response contract, CCC resolution policy and audit requirements |
+| Posidex / CCC | Not connected (LAS keeps no data of its own; customers are SAP's business partners) | Customer matching request/response contract, CCC resolution policy and audit requirements |
 | PAN/GST/TAN/LEI | Document capture and human review | Approved verification providers, consent handling, result schemas and expiry/reverification policy |
 | DocuSign / DMS | Agreement reference and local document downloads | Signature templates/envelopes/webhooks, document repository, retention, file scanning and access control |
 | Email | Downloadable notices and reminder drafts | Approved templates, service credentials, delivery callbacks, bounce/retry rules and recipient authorization |

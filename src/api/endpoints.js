@@ -28,7 +28,4 @@ export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
-export const resetWorkspace = (confirm) => request("/admin/reset", { confirm });
 
-// Documents are downloaded by the browser itself, through a plain link.
-export const documentUrl = (id) => "/api/documents/" + id;

@@ -1,13 +1,13 @@
 /*
  * The sample workspace the automated tests run on: securities with prices, customers,
  * applications at every stage, pledges and loans. It lives here, not in the app: LAS
- * itself starts empty and takes its data from SAP (server/db/seed.mjs, human 2026-10-13).
+ * itself starts empty and takes its data from SAP (server/workspace/seed.mjs, human 2026-10-13).
  * Every other export of seed.mjs (stages, pledge stages, product categories) is passed
  * through, so a test imports everything it needs from this one module.
  */
 import { maxLoanAmount } from "../../server/services/loan-application.mjs";
-import { PLEDGE_FINAL, seed as emptyWorkspace } from "../../server/db/seed.mjs";
-export * from "../../server/db/seed.mjs";
+import { PLEDGE_FINAL, seed as emptyWorkspace } from "../../server/workspace/seed.mjs";
+export * from "../../server/workspace/seed.mjs";
 
 export function seed() {
   const today = new Date().toISOString().slice(0, 10);
@@ -222,20 +222,6 @@ export function seed() {
       ) / 100;
   }
   return workspace;
-}
-
-/* A data directory for a real server under test, holding the sample workspace (the app
-   itself would start empty). The schema is connection.mjs's. */
-export async function withSampleData(dir) {
-  const { DatabaseSync } = await import("node:sqlite");
-  const path = await import("node:path");
-  const db = new DatabaseSync(path.join(dir, "las.sqlite"));
-  db.exec(
-    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL);",
-  );
-  db.prepare("INSERT OR REPLACE INTO workspace VALUES(1,?)").run(JSON.stringify(seed()));
-  db.close();
-  return dir;
 }
 
 /* What SAP answers the checker's sanction Approve with, as prepareCommand passes it to
