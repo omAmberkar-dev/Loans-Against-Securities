@@ -7,6 +7,7 @@ import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
+import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -326,6 +327,11 @@ export async function prepareCommand(s, u, action, b, configPath) {
       throw e;
     }
   }
+  /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
+     all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status. */
+  if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
+  if (action === "receiptApprove" || action === "receiptReject")
+    return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
   /* Deleting an application deletes its SAP row first. */
   if (action === "proposalDelete") {
     const service = sapLasSanctionService(configPath);

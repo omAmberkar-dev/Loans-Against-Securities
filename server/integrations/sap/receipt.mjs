@@ -1,0 +1,266 @@
+/*
+ * Customer receipts: one row of ZFS_LAS_WEB_T007 per receipt, through the managed RAP
+ * OData V4 service ZAPI_FS_LAS_WEB_T007_O4 (entity LasWebReceipt; service "lasReceipt" in
+ * config/sap-services.json). Contract from its $metadata, read 2026-10-14:
+ *
+ *   key       CompanyCode (4), CustomerNo (10), ProductType (3), SanctionNo (13),
+ *             CollateralID (13), DisbursementNo (13), ZrecDate (Edm.Date), SrNo (8). All
+ *             but SrNo are the caller's and Immutable. SrNo is SAP's: early numbering from
+ *             number range ZFS_LAS03 interval 01 (2026-10-14), one interval with no
+ *             sub-object, so it is unique across company codes and is the Receipt No.
+ *   fields    UtrType (1), UtrNo (22), Zpurpose (2), Amount, Currency (3), Zstatus (2, the
+ *             same ZDE_LAS_STATUS as LasSanction), Remark (255, "for rejection / reversal")
+ *   stamps    CreatedBy/Date/Time and ChangedBy/Date/Time are writable and SAP fills none of
+ *             them, so LAS writes the maker and the checker (the LAS user names, which the
+ *             four-eyes rule compares) in UTC, as SAP's own stamps are (sapStamp).
+ *   ETag      LocalLastChangedAt: PATCH and DELETE need If-Match, read from the GET body.
+ *   unused    AccType, DocumentNo, ZallcNo, Flow, FlowDesc, ZbAmt, ZaFull, Zupd, ZcancFlag,
+ *             ZcancApp, ZrefundAmt, ZrefundFlag, ZwriteOff: allocation, posting, refunds and
+ *             cancellations, none of which LAS sends yet.
+ *
+ * Amount is Edm.String, 13 characters: the column is typed TB_RFHA (a transaction number,
+ * domain T_RFHA with conversion exit ALPHA), not an amount. It is always sent with two
+ * decimals, which ALPHA leaves alone ("1000" would be stored zero-padded), so the largest
+ * receipt it holds is 9999999999.99. SanctionNo, CollateralID and DisbursementNo are
+ * T_RFHA too, and CustomerNo is BU_PARTNER: ALPHA, so SAP may answer them without the
+ * leading zeros LAS sent; they are compared unpadded.
+ *
+ * Mapping (human, 2026-10-14):
+ *   ProductType     the service's defaults.ProductType, "LAS" (the facility's product type)
+ *   SanctionNo      the facility number, blank when the receipt names none
+ *   CollateralID    blank: a receipt names no collateral
+ *   DisbursementNo  the drawdown's TRM deal (Interest Rate Instrument), blank when none
+ *   Zstatus         01 pending on create; the checker's decision sets 02 or 03 (+ Remark)
+ *
+ * When LAS writes: one POST per receipt at the maker's submission, all or nothing (a
+ * refused row deletes the rows already made); one PATCH at the checker's decision.
+ */
+import { DomainError, command } from "../../services/index.mjs";
+import { MAX_RECEIPT_AMOUNT, RECEIPT_STATUS } from "../../services/receipts.mjs";
+import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, sapStamp } from "./loan-sanction.mjs";
+import { readAll } from "./security-class.mjs";
+
+export const LAS_RECEIPT_SET = "LasWebReceipt";
+/* SAP's receipt status → LAS's. Looked up when called: loan-sanction.mjs is part of an
+   import cycle, so its codes are not initialised yet when this module loads. */
+const statusOf = (code) =>
+  ({ [CREATE_STATUS]: RECEIPT_STATUS.awaiting, [APPROVED_STATUS]: RECEIPT_STATUS.approved, [REJECTED_STATUS]: RECEIPT_STATUS.rejected })[code];
+
+const quote = (v) => String(v ?? "").replace(/'/g, "''");
+const text = (v) => String(v ?? "").trim();
+const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
+
+export const productTypeOf = (service) => text(service?.defaults?.ProductType) || "LAS";
+
+/* The row's full key, as SAP answered it. */
+export const receiptKeyOf = (row) => ({
+  CompanyCode: text(row.CompanyCode),
+  CustomerNo: text(row.CustomerNo),
+  ProductType: text(row.ProductType),
+  SanctionNo: text(row.SanctionNo),
+  CollateralID: text(row.CollateralID),
+  DisbursementNo: text(row.DisbursementNo),
+  ZrecDate: text(row.ZrecDate),
+  SrNo: text(row.SrNo),
+});
+/* ZrecDate is Edm.Date: a key literal without quotes. */
+export const receiptPath = (k) =>
+  `${LAS_RECEIPT_SET}(CompanyCode='${quote(k.CompanyCode)}',CustomerNo='${quote(k.CustomerNo)}',ProductType='${quote(k.ProductType)}',` +
+  `SanctionNo='${quote(k.SanctionNo)}',CollateralID='${quote(k.CollateralID)}',DisbursementNo='${quote(k.DisbursementNo)}',` +
+  `ZrecDate=${k.ZrecDate},SrNo='${quote(k.SrNo)}')`;
+
+/* Now, as SAP's stamps are kept: UTC date and time. */
+function utcStamp(at = new Date()) {
+  const iso = at.toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
+}
+/* A LAS user name as SAP's ERNAM/AENAM hold it (12 characters). */
+const sapUser = (username) => String(username || "").slice(0, 12);
+
+/* A receipt as receiptSubmit built it → its create body. */
+export function buildReceiptPayload(r, { productType = "LAS", currency = "INR" } = {}, at = new Date()) {
+  const amount = Number(r.amount).toFixed(2);
+  if (amount.length > 13)
+    throw new DomainError(`Receipt amount ${amount} is longer than SAP's 13-character Amount field (at most ${MAX_RECEIPT_AMOUNT}).`);
+  const stamp = utcStamp(at);
+  return {
+    CompanyCode: r.companyCode,
+    CustomerNo: r.customerCode,
+    ProductType: productType,
+    SanctionNo: r.sanctionNo || "",
+    CollateralID: "",
+    DisbursementNo: r.disbursementDeal || "",
+    ZrecDate: r.date,
+    UtrType: r.utrType,
+    UtrNo: r.utrNo,
+    Zpurpose: r.purpose,
+    Amount: amount,
+    Currency: currency,
+    Zstatus: CREATE_STATUS,
+    CreatedBy: sapUser(r.createdBy),
+    CreatedDate: stamp.date,
+    CreatedTime: stamp.time,
+  };
+}
+
+/*
+ * One LasWebReceipt row → the receipt the rules and screens work on, joined to the LAS
+ * application of its sanction and the drawdown of its TRM deal. Who made and decided it
+ * are the LAS users LAS wrote; SAP upper-cases them, LAS user names are lower case.
+ */
+export function receiptFromSap(row, { proposals = [], requests = [], customers = [] } = {}) {
+  const key = receiptKeyOf(row);
+  const status = statusOf(text(row.Zstatus)) || text(row.Zstatus) || RECEIPT_STATUS.awaiting;
+  const p = key.SanctionNo
+    ? proposals.find((x) => x.companyCode === key.CompanyCode && x.sanctionNo && unpadded(x.sanctionNo) === unpadded(key.SanctionNo))
+    : undefined;
+  const d = key.DisbursementNo
+    ? requests.find((x) => x.type === "Drawdown" && x.sapInstrument?.number && unpadded(x.sapInstrument.number) === unpadded(key.DisbursementNo))
+    : undefined;
+  const named =
+    p ||
+    proposals.find((x) => x.companyCode === key.CompanyCode && unpadded(x.partner) === unpadded(key.CustomerNo));
+  const created = sapStamp(row.CreatedDate, row.CreatedTime),
+    changed = sapStamp(row.ChangedDate, row.ChangedTime);
+  const decidedBy = text(row.ChangedBy).toLowerCase();
+  return {
+    id: `${key.CompanyCode}/${key.SrNo}`,
+    sapKey: key,
+    srNo: key.SrNo,
+    proposalId: p?.id || null,
+    companyCode: key.CompanyCode,
+    customerCode: key.CustomerNo,
+    customerName: named?.partnerDesc || customers.find((c) => unpadded(c.sapCustomer) === unpadded(key.CustomerNo))?.name || "",
+    sanctionNo: key.SanctionNo,
+    disbursementId: d?.id || "",
+    disbursementNo: key.DisbursementNo,
+    productType: key.ProductType,
+    purpose: text(row.Zpurpose),
+    utrType: text(row.UtrType),
+    utrNo: text(row.UtrNo),
+    reference: text(row.UtrNo),
+    amount: Number(row.Amount) || 0,
+    currency: text(row.Currency) || "INR",
+    tds: 0,
+    principal: false,
+    date: key.ZrecDate,
+    status,
+    createdBy: text(row.CreatedBy).toLowerCase(),
+    createdOn: created.date,
+    ...(status === RECEIPT_STATUS.approved && { approvedBy: decidedBy, approvedOn: changed.date }),
+    ...(status === RECEIPT_STATUS.rejected && { rejectedBy: decidedBy, rejectedOn: changed.date, reason: text(row.Remark) }),
+    allocations: [],
+    unallocated: 0,
+  };
+}
+
+/* Every row, in SAP's own shape. */
+export const readReceiptRows = (service) => readAll(service, LAS_RECEIPT_SET, "", "receipt list");
+
+const sapFailed = (message, status) => Object.assign(new DomainError(message, status), { audit: "SAP_RECEIPT_FAILED" });
+
+/* Removes a row SAP made; one it no longer has counts as removed. */
+async function deleteReceiptRow(service, key) {
+  const path = receiptPath(key);
+  const read = await sapRequest(service, "GET", path);
+  if (read.status === 404) return;
+  const etag = read.body?.["@odata.etag"];
+  if (read.status !== 200 || !etag) throw new Error(odataErrorMessage(read.body, `HTTP ${read.status}.`));
+  const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": etag });
+  if (res.status !== 204 && res.status !== 200) throw new Error(odataErrorMessage(res.body, `HTTP ${res.status}.`));
+}
+
+/* Submissions being sent to SAP, by what was asked, so a double click cannot make two sets. */
+const inFlight = new Set();
+
+/*
+ * receiptSubmit's SAP half, run by prepareCommand before the command: the submission is
+ * first checked whole on a throwaway copy (every row, every problem named), then each
+ * receipt is POSTed. SAP numbers each row, so nothing is retried blindly; a refused row
+ * deletes the ones already made, so SAP keeps all of the submission or none of it.
+ * Returns [{ companyCode, srNo }] in the order submitted.
+ */
+export async function createReceiptRows(s, u, b, service) {
+  const draft = structuredClone(s);
+  const { id } = command(draft, u, "receiptSubmit", b);
+  const ids = String(id).split(", ");
+  const receipts = ids.map((x) => draft.receipts.find((r) => r.id === x));
+  // SAP keys a disbursement by its TRM deal; an approved drawdown always has one in SAP.
+  const noDeal = receipts.findIndex((r) => r.disbursementId && !r.disbursementDeal);
+  if (noDeal >= 0)
+    throw new DomainError(`Receipt ${noDeal + 1}: Disbursement ${receipts[noDeal].disbursementId} has no TRM deal in SAP, so SAP cannot record a receipt on it.`);
+  const claim = `${u.username}|${JSON.stringify(b)}`;
+  if (inFlight.has(claim)) throw new DomainError("These receipts are already being sent to SAP. Wait for it to finish.", 409);
+  inFlight.add(claim);
+  const made = [];
+  try {
+    for (const [i, r] of receipts.entries()) {
+      const p = r.proposalId ? draft.proposals.find((x) => x.id === r.proposalId) : undefined;
+      const body = buildReceiptPayload(r, { productType: productTypeOf(service), currency: p?.currency || "INR" });
+      const res = await sapRequest(service, "POST", LAS_RECEIPT_SET, "", body);
+      const srNo = text(res.body?.SrNo);
+      if ((res.status === 201 || res.status === 200) && srNo) {
+        made.push(receiptKeyOf({ ...body, ...res.body }));
+        continue;
+      }
+      const reason =
+        res.status === 502
+          ? `SAP could not be reached. ${odataErrorMessage(res.body)} SAP may still have saved it: check LasWebReceipt for UTR ${r.utrNo} before submitting again.`
+          : res.status === 201 || res.status === 200
+            ? `SAP answered HTTP ${res.status} without a receipt number (SrNo); check LasWebReceipt for UTR ${r.utrNo}.`
+            : odataErrorMessage(res.body, `HTTP ${res.status}.`);
+      let undone = "";
+      if (made.length) {
+        const left = [];
+        for (const k of made)
+          await deleteReceiptRow(service, k).catch((e) => left.push(`${k.SrNo} (${e.message})`));
+        undone = left.length
+          ? ` Removing the receipts SAP had already saved failed for ${left.join(", ")}: delete them in SAP.`
+          : ` The ${made.length} receipt${made.length === 1 ? "" : "s"} SAP had already saved (${made.map((k) => k.SrNo).join(", ")}) ${made.length === 1 ? "was" : "were"} removed again.`;
+      }
+      throw sapFailed(`Nothing was submitted. SAP did not save receipt ${i + 1} (UTR ${r.utrNo}): ${reason}${undone}`, res.status === 502 ? 503 : 502);
+    }
+    return made.map((k) => ({ companyCode: k.CompanyCode, srNo: k.SrNo }));
+  } finally {
+    inFlight.delete(claim);
+  }
+}
+
+/*
+ * The checker's Approve or Reject, run by prepareCommand before the command: the decision
+ * is first run on a throwaway copy (checker role, four eyes, still pending, a reason for a
+ * rejection), then the row gets Zstatus 02 or 03, the rejection's reason as Remark, and
+ * the checker as ChangedBy, with the row's ETag. A 412 (changed since read) is retried
+ * once. Returns { srNo, companyCode, status }.
+ */
+export async function decideReceiptRow(s, u, action, b, service) {
+  const draft = structuredClone(s);
+  command(draft, u, action, b);
+  const r = s.receipts.find((x) => x.id === b.id);
+  const decided = draft.receipts.find((x) => x.id === b.id);
+  const status = action === "receiptApprove" ? APPROVED_STATUS : REJECTED_STATUS;
+  const stamp = utcStamp();
+  const body = {
+    Zstatus: status,
+    ...(status === REJECTED_STATUS && { Remark: String(decided.reason || "").slice(0, 255) }),
+    ChangedBy: sapUser(u.username),
+    ChangedDate: stamp.date,
+    ChangedTime: stamp.time,
+  };
+  const path = receiptPath(r.sapKey);
+  for (let attempt = 1; ; attempt++) {
+    const read = await sapRequest(service, "GET", path);
+    if (read.status === 502) throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not recorded. ${odataErrorMessage(read.body)}`, 503);
+    if (read.status === 404) throw sapFailed(`SAP has no receipt ${r.srNo} in company code ${r.companyCode}, so the decision was not saved.`, 404);
+    const etag = read.body?.["@odata.etag"];
+    if (read.status !== 200 || !etag) throw sapFailed(`SAP did not return receipt ${r.srNo} with an ETag, so its status cannot be changed safely.`, 502);
+    if (text(read.body.Zstatus) !== CREATE_STATUS) throw new DomainError(`Receipt ${r.srNo} has already been decided in SAP. Refresh the list.`);
+    const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+    if (res.status >= 200 && res.status <= 299) return { srNo: r.srNo, companyCode: r.companyCode, status };
+    if (res.status === 412 && attempt === 1) continue;
+    if (res.status === 502)
+      throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not confirmed. ${odataErrorMessage(res.body)} Refresh the list to see whether SAP applied it before deciding again.`, 503);
+    throw sapFailed(`SAP did not record the decision on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  }
+}

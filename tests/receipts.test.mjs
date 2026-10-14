@@ -38,7 +38,8 @@ function facility(s, pid = "P2026-001") {
   p.partner = "0700000121";
   p.partnerDesc = "Acme Infra Limited";
   p.sanctionNo = "100352";
-  const d = { id: "DRW-1", type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker", sapSrNo: "10000035" };
+  // Approved in SAP: its TRM deal is the receipt's DisbursementNo.
+  const d = { id: "DRW-1", type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker", sapSrNo: "10000035", sapInstrument: { number: "70000008", companyCode: "1000" } };
   s.requests.push(d);
   return { p, d };
 }
@@ -112,7 +113,7 @@ test("a maker submits several receipts at once: each its own awaiting record wit
   assert.deepEqual(made.map((r) => [r.purpose, r.utrType]), [["01", "R"], ["08", "F"], ["02", "O"]]);
   assert.deepEqual(made.map((r) => r.amount), [1000, 2500.5, 300]);
   assert.equal(made[0].createdBy, "maker");
-  assert.equal(made[0].disbursementNo, "10000035");
+  assert.equal(made[0].disbursementNo, "70000008");
   assert.equal(made[0].customerName, "Acme Infra Limited");
 });
 

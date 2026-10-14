@@ -10,13 +10,13 @@
     "sap-ds4": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV",
+      "user": "FS_DEV3",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     },
     "sap-ds4-las": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV",
+      "user": "FS_DEV3",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     }
   },
@@ -110,6 +110,17 @@
       "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR). FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business",
       "defaults": {
         "FeeFlowTypes": []
+      }
+    },
+    "lasReceipt": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t007_o4/srvd_a2x/sap/zapi_fs_las_web_t007_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T007_O4 (OData V4) — customer receipts, ZFS_LAS_WEB_T007 (LasWebReceipt): the maker's Create Receipts POSTs one row per receipt (SAP numbers SrNo from ZFS_LAS03), the checker's Approve/Reject PATCHes Zstatus 02/03; every receipt list reads it. ProductType: the receipt's ProductType key",
+      "defaults": {
+        "ProductType": "LAS"
       }
     },
     "trmMaster": {

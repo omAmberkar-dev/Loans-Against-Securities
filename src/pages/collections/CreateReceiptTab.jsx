@@ -148,10 +148,11 @@ export function CreateReceiptTab() {
           amount: Number(x.amount),
         })),
       });
-      const ids = String(r.id).split(", ");
+      // SAP's receipt numbers (ZFS_LAS_WEB_T007 SrNo, number range ZFS_LAS03).
+      const ids = r.receiptNos || String(r.id).split(", ");
       setRows([newRow()]);
       setMarked([]);
-      setNotice(`${ids.length} receipt${ids.length === 1 ? "" : "s"} submitted for approval: ${ids.join(", ")}.`);
+      setNotice(`${ids.length} receipt${ids.length === 1 ? "" : "s"} submitted for approval: Receipt No. ${ids.join(", ")}.`);
       await reload();
     } catch (err) {
       // Nothing was stored: the server accepts a submission whole or not at all.
@@ -344,7 +345,7 @@ function ExistingReceipts() {
           { key: "lan", label: "Loan Account No.", render: (r) => r.lan || "—" },
           { key: "statusText", label: "Status", render: (r) => <Badge>{r.statusText}</Badge> },
           // The receipt's own number opens it (not the Sanction No in the first column).
-          { key: "id", label: "Receipt No.", link: true },
+          { key: "srNo", label: "Receipt No.", link: true, render: (r) => r.srNo || r.id },
           { key: "customer", label: "Customer Name", render: (r) => <span className="rc-clip" title={r.customer}>{r.customer}</span> },
           { key: "purposeText", label: "Purpose", render: (r) => (r.purposeText ? <span className="rc-clip rc-clip-s" title={r.purposeText}>{r.purposeText}</span> : "—") },
           { key: "utrTypeText", label: "UTR Type", render: (r) => (r.utrTypeText ? <span className="rc-clip rc-clip-s" title={r.utrTypeText}>{r.utrTypeText}</span> : "—") },

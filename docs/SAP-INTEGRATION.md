@@ -192,6 +192,44 @@ through LAS's own integration code: POST → `SrNo` 10000004,
 list read, PATCH with If-Match (`SanctionNo`, name changed, `Status` kept `01`), DELETE,
 and a second DELETE answered "already gone". The table was empty again afterwards.
 
+### Customer receipts (ZAPI_FS_LAS_WEB_T007_O4, OData V4)
+
+Service `lasReceipt` (`server/integrations/sap/receipt.mjs`): one row of `ZFS_LAS_WEB_T007`
+per receipt, entity `LasWebReceipt`. Every receipt list on the Collections page reads it.
+
+| LAS event | SAP call | When |
+|---|---|---|
+| Maker's Submit for Approval (`receiptSubmit`) | one `POST LasWebReceipt` per row; SAP's `SrNo` is the Receipt No. | Before anything else, after the whole submission passed LAS's checks. A refused row DELETEs the rows already made, so SAP keeps all of the submission or none |
+| Checker's Approve / Reject (`receiptApprove`, `receiptReject`) | `GET` for the ETag, then `PATCH` `Zstatus` `02` / `03` (+ `Remark`, the rejection reason), `ChangedBy/Date/Time`; a 412 is retried once | A row SAP already holds as decided is refused |
+| Any read (`GET /api/state`) | `GET LasWebReceipt` (all pages) | Joined to the application of its sanction and the drawdown of its TRM deal |
+
+Key (all eight are the key; the BO's `semanticKey`): `CompanyCode`, `CustomerNo` (the BP),
+`ProductType` (`lasReceipt.defaults.ProductType`, `LAS`), `SanctionNo` (the facility, blank when
+none), `CollateralID` (always blank), `DisbursementNo` (the drawdown's TRM deal, the Interest Rate
+Instrument its approval made; blank when none), `ZrecDate` (Receipt Date), `SrNo`. **`SrNo` is
+SAP's**: early numbering from number range `ZFS_LAS03` interval `01` (10000000–99999999, one
+interval, no sub-object, so unique across company codes), added to the BO on 2026-10-14.
+Fields: `UtrType`, `UtrNo` (22), `Zpurpose`, `Amount`, `Currency`, `Zstatus` (`01` pending, `02`
+approved, `03` rejected — the same `ZDE_LAS_STATUS` as LasSanction), `Remark`.
+
+- **`Amount` is a 13-character string**, not an amount: the column is typed `TB_RFHA` (a
+  transaction number, conversion exit ALPHA). LAS always sends two decimals (`"1234.50"`), which
+  ALPHA leaves alone, so a receipt is at most 9,999,999,999.99. Open with the SAP team: the column
+  should be an amount with a currency reference (`ZbAmt` and `ZrefundAmt` have the same type).
+- **Who made and decided it** are LAS users: SAP stamps none of `CreatedBy`/`ChangedBy`, so LAS
+  writes the maker and the checker (SAP upper-cases them; LAS reads them back lower-case). That is
+  what the four-eyes rule compares after a reload.
+- `SanctionNo`, `DisbursementNo` and `CustomerNo` are ALPHA: SAP answers them without leading
+  zeros, and LAS compares them unpadded.
+- Allocation (`ZallcNo`, `ZaFull`, `DocumentNo`) and refunds/cancellations are not sent; allocating
+  a receipt is refused until SAP holds dues.
+
+Live-verified on 2026-10-14 through LAS's own server: receipt **10000000** (company code 9990,
+BP 700000461, sanction 100049, TRM deal 70000010, ₹1,234.50) was submitted by the maker, read
+back, refused to the maker's own approval and to a second approval, approved by the checker
+(`Zstatus` 02, `ChangedBy` CHECKER), then deleted. T007 was empty again afterwards; number
+10000000 of `ZFS_LAS03` is used.
+
 ## Verified target system
 
 ```

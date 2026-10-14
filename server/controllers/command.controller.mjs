@@ -24,6 +24,10 @@ const SAP_ACTIONS = new Set([
   "collateralMasterCreate",
   "collateralMasterUpdate",
   "collateralMasterDelete",
+  // Receipts: ZFS_LAS_WEB_T007 (receipt.mjs). Allocation is not in SAP yet.
+  "receiptSubmit",
+  "receiptApprove",
+  "receiptReject",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -86,6 +90,7 @@ export async function runCommand({ req, res, user: u }) {
      next read gives it; the id command() made up for it is never seen again. */
   if (b.action === "proposalCreate" && pre?.lasSanction) result.id = `${pre.lasSanction.companyCode}/${pre.lasSanction.srNo}`;
   if (b.action === "drawdownRequest" && pre?.lasDrawdown) result.id = `${pre.lasDrawdown.companyCode}/${pre.lasDrawdown.srNo}`;
+  if (b.action === "receiptSubmit" && pre?.receipts) result.id = pre.receipts.map((k) => `${k.companyCode}/${k.srNo}`).join(", ");
 
   /* A resubmission sets the application's SAP row back to pending (Status 01). An approval
      updated the row itself (facility.mjs), and every other action wrote SAP already. */
@@ -140,6 +145,20 @@ export async function runCommand({ req, res, user: u }) {
       ...result,
       srNo: pre.lasDrawdown.srNo,
       message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
+    });
+  /* Receipts name the numbers SAP gave them (ZFS_LAS03). */
+  if (pre?.receipts)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      receiptNos: pre.receipts.map((k) => k.srNo),
+      message: `${pre.receipts.length} receipt${pre.receipts.length === 1 ? "" : "s"} submitted for approval. Receipt No. ${pre.receipts.map((k) => k.srNo).join(", ")}.`,
+    });
+  if (pre?.receiptDecision)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Receipt ${pre.receiptDecision.srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

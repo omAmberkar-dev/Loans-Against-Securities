@@ -10,8 +10,10 @@
  *                   deal (TransactionNo), approved once it does
  *   loans           each approved facility's drawn total: the sum of its approved drawdowns
  *   customers       SAP's business partners (businessPartnerSet)
+ *   receipts        ZFS_LAS_WEB_T007 (LasWebReceipt, ZAPI_FS_LAS_WEB_T007_O4), joined to
+ *                   the application of their sanction and the drawdown of their TRM deal
  *
- * Everything else (pledges, receipts, invoices, margin calls, journals, the audit
+ * Everything else (pledges, allocations, invoices, margin calls, journals, the audit
  * trail…) has no SAP service yet, so it is empty. When SAP cannot be reached (FortiVPN
  * down), there is nothing to show and the request fails with that reason.
  *
@@ -31,6 +33,7 @@ import {
   sapStamp,
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
+import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
 import { seed } from "./seed.mjs";
 
@@ -204,7 +207,7 @@ export const customersFromPartners = (partners) =>
   }));
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [] }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [] }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -214,23 +217,29 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   );
   s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals));
   s.loans = loansFromDrawdowns(s.requests);
+  // Newest receipt first: SAP numbers them in order.
+  s.receipts = receipts
+    .map((r) => receiptFromSap(r, s))
+    .sort((a, b) => b.srNo.localeCompare(a.srNo));
   return s;
 }
 
 /* The workspace, read from SAP now. Every list is required but the security names. */
 export async function loadWorkspace() {
   try {
-    const [applications, drawdowns, partners, securities] = await Promise.all([
+    const [applications, drawdowns, partners, securities, receipts] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       readBusinessPartners(lasSancService()),
       // Only the security names: the lines carry their own figures.
       readCollateralMaster(null, sapService("trmSecClass"), lasSancService()).catch(() => []),
+      // Required: the duplicate-UTR check and the four-eyes rule read the receipts.
+      readReceiptRows(sapService("lasReceipt")),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
     // not enumerable, so never sent with the workspace.
-    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities } });
+    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts } });
     return s;
   } catch (e) {
     throw new DomainError(
