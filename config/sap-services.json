@@ -10,13 +10,13 @@
     "sap-ds4": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV3",
+      "user": "FS_DEV",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     },
     "sap-ds4-las": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
-      "user": "FS_DEV3",
+      "user": "FS_DEV",
       "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
     }
   },
@@ -121,6 +121,17 @@
       "description": "ZAPI_FS_LAS_WEB_T007_O4 (OData V4) — customer receipts, ZFS_LAS_WEB_T007 (LasWebReceipt): the maker's Create Receipts POSTs one row per receipt (SAP numbers SrNo from ZFS_LAS03), the checker's Approve/Reject PATCHes Zstatus 02/03; every receipt list reads it. ProductType: the receipt's ProductType key",
       "defaults": {
         "ProductType": "LAS"
+      }
+    },
+    "lasAllocation": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t008_o4/srvd_a2x/sap/zapi_fs_las_web_t008_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made; the checker's allocation PATCHes a flow's ZaAmt / ZbAmt / ZaFull with the receipt (ZrecNo, ZrecDate). Currency: sent with every amount (SAP requires it)",
+      "defaults": {
+        "Currency": "INR"
       }
     },
     "trmMaster": {

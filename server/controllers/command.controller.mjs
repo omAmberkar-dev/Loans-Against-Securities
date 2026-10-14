@@ -24,10 +24,12 @@ const SAP_ACTIONS = new Set([
   "collateralMasterCreate",
   "collateralMasterUpdate",
   "collateralMasterDelete",
-  // Receipts: ZFS_LAS_WEB_T007 (receipt.mjs). Allocation is not in SAP yet.
+  // Receipts: ZFS_LAS_WEB_T007 (receipt.mjs); their allocation against the dues'
+  // flows: ZFS_LAS_WEB_T008 (allocation.mjs).
   "receiptSubmit",
   "receiptApprove",
   "receiptReject",
+  "flowAllocate",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -160,6 +162,15 @@ export async function runCommand({ req, res, user: u }) {
       ...result,
       message: `Receipt ${pre.receiptDecision.srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
+  if (pre?.allocation) {
+    const a = pre.allocation;
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      allocation: a,
+      message: `Allocated ${a.amount.toFixed(2)} from receipt ${a.srNo}. ${a.fullyAllocated ? "The flow is fully allocated" : `The flow has ${a.flowRemaining.toFixed(2)} remaining`}; receipt ${a.srNo} has ${a.receiptRemaining.toFixed(2)} left to allocate.`,
+    });
+  }
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)
     return sendJson(res, 200, { ok: true, ...result, securityClass: pre.record.securityClass, message: pre.message });

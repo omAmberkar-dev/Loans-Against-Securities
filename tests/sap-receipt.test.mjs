@@ -203,3 +203,22 @@ test("the checker's Approve and Reject PATCH Zstatus with the row's ETag; the ma
     assert.equal(fake.state.requests, undefined);
   });
 });
+
+test("a double Approve on one receipt reaches SAP once; the second is refused at once", async () => {
+  const sapRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+  const sets = { [receiptPath(sapRow)]: () => ({ status: 200, body: { ...sapRow, "@odata.etag": ETAG } }) };
+  await live({ sets, respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(sapRow, s)];
+    const id = "1000/10000001";
+    // Both clicks land before SAP has answered the first.
+    const first = prepareCommand(s, checker, "receiptApprove", { id }, cfg);
+    const second = prepareCommand(s, checker, "receiptApprove", { id }, cfg);
+    await assert.rejects(second, (e) => /already being decided in SAP/.test(e.message) && e.status === 409);
+    assert.deepEqual((await first).receiptDecision, { srNo: "10000001", companyCode: "1000", status: "02" });
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["PATCH"], "one decision written");
+    // Once the first has finished, the receipt can be acted on again (here: SAP still says pending).
+    await prepareCommand(s, checker, "receiptApprove", { id }, cfg);
+  });
+});

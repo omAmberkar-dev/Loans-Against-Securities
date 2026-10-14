@@ -8,6 +8,7 @@ import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
+import { allocateFlow } from "./allocation.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -332,6 +333,15 @@ export async function prepareCommand(s, u, action, b, configPath) {
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
   if (action === "receiptApprove" || action === "receiptReject")
     return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
+  /* The checker's allocation against one flow of a due: the T008 row, then the receipt's
+     remainder (allocation.mjs). */
+  if (action === "flowAllocate")
+    return {
+      allocation: await allocateFlow(s, u, b, {
+        allocation: sapService("lasAllocation", configPath),
+        receipt: sapService("lasReceipt", configPath),
+      }),
+    };
   /* Deleting an application deletes its SAP row first. */
   if (action === "proposalDelete") {
     const service = sapLasSanctionService(configPath);

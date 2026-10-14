@@ -14,9 +14,12 @@
  *             them, so LAS writes the maker and the checker (the LAS user names, which the
  *             four-eyes rule compares) in UTC, as SAP's own stamps are (sapStamp).
  *   ETag      LocalLastChangedAt: PATCH and DELETE need If-Match, read from the GET body.
- *   unused    AccType, DocumentNo, ZallcNo, Flow, FlowDesc, ZbAmt, ZaFull, Zupd, ZcancFlag,
- *             ZcancApp, ZrefundAmt, ZrefundFlag, ZwriteOff: allocation, posting, refunds and
- *             cancellations, none of which LAS sends yet.
+ *   allocation ZbAmt (13-character string: what remains of the receipt once allocation
+ *             began) and ZaFull (nothing remains), written by the checker's allocation
+ *             (allocation.mjs); a receipt never allocated has neither, so all of it remains
+ *   unused    AccType, DocumentNo, ZallcNo, Flow, FlowDesc, Zupd, ZcancFlag, ZcancApp,
+ *             ZrefundAmt, ZrefundFlag, ZwriteOff: posting, refunds and cancellations, none
+ *             of which LAS sends yet.
  *
  * Amount is Edm.String, 13 characters: the column is typed TB_RFHA (a transaction number,
  * domain T_RFHA with conversion exit ALPHA), not an amount. It is always sent with two
@@ -78,6 +81,14 @@ function utcStamp(at = new Date()) {
 /* A LAS user name as SAP's ERNAM/AENAM hold it (12 characters). */
 const sapUser = (username) => String(username || "").slice(0, 12);
 
+/* What remains of a receipt to allocate, in paise (exact): ZbAmt once allocation began,
+   nothing once ZaFull, else the whole Amount. */
+export function receiptRemaining(row) {
+  if (row.ZaFull === true) return 0;
+  const left = Math.round(Number(text(row.ZbAmt) || 0) * 100);
+  return left > 0 ? left : Math.round(Number(text(row.Amount) || 0) * 100);
+}
+
 /* A receipt as receiptSubmit built it → its create body. */
 export function buildReceiptPayload(r, { productType = "LAS", currency = "INR" } = {}, at = new Date()) {
   const amount = Number(r.amount).toFixed(2);
@@ -111,7 +122,10 @@ export function buildReceiptPayload(r, { productType = "LAS", currency = "INR" }
  */
 export function receiptFromSap(row, { proposals = [], requests = [], customers = [] } = {}) {
   const key = receiptKeyOf(row);
-  const status = statusOf(text(row.Zstatus)) || text(row.Zstatus) || RECEIPT_STATUS.awaiting;
+  const decided = statusOf(text(row.Zstatus)) || text(row.Zstatus) || RECEIPT_STATUS.awaiting;
+  // An approved receipt with nothing left to allocate (ZaFull) is allocated.
+  const status = decided === RECEIPT_STATUS.approved && row.ZaFull === true ? RECEIPT_STATUS.allocated : decided;
+  const remaining = decided === RECEIPT_STATUS.approved ? receiptRemaining(row) / 100 : 0;
   const p = key.SanctionNo
     ? proposals.find((x) => x.companyCode === key.CompanyCode && x.sanctionNo && unpadded(x.sanctionNo) === unpadded(key.SanctionNo))
     : undefined;
@@ -148,10 +162,12 @@ export function receiptFromSap(row, { proposals = [], requests = [], customers =
     status,
     createdBy: text(row.CreatedBy).toLowerCase(),
     createdOn: created.date,
-    ...(status === RECEIPT_STATUS.approved && { approvedBy: decidedBy, approvedOn: changed.date }),
+    ...(decided === RECEIPT_STATUS.approved && { approvedBy: decidedBy, approvedOn: changed.date }),
     ...(status === RECEIPT_STATUS.rejected && { rejectedBy: decidedBy, rejectedOn: changed.date, reason: text(row.Remark) }),
+    // Its allocations are the T008 flows that name it (sap-workspace.mjs).
     allocations: [],
-    unallocated: 0,
+    remaining,
+    unallocated: remaining,
   };
 }
 
@@ -234,9 +250,21 @@ export async function createReceiptRows(s, u, b, service) {
  * the checker as ChangedBy, with the row's ETag. A 412 (changed since read) is retried
  * once. Returns { srNo, companyCode, status }.
  */
+/* Decisions being sent to SAP, by receipt, so a double click cannot send two (the second
+   is refused at once instead of reaching SAP and failing on the ETag). */
+const deciding = new Set();
 export async function decideReceiptRow(s, u, action, b, service) {
   const draft = structuredClone(s);
   command(draft, u, action, b);
+  if (deciding.has(b.id)) throw new DomainError(`Receipt ${b.id} is already being decided in SAP. Wait for it to finish.`, 409);
+  deciding.add(b.id);
+  try {
+    return await writeDecision(s, u, action, b, service, draft);
+  } finally {
+    deciding.delete(b.id);
+  }
+}
+async function writeDecision(s, u, action, b, service, draft) {
   const r = s.receipts.find((x) => x.id === b.id);
   const decided = draft.receipts.find((x) => x.id === b.id);
   const status = action === "receiptApprove" ? APPROVED_STATUS : REJECTED_STATUS;

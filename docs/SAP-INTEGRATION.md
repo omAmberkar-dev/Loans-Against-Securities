@@ -230,6 +230,52 @@ back, refused to the maker's own approval and to a second approval, approved by 
 (`Zstatus` 02, `ChangedBy` CHECKER), then deleted. T007 was empty again afterwards; number
 10000000 of `ZFS_LAS03` is used.
 
+### Dues and their allocation (ZAPI_FS_LAS_WEB_T008_O4, OData V4)
+
+Service `lasAllocation` (`server/integrations/sap/allocation.mjs`): `ZFS_LAS_WEB_T008`, entity
+`AllocationItem`. SAP writes one row per flow of a TRM deal when the deal is made; a *due* is a
+deal's flows falling due on one date, without money paid out (flow category 10, e.g. 1106).
+
+How a receipt (T007) links to a flow (T008), for fetching the dues and for which receipt may
+pay which flow (human, 2026-10-14):
+
+| T007 `LasWebReceipt` | T008 `AllocationItem` | Notes |
+|---|---|---|
+| `CompanyCode` | `Zbukrs` | |
+| `CustomerNo` | `Zcustomer` | SAP matches nothing on `Zcustomer` with `eq`, padded or not (2026-10-14): LAS sends `contains(Zcustomer,'<BP>')` and compares exactly itself |
+| `DisbursementNo` | `ZdisburseRfha` | The drawdown's TRM deal |
+| `SanctionNo` | — | T008 has no sanction (`Zranl` is blank): a sanction's deals are its drawdowns' TRM deals, `LasDrawdown.SanctionNo` → `TransactionNo` = `ZdisburseRfha` |
+
+The **Disbursement No. is the link** (human, 2026-10-14): the screen's dropdowns start from
+the disbursements with a TRM deal, each filling its sanction and customer. A receipt that
+names a disbursement pays only that disbursement's flows; one that names a sanction only
+that sanction's.
+
+| LAS event | SAP call | When |
+|---|---|---|
+| Checker's Apply Filters (`GET /api/sap/allocation-dues?month=YYYY-MM`) | `GET AllocationItem?$filter=ZdueDate ge <first day> and ZdueDate le <last day>` and the link: `ZdisburseRfha eq` the disbursement, `(ZdisburseRfha eq … or …)` the sanction's deals, `contains(Zcustomer,…)` the customer; all pages. Flow types from `ZFS_SD_TRMMASTER FlowType` | The month is required (human, 2026-10-14). Nothing due in it: `ZdueDate gt <last day>` with the same link, `$orderby=ZdueDate&$top=500`, for the next months that have dues |
+| Checker's Allocate on a flow (`flowAllocate`, checker / admin) | `GET AllocationItem?$filter=<key fields>` and `GET` the receipt, then `PATCH AllocationItem(<key>)` with `ZaAmt`, `ZbAmt`, `ZaFull`, `Zcurr`, `ZrecNo`, `ZrecDate`, `ZallocDate`, `ChangedBy/Date/Time`, then `PATCH LasWebReceipt(<key>)` with `ZbAmt`, `ZaFull` | The receipt must be linked to the flow (above). The amount must be above zero, have at most two decimals and not exceed what remains of the flow or of the receipt, as SAP holds them now (compared in paise) |
+| Any read (`GET /api/state`) | `GET AllocationItem?$filter=ZrecNo ne '0'` (an amount cannot be filtered: SAP wants its blank currency with it) | The receipts' allocation lines (`ZrecNo`); a failure leaves them empty |
+
+Semantics (human, 2026-10-14): `Zamt` is the flow's scheduled amount; `ZaAmt` the **latest**
+allocation only; `ZbAmt` what remains of the flow after it; `ZaFull` (`X`) once that is 0. A flow
+never allocated (`ZaAmt` 0, `ZbAmt` 0, no `ZrecNo`) has all of `Zamt` remaining. The receipt's
+remainder is `LasWebReceipt.ZbAmt` (a two-decimal string, like `Amount`) and `ZaFull`; a receipt
+with `ZaFull` is *Allocated*. A flow keeps only its latest allocation and receipt, so an earlier
+allocation of the same flow by another receipt is not in SAP. Two allocations of one flow or
+receipt at once are refused in LAS (409) before reaching SAP.
+
+**Open with SAP (2026-10-14), so allocation fails today with SAP's own error:**
+
+- `AllocationItem` cannot be read or changed by its key: `GET AllocationItem(<key>)` answers 404
+  "Resource not found for entity 'ZC_FS_LAS_WEB_T008'" for every key form tried, and `PATCH`
+  answers 404 "Unspecified provider error". `Zcustomer eq '<BP>'` also finds nothing while
+  `contains(Zcustomer,'<BP>')` does: the key or its conversion on `Zcustomer` looks wrong.
+- `Zcurr` is blank on every row, yet SAP requires it with an amount; LAS sends `INR`
+  (`lasAllocation.defaults.Currency`).
+- `LocalLastChangedAt` is null on every row, so the ETag is one placeholder for all rows and
+  cannot detect a concurrent change in SAP.
+
 ## Verified target system
 
 ```

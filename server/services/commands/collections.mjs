@@ -184,6 +184,16 @@ export const collectionsCommands = {
     r.allocatedBy = u.username;
     r.allocatedOn = today();
   },
+  /* The checker's allocation of an approved receipt against one flow of a due: SAP's
+     T008 holds it (integrations/sap/allocation.mjs, which checks the amount against what
+     remains of the flow and the receipt as SAP holds them). Nothing is kept here. */
+  flowAllocate(s, u, b) {
+    const r = find(s.receipts, b.receiptId);
+    check(r.status !== RECEIPT_STATUS.allocated, `Receipt ${r.srNo || r.id} has already been fully allocated.`);
+    check(r.status === RECEIPT_STATUS.approved, "Only an approved receipt can be allocated.");
+    check(Number(b.amount) > 0, "The amount must be above zero.");
+    return r.id;
+  },
   invoice(s, u, b) {
     let entity;
     const p = find(s.proposals, b.proposalId);

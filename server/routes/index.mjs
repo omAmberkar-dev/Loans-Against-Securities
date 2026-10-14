@@ -8,6 +8,7 @@ import { runCommand } from "../controllers/command.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import {
+  getAllocationDues,
   getBusinessPartners,
   getCollateralMaster,
   getCompanyCodes,
@@ -38,6 +39,7 @@ export const routes = [
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
+  { method: "GET", path: "/api/sap/allocation-dues", handler: getAllocationDues },
   { method: "POST", path: "/api/command", handler: runCommand },
 ];
 

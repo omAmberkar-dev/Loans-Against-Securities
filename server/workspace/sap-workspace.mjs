@@ -11,7 +11,9 @@
  *   loans           each approved facility's drawn total: the sum of its approved drawdowns
  *   customers       SAP's business partners (businessPartnerSet)
  *   receipts        ZFS_LAS_WEB_T007 (LasWebReceipt, ZAPI_FS_LAS_WEB_T007_O4), joined to
- *                   the application of their sanction and the drawdown of their TRM deal
+ *                   the application of their sanction and the drawdown of their TRM deal;
+ *                   their allocations are the ZFS_LAS_WEB_T008 flows (AllocationItem) whose
+ *                   latest allocation names them (ZrecNo): T008 keeps only the latest one
  *
  * Everything else (pledges, allocations, invoices, margin calls, journals, the audit
  * trail…) has no SAP service yet, so it is empty. When SAP cannot be reached (FortiVPN
@@ -33,6 +35,7 @@ import {
   sapStamp,
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
+import { ALLOCATION_SET } from "../integrations/sap/allocation.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
 import { seed } from "./seed.mjs";
@@ -206,8 +209,21 @@ export const customersFromPartners = (partners) =>
     createdAt: "",
   }));
 
+/* One allocated T008 flow → the receipt's allocation line. */
+export const allocationFromSap = (f) => ({
+  type: text(f.ZflowDesc) || text(f.Zflow),
+  flowType: text(f.Zflow),
+  reference: `${unpadded(f.ZdisburseRfha)} / ${text(f.ZtransFlow)}`,
+  disbursementNo: unpadded(f.ZdisburseRfha),
+  dueDate: f.ZdueDate || f.ZpayDate || "",
+  amount: Number(f.ZaAmt) || 0,
+  remaining: f.ZaFull === true ? 0 : Number(f.ZbAmt) || 0,
+  date: f.ZallocDate || "",
+  by: text(f.ChangedBy).toLowerCase(),
+});
+
 /* The workspace, from SAP rows already read (the pure half, for the tests). */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [] }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [] }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -221,13 +237,22 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   s.receipts = receipts
     .map((r) => receiptFromSap(r, s))
     .sort((a, b) => b.srNo.localeCompare(a.srNo));
+  for (const r of s.receipts) {
+    r.allocations = allocations
+      .filter((f) => Number(text(f.ZrecNo)) > 0 && unpadded(f.ZrecNo) === unpadded(r.srNo) && text(f.Zbukrs) === r.companyCode)
+      .map(allocationFromSap);
+    if (r.allocations.length) {
+      r.allocatedOn = r.allocations.map((a) => a.date).sort().at(-1) || "";
+      r.allocatedBy = r.allocations.map((a) => a.by).find(Boolean) || "";
+    }
+  }
   return s;
 }
 
 /* The workspace, read from SAP now. Every list is required but the security names. */
 export async function loadWorkspace() {
   try {
-    const [applications, drawdowns, partners, securities, receipts] = await Promise.all([
+    const [applications, drawdowns, partners, securities, receipts, allocations] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       readBusinessPartners(lasSancService()),
@@ -235,11 +260,18 @@ export async function loadWorkspace() {
       readCollateralMaster(null, sapService("trmSecClass"), lasSancService()).catch(() => []),
       // Required: the duplicate-UTR check and the four-eyes rule read the receipts.
       readReceiptRows(sapService("lasReceipt")),
+      // Only the receipts' allocation lines: without them the receipts still show.
+      // The flows a receipt was allocated to (ZrecNo set). Not ZaAmt: SAP refuses an amount in
+      // a filter without its currency, and Zcurr is blank on every row.
+      (async () => readAll(sapService("lasAllocation"), ALLOCATION_SET, `$filter=${encodeURIComponent("ZrecNo ne '0'")}`, "allocation list"))().catch((e) => {
+        console.error(`SAP_ALLOCATION_READ_FAILED ${e.message}`);
+        return [];
+      }),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
     // not enumerable, so never sent with the workspace.
-    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts } });
+    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations } });
     return s;
   } catch (e) {
     throw new DomainError(
