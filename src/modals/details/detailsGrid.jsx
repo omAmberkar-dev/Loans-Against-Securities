@@ -1,13 +1,41 @@
 import React from "react";
 
-/* Label/value pairs as a definition grid; an empty value shows as a dash. */
-export const details = (entries) => (
-  <dl className="details-grid">
-    {entries.map(([a, b]) => (
-      <div key={a}>
-        <dt>{a}</dt>
-        <dd>{b || "—"}</dd>
-      </div>
-    ))}
-  </dl>
+/* A value worth a line: not missing, not blank, not the "—" placeholder. */
+const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" && v !== "—";
+
+/*
+ * Label/value pairs as a definition grid. Pairs with no value are left out, so a pop-up
+ * lists what the record holds rather than a column of dashes. With a `title` the grid is
+ * a titled section (a bordered card), so a pop-up reads as a few groups of related
+ * fields; a section whose every value is empty is left out whole.
+ */
+export const details = (entries, title) => {
+  const kept = entries.filter(([, v]) => shown(v));
+  if (!kept.length) return null;
+  const grid = (
+    <dl className="details-grid">
+      {kept.map(([a, b]) => (
+        <div key={a}>
+          <dt>{a}</dt>
+          <dd>{b}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return title ? (
+    <section className="detail-section">
+      <h3>{title}</h3>
+      {grid}
+    </section>
+  ) : (
+    grid
+  );
+};
+
+/* A titled section around anything else: a table, a list, a note. */
+export const section = (title, children) => (
+  <section className="detail-section">
+    <h3>{title}</h3>
+    <div className="detail-section-body">{children}</div>
+  </section>
 );

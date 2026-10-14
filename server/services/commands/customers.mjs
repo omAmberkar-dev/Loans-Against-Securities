@@ -327,10 +327,12 @@ export const customerCommands = {
       c.status === "Verified",
       "Only a verified customer can be rejected here.",
     );
-    check(
-      text(b.reason, "Rejection reason").length >= 5,
-      "Enter a rejection reason of at least five characters.",
-    );
+    const reason = text(b.reason, "Rejection reason");
+    check(reason.length >= 5, "Enter a rejection reason of at least five characters.");
+    // The remarks go back to the maker with the customer (human, 2026-10-13).
+    c.opsRejectionReason = reason;
+    c.opsRejectedBy = u.username;
+    c.opsRejectedOn = today();
     c.status = "Draft";
     c.dedupe = "Pending";
     c.verifiedBy = "";

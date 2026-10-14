@@ -98,7 +98,7 @@ test("a live application is created, patched, listed and deleted through LasSanc
     const saved = await cmd("proposalCreate", application);
     assert.equal(saved.status, 200, JSON.stringify(saved.data));
     assert.equal(saved.data.srNo, "10000004");
-    assert.match(saved.data.message, /SAP serial number 10000004/);
+    assert.match(saved.data.message, /Sanction Request No\. 10000004/);
     const id = saved.data.id;
     assert.deepEqual(writes(), [["POST", "LasSanction", undefined], ["POST", "_Collateral", undefined]]);
 

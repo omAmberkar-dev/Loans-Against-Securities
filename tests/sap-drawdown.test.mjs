@@ -122,7 +122,7 @@ test("labels, unknown codes and a facility without SAP keys never reach SAP", as
       await refused({ interestCategory: "Fixed" }, /Select an interest category/);
       await refused({ monthEnd: "X" }, /month end/);
       delete p.sanctionNo;
-      await refused({}, /has no Sanction No, so SAP cannot record a drawdown/);
+      await refused({}, /has no Sanction No \(SAP facility\), so SAP cannot record a drawdown/);
       assert.equal(fake.state.requests?.length ?? 0, 0);
     },
     () => ({ status: 201, body: { SrNo: "1" } }),

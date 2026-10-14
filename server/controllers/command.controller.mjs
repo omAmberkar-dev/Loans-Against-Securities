@@ -109,7 +109,7 @@ export async function runCommand({ req, res, user: u }) {
           );
         } else if (pre?.facility) {
           // The same rule for a facility: SAP created it, the application did not save.
-          detail = `SAP 23A Interest Rate Instrument ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
+          detail = `SAP facility ${pre.facility.number} (company code ${pre.facility.companyCode}) and security deals ${(pre.securityDeals || []).map((d) => d.number).join(", ") || "none"} were created for application ${b.payload?.id || "unknown"} but the approval was not saved: ${e.message}`;
           console.error(`SAP_FACILITY_ORPHANED ${detail}`);
         } else if (pre?.lasSanction && b.action === "proposalCreate") {
           detail = `SAP row ${pre.lasSanction.srNo} was created in company code ${pre.lasSanction.companyCode} (ZFS_LAS_WEB_T001) but the application was not saved: ${e.message}`;
@@ -231,7 +231,7 @@ export async function runCommand({ req, res, user: u }) {
         companyCode: pre.facility.companyCode,
       },
       sanctionNo: pre.facility.number,
-      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP 23A Interest Rate Instrument, company code ${pre.facility.companyCode}).`,
+      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
   /* An application saved or deleted in live mode names its SAP row. */
   if (pre?.lasSanction)
@@ -242,7 +242,7 @@ export async function runCommand({ req, res, user: u }) {
       message:
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
-          : `Application saved. SAP serial number ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+          : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
     });
   /* A drawdown approved in live mode names its TRM deal. */
   if (pre?.instrument)
@@ -250,7 +250,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       transactionNo: pre.instrument.number,
-      message: `Drawdown approved. Interest Rate Instrument ${pre.instrument.number} created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
+      message: `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
     });
   /* A drawdown decision in live mode says what SAP's row now holds. */
   if (pre?.lasDrawdownStatus)
@@ -265,7 +265,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       srNo: pre.lasDrawdown.srNo,
-      message: `Drawdown created. Drawdown No: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
+      message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
     });
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

@@ -13,6 +13,7 @@ import { Table } from "../../components/Table.jsx";
 import { getDrawdowns } from "../../api/endpoints.js";
 import { unpadded } from "../../forms/workflowForms.js";
 import { date, num } from "../../utils/format.js";
+import { facilityNoCol } from "../../tables/facilityNo.jsx";
 
 /* The drawdowns from the API: { loading } → { records } or { records: [], error }. */
 export function useApiDrawdowns(data, enabled) {
@@ -31,14 +32,17 @@ export function useApiDrawdowns(data, enabled) {
   return state;
 }
 
-/* The queue's rows: each drawdown as its API record carries it, then LAS's other requests. */
-export function queueRows(drawdowns, requests, customerName) {
+/* The queue's rows: each drawdown as its API record carries it, then LAS's other requests.
+   proposalOf(applicationId) is that LAS application (its facility number and sanction name). */
+export function queueRows(drawdowns, requests, customerName, proposalOf = () => undefined) {
   return [
     ...drawdowns.map((d) => ({
       id: d.requestId || d.id,
       srNo: d.srNo,
       type: "Drawdown",
-      facility: d.sanctionNo,
+      facilityNo: d.sanctionNo || "",
+      facilityDesc: d.sanctionName || "",
+      applicationId: d.proposalId || "",
       party: d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || "–"}` : "–",
       amount: d.amount,
       createdAt: d.createdOn,
@@ -52,7 +56,9 @@ export function queueRows(drawdowns, requests, customerName) {
         id: r.id,
         srNo: "",
         type: r.type,
-        facility: r.proposalId,
+        facilityNo: proposalOf(r.proposalId)?.sanctionNo || "",
+        facilityDesc: proposalOf(r.proposalId)?.sanctionName || "",
+        applicationId: r.proposalId,
         party: customerName(r.proposalId),
         amount: r.amount,
         createdAt: r.createdAt,
@@ -62,11 +68,23 @@ export function queueRows(drawdowns, requests, customerName) {
   ];
 }
 
+/* The request's number: SAP's Drawdown Request ID (LasDrawdown SrNo) for a drawdown SAP holds;
+   LAS's own REQ- reference only where SAP has none (a release, waiver or refund is LAS's
+   own request; a drawdown in simulation), marked as such. The row's id stays LAS's key. */
 const COLS = [
-  { key: "id", label: "Request" },
-  { key: "srNo", label: "Drawdown No (SAP)", render: (r) => r.srNo || "–" },
+  {
+    key: "srNo",
+    label: "Request No",
+    render: (r) => (
+      <>
+        <b>{r.srNo || r.id}</b>
+        <small>{r.srNo ? `Drawdown Request ID${r.record?.companyCode ? ` · company code ${r.record.companyCode}` : ""}` : "LAS request; not in SAP"}</small>
+      </>
+    ),
+    export: (r) => r.srNo || r.id,
+  },
   { key: "type", label: "Type" },
-  { key: "facility", label: "Facility" },
+  facilityNoCol(),
   { key: "party", label: "Business partner" },
   { key: "amount", label: "Amount", render: (r) => (r.amount == null ? "–" : num(r.amount)) },
   { key: "createdAt", label: "Raised", render: (r) => date(r.createdAt), export: (r) => date(r.createdAt) },

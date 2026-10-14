@@ -1,5 +1,7 @@
 /*
- * The sidebar's pages, in order, and the one-line description under each heading.
+ * The sidebar's pages, in order, and the one-line description under each heading. A
+ * fourth element limits a page to a role: "checker" pages are shown to checkers (and
+ * admins) only.
  */
 import {
   Activity,
@@ -10,6 +12,8 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
+  ListChecks,
+  ReceiptText,
   Settings,
   ShieldCheck,
   Users,
@@ -22,7 +26,10 @@ export const NAV = [
   ["proposals", "Applications & sanctions", FileText],
   ["collateral", "Collateral & pledges", ShieldCheck],
   ["loans", "Loans & drawdowns", WalletCards],
-  ["collections", "Collections & invoicing", Landmark],
+  // "Collections & invoicing" until 2026-10-13, when invoicing got its own page.
+  ["collections", "Collections", Landmark],
+  ["allocations", "Allocations", ListChecks, "checker"],
+  ["invoicing", "Invoicing", ReceiptText, "checker"],
   ["risk", "Margin & risk monitor", Activity],
   ["masterdata", "Master data", Layers],
   ["accounting", "SAP accounting", Building2],
@@ -40,7 +47,9 @@ export const DESC = {
   collateral:
     "Manage pledged securities, confirmations, additions and releases.",
   loans: "Manage facilities, approve drawdowns and track each loan tranche.",
-  collections: "Record receipts, allocate dues and manage interest invoicing.",
+  collections: "Record receipts, submit them for approval and track their status.",
+  allocations: "Approve the allocation of approved receipts and review the allocation history.",
+  invoicing: "A read-only report of invoices, by company code, due date and customer.",
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
   masterdata:
     "Approved securities, and every status code this workspace runs on.",

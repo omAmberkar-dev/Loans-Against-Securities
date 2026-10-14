@@ -174,6 +174,8 @@ export const collectionsCommands = {
     const r = find(s.receipts, b.id);
     check(r.status !== RECEIPT_STATUS.allocated, "Receipt has already been allocated.");
     check(r.status === RECEIPT_STATUS.approved, "Only an approved receipt can be allocated.");
+    // Allocation pays a sanction's dues; a receipt submitted without one has none to pay.
+    check(r.proposalId, `Receipt ${r.id} has no sanction, so it cannot be allocated.`);
     // The maker's choice at allocation; interest dues come first either way.
     if (b.principal !== undefined) r.principal = !!b.principal;
     accrue(s, today());

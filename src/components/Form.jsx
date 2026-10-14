@@ -299,6 +299,9 @@ export function Form({
                 ) : f.type === "textarea" ? (
                   <textarea
                     rows="3"
+                    placeholder={f.placeholder}
+                    required={f.required !== false}
+                    aria-invalid={tried && !!errors[f.name]}
                     value={values[f.name]}
                     onChange={(e) =>
                       setValues({ ...values, [f.name]: e.target.value })

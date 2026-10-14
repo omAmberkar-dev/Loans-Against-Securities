@@ -14,6 +14,7 @@ import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
 import { FeeCharges, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
+import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
 /* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
@@ -146,7 +147,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
             <div className="ld-facility-top">
               <div>
                 <small>Selected Facility</small>
-                <b>{facility.txnNo}</b>
+                <b>{facility.facilityNo || NO_FACILITY}</b>
                 <span>
                   BP {facility.bp} - {facility.bpName}
                 </span>
@@ -207,7 +208,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
               )}
             </Field>
             <Field label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
-            <Field label="Facility" value={facility.txnNo} readOnly />
+            <Field label="Facility No" value={facility.facilityNo} readOnly />
           </div>
 
           <h3 className="section-label">Amount and Term</h3>

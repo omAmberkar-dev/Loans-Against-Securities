@@ -44,8 +44,17 @@ export function tableRows(workspace) {
       eligibleValue: priced?.eligibleValue || 0,
     };
   });
+  /* A loan's SAP numbers: its facility's Sanction No and the TRM deal SAP made for each
+     approved drawdown on it (r.sapInstrument, live mode). LAS's own LOAN- id is shown only
+     where SAP has numbered neither (simulation). */
+  const dealsOf = (proposalId) =>
+    data.requests
+      .filter((r) => r.proposalId === proposalId && r.type === "Drawdown" && r.status === "Approved" && r.sapInstrument?.number)
+      .map((r) => r.sapInstrument.number);
   const loanRows = data.loans.map((l) => ({
     ...l,
+    sanctionNo: proposal(l.proposalId)?.sanctionNo || "",
+    deals: dealsOf(l.proposalId).join(", "),
     name: customerName(l.proposalId),
     customerCode: customerCodeOf(l.proposalId),
     product: product(proposal(l.proposalId)?.productId)?.name,

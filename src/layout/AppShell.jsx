@@ -79,7 +79,7 @@ export function AppShell({ children }) {
         </a>
         <span className="workspace-label">Workspace</span>
         <nav>
-          {NAV.map(([id, label, Icon]) => (
+          {NAV.filter(([, , , role]) => role !== "checker" || checker).map(([id, label, Icon]) => (
             <button
               key={id}
               data-tip={DESC[id]}

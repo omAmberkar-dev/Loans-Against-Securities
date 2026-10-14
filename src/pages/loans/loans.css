@@ -88,9 +88,11 @@
   font-weight: 700;
   background: var(--sunk);
 }
-.ld-link {
-  color: var(--blue);
-  font-weight: 600;
+/* The note under a Drawdown No that SAP has not numbered. */
+.ld-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
 }
 .ld-pill {
   display: inline-block;

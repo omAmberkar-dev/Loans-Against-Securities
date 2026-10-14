@@ -33,7 +33,6 @@ import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readCollateralLines, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
 import { postFees } from "./fees.mjs";
-import { createSanctionInstrument } from "./irate.mjs";
 
 export const FACILITY_SET = "Facility";
 
@@ -42,6 +41,16 @@ export const FACILITY_SET = "Facility";
  * sanction creation (BAPI_FTR_FAC_DEALCREATE) used PSL / 100, but this service refuses
  * PSL: "Product type PSL is not supported by this API (only FAC)" (DS4/100, 2026-09-30).
  * FAC / 100 is what it accepts, and what all 41 facilities on DS4 were created as.
+ * LAS (TRMMASTER: "Facility - Loan Against Sec", category 560) is refused too, probed on
+ * 2026-10-13: "Product type LAS is not supported by this API (only FAC)" (ZFS_TRM_MSG/060,
+ * the service's own check); the Interest Rate Instrument service refuses it as well
+ * ("Product type LAS not defined as Interest Rate Instrument"). So the sanction is a FAC
+ * facility again (human, 2026-10-13: its 100000-series number is the Sanction No, not a
+ * 23A instrument's 70000000-series one). LAS facilities do exist in SAP (9990/100035,
+ * product LAS, transaction type 100 "Loan Application (Sanction)", made outside this
+ * API), but the service neither reads nor creates them: it is coded for FAC only.
+ * The product type sent is the service's defaults.ProductType in
+ * config/sap-services.json (FAC); once SAP's service accepts LAS, set it to "LAS" there.
  */
 export const LOAN_TYPE_FACILITY = {
   LAS: { ProductType: "FAC", TransactionType: "100" },
@@ -64,12 +73,15 @@ export const FACILITY_VALUATION_CLASS = "006";
  * date and credit line validity, as in the ABAP flow (and on every DS4 facility,
  * ContractDate equals StartTerm).
  */
-export function buildFacilityPayload(p) {
+export function buildFacilityPayload(p, defaults = {}) {
   const type = LOAN_TYPE_FACILITY[p.loanType || "LAS"];
   if (!type) throw new DomainError(`Loan type ${p.loanType} has no SAP facility product type.`);
+  // The configured product type (defaults.ProductType), else the loan type's own.
+  const productType = String(defaults?.ProductType ?? "").trim();
   return {
     CompanyCode: p.companyCode,
     ...type,
+    ...(productType && { ProductType: productType }),
     // The BP number exactly as businessPartnerSet returned it, never the name.
     Partner: p.partner,
     ContractDate: p.startDate,
@@ -94,7 +106,7 @@ export const facilityErrorMessage = (
  * blind repost after a timeout could create a second facility.
  */
 export async function createFacility(p, service) {
-  const payload = buildFacilityPayload(p);
+  const payload = buildFacilityPayload(p, service.defaults);
   const res = await sapRequest(service, "POST", FACILITY_SET, "", payload);
   if (res.status === 502)
     throw new DomainError(
@@ -135,7 +147,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
   const deals = progress.securityDeals.map((d) => `${d.number} (collateral ${d.securityClass})`);
   const done = [
     ...(deals.length ? [`Security deals created in SAP and saved on ZFS_LAS_WEB_T003: ${deals.join(", ")}.`] : []),
-    ...(progress.facility ? [`23A Interest Rate Instrument created in SAP: Sanction No ${progress.facility.number}.`] : []),
+    ...(progress.facility ? [`Facility created in SAP: Sanction No ${progress.facility.number}.`] : []),
   ];
   const lines = [
     sentence(headline),
@@ -143,7 +155,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
     ...(details.length ? [] : [`SAP said: ${sentence(error.message)}`]),
     ...done,
     t001 ||
-      "ZFS_LAS_WEB_T001 gets no Sanction No and the application stays pending (Status 01) until SAP creates the 23A Interest Rate Instrument.",
+      "ZFS_LAS_WEB_T001 gets no Sanction No and the application stays pending (Status 01) until SAP creates the facility.",
     ...(done.length ? ["Approve again to continue: what SAP already created is reused, never created twice."] : []),
   ];
   return Object.assign(new DomainError(lines.join("\n"), error.status || 502), { audit: auditAction });
@@ -160,9 +172,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
  *                     SAP already holds a deal for (PurTransaction filled) is skipped;
  *                     a line that fails does not stop the others, but the stage fails
  *                     with a summary of every line, and nothing after it runs
- *   2. Sanction     — a 23A Interest Rate Instrument (irate.mjs createSanctionInstrument;
- *                     not the FAC facility any more, human 2026-10-09); SAP's
- *                     FinancialTransaction is the Sanction No
+ *   2. Facility     — SAP's FinancialTransaction is the Sanction No
  *   3. LasSanction  — the application's row gets that Sanction No and Status 02
  *
  * The approval is first run on a throwaway copy of the workspace, so every LAS check
@@ -181,7 +191,7 @@ export async function approveApplication(s, u, b, services) {
     const p = draft.proposals.find((x) => x.id === b.id);
     if (!p?.partner || /^SIM-/.test(p.partner))
       throw new DomainError(
-        `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its security deals or Interest Rate Instrument. Applications raised from SAP's customer list carry one.`,
+        `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its security deals or facility. Applications raised from SAP's customer list carry one.`,
       );
     if (!p.companyCode) throw new DomainError(`Application ${b.id} has no company code.`);
     const lines = p.collateralLines || [];
@@ -239,26 +249,25 @@ export async function approveApplication(s, u, b, services) {
         const failed = results.filter((r) => !r.ok).length;
         throw stageError(
           new DomainError("", 502),
-          `Sanction No not generated: ${failed} of ${lines.length} collateral line(s) failed at the security deal step in company code ${p.companyCode}, so the 23A Interest Rate Instrument was not created`,
+          `Sanction No not generated: ${failed} of ${lines.length} collateral line(s) failed at the security deal step in company code ${p.companyCode}, so the facility was not created`,
           progress,
           "SAP_SECURITY_DEAL_FAILED",
           { details: results.map((r) => (r.ok ? "✓ " : "✗ ") + sentence(r.line)) },
         );
       }
 
-      // Stage 2: the sanction's 23A Interest Rate Instrument, whose number is the Sanction No.
-      // (progress.facility keeps its name: what an earlier, failed Approve made is kept there.)
+      // Stage 2: the facility, whose number is the Sanction No.
       if (!progress.facility) {
         try {
-          progress.facility = await createSanctionInstrument(p, services.instrument);
+          progress.facility = await createFacility(p, services.facility);
         } catch (e) {
           // SAP's words only: the headline already says the facility was not created.
           const said = Object.assign(new DomainError(String(e.message).replace(/^SAP did not create the facility:\s*/, ""), e.status), {});
-          throw stageError(said, `Sanction No not generated: SAP did not create the 23A Interest Rate Instrument in company code ${p.companyCode}`, progress, "SAP_FACILITY_FAILED");
+          throw stageError(said, `Sanction No not generated: SAP did not create the facility in company code ${p.companyCode}`, progress, "SAP_FACILITY_FAILED");
         }
       }
 
-      // Stage 2b: the maker's Fee/Charges on the instrument, now that SAP has numbered it.
+      // Stage 2b: the maker's Fee/Charges on the facility, now that SAP has numbered it.
       const fees = p.fees || [];
       if (progress.feesPosted < fees.length) {
         try {

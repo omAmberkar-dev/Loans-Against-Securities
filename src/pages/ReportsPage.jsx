@@ -13,6 +13,7 @@ import { Table } from "../components/Table.jsx";
 import { WorkbookCoverage } from "../components/WorkbookCoverage.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
+import { facilityNoCol } from "../tables/facilityNo.jsx";
 
 const TREE = [
   {
@@ -149,6 +150,9 @@ export function Reports({
         customer: cust?.name,
         customerCode: cust?.customerCode || "—",
         pan: cust?.pan,
+        facilityNo: proposal?.sanctionNo || "",
+        facilityDesc: proposal?.sanctionName || "",
+        applicationId: c.proposalId,
         value: c.quantity * (sec?.price || 0),
       };
     })
@@ -163,6 +167,9 @@ export function Reports({
   }));
   const ltv = data.proposals.map((p) => ({
     id: p.id,
+    facilityNo: p.sanctionNo || "",
+    facilityDesc: p.sanctionName || "",
+    applicationId: p.id,
     customer: customerName(p.id),
     customerCode: customerCode(p.id),
     ...data.valuations[p.id],
@@ -311,7 +318,7 @@ export function Reports({
       subtitle:
         "Customer exposure against both the drawing power and the maintenance value",
       cols: [
-        { key: "id", label: "Facility" },
+        facilityNoCol(),
         { key: "customer", label: "Customer" },
         { key: "customerCode", label: "Customer code" },
         amount("market", "Market value"),
@@ -342,7 +349,7 @@ export function Reports({
         { key: "customer", label: "Borrower" },
         { key: "customerCode", label: "Customer code" },
         { key: "pan", label: "PAN" },
-        { key: "proposalId", label: "Facility" },
+        facilityNoCol(),
         { key: "quantity", label: "Quantity pledged" },
         amount("value", "Market value"),
         { key: "depository", label: "Depository" },

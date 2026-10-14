@@ -1,6 +1,6 @@
 /*
- * Collections & invoicing: the maker/checker receipt workflow
- * (collections/ReceiptWorkflow.jsx) and nothing else. The page's own tabs (Receipts &
+ * Collections (named "Collections & invoicing" until 2026-10-13): the maker/checker
+ * receipt workflow (collections/ReceiptWorkflow.jsx) and nothing else. The page's own tabs (Receipts &
  * allocation, Interest invoices, Mandates & auto-debit, Loan servicing) were removed for
  * every role (human, 2026-10-12); their commands remain on the server.
  */

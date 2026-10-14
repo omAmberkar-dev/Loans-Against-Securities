@@ -1,33 +1,33 @@
 /*
  * Maker view of Loan & Drawdowns: a Drawdown Workbench and a List of Drawdowns. Both
  * stay mounted, so switching tabs keeps each one's filters. Create Drawdown raises a real
- * LAS drawdown request (loanService.js); the register shows it alongside the mock rows.
+ * LAS drawdown request (loanService.js). The List of Drawdowns is GET /api/sap/drawdowns,
+ * re-read whenever the workspace changes (so a new drawdown shows with SAP's number), and
+ * each Drawdown Request ID opens that drawdown's detail.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { Tabs } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
 import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
-import { createDrawdown, loadFacilities } from "./loanService.js";
+import { createDrawdown, drawdownRows, loadFacilities } from "./loanService.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
-  const { data, reload } = useWorkspace();
+  const { data, reload, setModal } = useWorkspace();
   const [view, setView] = useState("workbench"),
     [facilities, setFacilities] = useState(null),
     [error, setError] = useState(""),
-    [drawdowns, setDrawdowns] = useState([]),
     [target, setTarget] = useState(null),
     [notice, setNotice] = useState("");
+  const drawdowns = useApiDrawdowns(data, true);
   useEffect(() => {
     loadFacilities()
-      .then((r) => {
-        setFacilities(r.facilities);
-        setDrawdowns(r.drawdowns);
-      })
+      .then((r) => setFacilities(r.facilities))
       .catch((e) => setError(e.message));
   }, []);
   /*
@@ -52,13 +52,26 @@ export function LoanDrawdownsMaker() {
 
   async function create(facility, form) {
     const record = await createDrawdown(facility, form);
-    setDrawdowns((list) => [{ ...record, session: true }, ...list]);
     setTarget(null);
     setNotice(
-      `${record.message || `Drawdown request ${record.txnNo} created.`} Facility ${facility.txnNo}: sent to the checker for approval.`,
+      `${record.message || `Drawdown request ${record.requestId} created.`} Facility ${facility.facilityNo || facility.id}: sent to the checker for approval.`,
     );
     await reload();
   }
+
+  // The links open a view only (`view`: no action buttons; the Action column acts).
+  // The drawdown's own detail (DrawdownApproval.jsx through the request modal), from its API record.
+  const openDrawdown = (r) => setModal({ type: "request", id: r.requestId || r.id, drawdown: r.record, view: true });
+  // A facility's LAS application; with none, why not (modals/details/facility.jsx).
+  const openFacility = (f) =>
+    setModal(
+      f.applicationId && data.proposals.some((p) => p.id === f.applicationId)
+        ? { type: "proposal", id: f.applicationId, view: true }
+        : { type: "facility", facility: f, view: true },
+    );
+  // "+ Drawdown" on a facility with no LAS application says why at once, rather than
+  // after the form is filled in (createDrawdown would refuse it).
+  const startDrawdown = (f) => (f.applicationId ? setTarget(f) : openFacility(f));
 
   return (
     <>
@@ -79,24 +92,28 @@ export function LoanDrawdownsMaker() {
           </button>
         </div>
       )}
-      {error ? (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      ) : !facilities ? (
-        <p className="ld-busy">
-          <Loader label="Loading facilities" /> Loading facilities…
-        </p>
-      ) : (
-        <>
-          <div hidden={view !== "workbench"}>
-            <DrawdownWorkbench rows={rows} onDrawdown={setTarget} />
+      <div hidden={view !== "workbench"}>
+        {error ? (
+          <div className="error" role="alert">
+            {error}
           </div>
-          <div hidden={view !== "list"}>
-            <DrawdownList drawdowns={drawdowns} />
-          </div>
-        </>
-      )}
+        ) : !facilities ? (
+          <p className="ld-busy">
+            <Loader label="Loading facilities" /> Loading facilities…
+          </p>
+        ) : (
+          <DrawdownWorkbench rows={rows} onDrawdown={startDrawdown} onFacility={openFacility} />
+        )}
+      </div>
+      <div hidden={view !== "list"}>
+        <DrawdownList
+          drawdowns={drawdownRows(drawdowns.records)}
+          loading={drawdowns.loading}
+          error={drawdowns.error}
+          onOpen={openDrawdown}
+          active={view === "list"}
+        />
+      </div>
       {target && (
         <DrawdownModal
           facility={rows.find((f) => f.id === target.id) || target}

@@ -578,24 +578,23 @@ test("React screens render and application form persists through the API boundar
       ?.textContent.includes("Applications"),
   );
   [...doc.querySelectorAll(".table-link")]
-    .find((b) => b.textContent === state.proposals[0].id)
+    .find((b) => b.querySelector("b")?.textContent === state.proposals[0].id)
     .click();
   await until(() => doc.querySelector("[role=dialog]"));
   // The maker sees the checker's Approve, disabled; no Reject or Return.
   const makerApprove = [...doc.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Approve");
   assert.ok(makerApprove?.disabled, "Approve shown disabled to the maker");
   assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => /^(Reject|Pushback)$/.test(b.textContent.trim())));
-  // The detail shows only what the Maker entered, in the form's own sections.
+  // The detail shows only what the Maker entered, in titled sections, in the form's order
+  // (collateral above the loan terms); fields with no value are left out.
   const detail = doc.querySelector("[role=dialog]").textContent;
-  for (const heading of [
-    "Customer & application details",
-    "Collateral details",
-    "Collateral summary",
-    "Loan application details",
-  ])
-    assert.ok(detail.includes(heading), heading);
-  // In the form's order: collateral above the loan terms.
-  assert.ok(detail.indexOf("Collateral details") < detail.indexOf("Loan application details"));
+  assert.deepEqual(
+    [...doc.querySelectorAll("[role=dialog] .detail-section > h3")].map((h) => h.textContent),
+    ["Application", "Customer", "Collateral", "Loan terms"],
+  );
+  assert.ok(![...doc.querySelectorAll("[role=dialog] .details-grid dd")].some((d) => d.textContent.trim() === "—"), "no empty fields");
+  // A few collateral lines: no search, export or pager inside the pop-up.
+  assert.ok(!doc.querySelector("[role=dialog] .detail-section .table-tools"));
   // Each security by its SAP class and ISIN, under the product type chosen.
   assert.match(detail, /26BAcme Infra 9% NCD200301 · INE009A070211,000/);
   assert.match(detail, /23CSBI 7% NCD 2030300000 · INE062A08215/);
@@ -743,9 +742,12 @@ test("operations approves and rejects a verified customer from the customer moda
   // sentence is what the operator is shown.
   button("Reject for operations").click();
   await until(() => doc.querySelector("[role=dialog] form"));
-  const reason = doc.querySelector("[role=dialog] form input");
+  // The remarks are a multi-line box.
+  const reason = doc.querySelector("[role=dialog] form textarea");
+  assert.ok(reason, "no remarks box");
+  assert.match(doc.querySelector("[role=dialog] form").textContent, /Rejection remarks/);
   Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
+    dom.window.HTMLTextAreaElement.prototype,
     "value",
   ).set.call(reason, "no");
   reason.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -768,7 +770,7 @@ test("operations approves and rejects a verified customer from the customer moda
 
   // The same form with a real reason returns the customer to the maker.
   Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
+    dom.window.HTMLTextAreaElement.prototype,
     "value",
   ).set.call(reason, "documents do not match PAN");
   reason.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -780,6 +782,11 @@ test("operations approves and rejects a verified customer from the customer moda
     );
   await until(() => customer().status === "Draft");
   assert.equal(customer().verifiedBy, "");
+  // The remarks are kept on the customer for the maker, with who and when.
+  assert.deepEqual(
+    [customer().opsRejectionReason, customer().opsRejectedBy],
+    ["documents do not match PAN", "operations"],
+  );
 
   // Walk it back to Verified and approve it through the modal instead.
   command(state, maker, "customerDedupe", { id: created.id });

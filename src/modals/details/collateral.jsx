@@ -3,7 +3,7 @@
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { nf } from "../../forms/fields.js";
+import { nf, remarks } from "../../forms/fields.js";
 import { date, money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
 export function collateralDetail(workspace) {
@@ -29,22 +29,35 @@ export function collateralDetail(workspace) {
   body = (
     <>
       <Badge>{c.status}</Badge>
-      {details([
-        ["ISIN", s.isin],
-        ["Class ID", s.classId],
-        ["Quantity", c.quantity],
-        ["Market price", money(s.price)],
-        ["Market value", money(s.price * c.quantity)],
-        ["Price date", date(s.priceDate)],
-        ["Depository", c.depository],
-        ["Pledge reference", c.reference],
-        ["Expiry", date(c.expiry)],
-        ["Maker", c.createdBy],
-        ...(c.otpReference ? [["Borrower OTP", c.otpReference]] : []),
-        ...(c.rejectionReason ? [["DP reason", c.rejectionReason]] : []),
-        ...(c.substitutedFor ? [["Replaced", c.substitutedFor]] : []),
-        ...(c.substitutedBy ? [["Replaced by", c.substitutedBy]] : []),
-      ])}
+      {details(
+        [
+          ["ISIN", s.isin],
+          ["Class ID", s.classId],
+          ["Market price", money(s.price)],
+          ["Price date", date(s.priceDate)],
+        ],
+        "Security",
+      )}
+      {details(
+        [
+          ["Quantity", c.quantity],
+          ["Market value", money(s.price * c.quantity)],
+          ["Depository", c.depository],
+          ["Pledge reference", c.reference],
+          ["Borrower OTP", c.otpReference],
+          ["Expiry", date(c.expiry)],
+        ],
+        "Pledge",
+      )}
+      {details(
+        [
+          ["Maker", c.createdBy],
+          ["Rejection remarks", c.rejectionReason && (c.rejectedBy ? `${c.rejectionReason} (${c.rejectedBy}${c.rejectedOn ? ", " + date(c.rejectedOn) : ""})` : c.rejectionReason)],
+          ["Replaced", c.substitutedFor],
+          ["Replaced by", c.substitutedBy],
+        ],
+        "Record",
+      )}
       {c.status === "Pending" && (
         <>
           <h3>Depository pledge progress</h3>
@@ -121,7 +134,7 @@ export function collateralDetail(workspace) {
             form(
               "Record depository rejection",
               "pledgeReject",
-              [nf("reason", "Rejection reason")],
+              [remarks("reason", "Rejection remarks")],
               {},
               { id: c.id },
             )

@@ -155,7 +155,7 @@ function approvedReceipt(s, pid, { amount, tds = 0, reference }) {
 }
 function receive(s, pid, { principal = true, ...r }) {
   const id = approvedReceipt(s, pid, r);
-  tx(s, maker, "receiptAllocate", { id, principal });
+  tx(s, checker, "receiptAllocate", { id, principal });
   return id;
 }
 test("workbook equity and debt margins calculate per security", () => {
@@ -296,7 +296,7 @@ test("receipt allocates interest then FIFO principal with TDS", () => {
 test("TDS cannot be applied to principal and invalid allocation rolls back", () => {
   const s = seed();
   const id = approvedReceipt(s, "P2026-001", { amount: 100, tds: 500, reference: "BANK2" });
-  assert.throws(() => tx(s, maker, "receiptAllocate", { id, principal: true }), /TDS/);
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id, principal: true }), /TDS/);
   // The failed allocation changed nothing: the receipt is still approved, not allocated.
   assert.equal(s.receipts[0].status, "Approved");
   assert.equal(s.loans[0].principal, 1800000);
@@ -307,9 +307,9 @@ test("duplicate UTR numbers and repeated allocations are rejected", () => {
   const r = tx(s, maker, "receiptSubmit", { receipts: [row] });
   assert.throws(() => tx(s, maker, "receiptSubmit", { receipts: [row] }), /already been recorded/);
   tx(s, checker, "receiptApprove", { id: r.id });
-  tx(s, maker, "receiptAllocate", { id: r.id, principal: true });
+  tx(s, checker, "receiptAllocate", { id: r.id, principal: true });
   assert.throws(
-    () => tx(s, maker, "receiptAllocate", { id: r.id }),
+    () => tx(s, checker, "receiptAllocate", { id: r.id }),
     /already been allocated/,
   );
 });

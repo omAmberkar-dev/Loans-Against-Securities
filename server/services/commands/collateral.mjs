@@ -79,6 +79,8 @@ export const collateralCommands = {
     check(c.status === "Pending", "This pledge is no longer in progress.");
     c.status = "DP rejected";
     c.rejectionReason = text(b.reason || b.reference, "Rejection reason");
+    c.rejectedBy = u.username;
+    c.rejectedOn = today();
   },
   collateralConfirm(s, u, b) {
     const c = find(s.collateral, b.id);

@@ -11,11 +11,25 @@ import { money } from "../utils/format.js";
  */
 const numeric = (c) => c.numeric ?? /\(₹\)/.test(c.label);
 /*
- * A row opens from its first cell — the id, reference or name that identifies it. There
+ * A column with nothing in it is left out (human, 2026-10-13): one whose every row is blank
+ * ("", null, or the "—" / "–" placeholders), judged on all the rows, not the filtered ones,
+ * so columns do not come and go while filtering. Kept whatever it holds: the link column,
+ * a column marked `keep`, one drawn from other fields (a render whose key is on no row:
+ * an action button, say), and every column while there are no rows at all.
+ */
+const blank = (v) => v === undefined || v === null || v === "" || v === "—" || v === "–";
+const hasData = (c, rows) =>
+  c.keep ||
+  !rows.length ||
+  (c.render && !rows.some((r) => Object.hasOwn(r, c.key))) ||
+  rows.some((r) => !blank(c.export ? c.export(r) : r[c.key]));
+/*
+ * A row opens from its first cell — the id, reference or name that identifies it — or
+ * from the column marked `link: true` when the identifier is not the first column. There
  * is no separate "View" column: the same click, in the place the eye already is.
  */
 export function Table({
-  cols,
+  cols: allCols,
   rows,
   name = "Records",
   onRow,
@@ -27,6 +41,8 @@ export function Table({
   exportLabel = false,
   // The status the filter starts on (the checker's queue opens on Pending).
   initialFilter = "",
+  // A few rows inside a pop-up: no search, export or pager, every row shown.
+  plain = false,
 }) {
   const [columnFilters, setColumnFilters] = useState({});
   const [search, setSearch] = useState(""),
@@ -56,78 +72,83 @@ export function Table({
           : String(x ?? "").localeCompare(String(y ?? ""))) * sort.dir
       );
     });
-  const pages = Math.max(1, Math.ceil(list.length / 8));
+  const size = plain ? Math.max(1, list.length) : 8;
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const linkCol = allCols[Math.max(0, allCols.findIndex((c) => c.link))];
+  const cols = allCols.filter((c) => c === linkCol || hasData(c, rows));
   const current = Math.min(page, pages - 1);
   return (
-    <div className="data-table">
-      <div className="table-tools">
-        <div className="search">
-          <Search size={15} />
-          <input
-            aria-label={"Search " + name}
-            data-tip="Searches every column"
-            placeholder={"Search " + name.toLowerCase() + "…"}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        {filters.length > 0 && (
-          <select
-            aria-label={filterLabel === "statuses" ? "Filter status" : "Filter " + filterLabel}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">All {filterLabel}</option>
-            {filters.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-        )}
-        {filterColumns.map((key) => (
-          <select
-            key={key}
-            aria-label={
-              "Filter " + (cols.find((c) => c.key === key)?.label || key)
-            }
-            value={columnFilters[key] || ""}
-            onChange={(e) =>
-              setColumnFilters({ ...columnFilters, [key]: e.target.value })
-            }
-          >
-            <option value="">
-              All {cols.find((c) => c.key === key)?.label || key}
-            </option>
-            {[...new Set(rows.map((r) => String(r[key] ?? "")))]
-              .filter(Boolean)
-              .sort()
-              .map((value) => (
-                <option key={value}>{value}</option>
+    <div className={"data-table" + (plain ? " plain" : "")}>
+      {!plain && (
+        <div className="table-tools">
+          <div className="search">
+            <Search size={15} />
+            <input
+              aria-label={"Search " + name}
+              data-tip="Searches every column"
+              placeholder={"Search " + name.toLowerCase() + "…"}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {filters.length > 0 && (
+            <select
+              aria-label={filterLabel === "statuses" ? "Filter status" : "Filter " + filterLabel}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">All {filterLabel}</option>
+              {filters.map((f) => (
+                <option key={f}>{f}</option>
               ))}
-          </select>
-        ))}
-        {(search || filter || Object.values(columnFilters).some(Boolean)) && (
+            </select>
+          )}
+          {filterColumns.map((key) => (
+            <select
+              key={key}
+              aria-label={
+                "Filter " + (cols.find((c) => c.key === key)?.label || key)
+              }
+              value={columnFilters[key] || ""}
+              onChange={(e) =>
+                setColumnFilters({ ...columnFilters, [key]: e.target.value })
+              }
+            >
+              <option value="">
+                All {cols.find((c) => c.key === key)?.label || key}
+              </option>
+              {[...new Set(rows.map((r) => String(r[key] ?? "")))]
+                .filter(Boolean)
+                .sort()
+                .map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+            </select>
+          ))}
+          {(search || filter || Object.values(columnFilters).some(Boolean)) && (
+            <button
+              className="text-button"
+              onClick={() => {
+                setSearch("");
+                setFilter("");
+                setColumnFilters({});
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+          <span className="table-count">{list.length} records</span>
           <button
-            className="text-button"
-            onClick={() => {
-              setSearch("");
-              setFilter("");
-              setColumnFilters({});
-            }}
+            className={exportLabel ? "button secondary" : "icon-button"}
+            data-tip="Download the records shown, with the filters applied, as a CSV file"
+            aria-label={"Export " + name}
+            onClick={() => csv(name, cols, list)}
           >
-            Clear filters
+            <Download size={16} />
+            {exportLabel && "Export"}
           </button>
-        )}
-        <span className="table-count">{list.length} records</span>
-        <button
-          className={exportLabel ? "button secondary" : "icon-button"}
-          data-tip="Download the records shown, with the filters applied, as a CSV file"
-          aria-label={"Export " + name}
-          onClick={() => csv(name, cols, list)}
-        >
-          <Download size={16} />
-          {exportLabel && "Export"}
-        </button>
-      </div>
+        </div>
+      )}
       <div className="table-wrap">
         <table>
           <thead>
@@ -152,9 +173,9 @@ export function Table({
             </tr>
           </thead>
           <tbody>
-            {list.slice(current * 8, current * 8 + 8).map((r, i) => (
+            {list.slice(current * size, current * size + size).map((r, i) => (
               <tr key={r.id || i}>
-                {cols.map((c, j) => (
+                {cols.map((c) => (
                   <td
                     key={c.key}
                     className={
@@ -163,7 +184,7 @@ export function Table({
                         .join(" ") || undefined
                     }
                   >
-                    {j === 0 && onRow ? (
+                    {c === linkCol && onRow ? (
                       <button
                         className="table-link"
                         aria-label={"Open " + (r.name || r.id || "record")}
@@ -216,26 +237,28 @@ export function Table({
           </div>
         )}
       </div>
-      <footer className="table-footer">
-        <span>
-          Showing {list.length ? current * 8 + 1 : 0}–
-          {Math.min((current + 1) * 8, list.length)} of {list.length}
-        </span>
-        <div>
-          <button disabled={current === 0} onClick={() => setPage(current - 1)}>
-            Previous
-          </button>
+      {!plain && (
+        <footer className="table-footer">
           <span>
-            {current + 1} / {pages}
+            Showing {list.length ? current * size + 1 : 0}–
+            {Math.min((current + 1) * size, list.length)} of {list.length}
           </span>
-          <button
-            disabled={current >= pages - 1}
-            onClick={() => setPage(current + 1)}
-          >
-            Next
-          </button>
-        </div>
-      </footer>
+          <div>
+            <button disabled={current === 0} onClick={() => setPage(current - 1)}>
+              Previous
+            </button>
+            <span>
+              {current + 1} / {pages}
+            </span>
+            <button
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

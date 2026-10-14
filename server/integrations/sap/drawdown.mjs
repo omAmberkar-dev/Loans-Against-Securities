@@ -144,10 +144,10 @@ export async function createDrawdownRow(s, u, b, service) {
   const missing = [
     !p.companyCode && "SAP company code",
     !p.partner && "SAP business partner",
-    !p.sanctionNo && "Sanction No",
+    !p.sanctionNo && "Sanction No (SAP facility)",
   ].filter(Boolean);
   if (missing.length)
-    throw new DomainError(`Facility ${p.sanctionNo || p.id} has no ${missing.join(", ")}, so SAP cannot record a drawdown on it.`);
+    throw new DomainError(`${p.sanctionNo ? `Facility ${p.sanctionNo}` : `Application ${p.id}`} has no ${missing.join(", ")}, so SAP cannot record a drawdown on it.`);
   const claim = `${u.username}|${JSON.stringify(b)}`;
   if (inFlight.has(claim)) throw new DomainError("This drawdown is already being sent to SAP. Wait for it to finish.", 409);
   inFlight.add(claim);
@@ -220,6 +220,7 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         businessPartner: d.BusinessPartner || "",
         bpName: nameOf.get(unpadded(d.BusinessPartner)) || "",
         sanctionNo: d.SanctionNo || "",
+        sanctionName: p?.sanctionName || "",
         startDate: d.StartDate || "",
         endDate: d.EndDate || "",
         amount: d.DrawdownAmount ?? null,
@@ -268,7 +269,9 @@ export function lasDrawdownRecords(s, { utilisation, available }) {
         productType: t.productType || "",
         businessPartner: p?.partner || "",
         bpName: p?.partnerDesc || "",
-        sanctionNo: p?.sanctionNo || p?.id || "",
+        // The facility number only; none in SAP yet is "" (the LAS application is proposalId).
+        sanctionNo: p?.sanctionNo || "",
+        sanctionName: p?.sanctionName || "",
         startDate: t.startDate || "",
         endDate: t.endDate || "",
         amount: r.amount,

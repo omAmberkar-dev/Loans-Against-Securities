@@ -22,7 +22,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { date, day, num } from "../../utils/format.js";
+import { date, num } from "../../utils/format.js";
 import { COLLECTION_PURPOSES, UTR_TYPES, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import {
   companyOptions,
@@ -39,9 +39,11 @@ import "./collections.css";
 let nextKey = 0;
 const newRow = () => ({ key: ++nextKey, customer: "", sanctionNo: "", disbursement: "", purpose: "", utrType: "R", utrNo: "", date: "", amount: "" });
 
-/* The grid's columns, in the reference's order; every one is required. */
+/* The grid's columns, in the reference's order; all but Sanction and Disbursement No. are
+   required (human, 2026-10-12). */
 const COLUMNS = ["Customer", "Sanction", "Disbursement No.", "Purpose of Collection", "UTR Type", "UTR No.", "Receipt Date", "Receipt Amount (₹)"];
 const COLUMN_CLASS = ["rc-c-customer", "rc-c-sanction", "rc-c-disb", "rc-c-purpose", "rc-c-utrtype", "rc-c-utr", "rc-c-date", "rc-c-amount"];
+const OPTIONAL = ["Sanction", "Disbursement No."];
 
 export function CreateReceiptTab() {
   const { reload, setNotice } = useWorkspace();
@@ -108,16 +110,14 @@ export function CreateReceiptTab() {
     for (const r of rows) {
       const f = {};
       if (!r.customer) f.customer = "Select Customer";
-      if (!r.sanctionNo) f.sanctionNo = "Select Sanction";
-      if (!r.disbursement) f.disbursement = "Select Disbursement";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
       const utr = r.utrNo.trim().toUpperCase();
       if (!utr) f.utrNo = "Required";
       else if (seen.has(utr)) f.utrNo = `Same as row ${seen.get(utr)}`;
       else seen.set(utr, rows.indexOf(r) + 1);
+      // Any date, past or future (human, 2026-10-13).
       if (!r.date) f.date = "Required";
-      else if (r.date > day()) f.date = "Cannot be in the future";
       const amount = Number(r.amount);
       if (r.amount === "" || !Number.isFinite(amount)) f.amount = "Required";
       else if (!(amount > 0)) f.amount = "Must be above 0";
@@ -223,7 +223,7 @@ export function CreateReceiptTab() {
                     {COLUMNS.map((c, i) => (
                       <th key={c} className={COLUMN_CLASS[i] + (c.includes("(₹)") ? " numeric" : "")}>
                         {c}
-                        <em> *</em>
+                        {!OPTIONAL.includes(c) && <em> *</em>}
                       </th>
                     ))}
                   </tr>
@@ -263,7 +263,7 @@ export function CreateReceiptTab() {
                           {err(r.key, "utrNo")}
                         </td>
                         <td className="rc-c-date">
-                          <input aria-label={`Receipt Date, row ${n}`} type="date" max={day()} value={r.date} onChange={typed(r.key, "date")} aria-invalid={!!errors[r.key]?.date} />
+                          <input aria-label={`Receipt Date, row ${n}`} type="date" value={r.date} onChange={typed(r.key, "date")} aria-invalid={!!errors[r.key]?.date} />
                           {err(r.key, "date")}
                         </td>
                         <td className="rc-c-amount">
@@ -343,7 +343,8 @@ function ExistingReceipts() {
           { key: "sanctionNo", label: "Sanction No.", render: (r) => r.sanctionNo || "—" },
           { key: "lan", label: "Loan Account No.", render: (r) => r.lan || "—" },
           { key: "statusText", label: "Status", render: (r) => <Badge>{r.statusText}</Badge> },
-          { key: "id", label: "Receipt No." },
+          // The receipt's own number opens it (not the Sanction No in the first column).
+          { key: "id", label: "Receipt No.", link: true },
           { key: "customer", label: "Customer Name", render: (r) => <span className="rc-clip" title={r.customer}>{r.customer}</span> },
           { key: "purposeText", label: "Purpose", render: (r) => (r.purposeText ? <span className="rc-clip rc-clip-s" title={r.purposeText}>{r.purposeText}</span> : "—") },
           { key: "utrTypeText", label: "UTR Type", render: (r) => (r.utrTypeText ? <span className="rc-clip rc-clip-s" title={r.utrTypeText}>{r.utrTypeText}</span> : "—") },

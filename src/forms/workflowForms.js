@@ -15,7 +15,7 @@ import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, serializeFees } from "./FeeCharges.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
-import { nf } from "./fields.js";
+import { nf, remarks } from "./fields.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
@@ -437,10 +437,10 @@ export function workflowForms(workspace) {
       "Create drawdown",
     );
   };
-  /* Receipts are created on Collections & invoicing → Create Receipt (the maker's receipt
+  /* Receipts are created on Collections → Create Receipt (the maker's receipt
      workflow: several receipts per submission, then the checker's decision). */
   const receipt = () => go("collections");
-  /* The maker's allocation of an approved receipt: no second approval. */
+  /* The checker's allocation of an approved receipt (Allocations → Receipts to be Allocated → Allocate): no second approval. */
   const allocateReceipt = (r) =>
     form(
       "Allocate receipt " + r.id,
@@ -460,7 +460,7 @@ export function workflowForms(workspace) {
     );
   /* The checker's rejection of a submitted receipt: the reason goes back to the maker. */
   const rejectReceipt = (r) =>
-    form("Reject receipt " + r.id, "receiptReject", [nf("reason", "Rejection reason")], {}, { id: r.id }, undefined, undefined, "Reject");
+    form("Reject receipt " + r.id, "receiptReject", [remarks("reason", "Rejection remarks")], {}, { id: r.id }, undefined, undefined, "Reject");
   const securityForm = (s = {}) =>
     form(
       s.id ? "Update security & market price" : "Add approved security",
@@ -537,7 +537,8 @@ export function workflowForms(workspace) {
           options: ["Approve", "Reject"],
           default: "Approve",
         }),
-        nf("reason", "Review / rejection reason", { required: false }),
+        // Remarks are optional to approve and required to reject.
+        remarks("reason", "Remarks", { when: (v) => v.decision === "Reject" }),
       ],
       {},
       { id: r.id },
