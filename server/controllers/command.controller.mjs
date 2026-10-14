@@ -7,6 +7,9 @@ import {
   sapLasSanctionService,
 } from "../integrations/sap/customer.mjs";
 import { syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
+import { customerStore } from "../config.mjs";
+import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
+import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { audit, command, migrate } from "../services/index.mjs";
 
 /* One audit row, in its own short transaction, for events that happen outside command():
@@ -20,6 +23,9 @@ function recordAudit(u, action, entity, detail) {
 /* POST /api/command — { action, payload }. Runs one business command in a transaction. */
 export async function runCommand({ req, res, user: u }) {
   const b = await readJsonBody(req);
+  /* With SAP as the customer request store, these commands never touch the workspace database. */
+  if (customerStore === "sap" && String(b.action).startsWith("customerRequest"))
+    return sapCustomerRequestCommand({ req, res, user: u, body: b });
   /* The SAP call happens here, before the transaction opens: command() is
      synchronous and runs inside BEGIN IMMEDIATE, and holding a SQLite write
      transaction open across a network round trip would block every other writer.
@@ -45,6 +51,7 @@ export async function runCommand({ req, res, user: u }) {
        so the action alone cannot say. */
     const failed = e.audit || {
       customerOpsApprove: "SAP_CUSTOMER_FAILED",
+      customerRequestApprove: "SAP_CUSTOMER_FAILED",
       collateralMasterCreate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterUpdate: "SAP_SECURITY_CLASS_FAILED",
       collateralMasterDelete: "SAP_SECURITY_CLASS_FAILED",
@@ -170,6 +177,48 @@ export async function runCommand({ req, res, user: u }) {
      (live mode). After the commit, never before: LAS owns the stage, so SAP refusing
      the copy must not undo an approval. A failure is audited and reported as a warning. */
   // An approval updated the row itself, before the commit (stage 3), so it is not synced again.
+  /* An approved customer request: the customer and the maker are emailed, after the commit and
+     only for this approval (a second Approve is refused by the command before it gets here). A
+     failed email never undoes the approval; it is said in the message and logged. */
+  if (b.action === "customerRequestApprove") {
+    const request = readWorkspace().customerRequests.find((r) => r.id === b.payload?.id);
+    const failures = await notifyRequestApproved({
+      request,
+      approvedBy: u.username,
+      reviewUrl: `http://${req.headers.host}/#customers`,
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Customer request approved${request.sapStatus === "Simulated" ? " (SAP simulation)" : `. SAP customer ${request.sapCustomer}`}${
+        failures.length
+          ? `, but an email notification failed: ${failures.join(" ")}`
+          : ". The customer and the maker have been emailed."
+      }`,
+      sapCustomer: request.sapCustomer,
+    });
+  }
+  /* A rejected request: the customer is emailed the reason, after the commit (a repeated Reject is
+     refused by the command before it gets here, so the email goes once). */
+  if (b.action === "customerRequestReject") {
+    const request = readWorkspace().customerRequests.find((r) => r.id === b.payload?.id);
+    let failure = "";
+    try {
+      await notifyRequestRejected({ request, reason: request.rejectionReason });
+    } catch (e) {
+      failure = e.message;
+      console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${request.id}: ${e.message}`);
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: failure
+        ? `Customer request rejected, but the email notification failed: ${failure}`
+        : "Customer request rejected. The customer has been emailed the reason.",
+    });
+  }
+  if (b.action === "customerRequestReturn")
+    return sendJson(res, 200, { ok: true, ...result, message: "Customer request returned to the maker for correction." });
   const synced = pre?.facility ? {} : await syncAfterCommit(u, b);
   if (synced.warning) result.warning = synced.warning;
   /* A facility SAP created goes back with the result, so the screen can name it. */

@@ -5,6 +5,12 @@ export const permissions = {
   customerDedupe: ["maker", "admin"],
   customerSubmit: ["maker", "admin"],
   customerApprove: ["checker", "admin"],
+  // Request customer account: the maker sends it, a different checker approves it.
+  customerRequestSubmit: ["maker", "admin"],
+  customerRequestApprove: ["checker", "admin"],
+  customerRequestReject: ["checker", "admin"],
+  customerRequestReturn: ["checker", "admin"],
+  customerRequestResubmit: ["maker", "admin"],
   customerOpsApprove: ["operations", "admin"],
   customerOpsReject: ["operations", "admin"],
   documentAdd: ["maker", "admin"],

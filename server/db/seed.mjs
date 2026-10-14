@@ -266,6 +266,7 @@ export function seed() {
     proposals,
     collateral,
     loans,
+    customerRequests: [],
     requests: [],
     receipts: [],
     invoices: [],

@@ -21,6 +21,7 @@ import { drawable, pendingDrawdowns } from "./commands/loans.mjs";
  */
 export const RESET_COLLECTIONS = [
   "customers",
+  "customerRequests",
   "proposals",
   "collateral",
   "loans",
@@ -80,6 +81,7 @@ export function snapshot(s) {
       ...c,
       documents: c.documents.map(({ content, ...d }) => d),
     })),
+    customerRequests: s.customerRequests || [],
     stages,
     pledgeStages,
     productCategories,

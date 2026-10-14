@@ -177,61 +177,18 @@ test("React screens render and application form persists through the API boundar
       ),
     );
     // A page may draw its panels once its own data arrives (the drawdown workbench).
-    await until(() => doc.querySelector(".panel")).catch(() => {});
-    assert.ok(doc.querySelector(".panel"), "Panel rendered on " + hash);
+    await until(() => doc.querySelector(".panel, .cq-panel")).catch(() => {});
+    assert.ok(doc.querySelector(".panel, .cq-panel"), "Panel rendered on " + hash);
   }
-  // The customer code and the SAP customer number are separate columns from the
-  // internal id, and from each other.
+  // Customer onboarding is the approval queue alone: no Customer directory tab, no directory table.
   dom.window.location.hash = "customers";
-  await until(() =>
-    doc
-      .querySelector(".sidebar nav button.active")
-      ?.textContent.includes("Customer onboarding"),
-  );
-  await until(() => doc.querySelector(".panel table th"));
-  const customerHeaders = [...doc.querySelectorAll(".panel table th")].map(
-    (th) => th.textContent.trim(),
-  );
-  for (const label of ["Customer ID", "Customer code", "SAP customer"])
-    assert.ok(
-      customerHeaders.includes(label),
-      `${label} column missing; saw ${customerHeaders.join(", ")}`,
-    );
-
-  // A seeded, fully onboarded customer shows both codes rather than a dash.
-  const firstRow = [...doc.querySelectorAll(".panel table tbody tr")][0];
-  const cells = [...firstRow.querySelectorAll("td")].map((td) =>
-    td.textContent.trim(),
-  );
-  assert.ok(
-    cells.some((v) => /^LASC-\d{6}$/.test(v)),
-    `no customer code in the first row: ${cells.join(" | ")}`,
-  );
-  assert.ok(
-    cells.some((v) => v.startsWith("SIM-C-")),
-    `no SAP customer in the first row: ${cells.join(" | ")}`,
-  );
-
-  // The customers table filter list includes the finalised "Ops approved" status.
-  const statusFilterOptions = [
-    ...doc.querySelectorAll('select[aria-label="Filter status"] option'),
-  ].map((o) => o.textContent.trim());
-  assert.ok(
-    statusFilterOptions.includes("Ops approved"),
-    `Ops approved missing from status filter; saw ${statusFilterOptions.join(", ")}`,
-  );
-
-  // The "KYC verified" tile counts customers who have passed KYC (Verified or Ops
-  // approved), so it must be non-zero for seeded data.
-  const kycVerifiedTile = [...doc.querySelectorAll(".summary-strip span")].find(
-    (s) => s.textContent.includes("KYC verified"),
-  );
-  assert.ok(kycVerifiedTile, "KYC verified tile not found");
-  assert.notEqual(
-    kycVerifiedTile.querySelector("b").textContent.trim(),
-    "0",
-    "KYC verified tile reads 0 for seeded data",
-  );
+  await until(() => doc.querySelector(".sidebar nav button.active")?.textContent.includes("Customer onboarding"));
+  await until(() => doc.querySelector(".cq-panel"));
+  // The maker keeps the page's own heading, once: the queue adds none of its own.
+  assert.deepEqual([...doc.querySelectorAll("h1")].map((h) => h.textContent), ["Customer onboarding"]);
+  assert.equal(doc.querySelectorAll(".cq-panel").length, 1, "one queue, rendered once");
+  assert.ok(![...doc.querySelectorAll("button")].some((b) => /Customer directory/.test(b.textContent)));
+  assert.equal(doc.querySelector(".tabs"), null);
   dom.window.location.hash = "reports";
   await until(() => doc.querySelector(".report-tree"));
   assert.equal(doc.querySelectorAll(".report-group").length, 6);
@@ -755,11 +712,12 @@ test("operations approves and rejects a verified customer from the customer moda
   }
   const doc = dom.window.document;
   const openCustomer = async () => {
-    dom.window.location.hash = "customers";
+    // Customer onboarding is the approval queue now; a customer record opens from the report.
+    dom.window.location.hash = "reports";
     await until(() =>
       doc
         .querySelector(".sidebar nav button.active")
-        ?.textContent.includes("Customer onboarding"),
+        ?.textContent.includes("Reports"),
     );
     await until(() =>
       [...doc.querySelectorAll(".table-link")].some(
@@ -777,13 +735,6 @@ test("operations approves and rejects a verified customer from the customer moda
     );
 
   await until(() => doc.querySelector(".sidebar"));
-  // The tile that tells operations there is something waiting.
-  const waiting = [...doc.querySelectorAll(".summary-strip span")].find((s) =>
-    s.textContent.includes("Awaiting operations approval"),
-  );
-  assert.ok(waiting, "Awaiting operations approval tile not found");
-  assert.notEqual(waiting.querySelector("b").textContent.trim(), "0");
-
   await openCustomer();
   assert.ok(button("Approve for operations"), "no operations approval action");
   assert.ok(button("Reject for operations"), "no operations rejection action");

@@ -1,0 +1,286 @@
+/*
+ * Step 1 of Request customer account: the contact details (a verified email and a phone number)
+ * and, once those are done, the customer information.
+ */
+import React, { useEffect, useRef, useState } from "react";
+import { BadgeCheck, Lock, MailCheck, Search } from "lucide-react";
+import { Button } from "../../../components/Button.jsx";
+import { Loader } from "../../../components/Loader.jsx";
+import { verifyGstin } from "../../../api/endpoints.js";
+import {
+  CURRENCIES,
+  EMAIL_PATTERN,
+  GSTIN_PATTERN,
+  MSME_STATUSES,
+  PIN_PATTERN,
+  RELATIONSHIP_MANAGERS,
+  VENDOR_TYPES,
+} from "../../../../server/services/vendor-request-rules.mjs";
+import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
+import { lookupPlace } from "./usePincodeAutofill.js";
+
+const CODE_PATTERN = /^\d{6}$/;
+
+/* Shown under the email field while a code is pending (or a verification just failed). The code
+   can be typed here, or the link in the email opened on any device: the status is polled, so
+   this panel disappears either way. */
+function EmailVerificationPanel({ email, verification }) {
+  const { pending, busy, error, attemptsRemaining, resendAt, send, submitCode } = verification;
+  const [code, setCode] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    setNow(Date.now());
+    if (resendAt <= Date.now()) return undefined;
+    const timer = setInterval(() => {
+      const tick = Date.now();
+      setNow(tick);
+      if (tick >= resendAt) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendAt]);
+
+  if (!pending && !error) return null;
+  const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const confirm = () => {
+    if (CODE_PATTERN.test(code) && !busy) submitCode(code);
+  };
+
+  return (
+    <div className="vr-verify" aria-live="polite">
+      {pending && (
+        <>
+          <p>
+            <MailCheck size={16} />
+            <span>
+              We sent a 6-digit code to <b>{email}</b>. Enter it below, or open the link in that
+              email. It may take a minute and can land in spam.
+            </span>
+          </p>
+          <div className="vr-verify-row">
+            <input
+              className="vr-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              aria-label="6-digit verification code"
+              aria-invalid={Boolean(error)}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault(); // would otherwise submit the whole form
+                confirm();
+              }}
+            />
+            <Button type="button" onClick={confirm} disabled={busy || !CODE_PATTERN.test(code)}>
+              {busy ? <><Loader /> Checking…</> : "Confirm code"}
+            </Button>
+            <Button
+              type="button"
+              secondary
+              disabled={busy || wait > 0}
+              onClick={async () => {
+                setCode("");
+                await send();
+              }}
+            >
+              {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
+            </Button>
+          </div>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="vr-verify-error">
+          {error}
+          {pending && attemptsRemaining != null && ` ${attemptsRemaining} ${attemptsRemaining === 1 ? "attempt" : "attempts"} left.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* The first thing filled in: a verified email and a valid phone number. Until both are done
+   the customer information below stays locked (see VendorRequestScreen). */
+export function ContactDetails({ form, verification }) {
+  const email = form.values.vendorEmail.trim();
+  const canVerify =
+    EMAIL_PATTERN.test(email) && !form.errors.vendorEmail && !verification.busy && !verification.pending;
+  return (
+    <Section
+      title="Contact details"
+      subtitle="Verify your email and enter a phone number to unlock the rest of the form."
+    >
+      <TextField
+        form={form}
+        name="vendorEmail"
+        label="Email address"
+        example="name@company.com"
+        type="email"
+        required
+        locked={verification.verified}
+        hint={verification.verified ? "Email verified." : "Verify your email address to continue."}
+        action={
+          verification.verified ? (
+            <>
+              <span className="vr-verified">
+                <BadgeCheck size={14} /> Verified
+              </span>
+              <button type="button" className="vr-link" onClick={verification.reset}>
+                Change
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={verification.send}
+              disabled={!canVerify}
+              aria-label="Send a verification code to this email address"
+            >
+              {verification.busy && !verification.pending ? <Loader /> : <MailCheck size={14} />}
+              Verify
+            </button>
+          )
+        }
+      />
+      <PhoneField
+        form={form}
+        name="vendorPhone"
+        codeName="vendorPhoneCode"
+        label="Phone number"
+        required
+        example={form.values.vendorPhoneCode === "+91" ? "9876543210" : undefined}
+        hint={form.values.vendorPhoneCode === "+91" ? "10-digit mobile number" : "Number without the country code"}
+      />
+      <EmailVerificationPanel email={email} verification={verification} />
+    </Section>
+  );
+}
+
+export function VendorInformation({ form, lockedFields, disabled, gstLookup, setGstLookup, onGstLookupSuccess, onGstLockClear }) {
+  const { values, errors, setMany, setError, clearErrors } = form;
+  const gstin = values.gstin.trim().toUpperCase();
+  // gstLookup (kept by the screen, so it survives moving between steps) holds the GSTIN that was
+  // verified: set by a successful lookup, and cleared again if the GSTIN is changed.
+  const gstVerified = Boolean(gstLookup.gstin) && gstLookup.gstin === gstin;
+
+  // City comes from the GSTIN's PIN code, right after the lookup. It stays editable.
+  // A failed PIN lookup is silent: the address step retries it and tells the user.
+  const cityLookupToken = useRef(0);
+  const fillCity = async (pincode, token) => {
+    if (!PIN_PATTERN.test(pincode)) return;
+    try {
+      const place = await lookupPlace(pincode);
+      if (!place || token !== cityLookupToken.current) return;
+      setMany({ registeredCity: place.city });
+    } catch {
+      // Nothing to do: see above.
+    }
+  };
+
+  const handleGstLookup = async () => {
+    if (!GSTIN_PATTERN.test(gstin)) {
+      setError("gstin", "Enter a valid 15-character GSTIN before verifying.");
+      return;
+    }
+    setGstLookup({ loading: true, gstin: "", message: "" });
+    clearErrors(["gstin"]);
+    try {
+      const result = await verifyGstin(gstin);
+      const d = result.data;
+      const address = [d.addrBnm, d.addrBno, d.addrSt, d.addrLoc]
+        .map((part) => String(part || "").trim())
+        .filter(Boolean)
+        .join(", ");
+      const verifiedGstin = result.gstin || d.gstin || gstin;
+      const legalName = d.tradeName || d.legalName || "";
+      const postalCode = String(d.addrPncd || "");
+      const fill = { gstin: verifiedGstin };
+      if (legalName) fill.vendorLegalName = legalName;
+      if (address) fill.registeredAddress1 = address;
+      if (d.stateCode) fill.registeredState = d.stateCode;
+      if (postalCode) fill.registeredPostalCode = postalCode;
+      setMany(fill);
+      clearErrors(["gstin", "vendorLegalName", "registeredAddress1", "registeredState", "registeredPostalCode"]);
+      onGstLookupSuccess(Object.keys(fill));
+      setGstLookup({ loading: false, gstin: verifiedGstin, message: result.message || "GSTIN details applied. Verified fields are locked." });
+      fillCity(postalCode, ++cityLookupToken.current);
+    } catch (e) {
+      setError("gstin", e?.message || "GSTIN verification failed. Please try again.");
+      setGstLookup({ loading: false, gstin: "", message: "" });
+    }
+  };
+
+  // The fields locked by one GSTIN's lookup no longer belong to it once it is changed or
+  // removed, so they are cleared and unlocked (to be filled again by a lookup of the new one).
+  useEffect(() => {
+    if (!gstLookup.gstin || gstLookup.gstin === gstin) return;
+    cityLookupToken.current += 1; // a PIN lookup still in flight belongs to the old GSTIN
+    setMany(Object.fromEntries(lockedFields.map((name) => [name, ""])));
+    onGstLockClear();
+    setGstLookup({ loading: false, gstin: "", message: "" });
+  }, [gstin, gstLookup.gstin, setGstLookup, setMany, lockedFields, onGstLockClear]);
+
+  return (
+    <Section title="Customer information" subtitle="Provide the customer’s legal and commercial profile." columns={false}>
+      {disabled && (
+        <p role="status" className="vr-locked-note">
+          <Lock size={14} />
+          Verify your email and enter a valid phone number above to fill in the customer information.
+        </p>
+      )}
+      {/* A disabled fieldset disables every control inside it, the pick lists included. */}
+      <fieldset disabled={disabled} className={"vr-fieldset form-grid cols-3" + (disabled ? " vr-dim" : "")}>
+        <TextField
+          form={form}
+          name="gstin"
+          label="GSTIN"
+          example="29AAACH7409R1ZX"
+          locked={lockedFields.includes("gstin")}
+          hint={gstLookup.gstin === gstin && gstLookup.message ? gstLookup.message : "15-character GST identification number, if applicable"}
+          action={
+            gstVerified ? (
+              <span className="vr-verified">
+                <BadgeCheck size={14} /> Verified
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="button secondary small"
+                onClick={handleGstLookup}
+                disabled={gstLookup.loading || !gstin}
+                aria-label="Verify GSTIN"
+              >
+                {gstLookup.loading ? <Loader /> : <Search size={14} />}
+                Verify
+              </button>
+            )
+          }
+        />
+        <TextField
+          form={form}
+          name="vendorLegalName"
+          label="Customer legal name"
+          example="Acme Industries Private Limited"
+          span={2}
+          required
+          locked={lockedFields.includes("vendorLegalName")}
+          hint={lockedFields.includes("vendorLegalName") ? "Filled automatically from GSTIN verification" : undefined}
+        />
+        <TextField form={form} name="pan" label="PAN" required hint="Format: ABCDE1234F" example="ABCDE1234F" />
+        <AadhaarField form={form} name="aadhaar" label="Aadhaar number" hint="12-digit Aadhaar number, if applicable" example="2345 6789 0123" />
+        <TextField form={form} name="registrationNumber" label="Company registration number" required example="U12345MH2014PTC123456" />
+        <SelectField form={form} name="vendorType" label="Customer type" options={VENDOR_TYPES} required />
+        <TextField form={form} name="yearEstablished" label="Year established" inputMode="numeric" placeholder="2014" example="2014" />
+        <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
+        <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
+        {values.msmeStatus === "Registered" && (
+          <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />
+        )}
+        <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
+      </fieldset>
+    </Section>
+  );
+}

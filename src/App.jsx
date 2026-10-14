@@ -77,7 +77,22 @@ export function App() {
       setTab("");
     };
     window.addEventListener("hashchange", hash);
-    return () => window.removeEventListener("hashchange", hash);
+    /* The session cookie is shared by every tab of this browser, so signing in as another role in
+       one tab changes who the others act as. When this tab regains focus it re-reads who is
+       signed in, so what it shows (the Customer button, the checker's queue) matches the
+       server's answer instead of failing on the first click. */
+    const resync = () =>
+      document.visibilityState !== "hidden" &&
+      getCurrentUser()
+        .then((r) => setUser((u) => (u && u.username !== r.user.username ? r.user : u)))
+        .catch(() => {});
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", resync);
+    return () => {
+      window.removeEventListener("hashchange", hash);
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", resync);
+    };
   }, []);
   // Resolves with the fresh workspace (undefined when it could not be read).
   async function reload() {

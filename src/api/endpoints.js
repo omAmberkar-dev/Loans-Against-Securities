@@ -26,6 +26,18 @@ export const getDrawdownProductTypes = () => request("/sap/drawdown-product-type
 export const getDrawdowns = () => request("/sap/drawdowns");
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
+// Request customer account (Customer onboarding → New customer); nothing it sends is stored.
+const VENDOR = "/vendor-request";
+export const sendEmailVerification = (email) =>
+  request(`${VENDOR}/email-verification/send`, { email });
+export const verifyEmailOtp = (verificationId, otp) =>
+  request(`${VENDOR}/email-verification/verify-otp`, { verification_id: verificationId, otp });
+export const getEmailVerificationStatus = (verificationId) =>
+  request(`${VENDOR}/email-verification/status?id=${encodeURIComponent(verificationId)}`);
+export const verifyGstin = (gstin) =>
+  request(`${VENDOR}/gstin?gstin=${encodeURIComponent(gstin)}`);
+export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
+export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 export const resetWorkspace = (confirm) => request("/admin/reset", { confirm });

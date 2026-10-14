@@ -1,0 +1,36 @@
+{
+  "$comment": [
+    "Request customer account fields that SAP stores as business-partner identification numbers",
+    "(to_BuPaIdentification). The identification TYPE codes are set up in this SAP system's",
+    "customizing and cannot be guessed: an unknown code makes SAP refuse the whole partner.",
+    "A field with an empty code is not sent. Fill in the codes the SAP team confirms."
+  ],
+  "identificationTypes": {
+    "cin": "",
+    "registrationNumber": "",
+    "aadhaar": "",
+    "udyamNumber": ""
+  },
+  "requestCodes": {
+    "$comment": [
+      "How the form's values are written to the SAP customer request table (LasWebTP). The SAP codes of",
+      "CustomerType (ZDE_LAS_PARTTYPE, 2 characters) and MsmeStatus (ZDE_LAS_MSMESTATUS, 3 characters) are",
+      "not published by the service. The values below are PROPOSALS, not confirmed. LAS refuses to write",
+      "a request while confirmed is false: check them with the SAP team (the domain's fixed values), correct",
+      "them here, then set confirmed to true.",
+      "rm maps a relationship manager's name to the business partner number the Rm column holds; a name",
+      "with no number is written blank."
+    ],
+    "confirmed": false,
+    "customerType": {
+      "Individual": "1",
+      "Organization": "2"
+    },
+    "msmeStatus": {
+      "Registered": "REG",
+      "Not registered": "NRG",
+      "Not applicable": "NA"
+    },
+    "rm": {}
+  }
+}

@@ -118,6 +118,22 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmmaster_o4_api/srvd_a2x/sap/zfs_sd_trmmaster/0001",
       "description": "ZFS_SD_TRMMASTER (OData V4, read-only) — TRM customising; ProductType feeds the collateral master's Product type list"
+    },
+    "bankMaster": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_bankmaster_o4_api/srvd_a2x/sap/zfs_sd_bankmaster/0001",
+      "description": "ZFS_SD_BANKMASTER (OData V4) - SAP bank keys by IFSC; a customer's bank row can only refer to a key that exists here (the vendor app's bank master service, same host)"
+    },
+    "lasWeb": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasweb_o4_api/srvd_a2x/sap/zfs_sd_lasweb/0001",
+      "description": "ZFS_SD_LASWEB (OData V4) - entity set LasWebTP, the custom table of Request customer account requests (CUSTOMER_STORE=sap); keyed by RequestID"
     }
   }
 }

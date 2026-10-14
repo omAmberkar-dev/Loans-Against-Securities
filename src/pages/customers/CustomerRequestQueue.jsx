@@ -1,0 +1,647 @@
+/*
+ * Customer Onboarding Approvals: the checker's queue of Request customer account requests,
+ * laid out as the vendor app's Vendor Onboarding Approvals screen (its CheckerVendorPage,
+ * vendorTableShared and tableTone): heading and stat strip, an Approval Queue panel with
+ * status tabs, a search / filter toolbar, a sortable table with a selection column, and a
+ * pagination bar. Only what LAS supports is wired: Approve (customerRequestApprove, which
+ * emails the customer and the maker). The vendor screen's Reject and SAP re-trigger have no
+ * LAS counterpart, so they are not drawn. Styles are in styles/customerQueue.css (.cq).
+ */
+import React, { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Plus,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Inbox,
+  RotateCcw,
+  Search,
+  X,
+  XCircle,
+} from "lucide-react";
+import { runCommand } from "../../api/endpoints.js";
+import { Loader } from "../../components/Loader.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { RejectDialog, ReturnDialog } from "./CustomerRequestActions.jsx";
+import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
+import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
+import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
+
+const ROWS = [10, 25, 50, 100];
+
+/* The table's columns (the vendor screen's glance columns, with the customer's own fields). */
+const COLUMNS = [
+  { key: "name", label: "Customer Legal Name", width: "19%" },
+  { key: "type", label: "Customer Type", width: "10%" },
+  { key: "registrationNumber", label: "Registration No", width: "11%" },
+  { key: "gstin", label: "GSTIN", width: "11%" },
+  { key: "city", label: "City", width: "8%" },
+  { key: "phone", label: "Contact No", width: "10%" },
+  { key: "email", label: "Email", width: "12%" },
+  { key: "createdBy", label: "Maker", width: "6%" },
+  { key: "status", label: "Status", width: "9%" },
+];
+const FILTERS = [
+  { key: "type", label: "Customer Type" },
+  { key: "city", label: "City" },
+];
+const TABS = [
+  ["all", "All Status"],
+  ["needs-review", "Needs Review"],
+  ["returned", "Returned"],
+  ["rejected", "Rejected"],
+  ["approved", "Approved"],
+];
+/* The status each tab lists (All Status lists every one). */
+const TAB_STATUS = { "needs-review": "Pending", returned: "Returned", rejected: "Rejected", approved: "Approved" };
+
+/* A request as one flat row: what the table shows, sorts and searches. */
+const toRow = (r) => ({
+  id: r.id,
+  name: r.name,
+  type: r.type,
+  registrationNumber: r.values.registrationNumber,
+  gstin: r.values.gstin,
+  city: r.values.registeredCity,
+  phone: r.phone,
+  email: r.email,
+  createdBy: r.createdBy,
+  status: r.status,
+  request: r,
+});
+const SEARCH_KEYS = ["id", "name", "pan", "gstin", "email", "phone", "city"];
+
+const compare = (a, b, dir) => {
+  const empty = (v) => v === null || v === undefined || v === "";
+  if (empty(a) && empty(b)) return 0;
+  if (empty(a)) return 1;
+  if (empty(b)) return -1;
+  const c = String(a).localeCompare(String(b), "en", { numeric: true, sensitivity: "base" });
+  return dir === "asc" ? c : -c;
+};
+
+function pageNumbers(current, count) {
+  const cur = current + 1;
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const set = new Set([1, count, cur, Math.max(1, cur - 1), Math.min(count, cur + 1)]);
+  const sorted = [...set].sort((a, b) => a - b);
+  const out = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push("…");
+    out.push(n);
+  });
+  return out;
+}
+
+function PaginationBar({ start, end, total, page, pages, size, onPage, onSize }) {
+  const pager = (label, disabled, to, icon) => (
+    <button type="button" className="cq-pager" aria-label={label} disabled={disabled} onClick={() => onPage(to)}>
+      {icon}
+    </button>
+  );
+  return (
+    <div className="cq-pagination">
+      <span role="status">
+        Showing {total === 0 ? 0 : start}–{end} of {total} customers
+      </span>
+      <div className="cq-pages">
+        {pager("First page", page === 0, 0, <ChevronsLeft size={14} />)}
+        {pager("Previous page", page === 0, page - 1, <ChevronLeft size={14} />)}
+        {pageNumbers(page, pages).map((n, i) =>
+          n === "…" ? (
+            <span key={`gap-${i}`} className="cq-gap">
+              …
+            </span>
+          ) : (
+            <button
+              key={n}
+              type="button"
+              className={"cq-pager number" + (n === page + 1 ? " active" : "")}
+              aria-label={`Page ${n}`}
+              aria-current={n === page + 1 ? "page" : undefined}
+              onClick={() => onPage(n - 1)}
+            >
+              {n}
+            </button>
+          ),
+        )}
+        {pager("Next page", page >= pages - 1, page + 1, <ChevronRight size={14} />)}
+        {pager("Last page", page >= pages - 1, pages - 1, <ChevronsRight size={14} />)}
+      </div>
+      <label className="cq-rows">
+        Rows
+        <select value={size} onChange={(e) => onSize(Number(e.target.value))}>
+          {ROWS.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export function CustomerRequestQueue({ requests, onNew, store }) {
+  const { reload, setNotice, user } = useWorkspace();
+  // The checker's own actions: approve, reject, return for correction.
+  // Only a checker (or admin) acts on a request; everyone else reads the queue.
+  const canAct = ["checker", "admin"].includes(user.role);
+  // What the customer request store supports: SAP's table has no status or remarks fields yet (see the server).
+  const canReject = store?.canReject !== false;
+  const canReturn = store?.canReturn !== false;
+  const tabs = TABS.filter(([key]) => (key !== "returned" || canReturn) && (key !== "rejected" || canReject));
+  const [tab, setTab] = useState(canAct ? "needs-review" : "all");
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
+  const [sort, setSort] = useState(null);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(10);
+  const [selected, setSelected] = useState(new Set());
+  const [open, setOpen] = useState(null);
+  const [rejecting, setRejecting] = useState(null); // the requests a Reject pop-up is open for
+  const [returning, setReturning] = useState(null); // the request a Return for Correction pop-up is open for
+  const [editing, setEditing] = useState(null); // a returned request the maker is correcting
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const rows = useMemo(() => requests.map(toRow), [requests]);
+  const pending = (r) => r.status === "Pending";
+  const counts = useMemo(() => {
+    const m = new Map();
+    rows.forEach((r) => m.set(r.status, (m.get(r.status) || 0) + 1));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [rows]);
+  const options = useMemo(
+    () =>
+      Object.fromEntries(
+        FILTERS.map((f) => [f.key, [...new Set(rows.map((r) => r[f.key]).filter(Boolean))].sort((a, b) => a.localeCompare(b))]),
+      ),
+    [rows],
+  );
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list = rows.filter(
+      (r) =>
+        (tab === "all" || r.status === TAB_STATUS[tab]) &&
+        FILTERS.every((f) => !filters[f.key] || r[f.key] === filters[f.key]) &&
+        (!q || SEARCH_KEYS.some((k) => String(r[k] ?? r.request[k] ?? "").toLowerCase().includes(q))),
+    );
+    if (sort) list = [...list].sort((a, b) => compare(a[sort.key], b[sort.key], sort.direction));
+    return list;
+  }, [rows, tab, search, filters, sort]);
+
+  const pages = Math.max(1, Math.ceil(visible.length / size));
+  const current = Math.min(page, pages - 1);
+  const shown = visible.slice(current * size, (current + 1) * size);
+  const hasCriteria = Boolean(search || sort || Object.values(filters).some(Boolean));
+  const selectable = shown.filter(pending).map((r) => r.id);
+  const allSelected = selectable.length > 0 && selectable.every((id) => selected.has(id));
+  const someSelected = selectable.some((id) => selected.has(id));
+  const selectedIds = [...selected].filter((id) => rows.some((r) => r.id === id && pending(r)));
+
+  const toggle = (id) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  const toggleSortKey = (key) =>
+    setSort((s) => (s?.key === key ? { key, direction: s.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" }));
+  const reset = () => {
+    setSearch("");
+    setFilters({});
+    setSort(null);
+    setPage(0);
+  };
+
+  /* Approves each id in turn through the LAS command (it emails the customer and the maker),
+     stopping at the first refusal. */
+  async function approve(ids) {
+    setBusy(true);
+    setError("");
+    const done = [];
+    try {
+      for (const id of ids) {
+        const r = await runCommand("customerRequestApprove", { id });
+        done.push(r.message);
+      }
+      setNotice(ids.length > 1 ? `${ids.length} customer requests approved. The customers and the maker have been emailed.` : done[0]);
+      setSelected(new Set());
+      return true;
+    } catch (e) {
+      setError(
+        ids.length > 1 && done.length
+          ? `${done.length} of ${ids.length} approved; the next one failed: ${e.message}`
+          : e.message,
+      );
+      return false;
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
+  /* Rejects each request in turn (the customer is emailed the reason). */
+  async function reject(ids, reason) {
+    setBusy(true);
+    setActionError("");
+    let done = 0;
+    try {
+      let last;
+      for (const id of ids) {
+        last = await runCommand("customerRequestReject", { id, reason });
+        done += 1;
+      }
+      setNotice(ids.length > 1 ? `${ids.length} customer requests rejected. The customers have been emailed the reason.` : last.message);
+      setSelected(new Set());
+      return true;
+    } catch (e) {
+      setActionError(ids.length > 1 && done ? `${done} of ${ids.length} rejected; the next one failed: ${e.message}` : e.message);
+      return false;
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
+  /* Sends one request back to its maker with the checker's remarks. */
+  async function returnForCorrection(id, { items, remarks }) {
+    setBusy(true);
+    setActionError("");
+    try {
+      const r = await runCommand("customerRequestReturn", { id, items, remarks });
+      setNotice(r.message);
+      return true;
+    } catch (e) {
+      setActionError(e.message);
+      return false;
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
+  const empty =
+    visible.length === 0 && (hasCriteria || rows.length > 0)
+      ? hasCriteria
+        ? ["No matching customers", "Nothing matches your search and filters right now. Try adjusting them, or use Reset to start over."]
+        : tab === "needs-review"
+          ? ["Nothing needs review", "You're all caught up — nothing is waiting for approval right now."]
+          : tab === "returned"
+            ? ["No returned customers", "Requests sent back to a maker for correction will show up here."]
+            : tab === "rejected"
+              ? ["No rejected customers", "Customers rejected by a checker will show up here."]
+              : ["No approved customers", "Customers you approve will show up here."]
+      : ["No customers yet", "Customer requests a maker sends for approval will show up here."];
+
+  return (
+    <div className="cq">
+      <div className="cq-stats">
+        <span>
+          <b>{rows.length}</b> Total Customers
+        </span>
+        {counts.map(([label, count]) => (
+          <span key={label}>
+            <i className={statusTone(label)} />
+            <b>{count}</b> {label}
+          </span>
+        ))}
+      </div>
+
+      {store?.error && (
+        <div className="cq-banner-wrap nopad">
+          <div className="cq-banner" role="alert">
+            <AlertCircle size={16} />
+            <div>
+              The customer requests could not be loaded from SAP: {store.error}
+            </div>
+            <button type="button" className="cq-retry" onClick={() => reload()}>
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+      {store?.truncated && (
+        <p className="cq-truncated">
+          Showing the latest {requests.length} of {store.count} customer requests.
+        </p>
+      )}
+      <section className="cq-panel">
+        <header className="cq-panel-head">
+          <h3>Approval Queue</h3>
+          {onNew && (
+            <button type="button" className="cq-button primary" onClick={onNew}>
+              <Plus size={16} /> Customer
+            </button>
+          )}
+          {canAct && (tab === "needs-review" || tab === "all") && (
+            <div className="cq-panel-actions">
+              {canReject && (
+              <button
+                type="button"
+                className="cq-button danger-outline"
+                disabled={selectedIds.length === 0 || busy}
+                onClick={() => {
+                  setActionError("");
+                  setRejecting(selectedIds.map((id) => requests.find((r) => r.id === id)));
+                }}
+              >
+                <XCircle size={14} /> {selectedIds.length ? `Reject (${selectedIds.length})` : "Reject"}
+              </button>
+              )}
+              <button
+              type="button"
+              className="cq-button primary"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={() => approve(selectedIds)}
+            >
+              {busy ? (
+                <>
+                  <Loader /> Approving…
+                </>
+              ) : selectedIds.length ? (
+                `Approve (${selectedIds.length})`
+              ) : (
+                "Approve"
+              )}
+              </button>
+            </div>
+          )}
+        </header>
+
+        <div className="cq-tabs" role="tablist">
+          {tabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={tab === key ? "active" : ""}
+              onClick={() => {
+                setTab(key);
+                setPage(0);
+                setSelected(new Set());
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {error && (
+          <div className="cq-banner-wrap">
+            <div className="cq-banner" role="alert">
+              <AlertCircle size={16} />
+              <div>{error}</div>
+              <button type="button" aria-label="Dismiss" onClick={() => setError("")}>
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="cq-toolbar">
+          <label className="cq-search">
+            <Search size={16} />
+            <input
+              aria-label="Search customers"
+              placeholder="Search name, PAN, GSTIN, contact or city..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+          <div className="cq-filters">
+            {FILTERS.map((f) => (
+              <select
+                key={f.key}
+                aria-label={`Filter by ${f.label}`}
+                value={filters[f.key] ?? ""}
+                onChange={(e) => {
+                  setFilters((p) => ({ ...p, [f.key]: e.target.value }));
+                  setPage(0);
+                }}
+              >
+                <option value="">All {f.label}</option>
+                {options[f.key].map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            ))}
+          </div>
+          <div className="cq-toolbar-end">
+            <span className="cq-count">
+              {visible.length} of {rows.length}
+            </span>
+            {hasCriteria && (
+              <button type="button" className="cq-button ghost" title="Reset search, filters and sorting" onClick={reset}>
+                <RotateCcw size={12} /> Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="cq-empty plain">
+            <b>Nothing to review yet</b>
+            <span>Customer requests a maker sends for approval will show up here.</span>
+          </div>
+        ) : (
+          <>
+            <div className="cq-table-wrap">
+              <table className="cq-table">
+                <thead>
+                  <tr>
+                    {canAct && (
+                      <th className="cq-select" style={{ width: "4%" }}>
+                        <input
+                          type="checkbox"
+                          aria-label="Select all customers on this page"
+                          checked={allSelected}
+                          ref={(el) => el && (el.indeterminate = someSelected && !allSelected)}
+                          disabled={selectable.length === 0}
+                          onChange={() =>
+                            setSelected((s) => {
+                              const next = new Set(s);
+                              selectable.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
+                              return next;
+                            })
+                          }
+                        />
+                      </th>
+                    )}
+                    {COLUMNS.map((c) => {
+                      const active = sort?.key === c.key;
+                      return (
+                        <th
+                          key={c.key}
+                          style={{ width: c.width }}
+                          aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+                        >
+                          <button type="button" className={active ? "active" : ""} onClick={() => toggleSortKey(c.key)}>
+                            {c.label}
+                            <span aria-hidden>{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+                          </button>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.length === 0 ? (
+                    <tr>
+                      <td colSpan={COLUMNS.length + (canAct ? 1 : 0)} className="cq-empty-cell">
+                        <div className="cq-empty" style={{ minHeight: size * 44 }}>
+                          <Inbox size={26} strokeWidth={1.5} />
+                          <b>{empty[0]}</b>
+                          <span>{empty[1]}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {shown.map((r) => (
+                        <tr key={r.id} className={selected.has(r.id) ? "selected" : ""}>
+                          {canAct && (
+                            <td className="cq-select">
+                              {pending(r) ? (
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${r.name}`}
+                                  checked={selected.has(r.id)}
+                                  onChange={() => toggle(r.id)}
+                                />
+                              ) : (
+                                <span className={"cq-done " + statusTone(r.status)} title={r.status}>
+                                  {r.status === "Rejected" ? <XCircle size={17} /> : r.status === "Returned" ? <RotateCcw size={17} /> : <CheckCircle2 size={17} />}
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {COLUMNS.map((c) => (
+                            <td key={c.key} title={c.key === "name" || c.key === "status" ? undefined : r[c.key] || undefined}>
+                              {c.key === "name" ? (
+                                <button
+                                  type="button"
+                                  className="cq-identity table-link"
+                                  aria-label={`Open ${r.name}`}
+                                  title={`View full details for ${r.name}`}
+                                  onClick={() => setOpen(r.id)}
+                                >
+                                  <span className="cq-avatar">{initials(r.name)}</span>
+                                  <span>{r.name}</span>
+                                </button>
+                              ) : c.key === "status" ? (
+                                <StatusBadge value={r.status} />
+                              ) : (
+                                r[c.key]
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                      {Array.from({ length: size - shown.length }).map((_, i) => (
+                        <tr key={`filler-${i}`} className="cq-filler">
+                          <td colSpan={COLUMNS.length + (canAct ? 1 : 0)} />
+                        </tr>
+                      ))}
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              start={visible.length ? current * size + 1 : 0}
+              end={Math.min((current + 1) * size, visible.length)}
+              total={visible.length}
+              page={current}
+              pages={pages}
+              size={size}
+              onPage={setPage}
+              onSize={(n) => {
+                setSize(n);
+                setPage(0);
+              }}
+            />
+          </>
+        )}
+      </section>
+
+      {open && (
+        <CustomerRequestDialog
+          request={requests.find((r) => r.id === open)}
+          canAct={canAct}
+          canEdit={(requests.find((r) => r.id === open)?.createdBy === user.username) && requests.find((r) => r.id === open)?.status === "Returned"}
+          pending={busy}
+          error={error}
+          onApprove={async () => {
+            if (await approve([open])) setOpen(null);
+          }}
+          onReject={
+            canReject
+              ? () => {
+                  setActionError("");
+                  setRejecting([requests.find((r) => r.id === open)]);
+                }
+              : undefined
+          }
+          onReturn={
+            canReturn
+              ? () => {
+                  setActionError("");
+                  setReturning(requests.find((r) => r.id === open));
+                }
+              : undefined
+          }
+          onEdit={() => {
+            setEditing(requests.find((r) => r.id === open));
+            setOpen(null);
+          }}
+          onClose={() => {
+            setOpen(null);
+            setError("");
+          }}
+        />
+      )}
+      {rejecting && (
+        <RejectDialog
+          requests={rejecting}
+          pending={busy}
+          error={actionError}
+          onConfirm={async (reason) => {
+            if (await reject(rejecting.map((r) => r.id), reason)) {
+              setRejecting(null);
+              setOpen(null);
+            }
+          }}
+          onClose={() => setRejecting(null)}
+        />
+      )}
+      {returning && (
+        <ReturnDialog
+          request={returning}
+          pending={busy}
+          error={actionError}
+          onConfirm={async (details) => {
+            if (await returnForCorrection(returning.id, details)) {
+              setReturning(null);
+              setOpen(null);
+            }
+          }}
+          onClose={() => setReturning(null)}
+        />
+      )}
+      {editing && <VendorRequestScreen request={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 import { readWorkspace } from "../db/workspace.repository.mjs";
+import { customerStore } from "../config.mjs";
 import { sendJson } from "../http/response.mjs";
+import { sapState } from "./customer-request-sap.controller.mjs";
 import { effectiveSapMode } from "../integrations/sap/customer.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
 
@@ -7,11 +9,15 @@ import { snapshot, stressTest } from "../services/index.mjs";
    The SAP mode travels with the workspace so every screen can say the same thing
    about it. It is not part of the workspace state — it is how this server was
    started — so it is attached here rather than inside snapshot(). */
-export function getState({ res }) {
-  return sendJson(res, 200, {
-    ...snapshot(readWorkspace()),
-    mode: effectiveSapMode(),
-  });
+export async function getState({ res }) {
+  const state = { ...snapshot(readWorkspace()), mode: effectiveSapMode() };
+  /* With SAP as the customer request store, the requests are SAP's rows and the workspace's own
+     (unused) list is replaced; with the default store, the workspace's list stands. */
+  const requests =
+    customerStore === "sap"
+      ? await sapState()
+      : { customerStore: { mode: "workspace", canReject: true, canReturn: true, canResubmit: true } };
+  return sendJson(res, 200, { ...state, ...requests });
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.

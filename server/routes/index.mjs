@@ -10,6 +10,14 @@ import { downloadDocument } from "../controllers/document.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import {
+  emailVerificationStatus,
+  lookupGstin,
+  lookupPincode,
+  sendEmailVerification,
+  submitVendorRequest,
+  verifyEmailOtp,
+} from "../controllers/vendor-request.controller.mjs";
+import {
   getBusinessPartners,
   getCollateralMaster,
   getCompanyCodes,
@@ -40,6 +48,13 @@ export const routes = [
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
+  // Request vendor account (Customer onboarding → New customer): nothing it collects is stored.
+  { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },
+  { method: "POST", path: "/api/vendor-request/email-verification/verify-otp", handler: verifyEmailOtp },
+  { method: "GET", path: "/api/vendor-request/email-verification/status", handler: emailVerificationStatus },
+  { method: "GET", path: "/api/vendor-request/gstin", handler: lookupGstin },
+  { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
+  { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
   { method: "POST", path: "/api/command", handler: runCommand },
   { method: "POST", path: "/api/admin/reset", handler: reset },
   { method: "GET", prefix: "/api/documents/", handler: downloadDocument },
