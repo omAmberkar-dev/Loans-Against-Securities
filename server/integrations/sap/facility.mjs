@@ -46,14 +46,15 @@ export const FACILITY_SET = "Facility";
  * the service's own check); the Interest Rate Instrument service refuses it as well
  * ("Product type LAS not defined as Interest Rate Instrument"). So the sanction is a FAC
  * facility again (human, 2026-10-13: its 100000-series number is the Sanction No, not a
- * 23A instrument's 70000000-series one). LAS facilities do exist in SAP (9990/100035,
- * product LAS, transaction type 100 "Loan Application (Sanction)", made outside this
- * API), but the service neither reads nor creates them: it is coded for FAC only.
- * The product type sent is the service's defaults.ProductType in
- * config/sap-services.json (FAC); once SAP's service accepts LAS, set it to "LAS" there.
+ * 23A instrument's 70000000-series one). On 2026-10-14 SAP's service was opened to LAS
+ * (ZCL_FS_TRM_FAC_QUERY=>is_supported_product: FAC and LAS; every other category-560
+ * type still refused with 060), and LAS facilities are listed and read (9990/100035,
+ * LAS/100 "Loan Application (Sanction)"). The sanction is now a LAS facility (human,
+ * 2026-10-14). The product type sent is the service's defaults.ProductType in
+ * config/sap-services.json (LAS), else the loan type's own below.
  */
 export const LOAN_TYPE_FACILITY = {
-  LAS: { ProductType: "FAC", TransactionType: "100" },
+  LAS: { ProductType: "LAS", TransactionType: "100" },
 };
 
 /*
@@ -187,9 +188,10 @@ export async function approveApplication(s, u, b, services) {
   const progress = { securityDeals: [], facility: null, feesPosted: 0 };
   try {
     const draft = structuredClone(s);
-    command(draft, u, "proposalAdvance", b);
+    // The dry run stands in for the facility SAP has not made yet; this copy is never saved.
+    command(draft, u, "proposalAdvance", b, { facility: { number: "(dry run)" }, securityDeals: [] });
     const p = draft.proposals.find((x) => x.id === b.id);
-    if (!p?.partner || /^SIM-/.test(p.partner))
+    if (!p?.partner)
       throw new DomainError(
         `Application ${b.id} has no SAP business partner (${p?.partner || "none"}), so SAP cannot create its security deals or facility. Applications raised from SAP's customer list carry one.`,
       );

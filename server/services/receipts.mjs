@@ -3,10 +3,10 @@
  *
  * The workflow (human, 2026-10-12): the maker submits receipts (several at once, each its
  * own record); a checker approves or rejects each; the maker then allocates an approved
- * receipt, with no second approval. The receipts live in the LAS workspace
- * (s.receipts): no SAP receipt service exists on DS4 (the Gateway's V2 catalog, read
- * 2026-10-12, has none), so nothing here is posted to SAP — VERIFY REQUIRED once SAP
- * names one.
+ * receipt, with no second approval. The receipts are SAP's rows of ZFS_LAS_WEB_T007
+ * (ZAPI_FS_LAS_WEB_T007_O4, server/integrations/sap/receipt.mjs, 2026-10-14): submission
+ * POSTs them, the checker's decision PATCHes their status, and the workspace reads them
+ * back. Allocation is not in SAP yet, so it is refused.
  *
  * Statuses (LAS's own, not SAP codes):
  *   Pending    awaiting the checker (the status a legacy receipt already carried)
@@ -46,6 +46,10 @@ export const COLLECTION_PURPOSES = [
 export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", allocated: "Allocated" };
 /* One submission's size: a sanity bound, not a SAP limit. */
 export const MAX_RECEIPTS_PER_SUBMISSION = 50;
+/* SAP's limits (ZFS_LAS_WEB_T007): UtrNo is 22 characters; Amount is a 13-character string
+   always sent with two decimals (receipt.mjs), so 9999999999.99 at most. */
+export const MAX_UTR_LENGTH = 22;
+export const MAX_RECEIPT_AMOUNT = 9999999999.99;
 
 /* A SAP number as its own screens show it, without the leading zeros ALPHA conversion adds. */
 const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
@@ -82,9 +86,11 @@ export function buildReceipt(s, u, row, batchId, seen) {
   const purpose = oneOf(COLLECTION_PURPOSES, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
   const utrNo = required(row.utrNo, "UTR No.");
+  if (utrNo.length > MAX_UTR_LENGTH) throw new DomainError(`UTR No. may have at most ${MAX_UTR_LENGTH} characters.`);
   const when = isoDate(row.date);
   // A future Receipt Date is accepted (human, 2026-10-13): e.g. a post-dated cheque.
   const amount = round(number(row.amount, 0.01));
+  if (amount > MAX_RECEIPT_AMOUNT) throw new DomainError(`Receipt Amount may be at most ${MAX_RECEIPT_AMOUNT.toLocaleString("en-IN")}.`);
   if (disbursementId && !sanctionNo) throw new DomainError("A Disbursement needs its Sanction.");
 
   let p = null,
@@ -129,7 +135,9 @@ export function buildReceipt(s, u, row, batchId, seen) {
     customerName: named.partnerDesc || "",
     sanctionNo,
     disbursementId: d ? d.id : "",
-    disbursementNo: d ? d.sapSrNo || d.id : "",
+    // SAP's DisbursementNo: the drawdown's TRM deal, which its approval made (receipt.mjs).
+    disbursementNo: d ? d.sapInstrument?.number || d.sapSrNo || d.id : "",
+    disbursementDeal: d?.sapInstrument?.number || "",
     purpose,
     utrType,
     utrNo,

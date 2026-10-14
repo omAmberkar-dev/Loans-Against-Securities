@@ -53,7 +53,7 @@ export const DESC = {
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
   masterdata:
     "Approved securities, and every status code this workspace runs on.",
-  accounting: "Review balanced accounting entries and simulated SAP postings.",
+  accounting: "Review balanced accounting entries (not yet posted to SAP: no posting service is connected).",
   reports:
     "Explore portfolio reports, workflow history and workbook requirements.",
   settings: "Configure lending policies and review external service readiness.",

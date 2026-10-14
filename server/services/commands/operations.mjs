@@ -134,10 +134,4 @@ export const operationsCommands = {
       exceptions: s.margins.filter((m) => m.status !== "Resolved").length,
     });
   },
-  journalPost(s, u, b) {
-    const j = find(s.journals, b.id);
-    check(j.status === "Ready", "Journal has already been posted.");
-    j.status = "Posted (simulation)";
-    j.sapRef = `SIM-${j.id}`;
-  },
 };

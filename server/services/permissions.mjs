@@ -37,6 +37,8 @@ export const permissions = {
   // Only the checker allocates an approved receipt, with no second approval (human,
   // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
   receiptAllocate: ["checker", "admin"],
+  // Allocating an approved receipt against one T008 flow (sap/allocation.mjs): checker only.
+  flowAllocate: ["checker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],
@@ -48,7 +50,6 @@ export const permissions = {
   waiverRequest: ["maker", "admin"],
   refundRequest: ["maker", "admin"],
   closeLoan: ["checker", "admin"],
-  journalPost: ["checker", "admin"],
   // Collateral master maintenance: a direct SAP write, no maker-checker step.
   collateralMasterCreate: ["maker", "admin"],
   collateralMasterUpdate: ["maker", "admin"],

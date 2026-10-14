@@ -26,7 +26,8 @@ function useReceiptColumns() {
   const { customerName } = useWorkspace();
   const dash = (v) => v || "—";
   return {
-    id: { key: "id", label: "Receipt" },
+    // SAP's receipt number (SrNo); the record's id is company code / SrNo.
+    id: { key: "srNo", label: "Receipt", render: (r) => r.srNo || r.id },
     companyCode: { key: "companyCode", label: "Company Code", render: (r) => dash(r.companyCode) },
     customer: {
       key: "customerName",

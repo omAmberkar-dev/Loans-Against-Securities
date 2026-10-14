@@ -17,7 +17,6 @@ import {
   Moon,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Sun,
 } from "lucide-react";
 import logo from "../assets/fs-logo.png";
@@ -98,9 +97,9 @@ export function AppShell({ children }) {
           <div className="workspace-state">
             <span>
               <i />
-              Local workspace
+              SAP S/4HANA
             </span>
-            <Badge>Simulation</Badge>
+            <Badge>Live</Badge>
           </div>
           <p>
             From customer onboarding
@@ -183,28 +182,15 @@ export function AppShell({ children }) {
             <span className="avatar">{user.username[0].toUpperCase()}</span>
           </div>
         </header>
-        {/* What this workspace does to the world outside it. In live mode an operations
-            approval creates a real, undeletable business partner in S/4HANA, so the
-            banner says so in its own words rather than reassuring the reader. */}
-        <div className={"simulation" + (data.mode === "live" ? " live" : "")}>
-          {data.mode === "live" ? (
-            <AlertTriangle size={14} />
-          ) : (
-            <ShieldCheck size={14} />
-          )}
+        {/* What this workspace does to the world outside it: LAS always works against
+            SAP (no simulation, human 2026-10-13), and an approval creates real records
+            there, so the banner says so rather than reassuring the reader. */}
+        <div className="simulation live">
+          <AlertTriangle size={14} />
           <span>
-            {data.mode === "live" ? (
-              <>
-                <b>SAP live</b> · Approving a customer creates a real business
-                partner in S/4HANA, which can be blocked but never deleted.
-                Depositories, market feeds and payments remain simulated.
-              </>
-            ) : (
-              <>
-                <b>Simulation workspace</b> · Illustrative data. SAP,
-                depositories, market feeds and payments are not connected.
-              </>
-            )}
+            <b>SAP live</b> · Approvals create real records in S/4HANA; a business
+            partner can be blocked but never deleted. Depositories, market feeds and
+            payments are not connected.
           </span>
           <button onClick={() => go("settings")} data-tip="See which external services are connected">
             View setup <ArrowUpRight size={13} />

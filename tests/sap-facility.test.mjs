@@ -9,7 +9,7 @@ import {
   facilityErrorMessage,
 } from "../server/integrations/sap/facility.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 import { maxLoanAmount, parseAmount } from "../src/utils/amount.js";
 
@@ -115,13 +115,11 @@ const writeOrder = (fake) =>
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
 async function live(fn, options) {
   heldLines = [];
-  process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ sets: lists, respond: created, ...options });
   try {
     await fn(fake, config(fake));
   } finally {
-    process.env.SAP_MODE = "simulation";
     await fake.close();
   }
 }
@@ -132,14 +130,15 @@ test("the form's shorthand amounts are plain numbers before they reach SAP", () 
   assert.equal(maxLoanAmount(10100000, 50), 5050000);
 });
 
-test("the facility's product type is the service's configured ProductType", () => {
+test("the sanction is a LAS facility (product type LAS, transaction type 100); the config can override it", () => {
   const p = { companyCode: "9990", partner: "700000461", requested: 1000, startDate: "2026-10-07", endDate: "2028-10-07", loanType: "LAS" };
-  assert.equal(buildFacilityPayload(p).ProductType, "FAC");
-  assert.equal(buildFacilityPayload(p, { ProductType: "FAC" }).ProductType, "FAC");
-  // Once SAP's service accepts LAS, the config alone switches it.
+  // SAP's ZFS_SD_TRMFAC accepts LAS since 2026-10-14: the loan type's own product type.
+  assert.equal(buildFacilityPayload(p).ProductType, "LAS");
+  assert.equal(buildFacilityPayload(p).TransactionType, "100");
   assert.equal(buildFacilityPayload(p, { ProductType: "LAS" }).ProductType, "LAS");
-  assert.equal(buildFacilityPayload(p, { ProductType: "LAS" }).TransactionType, "100");
-  assert.equal(buildFacilityPayload(p, { ProductType: " " }).ProductType, "FAC");
+  assert.equal(buildFacilityPayload(p, { ProductType: " " }).ProductType, "LAS");
+  // The configured value wins (config/sap-services.json, trmFac.defaults.ProductType).
+  assert.equal(buildFacilityPayload(p, { ProductType: "FAC" }).ProductType, "FAC");
 });
 
 test("the application maps onto the Facility entity's own properties", () => {
@@ -158,7 +157,7 @@ test("the application maps onto the Facility entity's own properties", () => {
   });
   assert.deepEqual(payload, {
     CompanyCode: "1000",
-    ProductType: "FAC",
+    ProductType: "LAS",
     TransactionType: "100",
     Partner: "0700000121",
     ContractDate: "2026-10-01",
@@ -255,7 +254,7 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.equal(facilityPosts(fake).length, 1);
     assert.deepEqual(facilityPosts(fake)[0], {
       CompanyCode: "1000",
-      ProductType: "FAC",
+      ProductType: "LAS",
       TransactionType: "100",
       Partner: "0700000121",
       ContractDate: "2026-10-01",
@@ -449,8 +448,8 @@ test("an approval LAS would refuse never reaches SAP", async () => {
     p.createdBy = "checker";
     await assert.rejects(approve(s, p.id, cfg), /Maker and checker must be different users/);
     p.createdBy = "maker";
-    // A LAS-only customer has no SAP business partner to create a facility for.
-    p.partner = "SIM-C-1001";
+    // An application with no SAP business partner has nobody to create a facility for.
+    p.partner = "";
     await assert.rejects(approve(s, p.id, cfg), /has no SAP business partner/);
     assert.equal(facilityPosts(fake).length, 0);
     assert.equal(dealPosts(fake).length, 0);
@@ -486,20 +485,12 @@ test("a second Approve while the first is at SAP is refused, not posted", async 
   );
 });
 
-test("simulation approves with a SIM-SAN reference and posts nothing", async () => {
-  process.env.SAP_MODE = "simulation";
-  const fake = await startFakeSap({ sets: lists, respond: created });
-  try {
-    const s = seed();
-    const p = await pendingApproval(s, config(fake));
-    const pre = await approve(s, p.id, config(fake));
-    assert.equal(pre, undefined);
-    command(s, checker, "proposalAdvance", { id: p.id }, pre);
-    assert.equal(facilityPosts(fake).length, 0);
-    assert.match(p.sanctionNo, /^SIM-SAN-/);
-  } finally {
-    await fake.close();
-  }
+test("there is no simulation: without SAP's facility, nothing is approved", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.stage === 30);
+  assert.throws(() => command(s, checker, "proposalAdvance", { id: p.id }), /SAP did not return a facility number/);
+  assert.equal(p.stage, 30);
+  assert.equal(p.sanctionNo || "", "");
 });
 
 test("collateral lines are the collateral master's securities, lent against at their own LTV", async () => {

@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, snapshot } from "../server/services/index.mjs";
-import { lasDrawdownRecords } from "../server/integrations/sap/drawdown.mjs";
+import { lasDrawdownRecords } from "./helpers/sample-drawdowns.mjs";
 import { pendingDrawdowns } from "../server/services/commands/loans.mjs";
 import { drawingPower, valuation } from "../server/services/valuation.mjs";
 

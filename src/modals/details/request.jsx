@@ -16,8 +16,7 @@ export function requestDetail(workspace) {
   if (modal.drawdown) return drawdownApprovalDetail(workspace, modal.drawdown);
   const r = data.requests.find((r) => r.id === modal.id);
   const fp = data.proposals.find((p) => p.id === r.proposalId);
-  // The facility's number with what it is (its sanction name).
-  const facilityNo = fp?.sanctionNo && [fp.sanctionNo, fp.sanctionName].filter(Boolean).join(" – ");
+  const facilityNo = fp?.sanctionNo;
   title = r.type + " request";
   sub = r.id;
   body = (

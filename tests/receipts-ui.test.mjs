@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, snapshot, today } from "../server/services/index.mjs";
+import { num } from "../src/utils/format.js";
 
 /*
  * The receipt workflow on Collections & invoicing and the checker's Allocations page,
@@ -28,7 +29,7 @@ const state = seed();
 {
   const p = state.proposals.find((x) => x.id === "P2026-001");
   Object.assign(p, { companyCode: "1000", partner: "0700000121", partnerDesc: "Acme Infra Limited", sanctionNo: "100352" });
-  state.requests.push({ id: "DRW-1", type: "Drawdown", proposalId: p.id, status: "Approved", amount: 1000000, createdBy: "maker", sapSrNo: "10000035" });
+  state.requests.push({ id: "DRW-1", type: "Drawdown", proposalId: p.id, status: "Approved", amount: 1000000, createdBy: "maker", sapSrNo: "10000035", sapInstrument: { number: "70000008", companyCode: "1000" } });
 }
 const sanction = {
   id: "1000/10000024",
@@ -43,6 +44,36 @@ const sanction = {
 };
 // Set to make GET /api/state fail: the checker's Allocations error state.
 let stateFails = false;
+/* SAP's dues of November 2026 (T008) for the checker's allocation: deal 70000008's interest
+   and final repayment. An allocation changes them, and the receipt, as SAP would. */
+const flowKey = (seq, flowType) => ({ Zbukrs: "1000", Zcustomer: "0700000121", Zranl: "", ZdisburseRfha: "70000008", ZpayDate: "2026-11-30", Zsno: "0", ZcDate: "2026-10-14", ZcTime: "09:00:00", ZtransFlow: seq, Zflow: flowType });
+const flows = [
+  { id: "F2", key: flowKey("2", "1200"), sequence: "2", flowType: "1200", flowName: "Interest Due", flowDate: "2026-11-30", dueDate: "2026-11-30", amount: 1000, lastAllocated: 0, lastReceiptNo: "", remaining: 1000, status: "Open", eligible: true },
+  { id: "F3", key: flowKey("3", "1120"), sequence: "3", flowType: "1120", flowName: "Final Repayment", flowDate: "2026-11-30", dueDate: "2026-11-30", amount: 5000, lastAllocated: 0, lastReceiptNo: "", remaining: 5000, status: "Open", eligible: true },
+];
+const linkedTo = (disbursement) => !disbursement || disbursement === "70000008";
+const duesOf = (month, disbursement) => {
+  if (month !== "2026-11" || !linkedTo(disbursement)) return [];
+  const total = flows.reduce((a, f) => a + f.amount, 0),
+    left = flows.reduce((a, f) => a + f.remaining, 0);
+  return left ? [{ id: "1000|700000121|70000008|2026-11-30", companyCode: "1000", customer: "700000121", customerName: "Acme Infra Limited", deal: "70000008", dueDate: "2026-11-30", sanctionNo: "100352", sanctionName: "", totalAmount: total, remaining: left, status: left < total ? "Partially allocated" : "Open", flows: flows.map((f) => ({ ...f })) }] : [];
+};
+const duesCalls = [];
+// Set to make SAP refuse the next allocation, as DS4 does today.
+let sapFails = false;
+function allocateInSap(user, b) {
+  if (sapFails) throw new Error("SAP did not save the allocation: Unspecified provider error");
+  const f = flows.find((x) => x.key.ZtransFlow === b.flow.ZtransFlow);
+  const r = state.receipts.find((x) => x.id === b.receiptId);
+  const amount = Number(b.amount);
+  f.remaining = Math.round((f.remaining - amount) * 100) / 100;
+  Object.assign(f, { lastAllocated: amount, lastReceiptNo: r.id, status: f.remaining ? "Partially allocated" : "Fully allocated" });
+  r.remaining = Math.round(((r.remaining ?? r.amount) - amount) * 100) / 100;
+  r.unallocated = r.remaining;
+  r.allocations = [...(r.allocations || []), { type: f.flowName, flowType: f.flowType, reference: `70000008 / ${f.sequence}`, dueDate: f.dueDate, amount, remaining: f.remaining, date: today(), by: user.username }];
+  if (!r.remaining) Object.assign(r, { status: "Allocated", allocatedBy: user.username, allocatedOn: today() });
+  return { message: `Allocated ${amount.toFixed(2)} from receipt ${r.id}.` };
+}
 const drawdown = { id: "DRW-1", companyCode: "1000", srNo: "10000035", businessPartner: "0700000121", sanctionNo: "100352", status: "Approved", proposalId: "P2026-001", amount: 1000000 };
 
 async function openApp(user) {
@@ -65,11 +96,20 @@ async function openApp(user) {
       return ok({ records: [{ partner: "0700000121", name: "Acme Infra Limited", category: "2", customerType: "Organization" }, { partner: "0700000777", name: "No Sanction Ltd", category: "2", customerType: "Organization" }] });
     if (url === "/api/sanctions") return ok({ records: [sanction] });
     if (url === "/api/sap/drawdowns") return ok({ records: [drawdown] });
+    if (url.startsWith("/api/sap/allocation-dues?")) {
+      const q = new URLSearchParams(url.split("?")[1]);
+      duesCalls.push([...q]);
+      const records = duesOf(q.get("month"), q.get("disbursement"));
+      // Nothing due in the month: the next month that has dues for the same filters.
+      const nextDueMonths = !records.length && linkedTo(q.get("disbursement")) && q.get("month") < "2026-11" && flows.some((f) => f.remaining) ? ["2026-11"] : [];
+      return ok({ records, nextDueMonths });
+    }
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
       commands.push(b);
       try {
-        return ok({ ok: true, ...command(state, user, b.action, b.payload) });
+        const done = command(state, user, b.action, b.payload);
+        return ok({ ok: true, ...done, ...(b.action === "flowAllocate" && allocateInSap(user, b.payload)) });
       } catch (e) {
         return { ok: false, json: async () => ({ error: e.message }) };
       }
@@ -90,6 +130,14 @@ async function openApp(user) {
   const workflowTabs = () => [...(doc.querySelector(".rc-workflow > .tabs")?.querySelectorAll("button") || [])];
   const trigger = (label) => doc.querySelector(`[role=combobox][aria-label="${label}"]`);
   const input = (label) => doc.querySelector(`input[aria-label="${label}"]`);
+  const select = (label) => doc.querySelector(`select[aria-label="${label}"]`);
+  // A native dropdown's choice, as the browser reports it.
+  const choose_ = async (label, value) => {
+    const el = select(label);
+    el.value = value;
+    el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    await until(() => select(label).value === value, label + " " + value);
+  };
   // The grid cell holding a control: where its error shows.
   const cellOf = (label) => (trigger(label) || input(label)).closest("td, .field");
   const options = async (label) => {
@@ -123,7 +171,7 @@ async function openApp(user) {
     [...doc.querySelectorAll("#workspace-navigation nav button")].find((b) => b.querySelector("span").textContent === label).click();
     await until(() => doc.querySelector("#workspace-navigation nav button.active span")?.textContent === label, label + " page");
   };
-  return { dom, doc, commands, pause, until, workflowTabs, trigger, input, cellOf, options, choose, type, button, tab, rows, sidebar, nav };
+  return { dom, doc, commands, pause, until, workflowTabs, trigger, input, select, choose_, cellOf, options, choose, type, button, tab, rows, sidebar, nav };
 }
 
 /* The grid's "N rows • M marked", beside "Create Receipts". */
@@ -269,10 +317,16 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   const collectionsAt = c.sidebar().indexOf("Collections");
   assert.deepEqual(c.sidebar().slice(collectionsAt, collectionsAt + 3), ["Collections", "Allocations", "Invoicing"]);
   assert.ok(!c.sidebar().includes("Collections & invoicing"));
-  // Its two tabs, empty before anything is approved or allocated.
+  // Its three tabs; it lands on the filters, with nothing read from SAP's dues until applied.
   await c.nav("Allocations");
   await c.until(() => c.workflowTabs().length, "allocations tabs");
-  assert.deepEqual(c.workflowTabs().map((b) => b.textContent), ["Receipts to be Allocated", "Receipts Allocated"]);
+  assert.deepEqual(c.workflowTabs().map((b) => b.textContent), ["Allocate Dues", "Receipts to be Allocated", "Receipts Allocated"]);
+  await c.until(() => c.input("Month") && c.button("Apply Filters"), "filters on landing");
+  assert.deepEqual(["Disbursement No.", "Customer No.", "Sanction No.", "Receipt No."].map((l) => c.select(l).value), ["", "", "", ""]);
+  assert.equal(c.input("Month").value, "");
+  assert.match(c.doc.body.textContent, /Select a month and Apply Filters/);
+  assert.equal(duesCalls.length, 0);
+  await c.tab("Receipts to be Allocated");
   await c.until(() => /No receipts awaiting allocation/.test(c.doc.body.textContent), "unallocated empty");
   await c.tab("Receipts Allocated");
   await c.until(() => /No allocated receipts yet/.test(c.doc.body.textContent), "history empty");
@@ -325,24 +379,93 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await m2.until(() => !m2.doc.querySelector("[role=dialog]"), "closed");
   assert.equal(m2.commands.length, 0);
 
-  // ---- Checker allocates it under Allocations → Receipts to be Allocated, in one step.
+  // ---- Checker allocates it on Allocations, which lands on the filters, against a due's flows.
+  const receiptAmount = state.receipts.find((r) => r.id === receiptId).amount;
   await c.nav("Allocations");
+  await c.tab("Receipts to be Allocated");
   await c.until(() => c.doc.body.textContent.includes(receiptId) && c.button("Allocate"), "receipt to be allocated");
-  assert.equal(c.workflowTabs().find((b) => b.className === "active").textContent, "Receipts to be Allocated");
-  c.button("Allocate").click();
-  await c.until(() => c.doc.querySelector("[role=dialog]"), "allocate form");
-  assert.match(c.doc.querySelector("[role=dialog]").textContent, new RegExp("Allocate receipt " + receiptId));
-  const allocateButton = [...c.doc.querySelectorAll(".modal-foot button")].find((b) => b.textContent === "Allocate");
-  allocateButton.click();
-  allocateButton.click(); // a double click allocates once
-  await c.until(() => c.commands.length >= 2 && /No receipts awaiting allocation/.test(c.doc.body.textContent), "allocated");
-  const sentAllocations = c.commands.filter((x) => x.action === "receiptAllocate");
-  assert.ok(sentAllocations.length >= 1);
-  assert.deepEqual([sentAllocations[0].payload.id, sentAllocations[0].payload.principal], [receiptId, true]);
-  assert.equal(state.receipts.find((r) => r.id === receiptId).status, "Allocated");
-  assert.equal(state.receipts.find((r) => r.id === receiptId).allocations.length, 1); // allocated once
-  // Keep the command count fixed for what follows: approval + one allocation.
-  c.commands.splice(2);
+  assert.ok([...c.doc.querySelectorAll("thead th")].some((th) => th.textContent === "Remaining (₹)"));
+  await c.tab("Allocate Dues");
+  await c.until(() => c.input("Month") && c.doc.body.textContent.includes("Allocate dues"), "filters");
+  // The filters are dropdowns of what SAP holds: the disbursements with a TRM deal, each with its sanction.
+  const pickFrom = c.doc.querySelector('select[aria-label="Disbursement No."]');
+  assert.deepEqual([...pickFrom.options].map((o) => [o.value, o.textContent]), [["", "All disbursements"], ["70000008", "70000008 · Sanction 100352 · ₹ 10,00,000.00"]]);
+  assert.deepEqual([...c.select("Customer No.").options].map((o) => o.value), ["", "700000121"]);
+  // The month and year are required.
+  c.button("Apply Filters").click();
+  await c.until(() => /Select the month and year to fetch the dues for/.test(c.doc.body.textContent), "month required");
+  assert.equal(duesCalls.length, 0);
+  // The Disbursement No. is the link: choosing it fills its sanction and customer.
+  await c.choose_("Disbursement No.", "70000008");
+  assert.deepEqual(["Disbursement No.", "Customer No.", "Sanction No."].map((l) => c.select(l).value), ["70000008", "700000121", "100352"]);
+  // The receipts that fit it; choosing one keeps the link (T007 DisbursementNo 70000008).
+  assert.deepEqual([...c.select("Receipt No.").options].map((o) => o.value), ["", receiptId]);
+  await c.choose_("Receipt No.", receiptId);
+  assert.deepEqual(["Disbursement No.", "Customer No.", "Sanction No."].map((l) => c.select(l).value), ["70000008", "700000121", "100352"]);
+  // A month with nothing due: the next month that has is offered, one click away.
+  c.type("Month", "2026-10");
+  await c.pause();
+  c.button("Apply Filters").click();
+  const nextMonth = () => [...c.doc.querySelectorAll(".rc-next-dates button")].find((x) => /Nov/.test(x.textContent) && /2026/.test(x.textContent));
+  await c.until(nextMonth, "next month offered");
+  assert.match(c.doc.body.textContent, /Nothing falls due in Oct.* 2026 for these filters\. Dues fall in:/);
+  nextMonth().click();
+  await c.until(() => c.doc.querySelector(".panel tbody .table-link"), "dues listed");
+  assert.equal(c.input("Month").value, "2026-11");
+  assert.deepEqual(Object.fromEntries(duesCalls.at(-1)), { month: "2026-11", customer: "700000121", sanction: "100352", disbursement: "70000008" });
+  const duesPanel = () => [...c.doc.querySelectorAll(".panel")].find((p) => p.querySelector("h3")?.textContent === "Dues");
+  const dueHead = [...duesPanel().querySelectorAll("thead th")].map((th) => th.textContent);
+  assert.deepEqual(dueHead, ["Customer No. · Name", "Sanction No. · Name", "Disbursement No.", "Due Date", "Total Due (₹)", "Remaining (₹)", "Status"]);
+  // Selecting the due slides its flows in from the right.
+  duesPanel().querySelector(".table-link").click();
+  await c.until(() => c.doc.querySelector(".rc-drawer"), "flows panel");
+  const drawer = () => c.doc.querySelector(".rc-drawer");
+  assert.equal(drawer().querySelectorAll("form.rc-flow").length, 2);
+  // The receipt to allocate from: the customer's only approved receipt with an amount left, chosen already.
+  const receiptPick = drawer().querySelector('select[aria-label="Receipt"]');
+  assert.deepEqual([receiptPick.value, receiptPick.options.length], [receiptId, 2]);
+  const allocateFlow = (seq) => [...drawer().querySelectorAll("form.rc-flow")].find((f) => f.querySelector(`input[aria-label="Amount for flow ${seq}"]`)).querySelector("button[type=submit]");
+  // More than remains of the flow: said, with the maximum, and nothing sent.
+  c.type("Amount for flow 2", "1000.01");
+  allocateFlow("2").click();
+  await c.until(() => /at most 1,000\.00/.test(drawer().textContent), "flow maximum");
+  c.type("Amount for flow 2", "1.234");
+  await c.until(() => /at most two decimals/.test(drawer().textContent), "decimals");
+  assert.equal(c.commands.length, 1);
+  // A partial allocation; a double click sends it once.
+  c.type("Amount for flow 2", "2");
+  await c.pause();
+  allocateFlow("2").click();
+  allocateFlow("2").click();
+  await c.until(() => c.commands.length >= 2 && /Partially allocated/.test(drawer()?.textContent || ""), "partly allocated");
+  const allocations = c.commands.filter((x) => x.action === "flowAllocate");
+  assert.equal(allocations.length, 1);
+  assert.deepEqual([allocations[0].payload.receiptId, allocations[0].payload.flow.ZtransFlow, allocations[0].payload.amount], [receiptId, "2", "2"]);
+  assert.match(drawer().textContent, /Remaining \(₹\)998\.00/);
+  // The next allocation is limited by what remains of the receipt.
+  const left = receiptAmount - 2;
+  c.type("Amount for flow 3", (left + 0.01).toFixed(2));
+  allocateFlow("3").click();
+  await c.until(() => new RegExp(`receipt: at most ${num(left).replace(/[.]/g, "\\.")}`).test(drawer().textContent), "receipt maximum");
+  // SAP refusing the write: its error, no success, nothing changed.
+  sapFails = true;
+  c.type("Amount for flow 3", "1");
+  await c.pause();
+  allocateFlow("3").click();
+  await c.until(() => /Unspecified provider error/.test(drawer().textContent), "SAP's error shown");
+  sapFails = false;
+  assert.equal(state.receipts.find((r) => r.id === receiptId).allocations.length, 1);
+  // What remains of the receipt, exactly: the receipt is fully allocated.
+  c.type("Amount for flow 3", left.toFixed(2));
+  await c.pause();
+  allocateFlow("3").click();
+  await c.until(() => state.receipts.find((r) => r.id === receiptId).status === "Allocated", "allocated");
+  assert.equal(state.receipts.find((r) => r.id === receiptId).allocations.length, 2);
+  // Nothing left of it: the panel has no receipt to allocate from, and none awaits allocation.
+  await c.until(() => (drawer()?.textContent || "").includes("No approved receipt with an amount left is linked to this due (customer 700000121, sanction 100352, disbursement 70000008)"), "receipt used up");
+  await c.tab("Receipts to be Allocated");
+  await c.until(() => /No receipts awaiting allocation/.test(c.doc.body.textContent), "nothing left to allocate");
+  assert.equal(c.commands.length, 4); // the approval, the partial, SAP's refusal and the rest
 
   // ---- The maker sees the same allocation, read-only.
   m2.doc.querySelector('button[aria-label="Refresh workspace"]').click();
@@ -351,25 +474,17 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   assert.match(m2.doc.body.textContent, /by checker/);
   // The maker's tab is its one list, as before: none of the checker's allocation view.
   assert.equal(m2.doc.querySelectorAll(".rc-workflow .panel").length, 1);
-  assert.doesNotMatch(m2.doc.body.textContent, /Allocation details|Accounting Entries/);
+  assert.doesNotMatch(m2.doc.body.textContent, /Allocation details|Apply Filters/);
   assert.ok(!m2.button("Refresh") && !m2.button("Allocate"));
   // The checker's page, typed into the address bar by a maker, shows nothing of it.
   m2.dom.window.location.hash = "allocations";
   await m2.until(() => /This page is for checkers/.test(m2.doc.body.textContent), "maker refused");
-  assert.doesNotMatch(m2.doc.body.textContent, /Allocation details|Accounting Entries/);
+  assert.doesNotMatch(m2.doc.body.textContent, /Allocation details|Apply Filters/);
   assert.equal(m2.commands.length, 0);
 
-  // ---- The checker's Receipts Allocated (the history): the allocated receipt and its appropriation, read-only.
-  const allocated = state.receipts.find((r) => r.id === receiptId);
-  const line = allocated.allocations[0];
-  assert.deepEqual([allocated.allocations.length, line.type, line.reference], [1, "Principal", "L2026-001"]);
+  // ---- The checker's Receipts Allocated (the history): the allocated receipt and its flows, read-only.
   const panels = () => [...c.doc.querySelectorAll(".rc-workflow .panel")];
   const bodyRows = (panel) => [...panel.querySelectorAll("tbody tr")];
-  // Opening the page reads the workspace afresh: this app loaded before the allocation.
-  await c.nav("Allocations");
-  assert.equal(c.doc.querySelector(".page-title h1, h1")?.textContent, "Allocations");
-  // Receipts to be Allocated: the checker allocated the one approved receipt, so none is left.
-  await c.until(() => /No receipts awaiting allocation/.test(c.doc.body.textContent), "nothing unallocated");
   await c.tab("Receipts Allocated");
   await c.until(() => panels().length === 2 && bodyRows(panels()[0]).length === 1, "checker sees it");
   const [summary, details] = panels();
@@ -378,27 +493,21 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   const at = (label) => cells[head.findIndex((h) => h.startsWith(label))];
   assert.equal(at("Receipt"), receiptId);
   assert.equal(at("Customer · Company Code"), "Acme Infra Limited0700000121 · Company Code 1000");
-  assert.equal(at("Sanction · Disbursement"), "100352Disbursement 10000035");
+  assert.equal(at("Sanction · Disbursement"), "100352Disbursement 70000008");
   assert.equal(at("Receipt Amount"), cells[head.indexOf("Allocated (₹)")]); // wholly allocated
-  assert.match(at("Unallocated"), /^0(\.00)?$/);
+  assert.match(at("Remaining"), /^0(\.00)?$/);
   assert.match(at("Allocation Date"), /by checker/);
   assert.equal(at("Status"), "Allocated");
-  // The accounting entries are the journals posted for this receipt.
-  const journals = state.journals.filter((j) => j.entity === receiptId).map((j) => j.id);
-  assert.equal(journals.length, 2);
-  assert.equal(at("Accounting Entries"), journals.join(", "));
-  // One appropriation line, keyed to its receipt.
-  const lineCells = [...bodyRows(details)[0].querySelectorAll("td")].map((td) => td.textContent);
-  assert.deepEqual(lineCells.slice(0, 4), [receiptId, "100352", "Principal", "L2026-001"]);
+  assert.ok(!head.includes("Accounting Entries"));
+  // One line per flow it was allocated to.
+  const lineCells = bodyRows(details).map((tr) => [...tr.querySelectorAll("td")].slice(0, 4).map((td) => td.textContent));
+  assert.deepEqual(lineCells, [
+    [receiptId, "100352", "Interest Due", "70000008 / 2"],
+    [receiptId, "100352", "Final Repayment", "70000008 / 3"],
+  ]);
   // No approval on an allocation: no decision or allocation actions anywhere on the tab.
   assert.ok(!c.button("Approve") && !c.button("Reject") && !c.button("Allocate"));
-  const link = [...c.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId);
-  link.click();
-  await c.until(() => c.doc.querySelector("[role=dialog]"), "allocation detail");
-  assert.ok(!c.button("Approve") && !c.button("Reject") && !c.button("Allocate"));
-  c.doc.querySelector('button[aria-label="Close dialog"]').click();
-  await c.until(() => !c.doc.querySelector("[role=dialog]"), "closed");
-  assert.equal(c.commands.length, 2); // the approval and the allocation: viewing sends nothing
+  assert.equal(c.commands.length, 4); // viewing sends nothing
 
   // The error state: the workspace cannot be read, then Retry reads it.
   stateFails = true;
@@ -407,31 +516,4 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   stateFails = false;
   c.button("Retry").click();
   await c.until(() => panels().length === 2 && c.doc.body.textContent.includes(receiptId), "recovered");
-
-  // ---- The checker approves the other receipt, then allocates it under Receipts to be Allocated.
-  await c.nav("Collections");
-  await c.until(() => c.workflowTabs()[0]?.textContent === "Receipts to be Approved" && c.rows() === 1, "second awaiting");
-  const secondLink = [...c.doc.querySelectorAll(".table-link")].find((b) => /^RCT-/.test(b.textContent));
-  const secondId = secondLink.textContent;
-  secondLink.click();
-  await c.until(() => c.button("Approve"), "second review");
-  c.button("Approve").click();
-  await c.until(() => c.commands.length === 3 && !c.button("Approve"), "second approved");
-  c.doc.querySelector('button[aria-label="Close dialog"]').click();
-  await c.until(() => !c.doc.querySelector("[role=dialog]"), "closed");
-  await c.nav("Allocations");
-  await c.until(() => panels().length === 1 && bodyRows(panels()[0]).length === 1 && c.doc.body.textContent.includes(secondId), "unallocated row");
-  assert.equal(c.workflowTabs().find((b) => b.className === "active").textContent, "Receipts to be Allocated");
-  c.button("Allocate").click();
-  await c.until(() => c.doc.querySelector("[role=dialog]"), "allocate form");
-  assert.match(c.doc.querySelector("[role=dialog]").textContent, new RegExp("Allocate receipt " + secondId));
-  [...c.doc.querySelectorAll(".modal-foot button")].find((b) => b.textContent === "Allocate").click();
-  await c.until(() => c.commands.length === 4, "allocation sent");
-  assert.deepEqual([c.commands[3].action, c.commands[3].payload.id, c.commands[3].payload.principal], ["receiptAllocate", secondId, true]);
-  await c.until(() => /No receipts awaiting allocation/.test(c.doc.body.textContent), "left unallocated");
-  assert.deepEqual([state.receipts.find((r) => r.id === secondId).status, state.receipts.find((r) => r.id === secondId).allocatedBy], ["Allocated", "checker"]);
-  // The history now holds both, the second allocated by the checker.
-  await c.tab("Receipts Allocated");
-  await c.until(() => panels().length === 2 && bodyRows(panels()[0]).length === 2, "history of two");
-  assert.equal(panels()[0].textContent.match(/by checker/g).length, 2);
 });

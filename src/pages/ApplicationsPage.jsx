@@ -252,7 +252,6 @@ function SanctionDetail({ s, onClose }) {
           ["Sanction Request No.", s.SrNo],
           ["LAS application", s.ApplicationId],
           ["Facility No", s.SanctionNumber],
-          ["Facility description", s.SanctionNumber && s.SanctionName],
           ["LAN", s.LAN],
           ["Business partner", [s.BusinessPartner, s.BusinessPartnerDescription].filter(Boolean).join(" – ")],
           ["Sanction name", s.SanctionName],

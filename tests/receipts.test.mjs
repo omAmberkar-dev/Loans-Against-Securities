@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, today } from "../server/services/index.mjs";
 import { COLLECTION_PURPOSES as SERVER_PURPOSES, UTR_TYPES as SERVER_UTR_TYPES } from "../server/services/receipts.mjs";
 import {
@@ -38,7 +38,8 @@ function facility(s, pid = "P2026-001") {
   p.partner = "0700000121";
   p.partnerDesc = "Acme Infra Limited";
   p.sanctionNo = "100352";
-  const d = { id: "DRW-1", type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker", sapSrNo: "10000035" };
+  // Approved in SAP: its TRM deal is the receipt's DisbursementNo.
+  const d = { id: "DRW-1", type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker", sapSrNo: "10000035", sapInstrument: { number: "70000008", companyCode: "1000" } };
   s.requests.push(d);
   return { p, d };
 }
@@ -112,7 +113,7 @@ test("a maker submits several receipts at once: each its own awaiting record wit
   assert.deepEqual(made.map((r) => [r.purpose, r.utrType]), [["01", "R"], ["08", "F"], ["02", "O"]]);
   assert.deepEqual(made.map((r) => r.amount), [1000, 2500.5, 300]);
   assert.equal(made[0].createdBy, "maker");
-  assert.equal(made[0].disbursementNo, "10000035");
+  assert.equal(made[0].disbursementNo, "70000008");
   assert.equal(made[0].customerName, "Acme Infra Limited");
 });
 
@@ -320,33 +321,3 @@ test("the dropdown lists: eligibility, dependencies and clearing a parent's chil
   assert.equal(reconcile({ ...full, companyCode: "" }, pools).customer, "");
 });
 
-test("receipts and their status live in the database: a restarted server sees them", async () => {
-  const { mkdtemp, rm } = await import("node:fs/promises");
-  const { execFileSync } = await import("node:child_process");
-  const os = await import("node:os");
-  const path = await import("node:path");
-  const dir = await mkdtemp(path.join(os.tmpdir(), "las-receipts-"));
-  process.env.LAS_DATA_DIR = dir;
-  try {
-    const { inTransaction } = await import("../server/db/workspace.repository.mjs");
-    const ids = inTransaction((s) => {
-      const { d } = facility(s);
-      return submit(s, [row(d, { utrNo: "KEEP-1" }), row(d, { utrNo: "KEEP-2" })]).id.split(", ");
-    });
-    inTransaction((s) => tx(s, checker, "receiptApprove", { id: ids[0] }));
-    // A new process, as after a restart or a page refresh: only what the database holds.
-    const out = execFileSync(
-      process.execPath,
-      ["--input-type=module", "-e", `import { readWorkspace } from "./server/db/workspace.repository.mjs";
-        console.log(JSON.stringify(readWorkspace().receipts.map((r) => [r.id, r.status, r.purpose, r.utrType, r.createdBy])));`],
-      { env: { ...process.env, LAS_DATA_DIR: dir }, cwd: process.cwd(), encoding: "utf8" },
-    );
-    const seen = JSON.parse(out.trim().split("\n").pop());
-    assert.deepEqual(
-      seen.filter(([id]) => ids.includes(id)).sort((a, b) => ids.indexOf(a[0]) - ids.indexOf(b[0])),
-      [[ids[0], "Approved", "01", "R", "maker"], [ids[1], "Pending", "01", "R", "maker"]],
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-});

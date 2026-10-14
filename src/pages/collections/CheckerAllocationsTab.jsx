@@ -3,23 +3,21 @@
  * Checker only: the maker's Collections tab (ReceiptWorkflow.jsx, "Allocated") is
  * unchanged.
  *
- *   Receipts to be Allocated  approved receipts not yet allocated. The checker's
- *                Allocate allocates the receipt (receiptAllocate, checker-only on the
- *                server), with no further approval.
- *   Receipts Allocated  the allocation history: every allocated receipt and how it was
- *                appropriated, read-only.
+ *   Receipts to be Allocated  approved receipts with something left to allocate.
+ *                Allocate opens the receipt's allocation against the dues' flows
+ *                (FlowAllocation.jsx; flowAllocate, checker-only on the server), with no
+ *                further approval.
+ *   Receipts Allocated  the allocation history: every receipt allocated in part or in
+ *                full and the flows it was allocated to, read-only.
  *
- * Every value is a persisted field of the workspace (GET /api/state), as the server's
- * receiptAllocate → ledger.mjs allocate() writes it:
- *   receipt      status "Allocated", allocatedOn, allocatedBy, amount, unallocated,
- *                companyCode, customerCode/customerName, sanctionNo, disbursementNo
- *   allocations  r.allocations: { type "Interest" | "Principal", reference (the invoice
- *                or loan paid), amount } — the appropriation lines
- *   journals     s.journals with entity = the receipt id: the accounting entries the
- *                allocation posted (simulation mode; no SAP posting exists yet)
- * The allocated total is the sum of the receipt's own lines; nothing else is computed.
- * A receipt allocated before this workflow (a bank presentation's) has no company code,
- * sanction or disbursement: those show "—".
+ * Every value is SAP's, as the workspace reads it (GET /api/state):
+ *   receipt      LasWebReceipt (T007): amount, remaining (ZbAmt once allocation began),
+ *                status "Allocated" once nothing remains (ZaFull)
+ *   allocations  r.allocations: the T008 flows whose latest allocation names the receipt
+ *                (ZrecNo): { type, flowType, reference (disbursement / flow), dueDate,
+ *                amount (ZaAmt), remaining (ZbAmt), date (ZallocDate), by }. T008 keeps
+ *                only a flow's latest allocation, so one replaced by a later receipt's
+ *                is not listed.
  */
 import React, { useEffect, useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
@@ -28,6 +26,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { FlowAllocation } from "./FlowAllocation.jsx";
 import { date, num } from "../../utils/format.js";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import "./collections.css";
@@ -97,11 +96,23 @@ const sanctionDisb = {
   export: (r) => `${r.sanctionNo || ""} ${r.disbursementNo || ""}`.trim(),
 };
 
-/* Tab 1, Receipts to be Allocated: approved receipts awaiting allocation; Allocate allocates one. */
-export function UnallocatedTab() {
-  const { allocateReceipt, busy, customerName, data, setModal } = useWorkspace();
-  const { gate, refreshButton } = useFresh("Receipts to be allocated");
+/* The landing tab, Allocate Dues: the filters, the dues SAP's T008 holds for them, and
+   their flows to allocate approved receipts against (FlowAllocation.jsx). The workspace
+   is read afresh first, for the receipts' latest remainders. */
+export function AllocateDuesTab() {
+  const { gate } = useFresh("Allocate dues", "receipts");
   if (gate) return gate;
+  return <FlowAllocation />;
+}
+
+/* Receipts to be Allocated: approved receipts with something left; Allocate opens the
+   receipt's allocation against the dues. */
+export function UnallocatedTab() {
+  const { busy, customerName, data, setModal } = useWorkspace();
+  const { gate, refreshButton } = useFresh("Receipts to be allocated");
+  const [allocating, setAllocating] = useState("");
+  if (gate) return gate;
+  if (allocating) return <FlowAllocation receiptId={allocating} onBack={() => setAllocating("")} />;
   const rows = data.receipts
     .filter((r) => r.status === RECEIPT_STATUS.approved)
     .map((r) => ({
@@ -113,7 +124,7 @@ export function UnallocatedTab() {
     <Panel
       className="rc-card"
       title="Receipts to be allocated"
-      subtitle="Approved receipts not yet allocated. Allocate pays the receipt against its sanction's dues; no further approval"
+      subtitle="Approved receipts with an amount left to allocate. Allocate allocates it against the dues' flows in SAP; no further approval"
       action={refreshButton}
     >
       <Table
@@ -135,17 +146,19 @@ export function UnallocatedTab() {
           },
           { key: "date", label: "Receipt Date", render: (r) => date(r.date), export: (r) => date(r.date) },
           { key: "amount", label: "Receipt Amount (₹)", numeric: true, render: (r) => num(r.amount) },
+          { key: "remaining", label: "Remaining (₹)", numeric: true, render: (r) => num(r.remaining ?? r.amount) },
           { key: "approvedBy", label: "Receipt Approved by", render: (r) => dash(r.approvedBy) },
           {
             key: "action",
             label: "",
-            // Allocation pays a sanction's dues: a receipt submitted without one cannot be allocated.
             render: (r) => (
               <button
                 className="rc-row-action"
-                disabled={busy || !r.proposalId}
-                title={r.proposalId ? undefined : "No sanction on this receipt, so it cannot be allocated."}
-                onClick={() => allocateReceipt(r)}
+                disabled={busy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAllocating(r.id);
+                }}
               >
                 Allocate
               </button>
@@ -163,27 +176,26 @@ export function UnallocatedTab() {
   );
 }
 
-/* Tab 2, Receipts Allocated: the history, every allocated receipt with its appropriation. Read-only. */
+/* Tab 2, Receipts Allocated: the history, every receipt allocated in part or in full with
+   the flows it was allocated to. Read-only. */
 export function AllocationHistoryTab() {
   const { customerName, data, setModal } = useWorkspace();
   const { gate, refreshButton } = useFresh("Allocated receipts");
 
-  const journals = data.journals || [];
   const receipts = data.receipts
-    .filter((r) => r.status === RECEIPT_STATUS.allocated)
+    .filter((r) => r.status === RECEIPT_STATUS.allocated || (r.allocations || []).length)
     .map((r) => {
       const lines = r.allocations || [];
-      const entries = journals.filter((j) => j.entity === r.id);
       return {
         ...r,
         customer: r.customerName || customerName(r.proposalId),
         allocated: lines.reduce((a, x) => a + x.amount, 0),
+        unallocated: r.remaining ?? r.unallocated,
         lineCount: lines.length,
-        journalRefs: entries.map((j) => j.id).join(", "),
-        statusText: statusLabel(r.status),
+        statusText: r.status === RECEIPT_STATUS.allocated ? statusLabel(r.status) : "Partially allocated",
       };
     });
-  // One row per appropriation line, keyed to its receipt.
+  // One row per flow the receipt was allocated to, keyed to its receipt.
   const lines = receipts.flatMap((r) =>
     (r.allocations || []).map((a, i) => ({
       id: `${r.id} #${i + 1}`,
@@ -191,8 +203,10 @@ export function AllocationHistoryTab() {
       sanctionNo: r.sanctionNo || "",
       type: a.type,
       reference: a.reference,
+      dueDate: a.dueDate,
       amount: a.amount,
-      allocatedOn: r.allocatedOn || "",
+      flowRemaining: a.remaining,
+      allocatedOn: a.date || r.allocatedOn || "",
     })),
   );
   const open = (r) => setModal({ type: "receipt", id: r.receiptId || r.id });
@@ -214,7 +228,7 @@ export function AllocationHistoryTab() {
             sanctionDisb,
             { key: "amount", label: "Receipt Amount (₹)", numeric: true, render: (r) => num(r.amount) },
             { key: "allocated", label: "Allocated (₹)", numeric: true, render: (r) => num(r.allocated) },
-            { key: "unallocated", label: "Unallocated (₹)", numeric: true, render: (r) => num(r.unallocated) },
+            { key: "unallocated", label: "Remaining (₹)", numeric: true, render: (r) => num(r.unallocated) },
             {
               key: "allocatedOn",
               label: "Allocation Date",
@@ -227,18 +241,6 @@ export function AllocationHistoryTab() {
               export: (r) => `${r.allocatedOn ? date(r.allocatedOn) : ""} ${r.allocatedBy || ""}`.trim(),
             },
             { key: "statusText", label: "Status", render: (r) => <Badge>{r.statusText}</Badge> },
-            {
-              key: "journalRefs",
-              label: "Accounting Entries",
-              render: (r) =>
-                r.journalRefs ? (
-                  <span className="rc-clip rc-clip-s" title={r.journalRefs}>
-                    {r.journalRefs}
-                  </span>
-                ) : (
-                  "—"
-                ),
-            },
           ]}
           rows={receipts}
           name="Allocations"
@@ -247,14 +249,16 @@ export function AllocationHistoryTab() {
         {receipts.length === 0 && <p className="panel-note rc-empty-note">No allocated receipts yet.</p>}
       </Panel>
 
-      <Panel className="rc-card" title="Allocation details" subtitle="Each receipt's appropriation: the dues it paid, interest first">
+      <Panel className="rc-card" title="Allocation details" subtitle="The flows each receipt was allocated to, as SAP holds them (a flow keeps its latest allocation only)">
         <Table
           cols={[
             { key: "receiptId", label: "Receipt" },
             { key: "sanctionNo", label: "Sanction", render: (r) => dash(r.sanctionNo) },
-            { key: "type", label: "Due Type" },
-            { key: "reference", label: "Due Reference" },
+            { key: "type", label: "Flow" },
+            { key: "reference", label: "Disbursement / Flow No." },
+            { key: "dueDate", label: "Due Date", render: (r) => (r.dueDate ? date(r.dueDate) : "—"), export: (r) => (r.dueDate ? date(r.dueDate) : "") },
             { key: "amount", label: "Allocated (₹)", numeric: true, render: (r) => num(r.amount) },
+            { key: "flowRemaining", label: "Flow Remaining (₹)", numeric: true, render: (r) => num(r.flowRemaining) },
             { key: "allocatedOn", label: "Allocation Date", render: (r) => (r.allocatedOn ? date(r.allocatedOn) : "—"), export: (r) => (r.allocatedOn ? date(r.allocatedOn) : "") },
           ]}
           rows={lines}
@@ -264,7 +268,7 @@ export function AllocationHistoryTab() {
         />
         {lines.length === 0 && (
           <p className="panel-note rc-empty-note">
-            {receipts.length ? "The allocated receipts paid no dues: their amounts are unallocated." : "No allocation lines yet."}
+            No allocation lines yet.
           </p>
         )}
       </Panel>

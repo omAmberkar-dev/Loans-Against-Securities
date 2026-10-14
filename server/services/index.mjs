@@ -27,4 +27,4 @@ export { businessDate } from "./calendar.mjs";
 export { accrue, audit } from "./ledger.mjs";
 export { permissions, checkOpsApprovalAllowed } from "./permissions.mjs";
 export { command } from "./commands/index.mjs";
-export { RESET_COLLECTIONS, resetWorkspace, snapshot } from "./workspace.mjs";
+export { snapshot } from "./workspace.mjs";

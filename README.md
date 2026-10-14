@@ -22,7 +22,7 @@ Open **http://127.0.0.1:3016**. On Windows, double-click **Start LAS.cmd** after
 | auditor | LasDemo!2026 | Read-only operations, reports and audit |
 | admin | LasDemo!2026 | Policy/security maintenance and workflow actions; cannot approve own requests |
 
-The login page has role buttons to populate local demonstration credentials. `LAS_DEMO_PASSWORD` can override the server password; when overridden, type that password instead of using the demo buttons. The app binds to loopback only. This is a local simulation, not a production identity or banking platform.
+The login page has role buttons to populate local demonstration credentials. `LAS_DEMO_PASSWORD` can override the server password; when overridden, type that password instead of using the demo buttons. The app binds to loopback only. This is a local build, not a production identity or banking platform.
 
 ## Included workflows
 
@@ -36,7 +36,7 @@ The login page has role buttons to populate local demonstration credentials. `LA
 - Operator-initiated invoices and monthly/quarterly billing on EOD. Invoices consolidate all tranches for a facility. Missed billing dates produce one catch-up invoice through the EOD date; no historical backdated invoice reconstruction.
 - Cash receipts, TDS limited to billed interest, duplicate bank-reference detection, independent receipt allocation, interest-first then FIFO/proportional principal allocation, unallocated balances and reviewed refunds/waivers.
 - Two-level lending value. Each asset class carries an *initial* LTV, which caps drawing, and a *maintenance* level a configurable number of points above it, which is where a margin call starts. The band between them absorbs ordinary price movement instead of turning it into a call on every facility drawn to its limit.
-- Concentration caps on the share of a collateral pool any one security, or any one issuer, may cover. Excess market value is written down before LTV is applied, so the initial and maintenance values shrink together. Shipped disabled (100%) because the illustrative pools hold one or two lines each; set a real policy number on a diversified book.
+- Concentration caps on the share of a collateral pool any one security, or any one issuer, may cover. Excess market value is written down before LTV is applied, so the initial and maintenance values shrink together. Shipped disabled (100%); set a real policy number on a diversified book.
 - SEBI Group 1 enforcement: above a configurable sanction threshold, listed shares outside Group 1 carry no cover. Mutual fund liens are unaffected, the rule being about shares.
 - Daily collateral valuation and margin monitoring with a graded cure ladder — a breach is given fewer working days the worse it is, measured as the shortfall against the facility's maintenance value. A deepening breach pulls the deadline in; a partial recovery does not hand the time back. Customer notice drafts, repayment/additional-pledge cures and controlled sale stages. A sale quote covers the maintenance gap rather than liquidating back to the drawing power. Sale realization is allocated to principal as specified by the workbook.
 - Depository pledge lifecycle following CDSL's published LAS flow: borrower consent, holdings verified, pledge requested, borrower OTP, awaiting DP approval, then lender confirmation — or DP rejection. Collateral carries no drawing power until that final approval is confirmed.
@@ -46,20 +46,20 @@ The login page has role buttons to populate local demonstration credentials. `LA
 - Portfolio stress testing and book-level concentration: a uniform price shock re-prices every facility and reports which are newly breached, alongside pledged cover by security and by issuer across the whole book.
 - Regulatory reporting: an exchange pledge intimation extract of confirmed equity pledges, and a concentration report against the configured caps.
 - EOD accrual, billing, numeric days past due, collateral-expiry reminder drafts and run history. Same-date EOD and repeated allocations are rejected.
-- Balanced local accounting journals, simulated SAP posting references, reports, CSV exports, search, sorting, pagination and server-recorded audit history.
+- Balanced local accounting journals (LAS's own entries; no SAP posting service is connected, so they are not sent to SAP), reports, CSV exports, search, sorting, pagination and server-recorded audit history.
 - Facility closure only after principal, interest, collateral, pending requests and unapplied customer funds are cleared.
 
 ## Project structure
 
-A request flows **route → controller → service / repository**. Controllers deal with HTTP: they read the workspace through a repository, pass it to a service, and save the result in a transaction. Services hold the business rules and never see HTTP or SQL. Repositories are the only code that touches SQLite.
+A request flows **route → controller → service**. LAS keeps no database: a controller reads the workspace from SAP on every request (`server/workspace/sap-workspace.mjs`), passes it to a service, and an action's SAP half writes to SAP; the action's change to the workspace is not kept, and the next read shows what SAP holds. Services hold the business rules and never see HTTP.
 
 ```
 server/
   index.mjs            entry point: starts the HTTP server
   app.mjs              request pipeline: same-origin check → route → static frontend
-  config.mjs           environment (PORT, LAS_DATA_DIR, LAS_DEMO_PASSWORD)
+  config.mjs           environment (PORT, LAS_DEMO_PASSWORD)
   routes/index.mjs     every API endpoint in one table
-  controllers/         HTTP in/out per resource: auth, workspace, command, admin, document, health
+  controllers/         HTTP in/out per resource: auth, workspace, command, sanctions, SAP lookups, health
   middleware/          session cookie, same-origin check, login throttling
   http/                JSON body parsing, JSON responses, serving dist/
   services/            business rules (the old domain.mjs)
@@ -70,9 +70,10 @@ server/
     ledger.mjs         accrual, invoicing, receipt allocation, journals, audit
     policy.mjs         policy defaults, LTV lookups, workspace migration
     permissions.mjs    which role may run which command
-    workspace.mjs      the client snapshot and the administrator reset
+    workspace.mjs      the client snapshot
     auth.mjs           demo credential check
-  db/                  SQLite connection, workspace and session repositories, seed data
+  workspace/           the workspace read from SAP (sap-workspace.mjs), in-memory sign-in sessions,
+                       the configuration-only seed (no database)
   integrations/sap/    SAP transport (client.mjs) and customer creation (customer.mjs)
 
 src/
@@ -97,34 +98,11 @@ src/
 
 - React 19 + Vite frontend; locally bundled Inter font and DSA source logo.
 - Node HTTP API with role enforcement, HttpOnly SameSite session cookies, password hash comparison, request-size limits, same-origin mutation checks and login throttling.
-- SQLite persistence in `data/las.sqlite`; journal mode WAL. Each business command runs in a transaction and rolls back completely on validation failure. A transaction serializes changes to the local workspace snapshot.
-- Uploaded documents are stored inside the local SQLite state, excluded from ordinary state responses, and served through authenticated downloads. Current limit: 2 MB per document. Intended for a small local demonstration, not high-volume production storage.
-- `server/services/` owns lending calculations and state transitions; `server/services/schedule.mjs` owns principal schedules and `calendar.mjs` working-day arithmetic. `server/db/seed.mjs` contains explicitly illustrative data, not live prices or verified customer records.
+- No database (human, 2026-10-14). Every screen reads SAP on each request: applications and their collateral lines (ZFS_LAS_WEB_T001 / T003), drawdowns (LasDrawdown), customers (SAP's business partners), customer receipts (ZFS_LAS_WEB_T007) and the collateral master. When SAP cannot be reached (FortiVPN down), there is nothing to show and the screen says so. Sign-in sessions are held in the server's memory, so a restart signs everyone out.
+- Customer receipts are SAP's: the maker's Create Receipts POSTs rows of ZFS_LAS_WEB_T007 (SAP numbers each from ZFS_LAS03), the checker's Approve/Reject sets their status. What SAP has no service for yet (pledges, receipt allocation, invoices, margin calls, journals, documents, the audit trail, limit/release/waiver/refund requests) is empty, and its actions are refused. Rejecting or returning an application waits for a remarks field in ZFS_LAS_WEB_T001; rejecting a drawdown waits for a status field on LasDrawdown.
+- `server/services/` owns lending calculations and state transitions; `server/services/schedule.mjs` owns principal schedules and `calendar.mjs` working-day arithmetic. `server/workspace/seed.mjs` creates the empty workspace SAP's rows are read into: configuration only (policy settings, the three loan products with their SAP codes, stages) and no customers, applications, securities, pledges or loans. The sample data used by the automated tests lives in `tests/helpers/sample-workspace.mjs` (with `sample-sanctions.mjs` and `sample-drawdowns.mjs`) and is test-only.
 - `migrate` in `server/services/policy.mjs` fills in policy fields that a workspace saved by an earlier version will not carry, guarded by `policyVersion`. Bump `POLICY_VERSION` when adding a field older workspaces lack, or they will read it as undefined.
-- `GET /api/scenario?shock=N` is a read-only what-if over the whole book. It runs no transaction, and the shock is clamped to ±90 rather than rejected.
-- Server environment is read from the process and, since `npm start` and `npm run dev` pass `--env-file-if-exists=.env`, from a local `.env` (git-ignored; copy `.env.example`). Variables already set in the shell win. The variables are `PORT` (default 3016), `LAS_DATA_DIR` (default `data`), `LAS_DEMO_PASSWORD`, `SAP_MODE` (`simulation` by default — operations approval writes a local `SIM-C-` reference; set to `live` to create a real SAP business partner), `SAP_DS4_100_NIIF_PASSWORD` (the DS4/100 service password; required only in `live` mode, and only reachable over the NIIF VPN — see `config/sap-services.json` and `docs/SAP-INTEGRATION.md`).
+- `GET /api/scenario?shock=N` is a read-only what-if over the whole book. The shock is clamped to ±90 rather than rejected.
+- Server environment is read from the process and, since `npm start` and `npm run dev` pass `--env-file-if-exists=.env`, from a local `.env` (git-ignored; copy `.env.example`). Variables already set in the shell win. The variables are `PORT` (default 3016), `LAS_DEMO_PASSWORD`, `SAP_DS4_100_NIIF_PASSWORD` (the DS4/100 service password, required: LAS always works against SAP, and SAP is only reachable over the NIIF VPN — see `config/sap-services.json` and `docs/SAP-INTEGRATION.md`).
 
-Close the server before copying `data/las.sqlite` for a consistent simple backup, or use SQLite's online backup API. Do not copy only the main DB file during an active WAL transaction. Neither the DSA database nor the source workbook is modified.
 
-An administrator can reset the workspace from **Settings & integrations → Danger zone** (`POST /api/admin/reset`, confirmation string `RESET`). It empties every transactional collection — customers, applications, collateral, loans, requests, receipts, invoices, margin calls, sales, mandates, presentations, journals, notifications and EOD runs — and restarts customer-code numbering. It keeps the master data: loan products and their SAP product types, the securities master, the lending policy, the coded status tables (which live in code), and the append-only audit trail, which records the reset and the counts it removed. A customer already created in SAP is unaffected: a business partner can be blocked or archived there, never deleted.
-
-## Validation
-
-```powershell
-npm.cmd test
-npm.cmd run build
-```
-
-Tests exercise lending caps, stale collateral, independent approvals, receipt allocation and rounding, TDS, release controls, accrual idempotency, margin cures, calendar dates, billing, schedules, expiry drafts, HTTP sessions, rollback and persistence across a server restart.
-
-`tests/policy.test.mjs` covers the credit-policy rules specifically: the initial/maintenance split and the price movement it absorbs, every cure band and its boundary, the tighten-only cure deadline, concentration write-downs by security and by issuer, penal interest charged only for the days in default, atomic substitution and its rollback, depository rejection, the Group 1 threshold, mandate presentation and return, stress testing, book concentration, and loading a workspace saved before any of these fields existed.
-
-An in-memory React DOM test also renders every main screen, saves a new application through the API boundary, and opens its details. An end-to-end domain test covers a new term-loan application through repayment, release and closure. These are automated functional checks, not a visual browser review.
-
-The production build is verified. The credit-policy features above were exercised against a running server over the HTTP API — pledge lifecycle gating, mandate registration and activation, concentration write-down, and the settings validation that rejects an issuer cap tighter than the security cap or cure bands that are out of order. The browser connector was unavailable when those screens were added, so the new risk, mandate and pledge-lifecycle views have automated render coverage but no visual acceptance review.
-
-## Workbook decisions and live integrations
-
-See [requirements.md](docs/requirements.md) for worksheet traceability, conflicts and assumptions. See [integrations.md](docs/integrations.md) for live connection requirements. All financial operations in this build are local simulations, with one exception: operations approval of a verified customer creates a real SAP business partner when `SAP_MODE=live` (see [SAP-INTEGRATION.md](docs/SAP-INTEGRATION.md)). No money, orders, messages or SAP journal postings leave the app.
-
-Before production use, supply approved business policies and provider API contracts, implement/validate the adapters, replace shared demo users with enterprise identity, harden secrets and document storage, and perform integration and business acceptance testing. Legal agreement execution, real KYC verification, payment settlement and regulatory classifications are not claimed by this local build.

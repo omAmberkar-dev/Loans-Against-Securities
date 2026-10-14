@@ -2,7 +2,7 @@
  * Who is calling. The session token travels in the HttpOnly las_session cookie; a demo
  * user's role is their username.
  */
-import { findSessionUsername } from "../db/session.repository.mjs";
+import { findSessionUsername } from "../workspace/sessions.mjs";
 import { DomainError } from "../services/index.mjs";
 
 export const SESSION_COOKIE = "las_session";

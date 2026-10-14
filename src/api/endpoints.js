@@ -26,6 +26,9 @@ export const getDrawdownProductTypes = () => request("/sap/drawdown-product-type
 export const getDrawdowns = () => request("/sap/drawdowns");
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
+// The dues of a month (T008) for the checker's allocation; the month (YYYY-MM) is required.
+export const getAllocationDues = ({ month, customer = "", sanction = "", disbursement = "" }) =>
+  request(`/sap/allocation-dues?${new URLSearchParams({ month, customer, sanction, disbursement })}`);
 // Request customer account (Customer onboarding → New customer); nothing it sends is stored.
 const VENDOR = "/vendor-request";
 export const sendEmailVerification = (email) =>
@@ -40,7 +43,4 @@ export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURI
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
-export const resetWorkspace = (confirm) => request("/admin/reset", { confirm });
 
-// Documents are downloaded by the browser itself, through a plain link.
-export const documentUrl = (id) => "/api/documents/" + id;

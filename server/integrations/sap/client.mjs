@@ -17,7 +17,7 @@ function authHeaderFor(name,auth){
  * Reads config/sap-services.json. A malformed registry throws here, at startup: a typo must
  * not surface later as a confusing failure on a checker's first click. A service whose secret
  * is absent is kept but marked unavailable, so one missing password disables one backend
- * rather than stopping LAS from running in simulation.
+ * rather than stopping LAS from starting.
  */
 /* Resolved against this module, not the process CWD: starting the server from another
    directory must not turn live mode into an opaque 500. SAP_SERVICES_CONFIG overrides it

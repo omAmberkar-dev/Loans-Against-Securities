@@ -295,8 +295,7 @@ export const customerCommands = {
    * review. This is the stage that creates the customer in SAP; `pre` carries the
    * result of that call, which prepareCommand in controllers/command.controller.mjs made before the
    * transaction opened, because a 30-second network round trip must not be held
-   * inside BEGIN IMMEDIATE. In simulation `pre` is undefined and a local reference
-   * is written instead.
+   * inside BEGIN IMMEDIATE. No business partner from SAP, no approval.
    */
   customerOpsApprove(s, u, b, { pre }) {
     const c = find(s.customers, b.id);
@@ -308,10 +307,12 @@ export const customerCommands = {
       u.username !== c.createdBy && u.username !== c.verifiedBy,
       "Maker, checker and operations approver must be different users.",
     );
+    // A customer linked from a loan application keeps the business partner it came with.
+    const partner = pre?.sapCustomer || c.sapCustomer;
+    check(partner, "SAP did not return a business partner, so the customer was not approved.");
     c.status = "Ops approved";
     c.opsApprovedBy = u.username;
-    // A customer linked from a loan application keeps the business partner it came with.
-    c.sapCustomer = pre?.sapCustomer || c.sapCustomer || `SIM-C-${c.id}`;
+    c.sapCustomer = partner;
     if (pre?.sapCustomer)
       audit(
         s,

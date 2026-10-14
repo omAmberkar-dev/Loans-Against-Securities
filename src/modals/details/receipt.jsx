@@ -17,7 +17,7 @@ export function receiptDetail(workspace) {
     body = null,
     actions = null;
   const r = data.receipts.find((r) => r.id === modal.id);
-  title = "Receipt " + r.id;
+  title = "Receipt " + (r.srNo || r.id);
   sub = r.customerName ? `${r.customerName} (${r.customerCode})` : customerName(r.proposalId);
   const dash = (v) => v || "—";
   body = (
@@ -28,7 +28,7 @@ export function receiptDetail(workspace) {
           ["Company Code", r.companyCode && <CompanyCode code={r.companyCode} />],
           ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
           ["Sanction", dash(r.sanctionNo)],
-          ["Disbursement", dash(r.disbursementNo)],
+          ["Disbursement (TRM deal)", dash(r.disbursementNo)],
         ],
         "Customer & sanction",
       )}

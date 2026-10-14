@@ -1,12 +1,9 @@
 /* The customer record in the detail modal: its title, subtitle, body and the actions
    the signed-in role may take on it. */
 import React from "react";
-import { Download, FileText } from "lucide-react";
-import { documentUrl } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { date } from "../../utils/format.js";
-import { DocumentUpload } from "../../forms/DocumentUploadForm.jsx";
 import { nf, remarks } from "../../forms/fields.js";
 import { details, section } from "./detailsGrid.jsx";
 export function customerDetail(workspace) {
@@ -77,30 +74,8 @@ export function customerDetail(workspace) {
       {section(
         "Documents",
         <>
-          <div className="document-list">
-            {c.documents.map((d) => (
-              <a key={d.id} href={documentUrl(d.id)}>
-                <FileText size={18} />
-                <span>
-                  {d.type}
-                  <small>{d.name}</small>
-                </span>
-                <Download size={16} />
-              </a>
-            ))}
-            {!c.documents.length && (
-              <p className="muted">
-                No documents uploaded. Seeded verified customers are
-                illustrative records.
-              </p>
-            )}
-          </div>
-          {maker && ["Draft", "In review"].includes(c.status) && (
-            <DocumentUpload
-              customerId={c.id}
-              onSave={(v) => act("documentAdd", v, false)}
-            />
-          )}
+          {/* LAS keeps no data of its own, and SAP has no document service yet. */}
+          <p className="muted">No documents: SAP has no document service connected yet.</p>
         </>,
       )}
     </>

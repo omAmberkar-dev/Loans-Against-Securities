@@ -1,5 +1,5 @@
 /* Lending policy: defaults, workspace migration and the LTV / cure-band lookups. */
-import { PLEDGE_FINAL, seed } from "../db/seed.mjs";
+import { PLEDGE_FINAL, seed } from "../workspace/seed.mjs";
 /*
  * Workspaces created before a policy field existed still load, so every new setting
  * is filled in from the shipped defaults rather than read as undefined — an undefined

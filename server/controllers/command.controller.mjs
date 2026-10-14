@@ -1,8 +1,6 @@
-import { inTransaction, readWorkspace } from "../db/workspace.repository.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import {
-  effectiveSapMode,
   prepareCommand,
   sapLasSanctionService,
 } from "../integrations/sap/customer.mjs";
@@ -10,40 +8,83 @@ import { syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { customerStore } from "../config.mjs";
 import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
-import { audit, command, migrate } from "../services/index.mjs";
+import { DomainError, command } from "../services/index.mjs";
+import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 
-/* One audit row, in its own short transaction, for events that happen outside command():
-   a live SAP attempt that failed, and a SAP customer that exists while the local approval
-   did not commit. The snapshot is deliberately NOT migrated — this path only appends a row
-   and must not persist a migration (and its customer-code allocation) as a side effect. */
-function recordAudit(u, action, entity, detail) {
-  inTransaction((s) => audit(s, u, action, entity, detail));
+/*
+ * POST /api/command — { action, payload }. LAS keeps no data of its own (human,
+ * 2026-10-14): the command runs on the workspace as SAP holds it now (loadWorkspace), its
+ * SAP half (prepareCommand) writes to SAP, and its change to the workspace is discarded;
+ * the next read shows what SAP holds. So only actions SAP can hold are allowed.
+ */
+const SAP_ACTIONS = new Set([
+  "proposalCreate",
+  "proposalAdvance",
+  "proposalResubmit",
+  "proposalDelete",
+  "drawdownRequest",
+  "requestDecide",
+  "collateralMasterCreate",
+  "collateralMasterUpdate",
+  "collateralMasterDelete",
+  // Receipts: ZFS_LAS_WEB_T007 (receipt.mjs); their allocation against the dues'
+  // flows: ZFS_LAS_WEB_T008 (allocation.mjs).
+  "receiptSubmit",
+  "receiptApprove",
+  "receiptReject",
+  "flowAllocate",
+]);
+/* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
+const WAITING_FOR_SAP = {
+  proposalReject:
+    "Rejecting an application is not available yet: its remarks need a field in SAP's ZFS_LAS_WEB_T001, which SAP does not have.",
+  proposalReverse:
+    "Returning an application to the maker is not available yet: its remarks need a field in SAP's ZFS_LAS_WEB_T001, which SAP does not have.",
+};
+function refusal(s, b, u) {
+  if (WAITING_FOR_SAP[b.action]) return WAITING_FOR_SAP[b.action];
+  if (!SAP_ACTIONS.has(b.action))
+    return "Not available yet: LAS keeps no data of its own, and SAP has no service to keep this.";
+  const payload = b.payload || {};
+  if (b.action === "requestDecide" && payload.decision !== "Approve")
+    return "Rejecting a drawdown is not available yet: SAP's LasDrawdown has no status field to record it.";
+  if (b.action === "proposalAdvance") {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    // SAP holds only the checker's sanction approval of a pending application (Status 01 → 02).
+    if (!["checker", "admin"].includes(u.role))
+      return "Only the checker's sanction approval is kept in SAP; LAS has no other stage to move to.";
+    if (p && !(p.stage === 30 || (payload.approve === true && [10, 20].includes(p.stage))))
+      return "Only the checker's sanction approval is kept in SAP; LAS has no other stage to move to.";
+  }
+  return "";
 }
 
-/* POST /api/command — { action, payload }. Runs one business command in a transaction. */
+/* What an approval SAP did not finish already made there (security deals, the facility, a
+   drawdown's TRM deal), by application or drawdown id: kept in this process's memory so
+   the next Approve reuses it instead of making it twice (facility.mjs, irate.mjs). */
+const unfinished = new Map();
+
 export async function runCommand({ req, res, user: u }) {
   const b = await readJsonBody(req);
   /* With SAP as the customer request store, these commands never touch the workspace database. */
   if (customerStore === "sap" && String(b.action).startsWith("customerRequest"))
     return sapCustomerRequestCommand({ req, res, user: u, body: b });
-  /* The SAP call happens here, before the transaction opens: command() is
-     synchronous and runs inside BEGIN IMMEDIATE, and holding a SQLite write
-     transaction open across a network round trip would block every other writer.
-     prepareCommand returns undefined for every action that does not talk to SAP,
-     so this is a no-op for the request path other commands take. */
-  /* The snapshot is migrated first. command() migrates inside the transaction, so an
-     un-migrated read here would let prepareCommand judge a status the transaction is
-     about to change — every pre-upgrade "Verified" customer would pass the check here,
-     be created in SAP, then be promoted to "Ops approved" by migrate() and rejected.
-     Migrating this throwaway parse has no persistence side effect: it is discarded. */
+  const payload = b.payload || {};
+  const s = await loadWorkspace();
+  const refused = refusal(s, b, u);
+  if (refused) throw new DomainError(refused);
+
+  const kept = unfinished.get(payload.id);
+  if (kept) {
+    const p = s.proposals.find((x) => x.id === payload.id && !x.sanctionNo);
+    if (p) p.sapApproval = kept;
+    const r = s.requests.find((x) => x.id === payload.id && x.status === "Pending");
+    if (r) r.sapInstrument = kept;
+  }
+
   let pre;
   try {
-    pre = await prepareCommand(
-      migrate(readWorkspace()),
-      u,
-      b.action,
-      b.payload || {},
-    );
+    pre = await prepareCommand(s, u, b.action, payload);
   } catch (e) {
     /* Every live attempt leaves an audit row, success or failure. prepareCommand runs
        outside any transaction and has no writer; this side owns the database. */
@@ -83,6 +124,8 @@ export async function runCommand({ req, res, user: u }) {
         console.error("Could not keep the SAP approval progress:", saveError?.message || String(saveError));
       }
     }
+    console.error(`${e.audit || "SAP_COMMAND_FAILED"} ${b.action} ${payload.id || ""}: ${e.message}`);
+    if (e.sapProgress) unfinished.set(payload.id, e.sapProgress);
     throw e;
   }
   /* SAP committed but the local transaction did not (another request moved the
@@ -221,19 +264,38 @@ export async function runCommand({ req, res, user: u }) {
     return sendJson(res, 200, { ok: true, ...result, message: "Customer request returned to the maker for correction." });
   const synced = pre?.facility ? {} : await syncAfterCommit(u, b);
   if (synced.warning) result.warning = synced.warning;
+  unfinished.delete(payload.id);
+
+  // The business rules on the workspace as SAP holds it; the change itself is not kept.
+  const result = command(s, u, b.action, payload, pre) ?? {};
+  /* A record the action created is known by SAP's key (company code / SrNo), the id the
+     next read gives it; the id command() made up for it is never seen again. */
+  if (b.action === "proposalCreate" && pre?.lasSanction) result.id = `${pre.lasSanction.companyCode}/${pre.lasSanction.srNo}`;
+  if (b.action === "drawdownRequest" && pre?.lasDrawdown) result.id = `${pre.lasDrawdown.companyCode}/${pre.lasDrawdown.srNo}`;
+  if (b.action === "receiptSubmit" && pre?.receipts) result.id = pre.receipts.map((k) => `${k.companyCode}/${k.srNo}`).join(", ");
+
+  /* A resubmission sets the application's SAP row back to pending (Status 01). An approval
+     updated the row itself (facility.mjs), and every other action wrote SAP already. */
+  if (b.action === "proposalResubmit") {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    try {
+      await syncApplicationSanction(p, sapLasSanctionService());
+    } catch (e) {
+      console.error(`SAP_LAS_SANCTION_SYNC_FAILED application=${payload.id}: ${e.message}`);
+      throw new DomainError(`SAP did not take the resubmission (Sanction Request No. ${p?.sapSrNo}): ${e.message}`, e.status || 502);
+    }
+  }
+
   /* A facility SAP created goes back with the result, so the screen can name it. */
   if (pre?.facility)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      facility: {
-        number: pre.facility.number,
-        companyCode: pre.facility.companyCode,
-      },
+      facility: { number: pre.facility.number, companyCode: pre.facility.companyCode },
       sanctionNo: pre.facility.number,
       message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
-  /* An application saved or deleted in live mode names its SAP row. */
+  /* An application saved or deleted names its SAP row. */
   if (pre?.lasSanction)
     return sendJson(res, 200, {
       ok: true,
@@ -244,7 +306,7 @@ export async function runCommand({ req, res, user: u }) {
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
           : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
     });
-  /* A drawdown approved in live mode names its TRM deal. */
+  /* A drawdown approved names its TRM deal. */
   if (pre?.instrument)
     return sendJson(res, 200, {
       ok: true,
@@ -252,14 +314,13 @@ export async function runCommand({ req, res, user: u }) {
       transactionNo: pre.instrument.number,
       message: `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
     });
-  /* A drawdown decision in live mode says what SAP's row now holds. */
   if (pre?.lasDrawdownStatus)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      message: `Drawdown ${pre.lasDrawdownStatus.srNo} ${b.payload?.decision === "Approve" ? "approved" : "rejected"}${pre.lasDrawdownStatus.status ? `; SAP status ${pre.lasDrawdownStatus.status}` : ""}.`,
+      message: `Drawdown ${pre.lasDrawdownStatus.srNo} approved${pre.lasDrawdownStatus.status ? `; SAP status ${pre.lasDrawdownStatus.status}` : ""}.`,
     });
-  /* A drawdown request in live mode names SAP's number for it. */
+  /* A drawdown request names SAP's number for it. */
   if (pre?.lasDrawdown)
     return sendJson(res, 200, {
       ok: true,
@@ -267,35 +328,31 @@ export async function runCommand({ req, res, user: u }) {
       srNo: pre.lasDrawdown.srNo,
       message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
     });
-  /* A collateral master write names the security class SAP numbered or changed. */
-  if (pre?.record)
+  /* Receipts name the numbers SAP gave them (ZFS_LAS03). */
+  if (pre?.receipts)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      securityClass: pre.record.securityClass,
-      message: pre.message,
+      receiptNos: pre.receipts.map((k) => k.srNo),
+      message: `${pre.receipts.length} receipt${pre.receipts.length === 1 ? "" : "s"} submitted for approval. Receipt No. ${pre.receipts.map((k) => k.srNo).join(", ")}.`,
     });
-  return sendJson(res, 200, { ok: true, ...result });
-}
-
-const SYNCED_ACTIONS = new Set(["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"]);
-async function syncAfterCommit(u, b) {
-  if (!SYNCED_ACTIONS.has(b.action) || effectiveSapMode() !== "live") return {};
-  const id = b.payload?.id;
-  const p = readWorkspace().proposals.find((x) => x.id === id);
-  if (!p?.sapSrNo) return {};
-  try {
-    await syncApplicationSanction(p, sapLasSanctionService());
-    recordAudit(u, "SAP_LAS_SANCTION_UPDATED", id, `Serial number ${p.sapSrNo} in company code ${p.companyCode} updated in SAP`);
-    return {};
-  } catch (e) {
-    const warning = `Saved in LAS, but SAP's copy of the application (serial number ${p.sapSrNo}) was not updated: ${e.message}`;
-    console.error(`SAP_LAS_SANCTION_SYNC_FAILED application=${id}: ${e.message}`);
-    try {
-      recordAudit(u, "SAP_LAS_SANCTION_SYNC_FAILED", id, warning);
-    } catch (auditError) {
-      console.error("Could not record SAP_LAS_SANCTION_SYNC_FAILED:", auditError?.message || String(auditError));
-    }
-    return { warning };
+  if (pre?.receiptDecision)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Receipt ${pre.receiptDecision.srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
+    });
+  if (pre?.allocation) {
+    const a = pre.allocation;
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      allocation: a,
+      message: `Allocated ${a.amount.toFixed(2)} from receipt ${a.srNo}. ${a.fullyAllocated ? "The flow is fully allocated" : `The flow has ${a.flowRemaining.toFixed(2)} remaining`}; receipt ${a.srNo} has ${a.receiptRemaining.toFixed(2)} left to allocate.`,
+    });
   }
+  /* A collateral master write names the security class SAP numbered or changed. */
+  if (pre?.record)
+    return sendJson(res, 200, { ok: true, ...result, securityClass: pre.record.securityClass, message: pre.message });
+  return sendJson(res, 200, { ok: true, ...result });
 }

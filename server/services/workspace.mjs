@@ -1,5 +1,5 @@
 /* Whole-workspace operations: the client snapshot and the administrator reset. */
-import { pledgeStages, productCategories, stages } from "../db/seed.mjs";
+import { pledgeStages, productCategories, stages } from "../workspace/seed.mjs";
 import { audit } from "./ledger.mjs";
 import { migrate } from "./policy.mjs";
 import { applyPrincipal, repaymentSchedule } from "./schedule.mjs";

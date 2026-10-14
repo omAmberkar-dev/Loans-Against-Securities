@@ -1,9 +1,10 @@
 /*
  * Allocations: the checker's own page (human, 2026-10-12), beside Collections in the
  * sidebar rather than a tab inside it; all allocation work is here.
- * Two tabs (collections/CheckerAllocationsTab.jsx, named by the user 2026-10-13):
- * Receipts to be Allocated, the approved receipts the checker allocates, and Receipts
- * Allocated, the allocation history.
+ * Three tabs (collections/CheckerAllocationsTab.jsx): Allocate Dues, where the page lands
+ * (human, 2026-10-14): the filters, and the dues SAP's T008 holds for them, allocated
+ * flow by flow; Receipts to be Allocated, the approved receipts with an amount left; and
+ * Receipts Allocated, the allocation history.
  * The sidebar shows the page to checkers and admins only; a maker who opens
  * #allocations is told so.
  */
@@ -11,9 +12,10 @@ import React, { useState } from "react";
 import { Panel } from "../components/Panel.jsx";
 import { Tabs } from "../components/Tabs.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { AllocationHistoryTab, UnallocatedTab } from "./collections/CheckerAllocationsTab.jsx";
+import { AllocateDuesTab, AllocationHistoryTab, UnallocatedTab } from "./collections/CheckerAllocationsTab.jsx";
 
 const TABS = [
+  ["dues", "Allocate Dues", AllocateDuesTab],
   ["unallocated", "Receipts to be Allocated", UnallocatedTab],
   ["history", "Receipts Allocated", AllocationHistoryTab],
 ];

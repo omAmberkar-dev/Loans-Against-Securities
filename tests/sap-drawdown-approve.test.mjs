@@ -6,7 +6,7 @@ import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { FREQUENCY_STRATEGY, buildConditionPatch, firstPeriodEnd } from "../server/integrations/sap/irate.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, localStamp } from "../server/services/index.mjs";
 
 /*
@@ -62,13 +62,11 @@ function sap({ refuse = {} } = {}) {
   });
 }
 async function live(fn, options) {
-  process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await sap(options);
   try {
     await fn(fake, config(fake));
   } finally {
-    process.env.SAP_MODE = "simulation";
     await fake.close();
   }
 }

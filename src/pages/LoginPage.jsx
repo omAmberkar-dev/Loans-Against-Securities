@@ -1,14 +1,13 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   ArrowRight,
-  ShieldCheck,
   Eye,
   EyeOff,
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
 import fsLogo from "../assets/fs-logo.png";
-import { getHealth, signIn } from "../api/endpoints.js";
+import { signIn } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
 // Matches the DSA visual demo captcha; this is not a server-side security control.
@@ -80,20 +79,6 @@ export function LoginPage({ onLogin }) {
     [error, setError] = useState("");
   const [captcha, setCaptcha] = useState(newCaptcha),
     [captchaInput, setCaptchaInput] = useState("");
-  // The mode is not known until /api/health answers, and claiming "no live postings" on a live
-  // system is the one wrong answer here — so say nothing about postings until it replies.
-  const [sapMode, setSapMode] = useState("");
-  useEffect(() => {
-    let current = true;
-    getHealth()
-      .then((h) => {
-        if (current) setSapMode(h.mode);
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, []);
   const refreshCaptcha = () => {
     setCaptcha(newCaptcha());
     setCaptchaInput("");
@@ -270,17 +255,8 @@ export function LoginPage({ onLogin }) {
               Demo password: <code>LasDemo!2026</code>
             </small>
           </div>
-          <div className={"login-note" + (sapMode === "live" ? " live" : "")}>
-            {sapMode === "live" ? (
-              <AlertTriangle size={15} />
-            ) : (
-              <ShieldCheck size={15} />
-            )}{" "}
-            {sapMode === "live"
-              ? "SAP live · Connected accounting"
-              : sapMode === "simulation"
-                ? "SAP simulation · No live postings"
-                : "Checking SAP connection…"}
+          <div className="login-note live">
+            <AlertTriangle size={15} /> SAP live · Connected accounting
           </div>
         </form>
       </section>

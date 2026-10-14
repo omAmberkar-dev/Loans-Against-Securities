@@ -3,7 +3,7 @@
  * from the Sanctions feed (the source the Sanction screen itself uses). A drawdown made
  * here is a real LAS drawdown request for the checker (drawdownRequest). The register
  * (List of Drawdowns) is GET /api/sap/drawdowns, the list the checker's queue reads: SAP's
- * LasDrawdown rows in live mode, LAS's own requests in simulation. No number is made up
+ * LasDrawdown rows. No number is made up
  * here: the Drawdown Request ID is SAP's SrNo and the Drawdown No the TRM deal SAP makes on approval (TransactionNo).
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
@@ -22,8 +22,6 @@ export async function loadFacilities() {
       // SAP's facility number (the Sanction No): never the application's serial number or
       // a deal number in its place. "" when SAP has not given the facility one.
       facilityNo: r.SanctionNumber || "",
-      // What the facility is: its sanction name (the BP has its own column).
-      facilityDesc: r.SanctionName || "",
       bp: r.BusinessPartner || "",
       bpName: r.BusinessPartnerDescription || "",
       startDate: String(r.StartDate || "").slice(0, 10),
@@ -38,7 +36,7 @@ export async function loadFacilities() {
 
 /*
  * GET /api/sap/drawdowns records → the List of Drawdowns' rows, each number the record's
- * own: drawdownNo is SAP's SrNo (empty in simulation, where SAP numbers nothing),
+ * own: drawdownNo is SAP's SrNo,
  * transactionNo the TRM deal SAP makes on approval, requestId the LAS request the row
  * belongs to (none for a row raised outside LAS). `record` is what the drawdown's detail
  * view (DrawdownApproval.jsx) shows.
@@ -50,7 +48,6 @@ export const drawdownRows = (records) =>
     requestId: d.requestId || "",
     transactionNo: d.transactionNo || "",
     facilityNo: d.sanctionNo || "",
-    facilityDesc: d.sanctionName || "",
     companyCode: d.companyCode || "",
     bp: unpadded(String(d.businessPartner || "")),
     bpName: d.bpName || "",

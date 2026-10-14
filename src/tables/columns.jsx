@@ -11,7 +11,7 @@ export function tableColumns(workspace) {
     /* SAP's number for the application: the serial number (SrNo) SAP gave its
        ZFS_LAS_WEB_T001 row when it was saved, with the sanction description under it. LAS's own id (the
        record's key, still what opens it) is shown only for an application SAP does not
-       hold (simulation, or raised before the SAP link), and says so. */
+       hold (raised before the SAP link), and says so. */
     {
       key: "sapSrNo",
       label: "Sanction Request No.",

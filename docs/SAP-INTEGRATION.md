@@ -14,16 +14,13 @@ A LAS customer carries two separate identifiers:
   independent of SAP.
 - `sapCustomer` — the SAP business partner number, allocated at operations approval.
 
-`SAP_MODE` controls what operations approval does:
-
-- `simulation` (the default) — `sapCustomer` is stamped locally as `SIM-C-<id>`. No
-  network call is made.
-- `live` — `server/integrations/sap/customer.mjs` posts a deep-insert create to SAP's
-  `API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
-  becomes the real SAP business partner number SAP returns (or the number of an existing
-  partner, if one is adopted — see Idempotency below). `live` without a configured
-  service or an unset password fails with a 503 error; it never silently falls back to
-  simulation.
+LAS always works against SAP; there is no simulation mode. On operations approval,
+`server/integrations/sap/customer.mjs` posts a deep-insert create to SAP's
+`API_BUSINESS_PARTNER` service before the local transaction commits, and `sapCustomer`
+becomes the real SAP business partner number SAP returns (or the number of an existing
+partner, if one is adopted — see Idempotency below). A missing service or an unset
+password (`SAP_DS4_100_NIIF_PASSWORD`) fails with a 503 error, as does SAP being
+unreachable; the customer is not approved and no number is assigned locally.
 
 Audit actions recorded for this: `SAP_CUSTOMER_CREATED` (customer created or an existing
 one adopted), `SAP_CUSTOMER_FAILED` (logged server-side; the caller sees the HTTP
@@ -38,7 +35,7 @@ The loan application's **Company code** and **Customer** dropdowns are read from
 (service `lasSanc`) each time the form opens, through `GET /api/sap/company-codes`
 (`companyCodeSet`: `Companycode`, `Companyname`) and `GET /api/sap/business-partners`
 (`businessPartnerSet`: `BusinessPartner`, `PartnerCategory`, `Name1`, `Name2`). These
-are reads, so they go to SAP in both `SAP_MODE`s. There is no fallback list: an outage,
+are reads from SAP. There is no fallback list: an outage,
 an SAP error or an unexpected response shape shows under the field and blocks the save.
 The service implements no `$top`, `$filter` or single-entity GET (501), so each lookup
 reads the whole set.
@@ -53,7 +50,7 @@ against the LAS customer whose `sapCustomer` equals that BP. If there is none, a
 KYC must be completed before the application passes stage 40, and its operations
 approval adopts the existing BP rather than creating another.
 
-**The live path has now been exercised against DS4 with a real write.** See "Live
+**The SAP write path has now been exercised against DS4 with a real write.** See "Live
 verification, 2026-09-23" below. Automated tests still run against a local fake SAP
 server (`tests/helpers/fake-sap.mjs`); the live run was manual and is deliberately not
 repeatable in CI, because each run creates a permanent business partner.
@@ -62,7 +59,7 @@ repeatable in CI, because each run creates a permanent business partner.
 
 The maker's save creates no facility, and the application has no Sanction No until a
 checker approves it. The checker's **Approve** in the application pop-up (any pending
-application, Status 01) runs three SAP stages in `live` mode, strictly in order, each
+application, Status 01) runs three SAP stages, strictly in order, each
 only after the one before has succeeded (`approveApplication` in
 `server/integrations/sap/facility.mjs`):
 
@@ -94,15 +91,18 @@ creation failed" or "LAS Sanction update failed" with SAP's own message. What SA
 created is kept on the application (`sapApproval`) and reused by the next Approve, so a
 retry creates no second deal or facility. No POST is retried automatically. On success
 the application moves to stage 31 and the checker sees "Successfully Approved / Sanction
-No: …"; simulation assigns a `SIM-SAN-` reference instead. Audit:
+No: …". No Sanction No is ever assigned locally. Audit:
 `SAP_SECURITY_DEAL_CREATED`, `SAP_SECURITY_DEAL_FAILED`, `SAP_FACILITY_CREATED`,
 `SAP_FACILITY_FAILED`, `SAP_LAS_SANCTION_FAILED`, `SAP_FACILITY_ORPHANED`.
 
 Mapping: company code → `CompanyCode`; BP → `Partner`; start date → `StartTerm`,
 `ContractDate` and `CreditLineValidFrom`; end date → `EndTerm`; requested amount →
-`CreditLineAmount`; `Currency` `INR`; loan type LAS → `ProductType` `FAC`,
-`TransactionType` `100`. The API refuses `PSL`, which the older ABAP flow used ("only
-FAC"). Penal interest, collateral, LTV and max loan have no property or related entity in
+`CreditLineAmount`; `Currency` `INR`; loan type LAS → `ProductType` `LAS` (Facility - Loan
+Against Sec, category 560), `TransactionType` `100` ("Loan Application (Sanction)"), configurable as
+`trmFac.defaults.ProductType` in `config/sap-services.json`. Since 2026-10-14 the API accepts FAC and LAS
+(`ZCL_FS_TRM_FAC_QUERY=>is_supported_product`, used by its create, read, update and delete, and by the
+list query) and refuses every other category-560 type, `PSL` included, with `ZFS_TRM_MSG/060` ("only FAC,
+LAS"). Penal interest, collateral, LTV and max loan have no property or related entity in
 the service and stay on the LAS application only.
 
 **Valuation class.** SAP requires `VTBFHA-RCOMVALCL` (the API's `ValuationClass`) and,
@@ -123,7 +123,8 @@ Edit open the form in the shared form dialog, as "New application" does. Classes
 created, changed and deleted directly (no maker-checker) through service `trmSecClass`
 (`server/integrations/sap/security-class.mjs`). The product type decides the entity set:
 `Stock` (category 010), `InvestmentCertificate` (020) or `Bond` (040). SAP numbers the
-class (`SecurityClass`). Writes need `SAP_MODE=live`; reads work in either mode.
+class (`SecurityClass`). Creates, updates and deletes always go to SAP; if SAP is not
+configured or unreachable they are refused.
 
 - Product types come from ZFS_SD_TRMMASTER (service `trmMaster`, read-only): its
   `ProductType` rows of categories 10, 20 and 40, shown with `ProductTypeName`.
@@ -156,8 +157,8 @@ and deleted through the application's own API.
 
 Service `lasSanction` (`server/integrations/sap/loan-sanction.mjs`): one row of
 `ZFS_LAS_WEB_T001` per application, keyed by `CompanyCode` + `SrNo`. SAP draws `SrNo`
-from number range `ZFS_LAS01`. Live mode only. In simulation the application stays in
-LAS and the Sanctions tab shows the sample records.
+from number range `ZFS_LAS01`. Every application save writes this row; the Sanctions tab
+always reads SAP.
 
 | LAS event | SAP call | When |
 |---|---|---|
@@ -191,6 +192,90 @@ through LAS's own integration code: POST → `SrNo` 10000004,
 list read, PATCH with If-Match (`SanctionNo`, name changed, `Status` kept `01`), DELETE,
 and a second DELETE answered "already gone". The table was empty again afterwards.
 
+### Customer receipts (ZAPI_FS_LAS_WEB_T007_O4, OData V4)
+
+Service `lasReceipt` (`server/integrations/sap/receipt.mjs`): one row of `ZFS_LAS_WEB_T007`
+per receipt, entity `LasWebReceipt`. Every receipt list on the Collections page reads it.
+
+| LAS event | SAP call | When |
+|---|---|---|
+| Maker's Submit for Approval (`receiptSubmit`) | one `POST LasWebReceipt` per row; SAP's `SrNo` is the Receipt No. | Before anything else, after the whole submission passed LAS's checks. A refused row DELETEs the rows already made, so SAP keeps all of the submission or none |
+| Checker's Approve / Reject (`receiptApprove`, `receiptReject`) | `GET` for the ETag, then `PATCH` `Zstatus` `02` / `03` (+ `Remark`, the rejection reason), `ChangedBy/Date/Time`; a 412 is retried once | A row SAP already holds as decided is refused |
+| Any read (`GET /api/state`) | `GET LasWebReceipt` (all pages) | Joined to the application of its sanction and the drawdown of its TRM deal |
+
+Key (all eight are the key; the BO's `semanticKey`): `CompanyCode`, `CustomerNo` (the BP),
+`ProductType` (`lasReceipt.defaults.ProductType`, `LAS`), `SanctionNo` (the facility, blank when
+none), `CollateralID` (always blank), `DisbursementNo` (the drawdown's TRM deal, the Interest Rate
+Instrument its approval made; blank when none), `ZrecDate` (Receipt Date), `SrNo`. **`SrNo` is
+SAP's**: early numbering from number range `ZFS_LAS03` interval `01` (10000000–99999999, one
+interval, no sub-object, so unique across company codes), added to the BO on 2026-10-14.
+Fields: `UtrType`, `UtrNo` (22), `Zpurpose`, `Amount`, `Currency`, `Zstatus` (`01` pending, `02`
+approved, `03` rejected — the same `ZDE_LAS_STATUS` as LasSanction), `Remark`.
+
+- **`Amount` is a 13-character string**, not an amount: the column is typed `TB_RFHA` (a
+  transaction number, conversion exit ALPHA). LAS always sends two decimals (`"1234.50"`), which
+  ALPHA leaves alone, so a receipt is at most 9,999,999,999.99. Open with the SAP team: the column
+  should be an amount with a currency reference (`ZbAmt` and `ZrefundAmt` have the same type).
+- **Who made and decided it** are LAS users: SAP stamps none of `CreatedBy`/`ChangedBy`, so LAS
+  writes the maker and the checker (SAP upper-cases them; LAS reads them back lower-case). That is
+  what the four-eyes rule compares after a reload.
+- `SanctionNo`, `DisbursementNo` and `CustomerNo` are ALPHA: SAP answers them without leading
+  zeros, and LAS compares them unpadded.
+- Allocation (`ZallcNo`, `ZaFull`, `DocumentNo`) and refunds/cancellations are not sent; allocating
+  a receipt is refused until SAP holds dues.
+
+Live-verified on 2026-10-14 through LAS's own server: receipt **10000000** (company code 9990,
+BP 700000461, sanction 100049, TRM deal 70000010, ₹1,234.50) was submitted by the maker, read
+back, refused to the maker's own approval and to a second approval, approved by the checker
+(`Zstatus` 02, `ChangedBy` CHECKER), then deleted. T007 was empty again afterwards; number
+10000000 of `ZFS_LAS03` is used.
+
+### Dues and their allocation (ZAPI_FS_LAS_WEB_T008_O4, OData V4)
+
+Service `lasAllocation` (`server/integrations/sap/allocation.mjs`): `ZFS_LAS_WEB_T008`, entity
+`AllocationItem`. SAP writes one row per flow of a TRM deal when the deal is made; a *due* is a
+deal's flows falling due on one date, without money paid out (flow category 10, e.g. 1106).
+
+How a receipt (T007) links to a flow (T008), for fetching the dues and for which receipt may
+pay which flow (human, 2026-10-14):
+
+| T007 `LasWebReceipt` | T008 `AllocationItem` | Notes |
+|---|---|---|
+| `CompanyCode` | `Zbukrs` | |
+| `CustomerNo` | `Zcustomer` | SAP matches nothing on `Zcustomer` with `eq`, padded or not (2026-10-14): LAS sends `contains(Zcustomer,'<BP>')` and compares exactly itself |
+| `DisbursementNo` | `ZdisburseRfha` | The drawdown's TRM deal |
+| `SanctionNo` | — | T008 has no sanction (`Zranl` is blank): a sanction's deals are its drawdowns' TRM deals, `LasDrawdown.SanctionNo` → `TransactionNo` = `ZdisburseRfha` |
+
+The **Disbursement No. is the link** (human, 2026-10-14): the screen's dropdowns start from
+the disbursements with a TRM deal, each filling its sanction and customer. A receipt that
+names a disbursement pays only that disbursement's flows; one that names a sanction only
+that sanction's.
+
+| LAS event | SAP call | When |
+|---|---|---|
+| Checker's Apply Filters (`GET /api/sap/allocation-dues?month=YYYY-MM`) | `GET AllocationItem?$filter=ZdueDate ge <first day> and ZdueDate le <last day>` and the link: `ZdisburseRfha eq` the disbursement, `(ZdisburseRfha eq … or …)` the sanction's deals, `contains(Zcustomer,…)` the customer; all pages. Flow types from `ZFS_SD_TRMMASTER FlowType` | The month is required (human, 2026-10-14). Nothing due in it: `ZdueDate gt <last day>` with the same link, `$orderby=ZdueDate&$top=500`, for the next months that have dues |
+| Checker's Allocate on a flow (`flowAllocate`, checker / admin) | `GET AllocationItem?$filter=<key fields>` and `GET` the receipt, then `PATCH AllocationItem(<key>)` with `ZaAmt`, `ZbAmt`, `ZaFull`, `Zcurr`, `ZrecNo`, `ZrecDate`, `ZallocDate`, `ChangedBy/Date/Time`, then `PATCH LasWebReceipt(<key>)` with `ZbAmt`, `ZaFull` | The receipt must be linked to the flow (above). The amount must be above zero, have at most two decimals and not exceed what remains of the flow or of the receipt, as SAP holds them now (compared in paise) |
+| Any read (`GET /api/state`) | `GET AllocationItem?$filter=ZrecNo ne '0'` (an amount cannot be filtered: SAP wants its blank currency with it) | The receipts' allocation lines (`ZrecNo`); a failure leaves them empty |
+
+Semantics (human, 2026-10-14): `Zamt` is the flow's scheduled amount; `ZaAmt` the **latest**
+allocation only; `ZbAmt` what remains of the flow after it; `ZaFull` (`X`) once that is 0. A flow
+never allocated (`ZaAmt` 0, `ZbAmt` 0, no `ZrecNo`) has all of `Zamt` remaining. The receipt's
+remainder is `LasWebReceipt.ZbAmt` (a two-decimal string, like `Amount`) and `ZaFull`; a receipt
+with `ZaFull` is *Allocated*. A flow keeps only its latest allocation and receipt, so an earlier
+allocation of the same flow by another receipt is not in SAP. Two allocations of one flow or
+receipt at once are refused in LAS (409) before reaching SAP.
+
+**Open with SAP (2026-10-14), so allocation fails today with SAP's own error:**
+
+- `AllocationItem` cannot be read or changed by its key: `GET AllocationItem(<key>)` answers 404
+  "Resource not found for entity 'ZC_FS_LAS_WEB_T008'" for every key form tried, and `PATCH`
+  answers 404 "Unspecified provider error". `Zcustomer eq '<BP>'` also finds nothing while
+  `contains(Zcustomer,'<BP>')` does: the key or its conversion on `Zcustomer` looks wrong.
+- `Zcurr` is blank on every row, yet SAP requires it with an amount; LAS sends `INR`
+  (`lasAllocation.defaults.Currency`).
+- `LocalLastChangedAt` is null on every row, so the ETag is one placeholder for all rows and
+  cannot detect a concurrent change in SAP.
+
 ## Verified target system
 
 ```
@@ -209,8 +294,8 @@ The hostname `vhnlqds4ap01.sap.niififl.in` resolves only through a `hosts` entry
 pointing at `10.40.1.33`, and only while the NIIF VPN tunnel is up. Off the tunnel,
 every request to this service reports HTTP status 502 (`server/integrations/sap/client.mjs` treats 502 as
 the sole "request never completed" status — every other status means SAP answered).
-There is no automatic fallback to simulation when the tunnel is down; a `live`-mode
-request off the VPN simply fails.
+There is no simulation fallback when the tunnel is down; a request off the VPN simply
+fails and the action is refused.
 
 ## Probe findings, 2026-09-22
 
@@ -240,7 +325,7 @@ finance-approved chart-of-accounts mapping.
 ## Live verification, 2026-09-23
 
 An organisation customer was created end to end through the product itself — maker
-creates, checker verifies, operations approves — with `SAP_MODE=live` and the NIIF tunnel
+creates, checker verifies, operations approves — with the NIIF tunnel
 up. Nothing was posted by hand; the write was the application's own `customerOpsApprove`.
 
 | | |
@@ -272,7 +357,7 @@ Built by `buildCustomerPayload` in `server/integrations/sap/customer.mjs`:
 
 - `BusinessPartnerCategory`: `"1"` for an individual, `"2"` for an organisation.
 - `BusinessPartnerGrouping`: the organisation grouping `7000` for organisations; for
-  individuals, see "Open item 1" below — live creation of individuals is refused before
+  individuals, see "Open item 1" below — creation of individuals is refused before
   this is ever sent.
 - Name: `FirstName`/`LastName` for an individual; for an organisation, the name is split
   across the four 40-character `OrganizationBPName1..4` fields SAP provides.
@@ -371,8 +456,8 @@ seeded only from what was observed in live DS4 address data on the probe date:
 
 A state not in this table fails loudly (`regionFor` throws a `DomainError`) rather than
 defaulting to something — a wrong region would silently land master data in the wrong
-tax jurisdiction. A customer in any state not listed above cannot be created in live
-mode until someone adds that state's key from T005S.
+tax jurisdiction. A customer in any state not listed above cannot be created in SAP
+until someone adds that state's key from T005S.
 
 Delhi is deliberately absent. Both region `30` and region `33` appear against Delhi city
 names in DS4 address data, and FI has not confirmed which is the correct key, so

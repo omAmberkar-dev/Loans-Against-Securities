@@ -6,7 +6,7 @@ import {
   applyPrincipal,
   overdueDays,
 } from "../server/services/schedule.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command, today, snapshot } from "../server/services/index.mjs";
 test("month-end maturity clamps to calendar days, including leap years", () => {
   assert.equal(addMonths("2026-01-31", 1), "2026-02-28");

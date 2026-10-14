@@ -1,5 +1,5 @@
 /*
- * SAP accounting: balanced journals and their (simulated) posting.
+ * SAP accounting: balanced journals, LAS's own; no SAP posting service is connected.
  */
 import React from "react";
 import { BarChart3, FileText, Landmark } from "lucide-react";
@@ -16,8 +16,8 @@ export function AccountingPage() {
       <div className="notice info">
         <Landmark size={18} />
         <span>
-          SAP simulation · Journal postings receive a SIM reference. No entry
-          is sent to SAP.
+          No SAP posting service is connected · These journals are LAS's own
+          entries and are not sent to SAP.
         </span>
       </div>
       <div className="stats three">

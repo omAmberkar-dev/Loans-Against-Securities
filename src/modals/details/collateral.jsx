@@ -89,8 +89,8 @@ export function collateralDetail(workspace) {
         </>
       )}
       <div className="notice info">
-        Pledge confirmation and release are recorded locally in simulation
-        mode.
+        Pledge confirmation and release are recorded in LAS only: no depository
+        is connected.
       </div>
     </>
   );

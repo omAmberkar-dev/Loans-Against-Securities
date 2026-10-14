@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { snapshot, command } from "../server/services/index.mjs";
-import { readSanctions } from "../server/integrations/sap/sanctions.mjs";
+import { readSanctions } from "./helpers/sample-sanctions.mjs";
 
 /* One esbuild bundle, shared by the tests below: building src/main.jsx twice doubles the
    slowest part of this file for no extra coverage. */
@@ -182,6 +182,55 @@ test("React screens render and application form persists through the API boundar
   }
   // Customer onboarding is the approval queue alone: no Customer directory tab, no directory table.
   dom.window.location.hash = "customers";
+  await until(() =>
+    doc
+      .querySelector(".sidebar nav button.active")
+      ?.textContent.includes("Customer onboarding"),
+  );
+  await until(() => doc.querySelector(".panel table th"));
+  const customerHeaders = [...doc.querySelectorAll(".panel table th")].map(
+    (th) => th.textContent.trim(),
+  );
+  for (const label of ["Customer ID", "Customer code", "SAP customer"])
+    assert.ok(
+      customerHeaders.includes(label),
+      `${label} column missing; saw ${customerHeaders.join(", ")}`,
+    );
+
+  // A seeded, fully onboarded customer shows both codes rather than a dash.
+  const firstRow = [...doc.querySelectorAll(".panel table tbody tr")][0];
+  const cells = [...firstRow.querySelectorAll("td")].map((td) =>
+    td.textContent.trim(),
+  );
+  assert.ok(
+    cells.some((v) => /^LASC-\d{6}$/.test(v)),
+    `no customer code in the first row: ${cells.join(" | ")}`,
+  );
+  assert.ok(
+    cells.some((v) => /^07000010\d{2}$/.test(v)),
+    `no SAP customer in the first row: ${cells.join(" | ")}`,
+  );
+
+  // The customers table filter list includes the finalised "Ops approved" status.
+  const statusFilterOptions = [
+    ...doc.querySelectorAll('select[aria-label="Filter status"] option'),
+  ].map((o) => o.textContent.trim());
+  assert.ok(
+    statusFilterOptions.includes("Ops approved"),
+    `Ops approved missing from status filter; saw ${statusFilterOptions.join(", ")}`,
+  );
+
+  // The "KYC verified" tile counts customers who have passed KYC (Verified or Ops
+  // approved), so it must be non-zero for seeded data.
+  const kycVerifiedTile = [...doc.querySelectorAll(".summary-strip span")].find(
+    (s) => s.textContent.includes("KYC verified"),
+  );
+  assert.ok(kycVerifiedTile, "KYC verified tile not found");
+  assert.notEqual(
+    kycVerifiedTile.querySelector("b").textContent.trim(),
+    "0",
+    "KYC verified tile reads 0 for seeded data",
+  );
   await until(() => doc.querySelector(".sidebar nav button.active")?.textContent.includes("Customer onboarding"));
   await until(() => doc.querySelector(".cq-panel"));
   // The maker keeps the page's own heading, once: the queue adds none of its own.
@@ -560,7 +609,7 @@ test("React screens render and application form persists through the API boundar
   assert.equal(state.proposals[0].tenure, 36);
   assert.equal(state.proposals[0].stage, 10);
   // Saving opens the new application by its Application ID. It has no Sanction No
-  // until the checker approves it (SAP's facility number, or SIM-SAN- in simulation).
+  // until the checker approves it (SAP's facility number).
   assert.equal(state.proposals[0].sanctionNo, "");
   await until(() =>
     doc
@@ -689,7 +738,9 @@ test("operations approves and rejects a verified customer from the customer moda
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
-        data = command(next, user, b.action, b.payload);
+        // The business partner SAP creates on an operations approval, as prepareCommand passes it.
+        const pre = b.action === "customerOpsApprove" ? { sapCustomer: "0700000999" } : undefined;
+        data = command(next, user, b.action, b.payload, pre);
         Object.assign(state, next);
       } else throw new Error("Unknown API path");
       return { ok: true, json: async () => data };
@@ -797,8 +848,8 @@ test("operations approves and rejects a verified customer from the customer moda
   button("Approve for operations").click();
   await until(() => customer().status === "Ops approved");
   assert.equal(customer().opsApprovedBy, "operations");
-  // Simulation writes a local reference; live mode writes the real SAP number here.
-  assert.match(customer().sapCustomer, /^SIM-C-/);
+  // The business partner SAP created (prepareCommand's answer).
+  assert.equal(customer().sapCustomer, "0700000999");
   assert.deepEqual(errors, []);
   dom.window.close();
 });

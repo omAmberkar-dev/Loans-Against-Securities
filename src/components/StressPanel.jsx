@@ -140,7 +140,6 @@ export function StressPanel({
                 ...f,
                 customerCode: customerCodeOf(f.id),
                 facilityNo: proposalOf(f.id)?.sanctionNo || "",
-                facilityDesc: proposalOf(f.id)?.sanctionName || "",
                 applicationId: f.id,
               }))}
             />

@@ -52,7 +52,7 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
       "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here",
-      "defaults": { "ProductType": "FAC", "$comment": "Sent as the facility's ProductType on the checker's Approve. SAP's service accepts only FAC (ZFS_TRM_MSG/060, 2026-10-13); set LAS once SAP allows it." }
+      "defaults": { "ProductType": "LAS", "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)." }
     },
     "trmSecDeal": {
       "kind": "odata",
@@ -110,6 +110,28 @@
       "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR). FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business",
       "defaults": {
         "FeeFlowTypes": []
+      }
+    },
+    "lasReceipt": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t007_o4/srvd_a2x/sap/zapi_fs_las_web_t007_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T007_O4 (OData V4) — customer receipts, ZFS_LAS_WEB_T007 (LasWebReceipt): the maker's Create Receipts POSTs one row per receipt (SAP numbers SrNo from ZFS_LAS03), the checker's Approve/Reject PATCHes Zstatus 02/03; every receipt list reads it. ProductType: the receipt's ProductType key",
+      "defaults": {
+        "ProductType": "LAS"
+      }
+    },
+    "lasAllocation": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t008_o4/srvd_a2x/sap/zapi_fs_las_web_t008_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made; the checker's allocation PATCHes a flow's ZaAmt / ZbAmt / ZaFull with the receipt (ZrecNo, ZrecDate). Currency: sent with every amount (SAP requires it)",
+      "defaults": {
+        "Currency": "INR"
       }
     },
     "trmMaster": {

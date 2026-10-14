@@ -3,7 +3,7 @@
  * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No (the
  * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
  * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
- * not numbered (simulation) shows the LAS request it is, marked as such, never an invented
+ * not numbered shows the LAS request it is, marked as such, never an invented
  * number.
  */
 import React, { useEffect, useState } from "react";
@@ -115,10 +115,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     ) : kind === "status" ? (
       r.status ? <Badge>{r.status}</Badge> : "–"
     ) : kind === "facility" ? (
-      <>
-        {r.facilityNo || "–"}
-        {r.facilityNo && r.facilityDesc && <small className="ld-sub">{r.facilityDesc}</small>}
-      </>
+      r.facilityNo || "–"
     ) : (
       show(r)
     );

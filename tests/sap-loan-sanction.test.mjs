@@ -12,7 +12,7 @@ import {
   syncApplicationSanction,
 } from "../server/integrations/sap/loan-sanction.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 
 const maker = { username: "maker", role: "maker" };
@@ -69,13 +69,11 @@ const answers = (payload, url, method) =>
     ? { status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3", "@odata.etag": ETAG } }
     : { status: method === "DELETE" ? 204 : 200, body: {} };
 async function live(fn, options) {
-  process.env.SAP_MODE = "live";
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ sets, respond: answers, ...options });
   try {
     await fn(fake, config(fake));
   } finally {
-    process.env.SAP_MODE = "simulation";
     await fake.close();
   }
 }
@@ -250,24 +248,6 @@ test("an application past credit assessment, or with collateral, cannot be delet
     await assert.rejects(prepareCommand(s, { username: "checker", role: "checker" }, "proposalDelete", { id }, cfg), /Your role cannot/);
     assert.deepEqual(writes(fake).map((w) => w[0]), ["POST", "POST"]);
   });
-});
-
-test("simulation saves and deletes in LAS only", async () => {
-  process.env.SAP_MODE = "simulation";
-  const fake = await startFakeSap({ sets, respond: answers });
-  try {
-    const s = seed();
-    const cfg = config(fake);
-    const b = application();
-    const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
-    assert.equal(pre.lasSanction, undefined);
-    const { id } = command(s, maker, "proposalCreate", b, pre);
-    assert.equal(s.proposals.find((x) => x.id === id).sapSrNo, "");
-    assert.equal(await prepareCommand(s, maker, "proposalDelete", { id }, cfg), undefined);
-    assert.equal(fake.state.requests?.length ?? 0, 0);
-  } finally {
-    await fake.close();
-  }
 });
 
 test("the Sanctions tab shows SAP's rows, joined to the LAS application that owns them", () => {

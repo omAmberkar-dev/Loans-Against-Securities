@@ -1,5 +1,5 @@
 /*
- * The one modal slot. `modal` in the workspace says what is open: the reset dialog, a
+ * The one modal slot. `modal` in the workspace says what is open: a
  * workflow form, or a record's detail view, whose content comes from details/<type>.jsx.
  * A detail opened with `view: true` (a hyperlink on a screen with its own Action
  * column, such as the Drawdown Workbench) is a view only: its body, no action buttons.
@@ -21,7 +21,6 @@ import { receiptDetail } from "./details/receipt.jsx";
 import { requestDetail } from "./details/request.jsx";
 import { saleDetail } from "./details/sale.jsx";
 import { securityDetail } from "./details/security.jsx";
-import { ResetWorkspace } from "./ResetWorkspaceModal.jsx";
 import { ResultModal } from "./ResultModal.jsx";
 
 const DETAILS = {
@@ -41,23 +40,12 @@ const DETAILS = {
 
 export function ModalHost() {
   const workspace = useWorkspace();
-  const { modal, setModal, error, setError, reload, setNotice, act } = workspace;
+  const { modal, setModal, error, setError, act } = workspace;
   const close = () => {
     setModal(null);
     setError("");
   };
   if (!modal) return null;
-  if (modal.type === "reset")
-    return (
-      <ResetWorkspace
-        onClose={close}
-        onDone={async (message) => {
-          await reload();
-          setModal(null);
-          setNotice(message);
-        }}
-      />
-    );
   // The outcome of an SAP action, in place of the dialog it came from.
   if (modal.type === "result")
     return <ResultModal tone={modal.tone} title={modal.title} lines={modal.lines} onClose={close} />;

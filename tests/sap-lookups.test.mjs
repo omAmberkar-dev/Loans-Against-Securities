@@ -6,7 +6,7 @@ import {
   readBusinessPartners,
   readCompanyCodes,
 } from "../server/integrations/sap/lookups.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 
 /* Rows exactly as ZFS_LAS_SANC_2026_SRV returns them ($metadata of 2026-09-29). */
@@ -115,9 +115,9 @@ test("an application for a business partner reuses its LAS customer, or makes on
   assert.equal(s.customers.length, before + 1, "the second application reuses the linked customer");
   assert.equal(s.proposals.find((p) => p.id === second.id).customerId, c.id);
   // A seeded customer already carrying a BP number is the one used for it.
-  const seeded = s.customers.find((x) => x.sapCustomer === "SIM-C-1001");
-  const third = command(s, maker, "proposalCreate", application({ partner: "SIM-C-1001" }), {
-    businessPartner: { ...bp, partner: "SIM-C-1001" },
+  const seeded = s.customers.find((x) => x.sapCustomer === "0700001001");
+  const third = command(s, maker, "proposalCreate", application({ partner: "0700001001" }), {
+    businessPartner: { ...bp, partner: "0700001001" },
   });
   assert.equal(s.proposals.find((p) => p.id === third.id).customerId, seeded.id);
 });

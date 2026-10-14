@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../server/db/seed.mjs";
+import { SAP_APPROVAL, seed } from "./helpers/sample-workspace.mjs";
 import {
   command,
   valuation,
@@ -48,7 +48,7 @@ test("complete new application to disbursement, repayment, release and closure",
   });
   tx(s, maker, "proposalAdvance", { id: p.id });
   tx(s, maker, "proposalAdvance", { id: p.id });
-  tx(s, checker, "proposalAdvance", { id: p.id });
+  tx(s, checker, "proposalAdvance", { id: p.id }, SAP_APPROVAL);
   tx(s, maker, "proposalAdvance", { id: p.id, reference: "FEE" });
   tx(s, maker, "proposalAdvance", { id: p.id });
   tx(s, maker, "proposalAdvance", { id: p.id, reference: "AGREEMENT" });
@@ -127,9 +127,9 @@ function sanctionTerms(s, pid) {
     repayment: p.repayment,
   };
 }
-function tx(s, u, a, b) {
+function tx(s, u, a, b, pre) {
   const next = structuredClone(s);
-  const r = command(next, u, a, b);
+  const r = command(next, u, a, b, pre);
   Object.assign(s, next);
   return r;
 }
@@ -447,7 +447,7 @@ test("a workspace saved before the customer code fields loads and migrates", () 
       documents: [],
       createdBy: "maker",
       createdAt: today(),
-      sapRef: "SIM-BP-9999",
+      sapRef: "0700009999",
     },
   ];
 
@@ -455,7 +455,7 @@ test("a workspace saved before the customer code fields loads and migrates", () 
   const c = s.customers[0];
 
   assert.equal(s.policyVersion, 3);
-  assert.equal(c.sapCustomer, "SIM-BP-9999", "sapRef carries over");
+  assert.equal(c.sapCustomer, "0700009999", "sapRef carries over");
   assert.equal(c.sapRef, undefined, "sapRef is removed, not left alongside");
   assert.equal(
     c.status,
@@ -544,10 +544,11 @@ test("the checker approves an application the maker saved, straight from stage 1
   // Only a checker approves.
   assert.throws(() => command(s, maker, "proposalAdvance", { id: p.id, approve: true }), /Sanction requires a checker/);
   assert.equal(p.stage, 10);
-  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" }, SAP_APPROVAL);
   assert.equal(p.stage, 31);
   assert.equal(p.approvedBy, checker.username);
-  assert.match(p.sanctionNo, /^SIM-SAN/);
+  // SAP's facility number, never a made-up one.
+  assert.equal(p.sanctionNo, "100999");
   // Without the flag a stage-10 application still needs the maker's next step.
   const q = s.proposals.find((x) => x.id === "P2026-004");
   assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id }), /requires a maker/);
@@ -579,7 +580,7 @@ test("an application with collateral lines is approved against its max loan, not
     sanction: 1000000,
   });
   s.collateral = s.collateral.filter((c) => c.proposalId !== p.id); // no pledge records at all
-  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" }, SAP_APPROVAL);
   assert.equal(p.stage, 31);
   // Above the max loan it is still refused.
   const q = s.proposals.find((x) => x.id === "P2026-004");
