@@ -123,6 +123,19 @@
         "ProductType": "LAS"
       }
     },
+    "fiAccDoc": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_fiaccdoc_o4_api/srvd_a2x/sap/zfs_sd_fiaccdoc/0001",
+      "description": "ZFS_SD_FIACCDOC (OData V4) — FI accounting documents (JournalEntry with _Item lines): the checker's receipt Approve POSTs one per receipt (DocumentReferenceID LASRCT + SrNo, looked up first so a retry never posts twice) before setting the receipt approved. Dr GL 100100 (the bank, every receipt), Cr the receipt's customer. DocumentType: FI, as the business's model receipt 1000/100001255/2027. CustomerReconAccounts: company code → the customer line's GL account, blank leaves it to SAP (it filled 106040 on the model)",
+      "defaults": {
+        "DocumentType": "FI",
+        "CustomerReconAccounts": {}
+      }
+    },
     "lasAllocation": {
       "kind": "odata",
       "auth": "sap-ds4-las",

@@ -156,12 +156,18 @@ export async function runCommand({ req, res, user: u }) {
       receiptNos: pre.receipts.map((k) => k.srNo),
       message: `${pre.receipts.length} receipt${pre.receipts.length === 1 ? "" : "s"} submitted for approval. Receipt No. ${pre.receipts.map((k) => k.srNo).join(", ")}.`,
     });
-  if (pre?.receiptDecision)
+  /* An approval names the accounting document SAP posted for it. */
+  if (pre?.receiptDecision) {
+    const { srNo, document: doc } = pre.receiptDecision;
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      message: `Receipt ${pre.receiptDecision.srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
+      ...(doc && { documentNo: doc.number, fiscalYear: doc.fiscalYear }),
+      message: doc
+        ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
+        : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
+  }
   if (pre?.allocation) {
     const a = pre.allocation;
     return sendJson(res, 200, {

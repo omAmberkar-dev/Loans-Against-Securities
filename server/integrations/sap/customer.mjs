@@ -329,10 +329,20 @@ export async function prepareCommand(s, u, action, b, configPath) {
     }
   }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
-     all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status. */
+     all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
+     Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
   if (action === "receiptApprove" || action === "receiptReject")
-    return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
+    return {
+      receiptDecision: await decideReceiptRow(
+        s,
+        u,
+        action,
+        b,
+        sapService("lasReceipt", configPath),
+        action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
+      ),
+    };
   /* The checker's allocation against one flow of a due: the T008 row, then the receipt's
      remainder (allocation.mjs). */
   if (action === "flowAllocate")

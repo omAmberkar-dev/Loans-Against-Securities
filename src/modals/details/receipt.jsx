@@ -49,6 +49,7 @@ export function receiptDetail(workspace) {
         [
           ["Maker", r.createdBy],
           ["Approved by", r.approvedBy && `${r.approvedBy} on ${date(r.approvedOn)}`],
+          ["Accounting document", r.documentNo],
           ["Rejected by", r.rejectedBy && `${r.rejectedBy} on ${date(r.rejectedOn)}`],
           ["Rejection remarks", r.rejectedBy && r.reason],
           ["Allocated by", r.allocatedBy && `${r.allocatedBy} on ${date(r.allocatedOn)}`],

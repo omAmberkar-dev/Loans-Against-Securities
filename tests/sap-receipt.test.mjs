@@ -18,21 +18,43 @@ const maker = { username: "maker", role: "maker" },
   checker = { username: "checker", role: "checker" };
 const ETAG = 'W/"SADL-202610140900"';
 
-function config(fake) {
+/* `fiDefaults`: the FI accounting document service's defaults; null leaves the service out. */
+function config(fake, fiDefaults = { DocumentType: "FI" }) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-rcpt-test-")), "sap-services.json");
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 500, base: fake.base, defaults: { ProductType: "LAS" } };
-  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasReceipt: svc } }));
+  const services = { lasReceipt: svc, ...(fiDefaults && { fiAccDoc: { ...svc, defaults: fiDefaults } }) };
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services }));
   return file;
 }
-async function live(options, fn) {
+async function live(options, fn, fiDefaults) {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap(options);
   try {
-    await fn(fake, config(fake));
+    await fn(fake, config(fake, fiDefaults));
   } finally {
     await fake.close();
   }
 }
+/*
+ * ZFS_SD_FIACCDOC as the fake serves it: GET JournalEntry answers the documents posted so
+ * far (or `lookup`), POST JournalEntry posts one (or `post`), and every other write is
+ * `other` (the receipt's PATCH). Use as live({ sets: { ...fi.sets, ... }, respond: fi.respond }).
+ */
+function fiAccDoc({ post, lookup, other = () => ({ status: 200, body: {} }) } = {}) {
+  const docs = [];
+  return {
+    docs,
+    sets: { JournalEntry: (url) => (lookup ? lookup(url) : { status: 200, body: { value: docs } }) },
+    respond: (payload, url, method) => {
+      if (!url.pathname.endsWith("/JournalEntry")) return other(payload, url, method);
+      if (post) return post(payload);
+      const doc = { ...payload, FiscalYear: "2027", AccountingDocument: String(1400000123 + docs.length), IsReversed: false };
+      docs.push(doc);
+      return { status: 201, body: doc };
+    },
+  };
+}
+const pendingRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
 /* A facility SAP approved, with an approved drawdown and its TRM deal. */
 function facility(s) {
   const p = s.proposals.find((x) => x.id === "P2026-001");
@@ -166,10 +188,11 @@ test("a submission is checked whole before SAP sees it, and SAP keeps all of it 
   );
 });
 
-test("the checker's Approve and Reject PATCH Zstatus with the row's ETag; the maker cannot decide", async () => {
-  const sapRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+test("the checker's Approve posts the accounting document, then PATCHes Zstatus and DocumentNo with the row's ETag; Reject only PATCHes", async () => {
+  const sapRow = pendingRow;
   const sets = { [receiptPath(sapRow)]: () => ({ status: 200, body: { ...sapRow, "@odata.etag": ETAG } }) };
-  await live({ sets, respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
+  const fi = fiAccDoc();
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
     const s = seed();
     facility(s);
     s.receipts = [receiptFromSap(sapRow, s)];
@@ -179,20 +202,54 @@ test("the checker's Approve and Reject PATCH Zstatus with the row's ETag; the ma
     assert.equal(fake.state.requests, undefined);
 
     const approved = await prepareCommand(s, checker, "receiptApprove", { id }, cfg);
-    assert.deepEqual(approved.receiptDecision, { srNo: "10000001", companyCode: "1000", status: "02" });
-    const [patch] = fake.state.requests;
-    assert.equal(patch.method, "PATCH");
+    assert.deepEqual(approved.receiptDecision, {
+      srNo: "10000001",
+      companyCode: "1000",
+      status: "02",
+      document: { number: "1400000123", fiscalYear: "2027", companyCode: "1000", reused: false },
+    });
+    // The document first, then the receipt.
+    const [post, patch] = fake.state.requests;
+    assert.deepEqual([post.method, patch.method], ["POST", "PATCH"]);
+    assert.match(post.path, /\/JournalEntry$/);
+    // Shaped as the business's model receipt 1000/100001255/2027: dated on the Receipt Date.
+    const day = "2026-10-14";
+    assert.deepEqual(post.payload, {
+      CompanyCode: "1000",
+      AccountingDocumentType: "FI",
+      DocumentDate: day,
+      PostingDate: day,
+      DocumentReferenceID: "LASRCT10000001",
+      AccountingDocumentHeaderText: "Customer Receipt",
+      TransactionCurrency: "INR",
+      _Item: [
+        { LineCategory: "G", GLAccount: "100100", AmountInTransactionCurrency: 2500.5, TransactionCurrency: "INR", AssignmentReference: "100352", DocumentItemText: "Customer Receipt" },
+        { LineCategory: "D", Customer: "700000121", AmountInTransactionCurrency: -2500.5, TransactionCurrency: "INR", AssignmentReference: "100352", DueCalculationBaseDate: day },
+      ],
+    });
+    assert.match(post.payload.PostingDate, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(patch.ifMatch, ETAG);
     assert.match(patch.path, /LasWebReceipt\(CompanyCode='1000',CustomerNo='700000121',ProductType='LAS',SanctionNo='100352',CollateralID='',DisbursementNo='70000008',ZrecDate=2026-10-14,SrNo='10000001'\)$/);
     assert.equal(patch.payload.Zstatus, "02");
+    assert.equal(patch.payload.DocumentNo, "1400000123");
     assert.equal(patch.payload.ChangedBy, "checker");
     assert.equal("Remark" in patch.payload, false);
 
-    // A rejection needs its reason, which goes to Remark.
+    // A rejection needs its reason, which goes to Remark; it posts no document.
     await assert.rejects(prepareCommand(s, checker, "receiptReject", { id }, cfg), /Rejection reason/);
     await prepareCommand(s, checker, "receiptReject", { id, reason: "Wrong UTR" }, cfg);
-    assert.deepEqual([fake.state.requests[1].payload.Zstatus, fake.state.requests[1].payload.Remark], ["03", "Wrong UTR"]);
+    const reject = fake.state.requests[2];
+    assert.deepEqual([reject.method, reject.payload.Zstatus, reject.payload.Remark, "DocumentNo" in reject.payload], ["PATCH", "03", "Wrong UTR", false]);
+    assert.equal(fake.state.requests.length, 3);
   });
+  // Reject does not need the accounting document service at all.
+  await live({ sets, respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(sapRow, s)];
+    await prepareCommand(s, checker, "receiptReject", { id: "1000/10000001", reason: "Wrong UTR" }, cfg);
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["PATCH"]);
+  }, null);
   // Decided in SAP meanwhile: refused, nothing written.
   const decided = { ...sapRow, Zstatus: "02" };
   await live({ sets: { [receiptPath(decided)]: () => ({ status: 200, body: { ...decided, "@odata.etag": ETAG } }) }, respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
@@ -205,9 +262,10 @@ test("the checker's Approve and Reject PATCH Zstatus with the row's ETag; the ma
 });
 
 test("a double Approve on one receipt reaches SAP once; the second is refused at once", async () => {
-  const sapRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+  const sapRow = pendingRow;
   const sets = { [receiptPath(sapRow)]: () => ({ status: 200, body: { ...sapRow, "@odata.etag": ETAG } }) };
-  await live({ sets, respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
+  const fi = fiAccDoc();
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
     const s = seed();
     facility(s);
     s.receipts = [receiptFromSap(sapRow, s)];
@@ -216,9 +274,106 @@ test("a double Approve on one receipt reaches SAP once; the second is refused at
     const first = prepareCommand(s, checker, "receiptApprove", { id }, cfg);
     const second = prepareCommand(s, checker, "receiptApprove", { id }, cfg);
     await assert.rejects(second, (e) => /already being decided in SAP/.test(e.message) && e.status === 409);
-    assert.deepEqual((await first).receiptDecision, { srNo: "10000001", companyCode: "1000", status: "02" });
-    assert.deepEqual(fake.state.requests.map((r) => r.method), ["PATCH"], "one decision written");
-    // Once the first has finished, the receipt can be acted on again (here: SAP still says pending).
-    await prepareCommand(s, checker, "receiptApprove", { id }, cfg);
+    assert.equal((await first).receiptDecision.document.number, "1400000123");
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST", "PATCH"], "one document, one decision");
+    // Once the first has finished, the receipt can be acted on again (here: SAP still says
+    // pending): the document posted is found by its reference, not posted again.
+    const again = await prepareCommand(s, checker, "receiptApprove", { id }, cfg);
+    assert.deepEqual([again.receiptDecision.document.number, again.receiptDecision.document.reused], ["1400000123", true]);
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST", "PATCH", "PATCH"]);
+    assert.equal(fi.docs.length, 1);
   });
+});
+
+test("SAP refusing the accounting document leaves the receipt pending: no PATCH, SAP's message shown", async () => {
+  const sets = { [receiptPath(pendingRow)]: () => ({ status: 200, body: { ...pendingRow, "@odata.etag": ETAG } }) };
+  const fi = fiAccDoc({ post: () => ({ status: 400, body: { error: { code: "F5/702", message: "Balance in transaction currency" } } }) });
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(pendingRow, s)];
+    await assert.rejects(
+      prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg),
+      /SAP did not post receipt 10000001's accounting document, so the receipt stays pending: Balance in transaction currency/,
+    );
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST"], "the receipt is not touched");
+  });
+});
+
+test("a lost answer to the posting is reported as unknown, and approving again takes the document SAP posted", async () => {
+  const sets = { [receiptPath(pendingRow)]: () => ({ status: 200, body: { ...pendingRow, "@odata.etag": ETAG } }) };
+  const fi = fiAccDoc();
+  let lost = true;
+  const respond = (payload, url, method) => {
+    const res = fi.respond(payload, url, method);
+    // SAP posts the document, but the answer never arrives (a timeout, as client.mjs reports it).
+    if (lost && url.pathname.endsWith("/JournalEntry")) {
+      lost = false;
+      return { status: 504, body: {} };
+    }
+    return res;
+  };
+  await live({ sets: { ...sets, ...fi.sets }, respond }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(pendingRow, s)];
+    await assert.rejects(prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg), /may or may not have been posted.*stays pending.*reference LASRCT10000001/);
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST"]);
+    const again = await prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg);
+    assert.deepEqual([again.receiptDecision.document.number, again.receiptDecision.document.reused], ["1400000123", true]);
+    assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST", "PATCH"], "no second posting");
+    assert.equal(fi.docs.length, 1);
+  });
+});
+
+test("a posted document whose receipt update fails is named, not undone; the retry records that document", async () => {
+  const sets = { [receiptPath(pendingRow)]: () => ({ status: 200, body: { ...pendingRow, "@odata.etag": ETAG } }) };
+  let patchFails = true;
+  const fi = fiAccDoc({
+    other: () => (patchFails ? { status: 400, body: { error: { message: "Field DocumentNo is read-only" } } } : { status: 200, body: {} }),
+  });
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(pendingRow, s)];
+    await assert.rejects(prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg), (e) => {
+      assert.match(e.message, /Receipt 10000001 was not approved: its accounting document was posted, but SAP did not record the receipt's approval: Field DocumentNo is read-only/);
+      assert.match(e.message, /Accounting document 1400000123 \(fiscal year 2027\) is posted in SAP and was not reversed/);
+      return true;
+    });
+    patchFails = false;
+    const again = await prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg);
+    assert.equal(again.receiptDecision.document.reused, true);
+    const methods = fake.state.requests.map((r) => r.method);
+    assert.deepEqual(methods, ["POST", "PATCH", "PATCH"], "one document only");
+    assert.equal(fake.state.requests[2].payload.DocumentNo, "1400000123");
+  });
+});
+
+test("approval posts nothing when SAP cannot say whether the receipt already has a document", async () => {
+  const sets = { [receiptPath(pendingRow)]: () => ({ status: 200, body: { ...pendingRow, "@odata.etag": ETAG } }) };
+  const fi = fiAccDoc({ lookup: () => ({ status: 500, body: { error: { message: "Filter on CompanyCod is required" } } }) });
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(pendingRow, s)];
+    await assert.rejects(prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg), /already has an accounting document, so none was posted and the receipt stays pending: Filter on CompanyCod is required/);
+    assert.equal(fake.state.requests, undefined, "nothing written");
+  });
+});
+
+test("a pending row that already names its document keeps it, and the receipt read back shows it", async () => {
+  const held = { ...pendingRow, DocumentNo: "1400000999" };
+  const sets = { [receiptPath(held)]: () => ({ status: 200, body: { ...held, "@odata.etag": ETAG } }) };
+  const fi = fiAccDoc();
+  await live({ sets: { ...sets, ...fi.sets }, respond: fi.respond }, async (fake, cfg) => {
+    const s = seed();
+    facility(s);
+    s.receipts = [receiptFromSap(held, s)];
+    const approved = await prepareCommand(s, checker, "receiptApprove", { id: "1000/10000001" }, cfg);
+    assert.equal(approved.receiptDecision.document.number, "1400000999");
+    assert.deepEqual(fake.state.requests.map((r) => [r.method, r.payload.DocumentNo]), [["PATCH", "1400000999"]]);
+  });
+  assert.equal(receiptFromSap({ ...pendingRow, Zstatus: "02", DocumentNo: "1400000999" }).documentNo, "1400000999");
+  assert.equal(receiptFromSap({ ...pendingRow, DocumentNo: "0000000000" }).documentNo, "");
 });

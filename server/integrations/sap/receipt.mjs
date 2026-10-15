@@ -17,9 +17,10 @@
  *   allocation ZbAmt (13-character string: what remains of the receipt once allocation
  *             began) and ZaFull (nothing remains), written by the checker's allocation
  *             (allocation.mjs); a receipt never allocated has neither, so all of it remains
- *   unused    AccType, DocumentNo, ZallcNo, Flow, FlowDesc, Zupd, ZcancFlag, ZcancApp,
- *             ZrefundAmt, ZrefundFlag, ZwriteOff: posting, refunds and cancellations, none
- *             of which LAS sends yet.
+ *   posting   DocumentNo (10): the FI accounting document the checker's Approve posted
+ *             (accounting-document.mjs), written with Zstatus 02
+ *   unused    AccType, ZallcNo, Flow, FlowDesc, Zupd, ZcancFlag, ZcancApp, ZrefundAmt,
+ *             ZrefundFlag, ZwriteOff: refunds and cancellations, none of which LAS sends yet.
  *
  * Amount is Edm.String, 13 characters: the column is typed TB_RFHA (a transaction number,
  * domain T_RFHA with conversion exit ALPHA), not an amount. It is always sent with two
@@ -33,13 +34,15 @@
  *   SanctionNo      the facility number, blank when the receipt names none
  *   CollateralID    blank: a receipt names no collateral
  *   DisbursementNo  the drawdown's TRM deal (Interest Rate Instrument), blank when none
- *   Zstatus         01 pending on create; the checker's decision sets 02 or 03 (+ Remark)
+ *   Zstatus         01 pending on create; the checker's decision sets 02 (+ DocumentNo) or
+ *                   03 (+ Remark)
  *
  * When LAS writes: one POST per receipt at the maker's submission, all or nothing (a
  * refused row deletes the rows already made); one PATCH at the checker's decision.
  */
 import { DomainError, command } from "../../services/index.mjs";
 import { MAX_RECEIPT_AMOUNT, RECEIPT_STATUS } from "../../services/receipts.mjs";
+import { postReceiptDocument } from "./accounting-document.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, sapStamp } from "./loan-sanction.mjs";
 import { readAll } from "./security-class.mjs";
@@ -154,6 +157,8 @@ export function receiptFromSap(row, { proposals = [], requests = [], customers =
     utrType: text(row.UtrType),
     utrNo: text(row.UtrNo),
     reference: text(row.UtrNo),
+    // The FI accounting document the approval posted; SAP may answer it zero-filled.
+    documentNo: /[1-9]/.test(text(row.DocumentNo)) ? text(row.DocumentNo) : "",
     amount: Number(row.Amount) || 0,
     currency: text(row.Currency) || "INR",
     tds: 0,
@@ -248,23 +253,31 @@ export async function createReceiptRows(s, u, b, service) {
  * is first run on a throwaway copy (checker role, four eyes, still pending, a reason for a
  * rejection), then the row gets Zstatus 02 or 03, the rejection's reason as Remark, and
  * the checker as ChangedBy, with the row's ETag. A 412 (changed since read) is retried
- * once. Returns { srNo, companyCode, status }.
+ * once. Returns { srNo, companyCode, status } and, on an approval, document.
+ *
+ * Approve posts the receipt's FI accounting document first (accounting-document.mjs), from
+ * the row as SAP holds it once it is read as still pending, and writes its number to the
+ * row's DocumentNo with Zstatus 02 in the same PATCH: SAP never holds an approved receipt
+ * without its document. The two are separate SAP transactions. A document posted whose
+ * receipt update then fails stays posted (only Reverse undoes it); the error names it, and
+ * approving again finds it by its reference rather than posting a second. A pending row
+ * that already names a DocumentNo keeps that document.
  */
 /* Decisions being sent to SAP, by receipt, so a double click cannot send two (the second
    is refused at once instead of reaching SAP and failing on the ETag). */
 const deciding = new Set();
-export async function decideReceiptRow(s, u, action, b, service) {
+export async function decideReceiptRow(s, u, action, b, service, accounting) {
   const draft = structuredClone(s);
   command(draft, u, action, b);
   if (deciding.has(b.id)) throw new DomainError(`Receipt ${b.id} is already being decided in SAP. Wait for it to finish.`, 409);
   deciding.add(b.id);
   try {
-    return await writeDecision(s, u, action, b, service, draft);
+    return await writeDecision(s, u, action, b, service, draft, accounting);
   } finally {
     deciding.delete(b.id);
   }
 }
-async function writeDecision(s, u, action, b, service, draft) {
+async function writeDecision(s, u, action, b, service, draft, accounting) {
   const r = s.receipts.find((x) => x.id === b.id);
   const decided = draft.receipts.find((x) => x.id === b.id);
   const status = action === "receiptApprove" ? APPROVED_STATUS : REJECTED_STATUS;
@@ -277,18 +290,36 @@ async function writeDecision(s, u, action, b, service, draft) {
     ChangedTime: stamp.time,
   };
   const path = receiptPath(r.sapKey);
+  let document;
+  // Once a document is posted, every failure names it: it is not undone.
+  const posted = () =>
+    document
+      ? ` Accounting document ${document.number}${document.fiscalYear ? ` (fiscal year ${document.fiscalYear})` : ""} is posted in SAP and was not reversed; ` +
+        `approving the receipt again records that document instead of posting another.`
+      : "";
   for (let attempt = 1; ; attempt++) {
     const read = await sapRequest(service, "GET", path);
-    if (read.status === 502) throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not recorded. ${odataErrorMessage(read.body)}`, 503);
-    if (read.status === 404) throw sapFailed(`SAP has no receipt ${r.srNo} in company code ${r.companyCode}, so the decision was not saved.`, 404);
+    if (read.status === 502) throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not recorded. ${odataErrorMessage(read.body)}${posted()}`, 503);
+    if (read.status === 404) throw sapFailed(`SAP has no receipt ${r.srNo} in company code ${r.companyCode}, so the decision was not saved.${posted()}`, 404);
     const etag = read.body?.["@odata.etag"];
-    if (read.status !== 200 || !etag) throw sapFailed(`SAP did not return receipt ${r.srNo} with an ETag, so its status cannot be changed safely.`, 502);
-    if (text(read.body.Zstatus) !== CREATE_STATUS) throw new DomainError(`Receipt ${r.srNo} has already been decided in SAP. Refresh the list.`);
+    if (read.status !== 200 || !etag) throw sapFailed(`SAP did not return receipt ${r.srNo} with an ETag, so its status cannot be changed safely.${posted()}`, 502);
+    if (text(read.body.Zstatus) !== CREATE_STATUS) throw new DomainError(`Receipt ${r.srNo} has already been decided in SAP. Refresh the list.${posted()}`);
+    if (status === APPROVED_STATUS) {
+      const held = text(read.body.DocumentNo);
+      if (!document && /[1-9]/.test(held)) document = { number: held, fiscalYear: "", companyCode: r.companyCode, reused: true };
+      document ??= await postReceiptDocument(accounting, receiptFromSap(read.body));
+      body.DocumentNo = document.number;
+    }
     const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
-    if (res.status >= 200 && res.status <= 299) return { srNo: r.srNo, companyCode: r.companyCode, status };
+    if (res.status >= 200 && res.status <= 299) return { srNo: r.srNo, companyCode: r.companyCode, status, ...(document && { document }) };
     if (res.status === 412 && attempt === 1) continue;
     if (res.status === 502)
-      throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not confirmed. ${odataErrorMessage(res.body)} Refresh the list to see whether SAP applied it before deciding again.`, 503);
-    throw sapFailed(`SAP did not record the decision on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+      throw sapFailed(`SAP could not be reached, so the decision on receipt ${r.srNo} was not confirmed. ${odataErrorMessage(res.body)} Refresh the list to see whether SAP applied it before deciding again.${posted()}`, 503);
+    throw sapFailed(
+      document
+        ? `Receipt ${r.srNo} was not approved: its accounting document was posted, but SAP did not record the receipt's approval: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}${posted()}`
+        : `SAP did not record the decision on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      502,
+    );
   }
 }
