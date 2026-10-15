@@ -26,6 +26,7 @@ function config(fake) {
       services: {
         lasDrawdown: svc,
         trmDealItem: svc,
+        lasFee: svc,
         trmIrate: { ...svc, defaults: { TransactionType: "100", ValuationClass: "006" } },
       },
     }),
@@ -46,6 +47,8 @@ function sap({ refuse = {} } = {}) {
         },
       }),
       "LasDrawdown(CompanyCode='9990',SrNo='20000007')": () => ({ status: 200, body: { SrNo: "20000007", status: "01", "@odata.etag": 'W/"dd-1"' } }),
+      // The drawdown's Fee/Charge in ZFS_LAS_WEB_T005, read for its ETag before its deal is named.
+      "ZC_FS_LAS_WEB_T005(SrNo='20000007')": () => ({ status: 200, body: { SrNo: "20000007", BelongsTo: "DRAWDOWN", TransactionNo: "", "@odata.etag": 'W/"fee"' } }),
     },
     respond: (payload, url, method) => {
       const at = decodeURIComponent(url.pathname);
@@ -263,4 +266,24 @@ test("Fee/Charges: posted on the new deal after its frequency, before the LasDra
       assert.equal(pre.instrument.feesPosted, 2);
     },
   );
+});
+
+test("a drawdown's T005 Fee/Charge: posted on the new deal, then its T005 row names the deal; a posted one is never posted again", async () => {
+  await live(async (fake, cfg) => {
+    const s = seed();
+    pending(s);
+    // As the workspace reads it from T005: the Drawdown Request ID, not yet posted.
+    s.requests[0].fees = [{ srNo: "20000007", belongsTo: "DRAWDOWN", flowType: "1901", amount: 10000, date: "2026-10-09", posted: false }];
+    await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "PATCH LasDrawdown"]);
+    const named = fake.state.requests.find((r) => /ZC_FS_LAS_WEB_T005/.test(r.path));
+    assert.deepEqual([named.payload.SanctionNo, named.payload.TransactionNo, named.payload.ChangedBy, named.ifMatch], ["100451", "70000001", "checker", 'W/"fee"']);
+  });
+  await live(async (fake, cfg) => {
+    const s = seed();
+    pending(s);
+    s.requests[0].fees = [{ srNo: "20000007", belongsTo: "DRAWDOWN", flowType: "1901", amount: 10000, date: "2026-10-09", transactionNo: "70000001", posted: true }];
+    await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "PATCH LasDrawdown"]);
+  });
 });

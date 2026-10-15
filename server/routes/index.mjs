@@ -16,6 +16,7 @@ import {
   verifyEmailOtp,
 } from "../controllers/vendor-request.controller.mjs";
 import {
+  getAllocationBook,
   getBusinessPartners,
   getCollateralMaster,
   getCompanyCodes,
@@ -54,6 +55,7 @@ export const routes = [
   { method: "GET", path: "/api/vendor-request/gstin", handler: lookupGstin },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
+  { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
   { method: "POST", path: "/api/command", handler: runCommand },
 ];
 

@@ -2,8 +2,9 @@
  * Fee/Charges rows, for the loan application form and the Drawdown Management popup:
  * per row a flow type, an amount and a date — nothing else is typed. Direction ("-") and
  * currency ("INR") are the server's, never shown. Flow types are SAP's own
- * (GET /api/sap/fee-flow-types: the configured codes, SAP's description shown, the code
- * kept). Rows are marked by their tick box: Add Charges, Delete Marked, Mark All and
+ * (GET /api/sap/fee-flow-types: the configured codes, shown "1901 - Loan: Processing Fees",
+ * only the code sent). One fee per sanction or drawdown: SAP's fee table, T005, is keyed by
+ * the request's number alone (server/integrations/sap/fee-register.mjs). Rows are marked by their tick box: Add Charges, Delete Marked, Mark All and
  * Demark All. The fees are posted to SAP when the checker's Approve generates the deal.
  */
 import React, { useEffect, useRef, useState } from "react";
@@ -16,12 +17,14 @@ import { indian, parseAmount } from "../utils/amount.js";
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
 let next = 0;
 export const newFee = () => ({ key: `fee-${++next}`, flowType: "", amount: "", date: "" });
+/* SAP's fee table (ZFS_LAS_WEB_T005) holds one fee per sanction or drawdown. */
+export const MAX_FEES = 1;
 
 /* SAP's fee flow types, fetched once and shared; a failure is retried next time. */
 let flowTypes;
 export const loadFeeFlowTypes = () =>
   (flowTypes ??= getFeeFlowTypes()
-    .then((r) => r.records.map((t) => ({ value: t.code, label: t.name ? `${t.name} (${t.code})` : t.code })))
+    .then((r) => r.records.map((t) => ({ value: t.code, label: t.name ? `${t.code} - ${t.name}` : t.code })))
     .catch((e) => {
       flowTypes = undefined;
       throw e;
@@ -138,7 +141,13 @@ export function FeeCharges({ value: rows, onChange, error }) {
         </table>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        <Button type="button" secondary onClick={() => change([...latest.current, newFee()])}>
+        <Button
+          type="button"
+          secondary
+          disabled={rows.length >= MAX_FEES}
+          tip={rows.length >= MAX_FEES ? "SAP keeps one Fee/Charge per sanction or drawdown." : undefined}
+          onClick={() => latest.current.length < MAX_FEES && change([...latest.current, newFee()])}
+        >
           <Plus size={15} />
           Add Charges
         </Button>
@@ -169,3 +178,53 @@ export function FeeCharges({ value: rows, onChange, error }) {
     </div>
   );
 }
+
+/*
+ * The maker's Fee/Charges as the checker reviews them (the application and drawdown
+ * approval pop-ups): flow type with SAP's description, amount, date, and whether the
+ * checker's Approve has posted it yet (ZFS_LAS_WEB_T005 names the deal once it has).
+ */
+export function FeeSummary({ fees, postedOn = "the deal" }) {
+  const [names, setNames] = useState(new Map());
+  useEffect(() => {
+    let open = true;
+    loadFeeFlowTypes().then(
+      (list) => open && setNames(new Map(list.map((t) => [t.value, t.label]))),
+      () => {},
+    );
+    return () => {
+      open = false;
+    };
+  }, []);
+  if (!fees?.length) return <p className="muted">No fees or charges.</p>;
+  return (
+    <div className="table-wrap" style={{ border: "1px solid var(--line)", borderRadius: 6 }}>
+      <table aria-label="Fees and charges" style={{ minWidth: 0 }}>
+        <thead>
+          <tr>
+            <th style={cell}>Flow Type</th>
+            <th style={cell} className="numeric">
+              Amount (₹)
+            </th>
+            <th style={cell}>Date</th>
+            <th style={cell}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fees.map((f, i) => (
+            <tr key={f.srNo ? `${f.srNo}-${i}` : i}>
+              <td style={cell}>{names.get(f.flowType) || f.flowType}</td>
+              <td style={cell} className="numeric">
+                {indian(f.amount)}
+              </td>
+              <td style={cell}>{shownDate(f.date)}</td>
+              <td style={cell}>{f.posted ? `Posted on ${f.transactionNo || postedOn}` : "Posted on approval"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+/* "2026-10-14" → "14-10-2026". */
+const shownDate = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || "") ? iso.slice(0, 10).split("-").reverse().join("-") : iso || "—");

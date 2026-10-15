@@ -41,6 +41,9 @@ export const verifyGstin = (gstin) =>
   request(`${VENDOR}/gstin?gstin=${encodeURIComponent(gstin)}`);
 export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
+// The open dues (T008) of a company code up to a key date, for the allocation waterfall.
+export const getAllocationBook = (companyCode, keyDate) =>
+  request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 

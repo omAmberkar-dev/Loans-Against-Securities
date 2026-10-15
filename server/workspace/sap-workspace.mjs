@@ -37,6 +37,7 @@ import {
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
 import { ALLOCATION_SET } from "../integrations/sap/allocation.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
+import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
 import { seed } from "./seed.mjs";
 
@@ -209,21 +210,30 @@ export const customersFromPartners = (partners) =>
     createdAt: "",
   }));
 
-/* One allocated T008 flow → the receipt's allocation line. */
+/* One allocated T008 flow → the receipt's allocation line: ZaAmt is everything allocated
+   to the flow so far, what remains Zamt − ZaAmt (allocation.mjs); the receipt it names
+   (ZrecNo) is the latest that paid it. */
 export const allocationFromSap = (f) => ({
   type: text(f.ZflowDesc) || text(f.Zflow),
   flowType: text(f.Zflow),
+  flowName: text(f.ZflowDesc),
   reference: `${unpadded(f.ZdisburseRfha)} / ${text(f.ZtransFlow)}`,
+  companyCode: text(f.Zbukrs),
+  customer: unpadded(f.Zcustomer),
+  sanctionNo: unpadded(f.ZsanctionNo),
   disbursementNo: unpadded(f.ZdisburseRfha),
+  payDate: f.ZpayDate || "",
   dueDate: f.ZdueDate || f.ZpayDate || "",
+  flowAmount: Number(f.Zamt) || 0,
   amount: Number(f.ZaAmt) || 0,
-  remaining: f.ZaFull === true ? 0 : Number(f.ZbAmt) || 0,
+  remaining: f.ZaFull === true ? 0 : Math.max(0, Math.round(((Number(f.Zamt) || 0) - (Number(f.ZaAmt) || 0)) * 100) / 100),
   date: f.ZallocDate || "",
   by: text(f.ChangedBy).toLowerCase(),
+  on: f.ChangedDate || "",
 });
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [] }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [] }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -232,6 +242,10 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
     applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)) }),
   );
   s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals));
+  // The maker's Fee/Charges (ZFS_LAS_WEB_T005), by the request's own number (fee-register.mjs).
+  const feeRows = fees.map(feeFromSap);
+  for (const p of s.proposals) p.fees = feeRows.filter((f) => f.belongsTo === BELONGS_TO.sanction && f.srNo === p.sapSrNo);
+  for (const r of s.requests) r.fees = feeRows.filter((f) => f.belongsTo === BELONGS_TO.drawdown && f.srNo === r.sapSrNo);
   s.loans = loansFromDrawdowns(s.requests);
   // Newest receipt first: SAP numbers them in order.
   s.receipts = receipts
@@ -252,7 +266,7 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
 /* The workspace, read from SAP now. Every list is required but the security names. */
 export async function loadWorkspace() {
   try {
-    const [applications, drawdowns, partners, securities, receipts, allocations] = await Promise.all([
+    const [applications, drawdowns, partners, securities, receipts, allocations, fees] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       readBusinessPartners(lasSancService()),
@@ -267,11 +281,14 @@ export async function loadWorkspace() {
         console.error(`SAP_ALLOCATION_READ_FAILED ${e.message}`);
         return [];
       }),
+      // The maker's Fee/Charges, posted at the checker's Approve. Required: an approval
+      // without them would post no fee.
+      readFeeRows(sapService("lasFee")),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
     // not enumerable, so never sent with the workspace.
-    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations } });
+    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations, fees } });
     return s;
   } catch (e) {
     throw new DomainError(

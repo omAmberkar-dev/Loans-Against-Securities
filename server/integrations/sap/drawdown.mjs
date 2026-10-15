@@ -240,6 +240,8 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         // (d.status is only there while the service has a status property.)
         checker: r?.approvedBy || "",
         reason: r?.reason || "",
+        // The maker's Fee/Charges (ZFS_LAS_WEB_T005), posted on the deal at the checker's Approve.
+        fees: r?.fees || [],
         facility: {
           limit: f ? Number(f.CreditLineAmount) : null,
           startDate: f?.StartTerm || "",

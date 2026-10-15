@@ -85,6 +85,7 @@ test("an application lives in SAP only: created, read back by SAP's key, deleted
       LasSanction: () => ({ status: 200, body: { value: row ? [row] : [] } }),
       LasDrawdown: empty,
       LasWebReceipt: empty,
+      ZC_FS_LAS_WEB_T005: empty,
       [ROW]: () => (row ? { status: 200, body: { ...row, "@odata.etag": ETAG } } : { status: 404, body: { error: { message: "Not found" } } }),
     },
     respond: (payload, url, method) => {
@@ -106,7 +107,7 @@ test("an application lives in SAP only: created, read back by SAP's key, deleted
     services,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { bp: svc, lasSanc: svc, trmSecClass: svc, trmMaster: svc, trmFac: svc, lasSanction: svc, lasDrawdown: svc, lasReceipt: svc },
+      services: { bp: svc, lasSanc: svc, trmSecClass: svc, trmMaster: svc, trmFac: svc, lasSanction: svc, lasDrawdown: svc, lasReceipt: svc, lasFee: svc },
     }),
   );
   const server = await startServer({ SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret" });

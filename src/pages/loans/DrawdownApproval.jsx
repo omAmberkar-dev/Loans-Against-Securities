@@ -16,6 +16,7 @@ import { unpadded } from "../../forms/workflowForms.js";
 import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { CompanyCode } from "../../components/SapName.jsx";
+import { FeeSummary } from "../../forms/FeeCharges.jsx";
 
 const DASH = "–";
 const shown = (v) => (v === undefined || v === null || v === "" ? DASH : v);
@@ -139,6 +140,12 @@ function DrawdownApprovalBody({ d, canDecide }) {
         <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
         <Item label="Interest Frequency">{shown(d.frequency)}</Item>
       </Card>
+      {d.fees?.length > 0 && (
+        <section className="dd-card">
+          <h3>Fees &amp; Charges</h3>
+          <FeeSummary fees={d.fees} />
+        </section>
+      )}
 
       {pending ? (
         <label className="dd-remarks">
