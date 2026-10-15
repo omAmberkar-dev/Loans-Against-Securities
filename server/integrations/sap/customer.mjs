@@ -1,14 +1,17 @@
 import { readFileSync } from "node:fs";
-import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
+import { ensureBankKey } from "./bank-key.mjs";
+import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createDrawdownRow, decideDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownRow, decideDrawdownRow, drawdownRowPath } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
-import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
+import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction } from "./loan-sanction.mjs";
+import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./fee-register.mjs";
+import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
-import { allocateFlow } from "./allocation.mjs";
+import { postAllocation } from "./allocation.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -125,6 +128,86 @@ export function buildCustomerPayload(customer) {
     },
     to_BusinessPartnerTax: { results: tax },
     to_Customer: { to_CustomerCompany: { results: [{ ...COMPANY }] } },
+    ...extrasPayload(customer),
+  };
+}
+
+/* What a Request customer account adds to a LAS customer (customerFromRequest): the year the
+   organisation was founded, its bank account (the same bank row the vendor app files, against a
+   bank key that exists: see bank-key.mjs) and its identification numbers. A customer without
+   them (every one LAS had before) adds nothing. */
+function extrasPayload(customer) {
+  const out = {};
+  if (customer.type !== "Individual" && /^\d{4}$/.test(str(customer.foundationYear)))
+    out.OrganizationFoundationDate = `/Date(${Date.UTC(Number(customer.foundationYear), 0, 1)})/`;
+  const bank = customer.bank;
+  if (bank?.ifsc && bank?.account)
+    out.to_BusinessPartnerBank = {
+      results: [
+        {
+          BankIdentification: "0001",
+          BankCountryKey: "IN",
+          BankNumber: str(bank.ifsc).toUpperCase(),
+          BankAccount: str(bank.account),
+          BankAccountHolderName: str(bank.holder).slice(0, 60),
+        },
+      ],
+    };
+  const ids = (customer.identifications || []).filter((i) => i.type && str(i.number));
+  if (ids.length)
+    out.to_BuPaIdentification = {
+      results: ids.map((i) => ({ BPIdentificationType: i.type, BPIdentificationNumber: str(i.number).slice(0, 60) })),
+    };
+  return out;
+}
+
+let identificationTypes;
+function loadIdentificationTypes() {
+  return (identificationTypes ??= JSON.parse(
+    readFileSync(new URL("../../../config/sap-customer-fields.json", import.meta.url), "utf8"),
+  ).identificationTypes || {});
+}
+
+/*
+ * A Request customer account request as the customer SAP creation reads it (the shape
+ * buildCustomerPayload takes): name, type, PAN, GSTIN, address, email, phone,
+ * founding year, bank account and identification numbers. The payload is India-only (country IN, an Indian region
+ * key from the state, an Indian mobile number), so a request for another country or phone code
+ * is refused by name rather than filed in SAP wrongly, where it could never be deleted.
+ */
+export function customerFromRequest(request) {
+  const v = request.values;
+  const types = loadIdentificationTypes();
+  if (str(v.registeredCountry || "India") !== "India")
+    throw new DomainError(
+      `LAS creates SAP customers with an Indian address only; this request's country is ${str(v.registeredCountry)}.`,
+      501,
+    );
+  if (str(v.vendorPhoneCode || "+91") !== "+91")
+    throw new DomainError(
+      `LAS creates SAP customers with an Indian mobile number only; this request's phone code is ${str(v.vendorPhoneCode)}.`,
+      501,
+    );
+  return {
+    id: request.id,
+    name: v.vendorLegalName,
+    type: v.vendorType,
+    pan: v.pan,
+    gst: v.gstin,
+    email: v.vendorEmail,
+    phone: v.vendorPhone,
+    address: v.registeredAddress1,
+    city: v.registeredCity,
+    state: v.registeredState,
+    pincode: v.registeredPostalCode,
+    foundationYear: v.yearEstablished,
+    bank: { ifsc: v.ifsc, account: v.accountNumber, holder: v.accountHolderName, name: v.bankName, branch: v.branchName },
+    identifications: [
+      { type: types.cin, number: v.cin },
+      { type: types.registrationNumber, number: v.registrationNumber },
+      { type: types.aadhaar, number: str(v.aadhaar).replace(/\s/g, "") },
+      { type: types.udyamNumber, number: v.udyamNumber },
+    ],
   };
 }
 
@@ -219,7 +302,7 @@ async function findByExternalId(customerId, service) {
  * uncertain outcome is resolved by asking SAP what it committed rather than by
  * reposting. This is why a timeout is safe — a blind retry could create a duplicate.
  */
-export async function createCustomer(customer, service) {
+export async function createCustomer(customer, service, beforeCreate) {
   if (customer.type === "Individual" && !PERSON_GROUPING_CONFIRMED)
     throw new DomainError(
       "The SAP business partner grouping for an individual customer is not confirmed, so LAS will not create one. Confirm the grouping with the SAP team (see docs/SAP-INTEGRATION.md), then enable it in server/integrations/sap/customer.mjs. Organisations are unaffected.",
@@ -229,6 +312,8 @@ export async function createCustomer(customer, service) {
   const existing = await findByExternalId(customer.id, service);
   if (existing) return { sapCustomer: String(existing), adopted: true };
 
+  // The bank key the bank row refers to, only once the partner is known not to exist yet.
+  if (beforeCreate) await beforeCreate();
   const res = await sapRequest(
     service,
     "POST",
@@ -275,6 +360,33 @@ export async function createCustomer(customer, service) {
  */
 const inFlight = new Set();
 
+/*
+ * Creates (or finds) the SAP customer business partner for a Request customer account request:
+ * the verified customer mapping, the bank key, and createCustomer's own look-up by request id,
+ * so a retry or a timeout never makes a second partner. One request at a time per id.
+ */
+export async function createCustomerForRequest(request, configPath) {
+  const service = sapCustomerService(configPath);
+  if (!service) return undefined;
+  const customer = customerFromRequest(request);
+  if (inFlight.has(request.id))
+    throw new DomainError("SAP customer creation is already in progress for this request.", 409);
+  inFlight.add(request.id);
+  try {
+    const bankMaster = customer.bank?.ifsc ? sapService("bankMaster", configPath) : undefined;
+    return await createCustomer(
+      customer,
+      service,
+      bankMaster && (() => ensureBankKey(bankMaster, str(customer.bank.ifsc).toUpperCase(), customer.bank.name, customer.bank.branch)),
+    );
+  } catch (error) {
+    console.error(`SAP_CUSTOMER_FAILED ${request.id}: ${error.message}`);
+    throw error;
+  } finally {
+    inFlight.delete(request.id);
+  }
+}
+
 /**
  * Runs the slow, outward-facing part of a command BEFORE the SQLite transaction opens.
  * `command()` is synchronous and runs inside BEGIN IMMEDIATE; holding that open across a
@@ -283,6 +395,33 @@ const inFlight = new Set();
  * Returns undefined for every action that does not talk to SAP, so the caller's fast path
  * is unchanged.
  */
+/* Removes a row SAP made (GET for its ETag, then DELETE); one already gone counts as removed. */
+async function deleteSapRow(service, path) {
+  const read = await sapRequest(service, "GET", path);
+  if (read.status === 404) return;
+  if (read.status !== 200) throw new DomainError(`SAP did not return the row: HTTP ${read.status}.`);
+  const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": read.body?.["@odata.etag"] || "*" });
+  if (res.status !== 204 && res.status !== 200) throw new DomainError(`SAP did not delete the row: HTTP ${res.status}.`);
+}
+
+/*
+ * The maker's Fee/Charge, saved in ZFS_LAS_WEB_T005 under the request SAP has just
+ * numbered (fee-register.mjs). If SAP refuses it, `undo` removes the request's own row
+ * again, so the request and its fee are saved together or not at all.
+ */
+async function saveFee(fees, row, undo, configPath) {
+  if (!fees.length) return undefined;
+  try {
+    return await createFeeRow(sapService("lasFee", configPath), row);
+  } catch (e) {
+    const undone = await undo().then(
+      () => "so the request was not saved either. Nothing was saved.",
+      (x) => `and removing the request SAP had already saved (${row.SrNo}) failed too: ${x.message} Remove it in SAP before saving again.`,
+    );
+    throw Object.assign(new DomainError(`${e.message} The Fee/Charge was not saved, ${undone}`, e.status || 502), { audit: "SAP_FEE_REGISTER_FAILED" });
+  }
+}
+
 export async function prepareCommand(s, u, action, b, configPath) {
   /* The loan application reads SAP's customer and company code lists (lookups.mjs)
      and, for its collateral lines, the collateral master exactly as Collateral Master
@@ -299,12 +438,32 @@ export async function prepareCommand(s, u, action, b, configPath) {
        number is stored on the application. A refusal refuses the save. */
     const service = sapLasSanctionService(configPath);
     if (!service) return pre;
-    return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
+    checkOneFee(b.fees);
+    const lasSanction = await createApplicationSanction(s, u, b, pre, service);
+    // Its Fee/Charge, kept in T005 under the Sanction Request No. until the checker's Approve.
+    const fee = await saveFee(
+      feesOf(b.fees),
+      buildFeeRow({ srNo: lasSanction.srNo, belongsTo: BELONGS_TO.sanction, fee: feesOf(b.fees)[0] || {}, user: u }),
+      () => deleteLasSanction({ companyCode: lasSanction.companyCode, sapSrNo: lasSanction.srNo }, service),
+      configPath,
+    );
+    return { ...pre, lasSanction, ...(fee && { feeRegistered: fee }) };
   }
   /* A drawdown request: its LasDrawdown row first (drawdown.mjs); SAP's SrNo is kept on
      the request. A refusal refuses the request. */
   if (action === "drawdownRequest") {
-    return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
+    checkOneFee(b.fees);
+    const service = sapService("lasDrawdown", configPath);
+    const lasDrawdown = await createDrawdownRow(s, u, b, service);
+    // Its Fee/Charge, kept in T005 under the Drawdown Request ID until the checker's Approve.
+    const p = s.proposals.find((x) => x.id === b.proposalId);
+    const fee = await saveFee(
+      feesOf(b.fees),
+      buildFeeRow({ srNo: lasDrawdown.srNo, belongsTo: BELONGS_TO.drawdown, sanctionNo: p?.sanctionNo, fee: feesOf(b.fees)[0] || {}, user: u }),
+      () => deleteSapRow(service, drawdownRowPath(lasDrawdown.companyCode, lasDrawdown.srNo)),
+      configPath,
+    );
+    return { lasDrawdown, ...(fee && { feeRegistered: fee }) };
   }
   /* The checker's decision on a drawdown. Approve: the drawdown's TRM deal
      (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
@@ -318,6 +477,10 @@ export async function prepareCommand(s, u, action, b, configPath) {
       instrument = await createDrawdownInstrument(s, u, b, {
         instrument: sapService("trmIrate", configPath),
         dealItem: sapService("trmDealItem", configPath),
+        // Only looked up when there is a fee to post.
+        get feeRegister() {
+          return sapService("lasFee", configPath);
+        },
       });
     try {
       const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), instrument?.number);
@@ -333,23 +496,15 @@ export async function prepareCommand(s, u, action, b, configPath) {
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
   if (action === "receiptApprove" || action === "receiptReject")
+    return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
+  /* The checker's allocation run: the waterfall, worked out again on SAP's latest dues and
+     receipts, posted due by due to T008 and T007 (allocation.mjs). */
+  if (action === "allocationPost")
     return {
-      receiptDecision: await decideReceiptRow(
-        s,
-        u,
-        action,
-        b,
-        sapService("lasReceipt", configPath),
-        action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
-      ),
-    };
-  /* The checker's allocation against one flow of a due: the T008 row, then the receipt's
-     remainder (allocation.mjs). */
-  if (action === "flowAllocate")
-    return {
-      allocation: await allocateFlow(s, u, b, {
+      allocationRun: await postAllocation(s, u, b, {
         allocation: sapService("lasAllocation", configPath),
         receipt: sapService("lasReceipt", configPath),
+        master: sapService("trmMaster", configPath),
       }),
     };
   /* Deleting an application deletes its SAP row first. */
@@ -377,6 +532,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
       get dealItem() {
         return sapService("trmDealItem", configPath);
       },
+      get feeRegister() {
+        return sapService("lasFee", configPath);
+      },
     });
   }
   /* Collateral master maintenance is a write to SAP and nothing else. */
@@ -390,6 +548,26 @@ export async function prepareCommand(s, u, action, b, configPath) {
       configPath ? lasSancService(configPath) : undefined,
       sapService("trmMaster", configPath),
     );
+  }
+  /* The checker's Approve of a Request customer account request, in live mode: the customer
+     business partner (createCustomer, the same operation the operations approval uses) is
+     created in SAP first, and the request is approved only if that succeeds. Simulation makes
+     no SAP call; the command then writes a local reference. */
+  if (action === "customerRequestApprove") {
+    const service = sapCustomerService(configPath);
+    if (!service) return undefined;
+    const request = (s.customerRequests || []).find((x) => x.id === b.id);
+    if (!request) throw new DomainError("Record not found.", 404);
+    /* Authorisation BEFORE the irreversible write, as for customerOpsApprove: an SAP business
+       partner can be blocked or archived, never deleted. command() repeats these checks. */
+    if (!permissions.customerRequestApprove.includes(u.role))
+      throw new DomainError("Your role cannot perform this action.");
+    if (u.username === request.createdBy)
+      throw new DomainError("Maker and checker must be different users.");
+    if (request.status !== "Pending") throw new DomainError("Only a pending request can be approved.");
+    // Already has its business partner (a retry after a failed save): adopt it, never create another.
+    if (request.sapCustomer) return { sapCustomer: request.sapCustomer, adopted: true };
+    return await createCustomerForRequest(request, configPath);
   }
   if (action !== "customerOpsApprove") return undefined;
   const service = sapCustomerService(configPath);

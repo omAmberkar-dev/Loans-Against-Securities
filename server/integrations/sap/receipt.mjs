@@ -169,6 +169,9 @@ export function receiptFromSap(row, { proposals = [], requests = [], customers =
     createdOn: created.date,
     ...(decided === RECEIPT_STATUS.approved && { approvedBy: decidedBy, approvedOn: changed.date }),
     ...(status === RECEIPT_STATUS.rejected && { rejectedBy: decidedBy, rejectedOn: changed.date, reason: text(row.Remark) }),
+    // Cancelled or written off: never allocated (the prototype's get_master_data).
+    cancelled: row.ZcancFlag === true || !!text(row.ZcancApp),
+    writtenOff: !!text(row.ZwriteOff),
     // Its allocations are the T008 flows that name it (sap-workspace.mjs).
     allocations: [],
     remaining,

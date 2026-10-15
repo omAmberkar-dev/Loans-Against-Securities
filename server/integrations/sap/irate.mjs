@@ -29,6 +29,7 @@ import { addMonths } from "../../services/schedule.mjs";
 import { CALC_METHODS, keyOf } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { postFees } from "./fees.mjs";
+import { markFeePosted } from "./fee-register.mjs";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
 
@@ -163,8 +164,9 @@ export async function createDrawdownInstrument(s, u, b, services) {
       await configureFrequency(p, r, progress.number, strategy, services.dealItem);
       progress.frequencySet = true;
     }
-    // The maker's Fee/Charges on the deal, now that SAP has numbered it.
-    const fees = r.fees || [];
+    // The maker's Fee/Charges (T005) on the deal, now that SAP has numbered it; a fee whose
+    // T005 row already names its deal was posted before.
+    const fees = (r.fees || []).filter((f) => !f.posted);
     if (progress.feesPosted < fees.length) {
       try {
         progress.feesPosted = await postFees(services.dealItem, p.companyCode, progress.number, fees, progress.feesPosted);
@@ -172,6 +174,17 @@ export async function createDrawdownInstrument(s, u, b, services) {
         progress.feesPosted = e.feesPosted ?? progress.feesPosted;
         throw Object.assign(e, {
           message: `${e.message} Instrument ${progress.number} was created in SAP (company code ${p.companyCode}); Approve again to post the remaining fees.`,
+        });
+      }
+    }
+    // Each posted fee's T005 row gets the Sanction No and the deal it was posted on.
+    for (const f of fees.filter((x) => x.srNo)) {
+      try {
+        await markFeePosted(services.feeRegister, f.srNo, { sanctionNo: p.sanctionNo, transactionNo: progress.number }, u);
+      } catch (e) {
+        throw Object.assign(e, {
+          message: `${e.message} Instrument ${progress.number} was created and its Fee/Charge posted; Approve again to update T005 (the fee is not posted twice).`,
+          audit: "SAP_FEE_REGISTER_FAILED",
         });
       }
     }

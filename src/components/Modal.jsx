@@ -50,8 +50,9 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
     >
       <div
         ref={ref}
-        // wide: true for a detail view; "full" for a form whose table needs every inch.
-        className={"modal " + (wide ? "wide " : "") + (wide === "full" ? "full" : "")}
+        // wide: true for a detail view; "review" a little narrower (the application under
+        // review); "full" for a form whose table needs every inch.
+        className={"modal " + (wide ? "wide " : "") + (wide === "full" ? "full" : wide === "review" ? "review" : "")}
         role="dialog"
         aria-modal="true"
         aria-label={title}

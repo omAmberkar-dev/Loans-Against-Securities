@@ -5,6 +5,7 @@ import {
   sapLasSanctionService,
 } from "../integrations/sap/customer.mjs";
 import { syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
+import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 
@@ -29,7 +30,7 @@ const SAP_ACTIONS = new Set([
   "receiptSubmit",
   "receiptApprove",
   "receiptReject",
-  "flowAllocate",
+  "allocationPost",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -63,6 +64,9 @@ const unfinished = new Map();
 
 export async function runCommand({ req, res, user: u }) {
   const b = await readJsonBody(req);
+  /* Customer requests are SAP's rows (ZFS_SD_LASWEB): their commands go there, never to a
+     local store (customer-request-sap.controller.mjs). */
+  if (String(b.action).startsWith("customerRequest")) return sapCustomerRequestCommand({ req, res, user: u, body: b });
   const payload = b.payload || {};
   const s = await loadWorkspace();
   const refused = refusal(s, b, u);
@@ -167,14 +171,20 @@ export async function runCommand({ req, res, user: u }) {
         ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
         : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
+  /* An allocation run names what it posted, run by run. */
   }
-  if (pre?.allocation) {
-    const a = pre.allocation;
+  if (pre?.allocationRun) {
+    const { results } = pre.allocationRun;
+    const ok = results.filter((r) => r.status === "S");
+    const total = ok.reduce((a, r) => a + r.allocated, 0);
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      allocation: a,
-      message: `Allocated ${a.amount.toFixed(2)} from receipt ${a.srNo}. ${a.fullyAllocated ? "The flow is fully allocated" : `The flow has ${a.flowRemaining.toFixed(2)} remaining`}; receipt ${a.srNo} has ${a.receiptRemaining.toFixed(2)} left to allocate.`,
+      allocationRun: pre.allocationRun,
+      message:
+        ok.length === results.length
+          ? `Allocation posted: ${total.toFixed(2)} to ${ok.reduce((a, r) => a + r.posted, 0)} due(s).`
+          : `Allocation partly posted: ${ok.length} of ${results.length} run(s), ${total.toFixed(2)} in all. See the result for what was not posted.`,
     });
   }
   /* A collateral master write names the security class SAP numbered or changed. */

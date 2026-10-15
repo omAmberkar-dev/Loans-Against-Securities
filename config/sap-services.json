@@ -109,8 +109,17 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmdealitem_o4_api/srvd_a2x/sap/zfs_sd_trmdealitem/0001",
       "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR). FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business",
       "defaults": {
-        "FeeFlowTypes": []
+        "FeeFlowTypes": ["1901"]
       }
+    },
+    "lasFee": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t005_o4/srvd_a2x/sap/zapi_fs_las_web_t005_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T005_O4 (OData V4) — the Fee/Charges register, ZFS_LAS_WEB_T005 (ZC_FS_LAS_WEB_T005): the maker's fee saved with the sanction or drawdown (SrNo = its request number, BelongsTo SANCTION / DRAWDOWN), its SanctionNo and TransactionNo written when the checker's Approve posts it"
     },
     "lasReceipt": {
       "kind": "odata",
@@ -144,7 +153,10 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t008_o4/srvd_a2x/sap/zapi_fs_las_web_t008_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made; the checker's allocation PATCHes a flow's ZaAmt / ZbAmt / ZaFull with the receipt (ZrecNo, ZrecDate). Currency: sent with every amount (SAP requires it)",
       "defaults": {
-        "Currency": "INR"
+        "Currency": "INR",
+        "$comment": "FlowPriority: same-date allocation order, lower first (human 2026-10-14: 1200 interest, then 1120 final repayment, then every other flow type at 99). GstFlowTypes: the CGST / SGST / IGST flow types a charge's GST is paid with (ZFS_SD_TRMMASTER FlowType, contract type 5).",
+        "FlowPriority": { "1200": 1, "1120": 2 },
+        "GstFlowTypes": { "cgst": "1916", "sgst": "1917", "igst": "1915" }
       }
     },
     "trmMaster": {
@@ -154,6 +166,22 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmmaster_o4_api/srvd_a2x/sap/zfs_sd_trmmaster/0001",
       "description": "ZFS_SD_TRMMASTER (OData V4, read-only) — TRM customising; ProductType feeds the collateral master's Product type list"
+    },
+    "bankMaster": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_bankmaster_o4_api/srvd_a2x/sap/zfs_sd_bankmaster/0001",
+      "description": "ZFS_SD_BANKMASTER (OData V4) - SAP bank keys by IFSC; a customer's bank row can only refer to a key that exists here (the vendor app's bank master service, same host)"
+    },
+    "lasWeb": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasweb_o4_api/srvd_a2x/sap/zfs_sd_lasweb/0001",
+      "description": "ZFS_SD_LASWEB (OData V4) - entity set LasWebTP, the custom table of Request customer account requests (CUSTOMER_STORE=sap); keyed by RequestID"
     }
   }
 }

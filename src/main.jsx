@@ -22,6 +22,8 @@ import "./styles/shell.css";
 import "./styles/reports.css";
 // Day theme colours (70% white, 30% blue), after the base sheets.
 import "./styles/theme.css";
+import "./styles/vendorRequest.css";
+import "./styles/customerQueue.css";
 import { App } from "./App.jsx";
 import { TooltipLayer } from "./components/Tooltip.jsx";
 

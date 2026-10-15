@@ -1,0 +1,136 @@
+/*
+ * Request customer account: the steps, option lists and field rules of the form, and the one
+ * function that checks a request against them. The screen (src/pages/customers) and the
+ * server (vendor-request.mjs) both import this file, so they cannot disagree about what a
+ * valid request is. Plain data and functions only: no Node and no browser APIs, so it is
+ * safe to bundle into the frontend.
+ */
+export const FORM_STEPS = [
+  { id: 1, title: "Customer", longTitle: "Customer Information" },
+  { id: 2, title: "Address", longTitle: "Address Details" },
+  { id: 3, title: "Bank", longTitle: "Bank Details" },
+  { id: 4, title: "Review", longTitle: "Review and Submit" },
+];
+
+/* The fields each step asks for (the review step has none of its own). */
+export const STEP_FIELDS = [
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "assignedRm", "udyamNumber"],
+  ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry", "cin"],
+  ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
+];
+
+/* The parts of the form a checker can send a request back for (the steps the maker filled in). */
+export const CORRECTION_AREAS = ["Customer information", "Address details", "Bank details", "Supporting documents"];
+/* The shortest reason or remark a rejection or a return takes. */
+export const MIN_REASON_LENGTH = 5;
+
+export const VENDOR_TYPES = ["Individual", "Organization"];
+/* The types that are incorporated entities, which also give a CIN. */
+export const INCORPORATED_TYPES = ["Organization"];
+export const MSME_STATUSES = ["Registered", "Not registered", "Not applicable"];
+export const RELATIONSHIP_MANAGERS = ["Priya Nair", "Arjun Verma", "Kavita Rao"];
+export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "SGD", "AED"];
+export const INDIAN_STATES = ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
+
+/* India first (the default), then every other country alphabetically. */
+export const DEFAULT_COUNTRY = "India";
+export const COUNTRIES = [DEFAULT_COUNTRY, ...["Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Comoros", "Congo", "Costa Rica", "Croatia", "Cuba", "Cyprus", "Czech Republic", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana", "Greece", "Grenada", "Guatemala", "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland", "Indonesia", "Iran", "Iraq", "Ireland", "Israel", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kiribati", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macau", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands", "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar", "Romania", "Russia", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia", "Solomon Islands", "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste", "Togo", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Tuvalu", "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe"]];
+
+export const DEFAULT_COUNTRY_CODE = "+91";
+/* A national number is 4-14 digits worldwide (E.164 caps the whole number at 15 with the
+   code). India is stricter: exactly 10 digits, and a mobile number starts with 6-9. */
+const PHONE_RULES = {
+  "+91": { max: 10, pattern: /^[6-9]\d{9}$/, message: "Enter a valid 10-digit mobile number" },
+};
+const DEFAULT_PHONE_RULE = { max: 14, pattern: /^\d{4,14}$/, message: "Enter a valid phone number (4-14 digits)" };
+export const phoneRuleFor = (code) => PHONE_RULES[code] || DEFAULT_PHONE_RULE;
+export const isValidPhone = (code, number) => phoneRuleFor(code).pattern.test(String(number ?? "").replace(/\s/g, ""));
+/* The code and number run together: "+919998832823". */
+export const joinPhone = (code, number) => (number ? `${code || DEFAULT_COUNTRY_CODE}${number}` : "");
+
+export const AADHAAR_LENGTH = 12;
+export const aadhaarDigits = (value = "") => String(value).replace(/\D/g, "").slice(0, AADHAAR_LENGTH);
+
+export const EMAIL_PATTERN = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+export const PIN_PATTERN = /^[1-9]\d{5}$/;
+
+/* Supporting documents: every one optional. `max` is how many files a slot takes. */
+export const DOCUMENT_TYPES = [
+  { key: "pan", label: "PAN card", max: 1 },
+  { key: "aadhaar", label: "Aadhaar card", max: 1 },
+  { key: "gstin", label: "GST registration certificate", max: 1 },
+  { key: "bank", label: "Bank account proof", hint: "Cancelled cheque or bank statement", max: 1 },
+  { key: "cin", label: "CIN / certificate of incorporation", max: 1 },
+  { key: "other", label: "Other supporting documents", hint: "Up to 3 files", max: 3 },
+];
+export const DOCUMENT_ACCEPT = ".pdf,.jpg,.jpeg,.png";
+export const DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+const DOCUMENT_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];
+
+/* Why a file (anything with a name and a size) cannot be attached, or "". */
+export function documentProblem({ name, size }) {
+  const lower = String(name ?? "").toLowerCase();
+  if (!DOCUMENT_EXTENSIONS.some((e) => lower.endsWith(e))) return `${name}: only PDF, JPG or PNG files are accepted.`;
+  if (size > DOCUMENT_MAX_BYTES) return `${name}: each file must be 5 MB or smaller.`;
+  if (!size) return `${name}: the file is empty.`;
+  return "";
+}
+
+export const emptyRequest = () => ({
+  vendorLegalName: "", vendorPhoneCode: DEFAULT_COUNTRY_CODE, vendorPhone: "", vendorEmail: "",
+  vendorType: "", yearEstablished: "", currency: "INR", registrationNumber: "", msmeStatus: "Not registered",
+  assignedRm: "", udyamNumber: "",
+  registeredAddress1: "", registeredCity: "", registeredState: "", registeredPostalCode: "", registeredCountry: DEFAULT_COUNTRY,
+  pan: "", gstin: "", aadhaar: "", cin: "",
+  accountHolderName: "", bankName: "", branchName: "", accountNumber: "", ifsc: "",
+  accurateDeclaration: false, termsDeclaration: false,
+});
+
+/*
+ * Every problem with a request, as { field: message } (empty when it is valid). A missing
+ * required field says so; a format rule only speaks once the field has something in it.
+ */
+export function validateVendorRequest(values) {
+  const text = (name) => String(values[name] ?? "").trim();
+  const errors = {};
+  const need = (name, label) => {
+    if (!text(name)) errors[name] = `${label} is required`;
+    return !errors[name];
+  };
+  const format = (name, ok, message) => {
+    if (text(name) && !ok) errors[name] = message;
+  };
+
+  need("vendorLegalName", "Customer legal name");
+  need("vendorPhoneCode", "Country code");
+  need("vendorPhone", "Phone number");
+  if (need("vendorEmail", "Email address")) format("vendorEmail", EMAIL_PATTERN.test(text("vendorEmail")), "Enter a valid email address");
+  need("vendorType", "Customer type");
+  format("yearEstablished", /^\d{4}$/.test(text("yearEstablished")) && +text("yearEstablished") <= new Date().getFullYear(), "Enter a valid year");
+  need("currency", "Currency");
+  need("registrationNumber", "Registration number");
+  need("msmeStatus", "MSME status");
+  need("registeredAddress1", "Address");
+  need("registeredCity", "City");
+  need("registeredState", "State");
+  need("registeredPostalCode", "Postal code");
+  if (need("registeredCountry", "Country")) format("registeredCountry", COUNTRIES.includes(text("registeredCountry")), "Select a country from the list");
+  need("pan", "Tax identification number");
+  need("accountHolderName", "Account holder name");
+  need("bankName", "Bank name");
+  need("branchName", "Branch name");
+  if (need("accountNumber", "Account number")) format("accountNumber", /^\d{6,34}$/.test(text("accountNumber")), "Enter a valid 6–34 digit account number");
+  need("ifsc", "IFSC code");
+
+  if (text("msmeStatus") === "Registered" && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
+  format("pan", PAN_PATTERN.test(text("pan")), "Enter a valid PAN, e.g. ABCDE1234F");
+  format("registeredPostalCode", /^\d{6}$/.test(text("registeredPostalCode")), "Enter a valid 6-digit PIN code");
+  format("gstin", GSTIN_PATTERN.test(text("gstin")), "Enter a valid 15-character GSTIN");
+  format("aadhaar", /^[2-9]\d{11}$/.test(text("aadhaar").replace(/\s/g, "")), "Enter a valid 12-digit Aadhaar number");
+  const phone = phoneRuleFor(text("vendorPhoneCode"));
+  format("vendorPhone", phone.pattern.test(text("vendorPhone").replace(/\s/g, "")), phone.message);
+  format("ifsc", /^[A-Z]{4}0[A-Z0-9]{6}$/.test(text("ifsc")), "Enter a valid IFSC, e.g. HDFC0001234");
+  return errors;
+}

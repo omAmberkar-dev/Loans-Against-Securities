@@ -12,6 +12,53 @@ import {
   valuation,
 } from "./valuation.mjs";
 import { drawable, pendingDrawdowns } from "./commands/loans.mjs";
+/*
+ * The collections an administrator's reset empties: everything the workspace has
+ * transacted. What is NOT here is the point of the list — the loan products and their
+ * SAP product types, the securities master and the LTV and policy settings stay, because
+ * they are how the product is configured rather than what it has done. The coded status
+ * tables (stages, pledgeStages) live in code and cannot be reset at all.
+ */
+export const RESET_COLLECTIONS = [
+  "customers",
+  "customerRequests",
+  "proposals",
+  "collateral",
+  "loans",
+  "requests",
+  "receipts",
+  "invoices",
+  "margins",
+  "sales",
+  "mandates",
+  "presentations",
+  "journals",
+  "notifications",
+  "runs",
+];
+/**
+ * Empties the workspace back to its configuration, and returns how many records of each
+ * kind went. The audit trail is append-only and survives: a record of what was removed is
+ * the one thing a reset must not remove, and the reset itself becomes its newest row.
+ */
+export function resetWorkspace(s, u) {
+  const removed = {};
+  for (const key of RESET_COLLECTIONS) {
+    removed[key] = (s[key] || []).length;
+    s[key] = [];
+  }
+  /* Customer codes are numbered from a counter in the workspace, not from the records,
+     so it has to go back with them — otherwise the first customer created after a reset
+     would be LASC-000006 on an empty book. */
+  s.counters = { ...s.counters, customerCode: 0 };
+  const detail =
+    Object.entries(removed)
+      .filter(([, n]) => n > 0)
+      .map(([kind, n]) => `${kind}: ${n}`)
+      .join(", ") || "nothing to remove";
+  audit(s, u, "WORKSPACE_RESET", "LAS Central", detail);
+  return removed;
+}
 export function snapshot(s) {
   migrate(s);
   const loans = s.loans.map((l) => {
@@ -34,6 +81,7 @@ export function snapshot(s) {
       ...c,
       documents: c.documents.map(({ content, ...d }) => d),
     })),
+    customerRequests: s.customerRequests || [],
     stages,
     pledgeStages,
     productCategories,

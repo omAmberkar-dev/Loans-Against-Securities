@@ -43,7 +43,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01" };
   // Two requests from the maker: one to reject, one to approve.
   const toReject = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 10000, productType: "23A", ...terms }).id;
-  const toApprove = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 20000, ...terms }).id;
+  const toApprove = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 20000, ...terms, fees: [{ flowType: "1901", amount: 2500, date: p.startDate }] }).id;
   const sent = [];
   dom.window.fetch = async (url, init) => {
     const ok = (data) => ({ ok: true, json: async () => data });
@@ -58,6 +58,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
           available: (x, r) => Math.max(0, drawingPower(state, x) - pendingDrawdowns(state, x.id)) + (r?.status === "Pending" ? r.amount : 0),
         }),
       });
+    if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
     if (url === "/api/sap/drawdown-product-types") return ok({ records: [{ code: "23A", name: "Loan Txn: LAS", category: "550" }] });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
@@ -139,6 +140,10 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // Approve needs no remarks; legacy-style terms without a product type show "–".
   await open(toApprove);
   assert.deepEqual(value("Product Type"), ["–"]);
+  // The maker's Fee/Charge, shown to the checker: code and SAP's name, amount, date, not yet posted.
+  const fees = () => [...dialog().querySelectorAll('table[aria-label="Fees and charges"] tbody tr')].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  await until(() => fees()[0]?.[0] === "1901 - Loan: Processing Fees", "fee shown");
+  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", p.startDate.split("-").reverse().join("-"), "Posted on approval"]]);
   button("Approve").click();
   await until(() => !dialog(), "closed after approve");
   assert.deepEqual(sent[1], { action: "requestDecide", payload: { id: toApprove, decision: "Approve", reason: "" } });

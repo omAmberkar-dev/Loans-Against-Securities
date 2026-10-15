@@ -49,6 +49,10 @@ export function AppShell({ children }) {
     user,
   } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
+  /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
+     Onboarding Approval", without the shared eyebrow and description. The maker (and admin)
+     keep the page's own heading. */
+  const approvalsHeading = page === "customers" && checker && !maker;
   /* The Loans badge: requests waiting on this user. Only a checker (or admin) decides
      them, and never their own (maker and checker must differ), so a maker sees none. */
   const waiting = checker ? pending.filter((r) => r.createdBy !== user.username).length : 0;
@@ -195,17 +199,21 @@ export function AppShell({ children }) {
         <main className="content">
           <header className="page-heading">
             <div>
-              <span className="eyebrow">
-                {page === "overview"
-                  ? "Operations overview"
-                  : "Lending & collateral management"}
-              </span>
+              {!approvalsHeading && (
+                <span className="eyebrow">
+                  {page === "overview"
+                    ? "Operations overview"
+                    : "Lending & collateral management"}
+                </span>
+              )}
               <h1>
                 {page === "overview"
                   ? "Your lending operations, at a glance."
-                  : current[1]}
+                  : approvalsHeading
+                    ? "Customer Onboarding Approval"
+                    : current[1]}
               </h1>
-              <p>{DESC[page] || DESC.overview}</p>
+              {!approvalsHeading && <p>{DESC[page] || DESC.overview}</p>}
             </div>
             <div className="heading-actions">
               {page === "overview" ? (

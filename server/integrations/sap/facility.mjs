@@ -33,6 +33,7 @@ import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readCollateralLines, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
 import { postFees } from "./fees.mjs";
+import { markFeePosted } from "./fee-register.mjs";
 
 export const FACILITY_SET = "Facility";
 
@@ -269,8 +270,9 @@ export async function approveApplication(s, u, b, services) {
         }
       }
 
-      // Stage 2b: the maker's Fee/Charges on the facility, now that SAP has numbered it.
-      const fees = p.fees || [];
+      // Stage 2b: the maker's Fee/Charges (T005) on the facility, now that SAP has numbered
+      // it; a fee whose T005 row already names its deal was posted before.
+      const fees = (p.fees || []).filter((f) => !f.posted);
       if (progress.feesPosted < fees.length) {
         try {
           progress.feesPosted = await postFees(services.dealItem, p.companyCode, progress.facility.number, fees, progress.feesPosted);
@@ -278,6 +280,16 @@ export async function approveApplication(s, u, b, services) {
           progress.feesPosted = e.feesPosted ?? progress.feesPosted;
           throw stageError(e, `Sanction No ${progress.facility.number} generated, but its Fee/Charges were not all posted (${progress.feesPosted} of ${fees.length})`, progress, "SAP_FEE_FAILED", {
             t001: `ZFS_LAS_WEB_T001 is not updated yet; Approve again to post the remaining fees, then Sanction No ${progress.facility.number} is written.`,
+          });
+        }
+      }
+      // Stage 2c: each posted fee's T005 row gets the Sanction No and the deal it was posted on.
+      for (const f of fees.filter((x) => x.srNo)) {
+        try {
+          await markFeePosted(services.feeRegister, f.srNo, { sanctionNo: progress.facility.number, transactionNo: progress.facility.number }, u);
+        } catch (e) {
+          throw stageError(e, `Sanction No ${progress.facility.number} generated and its Fee/Charge posted, but ZFS_LAS_WEB_T005 was not updated`, progress, "SAP_FEE_REGISTER_FAILED", {
+            t001: `ZFS_LAS_WEB_T001 is not updated yet; Approve again to update T005 row ${f.srNo} (the fee is not posted twice), then Sanction No ${progress.facility.number} is written.`,
           });
         }
       }

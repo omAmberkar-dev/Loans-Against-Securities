@@ -163,6 +163,7 @@ export function seed() {
     proposals,
     collateral,
     loans,
+    customerRequests: [],
     audit: [
       {
         id: "AUD-SEED",

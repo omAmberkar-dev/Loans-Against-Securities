@@ -2,7 +2,7 @@ import { sendJson } from "../http/response.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
-import { readDues, readNextDueMonths } from "../integrations/sap/allocation.mjs";
+import { gstTypesOf, readBook } from "../integrations/sap/allocation.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
@@ -82,18 +82,14 @@ export async function getDrawdowns({ res }) {
 }
 
 /*
- * GET /api/sap/allocation-dues?month=YYYY-MM&customer=&sanction=&disbursement= — the dues
- * falling due in the month (required), with the optional filters together (AND): SAP's
- * T008 flows linked to them, grouped by disbursement and due date, each with what remains
- * of it (allocation.mjs). With none, nextDueMonths: the next months that have dues.
+ * GET /api/sap/allocation-book?companyCode=&keyDate= — the open dues of a company code up
+ * to the key date, money paid out left out (allocation.mjs readBook): what the checker's
+ * Allocations page previews the waterfall on. With the GST flow types the waterfall needs.
  */
-export async function getAllocationDues({ res, url }) {
+export async function getAllocationBook({ res, url }) {
   const q = url.searchParams;
   const s = await loadWorkspace();
-  const filters = { month: q.get("month"), customer: q.get("customer"), sanction: q.get("sanction"), disbursement: q.get("disbursement") };
-  const services = { allocation: sapService("lasAllocation"), master: sapService("trmMaster") };
-  const records = await readDues(s, filters, services);
-  // Nothing due in the month: the next months something is, for the same filters.
-  const nextDueMonths = records.length ? [] : await readNextDueMonths(s, filters, services).catch(() => []);
-  return sendJson(res, 200, { source: "sap", records, nextDueMonths });
+  const allocation = sapService("lasAllocation");
+  const flows = await readBook(s, { companyCode: q.get("companyCode"), keyDate: q.get("keyDate") }, { allocation, master: sapService("trmMaster") });
+  return sendJson(res, 200, { source: "sap", flows: flows.map(({ row, ...f }) => f), gst: gstTypesOf(allocation) });
 }

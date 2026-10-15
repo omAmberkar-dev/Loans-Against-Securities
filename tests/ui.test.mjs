@@ -177,11 +177,10 @@ test("React screens render and application form persists through the API boundar
       ),
     );
     // A page may draw its panels once its own data arrives (the drawdown workbench).
-    await until(() => doc.querySelector(".panel")).catch(() => {});
-    assert.ok(doc.querySelector(".panel"), "Panel rendered on " + hash);
+    await until(() => doc.querySelector(".panel, .cq-panel")).catch(() => {});
+    assert.ok(doc.querySelector(".panel, .cq-panel"), "Panel rendered on " + hash);
   }
-  // The customer code and the SAP customer number are separate columns from the
-  // internal id, and from each other.
+  // Customer onboarding is the approval queue alone: no Customer directory tab, no directory table.
   dom.window.location.hash = "customers";
   await until(() =>
     doc
@@ -232,6 +231,13 @@ test("React screens render and application form persists through the API boundar
     "0",
     "KYC verified tile reads 0 for seeded data",
   );
+  await until(() => doc.querySelector(".sidebar nav button.active")?.textContent.includes("Customer onboarding"));
+  await until(() => doc.querySelector(".cq-panel"));
+  // The maker keeps the page's own heading, once: the queue adds none of its own.
+  assert.deepEqual([...doc.querySelectorAll("h1")].map((h) => h.textContent), ["Customer onboarding"]);
+  assert.equal(doc.querySelectorAll(".cq-panel").length, 1, "one queue, rendered once");
+  assert.ok(![...doc.querySelectorAll("button")].some((b) => /Customer directory/.test(b.textContent)));
+  assert.equal(doc.querySelector(".tabs"), null);
   dom.window.location.hash = "reports";
   await until(() => doc.querySelector(".report-tree"));
   assert.equal(doc.querySelectorAll(".report-group").length, 6);
@@ -756,11 +762,12 @@ test("operations approves and rejects a verified customer from the customer moda
   }
   const doc = dom.window.document;
   const openCustomer = async () => {
-    dom.window.location.hash = "customers";
+    // Customer onboarding is the approval queue now; a customer record opens from the report.
+    dom.window.location.hash = "reports";
     await until(() =>
       doc
         .querySelector(".sidebar nav button.active")
-        ?.textContent.includes("Customer onboarding"),
+        ?.textContent.includes("Reports"),
     );
     await until(() =>
       [...doc.querySelectorAll(".table-link")].some(
@@ -778,13 +785,6 @@ test("operations approves and rejects a verified customer from the customer moda
     );
 
   await until(() => doc.querySelector(".sidebar"));
-  // The tile that tells operations there is something waiting.
-  const waiting = [...doc.querySelectorAll(".summary-strip span")].find((s) =>
-    s.textContent.includes("Awaiting operations approval"),
-  );
-  assert.ok(waiting, "Awaiting operations approval tile not found");
-  assert.notEqual(waiting.querySelector("b").textContent.trim(), "0");
-
   await openCustomer();
   assert.ok(button("Approve for operations"), "no operations approval action");
   assert.ok(button("Reject for operations"), "no operations rejection action");

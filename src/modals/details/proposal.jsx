@@ -12,6 +12,7 @@ import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
 import { details, section } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
+import { FeeSummary } from "../../forms/FeeCharges.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -254,6 +255,8 @@ export function proposalDetail(workspace) {
         ],
         "Loan terms",
       )}
+      {/* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */}
+      {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" />)}
     </>
   );
   actions = (

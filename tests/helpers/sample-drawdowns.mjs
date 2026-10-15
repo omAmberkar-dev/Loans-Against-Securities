@@ -39,6 +39,7 @@ export function lasDrawdownRecords(s, { utilisation, available }) {
         status: r.status,
         checker: r.approvedBy || "",
         reason: r.reason || "",
+        fees: r.fees || [],
         facility: {
           limit: p?.sanction ?? null,
           startDate: p?.startDate || "",
