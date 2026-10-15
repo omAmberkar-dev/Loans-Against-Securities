@@ -15,21 +15,22 @@
     "$comment": [
       "How the form's values are written to the SAP customer request table (LasWebTP). The SAP codes of",
       "CustomerType (ZDE_LAS_PARTTYPE, 2 characters) and MsmeStatus (ZDE_LAS_MSMESTATUS, 3 characters) are",
-      "not published by the service. The values below are PROPOSALS, not confirmed. LAS refuses to write",
-      "a request while confirmed is false: check them with the SAP team (the domain's fixed values), correct",
-      "them here, then set confirmed to true.",
+      "not published by the service. The values below are the domains' fixed values, read in SE11 (Value",
+      "Range) and confirmed by the human on 2026-10-15: CustomerType 01 Individual, 02 Organization;",
+      "MsmeStatus 01 Registered, 02 Not registered, 03 Not applicable. LAS refuses to write a request while",
+      "confirmed is false.",
       "rm maps a relationship manager's name to the business partner number the Rm column holds; a name",
       "with no number is written blank."
     ],
-    "confirmed": false,
+    "confirmed": true,
     "customerType": {
-      "Individual": "1",
-      "Organization": "2"
+      "Individual": "01",
+      "Organization": "02"
     },
     "msmeStatus": {
-      "Registered": "REG",
-      "Not registered": "NRG",
-      "Not applicable": "NA"
+      "Registered": "01",
+      "Not registered": "02",
+      "Not applicable": "03"
     },
     "rm": {}
   }

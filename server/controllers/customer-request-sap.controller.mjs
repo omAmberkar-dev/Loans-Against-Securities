@@ -4,7 +4,7 @@
  * and the checker's commands. Nothing here writes to, or reads from, the workspace.
  */
 import { sendJson } from "../http/response.mjs";
-import { createCustomerForRequest, effectiveSapMode, sapService } from "../integrations/sap/customer.mjs";
+import { createCustomerForRequest, sapService } from "../integrations/sap/customer.mjs";
 import {
   CAPABILITIES,
   UNSUPPORTED,
@@ -56,11 +56,6 @@ export async function createInSap(values, user) {
  */
 async function approve({ req, res, user, id }) {
   if (!permissions.customerRequestApprove.includes(user.role)) throw new DomainError("Your role cannot perform this action.");
-  if (effectiveSapMode() !== "live")
-    throw new DomainError(
-      "A request is approved by the SAP business partner number on its row, and LAS is running in simulation (SAP_MODE). Set SAP_MODE=live to approve.",
-      503,
-    );
   const row = await getRequest(store(), id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);

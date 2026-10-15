@@ -26,9 +26,6 @@ export const getDrawdownProductTypes = () => request("/sap/drawdown-product-type
 export const getDrawdowns = () => request("/sap/drawdowns");
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
-// The dues of a month (T008) for the checker's allocation; the month (YYYY-MM) is required.
-export const getAllocationDues = ({ month, customer = "", sanction = "", disbursement = "" }) =>
-  request(`/sap/allocation-dues?${new URLSearchParams({ month, customer, sanction, disbursement })}`);
 // Request customer account (Customer onboarding → New customer); nothing it sends is stored.
 const VENDOR = "/vendor-request";
 export const sendEmailVerification = (email) =>

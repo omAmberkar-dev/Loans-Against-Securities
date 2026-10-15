@@ -5,15 +5,13 @@
  * The lookups (email verification, GSTIN, PIN code) need only a signed-in user, since they
  * write nothing; only Send request (submit) is limited to a role that may create a customer.
  */
-import { inTransaction, readWorkspace } from "../db/workspace.repository.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
 import { notifyRequestSent } from "../integrations/notifications.mjs";
-import { customerStore } from "../config.mjs";
 import { UNSUPPORTED } from "../integrations/sap/customer-requests.mjs";
 import { createInSap } from "./customer-request-sap.controller.mjs";
-import { DomainError, command, permissions } from "../services/index.mjs";
+import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest, emailVerificationProblem } from "../services/vendor-request.mjs";
 import { EMAIL_PATTERN, GSTIN_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
 
@@ -100,13 +98,9 @@ export async function submitVendorRequest({ req, res, user }) {
      is updated, not a new one made. Its email was verified when it was first sent, so it needs
      no new verification unless the maker changed it. */
   const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
-  // SAP keeps no returned state, so there is nothing to correct and resubmit while it is the store.
-  if (customerStore === "sap" && requestId) throw new DomainError(UNSUPPORTED, 501);
-  const existing = requestId && customerStore !== "sap" ? readWorkspace().customerRequests?.find((r) => r.id === requestId) : undefined;
-  if (requestId && !existing) throw new DomainError("Record not found.", 404);
-  const sameEmail =
-    existing && String(body.values.vendorEmail).trim().toLowerCase() === existing.email;
-  if (!sameEmail) {
+  // SAP keeps no returned state, so there is nothing to correct and resubmit.
+  if (requestId) throw new DomainError(UNSUPPORTED, 501);
+  {
     const verificationId = body.verificationId;
     if (typeof verificationId !== "string" || !verificationId.trim())
       throw new DomainError("Verify your email address before submitting.", 403);
@@ -118,14 +112,7 @@ export async function submitVendorRequest({ req, res, user }) {
   }
   const { values, documents } = body;
   // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).
-  const { id } =
-    customerStore === "sap"
-      ? await createInSap(values, user)
-      : inTransaction((s) =>
-          requestId
-            ? command(s, user, "customerRequestResubmit", { id: requestId, values, documents })
-            : command(s, user, "customerRequestSubmit", { values, documents }),
-        );
+  const { id } = await createInSap(values, user);
   const customerName = String(values.vendorLegalName).trim();
   /* The request is saved, so an email failure never fails it (as the vendor app does for its
      emails): it is reported beside the success, and logged without the customer's details. */

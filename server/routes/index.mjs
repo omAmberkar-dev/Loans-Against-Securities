@@ -47,7 +47,6 @@ export const routes = [
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
-  { method: "GET", path: "/api/sap/allocation-dues", handler: getAllocationDues },
   // Request vendor account (Customer onboarding → New customer): nothing it collects is stored.
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },
   { method: "POST", path: "/api/vendor-request/email-verification/verify-otp", handler: verifyEmailOtp },

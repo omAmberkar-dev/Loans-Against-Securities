@@ -1,26 +1,15 @@
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
-import { customerStore } from "../config.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapState } from "./customer-request-sap.controller.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
 
-/* GET /api/state — the whole workspace as the client sees it.
-   The SAP mode travels with the workspace so every screen can say the same thing
-   about it. It is not part of the workspace state — it is how this server was
-   started — so it is attached here rather than inside snapshot(). */
+/* GET /api/state — the whole workspace as the client sees it, read from SAP now: LAS keeps no
+   data of its own (sap-workspace.mjs). The customer requests are SAP's rows too
+   (ZFS_SD_LASWEB, customer-request-sap.controller.mjs); a failure there leaves their list
+   empty with the reason, never the rest of the screens. */
 export async function getState({ res }) {
-  const state = { ...snapshot(readWorkspace()), mode: effectiveSapMode() };
-  /* With SAP as the customer request store, the requests are SAP's rows and the workspace's own
-     (unused) list is replaced; with the default store, the workspace's list stands. */
-  const requests =
-    customerStore === "sap"
-      ? await sapState()
-      : { customerStore: { mode: "workspace", canReject: true, canReturn: true, canResubmit: true } };
-  return sendJson(res, 200, { ...state, ...requests });
-/* GET /api/state — the whole workspace as the client sees it, read from SAP now: LAS
-   keeps no data of its own (sap-workspace.mjs). */
-export async function getState({ res }) {
-  return sendJson(res, 200, snapshot(await loadWorkspace()));
+  const [s, requests] = await Promise.all([loadWorkspace(), sapState()]);
+  return sendJson(res, 200, { ...snapshot(s), ...requests });
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.

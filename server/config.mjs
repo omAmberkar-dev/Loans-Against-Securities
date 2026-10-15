@@ -32,6 +32,7 @@ export const notifyMakerEmails = emails(process.env.NOTIFY_MAKER_EMAILS, "neekha
 export const notifyCheckerEmails = emails(process.env.NOTIFY_CHECKER_EMAILS, "om.a@fourthsignal.com");
 /* The customer's own email is used when there is one; this is the test fallback. */
 export const notifyCustomerFallbackEmail = emails(process.env.NOTIFY_CUSTOMER_EMAIL, "neekhat.a@fourthsignal.com")[0];
-/* Where Request customer account requests are kept. "workspace" (the default) is LAS's own database;
-   "sap" is the SAP service ZFS_SD_LASWEB (registry key lasWeb), with nothing kept locally. */
-export const customerStore = process.env.CUSTOMER_STORE === "sap" ? "sap" : "workspace";
+/* Where Request customer account requests are kept: always SAP, the service ZFS_SD_LASWEB
+   (registry key lasWeb). LAS keeps no database of its own (human, 2026-10-14), so there is no
+   local store to choose instead. */
+export const customerStore = "sap";
