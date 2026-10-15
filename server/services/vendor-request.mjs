@@ -1,0 +1,63 @@
+/*
+ * Request customer account: the checks a submitted request must pass before it is saved as a
+ * Pending request for the checker (commands/customers.mjs, customerRequestSubmit).
+ */
+import { DomainError } from "./errors.mjs";
+import { id } from "./validation.mjs";
+import {
+  DOCUMENT_TYPES,
+  MSME_STATUSES,
+  RELATIONSHIP_MANAGERS,
+  VENDOR_TYPES,
+  documentProblem,
+  validateVendorRequest,
+} from "./vendor-request-rules.mjs";
+
+const VERIFY_FIRST = "Verify your email address before submitting.";
+
+/*
+ * Whether the verification service's answer proves `email` was verified: { status, message }
+ * for the reason it does not, or null when it does. The service is the source of truth, so the
+ * server checks this whatever the browser claims. `answer` is shared-services.mjs's result.
+ */
+export function emailVerificationProblem(answer, email) {
+  if (!answer) return { status: 503, message: "Email verification is unavailable right now. Please try again shortly." };
+  if (answer.status === 400 || answer.status === 404) return { status: 403, message: VERIFY_FIRST };
+  if (answer.status < 200 || answer.status > 299)
+    return { status: 502, message: "Email verification could not be confirmed. Please try again." };
+  const verified = String(answer.body?.email ?? "").trim().toLowerCase();
+  if (answer.body?.status !== "verified" || verified !== String(email ?? "").trim().toLowerCase())
+    return { status: 403, message: VERIFY_FIRST };
+  return null;
+}
+
+/* The attached documents are only named (the files themselves are never sent): each type must
+   be one of the screen's slots, within its file count, and each file one the screen would take. */
+function assertValidDocuments(documents) {
+  if (documents == null) return;
+  if (typeof documents !== "object" || Array.isArray(documents)) throw new DomainError("Invalid documents.");
+  for (const [key, files] of Object.entries(documents)) {
+    const type = DOCUMENT_TYPES.find((t) => t.key === key);
+    if (!type) throw new DomainError(`Unknown document type: ${key}.`);
+    if (!Array.isArray(files) || files.length > type.max)
+      throw new DomainError(`${type.label}: attach at most ${type.max} file(s).`);
+    for (const file of files) {
+      const problem = documentProblem(file ?? {});
+      if (problem) throw new DomainError(`${type.label}: ${problem}`);
+    }
+  }
+}
+
+/* Throws a 400 DomainError naming the first thing wrong with the request. */
+export function assertValidRequest({ values, documents }) {
+  if (!values || typeof values !== "object") throw new DomainError("Request body must contain the form values.");
+  const [first] = Object.values(validateVendorRequest(values));
+  if (first) throw new DomainError(first);
+  if (!VENDOR_TYPES.includes(values.vendorType)) throw new DomainError("Customer type is not a recognised value.");
+  if (!MSME_STATUSES.includes(values.msmeStatus)) throw new DomainError("MSME status is not a recognised value.");
+  if (values.assignedRm && !RELATIONSHIP_MANAGERS.includes(values.assignedRm))
+    throw new DomainError("Relationship manager is not a recognised value.");
+  if (!values.accurateDeclaration || !values.termsDeclaration)
+    throw new DomainError("Confirm both declarations to submit this request.");
+  assertValidDocuments(documents);
+}

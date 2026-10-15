@@ -21,13 +21,20 @@ export async function request(path, payload) {
   } catch {
     d = null;
   }
-  if (!r.ok)
-    throw new Error(
+  if (!r.ok) {
+    const e = new Error(
       d?.error ||
         (r.status >= 500 && !d
           ? `The LAS server did not answer (HTTP ${r.status}). Check that it is running (npm run dev) and try again.`
           : `Request failed (HTTP ${r.status}).`),
     );
+    /* For a caller that reads more than the message: the status, the server's whole answer
+       and, when it asks the caller to wait, the seconds (email verification's resend limit). */
+    e.status = r.status;
+    e.body = d;
+    e.retryAfter = Number(d?.retry_after ?? r.headers?.get("Retry-After")) || 0;
+    throw e;
+  }
   if (!d) throw new Error("The LAS server answered with a response the screen could not read.");
   return d;
 }

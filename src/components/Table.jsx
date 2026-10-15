@@ -39,12 +39,14 @@ export function Table({
   filterLabel = "statuses",
   filterColumns = [],
   exportLabel = false,
+  // The status the filter starts on (the checker's queue opens on Pending).
+  initialFilter = "",
   // A few rows inside a pop-up: no search, export or pager, every row shown.
   plain = false,
 }) {
   const [columnFilters, setColumnFilters] = useState({});
   const [search, setSearch] = useState(""),
-    [filter, setFilter] = useState(""),
+    [filter, setFilter] = useState(initialFilter),
     [sort, setSort] = useState(null),
     [page, setPage] = useState(0);
   useEffect(() => setPage(0), [search, filter, columnFilters, rows.length]);

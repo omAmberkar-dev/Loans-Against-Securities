@@ -29,6 +29,8 @@ export function serveFrontend(req, res, route) {
     });
   res.writeHead(200, {
     "Content-Type": types[path.extname(f)] || "application/octet-stream",
+    // The page names the current hashed bundle, so it is never reused without asking: a rebuilt app shows on the next load.
+    ...(path.extname(f) === ".html" && { "Cache-Control": "no-cache" }),
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy":
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",

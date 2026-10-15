@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
+import { ensureBankKey } from "./bank-key.mjs";
+import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, drawdownRowPath } from "./drawdown.mjs";
@@ -127,6 +128,86 @@ export function buildCustomerPayload(customer) {
     },
     to_BusinessPartnerTax: { results: tax },
     to_Customer: { to_CustomerCompany: { results: [{ ...COMPANY }] } },
+    ...extrasPayload(customer),
+  };
+}
+
+/* What a Request customer account adds to a LAS customer (customerFromRequest): the year the
+   organisation was founded, its bank account (the same bank row the vendor app files, against a
+   bank key that exists: see bank-key.mjs) and its identification numbers. A customer without
+   them (every one LAS had before) adds nothing. */
+function extrasPayload(customer) {
+  const out = {};
+  if (customer.type !== "Individual" && /^\d{4}$/.test(str(customer.foundationYear)))
+    out.OrganizationFoundationDate = `/Date(${Date.UTC(Number(customer.foundationYear), 0, 1)})/`;
+  const bank = customer.bank;
+  if (bank?.ifsc && bank?.account)
+    out.to_BusinessPartnerBank = {
+      results: [
+        {
+          BankIdentification: "0001",
+          BankCountryKey: "IN",
+          BankNumber: str(bank.ifsc).toUpperCase(),
+          BankAccount: str(bank.account),
+          BankAccountHolderName: str(bank.holder).slice(0, 60),
+        },
+      ],
+    };
+  const ids = (customer.identifications || []).filter((i) => i.type && str(i.number));
+  if (ids.length)
+    out.to_BuPaIdentification = {
+      results: ids.map((i) => ({ BPIdentificationType: i.type, BPIdentificationNumber: str(i.number).slice(0, 60) })),
+    };
+  return out;
+}
+
+let identificationTypes;
+function loadIdentificationTypes() {
+  return (identificationTypes ??= JSON.parse(
+    readFileSync(new URL("../../../config/sap-customer-fields.json", import.meta.url), "utf8"),
+  ).identificationTypes || {});
+}
+
+/*
+ * A Request customer account request as the customer SAP creation reads it (the shape
+ * buildCustomerPayload takes): name, type, PAN, GSTIN, address, email, phone,
+ * founding year, bank account and identification numbers. The payload is India-only (country IN, an Indian region
+ * key from the state, an Indian mobile number), so a request for another country or phone code
+ * is refused by name rather than filed in SAP wrongly, where it could never be deleted.
+ */
+export function customerFromRequest(request) {
+  const v = request.values;
+  const types = loadIdentificationTypes();
+  if (str(v.registeredCountry || "India") !== "India")
+    throw new DomainError(
+      `LAS creates SAP customers with an Indian address only; this request's country is ${str(v.registeredCountry)}.`,
+      501,
+    );
+  if (str(v.vendorPhoneCode || "+91") !== "+91")
+    throw new DomainError(
+      `LAS creates SAP customers with an Indian mobile number only; this request's phone code is ${str(v.vendorPhoneCode)}.`,
+      501,
+    );
+  return {
+    id: request.id,
+    name: v.vendorLegalName,
+    type: v.vendorType,
+    pan: v.pan,
+    gst: v.gstin,
+    email: v.vendorEmail,
+    phone: v.vendorPhone,
+    address: v.registeredAddress1,
+    city: v.registeredCity,
+    state: v.registeredState,
+    pincode: v.registeredPostalCode,
+    foundationYear: v.yearEstablished,
+    bank: { ifsc: v.ifsc, account: v.accountNumber, holder: v.accountHolderName, name: v.bankName, branch: v.branchName },
+    identifications: [
+      { type: types.cin, number: v.cin },
+      { type: types.registrationNumber, number: v.registrationNumber },
+      { type: types.aadhaar, number: str(v.aadhaar).replace(/\s/g, "") },
+      { type: types.udyamNumber, number: v.udyamNumber },
+    ],
   };
 }
 
@@ -221,7 +302,7 @@ async function findByExternalId(customerId, service) {
  * uncertain outcome is resolved by asking SAP what it committed rather than by
  * reposting. This is why a timeout is safe — a blind retry could create a duplicate.
  */
-export async function createCustomer(customer, service) {
+export async function createCustomer(customer, service, beforeCreate) {
   if (customer.type === "Individual" && !PERSON_GROUPING_CONFIRMED)
     throw new DomainError(
       "The SAP business partner grouping for an individual customer is not confirmed, so LAS will not create one. Confirm the grouping with the SAP team (see docs/SAP-INTEGRATION.md), then enable it in server/integrations/sap/customer.mjs. Organisations are unaffected.",
@@ -231,6 +312,8 @@ export async function createCustomer(customer, service) {
   const existing = await findByExternalId(customer.id, service);
   if (existing) return { sapCustomer: String(existing), adopted: true };
 
+  // The bank key the bank row refers to, only once the partner is known not to exist yet.
+  if (beforeCreate) await beforeCreate();
   const res = await sapRequest(
     service,
     "POST",
@@ -276,6 +359,33 @@ export async function createCustomer(customer, service) {
  * multi-process, this must become a database-level claim.
  */
 const inFlight = new Set();
+
+/*
+ * Creates (or finds) the SAP customer business partner for a Request customer account request:
+ * the verified customer mapping, the bank key, and createCustomer's own look-up by request id,
+ * so a retry or a timeout never makes a second partner. One request at a time per id.
+ */
+export async function createCustomerForRequest(request, configPath) {
+  const service = sapCustomerService(configPath);
+  if (!service) return undefined;
+  const customer = customerFromRequest(request);
+  if (inFlight.has(request.id))
+    throw new DomainError("SAP customer creation is already in progress for this request.", 409);
+  inFlight.add(request.id);
+  try {
+    const bankMaster = customer.bank?.ifsc ? sapService("bankMaster", configPath) : undefined;
+    return await createCustomer(
+      customer,
+      service,
+      bankMaster && (() => ensureBankKey(bankMaster, str(customer.bank.ifsc).toUpperCase(), customer.bank.name, customer.bank.branch)),
+    );
+  } catch (error) {
+    console.error(`SAP_CUSTOMER_FAILED ${request.id}: ${error.message}`);
+    throw error;
+  } finally {
+    inFlight.delete(request.id);
+  }
+}
 
 /**
  * Runs the slow, outward-facing part of a command BEFORE the SQLite transaction opens.
@@ -437,6 +547,26 @@ export async function prepareCommand(s, u, action, b, configPath) {
       configPath ? lasSancService(configPath) : undefined,
       sapService("trmMaster", configPath),
     );
+  }
+  /* The checker's Approve of a Request customer account request, in live mode: the customer
+     business partner (createCustomer, the same operation the operations approval uses) is
+     created in SAP first, and the request is approved only if that succeeds. Simulation makes
+     no SAP call; the command then writes a local reference. */
+  if (action === "customerRequestApprove") {
+    const service = sapCustomerService(configPath);
+    if (!service) return undefined;
+    const request = (s.customerRequests || []).find((x) => x.id === b.id);
+    if (!request) throw new DomainError("Record not found.", 404);
+    /* Authorisation BEFORE the irreversible write, as for customerOpsApprove: an SAP business
+       partner can be blocked or archived, never deleted. command() repeats these checks. */
+    if (!permissions.customerRequestApprove.includes(u.role))
+      throw new DomainError("Your role cannot perform this action.");
+    if (u.username === request.createdBy)
+      throw new DomainError("Maker and checker must be different users.");
+    if (request.status !== "Pending") throw new DomainError("Only a pending request can be approved.");
+    // Already has its business partner (a retry after a failed save): adopt it, never create another.
+    if (request.sapCustomer) return { sapCustomer: request.sapCustomer, adopted: true };
+    return await createCustomerForRequest(request, configPath);
   }
   if (action !== "customerOpsApprove") return undefined;
   const service = sapCustomerService(configPath);
