@@ -1384,6 +1384,10 @@ tbody tr:hover {
 .modal.wide.full {
   width: 1240px;
 }
+/* The application under review: room for its collateral table, a little narrower. */
+.modal.wide.review {
+  width: 880px;
+}
 .modal-head {
   position: relative;
   padding: 22px 25px;

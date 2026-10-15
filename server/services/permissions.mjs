@@ -31,8 +31,8 @@ export const permissions = {
   // Only the checker allocates an approved receipt, with no second approval (human,
   // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
   receiptAllocate: ["checker", "admin"],
-  // Allocating an approved receipt against one T008 flow (sap/allocation.mjs): checker only.
-  flowAllocate: ["checker", "admin"],
+  // The allocation waterfall over approved receipts (sap/allocation.mjs): checker only.
+  allocationPost: ["checker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],

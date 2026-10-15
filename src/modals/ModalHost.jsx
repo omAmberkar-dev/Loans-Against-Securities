@@ -81,7 +81,7 @@ export function ModalHost() {
     <Modal
       title={title}
       subtitle={sub}
-      wide={modal.type === "proposal"}
+      wide={modal.type === "proposal" && "review"}
       onClose={close}
     >
       <div className="modal-body">

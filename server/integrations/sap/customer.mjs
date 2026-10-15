@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import { DomainError, checkOpsApprovalAllowed } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createDrawdownRow, decideDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownRow, decideDrawdownRow, drawdownRowPath } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
-import { createApplicationSanction, deleteApplicationSanction } from "./loan-sanction.mjs";
+import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction } from "./loan-sanction.mjs";
+import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./fee-register.mjs";
+import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
-import { allocateFlow } from "./allocation.mjs";
+import { postAllocation } from "./allocation.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -283,6 +285,33 @@ const inFlight = new Set();
  * Returns undefined for every action that does not talk to SAP, so the caller's fast path
  * is unchanged.
  */
+/* Removes a row SAP made (GET for its ETag, then DELETE); one already gone counts as removed. */
+async function deleteSapRow(service, path) {
+  const read = await sapRequest(service, "GET", path);
+  if (read.status === 404) return;
+  if (read.status !== 200) throw new DomainError(`SAP did not return the row: HTTP ${read.status}.`);
+  const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": read.body?.["@odata.etag"] || "*" });
+  if (res.status !== 204 && res.status !== 200) throw new DomainError(`SAP did not delete the row: HTTP ${res.status}.`);
+}
+
+/*
+ * The maker's Fee/Charge, saved in ZFS_LAS_WEB_T005 under the request SAP has just
+ * numbered (fee-register.mjs). If SAP refuses it, `undo` removes the request's own row
+ * again, so the request and its fee are saved together or not at all.
+ */
+async function saveFee(fees, row, undo, configPath) {
+  if (!fees.length) return undefined;
+  try {
+    return await createFeeRow(sapService("lasFee", configPath), row);
+  } catch (e) {
+    const undone = await undo().then(
+      () => "so the request was not saved either. Nothing was saved.",
+      (x) => `and removing the request SAP had already saved (${row.SrNo}) failed too: ${x.message} Remove it in SAP before saving again.`,
+    );
+    throw Object.assign(new DomainError(`${e.message} The Fee/Charge was not saved, ${undone}`, e.status || 502), { audit: "SAP_FEE_REGISTER_FAILED" });
+  }
+}
+
 export async function prepareCommand(s, u, action, b, configPath) {
   /* The loan application reads SAP's customer and company code lists (lookups.mjs)
      and, for its collateral lines, the collateral master exactly as Collateral Master
@@ -299,12 +328,32 @@ export async function prepareCommand(s, u, action, b, configPath) {
        number is stored on the application. A refusal refuses the save. */
     const service = sapLasSanctionService(configPath);
     if (!service) return pre;
-    return { ...pre, lasSanction: await createApplicationSanction(s, u, b, pre, service) };
+    checkOneFee(b.fees);
+    const lasSanction = await createApplicationSanction(s, u, b, pre, service);
+    // Its Fee/Charge, kept in T005 under the Sanction Request No. until the checker's Approve.
+    const fee = await saveFee(
+      feesOf(b.fees),
+      buildFeeRow({ srNo: lasSanction.srNo, belongsTo: BELONGS_TO.sanction, fee: feesOf(b.fees)[0] || {}, user: u }),
+      () => deleteLasSanction({ companyCode: lasSanction.companyCode, sapSrNo: lasSanction.srNo }, service),
+      configPath,
+    );
+    return { ...pre, lasSanction, ...(fee && { feeRegistered: fee }) };
   }
   /* A drawdown request: its LasDrawdown row first (drawdown.mjs); SAP's SrNo is kept on
      the request. A refusal refuses the request. */
   if (action === "drawdownRequest") {
-    return { lasDrawdown: await createDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
+    checkOneFee(b.fees);
+    const service = sapService("lasDrawdown", configPath);
+    const lasDrawdown = await createDrawdownRow(s, u, b, service);
+    // Its Fee/Charge, kept in T005 under the Drawdown Request ID until the checker's Approve.
+    const p = s.proposals.find((x) => x.id === b.proposalId);
+    const fee = await saveFee(
+      feesOf(b.fees),
+      buildFeeRow({ srNo: lasDrawdown.srNo, belongsTo: BELONGS_TO.drawdown, sanctionNo: p?.sanctionNo, fee: feesOf(b.fees)[0] || {}, user: u }),
+      () => deleteSapRow(service, drawdownRowPath(lasDrawdown.companyCode, lasDrawdown.srNo)),
+      configPath,
+    );
+    return { lasDrawdown, ...(fee && { feeRegistered: fee }) };
   }
   /* The checker's decision on a drawdown. Approve: the drawdown's TRM deal
      (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
@@ -318,6 +367,10 @@ export async function prepareCommand(s, u, action, b, configPath) {
       instrument = await createDrawdownInstrument(s, u, b, {
         instrument: sapService("trmIrate", configPath),
         dealItem: sapService("trmDealItem", configPath),
+        // Only looked up when there is a fee to post.
+        get feeRegister() {
+          return sapService("lasFee", configPath);
+        },
       });
     try {
       const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), instrument?.number);
@@ -333,13 +386,14 @@ export async function prepareCommand(s, u, action, b, configPath) {
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
   if (action === "receiptApprove" || action === "receiptReject")
     return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
-  /* The checker's allocation against one flow of a due: the T008 row, then the receipt's
-     remainder (allocation.mjs). */
-  if (action === "flowAllocate")
+  /* The checker's allocation run: the waterfall, worked out again on SAP's latest dues and
+     receipts, posted due by due to T008 and T007 (allocation.mjs). */
+  if (action === "allocationPost")
     return {
-      allocation: await allocateFlow(s, u, b, {
+      allocationRun: await postAllocation(s, u, b, {
         allocation: sapService("lasAllocation", configPath),
         receipt: sapService("lasReceipt", configPath),
+        master: sapService("trmMaster", configPath),
       }),
     };
   /* Deleting an application deletes its SAP row first. */
@@ -366,6 +420,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
       // Only looked up when there is a fee to post: an approval without fees needs none.
       get dealItem() {
         return sapService("trmDealItem", configPath);
+      },
+      get feeRegister() {
+        return sapService("lasFee", configPath);
       },
     });
   }

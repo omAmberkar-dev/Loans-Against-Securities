@@ -33,6 +33,8 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const user = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-005");
   assert.equal(p.stage, 30);
+  // The maker's Fee/Charge, as the workspace reads it from T005.
+  p.fees = [{ srNo: "10000050", belongsTo: "SANCTION", flowType: "1901", amount: 15000, date: "2026-10-14", posted: false }];
   // Another application, saved in SAP: listed by SAP's serial number, not LAS's id.
   const saved = state.proposals.find((x) => x.id !== p.id && x.stage < 31);
   Object.assign(saved, { sapSrNo: "10000047", companyCode: "9990", sanctionName: "UTI LAS credit line" });
@@ -43,6 +45,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user });
     if (url === "/api/state") return ok(snapshot(state));
+    if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
       requests.push(b);
@@ -85,6 +88,12 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).textContent, /Not in SAP; LAS reference/);
   const review = dialogs()[0];
   assert.match(review.textContent, /Pending sanction approval/);
+  // A little narrower than a detail view: the review width.
+  assert.ok(review.classList.contains("wide") && review.classList.contains("review"));
+  // The maker's Fee/Charge, shown to the checker before approving.
+  const feeRow = () => [...review.querySelectorAll('table[aria-label="Fees and charges"] tbody tr td')].map((td) => td.textContent);
+  await until(() => feeRow()[0] === "1901 - Loan: Processing Fees", "fee shown");
+  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14-10-2026", "Posted on approval"]);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
   // The third decision reads Pushback (it still returns the application to the maker).

@@ -223,39 +223,41 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   await until(() => tabs()[1].getAttribute("aria-selected") === "true", "fees tab");
   assert.ok(dialog().querySelector('[role="tabpanel"][aria-label="Basic Details"]').hidden);
   assert.ok(!dialog().querySelector('[role="tabpanel"][aria-label="Fees & Charges"]').hidden);
-  // Fee/Charges: Add Charges three times, Mark All / Demark All, delete the third.
+  // Fee/Charges: one per drawdown (SAP's T005 is keyed by the Drawdown Request ID alone).
   const feeButton = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const feeRows = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] tbody tr')].filter((tr) => tr.querySelector("input"));
-  for (let i = 0; i < 3; i++) feeButton("Add Charges").click();
-  await until(() => feeRows().length === 3, "three fee rows");
+  feeButton("Add Charges").click();
+  feeButton("Add Charges").click(); // a quick second click adds nothing
+  await until(() => feeRows().length === 1, "one fee row");
+  await pause();
+  assert.equal(feeRows().length, 1);
+  assert.ok(feeButton("Add Charges").disabled, "a second fee cannot be added");
+  // Mark All / Demark All, then delete the row and add it again.
   feeButton("Mark All").click();
   await pause();
   assert.ok(feeRows().every((tr) => tr.querySelector('input[type="checkbox"]').checked));
   feeButton("Demark All").click();
   await pause();
-  assert.ok(feeRows().every((tr) => !tr.querySelector('input[type="checkbox"]').checked));
   assert.ok(feeButton("Delete Marked").disabled, "nothing marked, nothing to delete");
-  feeRows()[2].querySelector('input[type="checkbox"]').click();
+  feeRows()[0].querySelector('input[type="checkbox"]').click();
   await pause();
   feeButton("Delete Marked").click();
-  await until(() => feeRows().length === 2, "third row deleted");
+  await until(() => feeRows().length === 0 && !feeButton("Add Charges").disabled, "row deleted");
+  feeButton("Add Charges").click();
+  await until(() => feeRows().length === 1, "fee row again");
   // Only Flow Type, Amount and Date are typed: no direction or currency input.
   assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Amount (₹) *", "Date *"]);
-  // SAP's descriptions shown, the codes kept (each row's dropdown is labelled per row).
+  // Code and SAP's description shown ("1901 - Loan: Processing Fees"), only the code kept.
   const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
   await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");
   feeType(1).click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list");
   assert.deepEqual(
     [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]),
-    [["1901", "Loan: Processing Fees (1901)"], ["1909", "Loan: Legal Fees (1909)"]],
+    [["1901", "1901 - Loan: Processing Fees"], ["1909", "1909 - Loan: Legal Fees"]],
   );
   [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1901").click();
   await until(() => !doc.querySelector(".combo-panel"), "list closed");
-  feeType(2).click();
-  await until(() => doc.querySelector(".combo-panel [role=option]"), "flow type list 2");
-  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "1909").click();
-  await until(() => !doc.querySelector(".combo-panel"), "list 2 closed");
   const feeInput = (label) => dialog().querySelector(`[aria-label="${label}"]`);
   const typeInto = (el, v) => {
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, v);
@@ -263,9 +265,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   };
   typeInto(feeInput("Amount, fee 1"), "10K");
   feeInput("Amount, fee 1").dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
-  typeInto(feeInput("Amount, fee 2"), "2500");
   typeInto(feeInput("Date, fee 1"), p.startDate);
-  typeInto(feeInput("Date, fee 2"), p.endDate);
   await until(() => feeInput("Amount, fee 1").value === "10,000", "fee amount converted");
   // Back to Basic Details: its values are still there; the fee rows stay too.
   tabs()[0].click();
@@ -274,8 +274,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.equal(trigger("Interest Frequency").textContent, "Semi-Annually");
   tabs()[1].click();
   await pause();
-  assert.equal(feeRows().length, 2);
-  assert.equal(feeInput("Amount, fee 2").value, "2500");
+  assert.equal(feeRows().length, 1);
+  assert.equal(feeInput("Amount, fee 1").value, "10,000");
   tabs()[0].click();
   await pause();
 
@@ -308,7 +308,6 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
       // The two rows: SAP's flow type codes, plain amounts, the dates.
       fees: [
         { flowType: "1901", amount: 10000, date: p.startDate },
-        { flowType: "1909", amount: 2500, date: p.endDate },
       ],
     },
   });

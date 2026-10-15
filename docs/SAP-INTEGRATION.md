@@ -244,29 +244,59 @@ pay which flow (human, 2026-10-14):
 | `CompanyCode` | `Zbukrs` | |
 | `CustomerNo` | `Zcustomer` | SAP matches nothing on `Zcustomer` with `eq`, padded or not (2026-10-14): LAS sends `contains(Zcustomer,'<BP>')` and compares exactly itself |
 | `DisbursementNo` | `ZdisburseRfha` | The drawdown's TRM deal |
-| `SanctionNo` | — | T008 has no sanction (`Zranl` is blank): a sanction's deals are its drawdowns' TRM deals, `LasDrawdown.SanctionNo` → `TransactionNo` = `ZdisburseRfha` |
+| `SanctionNo` | `ZsanctionNo` | Added to T008 **as a key field** on 2026-10-14 (`TB_RFHA`). Blank on every row SAP made before, so the sanction filter also takes the sanction's drawdowns' TRM deals: `(ZsanctionNo eq … or ZdisburseRfha eq …)`. SAP's ABAP that writes T008 must fill it at insert, ALPHA to 13 digits (a key cannot be changed afterwards) |
 
-The **Disbursement No. is the link** (human, 2026-10-14): the screen's dropdowns start from
-the disbursements with a TRM deal, each filling its sanction and customer. A receipt that
-names a disbursement pays only that disbursement's flows; one that names a sanction only
-that sanction's.
+The checker's **Allocations** page follows the SAP prototype the human gave on 2026-10-14
+(the screen "Reciept Allocaiton HTML" and its ABAP `ZFS_LMSDEMO_R007`): pick receipts and a
+Key Date, preview the **waterfall**, confirm. Rules (`server/services/allocation-waterfall.mjs`,
+shared by the preview and the posting):
+
+- **Dues:** open (`Zamt − ZaAmt > 0`), due on or before the Key Date. They are paid in order
+  of due date, then sanction, then disbursement, then priority (`lasAllocation.defaults.FlowPriority`:
+  1200, then 1120, then the rest at 99), then largest amount first.
+- **Receipts:** approved, something left, received on or before the Key Date, and not
+  cancelled or written off (`ZcancFlag`, `ZcancApp`, `ZwriteOff`). Oldest first, then by
+  number. A sanction's receipts come before customer-level ones; customer-level receipts are
+  only used in a customer run.
+- **Scope:** a receipt pays only its own sanction, and only its own disbursement when it names
+  one. A one-disbursement run uses only the receipts tagged to that disbursement.
+- **Charge plus GST:** a charge and its CGST / SGST / IGST (`GstFlowTypes`: 1916 / 1917 / 1915)
+  falling due on one date are drawn together. Paid in full, each row gets its own balance.
+  Paid in part, each GST row gets 9% (at most its balance) and the charge the rest; any surplus
+  on the charge goes back to the receipts that paid it.
+- **Bulk:** the selected receipts make one run per sanction and disbursement, plus one per
+  customer for customer-level receipts. Sanction runs are posted before customer runs.
+- **Deliberate differences from the ABAP:**
+  - It pays a date's later-priority dues before its first one when there is no GST
+    (`lt_grp_rows`). LAS follows its stated rule instead: lowest priority first.
+  - It splits a GST draw across the rows proportionally, which can attribute a paisa more to a
+    receipt than it gave. LAS takes each row's share from the receipts in turn.
 
 | LAS event | SAP call | When |
 |---|---|---|
-| Checker's Apply Filters (`GET /api/sap/allocation-dues?month=YYYY-MM`) | `GET AllocationItem?$filter=ZdueDate ge <first day> and ZdueDate le <last day>` and the link: `ZdisburseRfha eq` the disbursement, `(ZdisburseRfha eq … or …)` the sanction's deals, `contains(Zcustomer,…)` the customer; all pages. Flow types from `ZFS_SD_TRMMASTER FlowType` | The month is required (human, 2026-10-14). Nothing due in it: `ZdueDate gt <last day>` with the same link, `$orderby=ZdueDate&$top=500`, for the next months that have dues |
-| Checker's Allocate on a flow (`flowAllocate`, checker / admin) | `GET AllocationItem?$filter=<key fields>` and `GET` the receipt, then `PATCH AllocationItem(<key>)` with `ZaAmt`, `ZbAmt`, `ZaFull`, `Zcurr`, `ZrecNo`, `ZrecDate`, `ZallocDate`, `ChangedBy/Date/Time`, then `PATCH LasWebReceipt(<key>)` with `ZbAmt`, `ZaFull` | The receipt must be linked to the flow (above). The amount must be above zero, have at most two decimals and not exceed what remains of the flow or of the receipt, as SAP holds them now (compared in paise) |
-| Any read (`GET /api/state`) | `GET AllocationItem?$filter=ZrecNo ne '0'` (an amount cannot be filtered: SAP wants its blank currency with it) | The receipts' allocation lines (`ZrecNo`); a failure leaves them empty |
+| The page, on Company Code + Key Date (`GET /api/sap/allocation-book`) | `GET AllocationItem?$filter=Zbukrs eq … and ZdueDate le <key date> and ZaFull eq false`, all pages; flow types from `ZFS_SD_TRMMASTER FlowType` (category 10, money paid out, is left out) | The preview runs on these dues in the browser |
+| Checker's Confirm Allocation (`allocationPost`, checker / admin) | For each run, read again: the book, and `GET LasWebReceipt`. Work the waterfall out again, then post each due. **1.** `GET AllocationItem?$filter=<key fields>`: the due is posted only if `ZaAmt` is still what was read. **2.** For each receipt that pays it, `GET LasWebReceipt(<key>)`: only if its remainder is still what was read. **3.** `PATCH AllocationItem(<key>)` with `ZaAmt` (cumulative), `ZbAmt` (`Zamt − ZaAmt`), `ZaFull`, `Zcurr`, `ZrecNo` / `ZrecDate` (the latest receipt), `ZallocDate`, `ChangedBy/Date/Time`. **4.** `PATCH LasWebReceipt(<key>)` with `ZbAmt`, `ZaFull` for each receipt | **Moved meanwhile:** a due whose data changed in SAP is skipped and named, and the run goes on. **Receipt refused after the due was updated:** the due's own updates are reversed. **SAP refusing a due:** its run stops. **Nothing posted at all:** the command fails with SAP's reasons. **One run at a time** per company code (409) |
+| Any read (`GET /api/state`) | `GET AllocationItem?$filter=ZrecNo ne '0'` (an amount cannot be filtered: SAP wants its blank currency with it) | The Allocated tab: the dues receipts paid. A failure leaves it empty |
 
-Semantics (human, 2026-10-14): `Zamt` is the flow's scheduled amount; `ZaAmt` the **latest**
-allocation only; `ZbAmt` what remains of the flow after it; `ZaFull` (`X`) once that is 0. A flow
-never allocated (`ZaAmt` 0, `ZbAmt` 0, no `ZrecNo`) has all of `Zamt` remaining. The receipt's
-remainder is `LasWebReceipt.ZbAmt` (a two-decimal string, like `Amount`) and `ZaFull`; a receipt
-with `ZaFull` is *Allocated*. A flow keeps only its latest allocation and receipt, so an earlier
-allocation of the same flow by another receipt is not in SAP. Two allocations of one flow or
-receipt at once are refused in LAS (409) before reaching SAP.
+Semantics (the prototype's, adopted 2026-10-14, superseding "ZaAmt = latest allocation only"):
+- **T008 flow:** `Zamt` is the flow's scheduled amount. `ZaAmt` is **everything allocated to
+  it so far**; what remains is `Zamt − ZaAmt` (`ZbAmt` is written but never trusted).
+  `ZaFull` (`X`) is set once nothing remains.
+- **T007 receipt:** its remainder is `LasWebReceipt.ZbAmt` (a two-decimal string, like
+  `Amount`) and `ZaFull`. A receipt with `ZaFull` is *Allocated*.
+- **History:** a flow names only the latest receipt that paid it (`ZrecNo`).
+
+Not in DS4, so not done:
+- the prototype's allocation register (`ZFS_LMSDEMO_T009`, one row per receipt per due);
+- its Allocation ID number range;
+- the FI document (commented out in the prototype's own posting too);
+- the refund flag on a sanction's receipts after its end date (the codes, `c_refund-pending`,
+  were not given).
 
 **Open with SAP (2026-10-14), so allocation fails today with SAP's own error:**
 
+- **Likely cause found 2026-10-14:** `ZCUSTOMER` has data element `TB_RFHA` (13 characters, ALPHA) but holds the 10-character BP as written (`0700000461`); `contains(Zcustomer,'0700000461')` matches, `'0000700000461'` does not. So every `eq` and key literal is converted to 13 digits and never matches. Fix: data element `BU_PARTNER` (SE14 adjust), or the writer stores it ALPHA to 13.
+- The key has eleven fields since `ZsanctionNo` was added; LAS sends all of them.
 - `AllocationItem` cannot be read or changed by its key: `GET AllocationItem(<key>)` answers 404
   "Resource not found for entity 'ZC_FS_LAS_WEB_T008'" for every key form tried, and `PATCH`
   answers 404 "Unspecified provider error". `Zcustomer eq '<BP>'` also finds nothing while

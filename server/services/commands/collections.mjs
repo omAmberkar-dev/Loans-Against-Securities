@@ -184,15 +184,17 @@ export const collectionsCommands = {
     r.allocatedBy = u.username;
     r.allocatedOn = today();
   },
-  /* The checker's allocation of an approved receipt against one flow of a due: SAP's
-     T008 holds it (integrations/sap/allocation.mjs, which checks the amount against what
-     remains of the flow and the receipt as SAP holds them). Nothing is kept here. */
-  flowAllocate(s, u, b) {
-    const r = find(s.receipts, b.receiptId);
-    check(r.status !== RECEIPT_STATUS.allocated, `Receipt ${r.srNo || r.id} has already been fully allocated.`);
-    check(r.status === RECEIPT_STATUS.approved, "Only an approved receipt can be allocated.");
-    check(Number(b.amount) > 0, "The amount must be above zero.");
-    return r.id;
+  /* The checker's allocation run: the waterfall over approved receipts as of a key date
+     (integrations/sap/allocation.mjs works it out on SAP's latest data and posts it to
+     T008 and T007). The request's shape is checked here; nothing is kept. */
+  allocationPost(s, u, b) {
+    check(typeof b.companyCode === "string" && b.companyCode.trim(), "Select the company code.");
+    check(/^\d{4}-\d{2}-\d{2}$/.test(String(b.keyDate || "")), "Select the key date.");
+    check(Array.isArray(b.groups) && b.groups.length > 0, "Select at least one receipt to allocate.");
+    check(b.groups.length <= 50, "Allocate at most 50 sanctions or customers at once.");
+    for (const g of b.groups)
+      check(g && (String(g.sanctionNo ?? "").trim() || String(g.customer ?? "").trim()), "Each allocation needs a sanction or a customer.");
+    return `Allocation ${b.companyCode} ${b.keyDate}`;
   },
   invoice(s, u, b) {
     let entity;

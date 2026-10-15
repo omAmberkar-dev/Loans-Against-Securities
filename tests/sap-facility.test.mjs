@@ -31,6 +31,8 @@ const lists = {
     },
   }),
   InvestmentCertificate: () => ({ status: 200, body: { value: [] } }),
+  // The application's Fee/Charge in ZFS_LAS_WEB_T005, read for its ETag before the approval names its deal.
+  "ZC_FS_LAS_WEB_T005(SrNo='10000004')": () => ({ status: 200, body: { SrNo: "10000004", BelongsTo: "SANCTION", TransactionNo: "", "@odata.etag": 'W/"fee"' } }),
   // The application's own row, read for its ETag before the approval's PATCH (stage 3).
   "LasSanction(CompanyCode='1000',SrNo='10000004')": () => ({ status: 200, body: { CompanyCode: "1000", SrNo: "10000004", Status: "01", "@odata.etag": 'W/"20261005"', _Collateral: heldLines } }),
   // Its collateral lines (T003), read for their ETags before each gets its deal number.
@@ -83,7 +85,7 @@ function config(fake) {
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
+      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
   return file;
@@ -538,36 +540,45 @@ test("collateral lines are the collateral master's securities, lent against at t
   });
 });
 
-test("Fee/Charges of an application: kept by the maker, posted on the facility once SAP numbers it, before T001", async () => {
+test("Fee/Charges of an application: saved in T005 with it, posted on the facility once SAP numbers it, then T005 names the deal", async () => {
   await live(async (fake, cfg) => {
     const s = seed();
     withMaster(s);
-    const fees = [
-      { flowType: "1901", amount: 15000, date: "2026-10-01" },
-      { flowType: "1907", amount: 5000, date: "2026-10-02" },
-    ];
+    const fees = [{ flowType: "1901", amount: 15000, date: "2026-10-01" }];
     const b = { ...application(), fees };
+    // T005's only key is the request's number: one fee per application, refused before anything reaches SAP.
+    await assert.rejects(prepareCommand(s, maker, "proposalCreate", { ...b, fees: [...fees, { flowType: "1907", amount: 5000, date: "2026-10-02" }] }, cfg), /holds one Fee\/Charge per sanction or drawdown/);
+    assert.equal(fake.state.requests?.length ?? 0, 0);
     const pre0 = await prepareCommand(s, maker, "proposalCreate", b, cfg);
+    // The maker's save: the application's row and its collateral lines, then its fee in T005 under the Sanction Request No.
+    assert.deepEqual(writeOrder(fake), ["LasSanction", "_Collateral", "_Collateral", "ZC_FS_LAS_WEB_T005"]);
+    const feeRow = fake.state.requests.find((r) => r.path.endsWith("/ZC_FS_LAS_WEB_T005")).payload;
+    assert.deepEqual(
+      { ...feeRow, CreatedDate: undefined, CreatedTime: undefined },
+      { SrNo: "10000004", SanctionNo: "", TransactionNo: "", FlowType: "1901", Amount: 15000, FeesDate: "2026-10-01", Direction: "-", Currency: "INR", BelongsTo: "SANCTION", Remark: "", CreatedBy: "maker", CreatedDate: undefined, CreatedTime: undefined },
+    );
+    assert.deepEqual(pre0.feeRegistered, { srNo: "10000004" });
     const { id } = command(s, maker, "proposalCreate", b, pre0);
     const p = s.proposals.find((x) => x.id === id);
-    // The maker's save keeps them; nothing is posted until there is a facility.
-    assert.deepEqual(p.fees, fees);
-    assert.equal(fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).length, 0);
+    // As the workspace reads it back from T005: the fee, not yet posted.
+    p.fees = [{ ...fees[0], srNo: "10000004", belongsTo: "SANCTION", posted: false }];
     command(s, maker, "collateralAdd", { proposalId: id, securityId: "SEC02", quantity: 60000, depository: "NSDL", reference: "PLEDGE-1", expiry: "2030-01-01" });
     for (const stage of [10, 20]) command(s, maker, "proposalAdvance", { id });
     const sent = fake.state.requests.length;
     const pre = await approve(s, id, cfg);
     assert.deepEqual(writeOrder(fake).slice(sent), [
       "SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral",
-      "Facility", "AdditionalFlow", "AdditionalFlow", "PATCH LasSanction",
+      "Facility", "AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "PATCH LasSanction",
     ]);
+    // On the facility SAP just numbered (the Sanction No): direction "-", currency INR, the code only.
     const posts = fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).map((r) => r.payload);
-    // On the facility SAP just numbered (the Sanction No): direction "-", currency INR.
-    assert.deepEqual(posts, [
-      { CompanyCode: "1000", FinancialTransaction: "100352", FlowType: "1901", PaymentDate: "2026-10-01", PaymentAmount: 15000, FlowSign: "-", PaymentCur: "INR" },
-      { CompanyCode: "1000", FinancialTransaction: "100352", FlowType: "1907", PaymentDate: "2026-10-02", PaymentAmount: 5000, FlowSign: "-", PaymentCur: "INR" },
-    ]);
-    assert.equal(pre.feesPosted, 2);
+    assert.deepEqual(posts, [{ CompanyCode: "1000", FinancialTransaction: "100352", FlowType: "1901", PaymentDate: "2026-10-01", PaymentAmount: 15000, FlowSign: "-", PaymentCur: "INR" }]);
+    const named = fake.state.requests.find((r) => r.method === "PATCH" && /ZC_FS_LAS_WEB_T005/.test(r.path));
+    assert.deepEqual([named.payload.SanctionNo, named.payload.TransactionNo, named.ifMatch], ["100352", "100352", 'W/"fee"']);
+    assert.equal(pre.feesPosted, 1);
+    // Read back from T005 with its deal, it is posted: a later Approve never posts it again.
+    p.fees = [{ ...p.fees[0], posted: true, transactionNo: "100352" }];
+    assert.equal(p.fees.filter((f) => !f.posted).length, 0);
   });
 });
 

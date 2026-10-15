@@ -29,7 +29,7 @@ const SAP_ACTIONS = new Set([
   "receiptSubmit",
   "receiptApprove",
   "receiptReject",
-  "flowAllocate",
+  "allocationPost",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -162,13 +162,19 @@ export async function runCommand({ req, res, user: u }) {
       ...result,
       message: `Receipt ${pre.receiptDecision.srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
-  if (pre?.allocation) {
-    const a = pre.allocation;
+  /* An allocation run names what it posted, run by run. */
+  if (pre?.allocationRun) {
+    const { results } = pre.allocationRun;
+    const ok = results.filter((r) => r.status === "S");
+    const total = ok.reduce((a, r) => a + r.allocated, 0);
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      allocation: a,
-      message: `Allocated ${a.amount.toFixed(2)} from receipt ${a.srNo}. ${a.fullyAllocated ? "The flow is fully allocated" : `The flow has ${a.flowRemaining.toFixed(2)} remaining`}; receipt ${a.srNo} has ${a.receiptRemaining.toFixed(2)} left to allocate.`,
+      allocationRun: pre.allocationRun,
+      message:
+        ok.length === results.length
+          ? `Allocation posted: ${total.toFixed(2)} to ${ok.reduce((a, r) => a + r.posted, 0)} due(s).`
+          : `Allocation partly posted: ${ok.length} of ${results.length} run(s), ${total.toFixed(2)} in all. See the result for what was not posted.`,
     });
   }
   /* A collateral master write names the security class SAP numbered or changed. */
