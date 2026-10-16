@@ -107,9 +107,10 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmdealitem_o4_api/srvd_a2x/sap/zfs_sd_trmdealitem/0001",
-      "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR). FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business",
+      "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR); the maker's prepayment posts one MainFlow. FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business. PrepaymentFlowType: the prepayment's MainFlow flow type, 1108 Loan: Repayment (without Int) (human, 2026-10-15)",
       "defaults": {
-        "FeeFlowTypes": ["1901"]
+        "FeeFlowTypes": ["1901"],
+        "PrepaymentFlowType": "1108"
       }
     },
     "lasFee": {
@@ -158,6 +159,14 @@
         "FlowPriority": { "1200": 1, "1120": 2 },
         "GstFlowTypes": { "cgst": "1916", "sgst": "1917", "igst": "1915" }
       }
+    },
+    "lasPrepay": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasprepay_o4_api/srvd_a2x/sap/zfs_sd_lasprepay/0001",
+      "description": "ZFS_SD_LASPREPAY (OData V4) — prepayment requests, ZFS_LAS_WEB_T014 (LasPrePayTP): the maker's Confirm POSTs one row (SAP numbers ZprepaySnro, Zstatus 01 Pending); the checker's Approve / Reject PATCHes Zstatus 02 / 03 (+ ZapprRemarks)"
     },
     "trmMaster": {
       "kind": "odata",

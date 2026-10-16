@@ -12,6 +12,7 @@ import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
 import { postAllocation } from "./allocation.mjs";
+import { approvePrepayment, rejectPrepayment, submitPrepayment } from "./prepayment.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -496,7 +497,16 @@ export async function prepareCommand(s, u, action, b, configPath) {
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
   if (action === "receiptApprove" || action === "receiptReject")
-    return { receiptDecision: await decideReceiptRow(s, u, action, b, sapService("lasReceipt", configPath)) };
+    return {
+      receiptDecision: await decideReceiptRow(
+        s,
+        u,
+        action,
+        b,
+        sapService("lasReceipt", configPath),
+        action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
+      ),
+    };
   /* The checker's allocation run: the waterfall, worked out again on SAP's latest dues and
      receipts, posted due by due to T008 and T007 (allocation.mjs). */
   if (action === "allocationPost")
@@ -507,6 +517,22 @@ export async function prepareCommand(s, u, action, b, configPath) {
         master: sapService("trmMaster", configPath),
       }),
     };
+  /* Prepayment, maker and checker (prepayment.mjs): the maker's request is saved in T014 as
+     pending; the checker's Approve reduces the receipts' ZbAmt, posts the 1108 MainFlows and
+     sets it approved; Reject sets it rejected. */
+  if (["prepaymentSubmit", "prepaymentApprove", "prepaymentReject"].includes(action)) {
+    const services = {
+      allocation: sapService("lasAllocation", configPath),
+      master: sapService("trmMaster", configPath),
+      request: sapService("lasPrepay", configPath),
+      ...(action === "prepaymentApprove" && {
+        dealItem: sapService("trmDealItem", configPath),
+        receipt: sapService("lasReceipt", configPath),
+      }),
+    };
+    const run = { prepaymentSubmit: submitPrepayment, prepaymentApprove: approvePrepayment, prepaymentReject: rejectPrepayment }[action];
+    return { prepayment: await run(s, u, b, services), prepaymentAction: action };
+  }
   /* Deleting an application deletes its SAP row first. */
   if (action === "proposalDelete") {
     const service = sapLasSanctionService(configPath);

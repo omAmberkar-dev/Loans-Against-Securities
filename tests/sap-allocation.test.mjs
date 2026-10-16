@@ -152,10 +152,11 @@ const receiptRow = (over = {}) => ({
   UtrType: "N",
   UtrNo: "UTR-1",
   Zpurpose: "08",
-  Amount: "2500.50",
+  // Edm.Decimal since 2026-10-15; ZbAmt 0 while initial.
+  Amount: 2500.5,
   Currency: "INR",
   Zstatus: "02",
-  ZbAmt: "",
+  ZbAmt: 0,
   ZaFull: false,
   ZcancFlag: false,
   ZcancApp: "",
@@ -285,7 +286,7 @@ test("posting: ZaAmt grows by what each run allocates; the receipt keeps what is
       [1000, 0, true, "INR", "10000002", "checker"],
     );
     // The older receipt first, then the next: each left with what it has not paid.
-    assert.deepEqual([r1.payload, r2.payload], [{ ZbAmt: "0.00", ZaFull: true }, { ZbAmt: "0.00", ZaFull: true }]);
+    assert.deepEqual([r1.payload, r2.payload], [{ ZbAmt: 0, ZaFull: true }, { ZbAmt: 0, ZaFull: true }]);
     // Read back: both receipts allocated, the due's register line.
     const done = workspaceFromSap({ receipts: db.receipts, allocations: db.flows });
     assert.deepEqual(done.receipts.map((r) => r.status), ["Allocated", "Allocated"]);
@@ -294,10 +295,10 @@ test("posting: ZaAmt grows by what each run allocates; the receipt keeps what is
   // A later run adds to ZaAmt; the receipt's remainder carries over.
   await live({ flows: [flowRow({ Zamt: 1000 })], receipts: [receiptRow({ Amount: "1500.00" })] }, async ({ db, cfg }) => {
     await post(workspace(db), checker, SANCTION, cfg, "2026-11-30");
-    assert.deepEqual([db.flows[0].ZaAmt, db.flows[0].ZaFull, db.receipts[0].ZbAmt], [1000, true, "500.00"]);
+    assert.deepEqual([db.flows[0].ZaAmt, db.flows[0].ZaFull, db.receipts[0].ZbAmt], [1000, true, 500]);
     db.flows.push(flowRow({ ZtransFlow: "3", Zamt: 800, ZpayDate: "2026-12-31", ZdueDate: "2026-12-31" }));
     await post(workspace(db), checker, SANCTION, cfg);
-    assert.deepEqual([db.flows[1].ZaAmt, db.flows[1].ZbAmt, db.flows[1].ZaFull, db.receipts[0].ZbAmt, db.receipts[0].ZaFull], [500, 300, false, "0.00", true]);
+    assert.deepEqual([db.flows[1].ZaAmt, db.flows[1].ZbAmt, db.flows[1].ZaFull, db.receipts[0].ZbAmt, db.receipts[0].ZaFull], [500, 300, false, 0, true]);
   });
 });
 
@@ -310,7 +311,7 @@ test("posting: a due SAP changed meanwhile is skipped and named; the run goes on
     const [r] = allocationRun.results;
     assert.deepEqual([r.status, r.posted, r.dues, r.allocated], ["S", 1, 2, 500]);
     assert.match(r.message, /Due 2026-11-30 \(1200\) of disbursement 70000008 was changed by another user/);
-    assert.deepEqual(writes().map((w) => w.payload.ZaAmt ?? w.payload.ZbAmt), [500, "4500.00"]);
+    assert.deepEqual(writes().map((w) => w.payload.ZaAmt ?? w.payload.ZbAmt), [500, 4500]);
   });
 });
 
@@ -320,7 +321,7 @@ test("posting: a receipt SAP refuses after the due was updated reverses the due;
     await assert.rejects(post(workspace(db), checker, SANCTION, cfg), /Nothing was allocated\. .*SAP did not update receipt 10000001: Receipt locked The due's other updates were reversed/);
     // The due was updated, then put back as it was.
     assert.deepEqual(writes().map((w) => w.payload.ZaAmt), [1000, undefined, 0]);
-    assert.deepEqual([db.flows[0].ZaAmt, db.flows[0].ZaFull, db.receipts[0].ZbAmt], [0, false, ""]);
+    assert.deepEqual([db.flows[0].ZaAmt, db.flows[0].ZaFull, db.receipts[0].ZbAmt], [0, false, 0]);
   });
   // SAP's own error (today's: the key not found) — nothing posted, said, and the run's other dues not tried.
   const failFlowPatch = { status: 404, body: { error: { code: "/IWBEP/CM_V4_RUNTIME/021", message: "Unspecified provider error" } } };
@@ -328,7 +329,7 @@ test("posting: a receipt SAP refuses after the due was updated reverses the due;
   await live({ flows, receipts: [receiptRow()], failFlowPatch }, async ({ db, cfg, writes }) => {
     await assert.rejects(post(workspace(db), checker, SANCTION, cfg), /Nothing was allocated\. Sanction 100352: Due 2026-11-30 \(1200\) .*SAP did not save the allocation: .*Unspecified provider error.* The run's other 1 due was not attempted\./);
     assert.equal(writes().length, 1);
-    assert.equal(db.receipts[0].ZbAmt, "");
+    assert.equal(db.receipts[0].ZbAmt, 0);
   });
 });
 
@@ -359,6 +360,6 @@ test("posting: cancelled and written-off receipts are never used; a customer run
     const { allocationRun } = await post(s, checker, [{ customer: "700000121" }], cfg);
     assert.deepEqual(allocationRun.results.map((r) => [r.customer, r.allocated, r.unallocated]), [["700000121", 1000, 100]]);
     // The sanction's own receipt first, though the customer-level one is older.
-    assert.deepEqual(db.receipts.map((r) => r.ZbAmt), ["", "", "100.00", "0.00"]);
+    assert.deepEqual(db.receipts.map((r) => r.ZbAmt), [0, 0, 100, 0]);
   });
 });

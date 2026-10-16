@@ -196,6 +196,30 @@ export const collectionsCommands = {
       check(g && (String(g.sanctionNo ?? "").trim() || String(g.customer ?? "").trim()), "Each allocation needs a sanction or a customer.");
     return `Allocation ${b.companyCode} ${b.keyDate}`;
   },
+  /* The maker's prepayment from a receipt's excess (integrations/sap/prepayment.mjs checks
+     it on SAP's latest dues and receipts). The request's shape is checked here; nothing is
+     kept. */
+  prepaymentSubmit(s, u, b) {
+    check(typeof b.companyCode === "string" && b.companyCode.trim(), "Select the company code.");
+    check(/^\d{4}-\d{2}-\d{2}$/.test(String(b.prepaymentDate || "")), "Select the prepayment date.");
+    check(String(b.disbursementNo ?? "").trim(), "A prepayment needs its disbursement.");
+    check(["01", "03"].includes(b.prepaymentType), "Please select Prepayment Type.");
+    check(!b.allocations || Array.isArray(b.allocations), "The custom allocation is not a list.");
+    return `Prepayment ${b.companyCode} ${b.disbursementNo}`;
+  },
+  /* The checker's decision on a prepayment request (ZFS_LAS_WEB_T014): the request's shape
+     here; prepayment.mjs checks it is still pending and not the checker's own. */
+  prepaymentApprove(s, u, b) {
+    check(/^\w+\/\w+$/.test(String(b.id || "")), "Select the prepayment request.");
+    return b.id;
+  },
+  prepaymentReject(s, u, b) {
+    check(/^\w+\/\w+$/.test(String(b.id || "")), "Select the prepayment request.");
+    const reason = String(b.reason ?? "").trim();
+    check(reason.length >= 10, "Give a rejection reason of at least 10 characters - it is the only record of why it was rejected.");
+    check(reason.length <= 200, "The rejection reason can have at most 200 characters.");
+    return b.id;
+  },
   invoice(s, u, b) {
     let entity;
     const p = find(s.proposals, b.proposalId);

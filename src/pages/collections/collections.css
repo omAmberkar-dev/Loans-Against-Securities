@@ -710,3 +710,308 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Prepayment (Prepayment.jsx): the Create Prepayment dialog's tabs, field grid, cash flow
+   status and receipt totals. */
+.pp-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.pp-tabs button {
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.pp-tabs button.active {
+  color: var(--blue);
+  box-shadow: inset 0 -2px 0 var(--blue);
+  font-weight: 650;
+}
+.pp-section {
+  margin: 14px 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.pp-grid input,
+.pp-grid select {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.pp-grid input[readonly] {
+  background: var(--sunk);
+  color: var(--muted);
+}
+.pp-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Cash flow and request status: Unchanged grey, Reduced / Pending amber, Cleared /
+   Approved green, Rejected red. */
+.pp-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--sunk);
+  color: var(--muted);
+}
+.pp-pill.reduced,
+.pp-pill.pending {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+  border-color: transparent;
+}
+.pp-pill.cleared,
+.pp-pill.approved {
+  background: var(--green-soft);
+  color: var(--green-ink);
+  border-color: transparent;
+}
+.pp-pill.rejected {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  border-color: transparent;
+}
+.pp-warn {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--red-soft);
+  color: var(--red-ink);
+  font-size: 12px;
+  white-space: pre-line;
+}
+.pp-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sunk);
+  color: var(--muted);
+  font-size: 12px;
+}
+.pp-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pp-note.bad {
+  color: var(--red-ink);
+  font-weight: 600;
+}
+.pp-empty {
+  padding: 24px 14px !important;
+  text-align: center;
+  color: var(--muted);
+}
+.pp-kv {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 6px;
+}
+.pp-kv dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pp-kv dd {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pp-kv dd.ok {
+  color: var(--green-ink);
+}
+/* Hotspots on Customer No., Sanction No. and Disbursement No. (Prepayment.jsx useHotspots),
+   as the prototype's: the number, underlined, opening the record's detail. */
+.pp-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The checker's totals are filters (PrepaymentApproval.jsx): buttons laid out as the
+   ra-kpis tiles, the selected one highlighted. */
+.pa-kpis > button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+.pa-kpis > button:first-child {
+  border-left: 0;
+}
+.pa-kpis > button:hover {
+  background: var(--sunk);
+}
+.pa-kpis > button.active {
+  background: var(--sunk);
+  box-shadow: inset 0 -2px 0 var(--blue);
+}
+.pa-kpis > button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+/* The checker's Prepayment Approval workbench (PrepaymentApproval.jsx): one filter bar
+   under the panel head, as the prototype's top-filter-bar, and a solid Approve button. */
+.pa-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.pa-filters select,
+.pa-filters input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+.pa-filters select {
+  width: 190px;
+}
+.pa-filters .pa-search {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+.pa-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pa-approve {
+  padding: 5px 14px;
+  border: 1px solid var(--blue);
+  border-radius: 6px;
+  background: var(--blue);
+  color: var(--on-sky, #fff);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pa-approve:hover {
+  box-shadow: 0 2px 6px rgba(10, 110, 209, 0.32);
+}
+@media (max-width: 700px) {
+  .pa-filters select {
+    width: 100%;
+  }
+}
+
+/* The checker's review (PrepaymentForm with a request): the checks, the read-only fields
+   and the rejection reason. */
+.pp-checks {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.pp-check {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.pp-check b {
+  display: inline-block;
+  width: 14px;
+}
+.pp-check.ok {
+  background: var(--green-soft);
+  color: var(--green-ink);
+  border-color: transparent;
+}
+.pp-check.error {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  border-color: transparent;
+}
+.pp-check.warn {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+  border-color: transparent;
+}
+.pp-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.pp-fieldset:disabled input,
+.pp-fieldset:disabled select {
+  background: var(--sunk);
+  color: var(--ink, inherit);
+  opacity: 1;
+}
+.pp-reject {
+  padding: 10px 22px 0;
+  border-top: 1px solid var(--line);
+}
+.pp-reject textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  resize: vertical;
+}
+/* The request being viewed, among all prepayments of its disbursement. */
+.pp-current td {
+  background: var(--sunk);
+  font-weight: 600;
+}
+.pp-row-actions {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pp-green {
+  font-weight: 700;
+  color: var(--green-ink);
+}
+.pp-total td {
+  font-weight: 700;
+  background: var(--sunk);
+}
+@media (max-width: 700px) {
+  .pp-grid,
+  .pp-kv {
+    grid-template-columns: 1fr;
+  }
+}

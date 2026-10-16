@@ -3,6 +3,7 @@ import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
 import { gstTypesOf, readBook } from "../integrations/sap/allocation.mjs";
+import { readPrepaymentBook, readPrepaymentPosting } from "../integrations/sap/prepayment.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
@@ -92,4 +93,36 @@ export async function getAllocationBook({ res, url }) {
   const allocation = sapService("lasAllocation");
   const flows = await readBook(s, { companyCode: q.get("companyCode"), keyDate: q.get("keyDate") }, { allocation, master: sapService("trmMaster") });
   return sendJson(res, 200, { source: "sap", flows: flows.map(({ row, ...f }) => f), gst: gstTypesOf(allocation) });
+}
+
+/*
+ * GET /api/sap/prepayment-book?companyCode= — a company code's disbursements, their
+ * principal and interest dues (T008), the receipts with excess (T007) and the requests
+ * pending (prepayment.mjs): everything the Prepayment screen works on.
+ */
+export async function getPrepaymentBook({ res, url }) {
+  const s = await loadWorkspace();
+  const book = await readPrepaymentBook(
+    s,
+    { companyCode: url.searchParams.get("companyCode") },
+    { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay") },
+  );
+  // The receipts' SAP keys stay on the server.
+  const bare = ({ sapKey, sapKeys, ...r }) => r;
+  return sendJson(res, 200, { source: "sap", ...book, receipts: book.receipts.map(bare), requests: book.requests.map(bare), pending: book.pending.map(bare) });
+}
+
+/*
+ * GET /api/sap/prepayment-posting?companyCode=&prepaymentNo= — what an approved prepayment
+ * posted: its 1108 MainFlows on the TRM deal and the due each prepaid (prepayment.mjs).
+ */
+export async function getPrepaymentPosting({ res, url }) {
+  const q = url.searchParams;
+  const s = await loadWorkspace();
+  const posting = await readPrepaymentPosting(
+    s,
+    { companyCode: q.get("companyCode"), prepaymentNo: q.get("prepaymentNo") },
+    { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay"), dealItem: sapService("trmDealItem") },
+  );
+  return sendJson(res, 200, { source: "sap", ...posting });
 }

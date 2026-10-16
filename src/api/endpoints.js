@@ -41,6 +41,12 @@ export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payl
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
 export const getAllocationBook = (companyCode, keyDate) =>
   request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
+// A company code's disbursements, dues (T008), receipts with excess (T007) and pending
+// requests, for the Prepayment screen.
+export const getPrepaymentBook = (companyCode) => request(`/sap/prepayment-book?${new URLSearchParams({ companyCode })}`);
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 
+// What an approved prepayment posted on the TRM deal (its 1108 MainFlows and the dues they prepaid).
+export const getPrepaymentPosting = (companyCode, prepaymentNo) =>
+  request(`/sap/prepayment-posting?${new URLSearchParams({ companyCode, prepaymentNo })}`);

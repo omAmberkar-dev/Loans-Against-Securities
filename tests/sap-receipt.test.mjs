@@ -78,7 +78,7 @@ const row = (over = {}) => ({
 /* SAP's row as it answers a create: the body, numbered. */
 const saved = (body, srNo) => ({ ...body, SrNo: srNo, LocalLastChangedAt: "2026-10-14T09:00:00Z" });
 
-test("a receipt's create body: SAP's keys, the TRM deal as DisbursementNo, Amount as a two-decimal string", () => {
+test("a receipt's create body: SAP's keys, the TRM deal as DisbursementNo, Amount as a number (Edm.Decimal)", () => {
   const body = buildReceiptPayload(
     { companyCode: "1000", customerCode: "0700000121", sanctionNo: "100352", disbursementDeal: "70000008", date: "2026-10-14", utrType: "N", utrNo: "UTR-1", purpose: "08", amount: 2500.5, createdBy: "maker" },
     { productType: "LAS", currency: "INR" },
@@ -95,7 +95,7 @@ test("a receipt's create body: SAP's keys, the TRM deal as DisbursementNo, Amoun
     UtrType: "N",
     UtrNo: "UTR-1",
     Zpurpose: "08",
-    Amount: "2500.50",
+    Amount: 2500.5,
     Currency: "INR",
     Zstatus: "01",
     CreatedBy: "maker",
@@ -106,15 +106,14 @@ test("a receipt's create body: SAP's keys, the TRM deal as DisbursementNo, Amoun
   assert.equal("SrNo" in body, false);
   // A receipt with no sanction or disbursement sends those keys blank.
   const bare = buildReceiptPayload({ companyCode: "1000", customerCode: "0700000121", date: "2026-10-14", utrType: "R", utrNo: "U", purpose: "01", amount: 1, createdBy: "maker" });
-  assert.deepEqual([bare.SanctionNo, bare.DisbursementNo, bare.Amount], ["", "", "1.00"]);
-  // Amount is 13 characters in SAP.
-  assert.throws(() => buildReceiptPayload({ amount: 10000000000 }), /13-character Amount/);
+  assert.deepEqual([bare.SanctionNo, bare.DisbursementNo, bare.Amount], ["", "", 1]);
+  assert.throws(() => buildReceiptPayload({ amount: 10000000000 }), /must be more than 0 and at most/);
 });
 
 test("a row read back: SAP's status, the LAS users who made and decided it, joined to its sanction and drawdown", () => {
   const s = seed();
   const { p, d } = facility(s);
-  const base = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+  const base = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: 2500.5, ZbAmt: 0, Currency: "INR", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
   const pending = receiptFromSap({ ...base, Zstatus: "01" }, s);
   assert.equal(pending.id, "1000/10000001");
   assert.equal(pending.srNo, "10000001");
@@ -123,6 +122,9 @@ test("a row read back: SAP's status, the LAS users who made and decided it, join
   assert.equal(pending.proposalId, p.id);
   assert.equal(pending.disbursementId, d.id);
   assert.equal(pending.amount, 2500.5);
+  // ZbAmt, the balance amount: 0 while initial.
+  assert.equal(pending.balance, 0);
+  assert.equal(receiptFromSap({ ...base, Zstatus: "02", ZbAmt: 1200.25 }, s).balance, 1200.25);
   assert.equal(pending.createdBy, "maker");
   assert.equal(pending.customerName, "Acme Infra Limited");
   assert.equal(pending.sapKey.SrNo, "10000001");
@@ -147,7 +149,7 @@ test("a submission POSTs one row per receipt and returns SAP's numbers", async (
       { companyCode: "1000", srNo: "10000002" },
     ]);
     assert.deepEqual(fake.state.requests.map((r) => [r.method, r.path.split("/").pop()]), [["POST", "LasWebReceipt"], ["POST", "LasWebReceipt"]]);
-    assert.deepEqual(fake.state.posts.map((b) => [b.DisbursementNo, b.SanctionNo, b.Amount, b.CreatedBy]), [["70000008", "100352", "2500.50", "maker"], ["", "", "100.00", "maker"]]);
+    assert.deepEqual(fake.state.posts.map((b) => [b.DisbursementNo, b.SanctionNo, b.Amount, b.CreatedBy]), [["70000008", "100352", 2500.5, "maker"], ["", "", 100, "maker"]]);
   });
 });
 

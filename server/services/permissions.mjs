@@ -39,6 +39,11 @@ export const permissions = {
   receiptAllocate: ["checker", "admin"],
   // The allocation waterfall over approved receipts (sap/allocation.mjs): checker only.
   allocationPost: ["checker", "admin"],
+  // A prepayment from a receipt's excess: the maker raises it, for approval (prepayment.mjs).
+  prepaymentSubmit: ["maker", "admin"],
+  // Only a checker decides a prepayment request, never its own maker (prepayment.mjs).
+  prepaymentApprove: ["checker", "admin"],
+  prepaymentReject: ["checker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],

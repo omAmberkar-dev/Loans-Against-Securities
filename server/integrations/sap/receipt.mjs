@@ -14,20 +14,22 @@
  *             them, so LAS writes the maker and the checker (the LAS user names, which the
  *             four-eyes rule compares) in UTC, as SAP's own stamps are (sapStamp).
  *   ETag      LocalLastChangedAt: PATCH and DELETE need If-Match, read from the GET body.
- *   allocation ZbAmt (13-character string: what remains of the receipt once allocation
- *             began) and ZaFull (nothing remains), written by the checker's allocation
- *             (allocation.mjs); a receipt never allocated has neither, so all of it remains
+ *   allocation ZbAmt (the receipt's balance amount) and ZaFull (nothing remains), written by
+ *             the checker's allocation (allocation.mjs); a receipt never allocated has
+ *             neither, so all of it remains. The Prepayment screen lists the rows whose
+ *             ZbAmt is not initial (human, 2026-10-15)
  *   posting   DocumentNo (10): the FI accounting document the checker's Approve posted
  *             (accounting-document.mjs), written with Zstatus 02
  *   unused    AccType, ZallcNo, Flow, FlowDesc, Zupd, ZcancFlag, ZcancApp, ZrefundAmt,
  *             ZrefundFlag, ZwriteOff: refunds and cancellations, none of which LAS sends yet.
  *
- * Amount is Edm.String, 13 characters: the column is typed TB_RFHA (a transaction number,
- * domain T_RFHA with conversion exit ALPHA), not an amount. It is always sent with two
- * decimals, which ALPHA leaves alone ("1000" would be stored zero-padded), so the largest
- * receipt it holds is 9999999999.99. SanctionNo, CollateralID and DisbursementNo are
- * T_RFHA too, and CustomerNo is BU_PARTNER: ALPHA, so SAP may answer them without the
- * leading zeros LAS sent; they are compared unpadded.
+ * Amount, ZbAmt and ZrefundAmt are Edm.Decimal (TPM_AMOUNT, CURR 21,2 with Currency) since
+ * 2026-10-15; until then they were 13-character TB_RFHA strings. They are sent as JSON
+ * numbers with two decimals. The table now also has FISCAL_YEAR as a key, which the
+ * service does not expose yet (VERIFY REQUIRED: the key path once it does).
+ * SanctionNo, CollateralID and DisbursementNo are T_RFHA and CustomerNo is BU_PARTNER:
+ * ALPHA, so SAP may answer them without the leading zeros LAS sent; they are compared
+ * unpadded.
  *
  * Mapping (human, 2026-10-14):
  *   ProductType     the service's defaults.ProductType, "LAS" (the facility's product type)
@@ -94,9 +96,8 @@ export function receiptRemaining(row) {
 
 /* A receipt as receiptSubmit built it → its create body. */
 export function buildReceiptPayload(r, { productType = "LAS", currency = "INR" } = {}, at = new Date()) {
-  const amount = Number(r.amount).toFixed(2);
-  if (amount.length > 13)
-    throw new DomainError(`Receipt amount ${amount} is longer than SAP's 13-character Amount field (at most ${MAX_RECEIPT_AMOUNT}).`);
+  const amount = Math.round(Number(r.amount) * 100) / 100;
+  if (!(amount > 0) || amount > MAX_RECEIPT_AMOUNT) throw new DomainError(`Receipt amount ${amount} must be more than 0 and at most ${MAX_RECEIPT_AMOUNT}.`);
   const stamp = utcStamp(at);
   return {
     CompanyCode: r.companyCode,
@@ -160,6 +161,8 @@ export function receiptFromSap(row, { proposals = [], requests = [], customers =
     // The FI accounting document the approval posted; SAP may answer it zero-filled.
     documentNo: /[1-9]/.test(text(row.DocumentNo)) ? text(row.DocumentNo) : "",
     amount: Number(row.Amount) || 0,
+    // ZbAmt as SAP holds it: the balance the Prepayment screen lists (0 when initial).
+    balance: Number(row.ZbAmt) || 0,
     currency: text(row.Currency) || "INR",
     tds: 0,
     principal: false,

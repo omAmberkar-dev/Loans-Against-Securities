@@ -31,6 +31,11 @@ const SAP_ACTIONS = new Set([
   "receiptApprove",
   "receiptReject",
   "allocationPost",
+  // Prepayment: the maker's request in ZFS_LAS_WEB_T014, the checker's decision; the
+  // approval posts 1108 MainFlows and reduces the receipts' ZbAmt (prepayment.mjs).
+  "prepaymentSubmit",
+  "prepaymentApprove",
+  "prepaymentReject",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -186,6 +191,21 @@ export async function runCommand({ req, res, user: u }) {
           ? `Allocation posted: ${total.toFixed(2)} to ${ok.reduce((a, r) => a + r.posted, 0)} due(s).`
           : `Allocation partly posted: ${ok.length} of ${results.length} run(s), ${total.toFixed(2)} in all. See the result for what was not posted.`,
     });
+  }
+  /* A prepayment names its request number and, once approved, the flows SAP posted. */
+  if (pre?.prepayment) {
+    const p = pre.prepayment;
+    let message;
+    if (pre.prepaymentAction === "prepaymentSubmit") message = `Prepayment ${p.prepaymentNo} submitted for approval.`;
+    else if (pre.prepaymentAction === "prepaymentReject") message = `Prepayment ${p.prepaymentNo} rejected.`;
+    else {
+      const flows = p.mainFlows.map((m) => `${m.amount.toFixed(2)} on ${m.date}`).join(", ");
+      const receipts = (p.receipts || []).map((r) => `${r.srNo} (${r.amount.toFixed(2)}, ${r.balanceAfter.toFixed(2)} left)`).join(", ");
+      message = p.reused
+        ? `Prepayment ${p.prepaymentNo} approved. Its flows were already on deal ${p.deal} from an earlier attempt (${flows}); only the approval was recorded.`
+        : `Prepayment ${p.prepaymentNo} approved: ${Number(p.postedAmount).toFixed(2)} posted on deal ${p.deal} as ${p.mainFlows.length} flow${p.mainFlows.length === 1 ? "" : "s"} ${p.mainFlows[0]?.flowType || ""} (${flows}). Receipts used: ${receipts}.`;
+    }
+    return sendJson(res, 200, { ok: true, ...result, prepayment: p, message });
   }
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

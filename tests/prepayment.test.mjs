@@ -1,0 +1,458 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeSap } from "./helpers/fake-sap.mjs";
+import { seed } from "./helpers/sample-workspace.mjs";
+import { prepareCommand } from "../server/integrations/sap/customer.mjs";
+import { receiptPath } from "../server/integrations/sap/receipt.mjs";
+import { prepayKeyOf, prepayPath } from "../server/integrations/sap/prepayment.mjs";
+import {
+  allocateDues,
+  availableExcess,
+  eligible,
+  gstOn,
+  parseAmount,
+  receiptView,
+  settlement,
+  workOut,
+} from "../server/services/prepayment.mjs";
+
+/*
+ * Prepayment: the rules of the prototype "Term Loan Prepayment - Maker" (ZFS_LMSDEMO_R021)
+ * on LAS's SAP data. Amounts are paise.
+ */
+const D = { companyCode: "1000", customer: "700000606", sanctionNo: "100438", disbursementNo: "160496", endDate: "2030-12-01", lastAllocated: "" };
+const principal = (n, due, rupees, over = {}) => ({ id: `P${n}`, companyCode: "1000", disbursementNo: "160496", flowType: "1110", flowName: "Loan: Principal Repayment", dueDate: due, amount: rupees * 100, allocated: 0, balance: rupees * 100, ...over });
+const twelve = Array.from({ length: 12 }, (_, i) => principal(i + 1, `2027-${String(i + 1).padStart(2, "0")}-01`, 100000));
+const receipt = (srNo, date, rupees, over = {}) => ({ id: srNo, srNo, companyCode: "1000", customer: "700000606", sanctionNo: "", disbursementNo: "", date, amount: rupees * 100, remaining: rupees * 100, ...over });
+
+test("amounts: shortcuts as the prototype reads them, GST 18 % on the charges", () => {
+  assert.deepEqual([parseAmount("10L"), parseAmount("50k"), parseAmount("1.5Cr"), parseAmount("1,00,000.50"), parseAmount("")], [1e6, 50000, 15e6, 100000.5, 0]);
+  assert.equal(gstOn(100000), 18000);
+});
+
+test("receipts: the disbursement's own first, then the sanction's, then the customer's, oldest first; others never", () => {
+  const receipts = [
+    receipt("C1", "2026-09-01", 1000),
+    receipt("S1", "2026-09-10", 1000, { sanctionNo: "100438" }),
+    receipt("D1", "2026-09-20", 1000, { sanctionNo: "100438", disbursementNo: "160496" }),
+    receipt("X1", "2026-09-05", 5000, { sanctionNo: "999999" }),
+    receipt("L1", "2026-10-20", 5000),
+  ];
+  assert.equal(availableExcess(receipts, D, "2026-10-15"), 300000, "another sanction's receipt and one after the Prepayment Date are not usable");
+  const v = receiptView(receipts, D, "2026-10-15", 150000);
+  assert.deepEqual(v.rows.map((r) => [r.srNo, r.level, r.allocating]), [["D1", 1, 100000], ["S1", 2, 50000], ["C1", 3, 0]]);
+  // An earlier pending request of the customer takes its share first.
+  const pending = [{ companyCode: "1000", customer: "700000606", sanctionNo: "100438", disbursementNo: "160496", prepaymentDate: "2026-10-15", total: 250000, status: "01", createdAt: "2026-10-14" }];
+  assert.equal(availableExcess(receipts, D, "2026-10-15", pending), 50000);
+});
+
+test("Oldest (2) and Latest (1) Dues First pay whole dues from either end", () => {
+  const oldest = allocateDues(twelve, 25000000, "2");
+  assert.deepEqual(oldest.slice(0, 4).map((x) => x.allocating), [10000000, 10000000, 5000000, 0]);
+  const latest = allocateDues(twelve, 1000000, "1");
+  assert.deepEqual([latest[11].allocating, latest[0].allocating], [1000000, 0]);
+});
+
+test("Equal Repayment (4) is in proportion to each due's balance; the rounding goes to the last dues", () => {
+  const dues = [principal(1, "2027-01-01", 100000), principal(2, "2027-02-01", 200000), principal(3, "2027-03-01", 100000)];
+  assert.deepEqual(allocateDues(dues, 1000000, "4").map((x) => x.allocating), [250000, 500000, 250000]);
+  const odd = allocateDues(dues, 100001, "4").map((x) => x.allocating);
+  assert.equal(odd.reduce((a, b) => a + b, 0), 100001);
+  assert.deepEqual(odd, [25000, 50000, 25001]);
+});
+
+test("Custom Allocation (3) keeps the maker's amounts; more than the Prepayment Amount starts again", () => {
+  const custom = new Map([["2027-01-01|1110", 600000]]);
+  assert.equal(allocateDues(twelve, 1000000, "3", custom)[0].allocating, 600000);
+  assert.ok(allocateDues(twelve, 500000, "3", custom).every((x) => x.allocating === 0));
+  const w = workOut({ prepaymentType: "03", method: "3", driver: "prepay", prepay: 1000000, charges: 0, custom }, { disbursement: D, flows: twelve, receipts: [receipt("C1", "2026-09-01", 50000)], keyDate: "2026-10-15" });
+  assert.deepEqual(w.problems, ["Allocate the full Prepayment Amount: 4,000.00 still to be allocated (use the Allocate buttons)."]);
+});
+
+test("Full Early Repayment settles every principal due, interest due by the Revised End Date and the days of the running period", () => {
+  const interest = (n, from, to, rupees) => ({ id: `I${n}`, companyCode: "1000", disbursementNo: "160496", flowType: "1200", flowName: "Interest", dueDate: to, amount: rupees * 100, allocated: 0, balance: rupees * 100, calcFrom: from, calcTo: to });
+  const flows = [principal(1, "2027-01-01", 100000), interest(1, "2026-09-01", "2026-10-01", 3000), interest(2, "2026-10-01", "2026-10-31", 3000), interest(3, "2026-10-31", "2026-11-30", 3000)];
+  const s = settlement(flows, D, "2026-10-16");
+  // 15 of the 30 days of the running period; the next period is cancelled.
+  assert.deepEqual([s.principal, s.interestDue, s.interestAccrued, s.total], [10000000, 300000, 150000, 10450000]);
+  // The Prepayment Amount follows the settlement and must cover it.
+  const w = workOut({ prepaymentType: "01", driver: "prepay", prepay: 0, charges: 0, revisedEnd: "2026-10-16" }, { disbursement: D, flows, receipts: [receipt("C1", "2026-09-01", 200000)], keyDate: "2026-10-15" });
+  assert.deepEqual([w.prepay, w.total, w.problems], [10450000, 10450000, []]);
+  assert.ok(w.dues.every((x) => x.allocating === x.balance));
+});
+
+test("the Prepayment Date cannot be before the last due receipts paid; Total drives the Prepayment Amount when typed", () => {
+  const ctx = { disbursement: { ...D, lastAllocated: "2026-11-01" }, flows: twelve, receipts: [receipt("C1", "2026-09-01", 50000)], keyDate: "2026-10-15" };
+  const w = workOut({ prepaymentType: "03", method: "2", driver: "total", total: 1018000, charges: 15254 }, ctx);
+  assert.equal(w.prepay, 1018000 - 15254 - 2746);
+  assert.match(w.warning, /already allocated to dues up to 01-11-2026/);
+  assert.ok(w.problems.some((p) => /already allocated/.test(p)));
+});
+
+test("a disbursement is offered only with principal ahead and excess to fund it", () => {
+  const ctx = { flows: twelve, receipts: [receipt("C1", "2026-09-01", 1000)], keyDate: "2026-10-15" };
+  assert.equal(eligible(D, ctx), true);
+  assert.equal(eligible(D, { ...ctx, keyDate: "2027-12-31" }), false, "no principal after the date");
+  assert.equal(eligible(D, { ...ctx, receipts: [] }), false, "no excess");
+});
+
+/* The server: disbursements from LasDrawdown, dues from T008, receipts from T007. */
+const flowRow = (date, amount, over = {}) => ({
+  Zbukrs: "1000",
+  Zcustomer: "700000606",
+  Zranl: "",
+  ZdisburseRfha: "160496",
+  ZpayDate: date,
+  ZdueDate: date,
+  Zsno: "0",
+  ZcDate: "2026-09-01",
+  ZcTime: "10:00:00",
+  ZtransFlow: date.replace(/-/g, ""),
+  Zflow: "1110",
+  ZsanctionNo: "100438",
+  Zamt: amount,
+  ZaAmt: 0,
+  ZaFull: false,
+  ...over,
+});
+function config(fake) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "las-pp-test-")), "sap-services.json");
+  const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 500, base: fake.base };
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasAllocation: svc, trmMaster: svc, lasReceipt: svc, lasPrepay: svc, trmDealItem: { ...svc, defaults: { PrepaymentFlowType: "1108" } } } }));
+  return file;
+}
+const RECEIPT_KEY = { CompanyCode: "1000", CustomerNo: "700000606", ProductType: "LAS", SanctionNo: "100438", CollateralID: "", DisbursementNo: "160496", ZrecDate: "2026-09-26", SrNo: "1000000125" };
+function workspace() {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-001");
+  Object.assign(p, { companyCode: "1000", partner: "0700000606", partnerDesc: "Sterling National", sanctionNo: "100438" });
+  s.requests.push({ id: "1000/10000035", type: "Drawdown", proposalId: p.id, status: "Approved", amount: 1000000, terms: { startDate: "2026-09-01", endDate: "2030-12-01", productType: "LAS" }, sapInstrument: { number: "160496", companyCode: "1000" } });
+  s.receipts = [{ id: "1000/1000000125", srNo: "1000000125", sapKey: RECEIPT_KEY, companyCode: "1000", customerCode: "700000606", sanctionNo: "100438", disbursementNo: "160496", date: "2026-09-26", amount: 2000, remaining: 2000, balance: 2000, status: "Approved" },
+    // ZbAmt initial: not listed, and not drawn on.
+    { id: "1000/1000000126", srNo: "1000000126", companyCode: "1000", customerCode: "700000606", sanctionNo: "100438", disbursementNo: "160496", date: "2026-09-27", amount: 90000, remaining: 90000, balance: 0, status: "Approved" },
+  ];
+  return s;
+}
+const order = {
+  companyCode: "1000",
+  customer: "700000606",
+  sanctionNo: "100438",
+  disbursementNo: "160496",
+  prepaymentDate: "2026-10-15",
+  prepaymentType: "03",
+  method: "2",
+  driver: "prepay",
+  prepaymentAmount: 1000,
+  charges: 0,
+  total: 1000,
+};
+
+/*
+
+/*
+ * A fake gateway holding the dues (T008), the receipt (T007), the prepayment requests
+ * (T014, LasPrePayTP) and the deal's main flows. `refusePost(n)` answers the n-th MainFlow
+ * POST with an error instead; `refuseDecision` answers the T014 PATCH with an error.
+ */
+async function gateway({ refusePost = () => null, refuseDecision = () => null } = {}) {
+  const db = { receipt: { ...RECEIPT_KEY, ZbAmt: 2000, ZaFull: false, "@odata.etag": 'W/"r1"' }, requests: [], mainFlows: [] };
+  let posts = 0,
+    keys = 0,
+    numbers = 0;
+  const row = (at) => db.requests.find((r) => at.includes(`ZprepaySnro='${r.ZprepaySnro}'`));
+  const sets = {
+    AllocationItem: () => ({
+      status: 200,
+      body: { value: [flowRow("2026-11-01", 1000), flowRow("2026-12-01", 1000), flowRow("2026-10-01", 5, { Zflow: "1200", ZaAmt: 5, ZaFull: true })] },
+    }),
+    FlowType: () => ({ status: 200, body: { value: [{ FlowType: "1110", FlowTypeName: "Loan: Principal Repayment", FlowCategory: "20" }] } }),
+    MainFlow: (url) => {
+      db.mainFlowFilter = url.searchParams.get("$filter");
+      return { status: 200, body: { value: db.mainFlows } };
+    },
+    LasPrePayTP: () => ({ status: 200, body: { value: db.requests } }),
+    [receiptPath(RECEIPT_KEY)]: () => ({ status: 200, body: db.receipt }),
+  };
+  const fake = await startFakeSap({
+    sets,
+    respond: (payload, url, method) => {
+      const at = decodeURIComponent(url.pathname);
+      if (at.includes("LasWebReceipt(")) {
+        Object.assign(db.receipt, payload);
+        return { status: 200, body: db.receipt };
+      }
+      if (at.endsWith("/LasPrePayTP")) {
+        const made = { ...payload, ZprepaySnro: String(1000000001 + numbers++), LocalLastChangedAt: "2026-10-15T10:00:00Z", "@odata.etag": 'W/"p1"' };
+        db.requests.push(made);
+        // The row can now be read by its key (the fake serves a GET by the path's last segment).
+        sets[prepayPath(prepayKeyOf(made))] = () => ({ status: 200, body: made });
+        return { status: 201, body: made };
+      }
+      if (at.includes("LasPrePayTP(")) {
+        const refused = refuseDecision();
+        if (refused) return refused;
+        Object.assign(row(at), payload);
+        return { status: 200, body: row(at) };
+      }
+      if (method === "DELETE") {
+        db.mainFlows = db.mainFlows.filter((x) => !at.includes(`FlowKey='${x.FlowKey}'`));
+        return { status: 204, body: {} };
+      }
+      const refused = refusePost(++posts);
+      if (refused) return refused;
+      const made = { ...payload, Side: "0", FlowKey: `2026101510000000010000${++keys}`, FlowSign: "+", PaymentCur: "INR" };
+      db.mainFlows.push(made);
+      return { status: 201, body: made };
+    },
+  });
+  return { fake, db, cfg: config(fake) };
+}
+const maker = { username: "maker", role: "maker" },
+  checker = { username: "checker", role: "checker" };
+const writesOf = (fake) => (fake.state.requests || []).map((r) => [r.method, r.path.split("/").pop().replace(/\(.*/, ""), r.payload]);
+
+test("the maker's Confirm saves the request in T014 as pending: nothing is posted, no receipt changed; one at a time per disbursement", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway();
+  try {
+    const s = workspace();
+    await assert.rejects(prepareCommand(s, checker, "prepaymentSubmit", order, cfg), /Your role cannot perform this action/);
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 3000, total: 3000 }, cfg), /exceeds Available Excess Amount/);
+    // Receipts paid the interest due of 01-10-2026: an earlier Prepayment Date is refused.
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentDate: "2026-09-30" }, cfg), /already allocated to dues up to 01-10-2026/);
+    // Amounts the screen worked out differently are refused, not silently changed.
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, total: 10001 }, cfg), (e) => e.status === 409);
+    assert.equal(fake.state.writes, 0, "nothing written while the prepayment is wrong");
+
+    const { prepayment } = await prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 1500, total: 1500 }, cfg);
+    assert.equal(prepayment.prepaymentNo, "1000000001");
+    const [[method, set, body]] = writesOf(fake);
+    assert.deepEqual([method, set], ["POST", "LasPrePayTP"]);
+    assert.deepEqual(
+      { ...body, ZeffDate: "x", CreatedDate: "x", CreatedTime: "x" },
+      {
+        Zbukrs: "1000",
+        Zcustomer: "700000606",
+        ZdisburseRfha: "160496",
+        ZprepayType: "03",
+        ZrecDate: "2026-10-15",
+        ZeffDate: "x",
+        Zcurrency: "INR",
+        ZprepayMethod: "2",
+        ZnewEndate: null,
+        ZexcessAmt: 2000,
+        ZallocAmt: 1500,
+        ZprepayAmt: 1500,
+        ZtotalPrepayAmt: 1500,
+        ZprepayCharges: 0,
+        ZgstApplied: 0,
+        Zstatus: "01",
+        ZapprRemarks: "",
+        CreatedBy: "maker",
+        CreatedDate: "x",
+        CreatedTime: "x",
+      },
+    );
+    assert.equal(fake.state.writes, 1, "only the request: no receipt, no flow");
+    assert.equal(db.receipt.ZbAmt, 2000);
+    // The disbursement now has a request awaiting approval: a second is refused.
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", order, cfg), /already has a prepayment awaiting approval/);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("the checker's Approve reduces the receipt, posts the 1108 flows tied to the request, then sets it 02; never its own maker, never twice", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  let refuse = true;
+  const { fake, db, cfg } = await gateway({ refuseDecision: () => refuse && { status: 400, body: { error: { message: "Entity is locked" } } } });
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 1500, total: 1500 }, cfg);
+    const id = "1000/1000000001";
+    await assert.rejects(prepareCommand(s, maker, "prepaymentApprove", { id }, cfg), /Your role cannot perform this action/);
+    // An admin who made it cannot approve it either.
+    await assert.rejects(prepareCommand(s, { username: "maker", role: "admin" }, "prepaymentApprove", { id }, cfg), /Another user has to approve or reject it/);
+
+    // The status update fails after posting: said plainly; the flows stay.
+    const before = fake.state.requests.length;
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /flows posted on the deal, but SAP did not record the approval - .*Entity is locked.* Approve it again/);
+    const writes = writesOf(fake).slice(before);
+    assert.deepEqual(
+      writes.map(([m, set]) => [m, set]),
+      [
+        ["PATCH", "LasWebReceipt"],
+        ["POST", "MainFlow"],
+        ["POST", "MainFlow"],
+        ["PATCH", "LasPrePayTP"],
+      ],
+      "only a 412 (changed meanwhile) is tried again; SAP's refusal is not",
+    );
+    assert.deepEqual(writes[0][2], { ZbAmt: 500, ZaFull: false });
+    assert.deepEqual(
+      writes.slice(1, 3).map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.FlowType, b.Assignment]),
+      [
+        ["2026-11-01", 1000, "1108", "LASPP1000000001"],
+        ["2026-12-01", 500, "1108", "LASPP1000000001"],
+      ],
+    );
+    assert.equal(db.requests[0].Zstatus, "01");
+
+    // Approve again: the flows are recognised, only the status is saved.
+    refuse = false;
+    const again = fake.state.requests.length;
+    const { prepayment } = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
+    assert.equal(prepayment.reused, true);
+    assert.deepEqual(
+      writesOf(fake)
+        .slice(again)
+        .map(([m, set, b]) => [m, set, b.Zstatus, b.ChangedBy]),
+      [["PATCH", "LasPrePayTP", "02", "checker"]],
+    );
+    assert.equal(db.mainFlowFilter, "CompanyCode eq '1000' and FinancialTransaction eq '160496' and FlowType eq '1108' and Assignment eq 'LASPP1000000001'");
+    assert.equal(db.mainFlows.length, 2);
+    // Decided: no second decision.
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /no longer pending/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentReject", { id, reason: "Wrong amount entered" }, cfg), /no longer pending/);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a flow SAP refuses at Approve undoes it: the flows posted are deleted, the receipt gets its balance back, the request stays pending", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway({ refusePost: (n) => n === 2 && { status: 400, body: { error: { message: "Payment date is in a closed period" } } } });
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 1500, total: 1500 }, cfg);
+    const before = fake.state.requests.length;
+    await assert.rejects(
+      prepareCommand(s, checker, "prepaymentApprove", { id: "1000/1000000001" }, cfg),
+      /Prepayment not approved - SAP did not post the 1108 flow of 500\.00 on 2026-12-01 on deal 160496: Payment date is in a closed period Everything already done was undone\./,
+    );
+    assert.deepEqual(
+      fake.state.requests.slice(before).map((r) => r.method),
+      ["PATCH", "POST", "POST", "DELETE", "PATCH"],
+    );
+    assert.deepEqual([db.mainFlows.length, db.receipt.ZbAmt, db.receipt.ZaFull, db.requests[0].Zstatus], [0, 2000, false, "01"]);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("the checker's Reject needs a reason and sets 03 with it; nothing is posted and no receipt changed", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway();
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", order, cfg);
+    const id = "1000/1000000001";
+    await assert.rejects(prepareCommand(s, checker, "prepaymentReject", { id, reason: "too short" }, cfg), /at least 10 characters/);
+    const before = fake.state.requests.length;
+    await prepareCommand(s, checker, "prepaymentReject", { id, reason: "The customer asked to hold the prepayment." }, cfg);
+    assert.deepEqual(
+      writesOf(fake)
+        .slice(before)
+        .map(([m, set, b]) => [m, set, b.Zstatus, b.ZapprRemarks]),
+      [["PATCH", "LasPrePayTP", "03", "The customer asked to hold the prepayment."]],
+    );
+    assert.deepEqual([db.receipt.ZbAmt, db.mainFlows.length], [2000, 0]);
+    // Rejected, the disbursement is free for a new request.
+    await prepareCommand(s, maker, "prepaymentSubmit", order, cfg);
+    assert.equal(db.requests.length, 2);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a Custom Allocation is one T014 row per due (ZnewEndate the due, ZallocAmt its amount); the checker approves exactly those amounts, every row", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  let refuseSecond = true;
+  const { fake, db, cfg } = await gateway({
+    // The second row's status update fails once: the Approve stops part-way.
+    refuseDecision: () => refuseSecond && db.requests[0].Zstatus === "02" && ((refuseSecond = false), { status: 400, body: { error: { message: "Entity is locked" } } }),
+  });
+  try {
+    const s = workspace();
+    const custom = {
+      ...order,
+      method: "3",
+      prepaymentAmount: 1500,
+      total: 1500,
+      allocations: [
+        { dueDate: "2026-11-01", flowType: "1110", amount: 500 },
+        { dueDate: "2026-12-01", flowType: "1110", amount: 1000 },
+      ],
+    };
+    const { prepayment } = await prepareCommand(s, maker, "prepaymentSubmit", custom, cfg);
+    assert.deepEqual([prepayment.prepaymentNo, prepayment.lineNos], ["1000000001", ["1000000001", "1000000002"]]);
+    assert.deepEqual(
+      db.requests.map((r) => [r.ZprepaySnro, r.ZprepayMethod, r.ZnewEndate, r.ZallocAmt, r.ZprepayAmt, r.ZtotalPrepayAmt, r.Zstatus]),
+      [
+        ["1000000001", "3", "2026-11-01", 500, 1500, 1500, "01"],
+        ["1000000002", "3", "2026-12-01", 1000, 1500, 1500, "01"],
+      ],
+    );
+    assert.equal(db.receipt.ZbAmt, 2000, "nothing drawn before the approval");
+
+    // The checker sees one request with its two lines.
+    const id = "1000/1000000001";
+    const before = fake.state.requests.length;
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /did not record the approval - .*Entity is locked/);
+    const flows = writesOf(fake)
+      .slice(before)
+      .filter(([m, set]) => m === "POST" && set === "MainFlow")
+      .map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.Assignment]);
+    assert.deepEqual(flows, [
+      ["2026-11-01", 500, "LASPP1000000001"],
+      ["2026-12-01", 1000, "LASPP1000000001"],
+    ]);
+    assert.equal(db.receipt.ZbAmt, 500);
+    assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "01"], "part-way: the first row approved, the second not");
+
+    // Approve again finishes it: only the second row's status, nothing posted twice.
+    const again = fake.state.requests.length;
+    const done = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
+    assert.equal(done.prepayment.reused, true);
+    assert.deepEqual(writesOf(fake).slice(again).map(([m, set]) => [m, set]), [["PATCH", "LasPrePayTP"]]);
+    assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "02"]);
+    assert.equal(db.mainFlows.length, 2);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a Custom Allocation's rows are removed again when SAP refuses one of them", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway();
+  try {
+    // SAP refuses the second row: the first is deleted again.
+    const respond = fake.state.respond;
+    let n = 0;
+    fake.state.respond = (payload, url, method) => {
+      if (method === "POST" && decodeURIComponent(url.pathname).endsWith("/LasPrePayTP") && ++n === 2) return { status: 400, body: { error: { message: "Duplicate key" } } };
+      if (method === "DELETE" && decodeURIComponent(url.pathname).includes("LasPrePayTP(")) {
+        db.requests = db.requests.filter((r) => !decodeURIComponent(url.pathname).includes(`ZprepaySnro='${r.ZprepaySnro}'`));
+        return { status: 204, body: {} };
+      }
+      return respond(payload, url, method);
+    };
+    const custom = {
+      ...order,
+      method: "3",
+      prepaymentAmount: 1500,
+      total: 1500,
+      allocations: [
+        { dueDate: "2026-11-01", flowType: "1110", amount: 500 },
+        { dueDate: "2026-12-01", flowType: "1110", amount: 1000 },
+      ],
+    };
+    await assert.rejects(prepareCommand(workspace(), maker, "prepaymentSubmit", custom, cfg), /SAP refused the request: Duplicate key The 1 row SAP had already saved was removed again/);
+    assert.equal(db.requests.length, 0);
+  } finally {
+    await fake.close();
+  }
+});

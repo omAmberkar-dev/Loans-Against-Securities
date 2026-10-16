@@ -1,14 +1,16 @@
 /*
  * The sidebar's pages, in order, and the one-line description under each heading. A
  * fourth element limits a page to a role: "checker" pages are shown to checkers (and
- * admins) only.
+ * admins) only, "admin" pages to admins (maker and checker both) only.
  */
 import {
   Activity,
+  BadgeCheck,
   BarChart3,
   Building2,
   Database,
   FileText,
+  HandCoins,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -30,6 +32,9 @@ export const NAV = [
   ["collections", "Collections", Landmark],
   ["allocations", "Allocations", ListChecks, "checker"],
   ["invoicing", "Invoicing", ReceiptText, "checker"],
+  ["prepayment", "Prepayment", HandCoins],
+  // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.
+  ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
   ["risk", "Margin & risk monitor", Activity],
   ["masterdata", "Master data", Layers],
   ["accounting", "SAP accounting", Building2],
@@ -49,6 +54,8 @@ export const DESC = {
   loans: "Manage facilities, approve drawdowns and track each loan tranche.",
   collections: "Record receipts, submit them for approval and track their status.",
   allocations: "Approve the allocation of approved receipts and review the allocation history.",
+  prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
+  prepaymentapproval: "Approve or reject the prepayment requests the makers submitted.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
   masterdata:

@@ -1,0 +1,1270 @@
+/*
+ * Prepayment: the SAP prototype "Term Loan Prepayment - Maker" (ZFS_LMSDEMO_R021 and its
+ * HTML, given by the human on 2026-10-15), on LAS's SAP data. Its rules are
+ * server/services/prepayment.mjs, which the server applies again on Confirm.
+ *
+ *   header       Principal Outstanding and Excess Amount of the rows shown, Total Prepayment
+ *                of the approved prepayments; in rupees or crores, as Amt: is set
+ *   Selection Criteria  Co. Code* and Prepayment Date* (today by default); Customer, then
+ *                Sanction No., then Disbursement No., each narrowing the next
+ *   Outstanding Requests  one row per receipt whose balance amount (ZFS_LAS_WEB_T007 ZbAmt)
+ *                is not initial (human, 2026-10-15); Repay opens Create Prepayment for its
+ *                disbursement, or for one of those of its sanction or customer it can pay
+ *                that has principal ahead and no request pending
+ *   Approved Prepayments  the approved requests of the company code (ZFS_LAS_WEB_T014,
+ *                Zstatus 02), each with View: its summary and the flows it posted;
+ *                Confirm saves one, pending; the checker decides it on Prepayment Approval
+ *   Create Prepayment  Prepayment Details (with the cash flow it changes), Receipts (which
+ *                receipts pay it), Settlement (Full Early Repayment) and, after Submit, the
+ *                Posting Overview, where Confirm sends it
+ */
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { getCompanyCodes, getPrepaymentBook, getPrepaymentPosting } from "../../api/endpoints.js";
+import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
+import { Loader } from "../../components/Loader.jsx";
+import { Modal } from "../../components/Modal.jsx";
+import { Panel } from "../../components/Panel.jsx";
+import { Table } from "../../components/Table.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { date, num } from "../../utils/format.js";
+import {
+  ALLOCATION_METHODS,
+  CUSTOM,
+  DEFAULT_METHOD,
+  FULL,
+  PREPAYMENT_TYPES,
+  customKey,
+  eligible,
+  labelOf,
+  outstandingPrincipal,
+  paise,
+  parseAmount,
+  recLevel,
+  requestOf,
+  settlement,
+  workOut,
+} from "../../../server/services/prepayment.mjs";
+import "./collections.css";
+
+const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
+const today = () => new Date().toISOString().slice(0, 10);
+const amt = (p) => num((p || 0) / 100);
+const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
+const unpad = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+
+/*
+ * Hotspots on Customer No., Sanction No. and Disbursement No.: each opens the record's own
+ * detail as the rest of LAS shows it (customer, the application of the sanction, the
+ * drawdown), view only (no action buttons), as the Drawdown Workbench's links do. A number
+ * LAS does not hold stays plain text.
+ */
+export function useHotspots() {
+  const { data, setModal } = useWorkspace();
+  const link = (text, open) => (
+    <button
+      type="button"
+      className="text-button pp-link"
+      onClick={(e) => {
+        e.stopPropagation();
+        setModal({ ...open, view: true });
+      }}
+    >
+      {text}
+    </button>
+  );
+  return {
+    customer: (no) => {
+      const c = (data?.customers || []).find((x) => unpad(x.id) === unpad(no) || unpad(x.sapCustomer) === unpad(no));
+      return no ? (c ? link(no, { type: "customer", id: c.id }) : no) : "—";
+    },
+    sanction: (companyCode, no) => {
+      const p = (data?.proposals || []).find((x) => x.companyCode === companyCode && x.sanctionNo && unpad(x.sanctionNo) === unpad(no));
+      return no ? (p ? link(no, { type: "proposal", id: p.id }) : no) : "—";
+    },
+    disbursement: (companyCode, no) => {
+      const r = (data?.requests || []).find((x) => x.type === "Drawdown" && unpad(x.sapInstrument?.number) === unpad(no) && (x.sapInstrument?.companyCode || companyCode) === companyCode);
+      return no ? (r ? link(no, { type: "request", id: r.id }) : no) : "—";
+    },
+  };
+}
+
+export const EMPTY_BOOK ={ disbursements: [], flows: [], receipts: [], requests: [], pending: [] };
+/* The Co. Code selected when the screen opens (human, 2026-10-15). */
+const DEFAULT_COMPANY = "9990";
+
+export function Prepayment() {
+  const { maker } = useWorkspace();
+  const hot = useHotspots();
+  // An approved prepayment opened from the Approved Prepayments tab.
+  const [view, setView] = useState(null);
+  const [f, setF] = useState({ companyCode: "", keyDate: today(), customer: "", sanction: "", disbursement: "" });
+  const [open, setOpen] = useState(true);
+  const [tab, setTab] = useState("outstanding");
+  const [crores, setCrores] = useState(false);
+  const [companies, setCompanies] = useState([]);
+  const [book, setBook] = useState({ ...EMPTY_BOOK, loading: true });
+  const [repay, setRepay] = useState(null);
+
+  const money = (p) => (crores ? cr(p) : amt(p));
+  // The header totals follow Amt: Actual (rupees) or Crores, as the tables do.
+  const kpiMoney = (p) => (crores ? cr(p) : `₹${amt(p)}`);
+  const head = (label) => (crores ? `${label} (Cr)` : `${label} (₹)`);
+
+  useEffect(() => {
+    getCompanyCodes()
+      .then((r) => {
+        const list = (r.records || []).map((c) => ({ code: c.code, name: c.name }));
+        setCompanies(list);
+        setF((x) => (x.companyCode || !list.length ? x : { ...x, companyCode: list.some((c) => c.code === DEFAULT_COMPANY) ? DEFAULT_COMPANY : list[0].code }));
+      })
+      .catch(() => setBook({ ...EMPTY_BOOK, loading: false, error: "SAP's company codes could not be read." }));
+  }, []);
+  async function load(companyCode = f.companyCode) {
+    if (!companyCode) return setBook({ ...EMPTY_BOOK, loading: false });
+    setBook((b) => ({ ...b, loading: true, error: "" }));
+    try {
+      const r = await getPrepaymentBook(companyCode);
+      setBook({ disbursements: r.disbursements || [], flows: r.flows || [], receipts: r.receipts || [], requests: r.requests || [], pending: r.pending || [], loading: false, for: companyCode });
+    } catch (e) {
+      setBook({ ...EMPTY_BOOK, loading: false, error: e.message });
+    }
+  }
+  useEffect(() => {
+    load();
+  }, [f.companyCode]);
+
+  const ready = !book.loading && !book.error && book.for === f.companyCode;
+  const base = { flows: book.flows, receipts: book.receipts, pending: book.pending, keyDate: f.keyDate };
+
+  /* The first screen: the receipts whose balance amount (T007 ZbAmt) is not initial, each
+     with the disbursements it can prepay (its own; else those of its sanction or customer
+     that have principal ahead and excess to fund them). */
+  const all = useMemo(
+    () =>
+      book.receipts.map((r) => {
+        const choices = book.disbursements
+          .filter((d) => d.customer === r.customer && recLevel(r, d.sanctionNo, d.disbursementNo) > 0 && eligible(d, base))
+          .map((d) => ({ ...d, osPrincipal: outstandingPrincipal(book.flows, d) }));
+        return { ...r, customerName: r.customerName || choices[0]?.customerName || "", choices };
+      }),
+    [book, f.keyDate],
+  );
+  /* The list is the receipts whose balance amount (T007 ZbAmt) is not 0 or initial, all of
+     them at first (human, 2026-10-16); a filter is a plain match on the receipt's own
+     customer, sanction or disbursement. The dropdowns offer all the company code's data
+     (its disbursements, i.e. approved drawdowns, with their customer and sanction, and any
+     number a receipt names), every one usable at once: a customer chosen narrows the
+     sanctions and disbursements offered, a sanction chosen the disbursements. */
+  const rows = all.filter(
+    (r) => (!f.customer || r.customer === f.customer) && (!f.sanction || r.sanctionNo === f.sanction) && (!f.disbursement || r.disbursementNo === f.disbursement),
+  );
+  const known = [
+    ...book.disbursements.map((d) => ({ customer: d.customer, customerName: d.customerName, sanctionNo: d.sanctionNo, disbursementNo: d.disbursementNo })),
+    ...all.map((r) => ({ customer: r.customer, customerName: r.customerName, sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo })),
+  ];
+  const listed = (values) => [...new Set(values.filter(Boolean))].sort();
+  const names = new Map(known.filter((k) => k.customerName).map((k) => [k.customer, k.customerName]));
+  const customerOptions = [
+    { value: "", label: "All customers" },
+    ...listed(known.map((k) => k.customer)).map((code) => ({ value: code, label: names.get(code) ? `${code} - ${names.get(code)}` : code })),
+  ];
+  const sanctionOptions = [
+    { value: "", label: "All sanctions" },
+    ...listed(known.filter((k) => !f.customer || k.customer === f.customer).map((k) => k.sanctionNo)).map((no) => ({ value: no, label: no })),
+  ];
+  const disbursementOptions = [
+    { value: "", label: "All disbursements" },
+    ...listed(known.filter((k) => (!f.customer || k.customer === f.customer) && (!f.sanction || k.sanctionNo === f.sanction)).map((k) => k.disbursementNo)).map((no) => ({
+      value: no,
+      label: no,
+    })),
+  ];
+  const pick = (k) => (v) => set(k)({ target: { value: v } });
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setF((x) => {
+      if (k === "companyCode") return { ...x, companyCode: v, customer: "", sanction: "", disbursement: "" };
+      if (k === "customer") return { ...x, customer: v, sanction: "", disbursement: "" };
+      if (k === "sanction") return { ...x, sanction: v, disbursement: "" };
+      return { ...x, [k]: v };
+    });
+  };
+
+  // Header totals, of the rows shown: the balances, and each disbursement they can prepay once.
+  const kpi = {
+    principal: [...new Map(rows.flatMap((r) => r.choices).map((d) => [d.disbursementNo, d.osPrincipal])).values()].reduce((s, v) => s + v, 0),
+    excess: rows.reduce((s, r) => s + r.remaining, 0),
+    // The approved prepayments (T014 Zstatus 02), as the Approved Prepayments tab lists them.
+    total: book.requests.filter((p) => p.status === "02").reduce((s, p) => s + p.total, 0),
+  };
+  // The approved requests of the company code (ZFS_LAS_WEB_T014, Zstatus 02), newest first.
+  const approved = book.requests
+    .filter((p) => p.status === "02")
+    .map((p) => ({
+      ...p,
+      typeText: labelOf(PREPAYMENT_TYPES, p.prepaymentType),
+      methodText: p.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
+    }));
+
+  return (
+    <div className="ra-page">
+      <div className="ra-kpis" aria-label="Totals">
+        <div>
+          <span>Principal Outstanding</span>
+          <b>{ready ? kpiMoney(kpi.principal) : "—"}</b>
+        </div>
+        <div>
+          <span>Excess Amount</span>
+          <b>{ready ? kpiMoney(kpi.excess) : "—"}</b>
+        </div>
+        <div>
+          <span>Total Prepayment</span>
+          <b>{ready ? kpiMoney(kpi.total) : "—"}</b>
+        </div>
+      </div>
+
+      <div className="ra-tabs-row">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === "outstanding"} className={tab === "outstanding" ? "active" : ""} onClick={() => setTab("outstanding")}>
+            Outstanding Requests <span className="ra-count">{rows.length}</span>
+          </button>
+          <button role="tab" aria-selected={tab === "sent"} className={tab === "sent" ? "active" : ""} onClick={() => setTab("sent")}>
+            Approved Prepayments <span className="ra-count">{approved.length}</span>
+          </button>
+        </div>
+        <div className="ra-unit" role="group" aria-label="Amounts in">
+          <span>Amt:</span>
+          <button type="button" className={!crores ? "active" : ""} onClick={() => setCrores(false)}>
+            Actual
+          </button>
+          <button type="button" className={crores ? "active" : ""} onClick={() => setCrores(true)}>
+            Crores
+          </button>
+        </div>
+      </div>
+
+      {tab === "outstanding" && (
+        <Panel
+          className="rc-card"
+          title="Selection Criteria"
+          action={
+            <div className="ra-actions">
+              <Button type="button" secondary onClick={() => load()} title="Reload from SAP (keeps the Prepayment Date)">
+                Refresh
+              </Button>
+              <button type="button" className="text-button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+                {open ? "Hide" : "Show"}
+              </button>
+            </div>
+          }
+        >
+          {open && (
+            <div className="rc-criteria">
+              <label className="field">
+                <span>
+                  Co. Code<em> *</em>
+                </span>
+                <select aria-label="Co. Code" value={f.companyCode} onChange={set("companyCode")}>
+                  <option value="">Select company code…</option>
+                  {companies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name ? `${c.code} - ${c.name}` : c.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>
+                  Prepayment Date<em> *</em>
+                </span>
+                <input type="date" aria-label="Prepayment Date" value={f.keyDate} onChange={set("keyDate")} aria-invalid={!f.keyDate} />
+              </label>
+              <div className="field">
+                <span>Customer</span>
+                <Combo label="Customer" options={customerOptions} value={f.customer} busy={book.loading} placeholder="All customers" onChange={pick("customer")} />
+              </div>
+              <div className="field">
+                <span>Sanction No.</span>
+                <Combo
+                  label="Sanction No."
+                  options={sanctionOptions}
+                  value={f.sanction}
+                  busy={book.loading}
+                  placeholder="All sanctions"
+                  onChange={pick("sanction")}
+                />
+              </div>
+              <div className="field">
+                <span>Disbursement No.</span>
+                <Combo
+                  label="Disbursement No."
+                  options={disbursementOptions}
+                  value={f.disbursement}
+                  busy={book.loading}
+                  placeholder="All disbursements"
+                  onChange={pick("disbursement")}
+                />
+              </div>
+              <div className="rc-criteria-actions">
+                <Button type="button" secondary onClick={() => setF((x) => ({ ...x, customer: "", sanction: "", disbursement: "" }))}>
+                  Clear
+                </Button>
+              </div>
+            </div>
+          )}
+          {!f.keyDate && (
+            <p className="rc-err rc-criteria-note" role="alert">
+              Select a Prepayment Date before raising a prepayment: receipts and dues are matched against it.
+            </p>
+          )}
+          {book.loading && (
+            <p className="panel-note rc-criteria-note">
+              <Loader label="Loading" /> Loading disbursements, dues and receipts from SAP…
+            </p>
+          )}
+          {book.error && (
+            <p className="rc-err rc-criteria-note" role="alert">
+              {book.error}{" "}
+              <button type="button" className="text-button" onClick={() => load()}>
+                Retry
+              </button>
+            </p>
+          )}
+        </Panel>
+      )}
+
+      {tab === "outstanding" ? (
+        <Panel className="rc-card" title="Outstanding Requests" subtitle="Receipts with a balance amount (ZFS_LAS_WEB_T007 ZbAmt). Repay prepays a disbursement the receipt can pay">
+          <Table
+            cols={[
+              {
+                key: "action",
+                label: "Action",
+                render: (r) => {
+                  const why = !maker
+                    ? "A maker raises a prepayment."
+                    : !f.keyDate
+                      ? "Select the Prepayment Date first."
+                      : !r.choices.length
+                        ? "No disbursement this receipt can pay has principal due after the Prepayment Date."
+                        : "";
+                  return (
+                    <button type="button" className="rc-row-action" disabled={!!why} title={why || undefined} onClick={() => setRepay(r)}>
+                      Repay
+                    </button>
+                  );
+                },
+                export: () => "",
+              },
+              { key: "srNo", label: "Receipt No." },
+              { key: "date", label: "Receipt Date", render: (r) => date(r.date), export: (r) => date(r.date) },
+              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
+              { key: "customerName", label: "Customer Name", render: (r) => dash(r.customerName) },
+              { key: "sanctionNo", label: "Sanction No.", render: (r) => hot.sanction(r.companyCode, r.sanctionNo), export: (r) => r.sanctionNo },
+              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              { key: "utrNo", label: "UTR No.", render: (r) => dash(r.utrNo) },
+              { key: "amount", label: head("Receipt Amount"), numeric: true, render: (r) => money(r.amount), export: (r) => r.amount / 100 },
+              { key: "remaining", label: head("Balance Amount"), numeric: true, render: (r) => money(r.remaining), export: (r) => r.remaining / 100 },
+            ]}
+            rows={rows}
+            name="Prepayment outstanding requests"
+            filterColumns={["customerName"]}
+          />
+          {ready && rows.length === 0 && <p className="panel-note rc-empty-note">No receipts with a balance amount match the current filters.</p>}
+        </Panel>
+      ) : (
+        <Panel className="rc-card" title="Approved Prepayments">
+          <Table
+            cols={[
+              {
+                key: "action",
+                label: "Action",
+                render: (p) => (
+                  <button type="button" className="rc-row-action" onClick={() => setView(p.id)}>
+                    View
+                  </button>
+                ),
+                export: () => "",
+              },
+              { key: "prepaymentNo", label: "Prepayment No." },
+              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
+              { key: "customerName", label: "Customer Name", render: (p) => dash(p.customerName) },
+              { key: "sanctionNo", label: "Sanction No.", render: (r) => hot.sanction(r.companyCode, r.sanctionNo), export: (r) => r.sanctionNo },
+              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              { key: "typeText", label: "Type" },
+              { key: "methodText", label: "Method" },
+              { key: "prepay", label: head("Prepayment Amount"), numeric: true, render: (p) => money(p.prepay), export: (p) => p.prepay / 100 },
+              { key: "total", label: head("Total Amount"), numeric: true, render: (p) => money(p.total), export: (p) => p.total / 100 },
+              { key: "prepaymentDate", label: "Prepayment Date", render: (p) => date(p.prepaymentDate), export: (p) => date(p.prepaymentDate) },
+              { key: "createdDate", label: "Submitted On", render: (p) => date(p.createdDate), export: (p) => date(p.createdDate) },
+              { key: "changedBy", label: "Approved By", render: (p) => dash(p.changedBy) },
+              { key: "changedDate", label: "Approved On", render: (p) => (p.changedDate ? date(p.changedDate) : "—"), export: (p) => (p.changedDate ? date(p.changedDate) : "") },
+              { key: "status", label: "Status", render: () => <span className="pp-pill approved">Approved</span>, export: () => "Approved" },
+            ]}
+            rows={approved}
+            name="Approved prepayments"
+            filterColumns={["typeText", "methodText"]}
+          />
+          {ready && approved.length === 0 && <p className="panel-note rc-empty-note">No approved prepayments yet for this company code.</p>}
+        </Panel>
+      )}
+
+      {/* An approved prepayment's summary and the flows it posted, read only. */}
+      {view && <RequestReview book={book} id={view} onClose={() => setView(null)} onDone={() => (setView(null), load())} />}
+
+      {repay && (
+        <CreatePrepayment
+          key={repay.id}
+          choices={repay.choices}
+          initial={repay.choices.find((d) => d.disbursementNo === repay.disbursementNo) || repay.choices[0]}
+          base={base}
+          onClose={() => setRepay(null)}
+          onDone={() => (setRepay(null), load())}
+        />
+      )}
+    </div>
+  );
+}
+
+const statusPill = (x) =>
+  !x.allocating ? (
+    <span className="pp-pill unchanged">Unchanged</span>
+  ) : x.allocating >= x.balance ? (
+    <span className="pp-pill cleared">Cleared</span>
+  ) : (
+    <span className="pp-pill reduced">Reduced</span>
+  );
+
+/*
+ * What an approved request posted, read from SAP when its View opens: its 1108 MainFlows on
+ * the TRM deal (Assignment LASPP + Prepayment No.), and for each the principal due of the
+ * same date it prepaid, as T008 holds that due now.
+ */
+function PostingDetail({ request: r, d }) {
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    getPrepaymentPosting(r.companyCode, r.prepaymentNo)
+      .then((p) => setState({ posting: p }))
+      .catch((e) => setState({ error: e.message }));
+  }, [r.id]);
+  if (state.loading)
+    return (
+      <p className="panel-note">
+        <Loader label="Loading" /> Reading the flows posted on deal {r.disbursementNo} from SAP…
+      </p>
+    );
+  if (state.error) return <p className="pp-warn">The posted flows could not be read from SAP: {state.error}</p>;
+  const { flows, assignment, history = [] } = state.posting;
+  const postedAll = history.reduce((s, h) => s + (h.posted || 0), 0);
+  const total = flows.reduce((s, f) => s + f.amount, 0);
+  return (
+    <>
+      <h4 className="pp-section">Prepayment Summary</h4>
+      <KvGrid
+        items={[
+          ["Customer", `${r.customer}${d?.customerName ? ` - ${d.customerName}` : ""}`],
+          ["Sanction No.", dash(r.sanctionNo)],
+          ["Disbursement No. (TRM deal)", r.disbursementNo],
+          ["Prepayment Type", labelOf(PREPAYMENT_TYPES, r.prepaymentType)],
+          [r.prepaymentType === FULL ? "Revised End Date" : "Allocation Method", r.prepaymentType === FULL ? date(r.revisedEndDate) : labelOf(ALLOCATION_METHODS, r.method) || dash(r.method)],
+          ["Prepayment Date", date(r.prepaymentDate)],
+          ["Prepayment Amount", amt(r.prepay)],
+          ["Charges + GST", amt(r.charges + r.gst)],
+          ["Total Prepayment Amount", amt(r.total)],
+          ["Principal Prepaid (posted)", num(total), "ok"],
+          ["Flows Posted", `${flows.length} × 1108`],
+          ["Excess When Submitted", amt(r.excess)],
+        ]}
+      />
+      <h4 className="pp-section">Posted on the TRM deal · Assignment {assignment}</h4>
+      {flows.length === 0 ? (
+        <p className="pp-warn">SAP holds no 1108 flow with Assignment {assignment} on deal {r.disbursementNo}.</p>
+      ) : (
+        <table className="ra-t">
+          <thead>
+            <tr>
+              <th>Payment Date</th>
+              <th>Flow</th>
+              <th className="r">Amount</th>
+              <th>Due Prepaid</th>
+              <th className="r">Due Amount</th>
+              <th className="r">Due Open Now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {flows.map((f) => (
+              <tr key={f.flowKey}>
+                <td>{date(f.date)}</td>
+                <td>{f.flowName ? `${f.flowType} - ${f.flowName}` : f.flowType}</td>
+                <td className="r ra-alloc">{num(f.amount)}</td>
+                <td>{f.due ? `${f.due.flowType} · ${dash(f.due.flowName)} · ${date(f.due.dueDate)}` : "No principal due of this date in T008"}</td>
+                <td className="r">{f.due ? amt(f.due.amount) : "—"}</td>
+                <td className="r">{f.due ? amt(f.due.balance) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="pp-total">
+              <td colSpan={2}>Total prepaid</td>
+              <td className="r">{num(total)}</td>
+              <td colSpan={3} />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+      {history.length > 1 && (
+        <>
+          <h4 className="pp-section">
+            All prepayments on disbursement {r.disbursementNo} ({history.length})
+          </h4>
+          <table className="ra-t">
+            <thead>
+              <tr>
+                <th>Prepayment No.</th>
+                <th>Prepayment Date</th>
+                <th>Type</th>
+                <th>Method</th>
+                <th className="r">Prepayment Amount</th>
+                <th>Status</th>
+                <th className="r">Principal Posted</th>
+                <th>Submitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((h) => (
+                <tr key={h.prepaymentNo} className={h.current ? "pp-current" : ""}>
+                  <td>
+                    {h.prepaymentNo}
+                    {h.current && <span className="ra-chip">This one</span>}
+                  </td>
+                  <td>{date(h.prepaymentDate)}</td>
+                  <td>{labelOf(PREPAYMENT_TYPES, h.prepaymentType)}</td>
+                  <td>{h.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, h.method) || dash(h.method)}</td>
+                  <td className="r">{amt(h.prepay)}</td>
+                  <td>
+                    <span className={"pp-pill " + (h.status === "02" ? "approved" : h.status === "03" ? "rejected" : "pending")}>{REQUEST_STATUS[h.status] || h.status}</span>
+                  </td>
+                  <td className="r">{h.posted === null ? "Not read" : h.posted ? amt(h.posted) : "—"}</td>
+                  <td>
+                    {dash(h.createdBy)}
+                    {h.createdDate ? ` · ${date(h.createdDate)}` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="pp-total">
+                <td colSpan={6}>Total principal prepaid on this disbursement</td>
+                <td className="r">{amt(postedAll)}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </>
+      )}
+      <p className="pp-hint">
+        Each flow is dated on the principal due it prepays. "Due Open Now" is that due as SAP's ZFS_LAS_WEB_T008 holds it today. The receipts it drew on are not stored with the request.
+      </p>
+    </>
+  );
+}
+
+/* Two or three figures a row, as the prototype's summary grids. */
+function KvGrid({ items }) {
+  return (
+    <dl className="pp-kv">
+      {items.map(([label, value, tone]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className={tone || ""}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/*
+ * One saved request (ZFS_LAS_WEB_T014) in the read-only review: its disbursement, and the
+ * receipts left after the customer's earlier pending requests took theirs. A checker gets
+ * Approve / Reject (never on a request they made); anyone else only sees it.
+ */
+export function RequestReview({ book, id, checker, user, onClose, onDone }) {
+  const r = book.requests.find((x) => x.id === id);
+  if (!r) return null;
+  const d = book.disbursements.find((x) => x.disbursementNo === r.disbursementNo);
+  if (!d)
+    return (
+      <Modal title={`Prepayment ${r.prepaymentNo}`} onClose={onClose}>
+        <div className="ra-modal-body">
+          <p className="rc-err">Disbursement {r.disbursementNo} is not an approved disbursement of company code {r.companyCode} in SAP, so this request cannot be reviewed.</p>
+        </div>
+      </Modal>
+    );
+  const base = {
+    flows: book.flows,
+    receipts: book.receipts,
+    pending: book.pending.filter((p) => p.id !== r.id && p.customer === r.customer && p.createdAt < r.createdAt),
+    keyDate: r.prepaymentDate,
+  };
+  const own = !!r.createdBy && r.createdBy === String(user?.username || "").toLowerCase();
+  return <PrepaymentForm key={r.id} d={d} base={base} request={r} decide={checker ? { own } : undefined} onClose={onClose} onDone={onDone} />;
+}
+
+/* Create Prepayment for a receipt: its disbursement, or one of those it can pay. Choosing
+   another disbursement starts the form again. */
+function CreatePrepayment({ choices, initial, ...rest }) {
+  const [d, setD] = useState(initial);
+  const picker =
+    choices.length > 1 ? (
+      <label className="field">
+        <span>
+          Disbursement<em> *</em>
+        </span>
+        <select aria-label="Disbursement" value={d.disbursementNo} onChange={(e) => setD(choices.find((x) => x.disbursementNo === e.target.value))}>
+          {choices.map((x) => (
+            <option key={x.disbursementNo} value={x.disbursementNo}>
+              {x.disbursementNo} · Sanction {dash(x.sanctionNo)} · O/S {amt(x.osPrincipal)}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
+  return <PrepaymentForm key={d.disbursementNo} d={d} picker={picker} {...rest} />;
+}
+
+/* A saved request (ZFS_LAS_WEB_T014) → the form it was made with. */
+const formOfRequest = (r) => ({
+  prepaymentType: r.prepaymentType,
+  prepay: num(r.prepay / 100),
+  charges: r.charges ? num(r.charges / 100) : "",
+  total: "",
+  method: r.method || DEFAULT_METHOD,
+  revisedEnd: r.revisedEndDate || "",
+  driver: "prepay",
+});
+const EMPTY_FORM = { prepaymentType: "", prepay: "", charges: "", total: "", method: DEFAULT_METHOD, revisedEnd: "", driver: "prepay" };
+/* "mixed": a Custom Allocation's rows with different statuses (an Approve that stopped
+   part-way; approving it again finishes it). */
+export const REQUEST_STATUS = { "01": "Pending", "02": "Approved", "03": "Rejected", mixed: "Partly approved" };
+
+/*
+ * Create Prepayment for one disbursement. With `request` (a T014 row) it is the checker's
+ * review of that request: the same pop-up, every field read-only, worked out again on SAP's
+ * latest data, with the checks that decide whether it can be approved (`decide` gives the
+ * Approve / Reject buttons; without it the decision is only shown).
+ */
+export function PrepaymentForm({ d, picker, base, onClose, onDone, request: saved, decide }) {
+  const { act } = useWorkspace();
+  const ctx = { ...base, disbursement: d };
+  const ro = !!saved;
+  const [form, setForm] = useState(() => (saved ? formOfRequest(saved) : EMPTY_FORM));
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  // A saved Custom Allocation: the maker's amount on each due, from its T014 rows.
+  const [custom, setCustom] = useState(() => new Map((saved?.lines || []).map((l) => [`${l.dueDate}|${l.flowType}`, l.amount])));
+  const [mtab, setMtab] = useState("details");
+  const [review, setReview] = useState(false);
+  const [state, setState] = useState({ busy: false, error: "", notice: "" });
+  const auto = useRef({ prepay: "", endTouched: false });
+  const sending = useRef(false);
+
+  const rules = {
+    prepaymentType: form.prepaymentType,
+    method: form.method,
+    driver: form.driver,
+    prepay: paise(parseAmount(form.prepay)),
+    charges: paise(parseAmount(form.charges)),
+    total: paise(parseAmount(form.total)),
+    revisedEnd: form.revisedEnd,
+    custom,
+  };
+  const w = workOut(rules, ctx);
+  const full = form.prepaymentType === FULL;
+  const shown = (p) => (p ? num(p / 100) : "");
+
+  function edit(patch) {
+    setState((s) => ({ ...s, error: "", notice: "" }));
+    setReview(false);
+    setForm((x) => ({ ...x, ...patch }));
+  }
+  /* Full Early Repayment: the Prepayment Amount follows the settlement total until the
+     maker types more; the auto amount is removed again on Partial. */
+  function fillFull(next) {
+    if (next.prepaymentType !== FULL || next.driver !== "prepay") return next;
+    const s = settlement(base.flows, d, next.revisedEnd || base.keyDate);
+    const typed = paise(parseAmount(next.prepay));
+    if (typed < s.total || (auto.current.prepay && next.prepay === auto.current.prepay)) {
+      auto.current.prepay = num(s.total / 100);
+      return { ...next, prepay: auto.current.prepay };
+    }
+    return next;
+  }
+  function onType(e) {
+    const v = e.target.value;
+    let next = { ...form, prepaymentType: v };
+    if (v === FULL) {
+      if (!auto.current.endTouched || !next.revisedEnd) next.revisedEnd = base.keyDate;
+      next = fillFull(next);
+    } else if (auto.current.prepay && form.prepay === auto.current.prepay) {
+      next.prepay = "";
+      auto.current.prepay = "";
+    }
+    edit(next);
+  }
+  function onRevisedEnd(e) {
+    auto.current.endTouched = true;
+    edit(fillFull({ ...form, revisedEnd: e.target.value }));
+  }
+  const commit = (k) => () => {
+    const v = parseAmount(form[k]);
+    setForm((x) => ({ ...x, [k]: v ? num(v) : "" }));
+  };
+  function allocate(x) {
+    const k = customKey(x);
+    const placed = [...custom.values()].reduce((s, v) => s + v, 0);
+    const rem = w.prepay - placed + (custom.get(k) || 0);
+    if (rem <= 0) return setState((s) => ({ ...s, error: "Prepayment amount fully allocated; no balance left." }));
+    setCustom((m) => new Map(m).set(k, Math.min(rem, x.balance)));
+  }
+  function clear(x) {
+    setCustom((m) => {
+      const n = new Map(m);
+      n.delete(customKey(x));
+      return n;
+    });
+  }
+  function submit() {
+    if (w.problems.length) {
+      setState((s) => ({ ...s, error: w.problems[0] }));
+      return setMtab("details");
+    }
+    setReview(true);
+    setMtab("posting");
+  }
+  async function confirm() {
+    if (sending.current) return;
+    sending.current = true;
+    setState({ busy: true, error: "", notice: "" });
+    const r = requestOf(rules, ctx, w);
+    try {
+      await act(
+        "prepaymentSubmit",
+        {
+          companyCode: r.companyCode,
+          customer: r.customer,
+          sanctionNo: r.sanctionNo,
+          disbursementNo: r.disbursementNo,
+          prepaymentDate: r.prepaymentDate,
+          prepaymentType: r.prepaymentType,
+          method: r.method,
+          driver: "prepay",
+          prepaymentAmount: r.prepaymentAmount,
+          charges: r.charges,
+          total: r.total,
+          revisedEndDate: r.revisedEndDate,
+          allocations: w.method === CUSTOM ? w.dues.filter((x) => x.allocating > 0).map((x) => ({ dueDate: x.dueDate, flowType: x.flowType, amount: x.allocating / 100 })) : [],
+        },
+        false,
+      );
+      onDone();
+    } catch (e) {
+      setState({ busy: false, error: e.message, notice: "" });
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  /* The checker's checks (the server makes them again on Approve): errors stop Approve. */
+  const pendingReview = ro && (saved.status === "01" || saved.status === "mixed");
+  const checks = [];
+  if (pendingReview) {
+    for (const p of w.problems) checks.push(["error", p]);
+    if (!w.problems.length && (w.prepay !== saved.prepay || w.total !== saved.total || w.posted !== saved.allocated))
+      checks.push([
+        "error",
+        `The amounts no longer match SAP's data: now ${amt(w.prepay)} to prepay and ${amt(w.posted)} to post; the request has ${amt(saved.prepay)} and ${amt(saved.allocated)}. Reject it, and the maker raises it again.`,
+      ]);
+    for (const l of saved.lines || [])
+      if (!l.flowType) checks.push(["error", `Its line ${l.lineNo} is on ${date(l.dueDate)}, which is no longer a principal due of this disbursement.`]);
+    if (saved.status === "mixed") checks.push(["warn", "An earlier Approve stopped part-way: some of its rows are already approved. Approve finishes it without posting anything twice."]);
+    if (decide?.own) checks.push(["error", "You created this request. Another user has to approve or reject it."]);
+    if (base.pending.length) checks.push(["warn", `${base.pending.length} earlier pending request(s) of this customer share these receipts. Approve in creation order.`]);
+    if (!checks.some(([level]) => level === "error"))
+      checks.unshift(["ok", `All checks passed: ${amt(w.posted)} is placed on ${w.flows.length} due(s) and covered by ${w.view.rows.filter((r) => r.allocating > 0).length} receipt(s).`]);
+  }
+  const blocked = checks.some(([level]) => level === "error");
+  async function approve() {
+    if (sending.current || blocked) return;
+    sending.current = true;
+    setState({ busy: true, error: "", notice: "" });
+    try {
+      await act("prepaymentApprove", { id: saved.id }, false);
+      onDone();
+    } catch (e) {
+      setState({ busy: false, error: e.message, notice: "" });
+    } finally {
+      sending.current = false;
+    }
+  }
+  async function reject() {
+    const why = reason.trim();
+    if (why.length < 10) return setState((s) => ({ ...s, error: "Give a reason of at least 10 characters - it is the only record of why it was rejected." }));
+    if (sending.current) return;
+    sending.current = true;
+    setState({ busy: true, error: "", notice: "" });
+    try {
+      await act("prepaymentReject", { id: saved.id, reason: why }, false);
+      onDone();
+    } catch (e) {
+      setState({ busy: false, error: e.message, notice: "" });
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  const tabs =
+    ro && !pendingReview
+      ? [["details", "Prepayment Details"]]
+      : [
+          ["details", "Prepayment Details"],
+          ["receipts", "Receipts"],
+          ...(full ? [["settlement", "Settlement"]] : []),
+          ...(review ? [["posting", "Posting Overview"]] : []),
+        ];
+  const v = w.view;
+  const bad = w.total > 0 && w.total > v.total;
+  const note = bad
+    ? `Total Prepayment Amount ${amt(w.total)} is more than the available excess ${amt(v.total)} - only ${amt(v.allocating)} can be allocated.`
+    : v.hidden
+      ? `${v.hidden} receipt${v.hidden === 1 ? "" : "s"} fully used by earlier requests ${v.hidden === 1 ? "is" : "are"} not listed.`
+      : "";
+  const sub = [d.customerName || d.customer, `Sanction ${dash(d.sanctionNo)}`, `Disbursement ${d.disbursementNo}`].join("  |  ");
+  const request = review ? requestOf(rules, ctx, w) : null;
+
+  return (
+    <Modal
+      title={!ro ? "Create Prepayment" : pendingReview ? `Review Prepayment ${saved.prepaymentNo}` : `Prepayment ${saved.prepaymentNo} - ${REQUEST_STATUS[saved.status] || saved.status}`}
+      subtitle={sub}
+      onClose={onClose}
+      wide="full"
+    >
+      <div className="pp-tabs tabs" role="tablist">
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={mtab === id} className={mtab === id ? "active" : ""} onClick={() => setMtab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="ra-modal-body">
+        {mtab === "details" && (
+          <>
+            {checks.length > 0 && (
+              <div className="pp-checks">
+                {checks.map(([level, msg], i) => (
+                  <p key={i} className={"pp-check " + level}>
+                    <b>{level === "ok" ? "✓" : level === "error" ? "✗" : "!"}</b> {msg}
+                  </p>
+                ))}
+              </div>
+            )}
+            {ro && !pendingReview && (
+              <KvGrid
+                items={[
+                  ["Status", REQUEST_STATUS[saved.status] || saved.status, saved.status === "02" ? "ok" : ""],
+                  [saved.status === "02" ? "Approved by" : "Rejected by", dash(saved.changedBy)],
+                  [saved.status === "02" ? "Approved on" : "Rejected on", saved.changedDate ? date(saved.changedDate) : "—"],
+                  ...(saved.remarks ? [["Reason for rejection", saved.remarks]] : []),
+                ]}
+              />
+            )}
+            {ro && (
+              <KvGrid
+                items={[
+                  ["Prepayment No.", saved.prepaymentNo],
+                  ["Prepayment Date", date(saved.prepaymentDate)],
+                  ["Created by", `${dash(saved.createdBy)}${saved.createdDate ? ` on ${date(saved.createdDate)}` : ""}`],
+                ]}
+              />
+            )}
+            <h4 className="pp-section">Prepayment Details</h4>
+            {/* The checker's review: every field read-only. */}
+            <fieldset className="pp-grid pp-fieldset" disabled={ro}>
+              {picker}
+              <label className="field">
+                <span>
+                  Prepayment Type<em> *</em>
+                </span>
+                <select aria-label="Prepayment Type" value={form.prepaymentType} onChange={onType}>
+                  <option value="">Select type</option>
+                  {PREPAYMENT_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Available Excess</span>
+                <input readOnly aria-label="Available Excess" className="pp-num" value={amt(w.excess)} />
+              </label>
+              {!picker && <span />}
+              <label className="field">
+                <span>Total Prepayment Amount</span>
+                <input
+                  aria-label="Total Prepayment Amount"
+                  className="pp-num"
+                  inputMode="decimal"
+                  placeholder="e.g. 10L, 1.5Cr"
+                  value={form.driver === "total" ? form.total : shown(w.total)}
+                  onChange={(e) => edit({ driver: "total", total: e.target.value })}
+                  onBlur={commit("total")}
+                />
+              </label>
+              <label className="field">
+                <span>Prepayment Charges</span>
+                <input aria-label="Prepayment Charges" className="pp-num" inputMode="decimal" value={form.charges} onChange={(e) => edit({ charges: e.target.value })} onBlur={commit("charges")} />
+              </label>
+              <label className="field">
+                <span>GST Applied</span>
+                <input readOnly aria-label="GST Applied" className="pp-num" value={amt(w.gst)} />
+              </label>
+              <label className="field">
+                <span>
+                  Prepayment Amount<em> *</em>
+                </span>
+                <input
+                  aria-label="Prepayment Amount"
+                  className="pp-num"
+                  inputMode="decimal"
+                  readOnly={form.driver === "total"}
+                  value={form.driver === "total" ? shown(w.prepay) : form.prepay}
+                  onChange={(e) => edit({ driver: "prepay", prepay: e.target.value })}
+                  onBlur={() => form.driver === "prepay" && commit("prepay")()}
+                />
+              </label>
+              {full ? (
+                <label className="field">
+                  <span>
+                    Revised End Date<em> *</em>
+                  </span>
+                  <input type="date" aria-label="Revised End Date" value={form.revisedEnd} onChange={onRevisedEnd} />
+                </label>
+              ) : (
+                <label className="field">
+                  <span>Allocation Method</span>
+                  <select aria-label="Allocation Method" value={form.method} onChange={(e) => edit({ method: e.target.value })}>
+                    {ALLOCATION_METHODS.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </fieldset>
+            {(state.error || (!ro && w.warning)) && (
+              <p className="pp-warn" role="alert">
+                {state.error || w.warning}
+              </p>
+            )}
+
+            {ro && !pendingReview ? (
+              <>
+                {saved.lines?.length > 0 && (
+                  <>
+                    <h4 className="pp-section">Custom Allocation</h4>
+                    <table className="ra-t">
+                      <thead>
+                        <tr>
+                          <th>Line (Serial No.)</th>
+                          <th>Due Date</th>
+                          <th className="r">Amount</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {saved.lines.map((l) => (
+                          <tr key={l.lineNo}>
+                            <td>{l.lineNo}</td>
+                            <td>{date(l.dueDate)}</td>
+                            <td className="r">{amt(l.amount)}</td>
+                            <td>{REQUEST_STATUS[l.status] || l.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+                {saved.status === "02" ? <PostingDetail request={saved} d={d} /> : <p className="pp-hint">Nothing was posted: the request was rejected.</p>}
+              </>
+            ) : (
+            <>
+            <h4 className="pp-section">Cash Flow</h4>
+            <table className="ra-t">
+              <thead>
+                <tr>
+                  <th>Due Date</th>
+                  <th>Flow</th>
+                  <th>Description</th>
+                  <th className="r">Amount Due</th>
+                  <th className="r">Allocated</th>
+                  <th className="r">Balance</th>
+                  <th>Status</th>
+                  {!full && !ro && w.method === CUSTOM && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {w.dues.map((x) => (
+                  <tr key={x.id}>
+                    <td>{date(x.dueDate)}</td>
+                    <td>{x.flowType}</td>
+                    <td>{dash(x.flowName)}</td>
+                    <td className="r">{amt(x.amount)}</td>
+                    <td className={"r" + (x.allocating ? " ra-alloc" : "")}>{amt(x.allocating)}</td>
+                    <td className="r">{amt(x.balance - x.allocating)}</td>
+                    <td>{statusPill(x)}</td>
+                    {!full && !ro && w.method === CUSTOM && (
+                      <td className="pp-row-actions">
+                        <button type="button" className="rc-row-action" onClick={() => allocate(x)}>
+                          Allocate
+                        </button>
+                        {x.allocating > 0 && (
+                          <button type="button" className="rc-row-action" onClick={() => clear(x)}>
+                            Clear
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+                {w.dues.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="pp-empty">
+                      No principal dues available to prepay (only installments after the Prepayment Date count for a partial prepayment).
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            </>
+            )}
+          </>
+        )}
+
+        {mtab === "receipts" && (
+          <>
+            <h4 className="pp-section">Total available for prepayment = {amt(v.total)}</h4>
+            <table className="ra-t">
+              <thead>
+                <tr>
+                  <th>Receipt No.</th>
+                  <th>Receipt Date</th>
+                  <th className="r">Receipt Amount</th>
+                  <th className="r">Already Allocated</th>
+                  <th className="r">Balance</th>
+                  <th className="r">Allocating Now</th>
+                  <th className="r">Remaining After</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.srNo}</td>
+                    <td>{date(r.date)}</td>
+                    <td className="r">{amt(r.amount)}</td>
+                    <td className="r">{amt(r.amount - r.available)}</td>
+                    <td className="r">{amt(r.available)}</td>
+                    <td className={"r" + (r.allocating ? " pp-green" : "")}>{r.allocating ? amt(r.allocating) : "-"}</td>
+                    <td className="r">{amt(r.available - r.allocating)}</td>
+                  </tr>
+                ))}
+                {v.rows.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="pp-empty">
+                      No available receipts for this disbursement.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {v.rows.length > 0 && (
+                <tfoot>
+                  <tr className="pp-total">
+                    <td colSpan={2}>Total Available for Prepayment</td>
+                    <td className="r">{amt(v.rows.reduce((s, r) => s + r.amount, 0))}</td>
+                    <td className="r">{amt(v.rows.reduce((s, r) => s + r.amount - r.available, 0))}</td>
+                    <td className="r">{amt(v.total)}</td>
+                    <td className="r pp-green">{amt(v.allocating)}</td>
+                    <td className="r">{amt(v.total - v.allocating)}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+            {note && <p className={"pp-note" + (bad ? " bad" : "")}>{note}</p>}
+          </>
+        )}
+
+        {mtab === "settlement" && w.settle && (
+          <>
+            <h4 className="pp-section">Full Early Repayment — settlement</h4>
+            <KvGrid
+              items={[
+                ["Revised End Date", date(w.settle.endDate)],
+                ["Outstanding Principal", amt(w.settle.principal)],
+                ["Interest Already Due", amt(w.settle.interestDue)],
+                ["Interest Accrued to Revised End Date", amt(w.settle.interestAccrued)],
+                ["Total Interest", amt(w.settle.interest)],
+                ["Total to Settle (Principal + Interest)", amt(w.settle.total), "ok"],
+              ]}
+            />
+            <p className="pp-hint">
+              Interest comes from the loan's own interest flows: a flow whose period ends on or before the Revised End Date is due in full, and the period that contains the
+              Revised End Date is charged only for the days up to it. Flows after that date are cancelled. This is an estimate — the system recalculates the exact figure when the
+              request is approved.
+            </p>
+            {w.settle.noPeriod && (
+              <p className="pp-warn">Some interest flows ending after the Revised End Date carry no calculation period, so interest accrued up to that date could not be worked out here.</p>
+            )}
+          </>
+        )}
+
+        {mtab === "posting" && request && (
+          <>
+            <h4 className="pp-section">Prepayment Summary</h4>
+            <KvGrid
+              items={[
+                ["Prepayment Type", labelOf(PREPAYMENT_TYPES, form.prepaymentType)],
+                ["Prepayment Date", date(base.keyDate)],
+                full ? ["Revised End Date", date(form.revisedEnd)] : ["Allocation Method", labelOf(ALLOCATION_METHODS, w.method)],
+                ["Prepayment Amount", amt(w.prepay)],
+                ["Charges + GST", amt(w.charges + w.gst)],
+                ["Total Prepayment Amount", amt(w.total), "ok"],
+                ["Available Excess", amt(w.excess)],
+                // What the checker's Approve posts on the TRM deal: a 1108 main flow per due, principal only.
+                ["On approval: TRM Main Flows (1108)", `${w.flows.length} on deal ${d.disbursementNo}: ${amt(w.posted)}`],
+              ]}
+            />
+            <h4 className="pp-section">Receipts to be consumed</h4>
+            <table className="ra-t">
+              <thead>
+                <tr>
+                  <th>Receipt ID</th>
+                  <th className="r">Amount Applied</th>
+                </tr>
+              </thead>
+              <tbody>
+                {request.receipts.map((r) => (
+                  <tr key={r.srNo}>
+                    <td>{r.srNo}</td>
+                    <td className="r">{num(r.amount)}</td>
+                  </tr>
+                ))}
+                {request.receipts.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="pp-empty">
+                      No receipts required.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <h4 className="pp-section">Dues to be allocated</h4>
+            <table className="ra-t">
+              <thead>
+                <tr>
+                  <th>Due Date</th>
+                  <th>Flow</th>
+                  <th className="r">Amount Applied</th>
+                </tr>
+              </thead>
+              <tbody>
+                {w.dues
+                  // Posted as 1108 flows: the principal only (interest is not posted yet).
+                  .filter((x) => x.allocating > 0 && (!x.kind || x.kind === "P"))
+                  .map((x) => (
+                    <tr key={x.id}>
+                      <td>{date(x.dueDate)}</td>
+                      <td>{dash(x.flowName)}</td>
+                      <td className="r">{amt(x.allocating)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {state.error && (
+              <p className="pp-warn" role="alert">
+                {state.error}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      {rejecting && (
+        <div className="pp-reject">
+          <label className="field">
+            <span>
+              Rejection Reason<em> *</em>
+            </span>
+            <textarea
+              aria-label="Rejection Reason"
+              maxLength={200}
+              rows={3}
+              placeholder="Reason for rejecting this prepayment (10 to 200 characters)"
+              value={reason}
+              onChange={(e) => (setReason(e.target.value), setState((s) => ({ ...s, error: "" })))}
+            />
+            <small className="ra-muted">{reason.length} / 200</small>
+          </label>
+          {state.error && (
+            <p className="pp-warn" role="alert">
+              {state.error}
+            </p>
+          )}
+        </div>
+      )}
+      <footer className="modal-foot ra-foot">
+        <small />
+        <div>
+          <Button type="button" secondary onClick={onClose} disabled={state.busy}>
+            {ro ? "Close" : "Cancel"}
+          </Button>
+          {ro ? (
+            pendingReview &&
+            decide &&
+            (rejecting ? (
+              <>
+                <Button type="button" secondary onClick={() => (setRejecting(false), setReason(""), setState((s) => ({ ...s, error: "" })))} disabled={state.busy}>
+                  No, go back
+                </Button>
+                <Button type="button" onClick={reject} disabled={state.busy}>
+                  {state.busy ? "Rejecting…" : "Yes, Reject"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" secondary onClick={() => (setRejecting(true), setState((s) => ({ ...s, error: "" })))} disabled={state.busy || decide.own}>
+                  Reject
+                </Button>
+                <Button type="button" onClick={approve} disabled={state.busy || blocked} title={blocked ? checks.find(([l]) => l === "error")?.[1] : undefined}>
+                  {state.busy ? "Approving…" : "Approve"}
+                </Button>
+              </>
+            ))
+          ) : review ? (
+            <>
+              <Button type="button" secondary onClick={() => (setReview(false), setMtab("details"))} disabled={state.busy}>
+                Back to Edit
+              </Button>
+              <Button type="button" onClick={confirm} disabled={state.busy}>
+                {state.busy ? "Confirming…" : "Confirm"}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" onClick={submit}>
+              Submit
+            </Button>
+          )}
+        </div>
+      </footer>
+    </Modal>
+  );
+}

@@ -27,6 +27,8 @@ import { LoansPage } from "./pages/LoansPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { MasterDataPage } from "./pages/MasterDataPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
+import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
+import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { RiskPage } from "./pages/RiskPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
@@ -44,6 +46,8 @@ const PAGES = {
   loans: LoansPage,
   collections: CollectionsPage,
   allocations: AllocationsPage,
+  prepayment: PrepaymentPage,
+  prepaymentapproval: PrepaymentApprovalPage,
   invoicing: InvoicingPage,
   risk: RiskPage,
   masterdata: MasterDataPage,

@@ -23,6 +23,8 @@ import {
   getDrawdownProductTypes,
   getDrawdowns,
   getFeeFlowTypes,
+  getPrepaymentBook,
+  getPrepaymentPosting,
   getProductTypes,
   getSanctionCollateralTypes,
 } from "../controllers/sap-lookup.controller.mjs";
@@ -55,6 +57,8 @@ export const routes = [
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
+  { method: "GET", path: "/api/sap/prepayment-book", handler: getPrepaymentBook },
+  { method: "GET", path: "/api/sap/prepayment-posting", handler: getPrepaymentPosting },
   { method: "POST", path: "/api/command", handler: runCommand },
 ];
 
