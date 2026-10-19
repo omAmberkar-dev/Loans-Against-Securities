@@ -20,9 +20,17 @@
       "MsmeStatus 01 Registered, 02 Not registered, 03 Not applicable. LAS refuses to write a request while",
       "confirmed is false.",
       "rm maps a relationship manager's name to the business partner number the Rm column holds; a name",
-      "with no number is written blank."
+      "with no number is written blank.",
+      "status maps a request's status to the code of LasWebTP's status column (CHAR 2, \"LAS Web: Application",
+      "Status\"), confirmed by the human on 2026-10-19: 01 Pending, 02 Approved, 03 Rejected, 04 Reversed."
     ],
     "confirmed": true,
+    "status": {
+      "Pending": "01",
+      "Approved": "02",
+      "Rejected": "03",
+      "Reversed": "04"
+    },
     "customerType": {
       "Individual": "01",
       "Organization": "02"

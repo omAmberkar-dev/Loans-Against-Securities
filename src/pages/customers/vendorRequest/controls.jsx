@@ -38,15 +38,19 @@ export function Fld({ name, label, required, hint, example, error, span, group, 
   );
 }
 
-/* `action`: a button beside the input (Verify); `locked`: filled by the screen, not typed. */
-export function TextField({ form, name, label, required, hint, example, span, locked, action, className, ...input }) {
+/* `action`: a button beside the input (Verify); `locked`: filled by the screen, not typed;
+   `display`: what a locked field shows instead of its value (a verified detail that is not to
+   be revealed: the value is still what the form holds and submits). */
+export function TextField({ form, name, label, required, hint, example, span, locked, action, display, className, ...input }) {
   const error = form.errors[name];
+  const hidden = locked && display !== undefined;
   return (
     <Fld name={name} label={label} required={required} hint={hint} example={example} error={error} span={span}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}
-          value={form.values[name]}
+          className={hidden ? "vr-masked" : undefined}
+          value={hidden ? display : form.values[name]}
           onChange={(e) => form.set(name, e.target.value)}
           onBlur={() => form.blur(name)}
           readOnly={locked}
@@ -61,23 +65,26 @@ export function TextField({ form, name, label, required, hint, example, span, lo
   );
 }
 
-/* Twelve digits grouped as "1234 5678 9012". */
-export function AadhaarField({ form, name, label, hint, example }) {
+/* Twelve digits grouped as "1234 5678 9012". `action`: a button beside it (Verify). */
+export function AadhaarField({ form, name, label, hint, example, action }) {
   const error = form.errors[name];
   return (
     <Fld name={name} label={label} hint={hint} example={example} error={error}>
-      <input
-        id={name}
-        className="vr-digits"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="XXXX XXXX XXXX"
-        maxLength={14}
-        value={form.values[name]}
-        onChange={(e) => form.set(name, maskAadhaarInput(e.target))}
-        onBlur={() => form.blur(name)}
-        aria-invalid={Boolean(error)}
-      />
+      <div className={action ? "vr-inline" : undefined}>
+        <input
+          id={name}
+          className="vr-digits"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="XXXX XXXX XXXX"
+          maxLength={14}
+          value={form.values[name]}
+          onChange={(e) => form.set(name, maskAadhaarInput(e.target))}
+          onBlur={() => form.blur(name)}
+          aria-invalid={Boolean(error)}
+        />
+        {action}
+      </div>
     </Fld>
   );
 }

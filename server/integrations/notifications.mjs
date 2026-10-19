@@ -1,12 +1,18 @@
 /*
  * Request customer account emails. The email logic is the vendor app's (its
  * backend/app/notifications.py): the shared-services email API, POST /api/email/send with
- * { to, subject, template_name, params, cc }, and the same templates and params, so the wording
- * the templates produce is unchanged. Recipients come from config.mjs (the vendor app reads
- * them from its Configure Emails groups). Nothing here is logged but the template and the
- * failure's reason: never the params, which carry customer details.
+ * { to, subject, template_name, params, cc }, and the same templates and params. The template
+ * bodies live in the shared service and still carry the vendor app's wording; what LAS writes
+ * (the subjects and the free-text params) is customer onboarding wording. Recipients come from
+ * config.mjs (the vendor app reads them from its Configure Emails groups). Nothing here is
+ * logged but the template and the failure's reason: never the params, which carry customer details.
+ *
+ * With SMTP set up in .env (integrations/mailer.mjs), the Send request and Approve emails are
+ * LAS's own instead (services/customer-emails.mjs), to the customer, the maker and the checker.
  */
 import { notifyCheckerEmails, notifyCustomerFallbackEmail, notifyMakerEmails, sharedServicesUrl } from "../config.mjs";
+import { customerEmail } from "../services/customer-emails.mjs";
+import { sendMail, smtpConfigured } from "./mailer.mjs";
 
 /* vendor_registration_maker_approved: the maker sent a registration for approval → the checker group. */
 const TEMPLATE_MAKER_APPROVED = "vendor_registration_maker_approved";
@@ -26,10 +32,10 @@ const EMAIL_TIMEOUT_MS = 30000;
 
 export class NotificationError extends Error {}
 
-async function sendEmail(template, to, subject, params) {
+async function sendEmail(template, to, subject, params, bcc = []) {
   if (!to.length) throw new NotificationError(`No recipients configured for the '${template}' email.`);
   const [primary, ...cc] = to;
-  const body = { to: primary, subject, template_name: template, params, ...(cc.length ? { cc } : {}) };
+  const body = { to: primary, subject, template_name: template, params, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}) };
   let response;
   try {
     response = await fetch(`${sharedServicesUrl}/api/email/send`, {
@@ -54,14 +60,25 @@ async function sendEmail(template, to, subject, params) {
 
 /* The maker sent a customer request for approval → tells the checker it awaits review.
    `approved_by` is the maker's username (the template's name for the actor, as in the vendor app). */
-export const notifyRequestSent = ({ requestId, customerName, sentBy, reviewUrl }) =>
-  sendEmail(TEMPLATE_MAKER_APPROVED, notifyCheckerEmails, `Vendor registration awaiting review: ${customerName}`, {
+export async function notifyRequestSent({ requestId, customerName, customerEmail: email, customerType, sentBy, reviewUrl }) {
+  if (smtpConfigured()) {
+    const failures = await sendOwnEmails(
+      "submitted",
+      { requestId, customerName, customerType, makerName: sentBy, submittedAt: new Date().toISOString(), reviewUrl },
+      email,
+      requestId,
+    );
+    if (failures.length) throw new NotificationError(failures.join(" "));
+    return;
+  }
+  return sendEmail(TEMPLATE_MAKER_APPROVED, notifyCheckerEmails, `Customer onboarding request awaiting your approval: ${customerName}`, {
     vendor_name: customerName,
     approved_by: sentBy,
     approved_at: new Date().toISOString(),
     request_id: requestId,
     review_url: reviewUrl,
   });
+}
 
 /* The checker approved the request → the customer, at their own registered email, gets
    vendor_registration_submitted. Its params are vendor_name, submitted_by, submitted_at,
@@ -71,7 +88,7 @@ export const notifyCustomerApproved = ({ requestId, customerName, customerEmail,
   sendEmail(
     TEMPLATE_SUBMITTED,
     [String(customerEmail || "").trim().toLowerCase() || notifyCustomerFallbackEmail],
-    `Registration submitted successfully: ${customerName}`,
+    `Your customer onboarding request has been approved: ${customerName}`,
     {
       vendor_name: customerName,
       submitted_by: submittedBy,
@@ -86,7 +103,7 @@ export const notifyCustomerApproved = ({ requestId, customerName, customerEmail,
    activated_by, activated_at, vendor_url), with the subject saying it is the customer request
    that was approved. LAS creates no SAP vendor here, so vendor_id carries the request id. */
 export const notifyMakerApproved = ({ requestId, customerName, approvedBy, reviewUrl }) =>
-  sendEmail(TEMPLATE_APPROVED_NOTICE, notifyMakerEmails, `Customer request approved: ${customerName}`, {
+  sendEmail(TEMPLATE_APPROVED_NOTICE, notifyMakerEmails, `Customer onboarding request approved: ${customerName}`, {
     vendor_name: customerName,
     vendor_id: requestId,
     activated_by: approvedBy,
@@ -94,8 +111,44 @@ export const notifyMakerApproved = ({ requestId, customerName, approvedBy, revie
     vendor_url: reviewUrl,
   });
 
-/* Both approval emails, each tried even if the other fails; returns the failures' messages. */
+/* LAS's own Customer Creation emails (services/customer-emails.mjs), sent through SMTP when it is
+   set up in .env (integrations/mailer.mjs): one for the customer, one for the maker group and one
+   for the checker group, each tried even if another fails. Returns the failures' messages. */
+const customerAddress = (email) => String(email || "").trim().toLowerCase() || notifyCustomerFallbackEmail;
+async function sendOwnEmails(event, details, customerEmailAddress, requestId) {
+  const failures = [];
+  for (const [role, to] of [
+    ["customer", [customerAddress(customerEmailAddress)]],
+    ["maker", notifyMakerEmails],
+    ["checker", notifyCheckerEmails],
+  ]) {
+    try {
+      await sendMail(to, customerEmail(event, role, details));
+    } catch (e) {
+      failures.push(e.message);
+      console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);
+    }
+  }
+  return failures;
+}
+
+/* The approval emails, each tried even if another fails; returns the failures' messages. */
 export async function notifyRequestApproved({ request, approvedBy, reviewUrl }) {
+  if (smtpConfigured())
+    return sendOwnEmails(
+      "approved",
+      {
+        requestId: request.id,
+        customerName: request.name,
+        customerType: request.type,
+        makerName: request.createdBy,
+        submittedAt: request.createdAt,
+        checkerName: approvedBy,
+        sapCustomer: request.sapCustomer,
+      },
+      request.email,
+      request.id,
+    );
   const failures = [];
   for (const send of [
     () =>
@@ -126,11 +179,12 @@ export const notifyRequestRejected = ({ request, reason }) =>
   sendEmail(
     TEMPLATE_REJECTED,
     [String(request.email || "").trim().toLowerCase() || notifyCustomerFallbackEmail],
-    `Update on your vendor registration: ${request.name}`,
+    `Update on your customer onboarding request: ${request.name}`,
     {
       vendor_name: request.name,
       rejection_reason: reason,
-      next_steps: "",
+      next_steps:
+        "If you have any questions about this decision, or would like to submit a fresh customer onboarding request, please contact us at the support email address below.",
       support_email: notifyCheckerEmails[0] || "",
     },
   );

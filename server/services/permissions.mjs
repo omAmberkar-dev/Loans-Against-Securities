@@ -9,6 +9,7 @@ export const permissions = {
   customerRequestSubmit: ["maker", "admin"],
   customerRequestApprove: ["checker", "admin"],
   customerRequestReject: ["checker", "admin"],
+  customerRequestReverse: ["checker", "admin"],
   customerRequestReturn: ["checker", "admin"],
   customerRequestResubmit: ["maker", "admin"],
   customerOpsApprove: ["operations", "admin"],

@@ -80,6 +80,25 @@ test("a non-JSON body is replaced with a fixed sentence", async () => {
   }
 });
 
+test("SAP's 401 logon page says the logon was refused, and what to check, never the page or the password", async () => {
+  const fake = await startFakeSap({
+    rawBody: { status: 401, body: "<html><title>Anmeldung fehlgeschlagen</title>vhnlqds4ap01</html>" },
+  });
+  try {
+    resetSession(fake.service.key);
+    const service = { ...fake.service, logon: { user: "FS_DEV", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } };
+    const res = await sapRequest(service, "GET", "FlowType", "$top=1");
+    assert.equal(res.status, 401);
+    assert.equal(
+      res.body.error.message.value,
+      "SAP refused LAS's logon as user FS_DEV (HTTP 401). Check the password in SAP_DS4_100_NIIF_PASSWORD (.env) and that the user is not locked or its password expired in SAP, then restart LAS.",
+    );
+    assert.doesNotMatch(JSON.stringify(res.body), /vhnlqds4ap01|Anmeldung/);
+  } finally {
+    await fake.close();
+  }
+});
+
 test("a service whose password is unset is unavailable, not fatal", async () => {
   delete process.env.LAS_TEST_SAP_PASSWORD;
   const file = await passwordUnsetRegistry("http://127.0.0.1:1");

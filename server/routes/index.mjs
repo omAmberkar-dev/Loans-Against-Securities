@@ -9,7 +9,7 @@ import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import {
   emailVerificationStatus,
-  lookupGstin,
+  verifyIdentity,
   lookupPincode,
   sendEmailVerification,
   submitVendorRequest,
@@ -53,7 +53,8 @@ export const routes = [
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },
   { method: "POST", path: "/api/vendor-request/email-verification/verify-otp", handler: verifyEmailOtp },
   { method: "GET", path: "/api/vendor-request/email-verification/status", handler: emailVerificationStatus },
-  { method: "GET", path: "/api/vendor-request/gstin", handler: lookupGstin },
+  // PAN, GSTIN and Aadhaar checks (config/verification-services.json): read only.
+  { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },

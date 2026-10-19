@@ -1,6 +1,7 @@
 /*
  * Steps 2 and 3 of Request customer account: the registered address (and the CIN of an
- * incorporated entity), then the bank details and supporting documents.
+ * incorporated entity), then the bank details and supporting documents. (The demat account
+ * details are on step 1, after the customer information: StepVendor.jsx.)
  */
 import React, { useRef, useState } from "react";
 import { AlertCircle, Eye, EyeOff, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
@@ -16,9 +17,10 @@ import { AutocompleteField, SelectField, Section, TextField } from "./controls.j
 import { formatFileSize } from "./formatters.js";
 import { pincodeStatusHint, usePincodeAutofill } from "./usePincodeAutofill.js";
 
-export function AddressDetails({ form, lockedFields }) {
+/* `ids`: the PAN / GSTIN / Aadhaar checks (useIdentityChecks), which lock what they filled in. */
+export function AddressDetails({ form, ids }) {
   const { values, setMany } = form;
-  const postal = lockedFields.includes("registeredPostalCode");
+  const postal = ids.locked("registeredPostalCode");
   // City is filled in from the PIN code, but stays editable.
   const pincodeStatus = usePincodeAutofill({
     pincode: values.registeredPostalCode.trim(),
@@ -35,8 +37,9 @@ export function AddressDetails({ form, lockedFields }) {
           example="Plot 12, MIDC Industrial Area, Andheri East"
           span={2}
           required
-          locked={lockedFields.includes("registeredAddress1")}
-          hint={lockedFields.includes("registeredAddress1") ? "Filled automatically from GSTIN verification" : undefined}
+          locked={ids.locked("registeredAddress1")}
+          display={ids.masked("registeredAddress1")}
+          hint={ids.lockHint("registeredAddress1")}
         />
         <TextField
           form={form}
@@ -46,7 +49,7 @@ export function AddressDetails({ form, lockedFields }) {
           inputMode="numeric"
           required
           locked={postal}
-          hint={pincodeStatusHint[pincodeStatus] || (postal ? "Filled automatically from GSTIN verification" : "City fills in from the PIN code")}
+          hint={pincodeStatusHint[pincodeStatus] || (postal ? ids.lockHint("registeredPostalCode") : "City fills in from the PIN code")}
         />
         <TextField form={form} name="registeredCity" label="City" example="Mumbai" required />
         <SelectField
@@ -55,7 +58,7 @@ export function AddressDetails({ form, lockedFields }) {
           label="State"
           options={INDIAN_STATES}
           required
-          locked={lockedFields.includes("registeredState")}
+          locked={ids.locked("registeredState")}
         />
         <AutocompleteField form={form} name="registeredCountry" label="Country" example="India" suggestions={COUNTRIES} required />
       </Section>
@@ -104,6 +107,7 @@ function BankDetails({ form }) {
     </Section>
   );
 }
+
 
 function DocumentSlot({ type, files, onChange }) {
   const input = useRef(null);

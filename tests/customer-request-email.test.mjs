@@ -102,7 +102,7 @@ test("Send request emails only the checker; the customer is not emailed until ap
   const [mail] = app.emails;
   assert.equal(mail.to, "om.a@fourthsignal.com", "the Checker address");
   assert.equal(mail.template_name, "vendor_registration_maker_approved");
-  assert.equal(mail.subject, "Vendor registration awaiting review: Acme Industries Private Limited");
+  assert.equal(mail.subject, "Customer onboarding request awaiting your approval: Acme Industries Private Limited");
   assert.deepEqual(Object.keys(mail.params).sort(), ["approved_at", "approved_by", "request_id", "review_url", "vendor_name"]);
   assert.equal(mail.params.approved_by, "maker");
   assert.equal(mail.params.request_id, json.requestId);
@@ -128,12 +128,12 @@ test("the checker's Approve emails the customer and the maker, once", async (t) 
   const [customer, makerMail] = app.emails.slice(1);
   assert.equal(customer.to, "customer@acme.example", "the customer's own registered email");
   assert.equal(customer.template_name, "vendor_registration_submitted");
-  assert.equal(customer.subject, "Registration submitted successfully: Acme Industries Private Limited");
+  assert.equal(customer.subject, "Your customer onboarding request has been approved: Acme Industries Private Limited");
   assert.deepEqual(Object.keys(customer.params).sort(), ["request_id", "review_url", "submitted_at", "submitted_by", "vendor_name"]);
   assert.equal(customer.params.submitted_by, "maker");
   assert.equal(makerMail.to, "neekhat.a@fourthsignal.com", "the Maker address");
   assert.equal(makerMail.template_name, "vendor_account_activated");
-  assert.equal(makerMail.subject, "Customer request approved: Acme Industries Private Limited");
+  assert.equal(makerMail.subject, "Customer onboarding request approved: Acme Industries Private Limited");
   assert.deepEqual(Object.keys(makerMail.params).sort(), ["activated_at", "activated_by", "vendor_id", "vendor_name", "vendor_url"]);
   assert.equal(makerMail.params.activated_by, "checker");
   // Approving again is refused and sends nothing.
@@ -244,10 +244,13 @@ test("Return emails nobody; resubmission updates the same request and emails the
   const mail = app.emails[2];
   assert.equal(mail.to, "customer@acme.example", "the customer's own registered email");
   assert.equal(mail.template_name, "vendor_registration_rejected");
-  assert.equal(mail.subject, "Update on your vendor registration: Acme Industries Private Limited");
+  assert.equal(mail.subject, "Update on your customer onboarding request: Acme Industries Private Limited");
   assert.deepEqual(Object.keys(mail.params).sort(), ["next_steps", "rejection_reason", "support_email", "vendor_name"]);
   assert.equal(mail.params.rejection_reason, "The registration documents are missing.");
   assert.equal(mail.params.support_email, "om.a@fourthsignal.com");
+  assert.match(mail.params.next_steps, /customer onboarding request/);
+  // No subject LAS writes uses vendor wording.
+  for (const m of app.emails) assert.doesNotMatch(m.subject, /vendor|supplier|registration/i);
   // A repeated Reject click is refused and sends nothing more.
   const repeat = await act(checker, "customerRequestReject", { id: sent.requestId, reason: "The registration documents are missing." });
   assert.equal(repeat.r.status, 400);

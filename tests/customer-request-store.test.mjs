@@ -4,14 +4,19 @@ import { startFakeLasWeb } from "./helpers/fake-lasweb.mjs";
 import { COUNTRIES, emptyRequest } from "../server/services/vendor-request-rules.mjs";
 import { COUNTRY_NAMES, countryCode, countryName } from "../server/integrations/sap/countries.mjs";
 import {
+  DEMAT_COLUMNS,
+  DEMAT_LIMITS,
   LIMITS,
   createRequest,
   filterFor,
   getRequest,
+  limitsFromMetadata,
   listRequests,
   markApproved,
+  resetLimits,
   rowToRequest,
   setCodes,
+  setStatus,
   toRow,
 } from "../server/integrations/sap/customer-requests.mjs";
 
@@ -26,6 +31,7 @@ const CONFIRMED = {
   customerType: { Individual: "1", Organization: "2" },
   msmeStatus: { Registered: "REG", "Not registered": "NRG", "Not applicable": "NA" },
   rm: { "Priya Nair": "1000000007" },
+  status: { Pending: "01", Approved: "02", Rejected: "03", Reversed: "04" },
 };
 const values = (over = {}) => ({
   ...emptyRequest(),
@@ -94,14 +100,61 @@ test("the form's values become LasWebTP's own fields, each inside its SAP length
 test("what SAP's fields cannot take is refused by name, all at once, and never cut", () => {
   setCodes(CONFIRMED);
   assert.throws(
-    () => toRow(values({ accountHolderName: "Acme Industries Private Limited", registeredState: "Andaman and Nicobar Islands", registrationNumber: "U12345MH2014PTC123456" }), { createdBy: "maker", id: "CR12345678" }),
-    (e) => /Account holder name is 31 characters; the SAP table holds 20/.test(e.message) && /State is 27 characters; the SAP table holds 20/.test(e.message) && /Company registration number is 21 characters/.test(e.message),
+    () => toRow(values({ accountHolderName: "A".repeat(201), registeredState: "Andaman and Nicobar Islands", registrationNumber: "U12345MH2014PTC1234567" }), { createdBy: "maker", id: "CR12345678" }),
+    (e) =>
+      /Account holder name is 201 characters; the SAP table holds 200/.test(e.message) &&
+      /State is 27 characters; the SAP table holds 20/.test(e.message) &&
+      /Company registration number is 22 characters; the SAP table holds 21/.test(e.message),
   );
+  // What SAP widened on 2026-10-16 fits: a 21-character CIN-style registration number, a long account holder.
+  const row = toRow(values({ accountHolderName: "Acme Industries Private Limited", registrationNumber: "U12345MH2014PTC123456" }), { createdBy: "maker", id: "CR12345678" });
+  assert.deepEqual([row.CompRegno, row.AcName], ["U12345MH2014PTC123456", "Acme Industries Private Limited"]);
   assert.throws(() => toRow(values({ registeredCountry: "Atlantis" }), { createdBy: "maker", id: "CR12345678" }), /Country "Atlantis" has no SAP country key/);
   assert.throws(() => toRow(values({ vendorType: "Trust" }), { createdBy: "maker", id: "CR12345678" }), /Customer type "Trust" has no SAP code/);
   setCodes({ ...CONFIRMED, confirmed: false });
   assert.throws(() => toRow(values(), { createdBy: "maker", id: "CR12345678" }), /not confirmed yet/);
   setCodes(undefined);
+});
+
+test("the lengths are SAP's own, from its $metadata: a column widened in SAP applies without a code change", () => {
+  setCodes(CONFIRMED);
+  const xml = `<?xml version="1.0"?><edmx:Edmx><edmx:DataServices><Schema Namespace="com.sap.gateway.srvd_a2x.zfs_sd_lasweb.v0001">
+    <EntityType Name="LasWebTPType"><Key><PropertyRef Name="RequestID"/></Key>
+      <Property Name="RequestID" Type="Edm.String" Nullable="false" MaxLength="10"/>
+      <Property Name="CompRegno" Type="Edm.String" MaxLength="30"/>
+      <Property Name="AcName" Type="Edm.String" MaxLength="200"/>
+      <Property Name="CreatedDate" Type="Edm.Date"/>
+    </EntityType>
+    <EntityContainer Name="Container"><EntitySet Name="LasWebTP" EntityType="com.sap.gateway.srvd_a2x.zfs_sd_lasweb.v0001.LasWebTPType"/></EntityContainer>
+  </Schema></edmx:DataServices></edmx:Edmx>`;
+  const limits = limitsFromMetadata(xml);
+  assert.deepEqual(limits, { RequestID: 10, CompRegno: 30, AcName: 200 });
+  assert.equal(limitsFromMetadata(xml, "Elsewhere"), null, "a set the metadata does not have");
+  // SAP's 30 now counts, not the built-in 21; what the metadata leaves out keeps the built-in length.
+  const long = "U12345MH2014PTC12345678901";
+  assert.equal(toRow(values({ registrationNumber: long }), { createdBy: "maker", id: "CR12345678", limits }).CompRegno, long);
+  assert.throws(() => toRow(values({ registrationNumber: long }), { createdBy: "maker", id: "CR12345678" }), /Company registration number is 26 characters; the SAP table holds 21/);
+  assert.throws(
+    () => toRow(values({ registeredState: "Andaman and Nicobar Islands" }), { createdBy: "maker", id: "CR12345678", limits }),
+    /State is 27 characters; the SAP table holds 20/,
+  );
+  setCodes(undefined);
+});
+
+test("a column SAP widens is taken at once: Send request reads SAP's $metadata, not LAS's own table", async (t) => {
+  const fake = await lasWeb(t);
+  resetLimits();
+  const long = "U12345MH2014PTC12345678901"; // 26 characters
+  await assert.rejects(() => createRequest(fake.service, values({ registrationNumber: long }), "maker"), /Company registration number is 26 characters; the SAP table holds 21/);
+  assert.equal(fake.state.posts.length, 0, "refused before SAP is asked to save it");
+  // The SAP team widens CompRegno to 30: the next request takes it, no code change, no restart.
+  fake.state.limits.CompRegno = 30;
+  resetLimits(); // as the five minutes the lengths are kept for would
+  const request = await createRequest(fake.service, values({ registrationNumber: long, pan: "AAAPL1234C" }), "maker");
+  assert.equal(fake.state.posts.at(-1).CompRegno, long);
+  assert.equal(request.values.registrationNumber, long);
+  assert.ok(fake.state.metadataReads >= 2);
+  resetLimits();
 });
 
 test("creating a request: one POST, SAP's row read back, the request exists in SAP and nowhere else", async (t) => {
@@ -120,6 +173,90 @@ test("creating a request: one POST, SAP's row read back, the request exists in S
   const again = rowToRequest(await getRequest(fake.service, request.id));
   assert.equal(again.id, request.id);
   assert.equal((await listRequests(fake.service)).count, 1);
+});
+
+/* The Demat Account Details (human, 2026-10-16), columns of LasWebTP since 2026-10-19. */
+const DEMAT = { dematId: " 12345678 ", dpId: "in300214", boId: "IN3002 1412345678", depository: "NSDL" };
+
+test("Demat Account Details: written trimmed and in capitals, within length, and read back", async (t) => {
+  const fake = await lasWeb(t);
+  setCodes(CONFIRMED);
+  const row = toRow(values(DEMAT), { createdBy: "maker", id: "CR12345678" });
+  assert.deepEqual(
+    [row.demat_id, row.dp_id, row.bo_id, row.depository],
+    ["12345678", "IN300214", "IN30021412345678", "NSDL"],
+  );
+  for (const [column, max] of Object.entries(DEMAT_LIMITS)) assert.ok(row[column].length <= max, column);
+  // Left blank, they are sent as empty strings, like the other optional fields.
+  const blank = toRow(values(), { createdBy: "maker", id: "CR12345679" });
+  assert.deepEqual(Object.values(DEMAT_COLUMNS).map((column) => blank[column]), ["", "", "", ""]);
+  // Too long for the column: refused by name, never cut.
+  assert.throws(() => toRow(values({ dematId: "1234567890ABCDEFG" }), { createdBy: "maker", id: "CR12345678" }), /Demat ID is 17 characters; the SAP table holds 16/);
+
+  // Through SAP and back: the request the queue and the checker's record read carries them.
+  const request = await createRequest(fake.service, values(DEMAT), "maker");
+  assert.equal(fake.state.posts[0].bo_id, "IN30021412345678");
+  assert.deepEqual(
+    [request.values.dematId, request.values.dpId, request.values.boId, request.values.depository],
+    ["12345678", "IN300214", "IN30021412345678", "NSDL"],
+  );
+});
+
+test("status: the Pending code on create, the Approved code with the business partner, read back by code", async (t) => {
+  const fake = await lasWeb(t);
+  setCodes(CONFIRMED);
+  const request = await createRequest(fake.service, values(), "maker");
+  assert.equal(fake.state.posts[0].status, "01");
+  assert.equal(request.status, "Pending");
+  const approved = await markApproved(fake.service, request.id, { etag: request.etag, businessPartner: "700000667", approvedBy: "checker" });
+  assert.equal(fake.state.patches[0].patch.status, "02");
+  assert.equal(approved.status, "Approved");
+  // A row written before the column existed has it blank: its business partner tells the status.
+  assert.equal(rowToRequest({ RequestID: "1000000003", BusinessPartner: "700000669", status: "" }).status, "Approved");
+  assert.equal(rowToRequest({ RequestID: "1000000006", BusinessPartner: "", status: "" }).status, "Pending");
+  // No code configured: written blank.
+  setCodes({ ...CONFIRMED, status: {} });
+  assert.equal(toRow(values(), { createdBy: "maker", id: "CR12345678" }).status, "");
+  setCodes(undefined);
+});
+
+test("status: Reject writes 03 and Reverse writes 04 with who and when; the row reads back by its code", async (t) => {
+  const fake = await lasWeb(t);
+  const pending = await createRequest(fake.service, values({ pan: "AAAAA1111A" }), "maker");
+  const rejected = await setStatus(fake.service, pending.id, { etag: pending.etag, status: "Rejected", changedBy: "checker" });
+  assert.deepEqual(fake.state.patches[0].patch.status, "03");
+  assert.equal(fake.state.patches[0].ifMatch, pending.etag);
+  assert.deepEqual([rejected.status, rejected.rejectedBy, rejected.approvedBy], ["Rejected", "checker", ""]);
+
+  const other = await createRequest(fake.service, values({ pan: "BBBBB2222B" }), "maker");
+  const approved = await markApproved(fake.service, other.id, { etag: other.etag, businessPartner: "700000667", approvedBy: "checker" });
+  const reversed = await setStatus(fake.service, other.id, { etag: approved.etag, status: "Reversed", changedBy: "checker2" });
+  assert.equal(fake.state.patches.at(-1).patch.status, "04");
+  // A reversed request keeps the business partner SAP created for it.
+  assert.deepEqual([reversed.status, reversed.reversedBy, reversed.sapCustomer], ["Reversed", "checker2", "700000667"]);
+  assert.equal(rowToRequest(await getRequest(fake.service, other.id)).status, "Reversed");
+
+  // Only Rejected and Reversed go through setStatus, and never without their code.
+  await assert.rejects(() => setStatus(fake.service, other.id, { status: "Approved", changedBy: "checker" }), /cannot be set to "Approved"/);
+  setCodes({ ...CONFIRMED, status: { Pending: "01", Approved: "02" } });
+  await assert.rejects(() => setStatus(fake.service, other.id, { status: "Rejected", changedBy: "checker" }), (e) => e.status === 501 && /"Rejected" is not set/.test(e.message));
+});
+
+test("a rejected or reversed request does not hold its PAN: a fresh request may be sent", async (t) => {
+  const fake = await lasWeb(t);
+  const first = await createRequest(fake.service, values(), "maker");
+  await assert.rejects(() => createRequest(fake.service, values(), "maker"), /already exists in SAP/);
+  await setStatus(fake.service, first.id, { etag: first.etag, status: "Rejected", changedBy: "checker" });
+  const second = await createRequest(fake.service, values(), "maker");
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.status, "Pending");
+});
+
+test("an unconfirmed status write is settled by reading the row", async (t) => {
+  const fake = await lasWeb(t, { hangPatch: true });
+  const request = await createRequest(fake.service, values(), "maker");
+  const rejected = await setStatus(fake.service, request.id, { etag: request.etag, status: "Rejected", changedBy: "checker" });
+  assert.equal(rejected.status, "Rejected");
 });
 
 test("the same PAN again is refused before anything is written", async (t) => {
@@ -172,7 +309,9 @@ test("rows come back newest first, counted, paged and filtered by SAP", async (t
   assert.equal(page.rows[0].RequestID, b.id, "newest first");
   assert.equal((await listRequests(fake.service, { top: 1, skip: 1 })).rows[0].RequestID, a.id);
   assert.deepEqual((await listRequests(fake.service, { where: filterFor({ pan: "bbbbb2222b" }) })).rows.map((r) => r.RequestID), [b.id]);
-  assert.equal(filterFor({ status: "Pending", search: "zen" }), "BusinessPartner eq '' and (contains(ClientName,'ZEN') or contains(Pan,'ZEN') or contains(Gstin,'ZEN') or contains(Email,'ZEN') or contains(MobileNo,'ZEN') or contains(City,'ZEN'))");
+  assert.equal(filterFor({ status: "Pending", search: "zen" }), "(status eq '01' or (status eq '' and BusinessPartner eq '')) and (contains(ClientName,'ZEN') or contains(Pan,'ZEN') or contains(Gstin,'ZEN') or contains(Email,'ZEN') or contains(MobileNo,'ZEN') or contains(City,'ZEN'))");
+  assert.equal(filterFor({ status: "Reversed" }), "status eq '04'");
+  assert.equal(filterFor({ pan: "abcde1234f", open: true }), "status ne '03' and status ne '04' and Pan eq 'ABCDE1234F'");
 });
 
 test("approval is the business partner number on the row: PATCH with the ETag, then read back", async (t) => {

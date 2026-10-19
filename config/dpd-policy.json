@@ -1,0 +1,29 @@
+{
+  "$comment": [
+    "DPD / Ageing Report (Reports & audit): the asset classification by days past due, and which SAP",
+    "flow categories (ZFS_SD_TRMMASTER FlowType.FlowCategory) count as principal and as interest.",
+    "Bands mirror the SAP prototype's classification table ZFS_LMSDEMO_T010 (ASSET_TYPE_DESCRIPTION,",
+    "DAYS_FROM, DAYS_TO; program ZFS_LMSDEMO_R009): a DPD takes the band with daysFrom <= DPD <= daysTo,",
+    "the last such band when several match, as the prototype's LOOP does; daysTo null means no upper",
+    "limit; a DPD no band covers is left unclassified. T010 is not reachable from LAS (no OData service),",
+    "so its rows are kept here: the values below are RBI's SMA / NPA norms for NBFCs, chosen by the human",
+    "on 2026-10-15, until T010's own rows (Substandard, Doubtful-1/2/3, Loss, ...) are supplied. Compliance",
+    "may change the bands here without a code change; the report shows whatever is configured.",
+    "Flow categories: 10 money paid out (the disbursement, never a due); 11 repayment (flow 1108 in DS4),",
+    "12 final repayment (flow 1120), 13 instalment; 20 interest (flow 1200). The prototype reads flows 1120",
+    "and 1200 only, which misses a principal repayment due on any other flow (DS4 has 1108 dues, verified",
+    "2026-10-15): every principal category counts here. As in the prototype, no other due (a fee, 1901)",
+    "counts towards DPD or the amounts."
+  ],
+  "source": "RBI SMA / NPA (human, 2026-10-15)",
+  "bands": [
+    { "label": "Standard", "daysFrom": 0, "daysTo": 0 },
+    { "label": "SMA-0", "daysFrom": 1, "daysTo": 30 },
+    { "label": "SMA-1", "daysFrom": 31, "daysTo": 60 },
+    { "label": "SMA-2", "daysFrom": 61, "daysTo": 90 },
+    { "label": "NPA", "daysFrom": 91, "daysTo": null }
+  ],
+  "paidOutCategories": ["10"],
+  "principalCategories": ["11", "12", "13"],
+  "interestCategories": ["20"]
+}

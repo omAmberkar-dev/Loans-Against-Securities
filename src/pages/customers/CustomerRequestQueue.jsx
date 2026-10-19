@@ -3,9 +3,10 @@
  * laid out as the vendor app's Vendor Onboarding Approvals screen (its CheckerVendorPage,
  * vendorTableShared and tableTone): heading and stat strip, an Approval Queue panel with
  * status tabs, a search / filter toolbar, a sortable table with a selection column, and a
- * pagination bar. Only what LAS supports is wired: Approve (customerRequestApprove, which
- * emails the customer and the maker). The vendor screen's Reject and SAP re-trigger have no
- * LAS counterpart, so they are not drawn. Styles are in styles/customerQueue.css (.cq).
+ * pagination bar. Only what the store supports is wired: Approve (customerRequestApprove, which
+ * emails the customer and the maker), Reject (the customer is emailed the reason), Return for
+ * Correction, and Reverse of an approved request (SAP status 04). The vendor screen's SAP
+ * re-trigger has no LAS counterpart, so it is not drawn. Styles are in styles/customerQueue.css (.cq).
  */
 import React, { useMemo, useState } from "react";
 import {
@@ -19,13 +20,14 @@ import {
   Inbox,
   RotateCcw,
   Search,
+  Undo2,
   X,
   XCircle,
 } from "lucide-react";
 import { runCommand } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { RejectDialog, ReturnDialog } from "./CustomerRequestActions.jsx";
+import { RejectDialog, ReturnDialog, ReverseDialog } from "./CustomerRequestActions.jsx";
 import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
 import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
 import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
@@ -54,9 +56,10 @@ const TABS = [
   ["returned", "Returned"],
   ["rejected", "Rejected"],
   ["approved", "Approved"],
+  ["reversed", "Reversed"],
 ];
 /* The status each tab lists (All Status lists every one). */
-const TAB_STATUS = { "needs-review": "Pending", returned: "Returned", rejected: "Rejected", approved: "Approved" };
+const TAB_STATUS = { "needs-review": "Pending", returned: "Returned", rejected: "Rejected", approved: "Approved", reversed: "Reversed" };
 
 /* A request as one flat row: what the table shows, sorts and searches. */
 const toRow = (r) => ({
@@ -150,10 +153,13 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   // The checker's own actions: approve, reject, return for correction.
   // Only a checker (or admin) acts on a request; everyone else reads the queue.
   const canAct = ["checker", "admin"].includes(user.role);
-  // What the customer request store supports: SAP's table has no status or remarks fields yet (see the server).
+  // What the customer request store supports: SAP's table has a status but no remarks fields (see the server).
   const canReject = store?.canReject !== false;
   const canReturn = store?.canReturn !== false;
-  const tabs = TABS.filter(([key]) => (key !== "returned" || canReturn) && (key !== "rejected" || canReject));
+  const canReverse = store?.canReverse === true;
+  const tabs = TABS.filter(
+    ([key]) => (key !== "returned" || canReturn) && (key !== "rejected" || canReject) && (key !== "reversed" || canReverse),
+  );
   const [tab, setTab] = useState(canAct ? "needs-review" : "all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
@@ -164,6 +170,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const [open, setOpen] = useState(null);
   const [rejecting, setRejecting] = useState(null); // the requests a Reject pop-up is open for
   const [returning, setReturning] = useState(null); // the request a Return for Correction pop-up is open for
+  const [reversing, setReversing] = useState(null); // the approved request a Reverse Approval pop-up is open for
   const [editing, setEditing] = useState(null); // a returned request the maker is correcting
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -287,6 +294,23 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     }
   }
 
+  /* Reverses one approved request (SAP status 04). */
+  async function reverseApproval(id, reason) {
+    setBusy(true);
+    setActionError("");
+    try {
+      const r = await runCommand("customerRequestReverse", { id, reason });
+      setNotice(r.message);
+      return true;
+    } catch (e) {
+      setActionError(e.message);
+      return false;
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
   const empty =
     visible.length === 0 && (hasCriteria || rows.length > 0)
       ? hasCriteria
@@ -297,7 +321,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
             ? ["No returned customers", "Requests sent back to a maker for correction will show up here."]
             : tab === "rejected"
               ? ["No rejected customers", "Customers rejected by a checker will show up here."]
-              : ["No approved customers", "Customers you approve will show up here."]
+              : tab === "reversed"
+                ? ["No reversed customers", "Approvals a checker reverses will show up here."]
+                : ["No approved customers", "Customers you approve will show up here."]
       : ["No customers yet", "Customer requests a maker sends for approval will show up here."];
 
   return (
@@ -523,7 +549,15 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                 />
                               ) : (
                                 <span className={"cq-done " + statusTone(r.status)} title={r.status}>
-                                  {r.status === "Rejected" ? <XCircle size={17} /> : r.status === "Returned" ? <RotateCcw size={17} /> : <CheckCircle2 size={17} />}
+                                  {r.status === "Rejected" ? (
+                                    <XCircle size={17} />
+                                  ) : r.status === "Returned" ? (
+                                    <RotateCcw size={17} />
+                                  ) : r.status === "Reversed" ? (
+                                    <Undo2 size={17} />
+                                  ) : (
+                                    <CheckCircle2 size={17} />
+                                  )}
                                 </span>
                               )}
                             </td>
@@ -595,6 +629,14 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                 }
               : undefined
           }
+          onReverse={
+            canReverse
+              ? () => {
+                  setActionError("");
+                  setReversing(requests.find((r) => r.id === open));
+                }
+              : undefined
+          }
           onReturn={
             canReturn
               ? () => {
@@ -639,6 +681,20 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
             }
           }}
           onClose={() => setReturning(null)}
+        />
+      )}
+      {reversing && (
+        <ReverseDialog
+          request={reversing}
+          pending={busy}
+          error={actionError}
+          onConfirm={async (reason) => {
+            if (await reverseApproval(reversing.id, reason)) {
+              setReversing(null);
+              setOpen(null);
+            }
+          }}
+          onClose={() => setReversing(null)}
         />
       )}
       {editing && <VendorRequestScreen request={editing} onClose={() => setEditing(null)} />}

@@ -1,8 +1,8 @@
 /*
  * The Request customer account screen (Customer onboarding → New customer). It collects a
- * customer's details. The email-verification, GSTIN and PIN-code endpoints relay to outside
+ * customer's details. The email-verification, identity-verification and PIN-code endpoints relay to outside
  * services; submit validates the request and saves it as a Pending request for the checker.
- * The lookups (email verification, GSTIN, PIN code) need only a signed-in user, since they
+ * The lookups (email, PAN / GSTIN / Aadhaar, PIN code) need only a signed-in user, since they
  * write nothing; only Send request (submit) is limited to a role that may create a customer.
  */
 import { readJsonBody } from "../http/request.mjs";
@@ -13,7 +13,9 @@ import { UNSUPPORTED } from "../integrations/sap/customer-requests.mjs";
 import { createInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest, emailVerificationProblem } from "../services/vendor-request.mjs";
-import { EMAIL_PATTERN, GSTIN_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
+import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
+import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
+import { callVerification } from "../integrations/identity-verification.mjs";
 
 const allowed = (user) => {
   if (!permissions.customerCreate.includes(user.role))
@@ -62,15 +64,19 @@ export async function emailVerificationStatus({ res, url }) {
   return relay(res, await outside.verificationStatus(id.trim()));
 }
 
-/* GET /api/vendor-request/gstin?gstin= — the registered details of a GSTIN. */
-export async function lookupGstin({ res, url }) {
-  const gstin = (url.searchParams.get("gstin") || "").trim().toUpperCase();
-  if (!GSTIN_PATTERN.test(gstin)) throw new DomainError("Enter a valid 15-character GSTIN before verifying.");
-  const answer = await outside.verifyGstin(gstin);
-  const body = answer?.body;
-  if (!(answer && answer.status < 300 && body?.success && body?.valid && body?.data))
-    throw new DomainError(body?.message || body?.error || "GSTIN could not be verified.", answer ? 422 : 502);
-  return sendJson(res, 200, body);
+/* A PAN, GSTIN or Aadhaar number checked with the verification service
+   (services/identity-verification.mjs): the screen's result, verified or not. */
+export async function verifyNumber(type, value) {
+  const { type: key, number, body } = verificationRequest(type, value);
+  return verificationResult(key, number, await callVerification(key, body));
+}
+
+/* POST /api/verification { type: "PAN" | "GSTIN" | "AADHAAR" | "DEMAT", value } — the Verify button
+   beside each of those fields (DEMAT: the value is the PAN; services/identity-verification.mjs,
+   dematResult). 200 whether verified or not; 502 if the service did not answer. */
+export async function verifyIdentity({ req, res }) {
+  const { type, value } = await readJsonBody(req);
+  return sendJson(res, 200, await verifyNumber(type, value));
 }
 
 /* GET /api/vendor-request/pincode?pin= — { found, city, district }. A PIN code resolves to one
@@ -110,6 +116,13 @@ export async function submitVendorRequest({ req, res, user }) {
     );
     if (problem) throw new DomainError(problem.message, problem.status);
   }
+  /* The PAN is mandatory, so it must verify (human, 2026-10-16): checked again here, so a
+     request cannot be sent with a PAN the screen did not verify. GSTIN and Aadhaar are
+     optional; their checks only help fill the form, and do not block it. */
+  {
+    const pan = await verifyNumber("PAN", body.values.pan);
+    if (!pan.verified) throw new DomainError(`The PAN could not be verified: ${pan.message}`, 422);
+  }
   const { values, documents } = body;
   // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).
   const { id } = await createInSap(values, user);
@@ -122,6 +135,8 @@ export async function submitVendorRequest({ req, res, user }) {
     await notifyRequestSent({
       requestId: id,
       customerName,
+      customerEmail: values.vendorEmail,
+      customerType: values.vendorType,
       sentBy: user.username,
       reviewUrl: `http://${req.headers.host}/#customers`,
     });

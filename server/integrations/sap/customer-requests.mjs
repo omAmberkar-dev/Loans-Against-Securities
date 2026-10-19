@@ -11,10 +11,13 @@
  *   listRequests    GET rows, newest first, with $filter / $top / $skip / $count
  *   markApproved    PATCH BusinessPartner onto the row (If-Match its ETag)
  *
- * What the table cannot hold (see docs/SAP-PERSISTENCE-REQUIREMENTS.md): a status, the checker's
- * remarks and rejection reason, the history, the attached document names, the CIN. So a request
- * here is Pending until a business partner number is on its row, and Approved after; return,
- * reject and resubmit are refused by name, never kept somewhere else.
+ * The request's status is the row's `status` code (STATUSES): Pending on create, then Approved
+ * (with the business partner number), Rejected, or Reversed (an approval undone) by the checker
+ * (setStatus). What the table cannot hold (see docs/SAP-PERSISTENCE-REQUIREMENTS.md): the
+ * checker's remarks and rejection reason, the history, the attached document names, the CIN. So
+ * return for correction and resubmit are refused by name, never kept somewhere else; a rejection
+ * reason is emailed, not stored. The Demat Account Details are columns of the row since 2026-10-19
+ * (DEMAT_COLUMNS).
  *
  * What is unconfirmed: whether SAP assigns RequestID itself (LAS supplies one that fits the 10
  * characters), the SAP codes for customer type and MSME status (config/sap-customer-fields.json,
@@ -24,19 +27,56 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DomainError, localStamp } from "../../services/index.mjs";
-import { joinPhone } from "../../services/vendor-request-rules.mjs";
-import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { dematText, joinPhone } from "../../services/vendor-request-rules.mjs";
+import { odataErrorMessage, sapGetRaw, sapRequest } from "./client.mjs";
 import { countryCode, countryName } from "./countries.mjs";
 
 export const SET = "LasWebTP";
 
-/* Property lengths from $metadata. A value longer than its property is refused by name: it is never cut. */
+/* Property lengths from $metadata. A value longer than its property is refused by name: it is
+   never cut. What SAP's $metadata says now is what counts (readLimits): these are the lengths
+   read on 2026-10-16 (CompRegno 21 and AcName 200 since the SAP team widened them), used only
+   when the metadata cannot be read. */
 export const LIMITS = {
   RequestID: 10, BusinessPartner: 10, Gstin: 20, Pan: 10, Aadhar: 12, CustomerType: 2, YearEst: 4,
   MsmeStatus: 3, UdyamRegNo: 20, Rm: 10, ClientName: 200, ClientAddress: 200, Country: 3,
-  PostalCode: 10, StateName: 20, City: 40, CompRegno: 20, MobileNo: 30, Email: 241, AcNo: 20,
-  AcName: 20, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, ChangedBy: 12,
+  PostalCode: 10, StateName: 20, City: 40, CompRegno: 21, MobileNo: 30, Email: 241, AcNo: 20,
+  AcName: 200, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, ChangedBy: 12,
+  demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2,
 };
+
+/* The MaxLength of every string property of the entity type behind `set`, from a service's
+   $metadata (OData V4 CSDL XML): { Property: length }, or null when the set is not found. */
+export function limitsFromMetadata(xml, set = SET) {
+  const typeName = String(xml).match(new RegExp(`<EntitySet Name="${set}" EntityType="(?:[^"]*\\.)?([^".]+)"`))?.[1];
+  const type = typeName && String(xml).match(new RegExp(`<EntityType Name="${typeName}"[\\s\\S]*?</EntityType>`))?.[0];
+  if (!type) return null;
+  return Object.fromEntries([...type.matchAll(/<Property Name="([^"]+)"[^>]*?MaxLength="(\d+)"/g)].map(([, name, max]) => [name, Number(max)]));
+}
+
+/*
+ * The lengths LasWebTP has now (human, 2026-10-16: a column widened in SAP must apply in LAS
+ * without a code change). Read from $metadata at most every LIMITS_TTL_MS, so a change in SAP
+ * applies within minutes and a burst of submissions costs one read. Metadata that cannot be
+ * read (SAP down, the set renamed) leaves the last lengths read, or LIMITS: the POST itself
+ * still goes to SAP, which refuses what does not fit.
+ */
+const LIMITS_TTL_MS = 5 * 60 * 1000;
+const liveLimits = new Map(); // service base → { at, limits }
+export async function readLimits(service, now = Date.now()) {
+  const last = liveLimits.get(service.base);
+  if (last && now - last.at < LIMITS_TTL_MS) return last.limits;
+  const res = await sapGetRaw(service, "$metadata");
+  const limits = res.status === 200 ? limitsFromMetadata(res.raw) : null;
+  if (!limits) {
+    console.error(`SAP's ${SET} $metadata could not be read (HTTP ${res.status}); checking lengths against the ${last ? "last ones read" : "built-in ones"}.`);
+    return last?.limits || LIMITS;
+  }
+  liveLimits.set(service.base, { at: now, limits });
+  return limits;
+}
+/** Test hook: forget the lengths read. */
+export const resetLimits = () => liveLimits.clear();
 /* What each property is called on the form, for the messages. */
 const LABELS = {
   Gstin: "GSTIN", Pan: "PAN", Aadhar: "Aadhaar number", CustomerType: "Customer type", YearEst: "Year established",
@@ -44,7 +84,16 @@ const LABELS = {
   ClientAddress: "Address", Country: "Country", PostalCode: "Postal code", StateName: "State", City: "City",
   CompRegno: "Company registration number", MobileNo: "Phone number", Email: "Email address", AcNo: "Account number",
   AcName: "Account holder name", BankName: "Bank name", Branch: "Branch name", Ifsc: "IFSC code", Currency: "Currency",
+  demat_id: "Demat ID", dp_id: "DP ID", bo_id: "BO ID", depository: "Depository", status: "Status",
 };
+
+/*
+ * The Demat Account Details (human, 2026-10-16): form field → LasWebTP property and its length, as
+ * $metadata declares them since 2026-10-19 (the SAP team kept the table's column names). All four are
+ * optional: a blank is sent as an empty string, like the other optional fields.
+ */
+export const DEMAT_COLUMNS = { dematId: "demat_id", dpId: "dp_id", boId: "bo_id", depository: "depository" };
+export const DEMAT_LIMITS = { demat_id: 16, dp_id: 8, bo_id: 16, depository: 4 };
 
 let codes;
 /* config/sap-customer-fields.json, or the file SAP_CUSTOMER_FIELDS_CONFIG names (an operator's alternative; the tests use it). */
@@ -56,6 +105,25 @@ function loadCodes() {
 export const setCodes = (value) => {
   codes = value;
 };
+
+/*
+ * The application status (`status`, CHAR 2, "LAS Web: Application Status"): a request's status → its
+ * SAP code, from requestCodes.status in config/sap-customer-fields.json (human, 2026-10-19: 01 Pending,
+ * 02 Approved, 03 Rejected, 04 Reversed). Rows written before the column existed have it blank, so on
+ * reading a blank (or unknown) code the status is told by the business partner number. Pending and
+ * Approved with no code are written blank, which reads back the same; Rejected and Reversed are not
+ * written without their code, since a blank would read back as Pending or Approved.
+ */
+export const STATUSES = ["Pending", "Approved", "Rejected", "Reversed"];
+const statusCode = (name) => loadCodes().status?.[name] || "";
+function requiredCode(name) {
+  const code = statusCode(name);
+  if (!code) throw new DomainError(`The SAP status code for "${name}" is not set (config/sap-customer-fields.json, requestCodes.status).`, 501);
+  return code;
+}
+const statusOf = (row) =>
+  Object.entries(loadCodes().status || {}).find(([name, code]) => STATUSES.includes(name) && code && code === str(row.status))?.[0] ||
+  (str(row.BusinessPartner) ? "Approved" : "Pending");
 
 /* The id LAS gives a new request: "CR" and 8 hex digits, 10 characters, the length of RequestID. */
 export const newRequestId = () => "CR" + randomBytes(4).toString("hex").toUpperCase();
@@ -70,7 +138,8 @@ const str = (v) => String(v ?? "").trim();
  * The row for a request's form values. Throws one DomainError naming every value SAP's table cannot
  * take (too long, no code, no country key) so the maker can fix them all at once.
  */
-export function toRow(v, { createdBy, id }) {
+/* `limits`: the lengths SAP's $metadata gives now (readLimits); LIMITS when not given. */
+export function toRow(v, { createdBy, id, limits = LIMITS }) {
   const c = loadCodes();
   if (c.confirmed !== true)
     throw new DomainError(
@@ -111,6 +180,8 @@ export function toRow(v, { createdBy, id }) {
     Branch: str(v.branchName),
     Ifsc: str(v.ifsc).toUpperCase(),
     Currency: str(v.currency).toUpperCase(),
+    ...Object.fromEntries(Object.entries(DEMAT_COLUMNS).map(([field, column]) => [column, dematText(v[field])])),
+    status: statusCode("Pending"),
     CreatedBy: createdBy,
     CreatedDate: stamp.date,
     CreatedTime: stamp.time,
@@ -119,7 +190,7 @@ export function toRow(v, { createdBy, id }) {
     ChangedTime: stamp.time,
   };
   if (!row.Country) problems.push(`Country "${v.registeredCountry}" has no SAP country key.`);
-  for (const [field, max] of Object.entries(LIMITS)) {
+  for (const [field, max] of Object.entries({ ...LIMITS, ...limits })) {
     const value = String(row[field] ?? "");
     if (value.length > max)
       problems.push(`${LABELS[field] || field} is ${value.length} characters; the SAP table holds ${max}.`);
@@ -133,8 +204,10 @@ export function toRow(v, { createdBy, id }) {
 export function rowToRequest(row) {
   const c = loadCodes();
   const reverse = (table, value) => Object.entries(c[table] || {}).find(([, code]) => code === value)?.[0] || value;
-  const approved = Boolean(str(row.BusinessPartner));
+  const status = statusOf(row);
+  const approved = status === "Approved";
   const at = (d, t) => [d, t].filter(Boolean).join(" ");
+  const changed = at(row.ChangedDate, String(row.ChangedTime || "").slice(0, 8));
   return {
     id: row.RequestID,
     name: row.ClientName,
@@ -170,15 +243,23 @@ export function rowToRequest(row) {
       branchName: row.Branch,
       accountNumber: row.AcNo,
       ifsc: row.Ifsc,
+      ...Object.fromEntries(Object.entries(DEMAT_COLUMNS).map(([field, column]) => [field, str(row[column])])),
     },
     documents: {},
-    status: approved ? "Approved" : "Pending",
+    status,
     createdBy: row.CreatedBy,
     createdAt: row.CreatedDate || "",
+    // The row keeps only its last change: who made it and when is the approval, rejection or reversal.
     approvedBy: approved ? row.ChangedBy : "",
-    approvedAt: approved ? at(row.ChangedDate, String(row.ChangedTime || "").slice(0, 8)) : "",
-    sapCustomer: approved ? row.BusinessPartner : "",
-    sapStatus: approved ? "Created" : "",
+    approvedAt: approved ? changed : "",
+    rejectedBy: status === "Rejected" ? row.ChangedBy : "",
+    rejectedAt: status === "Rejected" ? changed : "",
+    rejectionReason: "",
+    reversedBy: status === "Reversed" ? row.ChangedBy : "",
+    reversedAt: status === "Reversed" ? changed : "",
+    // A reversed request keeps the business partner SAP created for it.
+    sapCustomer: str(row.BusinessPartner),
+    sapStatus: str(row.BusinessPartner) ? "Created" : "",
     history: [],
     etag: row["@odata.etag"] || "",
   };
@@ -234,10 +315,15 @@ export async function listRequests(service, { where = "", top = 500, skip = 0 } 
 }
 
 /* A $filter from search terms. SAP stores these properties in upper case, so the text is matched as such. */
-export function filterFor({ status, pan, city, type, search } = {}) {
+export function filterFor({ status, pan, city, type, search, open } = {}) {
   const parts = [];
-  if (status === "Pending") parts.push("BusinessPartner eq ''");
-  if (status === "Approved") parts.push("BusinessPartner ne ''");
+  // A blank code (a row from before the status column) is Pending or Approved by its business partner.
+  const code = status && statusCode(status);
+  if (status === "Pending") parts.push(`(${code ? `status eq ${lit(code)} or ` : ""}(status eq '' and BusinessPartner eq ''))`);
+  else if (status === "Approved") parts.push(`(${code ? `status eq ${lit(code)} or ` : ""}(status eq '' and BusinessPartner ne ''))`);
+  else if (status) parts.push(`status eq ${lit(requiredCode(status))}`);
+  // open: leaves out the rejected and reversed requests, which no longer hold their PAN.
+  if (open) for (const name of ["Rejected", "Reversed"]) if (statusCode(name)) parts.push(`status ne ${lit(statusCode(name))}`);
   if (pan) parts.push(`Pan eq ${lit(String(pan).toUpperCase())}`);
   if (city) parts.push(`City eq ${lit(city)}`);
   if (type) parts.push(`CustomerType eq ${lit(type)}`);
@@ -250,7 +336,8 @@ export function filterFor({ status, pan, city, type, search } = {}) {
 
 async function panTaken(service, pan) {
   // A failed check throws: "could not ask" must never read as "nobody has it".
-  const { rows } = await listRequests(service, { where: filterFor({ pan }), top: 1 });
+  // A rejected or reversed request does not hold its PAN: the customer may send a fresh request.
+  const { rows } = await listRequests(service, { where: filterFor({ pan, open: true }), top: 1 });
   return rows[0]?.RequestID || "";
 }
 
@@ -263,7 +350,7 @@ export async function createRequest(service, values, createdBy) {
   const taken = await panTaken(service, str(values.pan).toUpperCase());
   if (taken) throw new DomainError(`A customer request for this PAN already exists in SAP (${taken}).`);
   const id = newRequestId();
-  const row = toRow(values, { createdBy, id });
+  const row = toRow(values, { createdBy, id, limits: await readLimits(service) });
   const res = await sapRequest(service, "POST", SET, "", row);
   if (res.status === 201 || res.status === 200) {
     const saved = await getRequest(service, id).catch(() => null);
@@ -295,7 +382,7 @@ export async function markApproved(service, id, { etag, businessPartner, approve
   if (String(businessPartner).length > LIMITS.BusinessPartner)
     throw new DomainError(`SAP returned business partner ${businessPartner}, longer than the ${LIMITS.BusinessPartner} characters the request table holds.`);
   const stamp = localStamp();
-  const patch = { BusinessPartner: businessPartner, ChangedBy: approvedBy, ChangedDate: stamp.date, ChangedTime: stamp.time };
+  const patch = { BusinessPartner: businessPartner, status: statusCode("Approved"), ChangedBy: approvedBy, ChangedDate: stamp.date, ChangedTime: stamp.time };
   const tell = (e) =>
     new DomainError(
       `SAP created customer ${businessPartner} but its number could not be saved on request ${id}: ${e.message} Approve again to retry; it will reuse ${businessPartner}.`,
@@ -316,14 +403,34 @@ export async function markApproved(service, id, { etag, businessPartner, approve
   throw tell(refusal(res, "update the request"));
 }
 
+/**
+ * The checker's Reject ("Rejected") or Reverse ("Reversed"): the row's status code, with who changed
+ * it and when (If-Match its ETag). If the PATCH is unconfirmed the row is read: the status already
+ * there is success; anything else is reported, and nothing is assumed.
+ */
+export async function setStatus(service, id, { etag, status, changedBy }) {
+  if (!["Rejected", "Reversed"].includes(status)) throw new DomainError(`A request cannot be set to "${status}" this way.`);
+  const stamp = localStamp();
+  const patch = { status: requiredCode(status), ChangedBy: changedBy, ChangedDate: stamp.date, ChangedTime: stamp.time };
+  const what = status === "Rejected" ? "reject the request" : "reverse the request";
+  const res = await sapRequest(service, "PATCH", key(id), "", patch, { "if-match": etag || "*" });
+  if (res.status >= 200 && res.status < 300) return rowToRequest((await getRequest(service, id).catch(() => null)) || { RequestID: id, ...patch });
+  if (res.status === 502) {
+    const now = await getRequest(service, id).catch(() => null);
+    if (now && statusOf(now) === status) return rowToRequest(now);
+  }
+  throw refusal(res, what);
+}
+
 /* What the server says about the store, for the screens. */
 export const CAPABILITIES = {
   mode: "sap",
-  canReject: false,
+  canReject: true,
+  canReverse: true,
   canReturn: false,
   canResubmit: false,
-  note: "SAP's customer request table has no status, remarks or history fields yet, so a request is Pending until SAP has its business partner, then Approved.",
+  note: "SAP's customer request table keeps a status (Pending, Approved, Rejected, Reversed) but no remarks or history, so a request cannot be returned for correction, and a rejection reason is emailed, not stored.",
 };
 
 export const UNSUPPORTED =
-  "SAP's customer request table has no fields for a status, remarks or history yet, so LAS cannot reject, return or resubmit a request while it is the store. Ask the SAP team to add them (docs/SAP-PERSISTENCE-REQUIREMENTS.md).";
+  "SAP's customer request table has no fields for remarks or history yet, so LAS cannot return a request for correction or resubmit it while SAP is the store. Ask the SAP team to add them (docs/SAP-PERSISTENCE-REQUIREMENTS.md).";

@@ -10,11 +10,20 @@ import { createServer } from "node:http";
 export const LIMITS = {
   RequestID: 10, BusinessPartner: 10, Gstin: 20, Pan: 10, Aadhar: 12, CustomerType: 2, YearEst: 4,
   MsmeStatus: 3, UdyamRegNo: 20, Rm: 10, ClientName: 200, ClientAddress: 200, Country: 3,
-  PostalCode: 10, StateName: 20, City: 40, CompRegno: 20, MobileNo: 30, Email: 241, AcNo: 20,
-  AcName: 20, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, CreatedTime: 8,
-  ChangedBy: 12, ChangedTime: 8,
+  PostalCode: 10, StateName: 20, City: 40, CompRegno: 21, MobileNo: 30, Email: 241, AcNo: 20,
+  AcName: 200, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, CreatedTime: 8,
+  ChangedBy: 12, ChangedTime: 8, demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2,
 };
 const OPTIONAL = new Set(["CreatedDate", "ChangedDate", "LocalLastChangedAt"]);
+/* The service's $metadata, as SAP writes it, from the lengths this fake enforces (the times are
+   Edm.TimeOfDay in SAP, so they carry no MaxLength there). */
+const metadataOf = (limits) =>
+  `<?xml version="1.0" encoding="utf-8"?><edmx:Edmx Version="4.0"><edmx:DataServices><Schema Namespace="com.sap.gateway.srvd_a2x.zfs_sd_lasweb.v0001">` +
+  `<EntityType Name="LasWebTPType"><Key><PropertyRef Name="RequestID"/></Key>` +
+  Object.entries(limits)
+    .map(([name, max]) => (/Time$/.test(name) ? `<Property Name="${name}" Type="Edm.TimeOfDay"/>` : `<Property Name="${name}" Type="Edm.String" MaxLength="${max}"/>`))
+    .join("") +
+  `</EntityType><EntityContainer Name="Container"><EntitySet Name="LasWebTP" EntityType="com.sap.gateway.srvd_a2x.zfs_sd_lasweb.v0001.LasWebTPType"/></EntityContainer></Schema></edmx:DataServices></edmx:Edmx>`;
 
 export async function startFakeLasWeb(options = {}) {
   const state = {
@@ -30,6 +39,8 @@ export async function startFakeLasWeb(options = {}) {
     hangPatch: false, // commits the change, then never answers
     failPost: null, // a message: POST answers 400 with it
     failReads: false, // GET answers 500
+    limits: { ...LIMITS }, // what POST and PATCH enforce and $metadata declares: widen one as SAP would
+    metadataReads: 0,
     ...options,
   };
   const server = createServer(async (req, res) => {
@@ -47,6 +58,11 @@ export async function startFakeLasWeb(options = {}) {
     const path = decodeURIComponent(url.pathname);
     const keyed = path.match(/\/LasWebTP\('(.*)'\)$/);
     const isSet = /\/LasWebTP$/.test(path);
+    if (req.method === "GET" && path.endsWith("/$metadata")) {
+      state.metadataReads++;
+      res.writeHead(200, { "Content-Type": "application/xml" });
+      return res.end(metadataOf(state.limits));
+    }
     if (req.method === "GET") {
       state.reads++;
       if (state.failReads) return error(500, "Unspecified provider error occurred.");
@@ -75,7 +91,7 @@ export async function startFakeLasWeb(options = {}) {
       if (state.noInsert) return error(405, "The specified HTTP method is not allowed for the resource identified by the Data Service Request URI");
       if (state.failPost) return error(400, state.failPost);
       const row = JSON.parse(raw);
-      for (const [field, max] of Object.entries(LIMITS)) {
+      for (const [field, max] of Object.entries(state.limits)) {
         if (row[field] === undefined) return error(400, `Property '${field}' is missing`);
         if (String(row[field]).length > max) return error(400, `Property '${field}' has invalid value '${row[field]}'`);
       }
@@ -94,8 +110,8 @@ export async function startFakeLasWeb(options = {}) {
       if (ifMatch !== "*" && ifMatch !== `W/"${row.__v}"`) return error(412, "ETag precondition failed");
       const patch = JSON.parse(raw);
       for (const [field, value] of Object.entries(patch)) {
-        if (!(field in LIMITS) && !OPTIONAL.has(field)) return error(400, `Property '${field}' does not exist`);
-        if (LIMITS[field] && String(value).length > LIMITS[field]) return error(400, `Property '${field}' has invalid value '${value}'`);
+        if (!(field in state.limits) && !OPTIONAL.has(field)) return error(400, `Property '${field}' does not exist`);
+        if (state.limits[field] && String(value).length > state.limits[field]) return error(400, `Property '${field}' has invalid value '${value}'`);
       }
       Object.assign(row, patch);
       row.__v += 1;

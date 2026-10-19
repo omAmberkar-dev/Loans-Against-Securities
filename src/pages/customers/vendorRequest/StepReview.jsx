@@ -1,5 +1,6 @@
 /*
- * Step 4 of Request customer account: the review, the declarations (the terms must be read to
+ * Step 4 of Request customer account: the review (each step's details, the demat account
+ * included), the declarations (the terms must be read to
  * the end before they can be accepted) and the confirmation shown once a request is sent.
  */
 import React, { useEffect, useRef, useState } from "react";
@@ -21,6 +22,13 @@ const SECTIONS = [
       ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"],
       ["Currency", "currency"], ["Registration no.", "registrationNumber"], ["MSME status", "msmeStatus"],
       ["Relationship manager", "assignedRm"], ["Udyam no.", "udyamNumber"],
+    ],
+  },
+  {
+    title: "Demat Account Details",
+    step: 1,
+    fields: [
+      ["Demat ID", "dematId"], ["DP ID", "dpId"], ["BO ID", "boId"], ["Depository", "depository"],
     ],
   },
   {
@@ -123,7 +131,8 @@ function TermsModal({ onClose, onAccept }) {
   );
 }
 
-export function ReviewRequest({ form, documents, onEdit, onBack, submitting, declarationsComplete }) {
+/* `masked`: { field: what is shown } for the verified details that are not to be revealed. */
+export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, submitting, declarationsComplete }) {
   const { values } = form;
   const [termsOpen, setTermsOpen] = useState(false);
   // The terms are accepted from inside the policy, not by ticking the box.
@@ -142,13 +151,15 @@ export function ReviewRequest({ form, documents, onEdit, onBack, submitting, dec
       {SECTIONS.map((section) => (
         <Panel key={section.title} title={section.title} action={<Edit step={section.step} />} className="vr-section">
           <dl className="vr-review">
-            {section.fields.map(([label, key, masked]) => (
+            {section.fields.map(([label, key, secret]) => (
               <div key={key} className={key === "registeredAddress1" ? "wide" : ""}>
                 <dt>{label}</dt>
                 <dd>
-                  {masked
+                  {secret
                     ? maskAccountNumber(values[key])
-                    : displayValue(key === "vendorPhone" ? joinPhone(values.vendorPhoneCode, values.vendorPhone) : values[key])}
+                    : key in masked
+                      ? masked[key]
+                      : displayValue(key === "vendorPhone" ? joinPhone(values.vendorPhoneCode, values.vendorPhone) : values[key])}
                 </dd>
               </div>
             ))}
@@ -201,11 +212,12 @@ export function ReviewRequest({ form, documents, onEdit, onBack, submitting, dec
 }
 
 /* What replaces the form once the request has been sent. */
-export function SubmissionSuccess({ result, onNew, onClose }) {
+/* `maskedName`: shown for the customer name when it came, hidden, from a PAN or GSTIN check. */
+export function SubmissionSuccess({ result, maskedName, onNew, onClose }) {
   const again = Boolean(result.resubmitted);
   const submitted = new Date(result.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const details = [
-    ["Customer name", result.vendorName],
+    ["Customer name", maskedName ?? result.vendorName],
     ["Submission date", submitted],
     ["Status", result.status || "Pending"],
   ];

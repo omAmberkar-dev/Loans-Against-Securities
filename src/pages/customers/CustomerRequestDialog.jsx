@@ -6,12 +6,12 @@
  * SAP vendor, Reject and Relationship Manager picker have no LAS counterpart.
  */
 import React, { useEffect, useState } from "react";
-import { AlertCircle, AlertTriangle, Pencil, RotateCcw, X, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, Pencil, RotateCcw, Undo2, X, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { DOCUMENT_TYPES } from "../../../server/services/vendor-request-rules.mjs";
 import { StatusBadge, initials } from "./cqShared.jsx";
 
-const MONO = new Set(["sapCustomer", "pan", "gstin", "cin", "registrationNumber", "udyamNumber", "aadhaar", "accountNumber", "ifsc"]);
+const MONO = new Set(["sapCustomer", "pan", "gstin", "cin", "registrationNumber", "udyamNumber", "aadhaar", "accountNumber", "ifsc", "dematId", "dpId", "boId"]);
 const maskAccount = (n = "") => (n ? `•••• •••• ${n.slice(-4)}` : "");
 const stamp = (v) => {
   const d = new Date(String(v).replace(" ", "T"));
@@ -57,6 +57,15 @@ function tabs(r) {
             ["Currency", v.currency],
           ],
         },
+        {
+          title: "Demat Account Details",
+          fields: [
+            ["Demat ID", v.dematId, "dematId"],
+            ["DP ID", v.dpId, "dpId"],
+            ["BO ID", v.boId, "boId"],
+            ["Depository", v.depository],
+          ],
+        },
       ],
     },
     {
@@ -82,8 +91,8 @@ function tabs(r) {
             ["Relationship Manager", v.assignedRm],
             ["Maker", r.createdBy],
             ["Raised", r.createdAt],
-            ["Checker", r.approvedBy],
-            ["Approved", stamp(r.approvedAt)],
+            ["Checker", r.approvedBy || r.rejectedBy || r.reversedBy],
+            [r.status === "Rejected" ? "Rejected" : r.status === "Reversed" ? "Reversed" : "Approved", stamp(r.approvedAt || r.rejectedAt || r.reversedAt)],
           ],
         },
       ],
@@ -107,7 +116,7 @@ const Section = ({ title, children }) => (
   </section>
 );
 
-export function CustomerRequestDialog({ request, canAct, canEdit, pending, error, onApprove, onReject, onReturn, onEdit, onClose }) {
+export function CustomerRequestDialog({ request, canAct, canEdit, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose }) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     const keys = (e) => e.key === "Escape" && onClose();
@@ -186,7 +195,20 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
               <small>
                 Rejected by {request.rejectedBy} · {request.rejectedAt}
               </small>
-              <p>“{request.rejectionReason}”</p>
+              {request.rejectionReason && <p>“{request.rejectionReason}”</p>}
+            </div>
+          </div>
+        )}
+        {request.status === "Reversed" && (
+          <div className="cq-banner-note rejected" role="note">
+            <span className="cq-banner-icon">
+              <Undo2 size={16} />
+            </span>
+            <div>
+              <b>Approval Reversed</b>
+              <small>
+                Reversed by {request.reversedBy} · {stamp(request.reversedAt)}
+              </small>
             </div>
           </div>
         )}
@@ -270,6 +292,13 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
               ) : (
                 "Approve Customer"
               )}
+            </button>
+          </footer>
+        )}
+        {request.status === "Approved" && canAct && onReverse && (
+          <footer className="cq-dialog-foot">
+            <button type="button" className="cq-button danger-outline" disabled={pending} onClick={onReverse}>
+              <Undo2 size={14} /> Reverse Approval
             </button>
           </footer>
         )}

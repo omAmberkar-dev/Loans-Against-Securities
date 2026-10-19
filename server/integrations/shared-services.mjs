@@ -1,6 +1,6 @@
 /*
  * Outbound calls of the Request vendor account screen: the shared-services API (email
- * verification, GSTIN lookup) and India Post's public PIN-code directory. Nothing here
+ * verification; PAN, GSTIN and Aadhaar are identity-verification.mjs) and India Post's public PIN-code directory. Nothing here
  * stores anything. Every call resolves to { status, body, headers }, or to null when the
  * service could not be reached or answered something that is not JSON, so a caller decides
  * what that means for its own endpoint.
@@ -38,9 +38,6 @@ export const verifyOtp = (verificationId, otp) =>
   verification("/verify-otp", { method: "POST", json: { verification_id: verificationId, otp } });
 export const verificationStatus = (verificationId) =>
   verification(`/${encodeURIComponent(verificationId)}/status`);
-
-export const verifyGstin = (gstin) =>
-  call(`${sharedServicesUrl}/api/verify?${new URLSearchParams({ gstin })}`);
 
 /* India Post's directory: only the 6-digit PIN code is sent. */
 export const lookupPincode = (pin) => call(`${PINCODE_URL}/${pin}`, { timeout: 8000 });

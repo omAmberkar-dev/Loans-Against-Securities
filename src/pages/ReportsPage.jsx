@@ -65,6 +65,16 @@ const TREE = [
     ],
   },
 ];
+/* The reports Reports & audit offers for now, to makers and checkers alike (human,
+   2026-10-15): the DPD / Ageing Report only. The others stay defined here and on the
+   server and return by being listed again; until then the page also leaves out the
+   headline cards, which open them. */
+const SHOWN = new Set(["dpd"]);
+const VISIBLE_TREE = TREE.map((g) => ({
+  ...g,
+  items: g.items.filter(([id]) => SHOWN.has(id)),
+})).filter((g) => g.items.length);
+const VISIBLE_IDS = VISIBLE_TREE.flatMap((g) => g.items.map(([id]) => id));
 /* A money column: the unit lives in the header so the rows carry digits only. */
 const amount = (key, label) => ({
   key,
@@ -112,9 +122,7 @@ export function Reports({
       return !open;
     });
   };
-  const selected = TREE.flatMap((g) => g.items).some(([id]) => id === report)
-    ? report
-    : "customers";
+  const selected = VISIBLE_IDS.includes(report) ? report : VISIBLE_IDS[0];
   const customerOf = (pid) =>
     data.customers.find(
       (c) => c.id === data.proposals.find((p) => p.id === pid)?.customerId,
@@ -472,64 +480,82 @@ export function Reports({
   ];
   return (
     <>
-      <div className="stats report-stats">
-        {kpis.map(([label, value, detail, Icon, tone, target]) => (
-          <button
-            className="stat report-stat"
-            key={label}
-            onClick={() => setReport(target)}
-            aria-label={"Open " + configs[target].title}
-          >
-            <div>
-              <span>{label}</span>
-              <i className={tone}>
-                <Icon size={18} />
-              </i>
-            </div>
-            <strong>{value}</strong>
-            <small>{detail}</small>
-          </button>
-        ))}
-      </div>
-      <div className={"report-layout" + (railOpen ? "" : " rail-closed")}>
-        <nav className="report-tree" aria-label="Reports">
-          <button
-            type="button"
-            className="rail-toggle"
-            onClick={toggleRail}
-            aria-expanded={railOpen}
-            aria-label={
-              railOpen ? "Hide the report list" : "Show the report list"
-            }
-            data-tip={railOpen ? "Hide the report list" : "Show the report list"}
-          >
-            {railOpen ? (
-              <PanelLeftClose size={15} />
-            ) : (
-              <PanelLeftOpen size={15} />
-            )}
-            <span>Reports</span>
-          </button>
-          {TREE.map((group) => (
-            <div className="report-group" key={group.id}>
-              <span className="report-group-label">{group.label}</span>
-              <ul>
-                {group.items.map(([id, label]) => (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      className={selected === id ? "active" : ""}
-                      aria-current={selected === id ? "true" : undefined}
-                      onClick={() => setReport(id)}
-                    >
-                      {label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+      {kpis.some((k) => SHOWN.has(k[5])) && (
+        <div className="stats report-stats">
+          {kpis
+            .filter((k) => SHOWN.has(k[5]))
+            .map(([label, value, detail, Icon, tone, target]) => (
+              <button
+                className="stat report-stat"
+                key={label}
+                onClick={() => setReport(target)}
+                aria-label={"Open " + configs[target].title}
+              >
+                <div>
+                  <span>{label}</span>
+                  <i className={tone}>
+                    <Icon size={18} />
+                  </i>
+                </div>
+                <strong>{value}</strong>
+                <small>{detail}</small>
+              </button>
+            ))}
+        </div>
+      )}
+      {/* With one report there is nothing to choose: no rail, the report takes the width. */}
+      <div
+        className={
+          "report-layout" +
+          (VISIBLE_IDS.length === 1
+            ? " single"
+            : railOpen
+              ? ""
+              : " rail-closed")
+        }
+      >
+        {VISIBLE_IDS.length > 1 && (
+          <nav className="report-tree" aria-label="Reports">
+            <button
+              type="button"
+              className="rail-toggle"
+              onClick={toggleRail}
+              aria-expanded={railOpen}
+              aria-label={
+                railOpen ? "Hide the report list" : "Show the report list"
+              }
+              data-tip={
+                railOpen ? "Hide the report list" : "Show the report list"
+              }
+            >
+              {railOpen ? (
+                <PanelLeftClose size={15} />
+              ) : (
+                <PanelLeftOpen size={15} />
+              )}
+              <span>Reports</span>
+            </button>
+            {VISIBLE_TREE.map((group) => (
+              <div className="report-group" key={group.id}>
+                <span className="report-group-label">{group.label}</span>
+                <ul>
+                  {group.items.map(([id, label]) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        className={selected === id ? "active" : ""}
+                        aria-current={selected === id ? "true" : undefined}
+                        onClick={() => setReport(id)}
+                      >
+                        {label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        )}
         <div className="report-body" aria-live="polite">
           {active ? (
             <Panel title={active.title} subtitle={active.subtitle}>

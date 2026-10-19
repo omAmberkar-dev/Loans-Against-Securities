@@ -44,7 +44,9 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
       }
     }
     // timeoutMs is configurable so tests can exercise the timeout path without waiting 30s.
-    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable});
+    // logon: who LAS signs in as, for the message when SAP refuses it (never the password).
+    const logon=def.auth?{user:authDefs[def.auth].user,passwordEnv:authDefs[def.auth].passwordEnv}:undefined;
+    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable});
   }
   return services;
 }
@@ -68,6 +70,14 @@ export function unreachableReason(error){
   return '';
 }
 export const NON_JSON_MESSAGE='SAP answered with a response LAS could not read. The response is in the LAS server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
+/* SAP's 401 is its logon page ("Anmeldung fehlgeschlagen"): the user or password LAS signs in
+   with was refused, for every service on that logon (seen 2026-10-16 as "SAP refused the flow
+   type list"). Said as such, with the user and the .env variable to correct, never the password. */
+export function logonRefusedMessage(service){
+  const who=service?.logon?.user?` as user ${service.logon.user}`:'';
+  const where=service?.logon?.passwordEnv?` Check the password in ${service.logon.passwordEnv} (.env) and that the user is not locked or its password expired in SAP, then restart LAS.`:' Check the SAP user and password LAS signs in with.';
+  return `SAP refused LAS's logon${who} (HTTP 401).${where}`;
+}
 
 /** The readable text of an OData error body: V4 error.message and error.details[], V2
  *  message.value and innererror.errordetails[], and the fixed sentences above for an outage
@@ -167,7 +177,7 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     // A non-JSON body is an SAP logon page or an ICM error page: it carries the hostname and
     // sometimes session detail, and it must never reach the browser. Log it here and hand the
     // caller a fixed sentence; the status is untouched, so the answered/unreachable contract holds.
-    try{parsed=res.raw?JSON.parse(res.raw):{};}catch{console.error(`SAP service "${service.key}" returned a non-JSON ${res.status} body:`,res.raw.slice(0,500));parsed={error:{message:{value:NON_JSON_MESSAGE}}};}
+    try{parsed=res.raw?JSON.parse(res.raw):{};}catch{console.error(`SAP service "${service.key}" returned a non-JSON ${res.status} body:`,res.raw.slice(0,500));parsed={error:{message:{value:res.status===401?logonRefusedMessage(service):NON_JSON_MESSAGE}}};}
     return {status:res.status,body:parsed};
   };
   try{
@@ -192,5 +202,24 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     console.error(`SAP service "${service.key}" ${method} ${path} did not complete:`,error?.message||String(error));
     const reason=unreachableReason(error);
     return {status:502,body:{error:{message:{value:reason?`${reason} ${UNREACHABLE_MESSAGE}`:UNREACHABLE_MESSAGE}}}};
+  }
+}
+
+/* A read whose answer is not JSON (a service's $metadata, XML): its status and raw text, for
+   LAS's own use only; never pass `raw` to the browser, as an error page carries the host. A
+   request that never completes is status 502 with no text, as sapRequest's is. */
+export async function sapGetRaw(service,path,accept='application/xml'){
+  const session=sessionFor(service.key);
+  const headers={accept};
+  if(service.authHeader)headers.authorization=service.authHeader;
+  const cookie=cookieHeader(session);if(cookie)headers.cookie=cookie;
+  try{
+    const res=await send(serviceUrl(service,path,''),{method:'GET',headers,rejectUnauthorized:service.rejectUnauthorized,timeoutMs:service.timeoutMs});
+    trace(`← ${service.key} GET /${path} HTTP ${res.status} (raw, ${res.raw.length} chars)`);
+    storeCookies(session,res.headers['set-cookie']);
+    return {status:res.status,raw:res.raw};
+  }catch(error){
+    console.error(`SAP service "${service.key}" GET ${path} did not complete:`,error?.message||String(error));
+    return {status:502,raw:''};
   }
 }

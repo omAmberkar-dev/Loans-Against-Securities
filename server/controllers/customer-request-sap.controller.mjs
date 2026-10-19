@@ -13,9 +13,11 @@ import {
   listRequests,
   markApproved,
   rowToRequest,
+  setStatus,
 } from "../integrations/sap/customer-requests.mjs";
-import { notifyRequestApproved } from "../integrations/notifications.mjs";
+import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
+import { MIN_REASON_LENGTH } from "../services/vendor-request-rules.mjs";
 
 const store = () => sapService("lasWeb");
 /* The most rows a screen loads at once; SAP's own count says when there are more. */
@@ -54,12 +56,18 @@ export async function createInSap(values, user) {
  * onto the request's row, which is what makes it Approved. The customer and the maker are emailed only
  * after both. Authorisation and the request's state are checked before anything is written to SAP.
  */
-async function approve({ req, res, user, id }) {
-  if (!permissions.customerRequestApprove.includes(user.role)) throw new DomainError("Your role cannot perform this action.");
+/* The request a checker acts on, read from SAP, after the role and maker / checker checks. */
+async function forChecker(user, action, id) {
+  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.");
   const row = await getRequest(store(), id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
   if (user.username === request.createdBy) throw new DomainError("Maker and checker must be different users.");
+  return request;
+}
+
+async function approve({ req, res, user, id }) {
+  const request = await forChecker(user, "customerRequestApprove", id);
   if (request.status !== "Pending") throw new DomainError("Only a pending request can be approved.");
   const created = await createCustomerForRequest(request);
   const approved = await markApproved(store(), id, {
@@ -83,9 +91,55 @@ async function approve({ req, res, user, id }) {
   });
 }
 
+/*
+ * The checker's rejection: final, status 03 on the row. The table has no column for the reason, so
+ * it goes to the customer by email and to the server log only; a failed email does not undo it.
+ */
+async function reject({ res, user, id, reason }) {
+  const request = await forChecker(user, "customerRequestReject", id);
+  if (request.status !== "Pending") throw new DomainError("Only a pending request can be rejected.");
+  const why = String(reason ?? "").trim();
+  if (why.length < MIN_REASON_LENGTH) throw new DomainError(`Enter a rejection reason of at least ${MIN_REASON_LENGTH} characters.`);
+  await setStatus(store(), id, { etag: request.etag, status: "Rejected", changedBy: user.username });
+  auditLog(user, "Rejected", id, `reason=${JSON.stringify(why)}`);
+  let failure = "";
+  try {
+    await notifyRequestRejected({ request, reason: why });
+  } catch (e) {
+    failure = e.message;
+    console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${id}: ${e.message}`);
+  }
+  return sendJson(res, 200, {
+    ok: true,
+    id,
+    message: `Customer request rejected${failure ? `, but the email to the customer failed: ${failure}` : ". The customer has been emailed the reason."}`,
+  });
+}
+
+/*
+ * The checker's reversal of an approved request: status 04 on the row. The business partner SAP
+ * created stays in SAP (LAS does not delete or block it) and stays on the row.
+ */
+async function reverse({ res, user, id, reason }) {
+  const request = await forChecker(user, "customerRequestReverse", id);
+  if (request.status !== "Approved") throw new DomainError("Only an approved request can be reversed.");
+  const why = String(reason ?? "").trim();
+  if (why.length < MIN_REASON_LENGTH) throw new DomainError(`Enter a reason for the reversal of at least ${MIN_REASON_LENGTH} characters.`);
+  await setStatus(store(), id, { etag: request.etag, status: "Reversed", changedBy: user.username });
+  auditLog(user, "Reversed", id, `SAP customer ${request.sapCustomer} reason=${JSON.stringify(why)}`);
+  return sendJson(res, 200, {
+    ok: true,
+    id,
+    message: `Customer request reversed.${request.sapCustomer ? ` SAP customer ${request.sapCustomer} is not changed in SAP.` : ""}`,
+  });
+}
+
 /** POST /api/command for the customerRequest* actions. */
 export async function sapCustomerRequestCommand({ req, res, user, body }) {
-  if (body.action === "customerRequestApprove") return approve({ req, res, user, id: body.payload?.id });
-  // Reject, return, resubmit, and a submit that is not through the Send request endpoint.
+  const { id, reason } = body.payload || {};
+  if (body.action === "customerRequestApprove") return approve({ req, res, user, id });
+  if (body.action === "customerRequestReject") return reject({ res, user, id, reason });
+  if (body.action === "customerRequestReverse") return reverse({ res, user, id, reason });
+  // Return, resubmit, and a submit that is not through the Send request endpoint.
   throw new DomainError(UNSUPPORTED, 501);
 }

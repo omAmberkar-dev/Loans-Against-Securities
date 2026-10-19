@@ -57,6 +57,9 @@ Values that do not fit as the form allows them (please confirm the intended hand
 - `Rm` holds a business partner number; the form offers manager names.
 - The form's District was removed; the CIN, transaction currency and the customer's phone code have no field
   except `Currency` and `MobileNo` (dialling code and number in one string).
+- Demat Account Details (added to the form 2026-10-16, all optional): Demat ID, DP ID, BO ID and Depository
+  (CDSL or NSDL): added 2026-10-19 as `demat_id` (16), `dp_id` (8), `bo_id` (16), `depository` (4),
+  with `status` (2), and written by LAS.
 
 ## 4. Questions for the SAP team
 
@@ -88,8 +91,11 @@ A request with a business partner number is Approved, without is Pending. Failur
 a 405 names the missing behavior-definition permission; an unconfirmed POST or PATCH is settled by reading
 the row; a business partner created but not saved is named so the next Approve reuses it.
 
-Not done while SAP is the store, because the table has no fields for them: Reject, Return for Correction,
+Not done while SAP is the store, because the table has no fields for them: Return for Correction,
 Resubmit (refused with a message, the screens hide them), the status history, document names and the CIN.
+The Demat Account Details and the status code are written (`demat_id`, `dp_id`, `bo_id`, `depository`,
+`status`, since 2026-10-19); `status` holds 01 Pending, 02 Approved, 03 Rejected and 04 Reversed. Reject
+and Reverse are done; the reason is emailed and logged only, since the table has no remarks column.
 The audit lines go to the server log. Sessions and every other module still use SQLite.
 
 Before turning it on: confirm the SAP codes in `config/sap-customer-fields.json` (`requestCodes`, writes are

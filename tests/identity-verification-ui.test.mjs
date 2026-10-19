@@ -1,0 +1,262 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM, VirtualConsole } from "jsdom";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { verificationRequest, verificationResult } from "../server/services/identity-verification.mjs";
+
+/*
+ * The Request customer account screen's PAN, GSTIN and Aadhaar checks (human, 2026-10-16): a
+ * Verify button beside each, the GSTIN first; only a verified GSTIN fills the form (the legal
+ * name, shown and editable, the PAN, the customer type and the address); the mandatory PAN must verify
+ * before Continue; a GSTIN or Aadhaar that does not verify says so but does not block.
+ * The screen is rendered on its own; /api/verification answers through the server's own
+ * mapping (services/identity-verification.mjs) from the TPI sandbox's documented answers.
+ */
+const SRC = fileURLToPath(new URL("../src", import.meta.url));
+const bundle = build({
+  stdin: {
+    contents: `
+      import React from "react";
+      import { createRoot } from "react-dom/client";
+      import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
+      import { VendorRequestScreen } from "./pages/customers/VendorRequestScreen.jsx";
+      createRoot(document.getElementById("root")).render(
+        <WorkspaceContext.Provider value={{ reload() {} }}>
+          <VendorRequestScreen onClose={() => {}} />
+        </WorkspaceContext.Provider>
+      );`,
+    resolveDir: SRC,
+    loader: "jsx",
+  },
+  bundle: true,
+  write: false,
+  format: "iife",
+  loader: { ".png": "dataurl" },
+  plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
+  define: { "process.env.NODE_ENV": '"test"' },
+  logLevel: "silent",
+}).then((r) => r.outputFiles[0].text);
+
+/* The sandbox's records: the human's examples. */
+const RECORDS = {
+  "PAN:AQAPP7250M": {
+    name: "OSPREY SECURITY SOLUTIONS",
+    mobile: "8369503883",
+    email: "sahil2.s@gmail.com",
+    address: "",
+    city: "Bangalore",
+    state: "Karnataka",
+    pincode: "",
+    pan_number: "AQAPP7250M",
+    entity_type: "Individual",
+  },
+  "GSTIN:29AQAPP7250M1ZC": {
+    name: "OSPREY SECURITY SOLUTIONS",
+    address: "No 156, 1st A Main Road,11th C Cross,West Of Chord Road, 2nd Stage, Mahalakshmipuram",
+    city: "Bangalore",
+    state: "Karnataka",
+    pincode: "560086",
+    gstin_number: "29AQAPP7250M1ZC",
+    pan_number: "AQAPP7250M",
+    constitution: "Partnership",
+  },
+  "AADHAAR:234567896012": {
+    name: "Crestline Global",
+    address: "OM CHS LTD, A-602, Off Vakola, Dhobighat, Santacruz East",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400055",
+    aadhaar_number: "XXXX XXXX 6012",
+  },
+};
+const LABEL = { PAN: "PAN", GSTIN: "GSTIN", AADHAAR: "Aadhaar number" };
+
+async function openScreen() {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "http://localhost/",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    virtualConsole: new VirtualConsole(),
+  });
+  const checks = [];
+  const submits = [];
+  dom.window.fetch = async (url, init) => {
+    const ok = (data, status = 200) => ({ ok: status < 400, status, headers: new dom.window.Headers(), json: async () => data });
+    const body = init?.body ? JSON.parse(init.body) : {};
+    if (url.endsWith("/email-verification/send")) return ok({ verification_id: "v1", resend_available_at: new Date().toISOString() });
+    if (url.endsWith("/email-verification/verify-otp")) return ok({ status: "verified" });
+    if (url.includes("/email-verification/status")) return ok({ status: "verified", email: "maker@example.com" });
+    if (url === "/api/verification") {
+      const { type, number } = verificationRequest(body.type, body.value);
+      checks.push(`${type}:${number}`);
+      const data = RECORDS[`${type}:${number}`];
+      return ok(
+        verificationResult(type, number, {
+          status: 200,
+          body: data ? { verified: true, data } : { verified: false, message: `No active record found for this ${LABEL[type] === "Aadhaar number" ? "Aadhaar number" : type}` },
+        }),
+      );
+    }
+    if (url.endsWith("/vendor-request/submit")) submits.push(body);
+    if (url.startsWith("https://api.postalpincode.in") || url.includes("/pincode")) return ok({ found: false });
+    return ok({});
+  };
+  dom.window.eval(await bundle);
+  const doc = dom.window.document;
+  const pause = () => new Promise((r) => setTimeout(r, 20));
+  async function until(fn, what = "") {
+    for (let i = 0; i < 250; i++) {
+      if (fn()) return;
+      await pause();
+    }
+    throw new Error(`Not reached ${what}: ` + doc.body.textContent.slice(0, 500));
+  }
+  const field = (name) => doc.getElementById(name);
+  const type = (name, value) => {
+    const el = field(name);
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  };
+  const button = (text) => [...doc.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent.trim()) === text);
+  const error = (name) => doc.querySelector(`[data-field="${name}"] small[role=alert]`)?.textContent || "";
+  const hint = (name) => [...doc.querySelectorAll(`[data-field="${name}"] small:not([role])`)].map((s) => s.textContent).join(" | ");
+  const pick = async (name, text) => {
+    doc.querySelector(`[data-field="${name}"] .combo-trigger`).click();
+    await until(() => doc.querySelector(".combo-panel"), `${name} list`);
+    [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent === text).click();
+    await until(() => !doc.querySelector(".combo-panel"), `${name} picked`);
+  };
+  return { dom, doc, checks, submits, until, pause, field, type, button, error, hint, pick };
+}
+
+/* Email verified and phone in: the customer information opens. */
+async function contactDone(a) {
+  await a.until(() => a.field("vendorEmail"), "screen");
+  a.type("vendorEmail", "maker@example.com");
+  await a.until(() => a.button("Send a verification code to this email address") && !a.button("Send a verification code to this email address").disabled, "send enabled");
+  a.button("Send a verification code to this email address").click();
+  await a.until(() => a.doc.querySelector('input[aria-label="6-digit verification code"]'), "code box");
+  const code = a.doc.querySelector('input[aria-label="6-digit verification code"]');
+  Object.getOwnPropertyDescriptor(a.dom.window.HTMLInputElement.prototype, "value").set.call(code, "123456");
+  code.dispatchEvent(new a.dom.window.Event("input", { bubbles: true }));
+  await a.until(() => a.button("Confirm code") && !a.button("Confirm code").disabled, "confirm enabled");
+  a.button("Confirm code").click();
+  a.type("vendorPhone", "9876543210");
+  await a.until(() => !a.doc.querySelector(".vr-fieldset").disabled, "customer information open");
+}
+
+test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN fills nothing", async () => {
+  const a = await openScreen();
+  await contactDone(a);
+  // A Verify button beside each of the three, the GSTIN first, then the PAN.
+  for (const label of ["PAN", "GSTIN", "Aadhaar number"]) assert.ok(a.button(`Verify ${label}`), label);
+  const order = [...a.doc.querySelectorAll(".vr-fieldset [data-field]")].map((f) => f.dataset.field);
+  assert.deepEqual(order.slice(0, 3), ["gstin", "pan", "aadhaar"]);
+  a.type("registrationNumber", "REG123");
+
+  // Not verified: Continue is refused, and says why.
+  a.type("pan", "ABCDE1234F");
+  a.button("Continue").click();
+  await a.until(() => a.error("pan"), "pan required to verify");
+  assert.equal(a.error("pan"), "Verify the PAN to continue.");
+  // Verified as not found: refused with the service's reason.
+  a.button("Verify PAN").click();
+  await a.until(() => a.error("pan") === "No active record found for this PAN", "pan not found");
+  a.button("Continue").click();
+  await a.pause();
+  assert.equal(a.error("pan"), "No active record found for this PAN", "still on step 1");
+  assert.ok(a.field("pan"), "still on step 1");
+
+  // A PAN on record: verified, and nothing filled in from it (only a GSTIN fills the form).
+  a.type("pan", "aqapp7250m");
+  a.button("Verify PAN").click();
+  await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified");
+  assert.deepEqual(a.checks, ["PAN:ABCDE1234F", "PAN:AQAPP7250M"]);
+  assert.equal(a.error("pan"), "");
+  assert.match(a.hint("pan"), /^PAN verified\./);
+  const name = a.field("vendorLegalName");
+  assert.equal(name.value, "", "a PAN never fills the legal name");
+  assert.equal(name.readOnly, false);
+  assert.doesNotMatch(a.doc.querySelector('[data-field="vendorType"]').textContent, /Individual|Organization/, "nor the customer type");
+  assert.doesNotMatch(a.doc.body.textContent, /OSPREY|SECURITY SOLUTIONS/);
+  // The maker gives what the PAN did not.
+  a.type("vendorLegalName", "Osprey Security Solutions");
+  await a.pick("vendorType", "Individual");
+  a.button("Continue").click();
+  await a.until(() => a.field("registeredAddress1"), "step 2");
+  assert.deepEqual(
+    ["registeredAddress1", "registeredCity", "registeredPostalCode"].map((n) => [a.field(n).value, a.field(n).readOnly]),
+    [["", false], ["", false], ["", false]],
+    "nor the address",
+  );
+  a.dom.window.close();
+});
+
+test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the customer type and the address; Aadhaar fills nothing; neither blocks when not found", async () => {
+  const a = await openScreen();
+  await contactDone(a);
+  a.type("registrationNumber", "REG123");
+
+  // An optional GSTIN not on record: its reason under it, nothing filled.
+  a.type("gstin", "27AAACH7409R1ZX");
+  a.button("Verify GSTIN").click();
+  await a.until(() => a.error("gstin") === "No active record found for this GSTIN", "gstin not found");
+  assert.equal(a.field("pan").value, "");
+
+  // A GSTIN on record: the legal name as it is, editable; the PAN; the customer type.
+  a.type("gstin", "29AQAPP7250M1ZC");
+  a.button("Verify GSTIN").click();
+  await a.until(() => a.doc.querySelector('[data-field="gstin"] .vr-verified'), "gstin verified");
+  const name = a.field("vendorLegalName");
+  assert.equal(name.value, "OSPREY SECURITY SOLUTIONS", "shown, not masked");
+  assert.equal(name.readOnly, false, "not locked");
+  assert.match(a.hint("vendorLegalName"), /Filled from GSTIN verification; you can edit it\./);
+  assert.equal(a.field("pan").value, "AQAPP7250M", "the GSTIN's PAN");
+  assert.match(a.doc.querySelector('[data-field="vendorType"]').textContent, /Organization/, "a partnership");
+  // The PAN it filled is verified on its own, as the PAN must be.
+  a.button("Verify PAN").click();
+  await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified");
+  // The maker may correct the name.
+  a.type("vendorLegalName", "Osprey Security Solutions");
+  assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
+
+  // An optional Aadhaar not on record: does not block.
+  a.type("aadhaar", "2345 6789 0000");
+  a.button("Verify Aadhaar number").click();
+  await a.until(() => a.error("aadhaar") === "No active record found for this Aadhaar number", "aadhaar not found");
+  a.button("Continue").click();
+  await a.until(() => a.field("registeredAddress1"), "step 2");
+  // The GSTIN's address, PIN code and state, locked; its city, editable.
+  assert.equal(a.field("registeredAddress1").value, RECORDS["GSTIN:29AQAPP7250M1ZC"].address);
+  assert.ok(a.field("registeredAddress1").readOnly);
+  assert.match(a.hint("registeredAddress1"), /Filled from GSTIN verification/);
+  assert.equal(a.field("registeredPostalCode").value, "560086");
+  assert.equal(a.field("registeredCity").value, "Bangalore");
+  assert.match(a.doc.querySelector('[data-field="registeredState"]').textContent, /Karnataka/);
+
+  // Back to step 1, an Aadhaar on record: verified, and it changes nothing the GSTIN filled.
+  a.button("Back").click();
+  await a.until(() => a.field("aadhaar"), "step 1 again");
+  assert.ok(a.doc.querySelector('[data-field="gstin"] .vr-verified'), "the checks survive moving between steps");
+  a.type("aadhaar", "2345 6789 6012");
+  a.button("Verify Aadhaar number").click();
+  await a.until(() => a.doc.querySelector('[data-field="aadhaar"] .vr-verified'), "aadhaar verified");
+  assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
+  a.button("Continue").click();
+  await a.until(() => a.field("registeredAddress1"), "step 2 again");
+  assert.equal(a.field("registeredAddress1").value, RECORDS["GSTIN:29AQAPP7250M1ZC"].address);
+  assert.equal(a.field("registeredPostalCode").value, "560086");
+  assert.doesNotMatch(a.doc.body.textContent, /Vakola|Dhobighat|Crestline/);
+
+  // A changed GSTIN releases the address it locked; the name, edited, stays the maker's.
+  a.button("Back").click();
+  await a.until(() => a.field("gstin"), "step 1, third time");
+  a.type("gstin", "27AAACH7409R1ZX");
+  await a.until(() => a.button("Verify GSTIN"), "gstin check released");
+  assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
+  a.button("Continue").click();
+  await a.until(() => a.field("registeredAddress1"), "step 2, third time");
+  assert.deepEqual([a.field("registeredAddress1").value, a.field("registeredAddress1").readOnly], ["", false]);
+  a.dom.window.close();
+});

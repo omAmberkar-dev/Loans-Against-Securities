@@ -53,10 +53,13 @@ export function customerDetail(workspace) {
       {details(
         [
           ["Demat bank", c.dematBank],
+          ["Depository", c.depository],
           ["DP ID", c.dpId],
           ["Demat account", c.dematId],
+          // A record without a BO ID or depository (customerCreate takes neither) leaves them out.
+          ["BO ID", c.boId],
         ],
-        "Demat account",
+        "Demat Account Details",
       )}
       {details(
         [

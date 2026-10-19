@@ -1,9 +1,12 @@
 /*
  * Request customer account: the dialog behind Customer onboarding → + Customer, a four-step
- * form (contact and customer information, address, bank and documents, review). It opens in
+ * form (contact, customer information and demat account, address, bank and documents, review). It opens in
  * the same dialog frame as the workflow forms (components/Modal.jsx); closing it asks before
- * discarding what was entered. Email verification, the GSTIN and PIN-code lookups and the
- * Send request goes through the server (api/endpoints.js), which saves it as a Pending request for the checker.
+ * discarding what was entered. Email verification, the PAN / GSTIN / Aadhaar checks
+ * (useIdentityChecks.js), the PIN-code lookup and the Send request go through the server
+ * (api/endpoints.js), which saves it as a Pending request for the checker. The PAN is
+ * mandatory and must verify: Continue and Send request refuse an unverified one, and the
+ * server checks it again on submit.
  */
 import React, { useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from "lucide-react";
@@ -24,9 +27,11 @@ import {
 } from "./vendorRequest/StepReview.jsx";
 import {
   ContactDetails,
+  DematDetails,
   VendorInformation,
 } from "./vendorRequest/StepVendor.jsx";
 import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
+import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 
 export function VendorRequestScreen({ onClose, request }) {
@@ -41,14 +46,9 @@ export function VendorRequestScreen({ onClose, request }) {
   const [submitError, setSubmitError] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [result, setResult] = useState(null);
-  // Fields a GSTIN lookup filled in: shown as read-only until the GSTIN is changed.
-  const [lockedFields, setLockedFields] = useState([]);
-  // The GSTIN verification lives here, so it is still shown as verified when you come back to step 1.
-  const [gstLookup, setGstLookup] = useState({
-    loading: false,
-    gstin: "",
-    message: "",
-  });
+  // The PAN, GSTIN and Aadhaar checks live here, so they still stand when you come back to step 1.
+  const ids = useIdentityChecks(form);
+  const demat = useDematLookup(form);
   // Supporting documents as { [typeKey]: File[] }; files cannot live in the form's values.
   const [documents, setDocuments] = useState({});
   // Lives here (not in step 1) so the verified email survives moving between steps.
@@ -69,8 +69,9 @@ export function VendorRequestScreen({ onClose, request }) {
       else delete next[type];
       return next;
     });
-  const lockGstFields = (fields) =>
-    setLockedFields((current) => [...new Set([...current, ...fields])]);
+  /* The PAN is mandatory, so it must be verified as it now is: the reason it is not, or "". */
+  const panProblem = () =>
+    ids.isVerified("PAN") ? "" : ids.checks.PAN.failed ? ids.checks.PAN.message || "This PAN could not be verified." : "Verify the PAN to continue.";
   const goTo = (n) => {
     setAttempted(false);
     setStep(n);
@@ -80,9 +81,17 @@ export function VendorRequestScreen({ onClose, request }) {
   const next = () => {
     setAttempted(true);
     setSubmitError("");
-    if (!form.trigger(currentFields)) return;
+    const fieldsOk = form.trigger(currentFields);
+    // An unverified PAN is said at once, with the other problems (unless its format is the problem).
+    const panUnverified = step === 1 && !validateVendorRequest(values).pan && panProblem();
+    if (panUnverified) form.setError("pan", panUnverified);
+    if (!fieldsOk) return;
     if (step === 1 && !verification.verified) {
       form.setError("vendorEmail", "Verify your email address to continue.");
+      return;
+    }
+    if (panUnverified) {
+      setTimeout(() => document.querySelector('[data-field="pan"] input')?.focus(), 0);
       return;
     }
     goTo(Math.min(step + 1, 4));
@@ -106,6 +115,12 @@ export function VendorRequestScreen({ onClose, request }) {
       );
       goTo(bad + 1);
       setTimeout(() => form.trigger(STEP_FIELDS[bad]), 0);
+      return;
+    }
+    if (panProblem()) {
+      setSubmitError(panProblem());
+      goTo(1);
+      setTimeout(() => form.setError("pan", panProblem()), 0);
       return;
     }
     setSubmitting(true);
@@ -138,8 +153,8 @@ export function VendorRequestScreen({ onClose, request }) {
   const restart = () => {
     form.reset();
     setDocuments({});
-    setLockedFields([]);
-    setGstLookup({ loading: false, gstin: "", message: "" });
+    ids.reset();
+    demat.reset();
     verification.restart();
     setResult(null);
     goTo(1);
@@ -150,19 +165,12 @@ export function VendorRequestScreen({ onClose, request }) {
       return (
         <>
           <ContactDetails form={form} verification={verification} />
-          <VendorInformation
-            form={form}
-            lockedFields={lockedFields}
-            disabled={!contactReady}
-            gstLookup={gstLookup}
-            setGstLookup={setGstLookup}
-            onGstLookupSuccess={lockGstFields}
-            onGstLockClear={() => setLockedFields([])}
-          />
+          <VendorInformation form={form} ids={ids} disabled={!contactReady} />
+          <DematDetails form={form} demat={demat} disabled={!contactReady} />
         </>
       );
     if (step === 2)
-      return <AddressDetails form={form} lockedFields={lockedFields} />;
+      return <AddressDetails form={form} ids={ids} />;
     if (step === 3)
       return (
         <BankStep
@@ -174,6 +182,7 @@ export function VendorRequestScreen({ onClose, request }) {
     return (
       <ReviewRequest
         form={form}
+        masked={ids.maskedValues}
         documents={documents}
         onEdit={goTo}
         onBack={() => goTo(3)}
@@ -194,6 +203,7 @@ export function VendorRequestScreen({ onClose, request }) {
         <div className="modal-body">
           <SubmissionSuccess
             result={result}
+            maskedName={ids.masked("vendorLegalName")}
             onNew={editing ? undefined : restart}
             onClose={onClose}
           />

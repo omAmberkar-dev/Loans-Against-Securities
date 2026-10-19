@@ -1,23 +1,14 @@
 /*
  * Step 1 of Request customer account: the contact details (a verified email and a phone number)
- * and, once those are done, the customer information.
+ * and, once those are done, the customer information and, just after it (human, 2026-10-16),
+ * the demat account details (all optional).
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { BadgeCheck, Lock, MailCheck, Search } from "lucide-react";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
-import { verifyGstin } from "../../../api/endpoints.js";
-import {
-  CURRENCIES,
-  EMAIL_PATTERN,
-  GSTIN_PATTERN,
-  MSME_STATUSES,
-  PIN_PATTERN,
-  RELATIONSHIP_MANAGERS,
-  VENDOR_TYPES,
-} from "../../../../server/services/vendor-request-rules.mjs";
+import { CURRENCIES, DEPOSITORIES, EMAIL_PATTERN, MSME_STATUSES, RELATIONSHIP_MANAGERS, VENDOR_TYPES } from "../../../../server/services/vendor-request-rules.mjs";
 import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
-import { lookupPlace } from "./usePincodeAutofill.js";
 
 const CODE_PATTERN = /^\d{6}$/;
 
@@ -53,8 +44,7 @@ function EmailVerificationPanel({ email, verification }) {
           <p>
             <MailCheck size={16} />
             <span>
-              We sent a 6-digit code to <b>{email}</b>. Enter it below, or open the link in that
-              email. It may take a minute and can land in spam.
+              We sent a 6-digit code to <b>{email}</b>. Enter it below, or open the link in that email. It may take a minute and can land in spam.
             </span>
           </p>
           <div className="vr-verify-row">
@@ -75,7 +65,13 @@ function EmailVerificationPanel({ email, verification }) {
               }}
             />
             <Button type="button" onClick={confirm} disabled={busy || !CODE_PATTERN.test(code)}>
-              {busy ? <><Loader /> Checking…</> : "Confirm code"}
+              {busy ? (
+                <>
+                  <Loader /> Checking…
+                </>
+              ) : (
+                "Confirm code"
+              )}
             </Button>
             <Button
               type="button"
@@ -105,13 +101,9 @@ function EmailVerificationPanel({ email, verification }) {
    the customer information below stays locked (see VendorRequestScreen). */
 export function ContactDetails({ form, verification }) {
   const email = form.values.vendorEmail.trim();
-  const canVerify =
-    EMAIL_PATTERN.test(email) && !form.errors.vendorEmail && !verification.busy && !verification.pending;
+  const canVerify = EMAIL_PATTERN.test(email) && !form.errors.vendorEmail && !verification.busy && !verification.pending;
   return (
-    <Section
-      title="Contact details"
-      subtitle="Verify your email and enter a phone number to unlock the rest of the form."
-    >
+    <Section title="Contact details" subtitle="Verify your email and enter a phone number to unlock the rest of the form.">
       <TextField
         form={form}
         name="vendorEmail"
@@ -132,13 +124,7 @@ export function ContactDetails({ form, verification }) {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="button secondary small"
-              onClick={verification.send}
-              disabled={!canVerify}
-              aria-label="Send a verification code to this email address"
-            >
+            <button type="button" className="button secondary small" onClick={verification.send} disabled={!canVerify} aria-label="Send a verification code to this email address">
               {verification.busy && !verification.pending ? <Loader /> : <MailCheck size={14} />}
               Verify
             </button>
@@ -159,70 +145,32 @@ export function ContactDetails({ form, verification }) {
   );
 }
 
-export function VendorInformation({ form, lockedFields, disabled, gstLookup, setGstLookup, onGstLookupSuccess, onGstLockClear }) {
-  const { values, errors, setMany, setError, clearErrors } = form;
-  const gstin = values.gstin.trim().toUpperCase();
-  // gstLookup (kept by the screen, so it survives moving between steps) holds the GSTIN that was
-  // verified: set by a successful lookup, and cleared again if the GSTIN is changed.
-  const gstVerified = Boolean(gstLookup.gstin) && gstLookup.gstin === gstin;
+/* The Verify button beside a PAN, GSTIN or Aadhaar field, or, once its number is verified, the
+   badge saying so (useIdentityChecks). */
+function VerifyAction({ ids, type, label, value }) {
+  if (ids.isVerified(type))
+    return (
+      <span className="vr-verified">
+        <BadgeCheck size={14} /> Verified
+      </span>
+    );
+  const busy = ids.checks[type].loading;
+  return (
+    <button type="button" className="button secondary small" onClick={() => ids.verify(type)} disabled={busy || !value.trim()} aria-label={`Verify ${label}`}>
+      {busy ? <Loader /> : <Search size={14} />}
+      Verify
+    </button>
+  );
+}
 
-  // City comes from the GSTIN's PIN code, right after the lookup. It stays editable.
-  // A failed PIN lookup is silent: the address step retries it and tells the user.
-  const cityLookupToken = useRef(0);
-  const fillCity = async (pincode, token) => {
-    if (!PIN_PATTERN.test(pincode)) return;
-    try {
-      const place = await lookupPlace(pincode);
-      if (!place || token !== cityLookupToken.current) return;
-      setMany({ registeredCity: place.city });
-    } catch {
-      // Nothing to do: see above.
-    }
-  };
+/* A check's own line under its field: what it found, or why it found nothing. */
+const checkHint = (ids, type, fallback) => {
+  const c = ids.checks[type];
+  return ids.isVerified(type) ? c.message : fallback;
+};
 
-  const handleGstLookup = async () => {
-    if (!GSTIN_PATTERN.test(gstin)) {
-      setError("gstin", "Enter a valid 15-character GSTIN before verifying.");
-      return;
-    }
-    setGstLookup({ loading: true, gstin: "", message: "" });
-    clearErrors(["gstin"]);
-    try {
-      const result = await verifyGstin(gstin);
-      const d = result.data;
-      const address = [d.addrBnm, d.addrBno, d.addrSt, d.addrLoc]
-        .map((part) => String(part || "").trim())
-        .filter(Boolean)
-        .join(", ");
-      const verifiedGstin = result.gstin || d.gstin || gstin;
-      const legalName = d.tradeName || d.legalName || "";
-      const postalCode = String(d.addrPncd || "");
-      const fill = { gstin: verifiedGstin };
-      if (legalName) fill.vendorLegalName = legalName;
-      if (address) fill.registeredAddress1 = address;
-      if (d.stateCode) fill.registeredState = d.stateCode;
-      if (postalCode) fill.registeredPostalCode = postalCode;
-      setMany(fill);
-      clearErrors(["gstin", "vendorLegalName", "registeredAddress1", "registeredState", "registeredPostalCode"]);
-      onGstLookupSuccess(Object.keys(fill));
-      setGstLookup({ loading: false, gstin: verifiedGstin, message: result.message || "GSTIN details applied. Verified fields are locked." });
-      fillCity(postalCode, ++cityLookupToken.current);
-    } catch (e) {
-      setError("gstin", e?.message || "GSTIN verification failed. Please try again.");
-      setGstLookup({ loading: false, gstin: "", message: "" });
-    }
-  };
-
-  // The fields locked by one GSTIN's lookup no longer belong to it once it is changed or
-  // removed, so they are cleared and unlocked (to be filled again by a lookup of the new one).
-  useEffect(() => {
-    if (!gstLookup.gstin || gstLookup.gstin === gstin) return;
-    cityLookupToken.current += 1; // a PIN lookup still in flight belongs to the old GSTIN
-    setMany(Object.fromEntries(lockedFields.map((name) => [name, ""])));
-    onGstLockClear();
-    setGstLookup({ loading: false, gstin: "", message: "" });
-  }, [gstin, gstLookup.gstin, setGstLookup, setMany, lockedFields, onGstLockClear]);
-
+export function VendorInformation({ form, ids, disabled }) {
+  const { values } = form;
   return (
     <Section title="Customer information" subtitle="Provide the customer’s legal and commercial profile." columns={false}>
       {disabled && (
@@ -233,31 +181,31 @@ export function VendorInformation({ form, lockedFields, disabled, gstLookup, set
       )}
       {/* A disabled fieldset disables every control inside it, the pick lists included. */}
       <fieldset disabled={disabled} className={"vr-fieldset form-grid cols-3" + (disabled ? " vr-dim" : "")}>
+        {/* GSTIN first (human, 2026-10-16): its check fills the legal name, the PAN and the address. */}
         <TextField
           form={form}
           name="gstin"
           label="GSTIN"
           example="29AAACH7409R1ZX"
-          locked={lockedFields.includes("gstin")}
-          hint={gstLookup.gstin === gstin && gstLookup.message ? gstLookup.message : "15-character GST identification number, if applicable"}
-          action={
-            gstVerified ? (
-              <span className="vr-verified">
-                <BadgeCheck size={14} /> Verified
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="button secondary small"
-                onClick={handleGstLookup}
-                disabled={gstLookup.loading || !gstin}
-                aria-label="Verify GSTIN"
-              >
-                {gstLookup.loading ? <Loader /> : <Search size={14} />}
-                Verify
-              </button>
-            )
-          }
+          hint={checkHint(ids, "GSTIN", "15-character GST identification number, if applicable. Verify it to fill in the legal name, PAN and address.")}
+          action={<VerifyAction ids={ids} type="GSTIN" label="GSTIN" value={values.gstin} />}
+        />
+        <TextField
+          form={form}
+          name="pan"
+          label="PAN"
+          required
+          example="ABCDE1234F"
+          hint={checkHint(ids, "PAN", "Format: ABCDE1234F. Verify it to continue.")}
+          action={<VerifyAction ids={ids} type="PAN" label="PAN" value={values.pan} />}
+        />
+        <AadhaarField
+          form={form}
+          name="aadhaar"
+          label="Aadhaar number"
+          example="2345 6789 0123"
+          hint={checkHint(ids, "AADHAAR", "12-digit Aadhaar number, if applicable")}
+          action={<VerifyAction ids={ids} type="AADHAAR" label="Aadhaar number" value={values.aadhaar} />}
         />
         <TextField
           form={form}
@@ -266,21 +214,70 @@ export function VendorInformation({ form, lockedFields, disabled, gstLookup, set
           example="Acme Industries Private Limited"
           span={2}
           required
-          locked={lockedFields.includes("vendorLegalName")}
-          hint={lockedFields.includes("vendorLegalName") ? "Filled automatically from GSTIN verification" : undefined}
+          hint={ids.isVerified("GSTIN") && values.vendorLegalName ? "Filled from GSTIN verification; you can edit it." : undefined}
         />
-        <TextField form={form} name="pan" label="PAN" required hint="Format: ABCDE1234F" example="ABCDE1234F" />
-        <AadhaarField form={form} name="aadhaar" label="Aadhaar number" hint="12-digit Aadhaar number, if applicable" example="2345 6789 0123" />
         <TextField form={form} name="registrationNumber" label="Company registration number" required example="U12345MH2014PTC123456" />
         <SelectField form={form} name="vendorType" label="Customer type" options={VENDOR_TYPES} required />
         <TextField form={form} name="yearEstablished" label="Year established" inputMode="numeric" placeholder="2014" example="2014" />
         <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
-        {values.msmeStatus === "Registered" && (
-          <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />
-        )}
+        {values.msmeStatus === "Registered" && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
         <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
       </fieldset>
+    </Section>
+  );
+}
+
+/* The examples follow the depository chosen (vendor-request-rules.mjs, DEMAT_RULES). */
+const DEMAT_EXAMPLES = {
+  NSDL: { dpId: "IN300214", boId: "IN30021412345678" },
+  CDSL: { dpId: "12081600", boId: "1208160012345678" },
+  "": { dpId: "IN300214 or 12081600", boId: "1208160012345678" },
+};
+
+/* Optional: the customer's demat account. Any one of them filled in needs its depository.
+   Locked, as the customer information is, until the contact details are done. The Verify
+   beside the Demat ID fetches the rest of the account (useDematLookup). */
+export function DematDetails({ form, demat, disabled }) {
+  const example = DEMAT_EXAMPLES[form.values.depository] || DEMAT_EXAMPLES[""];
+  const verifyDemat = demat.verified ? (
+    <span className="vr-verified">
+      <BadgeCheck size={14} /> Verified
+    </span>
+  ) : (
+    <button type="button" className="button secondary small" onClick={demat.verify} disabled={demat.loading || !form.values.dematId.trim()} aria-label="Verify Demat ID">
+      {demat.loading ? <Loader /> : <Search size={14} />}
+      Verify
+    </button>
+  );
+  return (
+    <Section title="Demat Account Details" subtitle="The customer’s demat account, if they have one. All are optional." columns={false}>
+      <fieldset disabled={disabled} className={"vr-fieldset form-grid cols-3" + (disabled ? " vr-dim" : "")}>
+        <TextField
+          form={form}
+          name="dematId"
+          label="Demat ID"
+          example="12345678"
+          autoComplete="off"
+          hint={demat.verified ? demat.message : demat.loading ? "Verifying the Demat ID…" : "8–16 letters or digits. Verify it to fill in the DP ID, BO ID and depository."}
+          action={verifyDemat}
+        />
+        <TextField form={form} name="dpId" label="Depository Participant ID (DP ID)" hint="8 letters or digits" example={example.dpId} autoComplete="off" />
+        <TextField
+          form={form}
+          name="boId"
+          label="Beneficial Owner Identification Number (BO ID)"
+          hint="16 letters or digits"
+          example={example.boId}
+          autoComplete="off"
+        />
+        <SelectField form={form} name="depository" label="Depository" options={DEPOSITORIES} placeholder="Select depository" />
+      </fieldset>
+      {demat.failed && (
+        <p role="alert" className="vr-verify-error">
+          {demat.message}
+        </p>
+      )}
     </Section>
   );
 }

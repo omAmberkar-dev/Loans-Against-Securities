@@ -239,52 +239,13 @@ test("React screens render and application form persists through the API boundar
   assert.ok(![...doc.querySelectorAll("button")].some((b) => /Customer directory/.test(b.textContent)));
   assert.equal(doc.querySelector(".tabs"), null);
   dom.window.location.hash = "reports";
-  await until(() => doc.querySelector(".report-tree"));
-  assert.equal(doc.querySelectorAll(".report-group").length, 6);
-  /* The report links only — the rail also carries its own collapse control, which is
-     exercised below. */
-  for (const button of [...doc.querySelectorAll(".report-tree li button")]) {
-    button.click();
-    await until(() => button.getAttribute("aria-current") === "true");
-    assert.ok(doc.querySelector(".report-body .panel"));
-  }
-  // The rail folds to a strip and comes back, and the report keeps its place either way.
-  const railToggle = doc.querySelector(".report-tree .rail-toggle");
-  assert.ok(railToggle, "report rail has no collapse control");
-  railToggle.click();
-  await until(() => doc.querySelector(".report-layout.rail-closed"));
-  assert.equal(railToggle.getAttribute("aria-expanded"), "false");
-  assert.ok(
-    doc.querySelector(".report-body .panel"),
-    "the report disappeared when the rail was collapsed",
-  );
-  railToggle.click();
-  await until(() => !doc.querySelector(".report-layout.rail-closed"));
-  assert.equal(railToggle.getAttribute("aria-expanded"), "true");
-  [...doc.querySelectorAll(".report-tree li button")]
-    .find((b) => b.textContent === "List of customers · with status")
-    .click();
-  await until(() =>
-    doc.querySelector('select[aria-label="Filter KYC status"]'),
-  );
-  const filter = doc.querySelector('select[aria-label="Filter KYC status"]');
-  Object.getOwnPropertyDescriptor(
-    dom.window.HTMLSelectElement.prototype,
-    "value",
-  ).set.call(filter, "Ops approved");
-  filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-  await until(
-    () =>
-      doc.querySelector(".report-body .table-count").textContent ===
-      "3 records",
-  );
-  doc.querySelector('button[aria-label="Open Audit trail"]').click();
-  await until(
-    () => doc.querySelector(".report-body h3").textContent === "Audit trail",
-  );
-  assert.ok(doc.querySelector('select[aria-label="Filter User"]'));
-  assert.ok(doc.querySelector('select[aria-label="Filter Action"]'));
-  // Report changes reset filters, and the mobile drawer closes when navigating.
+  /* Reports & audit offers the DPD / Ageing Report only for now (human, 2026-10-15): with
+     one report there is no rail to choose from, and the report takes the width. */
+  await until(() => doc.querySelector('.report-body input[aria-label="Key Date"]'));
+  assert.equal(doc.querySelector(".report-tree"), null);
+  assert.ok(doc.querySelector(".report-layout.single"));
+  assert.equal(doc.querySelector(".report-stats"), null);
+  // The mobile drawer closes when navigating.
   doc.querySelector('button[aria-label="Toggle navigation"]').click();
   await until(() => doc.querySelector(".sidebar.open"));
   [...doc.querySelectorAll(".sidebar nav button")]
@@ -681,7 +642,10 @@ test("React screens render and application form persists through the API boundar
  * from the customer detail modal. Before this, the tiles and the filter told operations
  * which customers were waiting and the modal offered them nothing to do about it.
  */
-test("operations approves and rejects a verified customer from the customer modal", async () => {
+/* Skipped while Reports & audit shows the DPD / Ageing Report only (human, 2026-10-15):
+   the customer modal opens from the List of customers report, the one way to it, and the
+   human accepted losing that way until the other reports return. Unskip with them. */
+test.skip("operations approves and rejects a verified customer from the customer modal", async () => {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errors.push(e.message));

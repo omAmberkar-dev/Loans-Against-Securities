@@ -62,6 +62,6 @@ export const DESC = {
     "Approved securities, and every status code this workspace runs on.",
   accounting: "Review balanced accounting entries (not yet posted to SAP: no posting service is connected).",
   reports:
-    "Explore portfolio reports, workflow history and workbook requirements.",
+    "Regulatory reporting: days past due and asset classification of the loan book.",
   settings: "Configure lending policies and review external service readiness.",
 };

@@ -116,6 +116,10 @@
 .report-layout.rail-closed {
   grid-template-columns: 42px minmax(0, 1fr);
 }
+.report-layout.single,
+.report-layout.single.rail-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
 .report-body {
   min-width: 0;
 }
@@ -230,4 +234,802 @@
   margin: 14px 20px 4px;
   max-width: 78ch;
   line-height: 1.6;
+}
+
+/* DPD / Ageing Report (pages/reports/DpdAgeingReport.jsx): one screen, its panels one under
+   another. minmax(0, 1fr): the column is the screen's width, never the widest table's or
+   chart's, which would push the panels past the edge (where .content clips them). */
+.dpd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+.dpd > div > .panel {
+  margin-bottom: 0;
+}
+/* Basic | Optional (the two numbers side by side) | Run Options (Test Run and the buttons),
+   wrapping rather than overflowing when the screen is narrow. */
+.dpd-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: stretch;
+}
+.dpd-criteria fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0 18px 0 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+}
+.dpd-criteria fieldset.dpd-basic {
+  flex: 0 1 210px;
+  min-width: 170px;
+}
+/* Run Options sits at the right edge, its divider beside it rather than across the gap. */
+.dpd-criteria fieldset.dpd-optional {
+  flex: 1 1 340px;
+  max-width: 540px;
+  padding-right: 0;
+  border-right: 0;
+}
+.dpd-criteria fieldset.dpd-run {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 0 0 18px;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+.dpd-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dpd-criteria legend {
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* Every box of the selection the same height, padding and corners. */
+.dpd-criteria input[type="date"],
+.dpd-criteria input:not([type]) {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.dpd-criteria input[aria-invalid="true"] {
+  border-color: var(--red, #bf4252);
+}
+.dpd-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.dpd-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dpd-actions .button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+.dpd-problems {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--red-ink, #bf4252);
+  font-size: 13px;
+}
+/* Report, then Analysis, each the full width: the charts need it more than the table needs
+   a neighbour. minmax(0, 1fr) lets a card shrink below its content, so the charts (which
+   measure their box) follow the window instead of pushing it wider. */
+.dpd-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.dpd-results > .panel {
+  margin-bottom: 0;
+}
+.dpd-body {
+  min-width: 0;
+  padding: 0 20px 20px;
+}
+/* The summary table fits its card; on a phone it scrolls on its own rather than the page. */
+.dpd-fit {
+  overflow-x: auto;
+}
+.dpd-results[aria-busy="true"] .dpd-scroll,
+.dpd-results[aria-busy="true"] .dpd-chart,
+.dpd-results[aria-busy="true"] .dpd-donut,
+.dpd-results[aria-busy="true"] .dpd-facts {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.dpd-update svg {
+  flex: none;
+}
+.dpd-notice {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+/* The detailed table (human, 2026-10-16: compact): short rows, its header kept in view, and
+   its own scrollbars, down for a long report and across when the columns outgrow the panel. */
+.dpd-scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.dpd-table,
+.dpd-analysis {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.dpd-table {
+  min-width: 780px;
+}
+.dpd-table th,
+.dpd-analysis th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: var(--sunk);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.dpd-analysis th {
+  position: static;
+  box-shadow: none;
+}
+.dpd-table td,
+.dpd-analysis td {
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.dpd-table tbody tr:first-child td {
+  border-top: 0;
+}
+.dpd-table tbody tr:hover td {
+  background: var(--hover);
+}
+.dpd-table th {
+  vertical-align: bottom;
+}
+/* Sortable headers (the reference's three-way sort) and the hotspots in the rows. */
+.dpd-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.dpd-sort:hover {
+  color: var(--blue);
+}
+.num > .dpd-sort {
+  flex-direction: row;
+  justify-content: flex-end;
+  width: 100%;
+}
+.dpd-sort-arrow {
+  min-width: 8px;
+  font-size: 9px;
+  color: var(--blue);
+}
+.dpd-hotspot {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.dpd-hotspot:hover {
+  color: var(--navy);
+}
+/* Above the table: the record count, and the chart filter in force with its clear button. */
+.dpd-tablebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dpd-count,
+.dpd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--sunk);
+}
+.dpd-chip {
+  color: var(--blue);
+  background: var(--hover);
+}
+.dpd-chip button {
+  display: inline-flex;
+  padding: 1px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.dpd-chip button:hover {
+  background: var(--line);
+}
+/* "No Report Generated", "No Data Found": the reference's empty states. */
+.dpd-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  text-align: center;
+}
+.dpd-empty-state strong {
+  font-size: 13px;
+  color: var(--navy);
+}
+.dpd-empty-state span {
+  max-width: 520px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.dpd-hint {
+  max-width: 280px;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--amber-ink, #9a5b00);
+}
+/* The customer name: one line, cut short with its full name on hover. */
+.dpd-table td:nth-child(2) {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dpd-table .num,
+.dpd-analysis .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dpd-analysis tfoot th {
+  border-top: 2px solid var(--line);
+  color: inherit;
+  background: none;
+}
+.dpd-analysis small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dpd-class {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--sunk);
+  color: var(--blue);
+}
+.dpd-class.green {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+.dpd-class.amber {
+  background: var(--amber-soft, #fff4e0);
+  color: var(--amber-ink, #9a5b00);
+}
+.dpd-class.red {
+  background: var(--red-soft, #fbe9eb);
+  color: var(--red-ink, #a3283a);
+}
+/* The KPI cards (Report Summary): one compact row of tiles at the top, wrapping on a
+   narrow screen. */
+.dpd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+/* Label on top, figure at the foot, so the figures line up when a label takes two lines. */
+.dpd-facts > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.dpd-facts dt {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.dpd-facts dd {
+  margin: 3px 0 0;
+  /* Sized to its card, so a figure in the hundreds of crores fits seven cards to a row. */
+  font-size: min(17px, 10cqi);
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dpd-note {
+  margin-top: 10px;
+}
+
+/* Analysis charts (pages/reports/DpdCharts.jsx). Series colours validated for contrast and
+   colour-blind separation on each theme's surface. */
+.dpd {
+  --dpd-outstanding: #0f9a6b;
+  --dpd-principal: #2563eb;
+  --dpd-interest: #d97706;
+  /* The ageing ramp (AgeingDonut): the newest bucket to the oldest, mixed in OKLab between
+     them; validated as an ordinal ramp of five and six steps on each theme's surface. */
+  --dpd-age-new: #86b6ef;
+  --dpd-age-old: #0d366b;
+  --dpd-age-none: #9aa6b4;
+}
+:root[data-theme="dark"] .dpd {
+  --dpd-outstanding: #1aa576;
+  --dpd-principal: #4f8ff0;
+  --dpd-interest: #c97d10;
+  --dpd-age-new: #1c5cab;
+  --dpd-age-old: #cde2fb;
+  --dpd-age-none: #5d6b7c;
+}
+/* The Analysis cards two to a row (the bucket comparison and the customers wider than the
+   donut and the summary table beside them), one to a row on a narrow screen. */
+.dpd-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+/* The customers and the summary table: the table, five columns of figures, takes the wider side. */
+.dpd-charts.wide-right {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+}
+.dpd-charts + .dpd-charts {
+  margin-top: 14px;
+}
+.dpd-chart-card {
+  min-width: 0;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.dpd-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 10px;
+}
+.dpd-chart-head h4,
+.dpd-table-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  text-transform: none;
+}
+.dpd-chart-head p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.dpd-table-title {
+  margin-bottom: 8px;
+}
+.dpd-seg {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.dpd-seg button {
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dpd-seg button + button {
+  border-left: 1px solid var(--line);
+}
+.dpd-seg button:hover {
+  background: var(--hover);
+  color: var(--navy);
+}
+.dpd-seg button.active {
+  background: var(--blue);
+  color: #fff;
+}
+/* The legend: each entry switches its series, as in the reference. */
+.dpd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.dpd-legend button,
+.dpd-tip dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dpd-legend button {
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dpd-legend button:hover {
+  background: var(--hover);
+}
+.dpd-legend button.off {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.dpd-legend button.off i {
+  opacity: 0.35;
+}
+.dpd-legend i,
+.dpd-tip dt i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.dpd-legend i.principal,
+.dpd-tip i.principal {
+  background: var(--dpd-principal);
+}
+.dpd-legend i.interest,
+.dpd-tip i.interest {
+  background: var(--dpd-interest);
+}
+.dpd-legend i.outstanding,
+.dpd-tip i.outstanding {
+  background: var(--dpd-outstanding);
+}
+/* The chart's box: its width is what the chart is drawn to. */
+.dpd-chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.dpd-chart svg {
+  display: block;
+  overflow: visible;
+  font-size: 11px;
+}
+.dpd-chart text {
+  fill: var(--muted);
+}
+.dpd-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.dpd-baseline {
+  stroke: var(--muted);
+  stroke-opacity: 0.6;
+}
+.dpd-ylabel {
+  fill: var(--ink);
+  font-size: 11.5px;
+}
+.dpd-ylabel.sub {
+  fill: var(--muted);
+  font-size: 10.5px;
+}
+.dpd-value {
+  fill: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dpd-bar.principal {
+  fill: var(--dpd-principal);
+}
+.dpd-bar.interest {
+  fill: var(--dpd-interest);
+}
+.dpd-bar.outstanding {
+  fill: var(--dpd-outstanding);
+}
+.dpd-xlabel {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.dpd-xlabel.sub {
+  fill: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+/* The ageing donut: the ring, its centre figure, and its legend (every bucket's figure and
+   share) beside it, or under it on a narrow card. */
+.dpd-donut {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 4px 0 6px;
+}
+.dpd-donut.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.dpd-donut svg {
+  display: block;
+  flex: none;
+  align-self: center;
+  overflow: visible;
+}
+.dpd-slice {
+  stroke: var(--surface);
+  stroke-width: 2;
+  transition: opacity 0.15s;
+}
+.dpd-slice.pickable {
+  cursor: pointer;
+}
+.dpd-slice.dim {
+  opacity: 0.35;
+}
+.dpd-slice.hot,
+.dpd-slice.picked {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.dpd-donut-value {
+  fill: var(--navy);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dpd-donut-label {
+  fill: var(--muted);
+  font-size: 10.5px;
+}
+.dpd-donut-legend {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpd-donut-legend li + li {
+  border-top: 1px solid var(--line);
+}
+.dpd-donut-legend button {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 46px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dpd-donut-legend button:hover:not(:disabled),
+.dpd-donut-legend button[aria-pressed="true"] {
+  background: var(--hover);
+}
+.dpd-donut-legend button:disabled {
+  cursor: default;
+}
+.dpd-donut-legend li.zero button,
+.dpd-donut-legend li.dim button {
+  color: var(--muted);
+}
+.dpd-donut-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.dpd-donut-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dpd-donut-name small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.dpd-donut-figure,
+.dpd-donut-share {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.dpd-donut-share {
+  color: var(--muted);
+}
+.dpd-hit {
+  fill: transparent;
+}
+.dpd-group {
+  outline: none;
+  cursor: default;
+}
+/* A bar that filters the report table: the one in force stands out, the others recede. */
+.dpd-group.pickable {
+  cursor: pointer;
+}
+.dpd-group.picked .dpd-hit {
+  fill: var(--hover);
+  stroke: var(--blue);
+  stroke-width: 1;
+}
+.dpd-group.dim .dpd-bar {
+  opacity: 0.35;
+}
+.dpd-tip-hint {
+  margin-top: 6px;
+  font-style: italic;
+}
+.dpd-group.hot .dpd-hit,
+.dpd-group:focus-visible .dpd-hit {
+  fill: var(--hover);
+}
+.dpd-group:focus-visible .dpd-hit {
+  stroke: var(--blue);
+  stroke-width: 1.5;
+}
+.dpd-tip {
+  position: absolute;
+  z-index: 2;
+  width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px #0f2a4a26;
+  pointer-events: none;
+  font-size: 12px;
+  color: var(--ink);
+}
+.dpd-tip strong {
+  display: block;
+  color: var(--navy);
+  font-size: 12.5px;
+}
+.dpd-tip small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.dpd-tip dl {
+  margin: 8px 0 0;
+}
+.dpd-tip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dpd-tip dl > div + div {
+  margin-top: 3px;
+}
+.dpd-tip dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.dpd-chart-empty {
+  margin: 6px 0 4px;
+}
+.dpd-chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpd-axis-note {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+}
+@media (max-width: 1080px) {
+  .dpd-charts,
+  .dpd-charts.wide-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1100px) {
+  /* Run Options moves under the two selections. */
+  .dpd-criteria fieldset.dpd-optional {
+    max-width: none;
+  }
+  .dpd-criteria fieldset.dpd-run {
+    flex-basis: 100%;
+    margin-left: 0;
+    padding: 14px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 640px) {
+  .dpd-criteria fieldset.dpd-basic,
+  .dpd-criteria fieldset.dpd-optional {
+    flex-basis: 100%;
+    border-right: 0;
+    padding-right: 0;
+  }
+}
+@media (max-width: 340px) {
+  .dpd-pair {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .dpd-body {
+    padding: 0 12px 14px;
+  }
+  .dpd-chart-card {
+    padding: 12px 10px 8px;
+  }
 }

@@ -34,11 +34,15 @@ export const verifyEmailOtp = (verificationId, otp) =>
   request(`${VENDOR}/email-verification/verify-otp`, { verification_id: verificationId, otp });
 export const getEmailVerificationStatus = (verificationId) =>
   request(`${VENDOR}/email-verification/status?id=${encodeURIComponent(verificationId)}`);
-export const verifyGstin = (gstin) =>
-  request(`${VENDOR}/gstin?gstin=${encodeURIComponent(gstin)}`);
+/* A PAN, GSTIN or Aadhaar number checked by the verification service: { verified, message, fill, hidden, masked }. */
+export const verifyIdentity = (type, value) =>
+  request("/verification", { type, value });
 export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
+// Reports & audit: the DPD / Ageing Report (key date required; ranges optional).
+export const getDpdReport = ({ keyDate, customer = "", disbursement = "", testRun = true }) =>
+  request(`/reports/dpd?${new URLSearchParams({ keyDate, customer, disbursement, testRun: String(testRun) })}`);
 export const getAllocationBook = (companyCode, keyDate) =>
   request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
 // A company code's disbursements, dues (T008), receipts with excess (T007) and pending

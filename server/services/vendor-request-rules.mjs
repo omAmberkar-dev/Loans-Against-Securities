@@ -14,13 +14,13 @@ export const FORM_STEPS = [
 
 /* The fields each step asks for (the review step has none of its own). */
 export const STEP_FIELDS = [
-  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "assignedRm", "udyamNumber"],
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
   ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry", "cin"],
   ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
 ];
 
 /* The parts of the form a checker can send a request back for (the steps the maker filled in). */
-export const CORRECTION_AREAS = ["Customer information", "Address details", "Bank details", "Supporting documents"];
+export const CORRECTION_AREAS = ["Customer information", "Demat account details", "Address details", "Bank details", "Supporting documents"];
 /* The shortest reason or remark a rejection or a return takes. */
 export const MIN_REASON_LENGTH = 5;
 
@@ -56,6 +56,20 @@ export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 export const PIN_PATTERN = /^[1-9]\d{5}$/;
 
+/* Demat Account Details: all four optional, but a DP ID, BO ID or Demat ID needs its
+   depository. The three IDs are alphanumeric (human, 2026-10-16: they are CHAR fields), at
+   the lengths SAP keeps: Demat ID 8–16, DP ID 8, BO ID 16 characters (NSDL's IN300214 and
+   CDSL's 12081600 both fit). Checked trimmed, without spaces, in capitals (which is how they
+   are sent to SAP). */
+export const DEPOSITORIES = ["CDSL", "NSDL"];
+export const DEMAT_FIELDS = ["dematId", "dpId", "boId"];
+export const dematText = (value = "") => String(value ?? "").replace(/\s/g, "").toUpperCase();
+const DEMAT_RULES = {
+  dematId: [/^[A-Z0-9]{8,16}$/, "Enter a valid Demat ID: 8–16 letters or digits"],
+  dpId: [/^[A-Z0-9]{8}$/, "Enter a valid DP ID: 8 letters or digits, e.g. IN300214 or 12081600"],
+  boId: [/^[A-Z0-9]{16}$/, "Enter a valid BO ID: 16 letters or digits"],
+};
+
 /* Supporting documents: every one optional. `max` is how many files a slot takes. */
 export const DOCUMENT_TYPES = [
   { key: "pan", label: "PAN card", max: 1 },
@@ -85,6 +99,7 @@ export const emptyRequest = () => ({
   registeredAddress1: "", registeredCity: "", registeredState: "", registeredPostalCode: "", registeredCountry: DEFAULT_COUNTRY,
   pan: "", gstin: "", aadhaar: "", cin: "",
   accountHolderName: "", bankName: "", branchName: "", accountNumber: "", ifsc: "",
+  dematId: "", dpId: "", boId: "", depository: "",
   accurateDeclaration: false, termsDeclaration: false,
 });
 
@@ -132,5 +147,10 @@ export function validateVendorRequest(values) {
   const phone = phoneRuleFor(text("vendorPhoneCode"));
   format("vendorPhone", phone.pattern.test(text("vendorPhone").replace(/\s/g, "")), phone.message);
   format("ifsc", /^[A-Z]{4}0[A-Z0-9]{6}$/.test(text("ifsc")), "Enter a valid IFSC, e.g. HDFC0001234");
+
+  const depository = text("depository");
+  if (!depository && DEMAT_FIELDS.some((n) => text(n))) errors.depository = "Select the depository (CDSL or NSDL)";
+  format("depository", DEPOSITORIES.includes(depository), "Select CDSL or NSDL");
+  for (const [name, [pattern, message]] of Object.entries(DEMAT_RULES)) format(name, pattern.test(dematText(values[name])), message);
   return errors;
 }

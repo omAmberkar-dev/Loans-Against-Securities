@@ -29,6 +29,39 @@ local LAS transaction did not — e.g. another request moved the customer, or a 
 validation failed — so the real, permanent SAP business partner is recorded in the audit
 trail even though no field on the customer record points at it).
 
+### Customer requests (ZFS_SD_LASWEB, OData V4)
+
+The Request customer account form's Send request is one `POST LasWebTP` row
+(`server/integrations/sap/customer-requests.mjs`, `toRow`; read back by `rowToRequest`); see
+`docs/SAP-PERSISTENCE-REQUIREMENTS.md` for the store and what its table cannot hold.
+
+| Form (Customer step, Demat Account Details) | LasWebTP property |
+|---|---|
+| Demat ID | `demat_id` (16) |
+| Depository Participant ID (DP ID) | `dp_id` (8) |
+| Beneficial Owner Identification Number (BO ID) | `bo_id` (16) |
+| Depository (CDSL / NSDL) | `depository` (4) |
+| The request's status | `status` (2): `01` Pending on POST; the checker's PATCH writes `02` Approved (with `BusinessPartner`), `03` Rejected or `04` Reversed |
+
+The properties are in `$metadata` since 2026-10-19, under the table's column names. The four demat
+fields are optional; LAS sends them trimmed, without spaces, in capitals, and a blank as an empty
+string. `status` takes the codes in `requestCodes.status` of `config/sap-customer-fields.json`
+(confirmed 2026-10-19: `01` Pending, `02` Approved, `03` Rejected, `04` Reversed); a row with a
+blank or unknown code is Approved when it has a `BusinessPartner`, else Pending.
+
+The checker's actions (`server/controllers/customer-request-sap.controller.mjs`), each a `PATCH` of the
+row with its ETag and `ChangedBy/Date/Time`:
+
+| Action | From | Writes | Also |
+|---|---|---|---|
+| Approve (`customerRequestApprove`) | Pending | `status` 02, `BusinessPartner` | SAP creates the business partner first; the customer and maker are emailed |
+| Reject (`customerRequestReject`) | Pending | `status` 03 | Reason required; emailed to the customer and written to the server log, not to SAP (no column) |
+| Reverse (`customerRequestReverse`) | Approved | `status` 04 | Reason required (server log only); the business partner stays in SAP and on the row |
+
+Return for correction and resubmit are still refused: the table has no remarks or history. A
+rejected or reversed request no longer holds its PAN, so a fresh request for it can be sent. The business partner
+created on approval carries none of the demat fields: `API_BUSINESS_PARTNER` has no demat node.
+
 ### Loan application pick lists (ZFS_LAS_SANC_2026_SRV)
 
 The loan application's **Company code** and **Customer** dropdowns are read from SAP
@@ -305,6 +338,38 @@ Not in DS4, so not done:
   (`lasAllocation.defaults.Currency`).
 - `LocalLastChangedAt` is null on every row, so the ETag is one placeholder for all rows and
   cannot detect a concurrent change in SAP.
+
+### DPD / Ageing Report (reads ZAPI_FS_LAS_WEB_T008_O4 and ZFS_SD_TRMMASTER)
+
+`GET /api/reports/dpd?keyDate=&customer=&disbursement=&testRun=true`
+(`server/controllers/report.controller.mjs`, `server/services/dpd-report.mjs`) is LAS's port of
+the SAP GUI prototype `ZFS_LMSDEMO_R009` (FORM `build_final`) and its sapevent `dpd_generate`.
+It reads every `AllocationItem` (no `$filter`, so the `Zcustomer` key problem above does not
+affect it) and the flow categories, and matches Customer No. and Disbursement No.
+(`ZdisburseRfha`) in LAS, leading zeros or not.
+
+| Prototype (`ZFS_LMSDEMO_*`) | LAS |
+|-----------------------------|-----|
+| T007 schedule: `ZDISB_NO`, `ZFLOW` 1120 / 1200, `ZDUE_DATE`, `ZAMT`, `ZA_AMT`, `ZA_FULL`, `ZREC_DATE` | T008 `AllocationItem`: `ZdisburseRfha`, flow categories 11 / 12 / 13 (principal: 1108 and 1120 in DS4) and 20 (interest: 1200), `ZdueDate` (or `ZpayDate`), `Zamt`, `ZaAmt`, `ZaFull`, `ZrecDate` |
+| T005 `KONTRH` (customer, through the sanction) | T008 `Zcustomer` |
+| T001 `CLIENT_NAME1/2` | the workspace customer whose `sapCustomer` matches |
+| T010 bands (`DAYS_FROM`, `DAYS_TO`) | `config/dpd-policy.json` (T010 has no OData service) |
+| Test Run off: `save_results` writes T012, T013, `VTBFHA-ZASSET_CLASS` | refused with 501: no service exposes those tables |
+| T012 / T013 "Overall Portfolio Insights (All-Time)" | not shown: not readable |
+
+Verified live 2026-10-15 (read only): at Key Date 15-10-2026 one disbursement qualifies
+(70000014: principal flow 1108 of ₹100 due 14-10-2026 unpaid → DPD 1, SMA-0); at 31-03-2027 ten,
+all NPA; no duplicates; totals reconcile with the rows; each filter, with leading zeros, matches.
+
+Where LAS corrects the prototype (every principal flow rather than 1120 alone, DPD from the
+oldest unpaid due, the unpaid remainder rather than the whole scheduled amount, the receipt
+date applied to amounts too), and the matching
+ABAP changes, are in `docs/abap/ZFS_LMSDEMO_R009-dpd-changes.md`.
+
+**Needed from SAP to complete it:** an OData service on T010 (so the bands, including
+Substandard, Doubtful-1/2/3, Loss, are SAP's rather than a copy); a write service for T012 /
+T013 and the asset class (for a final run); a read service on T012 / T013 (for the all-time
+insights).
 
 ## Verified target system
 

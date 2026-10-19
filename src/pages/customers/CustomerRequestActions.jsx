@@ -1,14 +1,14 @@
 /*
- * The checker's two pop-ups on a customer request: Reject Registration (final, with the reason
- * the customer is emailed) and Return for Correction (sent back to the maker, who can edit and
- * resubmit). The reject pop-up follows the vendor app's "Reject & Delete Vendor" confirmation:
+ * The checker's pop-ups on a customer request: Reject Registration (final, with the reason
+ * the customer is emailed), Return for Correction (sent back to the maker, who can edit and
+ * resubmit) and Reverse Approval (an approved request undone, with the reason). The reject pop-up follows the vendor app's "Reject & Delete Vendor" confirmation:
  * the warning line, the required reason box, Cancel and a confirm button that stays disabled
  * until there is a reason. The return pop-up follows its "Request Returned for Changes" screen:
  * what is being returned, what needs correcting, the remarks, and a read-back of both before
  * sending. Nothing changes until the confirm button is pressed.
  */
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, RotateCcw, X, XCircle } from "lucide-react";
+import { AlertTriangle, RotateCcw, Undo2, X, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
 import { initials } from "./cqShared.jsx";
@@ -125,6 +125,78 @@ export function RejectDialog({ requests, pending, error, onConfirm, onClose }) {
             ) : (
               <>
                 <XCircle size={14} /> Reject
+              </>
+            )}
+          </button>
+        </footer>
+      </form>
+    </Frame>
+  );
+}
+
+/* Reverse Approval: an approved request is set to Reversed. Its SAP customer is not changed. */
+export function ReverseDialog({ request, pending, error, onConfirm, onClose }) {
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const invalid = tooShort(reason);
+  return (
+    <Frame title="Reverse Approval" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTouched(true);
+          if (!invalid && !pending) onConfirm(reason.trim());
+        }}
+      >
+        <div className="cq-modal-body">
+          <p className="cq-modal-lead">
+            Reverse the approval of <b>{request.name}</b>?
+          </p>
+          <div className="cq-modal-warning" role="note">
+            <AlertTriangle size={16} />
+            <span>
+              The request is marked Reversed and cannot be approved again.
+              {request.sapCustomer ? ` SAP customer ${request.sapCustomer} is not changed in SAP.` : ""}
+            </span>
+          </div>
+          {error && (
+            <div className="cq-dialog-error nomargin" role="alert">
+              <AlertTriangle size={16} />
+              <div>{error}</div>
+            </div>
+          )}
+          <label className="cq-modal-field">
+            <span>
+              Reason <em>*</em>
+            </span>
+            <textarea
+              rows="4"
+              autoFocus
+              placeholder="Reason for the reversal"
+              aria-invalid={touched && invalid}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              onBlur={() => setTouched(true)}
+            />
+            {touched && invalid && (
+              <small role="alert" className="bad">
+                {reason.trim() ? `Enter a reason of at least ${MIN_REASON_LENGTH} characters.` : "A reason for the reversal is required."}
+              </small>
+            )}
+          </label>
+        </div>
+        <footer className="cq-modal-foot">
+          <button type="button" className="cq-button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="cq-button danger" disabled={invalid || pending}>
+            {pending ? (
+              <>
+                <Loader /> Reversing…
+              </>
+            ) : (
+              <>
+                <Undo2 size={14} /> Reverse
               </>
             )}
           </button>

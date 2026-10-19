@@ -10,7 +10,7 @@ export const statusTone = (label) => {
   const v = String(label).toLowerCase();
   if (/(approved|verified|complete)/.test(v)) return "green";
   if (/(pending|review|draft|returned)/.test(v)) return "amber";
-  if (/(reject|fail)/.test(v)) return "red";
+  if (/(reject|fail|revers)/.test(v)) return "red";
   return "blue";
 };
 export function StatusBadge({ value, bordered }) {

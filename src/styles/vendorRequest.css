@@ -114,6 +114,12 @@
   flex: 1;
   min-width: 0;
 }
+/* A verified detail that is not revealed (the registered name, an Aadhaar address): its mask. */
+.vr-masked {
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
 .vr-inline .button.small {
   display: inline-flex;
   align-items: center;

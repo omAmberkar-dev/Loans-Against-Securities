@@ -156,11 +156,12 @@ test("a SAP failure on Send request is an error: no row, no email, no local copy
   assert.match(sent.json.error, /does not allow this operation/);
   assert.equal(app.lasWeb.state.rows.length, 0);
   assert.equal(app.emails.length, 0);
-  // A value SAP's table cannot hold is named, not cut.
+  // A value SAP's table cannot hold is named, not cut: the length is the one SAP's $metadata gives.
   app.lasWeb.state.noInsert = false;
-  const long = await maker.post("/api/vendor-request/submit", { values: { ...goodValues(), accountHolderName: "Acme Industries Private Limited" }, documents: {}, verificationId: "v1" });
+  const long = await maker.post("/api/vendor-request/submit", { values: { ...goodValues(), accountHolderName: "A".repeat(201) }, documents: {}, verificationId: "v1" });
   assert.equal(long.r.status, 400);
-  assert.match(long.json.error, /Account holder name is 31 characters; the SAP table holds 20/);
+  assert.match(long.json.error, /Account holder name is 201 characters; the SAP table holds 200/);
+  assert.ok(app.lasWeb.state.metadataReads >= 1, "read from SAP's $metadata");
   assert.equal(app.lasWeb.state.rows.length, 0);
 });
 
