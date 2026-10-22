@@ -55,7 +55,7 @@ export const DESC = {
   collections: "Record receipts, submit them for approval and track their status.",
   allocations: "Approve the allocation of approved receipts and review the allocation history.",
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
-  prepaymentapproval: "Approve or reject the prepayment requests the makers submitted.",
+  prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
   masterdata:

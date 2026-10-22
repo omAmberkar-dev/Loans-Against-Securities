@@ -42,9 +42,12 @@ export const permissions = {
   allocationPost: ["checker", "admin"],
   // A prepayment from a receipt's excess: the maker raises it, for approval (prepayment.mjs).
   prepaymentSubmit: ["maker", "admin"],
+  // A request the checker pushed back: the maker edits and resubmits it (prepayment.mjs).
+  prepaymentResubmit: ["maker", "admin"],
   // Only a checker decides a prepayment request, never its own maker (prepayment.mjs).
   prepaymentApprove: ["checker", "admin"],
   prepaymentReject: ["checker", "admin"],
+  prepaymentPushBack: ["checker", "admin"],
   eod: ["maker", "admin"],
   invoice: ["maker", "admin"],
   securitySave: ["admin"],

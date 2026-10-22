@@ -36,6 +36,8 @@ const SAP_ACTIONS = new Set([
   "prepaymentSubmit",
   "prepaymentApprove",
   "prepaymentReject",
+  "prepaymentPushBack",
+  "prepaymentResubmit",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
 const WAITING_FOR_SAP = {
@@ -198,6 +200,8 @@ export async function runCommand({ req, res, user: u }) {
     let message;
     if (pre.prepaymentAction === "prepaymentSubmit") message = `Prepayment ${p.prepaymentNo} submitted for approval.`;
     else if (pre.prepaymentAction === "prepaymentReject") message = `Prepayment ${p.prepaymentNo} rejected.`;
+    else if (pre.prepaymentAction === "prepaymentPushBack") message = `Prepayment ${p.prepaymentNo} pushed back to the maker.`;
+    else if (pre.prepaymentAction === "prepaymentResubmit") message = `Prepayment ${p.prepaymentNo} resubmitted for approval.`;
     else {
       const flows = p.mainFlows.map((m) => `${m.amount.toFixed(2)} on ${m.date}`).join(", ");
       const receipts = (p.receipts || []).map((r) => `${r.srNo} (${r.amount.toFixed(2)}, ${r.balanceAfter.toFixed(2)} left)`).join(", ");

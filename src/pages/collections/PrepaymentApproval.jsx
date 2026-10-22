@@ -3,7 +3,7 @@
  * Approval Workbench", ZFS_LMSDEMO_R022 and its HTML, given by the human on 2026-10-15), on
  * the requests of ZFS_LAS_WEB_T014. Single approval only (human, 2026-10-15).
  *
- *   header     Pending, Approved and Rejected counts, of the type shown (each a filter)
+ *   header     Pending, Approved, Rejected and Pushed Back counts, of the type shown (each a filter)
  *   panel      Prepayment Requests: the record count, Actual / Crores and Refresh; the filter
  *              bar: Co. Code (9990 by default), Status (Pending by default, with counts),
  *              Prepayment Type, Prepayment Date on / before / after, search
@@ -11,7 +11,8 @@
  *   review     the maker's Create Prepayment pop-up, every field read-only, worked out again
  *              on SAP's latest data with the checks that decide whether it can be approved
  *              (Prepayment.jsx RequestReview); Approve posts the 1108 MainFlows and sets the
- *              request 02, Reject needs a reason and sets it 03
+ *              request 02, Reject needs a reason and sets it 03, Push Back needs remarks
+ *              and sets it 04 (back to the maker, who edits and resubmits it)
  */
 import React, { useEffect, useState } from "react";
 import { getCompanyCodes, getPrepaymentBook } from "../../api/endpoints.js";
@@ -22,7 +23,7 @@ import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
 import { ALLOCATION_METHODS, FULL, PREPAYMENT_TYPES, labelOf } from "../../../server/services/prepayment.mjs";
-import { EMPTY_BOOK, REQUEST_STATUS, RequestReview, useHotspots } from "./Prepayment.jsx";
+import { EMPTY_BOOK, REQUEST_STATUS, RequestReview, STATUS_PILL, useHotspots } from "./Prepayment.jsx";
 import "./collections.css";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
@@ -33,6 +34,7 @@ const STATUS_OPTIONS = [
   ["01", "Pending"],
   ["02", "Approved"],
   ["03", "Rejected"],
+  ["04", "Pushed Back"],
 ];
 /* A part-approved request (an Approve that stopped part-way) still waits for the checker. */
 const waiting = (r) => r.status === "01" || r.status === "mixed";
@@ -79,7 +81,7 @@ export function PrepaymentApproval() {
 
   const ready = !book.loading && !book.error && book.for === companyCode;
   const ofType = book.requests.filter((r) => type === "ALL" || r.prepaymentType === type);
-  const counts = { ALL: ofType.length, "01": 0, "02": 0, "03": 0 };
+  const counts = { ALL: ofType.length, "01": 0, "02": 0, "03": 0, "04": 0 };
   for (const r of ofType) counts[waiting(r) ? "01" : r.status] += 1;
   const q = search.trim().toLowerCase();
   const rows = ofType
@@ -104,6 +106,7 @@ export function PrepaymentApproval() {
           ["01", "Pending", counts["01"]],
           ["02", "Approved", counts["02"]],
           ["03", "Rejected", counts["03"]],
+          ["04", "Pushed Back", counts["04"]],
         ].map(([code, label, value]) => (
           <button
             key={code}
@@ -217,7 +220,7 @@ export function PrepaymentApproval() {
             { key: "gst", label: head("GST"), numeric: true, render: (r) => money(r.gst), export: (r) => r.gst / 100 },
             { key: "total", label: head("Total Amount"), numeric: true, render: (r) => money(r.total), export: (r) => r.total / 100 },
             { key: "methodText", label: "Method" },
-            { key: "statusText", label: "Status", render: (r) => <span className={"pp-pill " + (r.status === "mixed" ? "pending" : r.statusText.toLowerCase())}>{r.statusText}</span> },
+            { key: "statusText", label: "Status", render: (r) => <span className={"pp-pill " + (STATUS_PILL[r.status] || "pending")}>{r.statusText}</span> },
             { key: "createdBy", label: "Created By", render: (r) => dash(r.createdBy) },
             { key: "createdDate", label: "Created On", render: (r) => (r.createdDate ? date(r.createdDate) : "—"), export: (r) => (r.createdDate ? date(r.createdDate) : "") },
           ]}

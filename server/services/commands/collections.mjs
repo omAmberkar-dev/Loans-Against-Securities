@@ -220,6 +220,21 @@ export const collectionsCommands = {
     check(reason.length <= 200, "The rejection reason can have at most 200 characters.");
     return b.id;
   },
+  /* Push Back: the remarks (ZapprRemarks) tell the maker what to change. */
+  prepaymentPushBack(s, u, b) {
+    check(/^\w+\/\w+$/.test(String(b.id || "")), "Select the prepayment request.");
+    const reason = String(b.reason ?? "").trim();
+    check(reason.length >= 10, "Give push back remarks of at least 10 characters - they tell the maker what to change.");
+    check(reason.length <= 200, "The push back remarks can have at most 200 characters.");
+    return b.id;
+  },
+  /* The maker's Resubmit of a pushed-back request: its key comes from SAP's row, the rest
+     as Confirm (prepayment.mjs). */
+  prepaymentResubmit(s, u, b) {
+    check(/^\w+\/\w+$/.test(String(b.id || "")), "Select the prepayment request.");
+    check(!b.allocations || Array.isArray(b.allocations), "The custom allocation is not a list.");
+    return b.id;
+  },
   invoice(s, u, b) {
     let entity;
     const p = find(s.proposals, b.proposalId);

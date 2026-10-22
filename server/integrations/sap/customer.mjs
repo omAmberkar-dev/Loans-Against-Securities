@@ -12,7 +12,7 @@ import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
 import { postAllocation } from "./allocation.mjs";
-import { approvePrepayment, rejectPrepayment, submitPrepayment } from "./prepayment.mjs";
+import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
 
 /*
  * Company-code and grouping data for DS4/100, read from that system on 2026-09-22 by a
@@ -519,8 +519,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
     };
   /* Prepayment, maker and checker (prepayment.mjs): the maker's request is saved in T014 as
      pending; the checker's Approve reduces the receipts' ZbAmt, posts the 1108 MainFlows and
-     sets it approved; Reject sets it rejected. */
-  if (["prepaymentSubmit", "prepaymentApprove", "prepaymentReject"].includes(action)) {
+     sets it approved; Reject sets it rejected; Push Back returns it to the maker, whose
+     Resubmit sets it pending again. */
+  if (["prepaymentSubmit", "prepaymentApprove", "prepaymentReject", "prepaymentPushBack", "prepaymentResubmit"].includes(action)) {
     const services = {
       allocation: sapService("lasAllocation", configPath),
       master: sapService("trmMaster", configPath),
@@ -530,7 +531,13 @@ export async function prepareCommand(s, u, action, b, configPath) {
         receipt: sapService("lasReceipt", configPath),
       }),
     };
-    const run = { prepaymentSubmit: submitPrepayment, prepaymentApprove: approvePrepayment, prepaymentReject: rejectPrepayment }[action];
+    const run = {
+      prepaymentSubmit: submitPrepayment,
+      prepaymentApprove: approvePrepayment,
+      prepaymentReject: rejectPrepayment,
+      prepaymentPushBack: pushBackPrepayment,
+      prepaymentResubmit: resubmitPrepayment,
+    }[action];
     return { prepayment: await run(s, u, b, services), prepaymentAction: action };
   }
   /* Deleting an application deletes its SAP row first. */

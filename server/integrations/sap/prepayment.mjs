@@ -7,7 +7,11 @@
  *   checker  Approve works the request out again on SAP's latest data, reduces the
  *            receipts' ZbAmt, posts the 1108 MainFlows on the TRM deal, then sets the row's
  *            Zstatus to 02 Approved. Reject sets 03 Rejected with the reason; nothing else.
- *            Only a checker decides, never the request's own maker.
+ *            Push Back sets 04 Pushed Back with the remarks: the request goes back to
+ *            the maker. Only a checker decides, never the request's own maker (nor the
+ *            maker who last resubmitted it).
+ *   maker    Resubmit (a pushed-back request only) works the edited request out again,
+ *            rewrites its rows in place (same Prepayment No.) and sets them 01 again.
  *
  * What the screens work on (GET /api/sap/prepayment-book):
  *   disbursements  the approved drawdowns of the company code (LasDrawdown), their TRM deal
@@ -104,7 +108,8 @@ export const receiptsOf = (s, companyCode) =>
  *              Prepayment No.
  *   fields     Zcurrency (3), ZprepayMethod (2), ZnewEndate (Date, nullable), ZexcessAmt,
  *              ZallocAmt, ZprepayAmt, ZtotalPrepayAmt, ZprepayCharges, ZgstApplied
- *              (Decimal), Zstatus (2: 01 Pending, 02 Approved, 03 Rejected), ZapprRemarks
+ *              (Decimal), Zstatus (2: 01 Pending, 02 Approved, 03 Rejected, 04 Pushed Back
+ *              - 04 given by the human 2026-10-22, VERIFY REQUIRED in SAP's domain), ZapprRemarks
  *              (200), CreatedBy/Date/Time, ChangedBy/Date/Time (written by LAS: the LAS
  *              user names the four-eyes rule compares, in UTC)
  *   ETag       LocalLastChangedAt (Computed): PATCH needs If-Match from a GET
@@ -116,7 +121,7 @@ export const receiptsOf = (s, companyCode) =>
  * is its Prepayment No., and every row's status changes with the decision.
  */
 export const PREPAY_SET = "LasPrePayTP";
-export const PREPAY_STATUS = { pending: "01", approved: "02", rejected: "03" };
+export const PREPAY_STATUS = { pending: "01", approved: "02", rejected: "03", pushedBack: "04" };
 export const REMARKS_MIN = 10,
   REMARKS_MAX = 200;
 
@@ -181,8 +186,14 @@ const isLineRow = (row) => text(row.ZprepayMethod) === CUSTOM && text(row.Zprepa
 /*
  * T014 rows → requests: a row each, but the rows of one Custom Allocation as one request
  * whose lines are its rows (due date, amount, flow type by the dues of that date). Its
- * status is the rows' own, or "mixed" when they differ (an Approve that stopped part-way).
+ * status is the rows' own, or "mixed" when they differ (an Approve that stopped part-way);
+ * rows only 01 and 04 are a Resubmit that stopped part-way: still pushed back, the maker
+ * resubmits it again.
  */
+const groupStatus = (statuses) => {
+  if (statuses.size === 1) return [...statuses][0];
+  return [...statuses].every((x) => x === PREPAY_STATUS.pending || x === PREPAY_STATUS.pushedBack) ? PREPAY_STATUS.pushedBack : "mixed";
+};
 export function requestsFromRows(rows, disbursements = [], flows = []) {
   const out = [],
     groups = new Map();
@@ -203,7 +214,7 @@ export function requestsFromRows(rows, disbursements = [], flows = []) {
       ...head,
       revisedEndDate: "",
       allocated: lines.reduce((s, l) => s + l.amount, 0),
-      status: statuses.size === 1 ? [...statuses][0] : "mixed",
+      status: groupStatus(statuses),
       remarks: rs.map((r) => text(r.ZapprRemarks)).find(Boolean) || "",
       sapKeys: rs.map(prepayKeyOf),
       lines,
@@ -356,18 +367,14 @@ function contextFor(book, companyCode, disbursementNo, keyDate, pending = book.p
 }
 
 /*
- * The maker's Confirm: the prepayment worked out again on SAP's latest data, refused with
- * every problem, or with the amounts changed since the screen read them; once right, its
- * request is saved in T014 as pending. Returns the request (with SAP's Prepayment No.).
+ * The maker's request (Confirm or Resubmit) worked out again on SAP's latest data: refused
+ * with every problem, or with the amounts changed since the screen read them. `pending` are
+ * the requests that hold receipts besides it.
  */
-const submitting = new Set();
-export async function submitPrepayment(s, u, b, services) {
-  // The role and the request's shape, on a throwaway copy, before SAP is read.
-  command(structuredClone(s), u, "prepaymentSubmit", b);
-  const book = await readPrepaymentBook(s, { companyCode: text(b.companyCode) }, services);
-  const ctx = contextFor(book, b.companyCode, b.disbursementNo, b.prepaymentDate);
+function checkedPrepayment(book, b, pending = book.pending) {
+  const ctx = contextFor(book, b.companyCode, b.disbursementNo, b.prepaymentDate, pending);
   const d = ctx.disbursement;
-  if (book.pending.some((p) => p.disbursementNo === d.disbursementNo))
+  if (pending.some((p) => p.disbursementNo === d.disbursementNo))
     throw new DomainError(`Disbursement ${d.disbursementNo} already has a prepayment awaiting approval.`, 409);
   if (!eligible(d, ctx)) throw new DomainError(`Disbursement ${d.disbursementNo} has no principal left to prepay after the Prepayment Date, or no excess to fund it.`);
   const f = formOf(b);
@@ -381,6 +388,23 @@ export async function submitPrepayment(s, u, b, services) {
     const twice = w.flows.find((x, i) => w.flows.findIndex((y) => y.dueDate === x.dueDate) !== i);
     if (twice) throw new DomainError(`Prepayment not saved - two principal dues fall on ${twice.dueDate}; a Custom Allocation can put an amount on only one of them.`);
   }
+  return { ctx, d, f, w };
+}
+
+/*
+ * The maker's Confirm: the prepayment worked out again on SAP's latest data, refused with
+ * every problem, or with the amounts changed since the screen read them; once right, its
+ * request is saved in T014 as pending. Returns the request (with SAP's Prepayment No.).
+ */
+const submitting = new Set();
+export async function submitPrepayment(s, u, b, services) {
+  // The role and the request's shape, on a throwaway copy, before SAP is read.
+  command(structuredClone(s), u, "prepaymentSubmit", b);
+  const book = await readPrepaymentBook(s, { companyCode: text(b.companyCode) }, services);
+  const { ctx, d, f, w } = checkedPrepayment(book, b);
+  // A request pushed back to the maker is edited and resubmitted, not raised again.
+  const back = book.requests.find((p) => p.status === PREPAY_STATUS.pushedBack && p.disbursementNo === d.disbursementNo);
+  if (back) throw new DomainError(`Disbursement ${d.disbursementNo} has prepayment ${back.prepaymentNo} pushed back to the maker. Edit and resubmit it under Pushed Back.`, 409);
 
   const bodies = buildRequestRows(ctx, w, f, u);
   const claim = `${d.companyCode}/${d.disbursementNo}`;
@@ -433,22 +457,30 @@ async function readRequestRow(service, r) {
   if (read.status !== 200) throw new DomainError(`SAP did not return prepayment ${r.prepaymentNo}: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`, read.status === 502 ? 503 : 502);
   return read.body;
 }
-const stillPending = (row, no) => {
-  if (text(row.Zstatus) !== PREPAY_STATUS.pending) throw new DomainError(`Prepayment ${no} is no longer pending - it was already approved or rejected. Refresh the list.`, 409);
+const stillAt = (row, no, from) => {
+  if (text(row.Zstatus) === from) return;
+  throw new DomainError(
+    from === PREPAY_STATUS.pushedBack
+      ? `Prepayment ${no} is no longer pushed back to the maker. Refresh the list.`
+      : `Prepayment ${no} is no longer pending - it was already approved, rejected or pushed back. Refresh the list.`,
+    409,
+  );
 };
 
 /*
- * Sets the status (and remark) of each of the request's rows, with its ETag; a 412 is read
- * again once. A row already at that status is left as it is (an Approve that stopped
- * part-way is finished, never repeated).
+ * Sets the status (and remark) of each of the request's rows, with its ETag, if the row is
+ * still at `from` (pending; pushed back for the maker's Resubmit); a 412 is read again once.
+ * A row already at that status is left as it is (an Approve or a Resubmit that stopped
+ * part-way is finished, never repeated). The remark is written in the same PATCH as the
+ * status: SAP keeps both or neither.
  */
-async function decideRow(service, r, u, status, remarks = "") {
+async function decideRow(service, r, u, status, remarks = "", from = PREPAY_STATUS.pending) {
   for (const key of r.sapKeys) {
     const one = { ...r, sapKey: key, prepaymentNo: key.ZprepaySnro };
     for (let attempt = 1; ; attempt++) {
       const row = await readRequestRow(service, one);
       if (text(row.Zstatus) === status) break;
-      stillPending(row, one.prepaymentNo);
+      stillAt(row, one.prepaymentNo, from);
       const stamp = utcStamp();
       const res = await sapRequest(
         service,
@@ -470,9 +502,14 @@ async function decideRow(service, r, u, status, remarks = "") {
 function requestToDecide(book, u, id, approving) {
   const r = book.requests.find((x) => x.id === text(id));
   if (!r) throw new DomainError(`Prepayment ${id} was not found.`, 404);
-  const open = r.status === PREPAY_STATUS.pending || (approving && r.status === "mixed" && r.lines.every((l) => l.status !== PREPAY_STATUS.rejected));
-  if (!open) throw new DomainError(`Prepayment ${r.prepaymentNo} is no longer pending - it was already approved or rejected.`, 409);
-  if (r.createdBy && r.createdBy === String(u.username).toLowerCase()) throw new DomainError("You created this request. Another user has to approve or reject it.");
+  const open =
+    r.status === PREPAY_STATUS.pending || (approving && r.status === "mixed" && r.lines.every((l) => l.status === PREPAY_STATUS.pending || l.status === PREPAY_STATUS.approved));
+  if (!open) throw new DomainError(`Prepayment ${r.prepaymentNo} is no longer pending - it was already approved, rejected or pushed back.`, 409);
+  const me = String(u.username).toLowerCase();
+  if (r.createdBy && r.createdBy === me) throw new DomainError("You created this request. Another user has to approve or reject it.");
+  // A pending row is changed only by a Resubmit: ChangedBy is then the maker who resubmitted it.
+  if (r.status === PREPAY_STATUS.pending && r.changedBy && r.changedBy === me)
+    throw new DomainError("You resubmitted this request. Another user has to approve or reject it.");
   return r;
 }
 
@@ -539,19 +576,110 @@ async function decideAfterPosting(service, r, u) {
   }
 }
 
-/* The checker's Reject: 03 with the reason; nothing is posted and no receipt changed. */
-export async function rejectPrepayment(s, u, b, services) {
-  command(structuredClone(s), u, "prepaymentReject", b);
-  const reason = text(b.reason);
+/*
+ * The checker's Reject (03) and Push Back (04): the status with the remarks (ZapprRemarks),
+ * both in one PATCH of each row, so no status without its remarks; nothing is posted and no
+ * receipt changed. A rejected request is final; a pushed-back one goes back to the maker,
+ * who edits and resubmits it (resubmitPrepayment).
+ */
+async function decideWithRemarks(s, u, b, services, action, status) {
+  command(structuredClone(s), u, action, b);
+  const remarks = text(b.reason);
   const book = await readPrepaymentBook(s, { companyCode: text(String(b.id).split("/")[0]) }, services);
   const r = requestToDecide(book, u, b.id);
   if (deciding.has(r.id)) throw new DomainError(`Prepayment ${r.prepaymentNo} is already being decided. Wait for it to finish.`, 409);
   deciding.add(r.id);
   try {
-    await decideRow(services.request, r, u, PREPAY_STATUS.rejected, reason.slice(0, REMARKS_MAX));
-    return { prepaymentNo: r.prepaymentNo, rejected: true };
+    await decideRow(services.request, r, u, status, remarks.slice(0, REMARKS_MAX));
+    return { prepaymentNo: r.prepaymentNo, status };
   } finally {
     deciding.delete(r.id);
+  }
+}
+export const rejectPrepayment = (s, u, b, services) => decideWithRemarks(s, u, b, services, "prepaymentReject", PREPAY_STATUS.rejected);
+export const pushBackPrepayment = (s, u, b, services) => decideWithRemarks(s, u, b, services, "prepaymentPushBack", PREPAY_STATUS.pushedBack);
+
+/*
+ * The maker's Resubmit of a pushed-back request: the edited request worked out again on
+ * SAP's latest data as Confirm does, its key (disbursement, type, Prepayment Date) kept
+ * (T014's keys are Immutable). Its rows are then rewritten in place, still 04: the rows no
+ * longer needed deleted first, the rows kept PATCHed, one more POSTed for each further due
+ * (with the request's key and Created stamp, so it groups with the others); only then is
+ * each row set 01 again. The checker's remarks stay on the rows. A step SAP refuses leaves
+ * the request pushed back (rows only 01 and 04 read as pushed back): Resubmit again
+ * finishes it.
+ */
+export async function resubmitPrepayment(s, u, b, services) {
+  command(structuredClone(s), u, "prepaymentResubmit", b);
+  const book = await readPrepaymentBook(s, { companyCode: text(String(b.id).split("/")[0]) }, services);
+  const r = book.requests.find((x) => x.id === text(b.id));
+  if (!r) throw new DomainError(`Prepayment ${b.id} was not found.`, 404);
+  if (r.status !== PREPAY_STATUS.pushedBack) throw new DomainError(`Prepayment ${r.prepaymentNo} is not pushed back to the maker, so it cannot be resubmitted. Refresh the list.`, 409);
+  const { ctx, d, f, w } = checkedPrepayment(book, { ...b, companyCode: r.companyCode, disbursementNo: r.disbursementNo, prepaymentDate: r.prepaymentDate, prepaymentType: r.prepaymentType });
+
+  const claim = `${d.companyCode}/${d.disbursementNo}`;
+  if (submitting.has(claim)) throw new DomainError(`A prepayment of disbursement ${d.disbursementNo} is already being saved. Wait for it to finish.`, 409);
+  submitting.add(claim);
+  try {
+    const service = services.request;
+    const stamp = utcStamp();
+    const changed = { ChangedBy: sapUser(u.username), ChangedDate: stamp.date, ChangedTime: stamp.time };
+    // The new content of each row: no key, no Created stamp, the remarks left as they are.
+    const bodies = buildRequestRows(ctx, w, f, u).map(
+      ({ Zbukrs, Zcustomer, ZdisburseRfha, ZprepayType, ZrecDate, ZeffDate, ZapprRemarks, CreatedBy, CreatedDate, CreatedTime, ...fields }) => ({
+        ...fields,
+        Zstatus: PREPAY_STATUS.pushedBack,
+        ...changed,
+      }),
+    );
+    const head = await readRequestRow(service, r);
+    const keys = r.sapKeys;
+    for (const k of keys.slice(bodies.length).reverse()) await rewriteRow(service, r, k);
+    for (const [i, k] of keys.slice(0, bodies.length).entries()) await rewriteRow(service, r, k, bodies[i]);
+    const made = [];
+    for (const body of bodies.slice(keys.length)) {
+      const { ZprepaySnro, ...key } = keys[0];
+      const res = await sapRequest(service, "POST", PREPAY_SET, "", {
+        ...key,
+        ...body,
+        ZapprRemarks: text(head.ZapprRemarks),
+        CreatedBy: text(head.CreatedBy),
+        CreatedDate: text(head.CreatedDate),
+        CreatedTime: text(head.CreatedTime),
+      });
+      const no = text(res.body?.ZprepaySnro);
+      if (!((res.status === 201 || res.status === 200) && no))
+        throw new DomainError(
+          `Prepayment ${r.prepaymentNo} not resubmitted - SAP did not save its line for ${body.ZnewEndate}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)} It is still pushed back: resubmit it again.`,
+          res.status === 502 || res.status === 504 ? 503 : 502,
+        );
+      made.push({ ...key, ZprepaySnro: no });
+    }
+    const rows = [...keys.slice(0, bodies.length), ...made];
+    try {
+      await decideRow(service, { ...r, sapKeys: rows }, u, PREPAY_STATUS.pending, "", PREPAY_STATUS.pushedBack);
+    } catch (e) {
+      throw new DomainError(`Prepayment ${r.prepaymentNo} not resubmitted - ${e.message} It is still pushed back: resubmit it again.`, e.status || 502);
+    }
+    return { ...requestOf(f, ctx, w, u.username), prepaymentNo: r.prepaymentNo, lineNos: rows.map((k) => k.ZprepaySnro), resubmitted: true };
+  } finally {
+    submitting.delete(claim);
+  }
+}
+/* PATCHes (with `body`) or deletes one row of a pushed-back request, with its ETag; a 412 is
+   read again once. A row already 01 is a Resubmit that stopped part-way. */
+async function rewriteRow(service, r, key, body) {
+  const one = { ...r, sapKey: key, prepaymentNo: key.ZprepaySnro };
+  for (let attempt = 1; ; attempt++) {
+    const row = await readRequestRow(service, one);
+    if (text(row.Zstatus) !== PREPAY_STATUS.pending) stillAt(row, one.prepaymentNo, PREPAY_STATUS.pushedBack);
+    const res = await sapRequest(service, body ? "PATCH" : "DELETE", prepayPath(key), "", body, { "if-match": row["@odata.etag"] || "*" });
+    if (res.status >= 200 && res.status <= 299) return;
+    if (res.status === 412 && attempt === 1) continue;
+    throw new DomainError(
+      `Prepayment ${r.prepaymentNo} not resubmitted - SAP did not ${body ? "save" : "remove"} its row ${key.ZprepaySnro}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)} It is still pushed back: resubmit it again.`,
+      res.status === 502 ? 503 : 502,
+    );
   }
 }
 

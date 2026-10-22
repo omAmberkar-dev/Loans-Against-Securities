@@ -155,7 +155,8 @@ const order = {
 /*
  * A fake gateway holding the dues (T008), the receipt (T007), the prepayment requests
  * (T014, LasPrePayTP) and the deal's main flows. `refusePost(n)` answers the n-th MainFlow
- * POST with an error instead; `refuseDecision` answers the T014 PATCH with an error.
+ * POST with an error instead; `refuseDecision(payload, method, path)` answers the T014 PATCH
+ * (or DELETE) with an error.
  */
 async function gateway({ refusePost = () => null, refuseDecision = () => null } = {}) {
   const db = { receipt: { ...RECEIPT_KEY, ZbAmt: 2000, ZaFull: false, "@odata.etag": 'W/"r1"' }, requests: [], mainFlows: [] };
@@ -192,8 +193,12 @@ async function gateway({ refusePost = () => null, refuseDecision = () => null } 
         return { status: 201, body: made };
       }
       if (at.includes("LasPrePayTP(")) {
-        const refused = refuseDecision();
+        const refused = refuseDecision(payload, method, at);
         if (refused) return refused;
+        if (method === "DELETE") {
+          db.requests = db.requests.filter((r) => r !== row(at));
+          return { status: 204, body: {} };
+        }
         Object.assign(row(at), payload);
         return { status: 200, body: row(at) };
       }
@@ -452,6 +457,166 @@ test("a Custom Allocation's rows are removed again when SAP refuses one of them"
     };
     await assert.rejects(prepareCommand(workspace(), maker, "prepaymentSubmit", custom, cfg), /SAP refused the request: Duplicate key The 1 row SAP had already saved was removed again/);
     assert.equal(db.requests.length, 0);
+  } finally {
+    await fake.close();
+  }
+});
+
+/* Push Back (04): the checker returns a request to the maker with remarks; the maker edits
+   and resubmits the same request (same Prepayment No.), and it is decided again. */
+test("the checker's Push Back needs remarks and sets 04 with them; the maker edits and resubmits the same request, which is decided again", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway();
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", order, cfg);
+    const id = "1000/1000000001";
+    const remarks = "Prepay 1,500 instead - the customer sent more.";
+
+    // No remarks, or a maker: refused before SAP is written.
+    const writes = fake.state.writes;
+    await assert.rejects(prepareCommand(s, checker, "prepaymentPushBack", { id }, cfg), /push back remarks of at least 10 characters/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "too short" }, cfg), /at least 10 characters/);
+    await assert.rejects(prepareCommand(s, maker, "prepaymentPushBack", { id, reason: remarks }, cfg), /Your role cannot perform this action/);
+    // Not pushed back yet: nothing to resubmit.
+    await assert.rejects(prepareCommand(s, maker, "prepaymentResubmit", { ...order, id }, cfg), /is not pushed back to the maker/);
+    assert.equal(fake.state.writes, writes, "nothing written");
+    assert.equal(db.requests[0].Zstatus, "01");
+
+    // Push Back: the status and the remarks in one PATCH, with the checker and the time.
+    const before = fake.state.requests.length;
+    const { prepayment } = await prepareCommand(s, checker, "prepaymentPushBack", { id, reason: remarks }, cfg);
+    assert.equal(prepayment.status, "04");
+    const [[m, set, body], ...more] = writesOf(fake).slice(before);
+    assert.deepEqual([m, set, body.Zstatus, body.ZapprRemarks, body.ChangedBy, more.length], ["PATCH", "LasPrePayTP", "04", remarks, "checker", 0]);
+    assert.match(body.ChangedDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(body.ChangedTime, /^\d{2}:\d{2}:\d{2}$/);
+    assert.deepEqual([db.receipt.ZbAmt, db.mainFlows.length], [2000, 0], "nothing posted, no receipt changed");
+
+    // With the maker now: no decision on it, and no second request on its disbursement.
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /no longer pending/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentReject", { id, reason: "The customer asked to hold it." }, cfg), /no longer pending/);
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", order, cfg), /has prepayment 1000000001 pushed back to the maker/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentResubmit", { ...order, id }, cfg), /Your role cannot perform this action/);
+    // The edit is worked out again like a new request.
+    await assert.rejects(prepareCommand(s, maker, "prepaymentResubmit", { ...order, id, prepaymentAmount: 3000, total: 3000 }, cfg), /exceeds Available Excess Amount/);
+
+    // Resubmit, edited: the same row rewritten (still 04), then set 01; the remarks stay.
+    const second = { username: "maker2", role: "admin" };
+    const again = fake.state.requests.length;
+    const done = await prepareCommand(s, second, "prepaymentResubmit", { ...order, id, prepaymentAmount: 1500, total: 1500 }, cfg);
+    assert.deepEqual([done.prepayment.prepaymentNo, done.prepayment.resubmitted], ["1000000001", true]);
+    const rewrite = writesOf(fake).slice(again);
+    assert.deepEqual(
+      rewrite.map(([m, set, b]) => [m, set, b.Zstatus, b.ZprepayAmt, "ZapprRemarks" in b, "Zbukrs" in b || "CreatedBy" in b]),
+      [
+        ["PATCH", "LasPrePayTP", "04", 1500, false, false],
+        ["PATCH", "LasPrePayTP", "01", undefined, false, false],
+      ],
+    );
+    assert.equal(db.requests.length, 1, "the same request, no new row");
+    assert.deepEqual(
+      [db.requests[0].Zstatus, db.requests[0].ZprepayAmt, db.requests[0].ZtotalPrepayAmt, db.requests[0].ZapprRemarks, db.requests[0].CreatedBy, db.requests[0].ChangedBy],
+      ["01", 1500, 1500, remarks, "maker", "maker2"],
+    );
+    await assert.rejects(prepareCommand(s, maker, "prepaymentResubmit", { ...order, id, prepaymentAmount: 1500, total: 1500 }, cfg), /is not pushed back to the maker/);
+
+    // Back with the checker: never the maker who resubmitted it.
+    await assert.rejects(prepareCommand(s, second, "prepaymentApprove", { id }, cfg), /You resubmitted this request/);
+    const approved = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
+    assert.equal(approved.prepayment.postedAmount, 1500);
+    assert.deepEqual([db.requests[0].Zstatus, db.receipt.ZbAmt], ["02", 500]);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("Reject is final: a rejected request is not resubmitted", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway();
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", order, cfg);
+    const id = "1000/1000000001";
+    await prepareCommand(s, checker, "prepaymentReject", { id, reason: "The customer asked to hold the prepayment." }, cfg);
+    await assert.rejects(prepareCommand(s, maker, "prepaymentResubmit", { ...order, id }, cfg), /is not pushed back to the maker/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "Change the amount please." }, cfg), /no longer pending/);
+    assert.deepEqual([db.requests[0].Zstatus, db.requests.length], ["03", 1]);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("when SAP does not save the remarks, Push Back and Reject change nothing: the request stays pending, without remarks", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  let refuse = true;
+  const { fake, db, cfg } = await gateway({ refuseDecision: () => refuse && { status: 400, body: { error: { message: "Field ZAPPR_REMARKS cannot be saved" } } } });
+  try {
+    const s = workspace();
+    await prepareCommand(s, maker, "prepaymentSubmit", order, cfg);
+    const id = "1000/1000000001";
+    await assert.rejects(prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "Change the amount please." }, cfg), /did not record the decision .*ZAPPR_REMARKS/);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentReject", { id, reason: "The customer asked to hold it." }, cfg), /did not record the decision .*ZAPPR_REMARKS/);
+    assert.deepEqual([db.requests[0].Zstatus, db.requests[0].ZapprRemarks], ["01", ""]);
+    // Still pending, so still decidable once SAP saves.
+    refuse = false;
+    await prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "Change the amount please." }, cfg);
+    assert.deepEqual([db.requests[0].Zstatus, db.requests[0].ZapprRemarks], ["04", "Change the amount please."]);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a resubmitted Custom Allocation rewrites its rows in place: fewer dues delete rows, more dues add rows to the same request; one that stops part-way is resubmitted again", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  let refuseFlip = () => false;
+  const { fake, db, cfg } = await gateway({
+    refuseDecision: (payload, method, at) => refuseFlip(payload, method, at) && { status: 400, body: { error: { message: "Entity is locked" } } },
+  });
+  try {
+    const s = workspace();
+    const custom = (allocations) => ({ ...order, method: "3", prepaymentAmount: allocations.reduce((t, a) => t + a.amount, 0), total: allocations.reduce((t, a) => t + a.amount, 0), allocations });
+    const two = custom([
+      { dueDate: "2026-11-01", flowType: "1110", amount: 500 },
+      { dueDate: "2026-12-01", flowType: "1110", amount: 1000 },
+    ]);
+    await prepareCommand(s, maker, "prepaymentSubmit", two, cfg);
+    const id = "1000/1000000001";
+    await prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "Only the November due, please." }, cfg);
+    assert.deepEqual(db.requests.map((r) => r.Zstatus), ["04", "04"]);
+
+    // One due: the second row is deleted first, then the first rewritten and set 01.
+    let at = fake.state.requests.length;
+    await prepareCommand(s, maker, "prepaymentResubmit", { ...custom([{ dueDate: "2026-11-01", flowType: "1110", amount: 1000 }]), id }, cfg);
+    assert.deepEqual(writesOf(fake).slice(at).map(([m, set, b]) => [m, set, b?.Zstatus]), [["DELETE", "LasPrePayTP", undefined], ["PATCH", "LasPrePayTP", "04"], ["PATCH", "LasPrePayTP", "01"]]);
+    assert.deepEqual(db.requests.map((r) => [r.ZprepaySnro, r.ZnewEndate, r.ZallocAmt, r.Zstatus]), [["1000000001", "2026-11-01", 1000, "01"]]);
+
+    // Two dues again: a row is added with the request's key and Created stamp; its status
+    // update fails once, so the request reads pushed back until resubmitted again.
+    await prepareCommand(s, checker, "prepaymentPushBack", { id, reason: "Both dues after all, please." }, cfg);
+    let once = true;
+    refuseFlip = (payload, method, path) => once && payload?.Zstatus === "01" && path.includes("ZprepaySnro='1000000003'") && !(once = false);
+    at = fake.state.requests.length;
+    await assert.rejects(prepareCommand(s, maker, "prepaymentResubmit", { ...two, id }, cfg), /not resubmitted - .*Entity is locked.* still pushed back: resubmit it again/);
+    const [, , added] = writesOf(fake).slice(at).find(([m]) => m === "POST");
+    const first = db.requests[0];
+    assert.deepEqual(
+      [added.Zbukrs, added.ZdisburseRfha, added.ZprepayType, added.ZrecDate, added.ZeffDate, added.CreatedBy, added.CreatedDate, added.CreatedTime, added.ZnewEndate, added.Zstatus, added.ZapprRemarks],
+      ["1000", "160496", "03", "2026-10-15", first.ZeffDate, "maker", first.CreatedDate, first.CreatedTime, "2026-12-01", "04", "Both dues after all, please."],
+    );
+    assert.deepEqual(db.requests.map((r) => r.Zstatus), ["01", "04"]);
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /no longer pending/, "a part-way Resubmit is not decided");
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", order, cfg), /pushed back to the maker/);
+
+    await prepareCommand(s, maker, "prepaymentResubmit", { ...two, id }, cfg);
+    assert.deepEqual(db.requests.map((r) => [r.ZprepaySnro, r.ZnewEndate, r.ZallocAmt, r.Zstatus]), [
+      ["1000000001", "2026-11-01", 500, "01"],
+      ["1000000003", "2026-12-01", 1000, "01"],
+    ]);
+    // One request of two lines for the checker, approved exactly as edited.
+    const done = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
+    assert.deepEqual(done.prepayment.mainFlows.map((f) => [f.date, f.amount]), [["2026-11-01", 500], ["2026-12-01", 1000]]);
+    assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "02"]);
   } finally {
     await fake.close();
   }

@@ -14,6 +14,9 @@
  *   Approved Prepayments  the approved requests of the company code (ZFS_LAS_WEB_T014,
  *                Zstatus 02), each with View: its summary and the flows it posted;
  *                Confirm saves one, pending; the checker decides it on Prepayment Approval
+ *   Pushed Back  the requests the checker pushed back (Zstatus 04) with the checker's
+ *                remarks; Edit reopens one (its disbursement, type and Prepayment Date
+ *                fixed) and Resubmit sends it for approval again, same Prepayment No.
  *   Create Prepayment  Prepayment Details (with the cash flow it changes), Receipts (which
  *                receipts pay it), Settlement (Full Early Repayment) and, after Submit, the
  *                Posting Overview, where Confirm sends it
@@ -98,6 +101,8 @@ export function Prepayment() {
   const hot = useHotspots();
   // An approved prepayment opened from the Approved Prepayments tab.
   const [view, setView] = useState(null);
+  // A pushed-back request the maker edits and resubmits.
+  const [edit, setEdit] = useState(null);
   const [f, setF] = useState({ companyCode: "", keyDate: today(), customer: "", sanction: "", disbursement: "" });
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState("outstanding");
@@ -206,6 +211,14 @@ export function Prepayment() {
       typeText: labelOf(PREPAYMENT_TYPES, p.prepaymentType),
       methodText: p.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
     }));
+  // The requests the checker pushed back (Zstatus 04), for the maker to edit and resubmit.
+  const pushedBack = book.requests
+    .filter((p) => p.status === "04")
+    .map((p) => ({
+      ...p,
+      typeText: labelOf(PREPAYMENT_TYPES, p.prepaymentType),
+      methodText: p.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
+    }));
 
   return (
     <div className="ra-page">
@@ -231,6 +244,9 @@ export function Prepayment() {
           </button>
           <button role="tab" aria-selected={tab === "sent"} className={tab === "sent" ? "active" : ""} onClick={() => setTab("sent")}>
             Approved Prepayments <span className="ra-count">{approved.length}</span>
+          </button>
+          <button role="tab" aria-selected={tab === "pushedBack"} className={tab === "pushedBack" ? "active" : ""} onClick={() => setTab("pushedBack")}>
+            Pushed Back <span className="ra-count">{pushedBack.length}</span>
           </button>
         </div>
         <div className="ra-unit" role="group" aria-label="Amounts in">
@@ -373,6 +389,43 @@ export function Prepayment() {
           />
           {ready && rows.length === 0 && <p className="panel-note rc-empty-note">No receipts with a balance amount match the current filters.</p>}
         </Panel>
+      ) : tab === "pushedBack" ? (
+        <Panel className="rc-card" title="Pushed Back" subtitle="Requests the checker returned to the maker. Edit one, then Resubmit it for approval">
+          <Table
+            cols={[
+              {
+                key: "action",
+                label: "Action",
+                render: (p) =>
+                  maker ? (
+                    <button type="button" className="rc-row-action" onClick={() => setEdit(p.id)}>
+                      Edit
+                    </button>
+                  ) : (
+                    <button type="button" className="rc-row-action" onClick={() => setView(p.id)}>
+                      View
+                    </button>
+                  ),
+                export: () => "",
+              },
+              { key: "prepaymentNo", label: "Prepayment No." },
+              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
+              { key: "customerName", label: "Customer Name", render: (p) => dash(p.customerName) },
+              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              { key: "typeText", label: "Type" },
+              { key: "methodText", label: "Method" },
+              { key: "prepay", label: head("Prepayment Amount"), numeric: true, render: (p) => money(p.prepay), export: (p) => p.prepay / 100 },
+              { key: "prepaymentDate", label: "Prepayment Date", render: (p) => date(p.prepaymentDate), export: (p) => date(p.prepaymentDate) },
+              { key: "changedBy", label: "Pushed Back By", render: (p) => dash(p.changedBy) },
+              { key: "changedDate", label: "Pushed Back On", render: (p) => (p.changedDate ? date(p.changedDate) : "—"), export: (p) => (p.changedDate ? date(p.changedDate) : "") },
+              { key: "remarks", label: "Checker's Remarks", render: (p) => dash(p.remarks) },
+            ]}
+            rows={pushedBack}
+            name="Pushed back prepayments"
+            filterColumns={["typeText", "methodText"]}
+          />
+          {ready && pushedBack.length === 0 && <p className="panel-note rc-empty-note">No prepayments pushed back to the maker for this company code.</p>}
+        </Panel>
       ) : (
         <Panel className="rc-card" title="Approved Prepayments">
           <Table
@@ -412,6 +465,8 @@ export function Prepayment() {
 
       {/* An approved prepayment's summary and the flows it posted, read only. */}
       {view && <RequestReview book={book} id={view} onClose={() => setView(null)} onDone={() => (setView(null), load())} />}
+      {/* A pushed-back request, editable, for the maker's Resubmit. */}
+      {edit && <RequestReview book={book} id={edit} resubmit onClose={() => setEdit(null)} onDone={() => (setEdit(null), load())} />}
 
       {repay && (
         <CreatePrepayment
@@ -543,7 +598,7 @@ function PostingDetail({ request: r, d }) {
                   <td>{h.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, h.method) || dash(h.method)}</td>
                   <td className="r">{amt(h.prepay)}</td>
                   <td>
-                    <span className={"pp-pill " + (h.status === "02" ? "approved" : h.status === "03" ? "rejected" : "pending")}>{REQUEST_STATUS[h.status] || h.status}</span>
+                    <span className={"pp-pill " + (STATUS_PILL[h.status] || "pending")}>{REQUEST_STATUS[h.status] || h.status}</span>
                   </td>
                   <td className="r">{h.posted === null ? "Not read" : h.posted ? amt(h.posted) : "—"}</td>
                   <td>
@@ -587,9 +642,11 @@ function KvGrid({ items }) {
 /*
  * One saved request (ZFS_LAS_WEB_T014) in the read-only review: its disbursement, and the
  * receipts left after the customer's earlier pending requests took theirs. A checker gets
- * Approve / Reject (never on a request they made); anyone else only sees it.
+ * Approve / Push Back / Reject (never on a request they made or resubmitted); with
+ * `resubmit` the maker edits a pushed-back request (against every pending request, as the
+ * server checks it); anyone else only sees it.
  */
-export function RequestReview({ book, id, checker, user, onClose, onDone }) {
+export function RequestReview({ book, id, checker, user, resubmit, onClose, onDone }) {
   const r = book.requests.find((x) => x.id === id);
   if (!r) return null;
   const d = book.disbursements.find((x) => x.disbursementNo === r.disbursementNo);
@@ -604,11 +661,15 @@ export function RequestReview({ book, id, checker, user, onClose, onDone }) {
   const base = {
     flows: book.flows,
     receipts: book.receipts,
-    pending: book.pending.filter((p) => p.id !== r.id && p.customer === r.customer && p.createdAt < r.createdAt),
+    pending: resubmit ? book.pending : book.pending.filter((p) => p.id !== r.id && p.customer === r.customer && p.createdAt < r.createdAt),
     keyDate: r.prepaymentDate,
   };
-  const own = !!r.createdBy && r.createdBy === String(user?.username || "").toLowerCase();
-  return <PrepaymentForm key={r.id} d={d} base={base} request={r} decide={checker ? { own } : undefined} onClose={onClose} onDone={onDone} />;
+  if (resubmit && r.status === "04") return <PrepaymentForm key={r.id} d={d} base={base} request={r} resubmit onClose={onClose} onDone={onDone} />;
+  const me = String(user?.username || "").toLowerCase();
+  const own = !!r.createdBy && r.createdBy === me;
+  // A pending row's ChangedBy is the maker who resubmitted it: not its checker either.
+  const resubmitter = r.status === "01" && !!r.changedBy && r.changedBy === me;
+  return <PrepaymentForm key={r.id} d={d} base={base} request={r} decide={checker ? { own: own || resubmitter, resubmitter } : undefined} onClose={onClose} onDone={onDone} />;
 }
 
 /* Create Prepayment for a receipt: its disbursement, or one of those it can pay. Choosing
@@ -646,20 +707,28 @@ const formOfRequest = (r) => ({
 const EMPTY_FORM = { prepaymentType: "", prepay: "", charges: "", total: "", method: DEFAULT_METHOD, revisedEnd: "", driver: "prepay" };
 /* "mixed": a Custom Allocation's rows with different statuses (an Approve that stopped
    part-way; approving it again finishes it). */
-export const REQUEST_STATUS = { "01": "Pending", "02": "Approved", "03": "Rejected", mixed: "Partly approved" };
+export const REQUEST_STATUS = { "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Pushed Back", mixed: "Partly approved" };
+/* The pill of each status (collections.css .pp-pill). */
+export const STATUS_PILL = { "01": "pending", "02": "approved", "03": "rejected", "04": "pushedback", mixed: "pending" };
+/* A decided request: who decided it, and what its remarks are. */
+const DECIDED = { "02": "Approved", "03": "Rejected", "04": "Pushed back" };
+const REMARKS_LABEL = { "03": "Reason for rejection", "04": "Push back remarks" };
 
 /*
  * Create Prepayment for one disbursement. With `request` (a T014 row) it is the checker's
  * review of that request: the same pop-up, every field read-only, worked out again on SAP's
  * latest data, with the checks that decide whether it can be approved (`decide` gives the
- * Approve / Reject buttons; without it the decision is only shown).
+ * Approve / Push Back / Reject buttons; without it the decision is only shown). With
+ * `resubmit` too it is the maker's edit of a pushed-back request: editable but for its key
+ * (type and Prepayment Date), and Confirm resubmits it.
  */
-export function PrepaymentForm({ d, picker, base, onClose, onDone, request: saved, decide }) {
+export function PrepaymentForm({ d, picker, base, onClose, onDone, request: saved, decide, resubmit }) {
   const { act } = useWorkspace();
   const ctx = { ...base, disbursement: d };
-  const ro = !!saved;
+  const ro = !!saved && !resubmit;
   const [form, setForm] = useState(() => (saved ? formOfRequest(saved) : EMPTY_FORM));
-  const [rejecting, setRejecting] = useState(false);
+  // The checker's decision that needs remarks: "reject" or "pushBack".
+  const [deciding, setDeciding] = useState(null);
   const [reason, setReason] = useState("");
   // A saved Custom Allocation: the maker's amount on each due, from its T014 rows.
   const [custom, setCustom] = useState(() => new Map((saved?.lines || []).map((l) => [`${l.dueDate}|${l.flowType}`, l.amount])));
@@ -749,8 +818,9 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     const r = requestOf(rules, ctx, w);
     try {
       await act(
-        "prepaymentSubmit",
+        resubmit ? "prepaymentResubmit" : "prepaymentSubmit",
         {
+          ...(resubmit && { id: saved.id }),
           companyCode: r.companyCode,
           customer: r.customer,
           sanctionNo: r.sanctionNo,
@@ -788,7 +858,9 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     for (const l of saved.lines || [])
       if (!l.flowType) checks.push(["error", `Its line ${l.lineNo} is on ${date(l.dueDate)}, which is no longer a principal due of this disbursement.`]);
     if (saved.status === "mixed") checks.push(["warn", "An earlier Approve stopped part-way: some of its rows are already approved. Approve finishes it without posting anything twice."]);
-    if (decide?.own) checks.push(["error", "You created this request. Another user has to approve or reject it."]);
+    if (decide?.own) checks.push(["error", `You ${decide.resubmitter ? "resubmitted" : "created"} this request. Another user has to approve or reject it.`]);
+    // Resubmitted after a Push Back: the checker's earlier remarks stay on the request.
+    if (saved.remarks) checks.push(["warn", `Pushed back earlier; the checker's remarks: ${saved.remarks}`]);
     if (base.pending.length) checks.push(["warn", `${base.pending.length} earlier pending request(s) of this customer share these receipts. Approve in creation order.`]);
     if (!checks.some(([level]) => level === "error"))
       checks.unshift(["ok", `All checks passed: ${amt(w.posted)} is placed on ${w.flows.length} due(s) and covered by ${w.view.rows.filter((r) => r.allocating > 0).length} receipt(s).`]);
@@ -807,14 +879,23 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
       sending.current = false;
     }
   }
-  async function reject() {
+  /* Reject or Push Back: the remarks are required; SAP saves them with the status in one
+     PATCH, so a failure changes neither. */
+  async function decideWithRemarks() {
     const why = reason.trim();
-    if (why.length < 10) return setState((s) => ({ ...s, error: "Give a reason of at least 10 characters - it is the only record of why it was rejected." }));
+    if (why.length < 10)
+      return setState((s) => ({
+        ...s,
+        error:
+          deciding === "pushBack"
+            ? "Give push back remarks of at least 10 characters - they tell the maker what to change."
+            : "Give a reason of at least 10 characters - it is the only record of why it was rejected.",
+      }));
     if (sending.current) return;
     sending.current = true;
     setState({ busy: true, error: "", notice: "" });
     try {
-      await act("prepaymentReject", { id: saved.id, reason: why }, false);
+      await act(deciding === "pushBack" ? "prepaymentPushBack" : "prepaymentReject", { id: saved.id, reason: why }, false);
       onDone();
     } catch (e) {
       setState({ busy: false, error: e.message, notice: "" });
@@ -844,7 +925,15 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
 
   return (
     <Modal
-      title={!ro ? "Create Prepayment" : pendingReview ? `Review Prepayment ${saved.prepaymentNo}` : `Prepayment ${saved.prepaymentNo} - ${REQUEST_STATUS[saved.status] || saved.status}`}
+      title={
+        resubmit
+          ? `Edit Prepayment ${saved.prepaymentNo} - Pushed Back`
+          : !ro
+            ? "Create Prepayment"
+            : pendingReview
+              ? `Review Prepayment ${saved.prepaymentNo}`
+              : `Prepayment ${saved.prepaymentNo} - ${REQUEST_STATUS[saved.status] || saved.status}`
+      }
       subtitle={sub}
       onClose={onClose}
       wide="full"
@@ -868,17 +957,25 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 ))}
               </div>
             )}
+            {resubmit && (
+              <div className="notice amber" role="status">
+                <span>
+                  Pushed back to the maker by {dash(saved.changedBy)}
+                  {saved.changedDate ? ` on ${date(saved.changedDate)}` : ""}. Remarks: {dash(saved.remarks)}
+                </span>
+              </div>
+            )}
             {ro && !pendingReview && (
               <KvGrid
                 items={[
                   ["Status", REQUEST_STATUS[saved.status] || saved.status, saved.status === "02" ? "ok" : ""],
-                  [saved.status === "02" ? "Approved by" : "Rejected by", dash(saved.changedBy)],
-                  [saved.status === "02" ? "Approved on" : "Rejected on", saved.changedDate ? date(saved.changedDate) : "—"],
-                  ...(saved.remarks ? [["Reason for rejection", saved.remarks]] : []),
+                  [`${DECIDED[saved.status] || "Changed"} by`, dash(saved.changedBy)],
+                  [`${DECIDED[saved.status] || "Changed"} on`, saved.changedDate ? date(saved.changedDate) : "—"],
+                  ...(saved.remarks ? [[REMARKS_LABEL[saved.status] || "Checker's remarks", saved.remarks]] : []),
                 ]}
               />
             )}
-            {ro && (
+            {saved && (
               <KvGrid
                 items={[
                   ["Prepayment No.", saved.prepaymentNo],
@@ -895,7 +992,8 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 <span>
                   Prepayment Type<em> *</em>
                 </span>
-                <select aria-label="Prepayment Type" value={form.prepaymentType} onChange={onType}>
+                {/* A pushed-back request keeps its type: it is part of its key in T014. */}
+                <select aria-label="Prepayment Type" value={form.prepaymentType} onChange={onType} disabled={resubmit}>
                   <option value="">Select type</option>
                   {PREPAYMENT_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -996,7 +1094,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                     </table>
                   </>
                 )}
-                {saved.status === "02" ? <PostingDetail request={saved} d={d} /> : <p className="pp-hint">Nothing was posted: the request was rejected.</p>}
+                {saved.status === "02" ? <PostingDetail request={saved} d={d} /> : <p className="pp-hint">Nothing was posted: the request was {saved.status === "04" ? "pushed back to the maker" : "rejected"}.</p>}
               </>
             ) : (
             <>
@@ -1198,17 +1296,22 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
           </>
         )}
       </div>
-      {rejecting && (
+      {deciding && (
         <div className="pp-reject">
           <label className="field">
             <span>
-              Rejection Reason<em> *</em>
+              {deciding === "pushBack" ? "Push Back Remarks" : "Rejection Reason"}
+              <em> *</em>
             </span>
             <textarea
-              aria-label="Rejection Reason"
+              aria-label={deciding === "pushBack" ? "Push Back Remarks" : "Rejection Reason"}
               maxLength={200}
               rows={3}
-              placeholder="Reason for rejecting this prepayment (10 to 200 characters)"
+              placeholder={
+                deciding === "pushBack"
+                  ? "What the maker should change before resubmitting (10 to 200 characters)"
+                  : "Reason for rejecting this prepayment (10 to 200 characters)"
+              }
               value={reason}
               onChange={(e) => (setReason(e.target.value), setState((s) => ({ ...s, error: "" })))}
             />
@@ -1230,19 +1333,29 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
           {ro ? (
             pendingReview &&
             decide &&
-            (rejecting ? (
+            (deciding ? (
               <>
-                <Button type="button" secondary onClick={() => (setRejecting(false), setReason(""), setState((s) => ({ ...s, error: "" })))} disabled={state.busy}>
+                <Button type="button" secondary onClick={() => (setDeciding(null), setReason(""), setState((s) => ({ ...s, error: "" })))} disabled={state.busy}>
                   No, go back
                 </Button>
-                <Button type="button" onClick={reject} disabled={state.busy}>
-                  {state.busy ? "Rejecting…" : "Yes, Reject"}
+                <Button type="button" onClick={decideWithRemarks} disabled={state.busy}>
+                  {deciding === "pushBack" ? (state.busy ? "Pushing back…" : "Yes, Push Back") : state.busy ? "Rejecting…" : "Yes, Reject"}
                 </Button>
               </>
             ) : (
               <>
-                <Button type="button" secondary onClick={() => (setRejecting(true), setState((s) => ({ ...s, error: "" })))} disabled={state.busy || decide.own}>
+                <Button type="button" secondary onClick={() => (setDeciding("reject"), setState((s) => ({ ...s, error: "" })))} disabled={state.busy || decide.own}>
                   Reject
+                </Button>
+                {/* Not on a request an Approve left part-way: some of its flows are posted. */}
+                <Button
+                  type="button"
+                  secondary
+                  onClick={() => (setDeciding("pushBack"), setState((s) => ({ ...s, error: "" })))}
+                  disabled={state.busy || decide.own || saved.status !== "01"}
+                  title="Return the request to the maker to edit and resubmit"
+                >
+                  Push Back
                 </Button>
                 <Button type="button" onClick={approve} disabled={state.busy || blocked} title={blocked ? checks.find(([l]) => l === "error")?.[1] : undefined}>
                   {state.busy ? "Approving…" : "Approve"}
@@ -1255,7 +1368,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 Back to Edit
               </Button>
               <Button type="button" onClick={confirm} disabled={state.busy}>
-                {state.busy ? "Confirming…" : "Confirm"}
+                {resubmit ? (state.busy ? "Resubmitting…" : "Resubmit") : state.busy ? "Confirming…" : "Confirm"}
               </Button>
             </>
           ) : (

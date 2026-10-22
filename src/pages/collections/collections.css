@@ -790,6 +790,12 @@
   color: var(--red-ink);
   border-color: transparent;
 }
+/* Pushed back to the maker: with the maker again, neither pending nor decided. */
+.pp-pill.pushedback {
+  background: var(--sunk);
+  color: var(--blue);
+  border-color: var(--line);
+}
 .pp-warn {
   margin: 12px 0 0;
   padding: 8px 10px;
