@@ -14,6 +14,7 @@ import {
   kycDone,
   number,
   own,
+  optionalText,
   text,
   today,
   localStamp,
@@ -464,7 +465,7 @@ export const applicationCommands = {
       status: "Pending",
       createdAt: today(),
       createdBy: u.username,
-      reference: text(b.reference, "Revision reason"),
+      reference: optionalText(b.reference, "Revision reason"),
     };
     s.requests.unshift(r);
     entity = r.id;

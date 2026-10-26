@@ -1,0 +1,225 @@
+*&---------------------------------------------------------------------*
+*& Include          ZFS_LMSDEMO_R019_TOP
+*&---------------------------------------------------------------------*
+REPORT zfs_lmsdemo_r019.
+
+TABLES: vtbfha.
+
+CONSTANTS: gc_default_bukrs TYPE bukrs VALUE '1000'
+.
+CONSTANTS: gc_form_dues TYPE tdsfname VALUE 'ZFS_LMSDEMO_FORM5',
+           gc_form_fees TYPE tdsfname VALUE 'ZFS_LMSDEMO_FORM6'.
+
+" ---------------------------------------------------------------------
+" Flow-type scope, locked against your own SE16N distinct-values pull.
+" Dues and Fees are kept as two SEPARATE ranges (not one merged list)
+" because the browser's "All" option means BOTH ranges together at
+" once - see FORM get_flow_range, which is the only place that reads
+" gv_dues_fees to decide which of these two (or both) to use.
+"
+" Deliberately excluded from Fees for now, not by oversight - see the
+" conversation this was decided in:
+"   1912 - Non Compliance Fees: no GL account mapped in ZFS_LMSDEMO_T011
+"          yet (SELECT SINGLE on T011 will simply find nothing for it,
+"          so it never appears here - no separate guard needed against
+"          it specifically; the moment T011 gets a GL account for it,
+"          add 1912 to c_fees_flow below and it starts working, nothing
+"          else needs to change)
+"   1445 - NCS Charges: different T011 category (CHRG, not FEES) -
+"          ambiguous whether "Fees" in the UI should include it, left
+"          out until confirmed
+"   TDS  - has no flow type at all in T011, can't participate in a
+"          flow-type range query the way every other row here does
+" ---------------------------------------------------------------------
+CONSTANTS: BEGIN OF c_dues_flow,
+             flow_1110       TYPE tb_sfhazba VALUE '1110',
+             flow_1140       TYPE tb_sfhazba VALUE '1140',
+             final_repayment TYPE tb_sfhazba VALUE '1120',
+             interest_due    TYPE tb_sfhazba VALUE '1200',
+           END OF c_dues_flow.
+
+" Reused exactly as in Receipt Allocation's own post_allocation_document -
+" same FI document type convention across this whole LMS suite.
+CONSTANTS: gc_fi_doctype TYPE bkpf-blart VALUE 'DZ'.
+
+
+CONSTANTS: gc_nr_object TYPE inri-object VALUE 'ZFS_LMSD01',
+           gc_nr_range  TYPE inri-nrrangenr VALUE '01'.
+
+" ---------------------------------------------------------------------
+" TYPES - field names here are snake_case; /ui2/cl_json's camel_case
+" pretty_name mode converts them on serialize (e.g. cust_no -> custNo),
+" matching invoice_report.html's own JSON contract exactly. See the
+" comment block at the top of that file's <script> section for the
+" full field-by-field contract this mirrors.
+" ---------------------------------------------------------------------
+TYPES: BEGIN OF ty_cocode,
+         code TYPE bukrs,
+         desc TYPE butxt,
+       END OF ty_cocode.
+
+TYPES: BEGIN OF ty_customer,
+         cocode TYPE bukrs,
+         code   TYPE bu_partner,
+         name   TYPE char100,
+       END OF ty_customer.
+
+" One row = one flow/due/fee line, live from VTBFHAPO (To Be Posted) or
+" from ZFS_LMSDEMO_T018 joined back to VTBFHAPO for display (Posted).
+" bustransid/gsart are carried through every round trip even though the
+" browser never displays them - they are part of T018's own key, so
+" execute_post_invoices needs them back, unchanged, to find/update the
+" right T018 row without re-deriving them from scratch.
+TYPES: BEGIN OF ty_row,
+         cocode       TYPE bukrs,
+         cust_no      TYPE bu_partner,
+         cust_name    TYPE char100,
+         sanc_no      TYPE tb_rfha,
+         sanc_name    TYPE char100,
+         disb_no      TYPE tb_rfha,
+         old_disb_no  TYPE char20,
+         prod_type    TYPE char20,
+         gsart        TYPE vvsart,
+         bustransid   TYPE tpm_bustransid,
+         flow         TYPE tb_sfhazba,
+         flow_desc    TYPE char50,
+         due_date     TYPE char10,
+         from_date    TYPE char10,
+         to_date      TYPE char10,
+         base_amt     TYPE tpm_amount,
+         due_amt      TYPE tpm_amount,
+         cgst_amt     TYPE tpm_amount,
+         sgst_amt     TYPE tpm_amount,
+         igst_amt     TYPE tpm_amount,
+         int_rate     TYPE pkond,
+         calc_method  TYPE char60,      " CHG: was CHAR10 - now SZBMETH domain TEXT (display only)
+         no_of_days   TYPE i,           " NEW: -> JSON noOfDays (R031 ATAGE logic)
+         base_days    TYPE i,           " NEW: -> JSON baseDays (VTBFHAPO-ABASTAGE)
+         currency     TYPE waers,
+         invoice_no   TYPE char24,
+         invoice_date TYPE char10,
+         doc_no       TYPE belnr_d,
+         gjahr        TYPE gjahr,
+         post_status  TYPE char1,
+       END OF ty_row.
+
+TYPES: BEGIN OF ty_last_selection,
+         cocode    TYPE bukrs,
+         key_from  TYPE char10,
+         key_to    TYPE char10,
+         cust_list TYPE STANDARD TABLE OF bu_partner WITH DEFAULT KEY,
+         dues_fees TYPE char4,
+       END OF ty_last_selection.
+
+TYPES: BEGIN OF ty_post_result,
+         cocode     TYPE bukrs,
+         cust_no    TYPE bu_partner,
+         invoice_no TYPE char24,
+         status     TYPE char1,
+         message    TYPE string,
+         doc_no     TYPE belnr_d,
+       END OF ty_post_result.
+
+" Shape of one entry in the "rows" JSON array confirmPost() sends -
+" {cocode,sancNo,disbNo,flow,dueDate} only, deliberately no invoiceNo/
+" amount fields, since the browser never has an invoice number to send
+" (assigned server-side, at posting time, never before) and amounts are
+" always re-derived live here rather than trusted from the browser.
+" TYPE RANGE OF is not valid written inline inside a FORM/PERFORM
+" parameter list (unlike a method signature) - this named type is what
+" GET_FLOW_RANGE's CHANGING parameter and every PERFORM ... CHANGING
+" call site actually use instead.
+TYPES: tt_flow_range TYPE RANGE OF tb_sfhazba.
+
+TYPES: BEGIN OF ty_post_request_row,
+         cocode   TYPE bukrs,
+         sanc_no  TYPE tb_rfha,
+         disb_no  TYPE tb_rfha,
+         flow     TYPE tb_sfhazba,
+         due_date TYPE char10,
+         from_date TYPE char10,
+         to_date   TYPE char10,
+         group_tag TYPE char20,
+         due_amt   TYPE tpm_amount,
+       END OF ty_post_request_row.
+
+TYPES: BEGIN OF ty_overall_kpis,
+         total_invoices    TYPE i,
+         total_invoice_amt TYPE tpm_amount,
+       END OF ty_overall_kpis.
+
+DATA: go_container TYPE REF TO cl_gui_custom_container,
+      go_html      TYPE REF TO cl_gui_html_viewer.
+
+DATA: gt_cocodes     TYPE TABLE OF ty_cocode,
+      gt_customers   TYPE TABLE OF ty_customer,
+      gt_rows        TYPE TABLE OF ty_row,
+      gt_posted_rows TYPE TABLE OF ty_row,
+      gt_post_result TYPE TABLE OF ty_post_result,
+      gt_post_request TYPE TABLE OF ty_post_request_row.
+
+DATA: gv_bukrs     TYPE bukrs,
+      gv_key_from  TYPE sy-datum,
+      gv_key_to    TYPE sy-datum,
+      gt_cust_list TYPE STANDARD TABLE OF bu_partner WITH DEFAULT KEY,
+      gv_dues_fees TYPE char4 VALUE 'ALL'.
+
+DATA gv_post_last TYPE abap_bool.   " X = final row of a posting batch
+" ---------------------------------------------------------------------
+" gv_report_ran turns true the moment GENERATE_INVOICE_REPORT runs and
+" stays true for the rest of the session - same purpose as Receipt
+" Allocation's own gv_simulate_ran: lets the browser tell "nothing
+" chosen yet" apart from "chosen, but genuinely nothing matched".
+"
+" gv_sap_status/trnr/message carry the outcome of the current request
+" to the browser's own HTML toast - the only channel used for
+" success/failure, same convention as every other screen in this
+" suite; no MESSAGE statement is ever raised from inside on_sapevent.
+" ---------------------------------------------------------------------
+DATA: gv_report_ran  TYPE abap_bool,
+      gv_sap_status  TYPE char1,
+      gv_sap_trnr    TYPE string,
+      gv_sap_message TYPE string.
+
+DATA: gs_last_selection TYPE ty_last_selection.
+DATA: gs_overall_kpis TYPE ty_overall_kpis.
+
+" HTML template uploaded via SMW0, same mechanism as Receipt
+" Allocation's own ZFS_LMSDEMO_R007_HTML object - confirm the objid
+" below matches whatever it actually gets uploaded as.
+CONSTANTS: gc_mime_relid TYPE wwwdatatab-relid VALUE 'HT',
+           gc_mime_objid TYPE wwwdatatab-objid VALUE 'ZFS_LMSDEMO_R019'.
+
+" ---------------------------------------------------------------------
+" Placeholder tokens - each of these literal strings must appear
+" EXACTLY ONCE inside the matching <script type="text/plain" id="...">
+" tag's own text content in the uploaded HTML template, e.g.:
+"   <script type="text/plain" id="inv-company-codes">INV_COMPANY_CODES</script>
+" REPLACE ALL OCCURRENCES swaps that literal token for the real JSON
+" at runtime. The id="..." (kebab-case, for the browser's own
+" document.getElementById lookup) and the placeholder token text
+" (UPPER_SNAKE, for this ABAP REPLACE) are two different strings by
+" convention - id stays kebab-case, token stays UPPER_SNAKE, exactly
+" mirroring Receipt Allocation's own RA_* token set.
+" ---------------------------------------------------------------------
+CONSTANTS: gc_ph_cocodes   TYPE string VALUE 'INV_COMPANY_CODES',
+           gc_ph_customers TYPE string VALUE 'INV_CUSTOMERS',
+           gc_ph_rows      TYPE string VALUE 'INV_ROWS',
+           gc_ph_posted    TYPE string VALUE 'INV_POSTED_ROWS',
+           gc_ph_last      TYPE string VALUE 'INV_LAST_SELECTION',
+           gc_ph_ran       TYPE string VALUE 'INV_REPORT_RAN',
+           gc_ph_postres   TYPE string VALUE 'INV_POST_RESULT',
+           gc_ph_status    TYPE string VALUE '~~SAP_STATUS~~',
+           gc_ph_trnr      TYPE string VALUE '~~SAP_TRNR~~',
+           gc_ph_message   TYPE string VALUE '~~SAP_MESSAGE~~',
+           gc_ph_overall_kpis TYPE string VALUE 'INV_OVERALL_KPIS'.
+
+CLASS lcl_event_handler DEFINITION DEFERRED.
+DATA go_event_handler TYPE REF TO lcl_event_handler.
+
+CLASS lcl_event_handler DEFINITION.
+  PUBLIC SECTION.
+    METHODS on_sapevent
+      FOR EVENT sapevent OF cl_gui_html_viewer
+      IMPORTING action frame getdata postdata query_table.
+ENDCLASS.

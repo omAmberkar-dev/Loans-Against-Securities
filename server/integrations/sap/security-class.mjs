@@ -93,9 +93,9 @@ export async function readProductTypes(masterService, categories = COLLATERAL_CA
     .filter((p) => p && categories.includes(String(Number(p.category))))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
-/* The categories the loan application's collateral types come from: 10 (stocks, for
-   23C "Collateral: Equity") and 20 (mutual funds, for 26B "Inv: Mutual Funds"); the form
-   offers only those two (human, 2026-10-08). Collateral Master Maintenance keeps its own. */
+/* The categories the loan application's collateral types come from: 10 (stocks) and 20
+   (mutual funds, including 23B "Collateral: Mutual Funds" and 26B "Inv: Mutual Funds").
+   The form applies its own product-type allowlist. Collateral Master Maintenance keeps its own. */
 export const SANCTION_COLLATERAL_CATEGORIES = ["10", "20"];
 
 /*

@@ -3,7 +3,7 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { SESSION_COOKIE } from "../middleware/auth.mjs";
 import { throttleLogin } from "../middleware/login-throttle.mjs";
-import { credentialsValid, newSessionToken } from "../services/auth.mjs";
+import { credentialsValid, newSessionToken, ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const SESSION_HOURS = 8;
@@ -12,14 +12,21 @@ const SESSION_HOURS = 8;
 export async function login({ req, res }) {
   const b = await readJsonBody(req);
   throttleLogin(req.socket.remoteAddress);
-  if (!credentialsValid(b.username, b.password))
-    throw new DomainError("Incorrect username or password.", 401);
+  // Which part is wrong, said plainly, with the field to go to (the users are the demo roles,
+  // listed on the sign-in page, so naming an unknown one gives nothing away).
+  const username = typeof b.username === "string" ? b.username.trim() : "";
+  if (!username) throw new DomainError("Enter your username.", 400, { field: "username" });
+  if (!ROLES.includes(username))
+    throw new DomainError(`There is no LAS user "${username.slice(0, 40)}". Use one of: ${ROLES.join(", ")}.`, 401, { field: "username" });
+  if (typeof b.password !== "string" || !b.password) throw new DomainError("Enter your password.", 400, { field: "password" });
+  if (!credentialsValid(username, b.password))
+    throw new DomainError(`Wrong password for user ${username}. Check Caps Lock and try again.`, 401, { field: "password" });
   const token = newSessionToken();
-  createSession(token, b.username, Date.now() + SESSION_HOURS * 3600000);
+  createSession(token, username, Date.now() + SESSION_HOURS * 3600000);
   return sendJson(
     res,
     200,
-    { user: { username: b.username, role: b.username } },
+    { user: { username, role: username } },
     {
       "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
     },

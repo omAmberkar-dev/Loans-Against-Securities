@@ -16,12 +16,17 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
-import "./styles/styles.css";
+// The design system (the reference UI): tokens first (every colour, radius and space),
+// then the layers; then the LAS-only screens' sheets, which read the same tokens.
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/layout.css";
+import "./styles/pages.css";
+import "./styles/motion.css";
 import "./styles/login.css";
-import "./styles/shell.css";
+import "./styles/app.css";
 import "./styles/reports.css";
-// Day theme colours (70% white, 30% blue), after the base sheets.
-import "./styles/theme.css";
 import "./styles/vendorRequest.css";
 import "./styles/customerQueue.css";
 import { App } from "./App.jsx";

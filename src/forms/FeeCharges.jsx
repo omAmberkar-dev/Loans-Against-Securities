@@ -172,7 +172,7 @@ export function FeeCharges({ value: rows, onChange, error }) {
       </div>
       {error && (
         <small role="alert" style={{ display: "block", marginTop: 8 }}>
-          <em style={{ fontStyle: "normal", color: "#c77374" }}>{error}</em>
+          <em style={{ fontStyle: "normal" }}>{error}</em>
         </small>
       )}
     </div>

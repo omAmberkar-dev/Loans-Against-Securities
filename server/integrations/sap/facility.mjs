@@ -30,7 +30,7 @@
  */
 import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { readCollateralLines, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
+import { collateralSanctionOn, readCollateralLines, recordCollateralSanction, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
 import { postFees } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
@@ -304,11 +304,22 @@ export async function approveApplication(s, u, b, services) {
           });
         }
       }
+      // Stage 4: the collateral lines (T003) get the Sanction No and Currency INR. The
+      // approval already stands in SAP, so a refusal here is a warning, not a failure.
+      let collateralWarning = "";
+      if (p.sapSrNo && collateralSanctionOn(services.lasSanction))
+        try {
+          await recordCollateralSanction(p, progress.facility.number, services.lasSanction);
+        } catch (e) {
+          collateralWarning = `Sanction No ${progress.facility.number} was not written to the collateral lines (ZFS_LAS_WEB_T003): ${e.message}`;
+          console.error(`SAP_COLLATERAL_SANCTION_FAILED application=${b.id}: ${e.message}`);
+        }
       return {
         facility: progress.facility,
         securityDeals: progress.securityDeals,
         feesPosted: progress.feesPosted,
         lasSanctionUpdated: !!p.sapSrNo,
+        ...(collateralWarning && { collateralWarning }),
       };
     } finally {
       inFlight.delete(p.id);

@@ -132,7 +132,7 @@ function TermsModal({ onClose, onAccept }) {
 }
 
 /* `masked`: { field: what is shown } for the verified details that are not to be revealed. */
-export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, submitting, declarationsComplete }) {
+export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, submitting, declarationsComplete, editing = false }) {
   const { values } = form;
   const [termsOpen, setTermsOpen] = useState(false);
   // The terms are accepted from inside the policy, not by ticking the box.
@@ -193,7 +193,7 @@ export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, su
               <ArrowLeft size={16} /> Back
             </Button>
             <Button type="submit" disabled={!declarationsComplete || submitting}>
-              {submitting ? <><Loader /> Sending…</> : <><Send size={16} /> Send request</>}
+              {submitting ? <><Loader /> {editing ? "Reapplying…" : "Sending…"}</> : <><Send size={16} /> {editing ? "Reapply to checker" : "Send request"}</>}
             </Button>
           </div>
         </div>

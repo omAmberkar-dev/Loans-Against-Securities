@@ -32,9 +32,13 @@ import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { RiskPage } from "./pages/RiskPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
+import { emailResultLines } from "./modals/ResultModal.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
 import { tableRows } from "./tables/rows.js";
+import { PageErrorBoundary } from "./components/PageErrorBoundary.jsx";
+import { NAV } from "./layout/navigation.js";
+import { successMessage } from "./utils/messages.js";
 
 /* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
 const PAGES = {
@@ -136,9 +140,13 @@ export function App() {
          dialog, not a notice that fades. */
       if (r.warning)
         setModal({ type: "result", tone: "error", title: "SAP not updated", lines: [r.warning] });
+      // An approval that emailed the customer (a drawdown's): a dialog, so its link can be opened.
+      else if (r.email) setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [successMessage(action, payload, r), ...emailResultLines(r.email)] });
       else if (close) setModal(null);
-      // A command that created something in SAP names it (the facility number).
-      setNotice(r.message || "Saved successfully.");
+      /* What happened, in words (utils/messages.js): the server's message when it sends one
+         (it names what SAP created), else the action's own outcome. The emailed approval's
+         dialog already says it, so no second notice for the same action. */
+      if (!r.email) setNotice(successMessage(action, payload, r));
       return r;
     } catch (e) {
       setError(e.message);
@@ -216,7 +224,9 @@ export function App() {
   return (
     <WorkspaceContext.Provider value={workspace}>
       <AppShell>
-        <Page />
+        <PageErrorBoundary key={page} name={(NAV.find((n) => n[0] === page) || NAV[0])[1]}>
+          <Page />
+        </PageErrorBoundary>
       </AppShell>
     </WorkspaceContext.Provider>
   );

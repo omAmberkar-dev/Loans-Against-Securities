@@ -38,7 +38,7 @@ const goodValues = () => ({
   termsDeclaration: true,
 });
 
-async function setup(t, { lasWebOptions = {} } = {}) {
+async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
   const emails = [];
   const shared = createServer((req, res) => {
     let body = "";
@@ -78,6 +78,7 @@ async function setup(t, { lasWebOptions = {} } = {}) {
         customerType: { Individual: "1", Organization: "2" },
         msmeStatus: { Registered: "REG", "Not registered": "NRG", "Not applicable": "NA" },
         rm: {},
+        ...(statusFields && { status: { Pending: "01", Approved: "02", Rejected: "03", Reversed: "04" } }),
       },
     }),
   );
@@ -146,6 +147,35 @@ test("Send request saves the row in SAP's table; the queue reads it from SAP; no
   const workspace = JSON.parse(db.prepare("SELECT state FROM workspace WHERE id=1").get().state);
   assert.deepEqual(workspace.customerRequests || [], []);
   db.close();
+});
+
+test("a reversed request appears in the maker queue and can be edited and reapplied to the same SAP row", async (t) => {
+  const app = await setup(t, { statusFields: true });
+  const maker = await app.as("maker");
+  const checker = await app.as("checker");
+  const sent = await maker.post("/api/vendor-request/submit", { values: goodValues(), documents: {}, verificationId: "v1" });
+  const id = sent.json.requestId;
+  const returned = await checker.post("/api/command", {
+    action: "customerRequestReturn",
+    payload: { id, remarks: "Please correct the address details.", items: ["Address details"] },
+  });
+  assert.equal(returned.r.status, 200, JSON.stringify(returned.json));
+  assert.equal(app.lasWeb.state.rows[0].status, "04");
+  assert.equal(app.lasWeb.state.rows[0].Remark, "Please correct the address details. (Areas: Address details)");
+
+  const reapplied = await maker.post("/api/vendor-request/submit", {
+    requestId: id,
+    values: { ...goodValues(), registeredPostalCode: "400069", branchName: "Nariman Point" },
+    documents: {},
+  });
+  assert.equal(reapplied.r.status, 200, JSON.stringify(reapplied.json));
+  assert.equal(reapplied.json.resubmitted, true);
+  assert.equal(reapplied.json.requestId, id);
+  assert.equal(app.lasWeb.state.rows.length, 1, "reapply updates the same SAP row");
+  assert.equal(app.lasWeb.state.rows[0].status, "01");
+  assert.equal(app.lasWeb.state.rows[0].Remark, "");
+  assert.equal(app.lasWeb.state.rows[0].PostalCode, "400069");
+  assert.equal(app.lasWeb.state.rows[0].Branch, "Nariman Point");
 });
 
 test("a SAP failure on Send request is an error: no row, no email, no local copy", async (t) => {

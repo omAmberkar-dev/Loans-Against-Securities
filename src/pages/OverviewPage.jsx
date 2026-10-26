@@ -54,14 +54,14 @@ export function OverviewPage() {
           compact(total("market")),
           "Across approved securities",
           ShieldCheck,
-          "teal",
+          "green",
         )}
         {stat(
           "Available drawing power",
           compact(total("available")),
           "Net of utilized facility limits",
           TrendingUp,
-          "purple",
+          "navy",
         )}
         {stat(
           "Margin shortfalls",
@@ -149,7 +149,7 @@ export function OverviewPage() {
               "Review drawdowns and servicing requests",
               "loans",
               WalletCards,
-              "purple",
+              "navy",
             ],
           ].map(([title, sub, target, Icon, tone]) => (
             <button
@@ -205,7 +205,7 @@ export function OverviewPage() {
             <div
               className="donut"
               style={{
-                background: `conic-gradient(#3479d1 0 ${(distribution[0].value / (total("market") || 1)) * 100}%, #2baf9c 0 ${((distribution[0].value + distribution[1].value) / (total("market") || 1)) * 100}%, #9071d6 0 100%)`,
+                background: `conic-gradient(var(--chart-1) 0 ${(distribution[0].value / (total("market") || 1)) * 100}%, var(--chart-2) 0 ${((distribution[0].value + distribution[1].value) / (total("market") || 1)) * 100}%, var(--chart-3) 0 100%)`,
               }}
             >
               <div>
@@ -218,7 +218,7 @@ export function OverviewPage() {
                 <p key={d.type}>
                   <i
                     style={{
-                      background: ["#3479d1", "#2baf9c", "#9071d6"][i],
+                      background: ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"][i],
                     }}
                   />
                   {d.type}

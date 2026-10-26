@@ -9,6 +9,8 @@ import {
   CAPABILITIES,
   UNSUPPORTED,
   createRequest,
+  decideRequest,
+  filterFor,
   getRequest,
   listRequests,
   markApproved,
@@ -16,8 +18,9 @@ import {
   setStatus,
 } from "../integrations/sap/customer-requests.mjs";
 import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
+import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../services/vendor-request-rules.mjs";
+import { LAS_STATUS } from "../../src/utils/lasStatus.js";
 import { DomainError, permissions } from "../services/index.mjs";
-import { MIN_REASON_LENGTH } from "../services/vendor-request-rules.mjs";
 
 const store = () => sapService("lasWeb");
 /* The most rows a screen loads at once; SAP's own count says when there are more. */
@@ -49,6 +52,30 @@ export async function createInSap(values, user) {
   const request = await createRequest(store(), values, user.username);
   auditLog(user, "Submitted", request.id);
   return request;
+}
+
+/*
+ * The maker's correction of a reversed request with no SAP customer (human, 2026-10-19): the SAME
+ * row gets the corrected values, Status 01 again and the remark cleared. Only its maker may reapply;
+ * an approved customer whose approval was reversed cannot be resubmitted. A changed email is
+ * verified first (`verifyNewEmail`), before SAP is written.
+ */
+export async function resubmitInSap(id, values, user, verifyNewEmail = async () => {}) {
+  const row = await getRequest(store(), id);
+  if (!row) throw new DomainError("Record not found.", 404);
+  const request = rowToRequest(row);
+  if (String(user.username).toLowerCase() !== String(request.createdBy).toLowerCase())
+    throw new DomainError("Only the maker who sent this request can correct and resubmit it.");
+  if (request.status !== "Reversed" || request.sapCustomer)
+    throw new DomainError("Only a reversed request awaiting maker correction can be reapplied.");
+  const pan = String(values.pan || "").trim().toUpperCase();
+  const { rows } = await listRequests(store(), { where: filterFor({ pan }), top: 2 });
+  const other = rows.find((r) => r.RequestID !== id);
+  if (other) throw new DomainError(`A customer request for this PAN already exists in SAP (${other.RequestID}).`);
+  if (String(values.vendorEmail || "").trim().toLowerCase() !== String(request.email || "").trim().toLowerCase()) await verifyNewEmail();
+  const resubmitted = await decideRequest(store(), id, { etag: request.etag, code: LAS_STATUS.pending, remark: "", by: user.username, values });
+  auditLog(user, "Resubmitted", id);
+  return resubmitted;
 }
 
 /*
@@ -88,6 +115,44 @@ async function approve({ req, res, user, id }) {
     message: `Customer request approved. SAP customer ${approved.sapCustomer}${
       failures.length ? `, but an email notification failed: ${failures.join(" ")}` : ". The customer and the maker have been emailed."
     }`,
+  });
+}
+
+/*
+ * The checker's Reject (final, Status 03) or Return for correction (Status 04, back to the maker),
+ * with the remark in SAP's `remark` (human, 2026-10-19). Checked before anything is written: the
+ * checker's role, not the maker, a pending request, a remark of at least MIN_REASON_LENGTH. A
+ * rejection emails the customer its reason; a return emails nobody (the maker sees it in the queue).
+ */
+async function decide({ res, user, action, payload }) {
+  const reject = action === "customerRequestReject";
+  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.");
+  const row = await getRequest(store(), payload?.id);
+  if (!row) throw new DomainError("Record not found.", 404);
+  const request = rowToRequest(row);
+  if (user.username === request.createdBy) throw new DomainError("Maker and checker must be different users.");
+  if (request.status !== "Pending") throw new DomainError(reject ? "Only a pending request can be rejected." : "Only a pending request can be returned for correction.");
+  const text = String((reject ? payload.reason : payload.remarks) ?? "").trim();
+  if (text.length < MIN_REASON_LENGTH)
+    throw new DomainError(reject ? `Enter a rejection reason of at least ${MIN_REASON_LENGTH} characters.` : `Enter correction remarks of at least ${MIN_REASON_LENGTH} characters.`);
+  // The areas to correct (the form's parts) travel in the remark: SAP keeps no list of them.
+  const areas = reject ? [] : [...new Set((Array.isArray(payload.items) ? payload.items : []).filter((x) => CORRECTION_AREAS.includes(x)))];
+  const remark = areas.length ? `${text} (Areas: ${areas.join(", ")})` : text;
+  const decided = await decideRequest(store(), request.id, { etag: request.etag, code: reject ? LAS_STATUS.rejected : LAS_STATUS.reversed, remark, by: user.username });
+  auditLog(user, reject ? "Rejected" : "Returned", request.id, remark);
+  if (!reject)
+    return sendJson(res, 200, { ok: true, id: request.id, message: `Request ${request.id} returned to ${request.createdBy} for correction. SAP keeps it as returned (Status 04) with your remarks.` });
+  let failure = "";
+  try {
+    await notifyRequestRejected({ request: decided, reason: text });
+  } catch (e) {
+    failure = e.message;
+    console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${request.id}: ${e.message}`);
+  }
+  return sendJson(res, 200, {
+    ok: true,
+    id: request.id,
+    message: `Request ${request.id} rejected. SAP keeps it as rejected (Status 03) with your reason. ${failure ? `The customer was not emailed: ${failure}` : "The customer has been emailed the reason."}`,
   });
 }
 
@@ -136,10 +201,8 @@ async function reverse({ res, user, id, reason }) {
 
 /** POST /api/command for the customerRequest* actions. */
 export async function sapCustomerRequestCommand({ req, res, user, body }) {
-  const { id, reason } = body.payload || {};
-  if (body.action === "customerRequestApprove") return approve({ req, res, user, id });
-  if (body.action === "customerRequestReject") return reject({ res, user, id, reason });
-  if (body.action === "customerRequestReverse") return reverse({ res, user, id, reason });
-  // Return, resubmit, and a submit that is not through the Send request endpoint.
+  if (body.action === "customerRequestApprove") return approve({ req, res, user, id: body.payload?.id });
+  if (body.action === "customerRequestReject" || body.action === "customerRequestReturn") return decide({ res, user, action: body.action, payload: body.payload || {} });
+  // A resubmission goes through the Send request endpoint; any other action is unknown here.
   throw new DomainError(UNSUPPORTED, 501);
 }

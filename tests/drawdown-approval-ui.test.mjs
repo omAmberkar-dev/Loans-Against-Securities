@@ -34,7 +34,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
     url: "http://localhost/#loans",
     runScripts: "outside-only",
     pretendToBeVisual: true,
-    virtualConsole: new VirtualConsole(),
+    virtualConsole: new VirtualConsole().sendTo(console),
   });
   const state = seed();
   const maker = { username: "maker", role: "maker" },
@@ -121,8 +121,8 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   for (const gone of ["Repayment", "Fees", "Reference", "Beneficiary"])
     assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
   for (const dd of dialog().querySelectorAll(".dd-approval dd")) assert.notEqual(dd.textContent.trim(), "", "no blank value");
-  // Footer: Close | Reject | Approve.
-  assert.deepEqual([...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim()), ["Close", "Reject", "Approve"]);
+  // Footer: Close | Drawdown memo | Reject | Push Back | Approve.
+  assert.deepEqual([...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim()), ["Close", "Drawdown memo", "Reject", "Push Back", "Approve"]);
 
   // Reject without remarks: an inline error, nothing sent.
   button("Reject").click();

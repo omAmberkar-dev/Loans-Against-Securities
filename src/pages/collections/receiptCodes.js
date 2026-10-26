@@ -31,5 +31,6 @@ export const utrTypeLabel = (code) => describe(UTR_TYPES, code);
 export const purposeLabel = (code) => describe(COLLECTION_PURPOSES, code);
 
 /* LAS's receipt statuses (server/services/receipts.mjs) as the screens word them. */
-export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", allocated: "Allocated" };
-export const statusLabel = (status) => (status === RECEIPT_STATUS.awaiting ? "Awaiting approval" : status);
+export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", returned: "Reversed", allocated: "Allocated" };
+export const statusLabel = (status) =>
+  status === RECEIPT_STATUS.awaiting ? "Awaiting approval" : status === RECEIPT_STATUS.returned ? "Returned to maker" : status;

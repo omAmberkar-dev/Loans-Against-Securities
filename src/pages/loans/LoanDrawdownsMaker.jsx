@@ -14,7 +14,8 @@ import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
 import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
-import { createDrawdown, drawdownRows, loadFacilities } from "./loanService.js";
+import { statusOf } from "./loanRules.js";
+import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
@@ -50,11 +51,11 @@ export function LoanDrawdownsMaker() {
     [facilities, data],
   );
 
-  async function create(facility, form) {
-    const record = await createDrawdown(facility, form);
+  async function create(facility, form, request) {
+    const record = request ? await resubmitDrawdown(request, form) : await createDrawdown(facility, form);
     setTarget(null);
     setNotice(
-      `${record.message || `Drawdown request ${record.requestId} created.`} Facility ${facility.facilityNo || facility.id}: sent to the checker for approval.`,
+      `${record.message || `Drawdown request ${record.requestId} ${request ? "resubmitted" : "created"}.`} Facility ${facility.facilityNo || facility.id}: sent to the checker for approval.`,
     );
     await reload();
   }
@@ -71,14 +72,30 @@ export function LoanDrawdownsMaker() {
     );
   // "+ Drawdown" on a facility with no LAS application says why at once, rather than
   // after the form is filled in (createDrawdown would refuse it).
-  const startDrawdown = (f) => (f.applicationId ? setTarget(f) : openFacility(f));
+  const startDrawdown = (f) => (f.applicationId ? setTarget({ facility: f }) : openFacility(f));
+  function editReturned(request) {
+    const facility = facilities?.find((f) => f.applicationId === request.proposalId);
+    if (!facility) {
+      setError("This returned drawdown's facility is not available for editing.");
+      return;
+    }
+    setTarget({ facility, request });
+  }
+
+  /* The tabs' attention counts, from the data each tab already shows (no extra request) and
+     refreshed with it: facilities expiring soon (draw or renew before the end date), and
+     drawdowns the checker returned for correction, which wait on the maker's Edit & Resubmit. */
+  const expiring = rows.filter((f) => statusOf(f.endDate) === "EXPIRING SOON").length;
+  // The same rows the List's Edit & Resubmit button appears on (DrawdownList.jsx).
+  const returned = drawdownRows(drawdowns.records).filter((r) => r.status === "Returned" && r.requestId).length;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <>
       <Tabs
         items={[
-          ["workbench", "Drawdown Workbench"],
-          ["list", "List of Drawdowns"],
+          ["workbench", "Drawdown Workbench", { count: expiring, label: `${plural(expiring, "facility is", "facilities are")} expiring soon` }],
+          ["list", "List of Drawdowns", { count: returned, label: `${plural(returned, "drawdown was", "drawdowns were")} returned to you for correction` }],
         ]}
         active={view}
         onSelect={setView}
@@ -111,12 +128,14 @@ export function LoanDrawdownsMaker() {
           loading={drawdowns.loading}
           error={drawdowns.error}
           onOpen={openDrawdown}
+          onEdit={editReturned}
           active={view === "list"}
         />
       </div>
       {target && (
         <DrawdownModal
-          facility={rows.find((f) => f.id === target.id) || target}
+          facility={rows.find((f) => f.id === target.facility.id) || target.facility}
+          request={target.request}
           onClose={() => setTarget(null)}
           onCreate={create}
         />

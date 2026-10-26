@@ -309,7 +309,7 @@ test("rows come back newest first, counted, paged and filtered by SAP", async (t
   assert.equal(page.rows[0].RequestID, b.id, "newest first");
   assert.equal((await listRequests(fake.service, { top: 1, skip: 1 })).rows[0].RequestID, a.id);
   assert.deepEqual((await listRequests(fake.service, { where: filterFor({ pan: "bbbbb2222b" }) })).rows.map((r) => r.RequestID), [b.id]);
-  assert.equal(filterFor({ status: "Pending", search: "zen" }), "(status eq '01' or (status eq '' and BusinessPartner eq '')) and (contains(ClientName,'ZEN') or contains(Pan,'ZEN') or contains(Gstin,'ZEN') or contains(Email,'ZEN') or contains(MobileNo,'ZEN') or contains(City,'ZEN'))");
+  assert.equal(filterFor({ status: "Pending", search: "zen" }), "BusinessPartner eq '' and (status eq '01' or status eq '') and (contains(ClientName,'ZEN') or contains(Pan,'ZEN') or contains(Gstin,'ZEN') or contains(Email,'ZEN') or contains(MobileNo,'ZEN') or contains(City,'ZEN'))");
   assert.equal(filterFor({ status: "Reversed" }), "status eq '04'");
   assert.equal(filterFor({ pan: "abcde1234f", open: true }), "status ne '03' and status ne '04' and Pan eq 'ABCDE1234F'");
 });

@@ -10,6 +10,7 @@ import fsLogo from "../assets/fs-logo.png";
 import { signIn } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
+import { flagFieldSoon } from "../utils/fieldFocus.js";
 // Matches the DSA visual demo captcha; this is not a server-side security control.
 const ErrorBox = ({ error }) =>
   error ? (
@@ -23,7 +24,8 @@ const newCaptcha = () =>
     { length: 5 },
     () => CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)],
   ).join("");
-const INK = ["#1d3f66", "#0a6ed1", "#2a5d8f", "#164a7d", "#3a6ea5"];
+// The captcha is drawn in the text colour at five strengths, so it follows the theme.
+const INK = [1, 0.78, 0.9, 0.7, 0.84];
 function Captcha({ code, onRefresh }) {
   const jitter = (i, seed) => ((code.charCodeAt(i) * seed) % 100) / 100;
   return (
@@ -41,7 +43,8 @@ function Captcha({ code, onRefresh }) {
             y1={7 + jitter(i, 37) * 27}
             x2="150"
             y2={6 + jitter(i, 71) * 28}
-            stroke="#a9c0d6"
+            stroke="currentColor"
+            strokeOpacity="0.28"
             strokeWidth="1"
           />
         ))}
@@ -52,7 +55,8 @@ function Captcha({ code, onRefresh }) {
             y={29 + jitter(i, 53) * 6}
             fontSize={20 + jitter(i, 29) * 5}
             fontWeight="700"
-            fill={INK[i % INK.length]}
+            fill="currentColor"
+            fillOpacity={INK[i % INK.length]}
             transform={`rotate(${(jitter(i, 61) * 28 - 14).toFixed(1)} ${15 + i * 27} 24)`}
           >
             {ch}
@@ -76,7 +80,9 @@ export function LoginPage({ onLogin }) {
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // The field the error is about: username, password or captcha.
+    [bad, setBad] = useState("");
   const [captcha, setCaptcha] = useState(newCaptcha),
     [captchaInput, setCaptchaInput] = useState("");
   const refreshCaptcha = () => {
@@ -85,17 +91,32 @@ export function LoginPage({ onLogin }) {
   };
   async function submit(e) {
     e.preventDefault();
+    const form = e.currentTarget;
+    const fail = (field, message) => {
+      setBad(field);
+      setError(message);
+      flagFieldSoon(field, form);
+    };
+    if (!username.trim()) return fail("username", "Enter your username.");
+    if (!password) return fail("password", "Enter your password.");
+    if (!captchaInput.trim()) return fail("captcha", "Enter the captcha code shown in the picture.");
     if (captchaInput.trim().toUpperCase() !== captcha) {
-      setError("That captcha code does not match. Please try the new code.");
       refreshCaptcha();
-      return;
+      return fail("captcha", "The captcha code does not match. Type the new code shown.");
     }
     setBusy(true);
     setError("");
+    setBad("");
     try {
-      onLogin((await signIn(username, password)).user);
-    } catch (e) {
-      setError(e.message);
+      onLogin((await signIn(username.trim(), password)).user);
+    } catch (err) {
+      setError(
+        err.status >= 500 || !err.status
+          ? `Could not sign in: ${err.message}`
+          : err.message,
+      );
+      setBad(err.field || "");
+      if (err.field) flagFieldSoon(err.field, form);
       refreshCaptcha();
     } finally {
       setBusy(false);
@@ -178,23 +199,27 @@ export function LoginPage({ onLogin }) {
         </footer>
       </section>
       <section className="login-panel">
-        <form onSubmit={submit} className="login-card">
+        <form onSubmit={submit} className="login-card" noValidate>
           <h2>Welcome back</h2>
           <p>Sign In To Continue To LAS Central.</p>
           <span className="login-rule" aria-hidden="true" />
           <Field
             label="Username"
+            field="username"
+            className={bad === "username" ? "has-error" : ""}
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => (setUsername(e.target.value), bad === "username" && setBad(""))}
             autoComplete="username"
+            aria-invalid={bad === "username"}
             required
           />
-          <Field label="Password">
+          <Field label="Password" field="password" className={bad === "password" ? "has-error" : ""}>
             <div className="password-control">
               <input
                 type={show ? "text" : "password"}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => (setPassword(e.target.value), bad === "password" && setBad(""))}
+                aria-invalid={bad === "password"}
                 placeholder="Enter your password"
                 autoComplete="current-password"
                 required
@@ -208,7 +233,7 @@ export function LoginPage({ onLogin }) {
               </button>
             </div>
           </Field>
-          <div className="field">
+          <div className={"field" + (bad === "captcha" ? " has-error" : "")} data-field="captcha">
             <span>
               Captcha<b> *</b>
             </span>
@@ -216,7 +241,8 @@ export function LoginPage({ onLogin }) {
               <Captcha code={captcha} onRefresh={refreshCaptcha} />
               <input
                 value={captchaInput}
-                onChange={(e) => setCaptchaInput(e.target.value)}
+                onChange={(e) => (setCaptchaInput(e.target.value), bad === "captcha" && setBad(""))}
+                aria-invalid={bad === "captcha"}
                 placeholder="Enter the code"
                 aria-label="Captcha code"
                 autoComplete="off"
@@ -227,9 +253,9 @@ export function LoginPage({ onLogin }) {
             </div>
           </div>
           <ErrorBox error={error} />
-          <Button disabled={busy}>
+          <Button loading={busy}>
             {busy ? "Signing in…" : "Sign in"}
-            <ArrowRight size={18} />
+            {!busy && <ArrowRight size={18} />}
           </Button>
           <div className="demo-login">
             <span>Local demonstration</span>

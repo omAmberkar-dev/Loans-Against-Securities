@@ -16,11 +16,12 @@ export const productTypeOptions = () =>
   );
 
 /* The security classes, as the Collateral Master Maintenance table lists them. */
-/* The loan application's collateral types (human, 2026-10-08): SAP's 23C "Collateral:
-   Equity" shown as Equity, and 26B "Inv: Mutual Funds" as MF's. Only those SAP returns are
-   offered; the SAP code is what a line saves. */
+/* The loan application's collateral types: SAP's 23C "Collateral: Equity" shown as
+   Equity, 23B "Collateral: Mutual Funds" shown as Mutual Fund, and 26B "Inv: Mutual Funds"
+   shown as MF's. Only those SAP returns are offered; the SAP code is what a line saves. */
 export const SANCTION_COLLATERAL_TYPES = [
   { code: "23C", label: "Equity" },
+  { code: "23B", label: "Mutual Fund" },
   { code: "26B", label: "MF's" },
 ];
 export const sanctionCollateralTypeOptions = () =>

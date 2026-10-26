@@ -3,14 +3,14 @@ import { ensureBankKey } from "./bank-key.mjs";
 import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createDrawdownRow, decideDrawdownRow, drawdownRowPath } from "./drawdown.mjs";
+import { createDrawdownRow, decideDrawdownRow, drawdownRowPath, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction } from "./loan-sanction.mjs";
 import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./fee-register.mjs";
 import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
-import { createReceiptRows, decideReceiptRow } from "./receipt.mjs";
+import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
 import { postAllocation } from "./allocation.mjs";
 import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
 
@@ -467,9 +467,9 @@ export async function prepareCommand(s, u, action, b, configPath) {
     return { lasDrawdown, ...(fee && { feeRegistered: fee }) };
   }
   /* The checker's decision on a drawdown. Approve: the drawdown's TRM deal
-     (Interest Rate Instrument) and its interest frequency first (irate.mjs), then its
-     LasDrawdown row (status 02 and the deal number). Reject: the row's status 03 only.
-     Other requests are LAS's own. */
+     (Interest Rate Instrument), its interest frequency and fees, and its settlement first
+     (irate.mjs), then its LasDrawdown row (status 02 and the deal number). Reject: the
+     row's status 03 only. Other requests are LAS's own. */
   if (action === "requestDecide") {
     const r = s.requests.find((x) => x.id === b.id);
     if (r?.type !== "Drawdown") return undefined;
@@ -487,16 +487,26 @@ export async function prepareCommand(s, u, action, b, configPath) {
       const lasDrawdownStatus = await decideDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), instrument?.number);
       return { ...(instrument && { instrument }), ...(lasDrawdownStatus && { lasDrawdownStatus }) };
     } catch (e) {
-      // The deal and its frequency are made: the next Approve reuses them.
-      if (instrument) e.sapProgress = { number: instrument.number, companyCode: instrument.companyCode, frequencySet: true, feesPosted: instrument.feesPosted };
+      // The deal is made and complete (settled, or SAP refused that): the next Approve reuses it.
+      if (instrument)
+        e.sapProgress = {
+          number: instrument.number,
+          companyCode: instrument.companyCode,
+          frequencySet: true,
+          feesPosted: instrument.feesPosted,
+          settled: instrument.settled,
+          activityCategory: instrument.activityCategory,
+        };
       throw e;
     }
+    if (action === "drawdownResubmit")
+      return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
-  if (action === "receiptApprove" || action === "receiptReject")
+  if (action === "receiptApprove" || action === "receiptReject" || action === "receiptReturn")
     return {
       receiptDecision: await decideReceiptRow(
         s,
@@ -507,6 +517,8 @@ export async function prepareCommand(s, u, action, b, configPath) {
         action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
       ),
     };
+  if (action === "receiptResubmit")
+    return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };
   /* The checker's allocation run: the waterfall, worked out again on SAP's latest dues and
      receipts, posted due by due to T008 and T007 (allocation.mjs). */
   if (action === "allocationPost")

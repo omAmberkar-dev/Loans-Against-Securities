@@ -40,11 +40,28 @@ export const verifyIdentity = (type, value) =>
 export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
+export const getAllocationBook = (companyCode, keyDate) =>
+  request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
+// The Invoicing screen: the Invoice Report of a company code and due date range, and Post
+// to Finance (TBB1) for one deal up to a due date, a test run unless testRun is false.
+export const getInvoiceReport = ({ companyCode, dueFrom, dueTo }) =>
+  request(`/sap/invoice-report?${new URLSearchParams({ companyCode, dueFrom, dueTo })}`);
+export const postInvoice = ({ companyCode, deal, dueDate, flowIds, testRun = true }) =>
+  request("/sap/invoice-posting", { companyCode, deal, dueDate, flowIds, testRun });
+// A customer's name, address and GSTIN (API_BUSINESS_PARTNER), for its invoice PDF.
+export const getCustomerDetails = (partner) => request(`/sap/customer-details?${new URLSearchParams({ partner })}`);
+// One TRM product type's name (ZFS_SD_TRMMASTER), for the Sanction Memo.
+export const getProductType = (code) => request(`/sap/product-type?${new URLSearchParams({ code })}`);
 // Reports & audit: the DPD / Ageing Report (key date required; ranges optional).
 export const getDpdReport = ({ keyDate, customer = "", disbursement = "", testRun = true }) =>
   request(`/reports/dpd?${new URLSearchParams({ keyDate, customer, disbursement, testRun: String(testRun) })}`);
-export const getAllocationBook = (companyCode, keyDate) =>
-  request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
+// Postings to SAP (checker only), each a test run unless testRun is false: a TRM deal's
+// flows (TreasuryFlow), TBB1 for one deal (PostFlows), an FI journal entry (JournalEntry).
+export const getTreasuryFlows = ({ companyCode, deal }) =>
+  request(`/sap/treasury-flows?${new URLSearchParams({ companyCode, deal })}`);
+export const postTreasuryFlows = ({ companyCode, deal, dueDate = "", postingDate = "", documentDate = "", testRun = true }) =>
+  request("/sap/flow-posting", { companyCode, deal, dueDate, postingDate, documentDate, testRun });
+export const postJournalEntry = ({ testRun = true, ...entry }) => request("/sap/journal-entry", { ...entry, testRun });
 // A company code's disbursements, dues (T008), receipts with excess (T007) and pending
 // requests, for the Prepayment screen.
 export const getPrepaymentBook = (companyCode) => request(`/sap/prepayment-book?${new URLSearchParams({ companyCode })}`);

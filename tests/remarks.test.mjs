@@ -22,13 +22,13 @@ test("the remarks field: a required multi-line box, or required for one choice o
   const f = remarks("reason", "Rejection remarks");
   assert.equal(f.type, "textarea");
   assert.notEqual(f.required, false);
-  assert.equal(f.check({ reason: "  " }), "Enter the remarks.");
+  assert.equal(f.check({ reason: "  " }), "A remark is required to reject or reverse: say why, so the maker can see it on the record.");
   assert.equal(f.check({ reason: "PAN mismatch" }), "");
   // Remarks needed to Reject, optional to Approve.
   const g = remarks("reason", "Remarks", { when: (v) => v.decision === "Reject" });
   assert.equal(g.required, false);
   assert.equal(g.check({ decision: "Approve", reason: "" }), "");
-  assert.equal(g.check({ decision: "Reject", reason: "" }), "Enter the remarks.");
+  assert.equal(g.check({ decision: "Reject", reason: "" }), "A remark is required to reject or reverse: say why, so the maker can see it on the record.");
 });
 
 test("each rejection or return is refused without remarks and keeps them when given", () => {

@@ -6,9 +6,9 @@
  * Reject needs the checker's remarks, which the server already requires as its reason.
  * A row raised outside LAS has no request, so it can only be read here. The maker opens
  * the same view from the List of Drawdowns (its Drawdown Request ID link), read-only: no remarks
- * box and no decision.
+ * box and no decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
  */
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -17,6 +17,8 @@ import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
+import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
+import { flagFieldSoon } from "../../utils/fieldFocus.js";
 
 const DASH = "–";
 const shown = (v) => (v === undefined || v === null || v === "" ? DASH : v);
@@ -32,6 +34,8 @@ const STATUS = {
   Pending: ["PENDING APPROVAL", "amber"],
   Approved: ["APPROVED", "green"],
   Rejected: ["REJECTED", "red"],
+  Returned: ["RETURNED TO MAKER", "amber"],
+  Reversed: ["RETURNED TO MAKER", "amber"],
   "Not in LAS": ["NOT IN LAS", "blue"],
 };
 
@@ -148,13 +152,13 @@ function DrawdownApprovalBody({ d, canDecide }) {
       )}
 
       {pending ? (
-        <label className="dd-remarks">
+        <label className={"dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`}>
           <span>Checker Remarks</span>
           <textarea
             rows="3"
             value={st.remarks}
             aria-invalid={!!st.error || undefined}
-            placeholder="Required to reject"
+            placeholder="Required to reject or push back"
             onChange={(e) => st.set({ remarks: e.target.value, error: "" })}
           />
           {st.error && (
@@ -179,28 +183,51 @@ function DrawdownDecision({ d }) {
   const { act, busy } = useWorkspace();
   const st = useRemarks(remarksOf(d.id));
   const [doing, setDoing] = useState("");
+  const processing = useRef(false);
   const decide = (decision) => {
-    if (decision === "Reject" && !st.remarks.trim())
-      return st.set({ error: "Enter the checker remarks to reject this drawdown." });
+    // The remarks box is taken to (scrolled to, focused, flashed) when it is what is wrong.
+    const toRemarks = () => flagFieldSoon(`dd-remarks-${d.id}`);
+    if (decision !== "Approve" && !st.remarks.trim()) {
+      // Approve needs no remark; Reject and Push Back do (human, 2026-10-26).
+      st.set({
+        error: `Enter the checker remarks to ${decision === "Reject" ? "reject" : "push back"} this drawdown: a remark is required, and the maker will see it.`,
+      });
+      return toRemarks();
+    }
+    if (processing.current) return;
+    st.set({ error: "" });
+    processing.current = true;
     setDoing(decision);
     act("requestDecide", { id: d.requestId, decision, reason: st.remarks.trim() })
-      .catch(() => {})
-      .finally(() => setDoing(""));
+      // SAP's or the server's refusal, under the remarks where the checker is looking, not
+      // only at the top of the dialog.
+      .catch((e) => {
+        st.set({ error: `${decision === "Reject" ? "Not rejected" : "Not approved"}: ${e.message}` });
+        toRemarks();
+      })
+      .finally(() => {
+        processing.current = false;
+        setDoing("");
+      });
   };
   const label = (decision) =>
     doing === decision ? (
       <>
-        <Loader label={decision === "Approve" ? "Approving" : "Rejecting"} /> {decision === "Approve" ? "Approving…" : "Rejecting…"}
+        <Loader label={decision === "Approve" ? "Approving" : decision === "Reject" ? "Rejecting" : "Pushing back"} />{" "}
+        {decision === "Approve" ? "Approving…" : decision === "Reject" ? "Rejecting…" : "Pushing back…"}
       </>
     ) : (
-      decision
+      decision === "Pushback" ? "Push Back" : decision
     );
   return (
     <>
-      <Button danger disabled={busy} onClick={() => decide("Reject")}>
+      <Button danger disabled={busy || !!doing} onClick={() => decide("Reject")}>
         {label("Reject")}
       </Button>
-      <Button disabled={busy} onClick={() => decide("Approve")}>
+      <Button secondary disabled={busy || !!doing} onClick={() => decide("Pushback")}>
+        {label("Pushback")}
+      </Button>
+      <Button disabled={busy || !!doing} onClick={() => decide("Approve")}>
         {label("Approve")}
       </Button>
     </>
@@ -218,6 +245,8 @@ export function drawdownApprovalDetail(workspace, d) {
       </span>
     ),
     body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,
+    // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).
+    tools: <DrawdownMemoButton d={d} />,
     actions: workspace.checker && d.status === "Pending" && d.requestId && <DrawdownDecision d={d} />,
   };
 }

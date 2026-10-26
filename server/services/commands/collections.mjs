@@ -9,7 +9,15 @@
 import { businessDate } from "../calendar.mjs";
 import { DomainError } from "../errors.mjs";
 import { accrue, allocate, issueInvoice, journal } from "../ledger.mjs";
-import { MAX_RECEIPTS_PER_SUBMISSION, RECEIPT_STATUS, buildReceipt } from "../receipts.mjs";
+import {
+  COLLECTION_PURPOSES,
+  MAX_RECEIPT_AMOUNT,
+  MAX_RECEIPTS_PER_SUBMISSION,
+  MAX_UTR_LENGTH,
+  RECEIPT_STATUS,
+  UTR_TYPES,
+  buildReceipt,
+} from "../receipts.mjs";
 import {
   check,
   find,
@@ -21,6 +29,15 @@ import {
   text,
   today,
 } from "../validation.mjs";
+const required = (value, label) => {
+  check(typeof value === "string" && value.trim(), `${label} is required.`);
+  return value.trim();
+};
+const oneOf = (options, value, label) => {
+  const code = required(value, label);
+  check(options.some((option) => option.value === code), `${label} "${code}" is not one of the listed values.`);
+  return code;
+};
 export const collectionsCommands = {
   /*
    * e-NACH mandate. Registered by a maker and activated by a checker, like every
@@ -170,6 +187,29 @@ export const collectionsCommands = {
     r.status = RECEIPT_STATUS.rejected;
     r.rejectedBy = u.username;
     r.rejectedOn = today();
+  },
+  receiptReturn(s, u, b) {
+    const r = find(s.receipts, b.id);
+    check(r.status === RECEIPT_STATUS.awaiting, "Receipt has already been processed.");
+    own(u, r);
+    r.reason = text(b.reason, "Pushback remarks");
+    r.status = RECEIPT_STATUS.returned;
+    r.returnedBy = u.username;
+    r.returnedOn = today();
+  },
+  receiptResubmit(s, u, b) {
+    const r = find(s.receipts, b.id);
+    check(r.status === RECEIPT_STATUS.returned, "Only a receipt returned by the checker can be resubmitted.");
+    check(String(r.createdBy || "").toLowerCase() === String(u.username || "").toLowerCase(), "Only the maker who raised this receipt can edit and resubmit it.");
+    r.purpose = oneOf(COLLECTION_PURPOSES, b.purpose, "Purpose of Collection");
+    r.utrType = oneOf(UTR_TYPES, b.utrType, "UTR Type");
+    r.utrNo = required(b.utrNo, "UTR No.");
+    check(r.utrNo.length <= MAX_UTR_LENGTH, `UTR No. may have at most ${MAX_UTR_LENGTH} characters.`);
+    r.amount = round(number(b.amount, 0.01));
+    check(r.amount <= MAX_RECEIPT_AMOUNT, `Receipt Amount may be at most ${MAX_RECEIPT_AMOUNT.toLocaleString("en-IN")}.`);
+    r.status = RECEIPT_STATUS.awaiting;
+    r.resubmittedBy = u.username;
+    r.resubmittedOn = today();
   },
   receiptAllocate(s, u, b) {
     const r = find(s.receipts, b.id);

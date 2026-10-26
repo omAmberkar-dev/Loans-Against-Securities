@@ -9,7 +9,7 @@ function authHeaderFor(name,auth){
   if(auth.kind!=='basic')throw new Error(`auth "${name}": only kind "basic" is supported.`);
   if(!auth.user||!auth.passwordEnv)throw new Error(`auth "${name}": kind "basic" needs both "user" and "passwordEnv".`);
   const password=process.env[auth.passwordEnv];
-  if(!password)throw new MissingSecretError(`Environment variable ${auth.passwordEnv} is not set. Copy .env.example to .env and fill it in; the password is never stored in config/.`);
+  if(!password)throw new MissingSecretError(`SAP password not set: environment variable ${auth.passwordEnv} is empty. Put the SAP password in .env (copy .env.example) and restart the LAS server; the password is never stored in config/.`);
   return 'Basic '+Buffer.from(`${auth.user}:${password}`).toString('base64');
 }
 
@@ -31,9 +31,10 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
     if(def.kind!=='odata')throw new Error(`service "${key}": kind must be "odata" (got "${def.kind}").`);
     if(!def.base||!/^https?:\/\//.test(def.base))throw new Error(`service "${key}": "base" must be an absolute http(s) URL.`);
     if(!def.client)throw new Error(`service "${key}": an SAP service needs "client" (the sap-client value).`);
-    let authHeader,unavailable;
+    let authHeader,unavailable,user,passwordEnv;
     if(def.auth){
       const authDef=authDefs[def.auth];
+      user=authDef?.user;passwordEnv=authDef?.passwordEnv;
       if(!authDef)throw new Error(`service "${key}": auth "${def.auth}" is not defined in the "auth" block.`);
       try{
         if(!headers.has(def.auth))headers.set(def.auth,authHeaderFor(def.auth,authDef));
@@ -46,7 +47,7 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
     // timeoutMs is configurable so tests can exercise the timeout path without waiting 30s.
     // logon: who LAS signs in as, for the message when SAP refuses it (never the password).
     const logon=def.auth?{user:authDefs[def.auth].user,passwordEnv:authDefs[def.auth].passwordEnv}:undefined;
-    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable});
+    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable,user,passwordEnv});
   }
   return services;
 }
@@ -62,13 +63,18 @@ export const UNREACHABLE_MESSAGE='The request to SAP did not complete (network, 
    as a name that does not resolve or a connection that cannot be opened. */
 export function unreachableReason(error){
   const code=error?.code||'';
-  if(/timed out/.test(error?.message||''))return 'SAP did not answer in time.';
-  if(['ENOTFOUND','EAI_AGAIN'].includes(code))return 'The SAP server name could not be resolved: check that the VPN is connected.';
-  if(['ECONNREFUSED','ETIMEDOUT','EHOSTUNREACH','ENETUNREACH','ENETDOWN'].includes(code))return 'No connection to the SAP server could be opened: check that the VPN is connected.';
-  if(['ECONNRESET','EPIPE','ECONNABORTED'].includes(code)||/socket hang up/.test(error?.message||''))return 'The connection to SAP was dropped mid-request.';
-  if(/CERT|TLS|SSL/.test(code))return 'The secure connection to SAP could not be set up.';
+  if(/timed out/.test(error?.message||''))return 'SAP did not answer in time: the VPN may have dropped, or SAP is busy. Check that FortiVPN is connected and try again.';
+  if(['ENOTFOUND','EAI_AGAIN'].includes(code))return 'VPN not connected: the SAP server name could not be resolved. Connect FortiVPN and try again.';
+  if(['ECONNREFUSED','ETIMEDOUT','EHOSTUNREACH','ENETUNREACH','ENETDOWN'].includes(code))return 'VPN not connected: no connection to the SAP server could be opened. Connect FortiVPN and try again (if it is connected, SAP itself may be down).';
+  if(['ECONNRESET','EPIPE','ECONNABORTED'].includes(code)||/socket hang up/.test(error?.message||''))return 'The connection to SAP was dropped mid-request (the VPN may have disconnected). Check FortiVPN and try again.';
+  if(/CERT|TLS|SSL/.test(code))return 'The secure (TLS) connection to SAP could not be set up.';
   return '';
 }
+/* SAP's 401: the user/password LAS signs in to SAP with was refused. Named plainly, since
+   every retry with the same password counts towards SAP locking the user. */
+export const sapLoginMessage=(service)=>`SAP login failed: SAP rejected the password for SAP user ${service.user||'(see config/sap-services.json)'} (HTTP 401). Correct ${service.passwordEnv||'the SAP password'} in .env and restart the LAS server. Do not retry with the same password: SAP locks the user after repeated failures.`;
+/* SAP's 403 that is not an expired CSRF token: the user signed in but lacks the authorisation. */
+export const sapForbiddenMessage=(service)=>`SAP refused access (HTTP 403): SAP user ${service.user||''} is not authorised for this service (${service.key}). Ask the SAP basis team for the role, or check the SAP Gateway error log (/IWFND/ERROR_LOG).`;
 export const NON_JSON_MESSAGE='SAP answered with a response LAS could not read. The response is in the LAS server log; check the SAP Gateway error log (/IWFND/ERROR_LOG).';
 /* SAP's 401 is its logon page ("Anmeldung fehlgeschlagen"): the user or password LAS signs in
    with was refused, for every service on that logon (seen 2026-10-16 as "SAP refused the flow
@@ -178,6 +184,9 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     // sometimes session detail, and it must never reach the browser. Log it here and hand the
     // caller a fixed sentence; the status is untouched, so the answered/unreachable contract holds.
     try{parsed=res.raw?JSON.parse(res.raw):{};}catch{console.error(`SAP service "${service.key}" returned a non-JSON ${res.status} body:`,res.raw.slice(0,500));parsed={error:{message:{value:res.status===401?logonRefusedMessage(service):NON_JSON_MESSAGE}}};}
+    // A refused login, or a refused authorisation without SAP's own words: say which.
+    if(res.status===401)parsed={error:{message:{value:sapLoginMessage(service)}}};
+    else if(res.status===403&&parsed?.error?.message?.value===NON_JSON_MESSAGE)parsed={error:{message:{value:sapForbiddenMessage(service)}}};
     return {status:res.status,body:parsed};
   };
   try{
@@ -201,9 +210,10 @@ export async function sapRequest(service,method,path,query='',body=undefined,ext
     // browser by app.mjs. Keep the detail in the server log and return a fixed sentence.
     console.error(`SAP service "${service.key}" ${method} ${path} did not complete:`,error?.message||String(error));
     const reason=unreachableReason(error);
-    return {status:502,body:{error:{message:{value:reason?`${reason} ${UNREACHABLE_MESSAGE}`:UNREACHABLE_MESSAGE}}}};
+    return {status:502,body:{error:{message:{value:reason||UNREACHABLE_MESSAGE}}}};
   }
 }
+
 
 /* A read whose answer is not JSON (a service's $metadata, XML): its status and raw text, for
    LAS's own use only; never pass `raw` to the browser, as an error page carries the host. A

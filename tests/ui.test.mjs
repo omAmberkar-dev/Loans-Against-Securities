@@ -90,7 +90,7 @@ test("React screens render and application form persists through the API boundar
       else if (url === "/api/sap/company-codes") data = { records: SAP_CODES };
       else if (url === "/api/sap/business-partners") data = { records: SAP_PARTNERS };
       else if (url === "/api/sap/product-types") data = { records: SAP_PRODUCT_TYPES };
-      // The application's collateral types: SAP's categories 10 and 20, the form keeps 23C and 26B.
+      // The application's collateral types: SAP categories 10 and 20; the form allows 23C, 23B and 26B.
       else if (url === "/api/sap/sanction-collateral-types")
         data = {
           records: [
@@ -440,8 +440,8 @@ test("React screens render and application form persists through the API boundar
   }
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  // Only Equity (23C) and MF's (26B), whatever else SAP returns.
-  assert.deepEqual(await options("Collateral type", 1), ["Equity", "MF's"]);
+  // The sanction form includes its configured Equity and mutual-fund product types.
+  assert.deepEqual(await options("Collateral type", 1), ["Equity", "Mutual Fund", "MF's"]);
   await pick("Collateral type", 1, "MF's");
   // That type's securities in the collateral master: class – name – ISIN. 200302 has
   // no LTV, so it is listed but flagged if chosen.

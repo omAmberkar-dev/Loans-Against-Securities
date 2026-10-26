@@ -1,0 +1,373 @@
+/*
+ * The checker's Invoice Report (Invoicing page), after the SAP prototype the human gave on
+ * 2026-10-15: the screen "Invoice HTML" and its ABAP ZFS_LMSDEMO_R019 (GENERATE_INVOICE_REPORT,
+ * GET_POSTED_ROWS, EXECUTE_POST_INVOICES / POST_ONE_ROW). What the prototype reads and does,
+ * and where LAS takes it from (every read from SAP, per request; LAS keeps nothing):
+ *
+ *   eligible disbursements  ZFS_LMSDEMO_T005 booked + approved drawdowns → LasDrawdown rows
+ *                    that hold their TRM deal (TransactionNo), with the sanction, customer
+ *                    and terms LAS already reads (workspace/sap-workspace.mjs)
+ *   the deal's flows        TPM13 (RTPM_TRL_SHOW_FLOWS) and VTBFHAPO at the latest activity
+ *                    (MAX RFHAZU) → TreasuryFlow of ZFS_SD_TRMFLOWPOST, at the deal's latest
+ *                    FinancialInstrumentActivity, by due date (FinTransFlowPaymentDueDate)
+ *   posted or not           VTBFHAPO-SBEWEBE = '2' → FinTransFlowPostingStatus "2" (DS4,
+ *                    2026-10-15: 0, 1, 2, 3 and 4 occur; only 2 is posted, as the prototype)
+ *   Dues / Fees             Dues are 1110, 1140, 1120 and 1200; Fees every other flow; money
+ *                    paid out (1100, 1106: flow category 10) is neither. GST (1915 IGST, 1916
+ *                    CGST, 1917 SGST; lasAllocation.defaults.GstFlowTypes) is shown on its
+ *                    fee, the one of the same deal and due date
+ *   interest rate, method   FTR_IRATE_STRUC_GET, SZBMETH → the drawdown's own InterestRate and
+ *                    InterestCalculationMethod in LasDrawdown, on the interest flow (1200)
+ *   posted invoices         ZFS_LMSDEMO_T018 → not in SAP's services. The Invoiced tab is the
+ *                    flows SAP shows posted, each with the FI document TBB1 made for it:
+ *                    JournalEntry (ZFS_SD_FIACCDOC) with DocumentReferenceID = the deal,
+ *                    PostingDate = the flow's due date and a line of the flow's amount (as
+ *                    the T1 documents of deal 9990/23000068 are, checked 2026-10-15)
+ *   TBB1                    RFTBBB00 per RFHA and flow type, as a background job → PostFlows
+ *                    per deal and due date. PostFlows takes no flow type: SAP posts the
+ *                    deal's flows due up to the date, so the request lists the deal's other
+ *                    unposted flows it may post too, for the checker to see before posting
+ *   invoice number          NUMBER_GET_NEXT on the prototype's range (FY:yy-yy/n) and its
+ *                    T018 row → no SAP number range or register is exposed, so LAS shows no
+ *                    invoice number and makes none up (as receipts and allocations)
+ *
+ * Read quirk (DS4, 2026-10-15): TreasuryFlow answers HTTP 500 for a posted flow when
+ * FinTransFlowPostingDate is selected ("invalid value '01.01.20'"), so it is never selected.
+ */
+import { DomainError } from "../../services/index.mjs";
+import { gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
+import { FLOW_SET, postFlows } from "./flow-posting.mjs";
+import { JOURNAL_ENTRY_SET } from "./accounting-document.mjs";
+import { readAll, readDrawdownProductTypes } from "./security-class.mjs";
+
+const text = (v) => String(v ?? "").trim();
+const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
+const quote = (v) => String(v ?? "").replace(/'/g, "''");
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const cents = (v) => Math.round(Math.abs(Number(v) || 0) * 100);
+
+/* The prototype's Dues flows (c_dues_flow): repayment, annuity, final repayment, interest. */
+export const DUES_FLOWS = ["1110", "1140", "1120", "1200"];
+export const INTEREST_FLOW = "1200";
+/* FinTransFlowPostingStatus of a posted flow (VTBFHAPO-SBEWEBE '2'). */
+export const POSTED_STATUS = "2";
+/* Every TreasuryFlow field the report uses, FinTransFlowPostingDate left out (see above). */
+export const FLOW_SELECT = [
+  "CompanyCode",
+  "FinancialTransaction",
+  "FinancialInstrumentActivity",
+  "FinTransFlowCreationDate",
+  "FinTransFlowCreationTime",
+  "FinTransFlowNumber",
+  "FinancialInstrumentProductType",
+  "FinTransFlowCategory",
+  "FinTransFlowType",
+  "FinTransFlowPaytAmt",
+  "FinTransFlowPaytAmtCrcy",
+  "FinTransFlowPaymentDueDate",
+  "FinTransFlowPostingStatus",
+  "FinTransFlowPostingBlkgReason",
+].join(",");
+/* Deals per TreasuryFlow / JournalEntry request: keeps the $filter well under URL limits. */
+const CHUNK = 15;
+const chunks = (list) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, i * CHUNK + CHUNK));
+
+/* The selection, checked before SAP is read: Company Code and both due dates (the screen's
+   required fields). Throws one DomainError naming every problem. */
+export function invoiceQuery({ companyCode, dueFrom, dueTo } = {}) {
+  const q = { companyCode: text(companyCode), dueFrom: text(dueFrom), dueTo: text(dueTo) };
+  const problems = [];
+  if (!q.companyCode) problems.push("Select the company code.");
+  if (!ISO_DATE.test(q.dueFrom) || !ISO_DATE.test(q.dueTo)) problems.push("Enter the due date range (from and to, YYYY-MM-DD).");
+  else if (q.dueFrom > q.dueTo) problems.push('The due date "from" is later than the "to" date.');
+  if (problems.length) throw new DomainError(problems.join(" "));
+  return q;
+}
+
+/*
+ * LAS's TRM deals in a company code: each approved drawdown that holds its deal, with the
+ * sanction, customer and terms it was made with. Keyed by the deal without leading zeros.
+ */
+export function lasDeals(s, companyCode) {
+  const deals = new Map();
+  for (const r of s.requests || []) {
+    const deal = unpadded(r.sapInstrument?.number);
+    if (r.type !== "Drawdown" || !deal || text(r.sapInstrument?.companyCode || "") !== companyCode) continue;
+    const p = (s.proposals || []).find((x) => x.id === r.proposalId);
+    const customer = unpadded(p?.partner);
+    deals.set(deal, {
+      deal,
+      drawdownNo: text(r.sapSrNo),
+      sanctionNo: unpadded(p?.sanctionNo),
+      customer,
+      customerName: (s.customers || []).find((c) => unpadded(c.sapCustomer) === customer)?.name || text(p?.partnerDesc),
+      rate: r.terms?.rate ?? null,
+      calcMethod: text(r.terms?.interestCalc),
+    });
+  }
+  return deals;
+}
+
+/* The flows of some deals as SAP holds them now (every page, every activity). */
+export async function readDealsFlows(service, companyCode, deals) {
+  const rows = [];
+  for (const part of chunks(deals)) {
+    const filter = `CompanyCode eq '${quote(companyCode)}' and (${part.map((d) => `FinancialTransaction eq '${quote(d)}'`).join(" or ")})`;
+    rows.push(...(await readAll(service, FLOW_SET, `$filter=${encodeURIComponent(filter)}&$select=${FLOW_SELECT}`, "deals' flows")));
+  }
+  return rows;
+}
+
+/* Only each deal's latest activity, as the prototype keeps MAX(RFHAZU). */
+export function latestActivity(rows) {
+  const latest = new Map();
+  for (const r of rows) {
+    const d = unpadded(r.FinancialTransaction),
+      a = Number(r.FinancialInstrumentActivity) || 0;
+    if (!latest.has(d) || a > latest.get(d)) latest.set(d, a);
+  }
+  return rows.filter((r) => (Number(r.FinancialInstrumentActivity) || 0) === latest.get(unpadded(r.FinancialTransaction)));
+}
+
+/* One flow's identity: the TreasuryFlow key, as one string. */
+export const treasuryFlowId = (r) =>
+  [r.CompanyCode, unpadded(r.FinancialTransaction), r.FinancialInstrumentActivity, r.FinTransFlowCreationDate, r.FinTransFlowCreationTime, r.FinTransFlowNumber].map(text).join("|");
+
+const isPosted = (r) => text(r.FinTransFlowPostingStatus) === POSTED_STATUS;
+const blockOf = (r) => {
+  const b = text(r.FinTransFlowPostingBlkgReason);
+  return b && b !== "0" ? b : "";
+};
+
+/*
+ * TreasuryFlow rows (latest activity) → the report's rows: one per due or fee of a LAS deal,
+ * money paid out left out, GST on its fee. With a range, only flows due in it.
+ * `deals` from lasDeals, `types` from readFlowTypes, `gst` lasAllocation's GstFlowTypes,
+ * `products` code → name.
+ */
+export function invoiceRows(flows, { deals, types, gst = {}, products = new Map(), dueFrom = "", dueTo = "" }) {
+  const gstKind = new Map(Object.entries(gst).map(([kind, flow]) => [text(flow), kind]));
+  const inRange = (d) => (!dueFrom || d >= dueFrom) && (!dueTo || d <= dueTo);
+  const rows = [],
+    gstFlows = [];
+  for (const f of flows) {
+    const deal = deals.get(unpadded(f.FinancialTransaction));
+    const flowType = text(f.FinTransFlowType),
+      dueDate = text(f.FinTransFlowPaymentDueDate);
+    const type = types.get(flowType);
+    if (!deal || type?.category === PAID_OUT_CATEGORY || text(f.FinTransFlowCategory) === PAID_OUT_CATEGORY || !inRange(dueDate)) continue;
+    const base = {
+      id: treasuryFlowId(f),
+      companyCode: text(f.CompanyCode),
+      disbursementNo: deal.deal,
+      flowType,
+      flowName: type?.name || "",
+      dueDate,
+      amount: cents(f.FinTransFlowPaytAmt) / 100,
+      currency: text(f.FinTransFlowPaytAmtCrcy) || "INR",
+      postingStatus: text(f.FinTransFlowPostingStatus),
+      invoiced: isPosted(f),
+      blocked: blockOf(f),
+    };
+    if (gstKind.has(flowType)) {
+      gstFlows.push({ ...base, kind: gstKind.get(flowType) });
+      continue;
+    }
+    const due = DUES_FLOWS.includes(flowType);
+    const product = text(f.FinancialInstrumentProductType);
+    rows.push({
+      ...base,
+      sanctionNo: deal.sanctionNo,
+      drawdownNo: deal.drawdownNo,
+      customer: deal.customer,
+      customerName: deal.customerName,
+      productType: product,
+      productName: products.get(product) || "",
+      kind: due ? "Due" : "Fee",
+      interestRate: flowType === INTEREST_FLOW && deal.rate !== null && deal.rate !== undefined ? Number(deal.rate) : null,
+      calcMethod: flowType === INTEREST_FLOW ? deal.calcMethod : "",
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      gstFlows: [],
+      documents: [],
+    });
+  }
+  // GST on its fee: the same deal and due date, posted or not alike (the prototype's
+  // "same disbursement, same exact due date"). GST with no such fee stays a row of its own.
+  for (const g of gstFlows) {
+    const fee = rows.find((r) => r.kind === "Fee" && r.disbursementNo === g.disbursementNo && r.dueDate === g.dueDate && r.invoiced === g.invoiced);
+    if (fee) {
+      fee[g.kind] = Math.round((fee[g.kind] + g.amount) * 100) / 100;
+      fee.gstFlows.push({ id: g.id, flowType: g.flowType, flowName: g.flowName, amount: g.amount, kind: g.kind });
+      if (g.blocked && !fee.blocked) fee.blocked = g.blocked;
+      continue;
+    }
+    const deal = deals.get(g.disbursementNo);
+    const { kind, ...rest } = g;
+    rows.push({
+      ...rest,
+      sanctionNo: deal.sanctionNo,
+      drawdownNo: deal.drawdownNo,
+      customer: deal.customer,
+      customerName: deal.customerName,
+      productType: "",
+      productName: "",
+      kind: "Fee",
+      interestRate: null,
+      calcMethod: "",
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      gstFlows: [],
+      documents: [],
+    });
+  }
+  return rows.sort(
+    (a, b) =>
+      a.dueDate.localeCompare(b.dueDate) ||
+      Number(a.customer) - Number(b.customer) ||
+      Number(a.disbursementNo) - Number(b.disbursementNo) ||
+      a.flowType.localeCompare(b.flowType) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+/*
+ * The FI documents TBB1 made for the posted rows: JournalEntry of the company code, posted
+ * in the range, whose DocumentReferenceID is one of the deals. A row takes the documents
+ * of its deal posted on its due date with a line of its amount (or of its amount with its
+ * GST), not reversed. Returns the rows' documents by row id.
+ */
+export async function readInvoiceDocuments(service, { companyCode, dueFrom, dueTo }, rows) {
+  const posted = rows.filter((r) => r.invoiced);
+  const deals = [...new Set(posted.map((r) => r.disbursementNo))];
+  const docs = [];
+  for (const part of chunks(deals)) {
+    const filter =
+      `CompanyCode eq '${quote(companyCode)}' and PostingDate ge ${dueFrom} and PostingDate le ${dueTo} and ` + `(${part.map((d) => `DocumentReferenceID eq '${quote(d)}'`).join(" or ")})`;
+    const query =
+      `$filter=${encodeURIComponent(filter)}&$select=CompanyCode,FiscalYear,AccountingDocument,AccountingDocumentType,PostingDate,DocumentReferenceID,IsReversed` +
+      `&$expand=${encodeURIComponent("_Item($select=AccountingDocumentItem,AmountInTransactionCurrency)")}`;
+    docs.push(...(await readAll(service, JOURNAL_ENTRY_SET, query, "FI documents")));
+  }
+  const byRow = new Map();
+  for (const r of posted) {
+    const amounts = new Set([cents(r.amount), cents(r.amount + r.cgst + r.sgst + r.igst)]);
+    const found = docs.filter(
+      (d) =>
+        unpadded(d.DocumentReferenceID) === r.disbursementNo &&
+        text(d.PostingDate) === r.dueDate &&
+        d.IsReversed !== true &&
+        (d._Item || []).some((i) => amounts.has(cents(i.AmountInTransactionCurrency))),
+    );
+    byRow.set(
+      r.id,
+      found.map((d) => ({ accountingDocument: text(d.AccountingDocument), fiscalYear: text(d.FiscalYear), type: text(d.AccountingDocumentType), postingDate: text(d.PostingDate) })),
+    );
+  }
+  return byRow;
+}
+
+/* SAP's product type names (ZFS_SD_TRMMASTER); a failed read only loses the names. */
+async function productNames(master) {
+  try {
+    return new Map((await readDrawdownProductTypes(master)).map((p) => [p.code, p.name]));
+  } catch {
+    return new Map();
+  }
+}
+
+/*
+ * GET /api/sap/invoice-report: every due and fee of LAS's deals in the company code falling
+ * due in the range, each To Be Invoiced or Invoiced as SAP's posting status says, the
+ * Invoiced ones with their FI documents. A failed document read does not fail the report:
+ * the rows come back with documentsError saying so.
+ */
+export async function readInvoiceReport(s, selection, { flows: flowService, master, allocation, fi }) {
+  const q = invoiceQuery(selection);
+  const deals = lasDeals(s, q.companyCode);
+  if (!deals.size) return { ...q, rows: [], deals: 0, documentsError: "" };
+  const [raw, types, products] = await Promise.all([readDealsFlows(flowService, q.companyCode, [...deals.keys()]), readFlowTypes(master), productNames(master)]);
+  const rows = invoiceRows(latestActivity(raw), { deals, types, gst: gstTypesOf(allocation), products, dueFrom: q.dueFrom, dueTo: q.dueTo });
+  let documentsError = "";
+  if (rows.some((r) => r.invoiced))
+    try {
+      const docs = await readInvoiceDocuments(fi, q, rows);
+      for (const r of rows) r.documents = docs.get(r.id) || [];
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e;
+      documentsError = e.message;
+    }
+  return { ...q, rows, deals: deals.size, documentsError };
+}
+
+/* Postings at SAP right now, by company code and deal: a second click is refused. */
+const busy = new Set();
+
+/*
+ * POST /api/sap/invoice-posting: Post to Finance for one deal, the prototype's POST_ONE_ROW.
+ * Body { companyCode, deal, dueDate, flowIds, testRun }: the flows the checker picked
+ * (rows and their GST, by treasuryFlowId) and the date TBB1 posts up to (the latest of
+ * theirs). A test run unless testRun is false.
+ *
+ * As the prototype, the deal's flows are read live first: a flow no longer in SAP, already
+ * posted, or due after the date is refused before anything is sent. Then PostFlows runs for
+ * the deal and the date. Its answer is returned with the flows picked and the deal's other
+ * unposted flows due up to the date (`alsoDue`), which TBB1 may post with them, money paid
+ * out included.
+ */
+export async function postInvoiceFlows(s, body = {}, { flows: flowService, master, allocation }) {
+  const companyCode = text(body.companyCode),
+    deal = unpadded(body.deal),
+    dueDate = text(body.dueDate);
+  const ids = Array.isArray(body.flowIds) ? [...new Set(body.flowIds.map(text).filter(Boolean))] : [];
+  const problems = [];
+  if (!companyCode) problems.push("Select the company code.");
+  if (!/^\d{1,13}$/.test(deal)) problems.push("Name the deal (Disbursement No).");
+  if (!ISO_DATE.test(dueDate)) problems.push("Give the due date to post up to (YYYY-MM-DD).");
+  if (!ids.length) problems.push("Pick the flows to post.");
+  if (body.testRun !== undefined && typeof body.testRun !== "boolean") problems.push("Test run must be true or false.");
+  if (problems.length) throw new DomainError(problems.join(" "));
+  const testRun = body.testRun !== false;
+  const deals = lasDeals(s, companyCode);
+  if (!deals.has(deal)) throw new DomainError(`Deal ${deal} is not a LAS disbursement in company code ${companyCode}.`, 404);
+
+  const key = `${companyCode}/${deal}`;
+  if (!testRun && busy.has(key)) throw new DomainError(`Deal ${deal} is already being posted in SAP. Wait for it to finish.`, 409);
+  if (!testRun) busy.add(key);
+  try {
+    const [raw, types] = await Promise.all([readDealsFlows(flowService, companyCode, [deal]), readFlowTypes(master)]);
+    const live = latestActivity(raw);
+    const byId = new Map(live.map((f) => [treasuryFlowId(f), f]));
+    const refused = [];
+    for (const id of ids) {
+      const f = byId.get(id);
+      const what = f ? `${text(f.FinTransFlowType)} due ${text(f.FinTransFlowPaymentDueDate)}` : "";
+      if (!f) refused.push("A picked flow is no longer in SAP at the deal's latest activity (the deal changed); read the report again.");
+      else if (isPosted(f)) refused.push(`Flow ${what} is already posted in SAP.`);
+      else if (text(f.FinTransFlowPaymentDueDate) > dueDate) refused.push(`Flow ${what} falls due after ${dueDate}.`);
+    }
+    if (refused.length) throw Object.assign(new DomainError(`Deal ${deal}: ${[...new Set(refused)].join(" ")}`, 409), { changed: true });
+
+    const name = (f) => types.get(text(f.FinTransFlowType))?.name || "";
+    const flowOf = (f) => ({
+      id: treasuryFlowId(f),
+      flowType: text(f.FinTransFlowType),
+      flowName: name(f),
+      dueDate: text(f.FinTransFlowPaymentDueDate),
+      amount: cents(f.FinTransFlowPaytAmt) / 100,
+      paidOut: text(f.FinTransFlowCategory) === PAID_OUT_CATEGORY || types.get(text(f.FinTransFlowType))?.category === PAID_OUT_CATEGORY,
+      blocked: blockOf(f),
+    });
+    const picked = ids.map((id) => flowOf(byId.get(id)));
+    const alsoDue = live
+      .filter((f) => !ids.includes(treasuryFlowId(f)) && !isPosted(f) && text(f.FinTransFlowPaymentDueDate) <= dueDate)
+      .map(flowOf)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.flowType.localeCompare(b.flowType));
+    const result = await postFlows(flowService, { companyCode, deal, dueDate, testRun });
+    return { companyCode, deal, dueDate, testRun, picked, alsoDue, documents: result.documents };
+  } finally {
+    if (!testRun) busy.delete(key);
+  }
+}

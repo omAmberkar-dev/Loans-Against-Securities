@@ -152,7 +152,6 @@ const receiptRow = (over = {}) => ({
   UtrType: "N",
   UtrNo: "UTR-1",
   Zpurpose: "08",
-  // Edm.Decimal since 2026-10-15; ZbAmt 0 while initial.
   Amount: 2500.5,
   Currency: "INR",
   Zstatus: "02",
@@ -275,7 +274,7 @@ test("the book: open dues of the company code up to the key date, money paid out
 });
 
 test("posting: ZaAmt grows by what each run allocates; the receipt keeps what is left; two receipts can pay one due", async () => {
-  const receipts = [receiptRow({ Amount: "600.00" }), receiptRow({ SrNo: "10000002", UtrNo: "UTR-2", ZrecDate: "2026-10-15", Amount: "300.00" })];
+  const receipts = [receiptRow({ Amount: 600 }), receiptRow({ SrNo: "10000002", UtrNo: "UTR-2", ZrecDate: "2026-10-15", Amount: 300 })];
   await live({ flows: [flowRow({ Zamt: 1000, ZaAmt: 100 })], receipts }, async ({ db, cfg, writes }) => {
     const { allocationRun } = await post(workspace(db), checker, SANCTION, cfg);
     assert.deepEqual(allocationRun.results.map((r) => [r.status, r.allocated, r.unallocated, r.posted, r.full]), [["S", 900, 0, 1, 1]]);
@@ -293,7 +292,7 @@ test("posting: ZaAmt grows by what each run allocates; the receipt keeps what is
     assert.deepEqual(done.receipts.find((r) => r.srNo === "10000002").allocations.map((a) => [a.amount, a.remaining]), [[1000, 0]]);
   });
   // A later run adds to ZaAmt; the receipt's remainder carries over.
-  await live({ flows: [flowRow({ Zamt: 1000 })], receipts: [receiptRow({ Amount: "1500.00" })] }, async ({ db, cfg }) => {
+  await live({ flows: [flowRow({ Zamt: 1000 })], receipts: [receiptRow({ Amount: 1500 })] }, async ({ db, cfg }) => {
     await post(workspace(db), checker, SANCTION, cfg, "2026-11-30");
     assert.deepEqual([db.flows[0].ZaAmt, db.flows[0].ZaFull, db.receipts[0].ZbAmt], [1000, true, 500]);
     db.flows.push(flowRow({ ZtransFlow: "3", Zamt: 800, ZpayDate: "2026-12-31", ZdueDate: "2026-12-31" }));
@@ -306,7 +305,7 @@ test("posting: a due SAP changed meanwhile is skipped and named; the run goes on
   const flows = [flowRow({ ZtransFlow: "2" }), flowRow({ ZtransFlow: "3", ZpayDate: "2026-12-15", ZdueDate: "2026-12-15", Zamt: 500 })];
   // Another user allocates 100 to the first due between LAS's read and its post.
   const onFlowRead = (db, n) => n === 1 && Object.assign(db.flows[0], { ZaAmt: 100 });
-  await live({ flows, receipts: [receiptRow({ Amount: "5000.00" })], onFlowRead }, async ({ db, cfg, writes }) => {
+  await live({ flows, receipts: [receiptRow({ Amount: 5000 })], onFlowRead }, async ({ db, cfg, writes }) => {
     const { allocationRun } = await post(workspace(db), checker, SANCTION, cfg);
     const [r] = allocationRun.results;
     assert.deepEqual([r.status, r.posted, r.dues, r.allocated], ["S", 1, 2, 500]);
@@ -349,10 +348,10 @@ test("posting: checker only; a run with nothing to allocate is not posted; two r
 
 test("posting: cancelled and written-off receipts are never used; a customer run uses customer-level receipts last", async () => {
   const receipts = [
-    receiptRow({ SrNo: "10000001", ZcancFlag: true, Amount: "900.00" }),
-    receiptRow({ SrNo: "10000002", ZwriteOff: "X", Amount: "900.00" }),
-    receiptRow({ SrNo: "10000003", SanctionNo: "", DisbursementNo: "", ZrecDate: "2026-10-01", Amount: "700.00" }),
-    receiptRow({ SrNo: "10000004", DisbursementNo: "", ZrecDate: "2026-10-20", Amount: "400.00" }),
+    receiptRow({ SrNo: "10000001", ZcancFlag: true, Amount: 900 }),
+    receiptRow({ SrNo: "10000002", ZwriteOff: "X", Amount: 900 }),
+    receiptRow({ SrNo: "10000003", SanctionNo: "", DisbursementNo: "", ZrecDate: "2026-10-01", Amount: 700 }),
+    receiptRow({ SrNo: "10000004", DisbursementNo: "", ZrecDate: "2026-10-20", Amount: 400 }),
   ];
   await live({ flows: [flowRow()], receipts }, async ({ db, cfg }) => {
     const s = workspace(db);

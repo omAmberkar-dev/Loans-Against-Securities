@@ -23,7 +23,7 @@ import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
-import { COLLECTION_PURPOSES, UTR_TYPES, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
+import { COLLECTION_PURPOSES, RECEIPT_STATUS, UTR_TYPES, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import {
   companyOptions,
   customerOptions,
@@ -46,12 +46,13 @@ const COLUMN_CLASS = ["rc-c-customer", "rc-c-sanction", "rc-c-disb", "rc-c-purpo
 const OPTIONAL = ["Sanction", "Disbursement No."];
 
 export function CreateReceiptTab() {
-  const { reload, setNotice } = useWorkspace();
+  const { reload, setNotice, user } = useWorkspace();
   // { loading } → { companies, partners, sanctions, disbursements } or { error }.
   const [lookups, setLookups] = useState({ loading: true });
   const [companyCode, setCompanyCode] = useState(""),
     [rows, setRows] = useState(() => [newRow()]),
     [marked, setMarked] = useState([]),
+    [editing, setEditing] = useState(null),
     // { company: message, [row key]: { field: message } }
     [errors, setErrors] = useState({}),
     [busy, setBusy] = useState(false),
@@ -102,6 +103,30 @@ export function CreateReceiptTab() {
     setRows((list) => list.filter((r) => !marked.includes(r.key)));
     setMarked([]);
   }
+  function editReturned(receipt) {
+    setEditing(receipt);
+    setCompanyCode(receipt.companyCode);
+    setRows([{
+      key: ++nextKey,
+      customer: receipt.customerCode,
+      sanctionNo: receipt.sanctionNo,
+      disbursement: receipt.disbursementId || "",
+      purpose: receipt.purpose,
+      utrType: receipt.utrType,
+      utrNo: receipt.utrNo,
+      date: receipt.date,
+      amount: String(receipt.amount),
+    }]);
+    setMarked([]);
+    setErrors({});
+    setProblems([]);
+  }
+  function cancelEdit() {
+    setEditing(null);
+    setRows([newRow()]);
+    setErrors({});
+    setProblems([]);
+  }
 
   function validate() {
     const e = {};
@@ -135,8 +160,16 @@ export function CreateReceiptTab() {
     sending.current = true;
     setBusy(true);
     try {
-      const r = await runCommand("receiptSubmit", {
-        receipts: rows.map((x) => ({
+      const r = editing
+        ? await runCommand("receiptResubmit", {
+            id: editing.id,
+            purpose: rows[0].purpose,
+            utrType: rows[0].utrType,
+            utrNo: rows[0].utrNo.trim(),
+            amount: Number(rows[0].amount),
+          })
+        : await runCommand("receiptSubmit", {
+            receipts: rows.map((x) => ({
           companyCode,
           customer: x.customer,
           sanctionNo: x.sanctionNo,
@@ -146,13 +179,14 @@ export function CreateReceiptTab() {
           utrNo: x.utrNo.trim(),
           date: x.date,
           amount: Number(x.amount),
-        })),
-      });
+            })),
+          });
       // SAP's receipt numbers (ZFS_LAS_WEB_T007 SrNo, number range ZFS_LAS03).
-      const ids = r.receiptNos || String(r.id).split(", ");
+      const ids = editing ? [editing.srNo || editing.id] : r.receiptNos || String(r.id).split(", ");
       setRows([newRow()]);
       setMarked([]);
-      setNotice(`${ids.length} receipt${ids.length === 1 ? "" : "s"} submitted for approval: Receipt No. ${ids.join(", ")}.`);
+      setEditing(null);
+      setNotice(`${editing ? "Receipt" : `${ids.length} receipt${ids.length === 1 ? "" : "s"}`} ${editing ? "resubmitted" : "submitted"} for approval: Receipt No. ${ids.join(", ")}.`);
       await reload();
     } catch (err) {
       // Nothing was stored: the server accepts a submission whole or not at all.
@@ -174,7 +208,7 @@ export function CreateReceiptTab() {
         className="rc-card"
         title={
           <>
-            Create Receipts
+            {editing ? `Correct Receipt ${editing.srNo || editing.id}` : "Create Receipts"}
             <span className="rc-pill">
               {rows.length} row{rows.length === 1 ? "" : "s"} • {marked.length} marked
             </span>
@@ -199,15 +233,15 @@ export function CreateReceiptTab() {
                 <span>
                   Company code<em> *</em>
                 </span>
-                <Combo label="Company code" options={companies} value={companyCode} onChange={pickCompany} invalid={!!errors.company} />
+                <Combo label="Company code" options={companies} value={companyCode} onChange={pickCompany} disabled={!!editing} invalid={!!errors.company} />
                 {errors.company && <small className="rc-err" role="alert">{errors.company}</small>}
               </label>
               <div className="rc-entry-actions">
-                <Button type="button" secondary onClick={addRow} disabled={busy}>
+                <Button type="button" secondary onClick={addRow} disabled={busy || !!editing}>
                   <Plus size={16} />
                   Add Row
                 </Button>
-                <Button type="button" secondary danger onClick={deleteMarked} disabled={busy || !marked.length}>
+                <Button type="button" secondary danger onClick={deleteMarked} disabled={busy || !!editing || !marked.length}>
                   <Trash2 size={15} />
                   Delete Marked
                 </Button>
@@ -237,18 +271,18 @@ export function CreateReceiptTab() {
                     return (
                       <tr key={r.key} className={marked.includes(r.key) ? "marked" : undefined}>
                         <td className="rc-tick">
-                          <input type="checkbox" aria-label={`Mark row ${n}`} checked={marked.includes(r.key)} onChange={() => toggle(r.key)} />
+                          <input type="checkbox" aria-label={`Mark row ${n}`} checked={marked.includes(r.key)} onChange={() => toggle(r.key)} disabled={!!editing} />
                         </td>
                         <td className="rc-c-customer">
-                          <Combo label={`Customer, row ${n}`} options={customers} value={r.customer} onChange={set(r.key, "customer")} disabled={!customers.length} invalid={!!errors[r.key]?.customer} placeholder={hint(companyCode, "Company code", customers, "Customer")} />
+                          <Combo label={`Customer, row ${n}`} options={customers} value={r.customer} onChange={set(r.key, "customer")} disabled={!!editing || !customers.length} invalid={!!errors[r.key]?.customer} placeholder={hint(companyCode, "Company code", customers, "Customer")} />
                           {err(r.key, "customer")}
                         </td>
                         <td className="rc-c-sanction">
-                          <Combo label={`Sanction, row ${n}`} options={sanctions} value={r.sanctionNo} onChange={set(r.key, "sanctionNo")} disabled={!sanctions.length} invalid={!!errors[r.key]?.sanctionNo} placeholder={hint(r.customer, "Customer", sanctions, "Sanction")} />
+                          <Combo label={`Sanction, row ${n}`} options={sanctions} value={r.sanctionNo} onChange={set(r.key, "sanctionNo")} disabled={!!editing || !sanctions.length} invalid={!!errors[r.key]?.sanctionNo} placeholder={hint(r.customer, "Customer", sanctions, "Sanction")} />
                           {err(r.key, "sanctionNo")}
                         </td>
                         <td className="rc-c-disb">
-                          <Combo label={`Disbursement No., row ${n}`} options={disbursements} value={r.disbursement} onChange={set(r.key, "disbursement")} disabled={!disbursements.length} invalid={!!errors[r.key]?.disbursement} placeholder={hint(r.sanctionNo, "Sanction", disbursements, "Disbursement")} />
+                          <Combo label={`Disbursement No., row ${n}`} options={disbursements} value={r.disbursement} onChange={set(r.key, "disbursement")} disabled={!!editing || !disbursements.length} invalid={!!errors[r.key]?.disbursement} placeholder={hint(r.sanctionNo, "Sanction", disbursements, "Disbursement")} />
                           {err(r.key, "disbursement")}
                         </td>
                         <td className="rc-c-purpose">
@@ -264,7 +298,7 @@ export function CreateReceiptTab() {
                           {err(r.key, "utrNo")}
                         </td>
                         <td className="rc-c-date">
-                          <input aria-label={`Receipt Date, row ${n}`} type="date" value={r.date} onChange={typed(r.key, "date")} aria-invalid={!!errors[r.key]?.date} />
+                          <input aria-label={`Receipt Date, row ${n}`} type="date" value={r.date} onChange={typed(r.key, "date")} disabled={!!editing} aria-invalid={!!errors[r.key]?.date} />
                           {err(r.key, "date")}
                         </td>
                         <td className="rc-c-amount">
@@ -281,7 +315,7 @@ export function CreateReceiptTab() {
 
             {problems.length > 0 && (
               <div className="rc-problems" role="alert">
-                <b>Nothing was submitted. Fix these and submit again:</b>
+                <b>{editing ? "The receipt was not resubmitted. Fix these and try again:" : "Nothing was submitted. Fix these and submit again:"}</b>
                 <ul>
                   {problems.map((p, i) => (
                     <li key={i}>{p}</li>
@@ -292,26 +326,27 @@ export function CreateReceiptTab() {
 
             <footer className="rc-entry-foot">
               <small>
-                {rows.length} receipt{rows.length === 1 ? "" : "s"} · total ₹{num(total)} · all rows are submitted together for the checker's approval
+                {editing ? `Correct the returned receipt. Its SAP key fields stay unchanged. Checker remarks: ${editing.reason || "—"}` : `${rows.length} receipt${rows.length === 1 ? "" : "s"} · total ₹${num(total)} · all rows are submitted together for the checker's approval`}
               </small>
-              <Button onClick={submit} disabled={busy || !rows.length}>
-                <Send size={16} />
-                {busy ? "Submitting…" : "Submit for Approval"}
+              {editing && <Button type="button" secondary onClick={cancelEdit} disabled={busy}>Cancel Edit</Button>}
+              <Button onClick={submit} loading={busy} disabled={!rows.length}>
+                {!busy && <Send size={16} />}
+                {busy ? (editing ? "Resubmitting…" : "Submitting…") : editing ? "Resubmit for Approval" : "Submit for Approval"}
               </Button>
             </footer>
           </div>
         )}
       </Panel>
 
-      <ExistingReceipts />
+      <ExistingReceipts onEdit={editReturned} />
     </>
   );
 }
 
 /* Every receipt in LAS, newest first, with the reference's filters: purpose, status, a
    search, and the amounts in actual rupees or in crores. */
-function ExistingReceipts() {
-  const { customerName, data, setModal } = useWorkspace();
+function ExistingReceipts({ onEdit }) {
+  const { customerName, data, setModal, user } = useWorkspace();
   const [unit, setUnit] = useState("actual");
   const lan = (pid) => data.proposals.find((p) => p.id === pid)?.lan || "";
   const amount = (n) => (unit === "crores" ? (Number(n || 0) / 1e7).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : num(n));
@@ -357,6 +392,13 @@ function ExistingReceipts() {
             numeric: true,
             render: (r) => amount(r.amount),
             export: (r) => r.amount,
+          },
+          {
+            key: "editAction",
+            label: "Action",
+            render: (r) => r.status === RECEIPT_STATUS.returned && r.createdBy === user.username
+              ? <button type="button" className="table-link" onClick={() => onEdit(r)}>Edit &amp; Resubmit</button>
+              : "—",
           },
         ]}
         rows={rows}

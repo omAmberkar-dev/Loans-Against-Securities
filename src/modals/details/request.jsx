@@ -6,6 +6,8 @@ import { Button } from "../../components/Button.jsx";
 import { date, money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
 import { drawdownApprovalDetail } from "../../pages/loans/DrawdownApproval.jsx";
+import { DrawdownMemoButton } from "../../pages/loans/DrawdownMemo.jsx";
+import { drawdownOfRequest } from "../../pages/loans/drawdownMemo.js";
 export function requestDetail(workspace) {
   const { approveRequest, checker, customerName, data, modal } = workspace;
   let title = "",
@@ -46,5 +48,7 @@ export function requestDetail(workspace) {
   actions = checker && r.status === "Pending" && (
     <Button onClick={() => approveRequest(r)}>Review request</Button>
   );
-  return { title, sub, body, actions };
+  // A drawdown request opened without its API record: its Drawdown Memo all the same.
+  const tools = r.type === "Drawdown" && <DrawdownMemoButton d={drawdownOfRequest(r, fp)} />;
+  return { title, sub, body, actions, tools };
 }

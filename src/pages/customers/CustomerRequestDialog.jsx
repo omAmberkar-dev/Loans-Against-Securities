@@ -6,6 +6,7 @@
  * SAP vendor, Reject and Relationship Manager picker have no LAS counterpart.
  */
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, AlertTriangle, Pencil, RotateCcw, Undo2, X, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { DOCUMENT_TYPES } from "../../../server/services/vendor-request-rules.mjs";
@@ -135,7 +136,8 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
   const rm = request.values.assignedRm;
   const isPending = request.status === "Pending";
 
-  return (
+  // Drawn at the end of <body> (a portal), above the page's own layers (see Frame).
+  return createPortal(
     <div className="overlay cq-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="cq cq-dialog" role="dialog" aria-modal="true" aria-label={`Customer record: ${request.name}`}>
         <header className="cq-dialog-head">
@@ -180,7 +182,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
             </div>
             {canEdit && (
               <button type="button" className="cq-button primary" onClick={onEdit}>
-                <Pencil size={14} /> Edit &amp; resubmit
+                <Pencil size={14} /> Edit &amp; Reapply
               </button>
             )}
           </div>
@@ -199,7 +201,26 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
             </div>
           </div>
         )}
-        {request.status === "Reversed" && (
+        {request.status === "Reversed" && !request.sapCustomer && (
+          <div className="cq-banner-note returned" role="note">
+            <span className="cq-banner-icon">
+              <AlertTriangle size={16} />
+            </span>
+            <div>
+              <b>Request Reversed for Correction</b>
+              <small>
+                Returned by {request.returnedBy} · {stamp(request.returnedAt)}
+              </small>
+              {request.returnRemarks && <p>“{request.returnRemarks}”</p>}
+            </div>
+            {canEdit && (
+              <button type="button" className="cq-button primary" onClick={onEdit}>
+                <Pencil size={14} /> Edit &amp; Reapply
+              </button>
+            )}
+          </div>
+        )}
+        {request.status === "Reversed" && request.sapCustomer && (
           <div className="cq-banner-note rejected" role="note">
             <span className="cq-banner-icon">
               <Undo2 size={16} />
@@ -303,6 +324,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

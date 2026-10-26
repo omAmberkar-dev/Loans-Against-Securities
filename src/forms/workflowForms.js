@@ -461,6 +461,8 @@ export function workflowForms(workspace) {
   /* The checker's rejection of a submitted receipt: the reason goes back to the maker. */
   const rejectReceipt = (r) =>
     form("Reject receipt " + r.id, "receiptReject", [remarks("reason", "Rejection remarks")], {}, { id: r.id }, undefined, undefined, "Reject");
+  const returnReceipt = (r) =>
+    form("Push back receipt " + r.id, "receiptReturn", [remarks("reason", "Pushback remarks")], {}, { id: r.id }, undefined, undefined, "Push Back");
   const securityForm = (s = {}) =>
     form(
       s.id ? "Update security & market price" : "Add approved security",
@@ -543,5 +545,5 @@ export function workflowForms(workspace) {
       {},
       { id: r.id },
     );
-  return { newCustomer, newProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, securityForm, advance, approveRequest };
+  return { newCustomer, newProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, returnReceipt, securityForm, advance, approveRequest };
 }

@@ -647,7 +647,7 @@ function ConfirmModal({ preview, customers, posting, onCancel, onConfirm }) {
           <Button type="button" secondary onClick={onCancel} disabled={posting.busy}>
             Cancel
           </Button>
-          <Button type="button" onClick={onConfirm} disabled={posting.busy}>
+          <Button type="button" onClick={onConfirm} loading={posting.busy}>
             {posting.busy ? "Posting allocation…" : "Confirm Allocation"}
           </Button>
         </div>

@@ -78,14 +78,14 @@ const application = () => ({
 });
 
 /* A registry aiming both the lookups and the facility service at one fake gateway. */
-function config(fake) {
+function config(fake, lasSanction = {}) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-fac-test-")), "sap-services.json");
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base };
   writeFileSync(
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: svc, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
+      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: { ...svc, defaults: lasSanction }, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
   return file;
@@ -120,7 +120,7 @@ async function live(fn, options) {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ sets: lists, respond: created, ...options });
   try {
-    await fn(fake, config(fake));
+    await fn(fake, config(fake, options?.lasSanction));
   } finally {
     await fake.close();
   }
@@ -282,6 +282,52 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.equal(p.penalCharges, 2);
     assert.ok(s.audit.some((a) => a.action === "SAP_FACILITY_CREATED" && a.entity === p.id && /Sanction No 100352/.test(a.detail)));
   });
+});
+
+test("with CollateralSanctionNo, Approve then writes the Sanction No and Currency INR on every collateral line; a refusal is a warning", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      const sent = (fake.state.requests || []).length;
+      const pre = await approve(s, p.id, cfg);
+      // After the facility and the LasSanction row: one PATCH per collateral line.
+      assert.deepEqual(writeOrder(fake).slice(sent).slice(-3), ["PATCH LasSanction", "PATCH LasSanctionCollateral", "PATCH LasSanctionCollateral"]);
+      const stamps = fake.state.requests.slice(-2);
+      assert.deepEqual(
+        stamps.map((r) => [decodeURIComponent(r.path.split("/").pop()), r.payload]),
+        [
+          ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200300')", { SanctionNo: "100352", Currency: "INR" }],
+          ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200301')", { SanctionNo: "100352", Currency: "INR" }],
+        ],
+      );
+      assert.equal(pre.collateralWarning, undefined);
+    },
+    { lasSanction: { CollateralSanctionNo: true } },
+  );
+  // SAP refusing the stamp: the approval stands (facility, T001), the checker is warned.
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await live(
+      async (fake, cfg) => {
+        const s = seed();
+        const p = await pendingApproval(s, cfg);
+        const pre = await approve(s, p.id, cfg);
+        assert.deepEqual([pre.facility.number, pre.lasSanctionUpdated], ["100352", true]);
+        assert.match(pre.collateralWarning, /^Sanction No 100352 was not written to the collateral lines \(ZFS_LAS_WEB_T003\): Collateral line 200300: Property SanctionNo is unknown/);
+      },
+      {
+        lasSanction: { CollateralSanctionNo: true },
+        respond: (payload, url, method) =>
+          method === "PATCH" && payload?.SanctionNo && /LasSanctionCollateral/.test(url.pathname)
+            ? { status: 400, body: { error: { code: "X", message: "Property SanctionNo is unknown" } } }
+            : created(payload, url, method),
+      },
+    );
+  } finally {
+    console.error = quiet;
+  }
 });
 
 test("SAP's refusal reaches the checker and the application stays pending", async () => {

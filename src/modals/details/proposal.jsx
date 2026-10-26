@@ -1,18 +1,17 @@
 /* The proposal record in the detail modal: its title, subtitle, body and the actions
    the signed-in role may take on it. */
 import React, { useRef, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
 import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
-import { download } from "../../utils/export.js";
 import { date, money, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { ResultModal } from "../ResultModal.jsx";
+import { ResultModal, emailResultLines } from "../ResultModal.jsx";
 import { details, section } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
+import { SanctionMemoButton } from "./SanctionMemo.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -41,7 +40,13 @@ export function ApproveButton({ p, onDone }) {
       // Each collateral line's security deal, as SAP numbered it.
       const deals = (saved?.securityDeals || []).map((d) => `Collateral ${d.securityClass}: transaction ${d.number}`);
       // Replaces the review dialog: the application is no longer pending.
-      setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [`Sanction No: ${sanctionNo}`, ...deals, ...(r.warning ? [r.warning] : [])] });
+      setModal({
+        type: "result",
+        tone: "success",
+        title: "Successfully Approved",
+        // The customer's email with the Sanction Memo (or why it was not sent).
+        lines: [`Sanction No: ${sanctionNo}`, ...deals, ...(r.warning ? [r.warning] : []), ...emailResultLines(r.email)],
+      });
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -51,15 +56,8 @@ export function ApproveButton({ p, onDone }) {
   }
   return (
     <>
-      <Button disabled={busy} aria-busy={busy || undefined} onClick={approve}>
-        {busy ? (
-          <>
-            <RefreshCw size={14} className="spin" aria-hidden="true" />
-            Approving in SAP…
-          </>
-        ) : (
-          "Approve"
-        )}
+      <Button loading={busy} aria-busy={busy || undefined} onClick={approve}>
+        {busy ? "Approving in SAP…" : "Approve"}
       </Button>
       {failure && (
         <ResultModal
@@ -136,7 +134,6 @@ export function proposalDetail(workspace) {
     form,
     maker,
     modal,
-    product,
     proposal,
     receipt,
   } = workspace;
@@ -173,17 +170,20 @@ export function proposalDetail(workspace) {
         ],
         "Customer",
       )}
+      {/* Who decided is not in SAP, and the remarks only once ZFS_LAS_WEB_T001 has a field
+          for them (loan-sanction.mjs lasSanctionRemarks): say so rather than show blanks. */}
       {p.returned && (
         <div className="notice amber" role="status">
           <span>
-            Pushed back to the maker by {p.returnedBy}
-            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason}
+            Pushed back to the maker{p.returnedBy ? ` by ${p.returnedBy}` : ""}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason || "not kept in SAP (ZFS_LAS_WEB_T001 has no remarks field yet)"}
           </span>
         </div>
       )}
-      {p.stage === 99 && p.rejectionReason && (
+      {p.stage === 99 && (
         <div className="error" role="status">
-          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks: {p.rejectionReason}
+          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks:{" "}
+          {p.rejectionReason || "not kept in SAP (ZFS_LAS_WEB_T001 has no remarks field yet)"}
         </div>
       )}
       {/* In the form's order: collateral above the loan terms. */}
@@ -295,7 +295,8 @@ export function proposalDetail(workspace) {
                   type: "number",
                   default: p.sanction,
                 }),
-                nf("reference", "Revision reason"),
+                // A request: the reason is optional (rejecting or reversing needs one).
+                nf("reference", "Revision reason", { required: false }),
               ],
               {},
               { proposalId: p.id },
@@ -308,20 +309,6 @@ export function proposalDetail(workspace) {
       {maker && p.stage === 80 && (
         <Button secondary onClick={() => receipt(p.id)}>
           Record receipt
-        </Button>
-      )}
-      {p.approvedBy && (
-        <Button
-          secondary
-          onClick={() =>
-            download(
-              p.id + "-sanction.txt",
-              `LAS CENTRAL — SANCTION LETTER (SIMULATION)\nReference: ${p.id}\nBorrower: ${customer(p.customerId)?.name}\nProduct: ${product(p.productId)?.name}\nSanctioned limit: ${money(p.sanction)}\nInterest: ${p.rate}% p.a. Actual/365\nTenure: ${p.tenure} months\nInterest frequency: ${p.frequency}\nRepayment: ${p.repayment}\nDrawing is subject to verified KYC, fees, signed agreement, confirmed eligible pledge and current drawing power.\nApproved by: ${p.approvedBy}\nNot a legally executed loan agreement.`,
-            )
-          }
-        >
-          <Download size={14} />
-          Sanction letter
         </Button>
       )}
       {checker && p.stage === 80 && (
@@ -342,5 +329,7 @@ export function proposalDetail(workspace) {
       )}
     </>
   );
-  return { title, sub, body, actions };
+  /* The Sanction Memo, maker and checker, at every stage (human, 2026-10-15): a tool, so a
+     view-only popup (a hyperlink on another screen) shows it too. */
+  return { title, sub, body, actions, tools: <SanctionMemoButton p={p} /> };
 }

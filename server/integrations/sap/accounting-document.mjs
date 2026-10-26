@@ -150,3 +150,126 @@ export async function postReceiptDocument(service, r) {
     );
   throw sapFailed(`SAP did not post receipt ${r.srNo}'s accounting document, so the receipt stays pending: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
 }
+
+/*
+ * A journal entry posted as the caller gives it (the business's trade-invoice call on
+ * ZFS_SD_FIACCDOC, human 2026-10-15): header and lines in LAS's names → the JournalEntry
+ * create body, with the item numbers 1, 2, … as that call sent them. Checked: company
+ * code, both dates, document type, currency; at least two lines, each a G/L line with its
+ * account or a customer (D) line with its customer, a non-zero amount (signed: debit +,
+ * credit −), and the lines summing to nothing. TestRun is true unless false is said. A
+ * real posting needs a reference (DocumentReferenceID), which is looked up first so a
+ * retry after a lost answer takes the document SAP already holds. SAP decides the rest.
+ */
+const paise = (v) => Math.round(Number(v) * 100);
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+export function buildJournalEntryRequest(input = {}) {
+  const problems = [];
+  const companyCode = text(input.companyCode).toUpperCase();
+  const documentType = text(input.documentType).toUpperCase();
+  const currency = text(input.currency).toUpperCase();
+  const reference = text(input.reference);
+  const headerText = text(input.headerText);
+  const testRun = input.testRun !== false;
+  if (!/^[A-Z0-9]{1,4}$/.test(companyCode)) problems.push("Enter the company code.");
+  if (!isDate(text(input.documentDate))) problems.push("Document date must be a date (YYYY-MM-DD).");
+  if (!isDate(text(input.postingDate))) problems.push("Posting date must be a date (YYYY-MM-DD).");
+  if (!/^[A-Z0-9]{2}$/.test(documentType)) problems.push("Enter the document type (2 characters).");
+  if (!/^[A-Z]{3}$/.test(currency)) problems.push("Enter the currency (3 letters).");
+  if (reference.length > 16) problems.push("The reference is longer than SAP's 16 characters.");
+  if (headerText.length > 25) problems.push("The header text is longer than SAP's 25 characters.");
+  if (input.testRun !== undefined && typeof input.testRun !== "boolean") problems.push("Test run must be true or false.");
+  if (!testRun && !reference) problems.push("A real posting needs a reference, so a retry finds the document instead of posting it twice.");
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (items.length < 2) problems.push("A journal entry needs at least two lines.");
+  const lines = items.map((it, i) => {
+    const n = i + 1;
+    const category = text(it.lineCategory || "G").toUpperCase();
+    const glAccount = text(it.glAccount),
+      customer = text(it.customer),
+      itemText = text(it.text),
+      valueDate = text(it.valueDate),
+      assignment = text(it.assignment);
+    const amount = paise(it.amount);
+    if (!["G", "D"].includes(category)) problems.push(`Line ${n}: the line category is G (G/L account) or D (customer).`);
+    if (category === "G" && !glAccount) problems.push(`Line ${n}: enter the G/L account.`);
+    if (category === "D" && !customer) problems.push(`Line ${n}: enter the customer.`);
+    if (!Number.isFinite(amount) || amount === 0) problems.push(`Line ${n}: enter an amount other than zero (debit +, credit −).`);
+    if (itemText.length > 50) problems.push(`Line ${n}: the text is longer than SAP's 50 characters.`);
+    if (valueDate && !isDate(valueDate)) problems.push(`Line ${n}: the value date must be a date (YYYY-MM-DD).`);
+    return {
+      AccountingDocumentItem: String(n),
+      LineCategory: category,
+      ...(glAccount && { GLAccount: glAccount }),
+      ...(customer && { Customer: customer }),
+      TransactionCurrency: currency,
+      AmountInTransactionCurrency: amount / 100,
+      ...(itemText && { DocumentItemText: itemText }),
+      ...(valueDate && { ValueDate: valueDate }),
+      ...(assignment && { AssignmentReference: assignment.slice(0, 18) }),
+    };
+  });
+  const balance = items.reduce((s, it) => s + (Number.isFinite(paise(it.amount)) ? paise(it.amount) : 0), 0);
+  if (items.length >= 2 && balance !== 0) problems.push(`The lines do not balance: debits and credits differ by ${(balance / 100).toFixed(2)}.`);
+  if (problems.length) throw new DomainError(problems.join(" "));
+  return {
+    CompanyCode: companyCode,
+    DocumentDate: text(input.documentDate),
+    PostingDate: text(input.postingDate),
+    AccountingDocumentType: documentType,
+    ...(reference && { DocumentReferenceID: reference }),
+    ...(headerText && { AccountingDocumentHeaderText: headerText }),
+    TransactionCurrency: currency,
+    TestRun: testRun,
+    _Item: lines,
+  };
+}
+
+/* The unreversed document SAP holds under a reference in a company code, or null. A read
+   that fails throws: LAS then cannot know there is none, so it must not post. */
+export async function findDocumentByReference(service, companyCode, reference) {
+  const filter = `CompanyCode eq '${quote(companyCode)}' and DocumentReferenceID eq '${quote(reference)}'`;
+  const res = await sapRequest(service, "GET", JOURNAL_ENTRY_SET, `$filter=${encodeURIComponent(filter)}`);
+  if (res.status !== 200 || !Array.isArray(res.body?.value))
+    throw sapFailed(
+      `SAP could not be asked whether reference ${reference} is already posted in company code ${companyCode}, so nothing was posted: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      res.status === 502 ? 503 : 502,
+    );
+  return res.body.value.filter((x) => x.IsReversed !== true).map(documentOf).filter(Boolean)[0] || null;
+}
+
+/*
+ * Post (or test-run) a journal entry. Returns { testRun, request, document, reused }: the
+ * document SAP made (null when a test run numbers none), or the one it already held under
+ * the reference. Throws when SAP refused, and when its answer to a real posting was lost
+ * (it may have posted then; posting again finds it by the reference).
+ */
+export async function postJournalEntry(service, input) {
+  const body = buildJournalEntryRequest(input);
+  const where = `company code ${body.CompanyCode}${body.DocumentReferenceID ? `, reference ${body.DocumentReferenceID}` : ""}`;
+  const withCompany = (doc) => doc && { ...doc, companyCode: doc.companyCode || body.CompanyCode };
+  if (!body.TestRun) {
+    const existing = await findDocumentByReference(service, body.CompanyCode, body.DocumentReferenceID);
+    if (existing) return { testRun: false, request: body, document: withCompany(existing), reused: true };
+  }
+  const res = await sapRequest(service, "POST", JOURNAL_ENTRY_SET, "", body);
+  if (res.status === 201 || res.status === 200) {
+    const doc = documentOf(res.body);
+    if (body.TestRun) return { testRun: true, request: body, document: withCompany(doc), reused: false };
+    if (doc) {
+      console.log(`[FI] journal entry posted, ${where}: ${doc.number}/${doc.fiscalYear}`);
+      return { testRun: false, request: body, document: withCompany(doc), reused: false };
+    }
+    throw sapFailed(`SAP answered HTTP ${res.status} without an accounting document number (${where}). Check JournalEntry in SAP before posting again.`, 502);
+  }
+  if (res.status === 502 || res.status === 504) {
+    if (!body.TestRun) console.error(`[FI] journal entry, ${where}: no answer from SAP (HTTP ${res.status}); it may or may not have been posted.`);
+    throw sapFailed(
+      body.TestRun
+        ? `SAP did not answer the test run (${where}); a test run posts nothing, so it can be run again. ${odataErrorMessage(res.body)}`
+        : `SAP did not answer the posting (${where}), so it may or may not have been posted. ${odataErrorMessage(res.body)} Posting again finds a posted document by its reference instead of posting a second one.`,
+      503,
+    );
+  }
+  throw sapFailed(`SAP did not ${body.TestRun ? "test-run" : "post"} the journal entry (${where}): ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}

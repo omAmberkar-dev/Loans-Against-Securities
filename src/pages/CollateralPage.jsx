@@ -25,7 +25,7 @@ export function CollateralPage() {
           compact(total("eligible")),
           "After lending margins and eligibility checks",
           TrendingUp,
-          "teal",
+          "green",
         )}
         {stat(
           "Pledges awaiting confirmation",

@@ -14,6 +14,9 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
 import { NO_FACILITY } from "../tables/facilityNo.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
+import { SanctionMemoButton } from "../modals/details/SanctionMemo.jsx";
+import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
+import { lasStatusLabel } from "../utils/lasStatus.js";
 import { date, money, num } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 export function ApplicationsPage() {
@@ -63,8 +66,8 @@ const stamp = (by, on, at) => (on ? [by, [date(on), at].filter(Boolean).join(" "
 const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
 // ZDE_LAS_STATUS (loan-sanction.mjs).
-const statusLabel = (v) =>
-  ({ "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Reversed" })[v] || v;
+// SAP's status codes, as every LAS table has them (src/utils/lasStatus.js).
+const statusLabel = lasStatusLabel;
 
 /* The request number first, always (human, 2026-10-13); the Facility No is the link. */
 const sanctionCols = [
@@ -319,6 +322,8 @@ function SanctionDetail({ s, onClose }) {
           Close
         </Button>
         <div className="button-row">
+          {/* The Sanction Memo with SAP's Sanction No (human, 2026-10-15). */}
+          <SanctionMemoButton p={applicationOfSanction(s, p)} />
           {p && (
             <Button
               onClick={() => {

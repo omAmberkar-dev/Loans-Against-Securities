@@ -87,7 +87,7 @@
 .vr-steps .done i {
   background: var(--sky, var(--blue));
   border-color: var(--sky, var(--blue));
-  color: var(--on-sky, #fff);
+  color: var(--text-on-primary);
 }
 
 .vr-section .vr-body {
@@ -359,7 +359,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 -4px 14px #193d6912;
+  box-shadow: 0 -4px 14px rgb(11 55 104 / 0.07);
 }
 .vr-actions.inline {
   position: static;
@@ -492,7 +492,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 12px 32px #0c224833;
+  box-shadow: var(--shadow-md);
 }
 .vr-suggest-list li {
   padding: 7px 10px;

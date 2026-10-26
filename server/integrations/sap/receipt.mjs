@@ -14,22 +14,20 @@
  *             them, so LAS writes the maker and the checker (the LAS user names, which the
  *             four-eyes rule compares) in UTC, as SAP's own stamps are (sapStamp).
  *   ETag      LocalLastChangedAt: PATCH and DELETE need If-Match, read from the GET body.
- *   allocation ZbAmt (the receipt's balance amount) and ZaFull (nothing remains), written by
- *             the checker's allocation (allocation.mjs); a receipt never allocated has
- *             neither, so all of it remains. The Prepayment screen lists the rows whose
- *             ZbAmt is not initial (human, 2026-10-15)
+ *   allocation ZbAmt (Edm.Decimal: what remains of the receipt once allocation
+ *             began) and ZaFull (nothing remains), written by the checker's allocation
+ *             (allocation.mjs); a receipt never allocated has neither, so all of it remains
  *   posting   DocumentNo (10): the FI accounting document the checker's Approve posted
  *             (accounting-document.mjs), written with Zstatus 02
  *   unused    AccType, ZallcNo, Flow, FlowDesc, Zupd, ZcancFlag, ZcancApp, ZrefundAmt,
  *             ZrefundFlag, ZwriteOff: refunds and cancellations, none of which LAS sends yet.
  *
- * Amount, ZbAmt and ZrefundAmt are Edm.Decimal (TPM_AMOUNT, CURR 21,2 with Currency) since
- * 2026-10-15; until then they were 13-character TB_RFHA strings. They are sent as JSON
- * numbers with two decimals. The table now also has FISCAL_YEAR as a key, which the
- * service does not expose yet (VERIFY REQUIRED: the key path once it does).
- * SanctionNo, CollateralID and DisbursementNo are T_RFHA and CustomerNo is BU_PARTNER:
- * ALPHA, so SAP may answer them without the leading zeros LAS sent; they are compared
- * unpadded.
+ * Amount, ZbAmt and ZrefundAmt are Edm.Decimal (precision 21) since 2026-10-15; they were
+ * 13-character TB_RFHA strings before. They are sent as JSON numbers, rounded to the
+ * paisa: SAP refuses a string there ("Property 'Amount' … has invalid value '1.00'").
+ * SanctionNo, CollateralID and DisbursementNo are T_RFHA (conversion exit ALPHA), and
+ * CustomerNo is BU_PARTNER: ALPHA too, so SAP may answer them without the leading zeros
+ * LAS sent; they are compared unpadded.
  *
  * Mapping (human, 2026-10-14):
  *   ProductType     the service's defaults.ProductType, "LAS" (the facility's product type)
@@ -46,14 +44,19 @@ import { DomainError, command } from "../../services/index.mjs";
 import { MAX_RECEIPT_AMOUNT, RECEIPT_STATUS } from "../../services/receipts.mjs";
 import { postReceiptDocument } from "./accounting-document.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, sapStamp } from "./loan-sanction.mjs";
+import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, RETURNED_STATUS, sapStamp } from "./loan-sanction.mjs";
 import { readAll } from "./security-class.mjs";
 
 export const LAS_RECEIPT_SET = "LasWebReceipt";
 /* SAP's receipt status → LAS's. Looked up when called: loan-sanction.mjs is part of an
    import cycle, so its codes are not initialised yet when this module loads. */
 const statusOf = (code) =>
-  ({ [CREATE_STATUS]: RECEIPT_STATUS.awaiting, [APPROVED_STATUS]: RECEIPT_STATUS.approved, [REJECTED_STATUS]: RECEIPT_STATUS.rejected })[code];
+  ({
+    [CREATE_STATUS]: RECEIPT_STATUS.awaiting,
+    [APPROVED_STATUS]: RECEIPT_STATUS.approved,
+    [REJECTED_STATUS]: RECEIPT_STATUS.rejected,
+    [RETURNED_STATUS]: RECEIPT_STATUS.returned,
+  })[code];
 
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 const text = (v) => String(v ?? "").trim();
@@ -96,8 +99,10 @@ export function receiptRemaining(row) {
 
 /* A receipt as receiptSubmit built it → its create body. */
 export function buildReceiptPayload(r, { productType = "LAS", currency = "INR" } = {}, at = new Date()) {
+  // Edm.Decimal: a JSON number, to the paisa.
   const amount = Math.round(Number(r.amount) * 100) / 100;
-  if (!(amount > 0) || amount > MAX_RECEIPT_AMOUNT) throw new DomainError(`Receipt amount ${amount} must be more than 0 and at most ${MAX_RECEIPT_AMOUNT}.`);
+  if (!(amount <= MAX_RECEIPT_AMOUNT))
+    throw new DomainError(`Receipt amount ${r.amount} is above the largest receipt LAS sends to SAP (${MAX_RECEIPT_AMOUNT}).`);
   const stamp = utcStamp(at);
   return {
     CompanyCode: r.companyCode,
@@ -172,6 +177,7 @@ export function receiptFromSap(row, { proposals = [], requests = [], customers =
     createdOn: created.date,
     ...(decided === RECEIPT_STATUS.approved && { approvedBy: decidedBy, approvedOn: changed.date }),
     ...(status === RECEIPT_STATUS.rejected && { rejectedBy: decidedBy, rejectedOn: changed.date, reason: text(row.Remark) }),
+    ...(status === RECEIPT_STATUS.returned && { returnedBy: decidedBy, returnedOn: changed.date, reason: text(row.Remark) }),
     // Cancelled or written off: never allocated (the prototype's get_master_data).
     cancelled: row.ZcancFlag === true || !!text(row.ZcancApp),
     writtenOff: !!text(row.ZwriteOff),
@@ -286,11 +292,11 @@ export async function decideReceiptRow(s, u, action, b, service, accounting) {
 async function writeDecision(s, u, action, b, service, draft, accounting) {
   const r = s.receipts.find((x) => x.id === b.id);
   const decided = draft.receipts.find((x) => x.id === b.id);
-  const status = action === "receiptApprove" ? APPROVED_STATUS : REJECTED_STATUS;
+  const status = action === "receiptApprove" ? APPROVED_STATUS : action === "receiptReject" ? REJECTED_STATUS : RETURNED_STATUS;
   const stamp = utcStamp();
   const body = {
     Zstatus: status,
-    ...(status === REJECTED_STATUS && { Remark: String(decided.reason || "").slice(0, 255) }),
+    ...(status !== APPROVED_STATUS && { Remark: String(decided.reason || "").slice(0, 255) }),
     ChangedBy: sapUser(u.username),
     ChangedDate: stamp.date,
     ChangedTime: stamp.time,
@@ -316,6 +322,7 @@ async function writeDecision(s, u, action, b, service, draft, accounting) {
       document ??= await postReceiptDocument(accounting, receiptFromSap(read.body));
       body.DocumentNo = document.number;
     }
+
     const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
     if (res.status >= 200 && res.status <= 299) return { srNo: r.srNo, companyCode: r.companyCode, status, ...(document && { document }) };
     if (res.status === 412 && attempt === 1) continue;
@@ -327,5 +334,42 @@ async function writeDecision(s, u, action, b, service, draft, accounting) {
         : `SAP did not record the decision on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
       502,
     );
+  }
+}
+
+export async function resubmitReceiptRow(s, u, b, service) {
+  const draft = structuredClone(s);
+  command(draft, u, "receiptResubmit", b);
+  const r = draft.receipts.find((x) => x.id === b.id);
+  if (deciding.has(b.id)) throw new DomainError(`Receipt ${r.srNo} is already being decided in SAP. Wait for it to finish.`, 409);
+  deciding.add(b.id);
+  try {
+    const path = receiptPath(r.sapKey);
+    for (let attempt = 1; ; attempt++) {
+      const read = await sapRequest(service, "GET", path);
+      if (read.status === 502) throw sapFailed(`SAP could not be reached, so receipt ${r.srNo} was not resubmitted. ${odataErrorMessage(read.body)}`, 503);
+      if (read.status === 404) throw sapFailed(`SAP has no receipt ${r.srNo} in company code ${r.companyCode}.`, 404);
+      const etag = read.body?.["@odata.etag"];
+      if (read.status !== 200 || !etag) throw sapFailed(`SAP did not return receipt ${r.srNo} with an ETag, so it cannot be resubmitted safely.`, 502);
+      if (text(read.body.Zstatus) !== RETURNED_STATUS) throw new DomainError(`Receipt ${r.srNo} is no longer returned by the checker. Refresh the list.`, 409);
+      const stamp = utcStamp();
+      const body = {
+        Zstatus: CREATE_STATUS,
+        Zpurpose: r.purpose,
+        UtrType: r.utrType,
+        UtrNo: r.utrNo,
+        Amount: Math.round(Number(r.amount) * 100) / 100,
+        ChangedBy: sapUser(u.username),
+        ChangedDate: stamp.date,
+        ChangedTime: stamp.time,
+      };
+      const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+      if (res.status >= 200 && res.status <= 299) return { srNo: r.srNo, companyCode: r.companyCode, status: CREATE_STATUS };
+      if (res.status === 412 && attempt === 1) continue;
+      if (res.status === 502) throw sapFailed(`SAP could not confirm the resubmission of receipt ${r.srNo}. Refresh the queue to see whether SAP applied it.`, 503);
+      throw sapFailed(`SAP did not resubmit receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+    }
+  } finally {
+    deciding.delete(b.id);
   }
 }

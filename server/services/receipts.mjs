@@ -43,13 +43,15 @@ export const COLLECTION_PURPOSES = [
   { value: "07", label: "Balance Transfer" },
   { value: "08", label: "Overdue" },
 ];
-export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", allocated: "Allocated" };
+export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", returned: "Reversed", allocated: "Allocated" };
 /* One submission's size: a sanity bound, not a SAP limit. */
 export const MAX_RECEIPTS_PER_SUBMISSION = 50;
-/* SAP's limits (ZFS_LAS_WEB_T007): UtrNo is 22 characters; Amount is a 13-character string
-   always sent with two decimals (receipt.mjs), so 9999999999.99 at most. */
+/* SAP's limits (ZFS_LAS_WEB_T007): UtrNo is 22 characters. Amount is Edm.Decimal of
+   precision 21 (since 2026-10-15; a 13-character string before), so SAP is not the limit:
+   LAS keeps amounts exact in paise, which a JavaScript number does up to about
+   ₹90,07,19,92,54,740, so 9999999999999.99 at most. */
 export const MAX_UTR_LENGTH = 22;
-export const MAX_RECEIPT_AMOUNT = 9999999999.99;
+export const MAX_RECEIPT_AMOUNT = 9999999999999.99;
 
 /* A SAP number as its own screens show it, without the leading zeros ALPHA conversion adds. */
 const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");

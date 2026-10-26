@@ -19,6 +19,7 @@ import {
   own,
   round,
   shown,
+  optionalText,
   text,
   today,
 } from "../validation.mjs";
@@ -117,7 +118,7 @@ function servicingRequest(s, u, b, { action }) {
     status: "Pending",
     createdAt: today(),
     createdBy: u.username,
-    reference: text(b.reference, "Reason / reference"),
+    reference: optionalText(b.reference, "Reason / reference"),
   };
   if (type === "Release")
     check(
@@ -176,12 +177,12 @@ export const loanCommands = {
     own(u, r);
     check(r.status === "Pending", "Request has already been processed.");
     check(
-      ["Approve", "Reject"].includes(b.decision),
+      ["Approve", "Reject", "Pushback"].includes(b.decision),
       "Choose an approval decision.",
     );
-    if (b.decision === "Reject") {
-      r.status = "Rejected";
-      r.reason = text(b.reason, "Rejection reason");
+    if (b.decision !== "Approve") {
+      r.status = b.decision === "Reject" ? "Rejected" : "Reversed";
+      r.reason = text(b.reason, b.decision === "Reject" ? "Rejection reason" : "Pushback remarks");
       return;
     }
     const p = find(s.proposals, r.proposalId);
@@ -197,7 +198,13 @@ export const loanCommands = {
       const t = r.terms;
       // The drawdown's TRM deal (live mode, irate.mjs): SAP's FinancialTransaction.
       if (pre?.instrument)
-        r.sapInstrument = { number: pre.instrument.number, companyCode: pre.instrument.companyCode, frequencySet: true, feesPosted: pre.instrument.feesPosted || 0 };
+        r.sapInstrument = {
+          number: pre.instrument.number,
+          companyCode: pre.instrument.companyCode,
+          frequencySet: true,
+          feesPosted: pre.instrument.feesPosted || 0,
+          settled: !!pre.instrument.settled,
+        };
       if (p.productId === "LAS03")
         check(
           !s.loans.some((l) => l.proposalId === p.id),
@@ -359,6 +366,20 @@ export const loanCommands = {
     r.status = "Approved";
     r.approvedBy = u.username;
     marginScan(s);
+  },
+  drawdownResubmit(s, u, b) {
+    const r = find(s.requests, b.id);
+    check(r.type === "Drawdown", "Select a drawdown request.");
+    check(r.status === "Reversed", "Only a drawdown returned by the checker can be resubmitted.");
+    check(String(r.createdBy || "").toLowerCase() === String(u.username || "").toLowerCase(), "Only the maker who raised this drawdown can edit and resubmit it.");
+    const p = find(s.proposals, r.proposalId);
+    check(drawable(p), "Facility is not available for drawing.");
+    r.amount = number(b.amount, 1);
+    r.terms = drawdownTerms(s, p, b);
+    check(r.amount <= drawingPower(s, p), "Amount exceeds available drawing power.");
+    r.status = "Pending";
+    r.resubmittedBy = u.username;
+    r.resubmittedOn = today();
   },
   closeLoan(s, u, b) {
     const p = find(s.proposals, b.id);

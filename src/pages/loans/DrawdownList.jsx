@@ -33,6 +33,7 @@ const COLS = [
   ["currency", "Currency", (r) => r.currency],
   ["interestCategory", "Fixed / Variable", (r) => labelOf(INTEREST_CATEGORIES, r.interestCategory)],
   ["status", "Status", (r) => r.status, "status"],
+  ["action", "Action", () => "", "action"],
 ];
 const sortValue = (key, r) => (key === "drawdownNo" ? r.drawdownNo || r.requestId : r[key]) ?? "";
 
@@ -65,7 +66,7 @@ const RequestId = ({ r }) => (
   </>
 );
 
-export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, active = true }) {
+export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, onEdit, active = true }) {
   // Each row's product description from SAP's product types (none until they load),
   // read once the tab is first shown.
   const [types, setTypes] = useState(null);
@@ -79,7 +80,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
   const drawdowns = rows.map((r) => ({ ...r, productDesc: r.productDesc || types?.get(r.productType) || "" }));
   // A column with nothing in it on any row is left out (the numbers' columns always stay).
   const shownCols = COLS.filter(
-    ([, , show, kind]) => kind === "link" || kind === "request" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
+    ([, , show, kind]) => kind === "link" || kind === "request" || kind === "action" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
   );
   const [search, setSearch] = useState(""),
     [cols, setCols] = useState({}),
@@ -108,7 +109,13 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     setSort({ key: "startDate", dir: -1 });
   };
   const cell = (r, k, show, kind) =>
-    kind === "link" ? (
+    kind === "action" ? (
+      r.status === "Returned" && r.requestId ? (
+        <button type="button" className="button secondary" onClick={() => onEdit(r.record)}>
+          Edit &amp; Resubmit
+        </button>
+      ) : "—"
+    ) : kind === "link" ? (
       <DrawdownNo r={r} onOpen={onOpen} />
     ) : kind === "request" ? (
       <RequestId r={r} />

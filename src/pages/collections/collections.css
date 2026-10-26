@@ -5,21 +5,13 @@
  * values here.
  */
 
-/* The page canvas: light grey under white cards; the decorative rings in the content's
-   corner are hidden on this page only. Errors and destructive actions: the theme's reds
-   by day; theme.css defines none for night, so these are the app's danger red (#bf4252)
-   lightened for a dark surface. */
+/* The page canvas and the danger reds: the reference UI's tokens (tokens.css), which
+   carry the day and night palettes. */
 :root {
-  --rc-canvas: var(--page);
-  --rc-red: #d9606e;
-  --rc-red-ink: #f08a96;
-  --rc-red-soft: rgb(191 66 82 / 18%);
-}
-:root:not([data-theme="dark"]) {
-  --rc-canvas: #f4f6fa;
-  --rc-red: var(--red);
-  --rc-red-ink: var(--red-ink);
-  --rc-red-soft: var(--red-soft);
+  --rc-canvas: var(--background);
+  --rc-red: var(--status-error);
+  --rc-red-ink: var(--text-primary);
+  --rc-red-soft: var(--status-error-soft);
 }
 .content:has(.rc-workflow) {
   background: var(--rc-canvas);
@@ -67,7 +59,7 @@
 /* Cards. */
 .rc-workflow .rc-card {
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  box-shadow: var(--shadow-sm);
 }
 .rc-workflow .rc-card > .panel-head h3 {
   display: flex;
@@ -129,7 +121,7 @@
 .rc-entry .combo-trigger:focus-visible {
   outline: none;
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 16%);
+  box-shadow: var(--focus-ring);
 }
 .rc-entry input[aria-invalid="true"],
 .rc-entry .combo-trigger[aria-invalid="true"] {
@@ -483,7 +475,7 @@
 }
 .ra-tabs-row .tabs button.active .ra-count {
   background: var(--blue);
-  color: var(--on-sky, #fff);
+  color: var(--text-on-primary);
 }
 .ra-unit {
   display: inline-flex;
@@ -518,7 +510,7 @@
 }
 .ra-unit button.active {
   background: var(--blue);
-  color: var(--on-sky, #fff);
+  color: var(--text-on-primary);
 }
 .ra-actions {
   display: flex;
@@ -709,6 +701,114 @@
   .ra-cards {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* Invoice Report (InvoiceReportTab.jsx): the grouped table (one group per customer and due
+   month, a dashed line where the sanction or disbursement changes, a subtotal under it),
+   the status pills and flow chips, and the Post to Finance dialog's test-run notes. */
+.inv-data .table-tools .search {
+  flex: 1;
+  max-width: 380px;
+}
+.inv-data .table-tools .button {
+  min-height: 31px;
+}
+.inv-data td {
+  vertical-align: middle;
+}
+.inv-data th.inv-chk,
+.inv-data td.inv-chk {
+  width: 36px;
+  text-align: center;
+}
+.inv-data tbody tr.inv-row:not(.inv-first) td {
+  border-top: 0;
+}
+.inv-data tbody tr.inv-row td {
+  border-bottom-color: transparent;
+}
+.inv-data tbody tr.inv-first td {
+  border-top: 1px solid var(--line);
+}
+.inv-data tbody tr.inv-break td {
+  border-top: 1px dashed var(--line);
+}
+.inv-data tbody tr.inv-subtotal td {
+  background: var(--sunk);
+  font-weight: 650;
+  border-bottom: 1px solid var(--line);
+}
+.inv-data tbody tr.inv-subtotal:hover {
+  background: none;
+}
+.inv-subtotal-gst {
+  color: var(--muted);
+  font-weight: 550;
+}
+.inv-chip {
+  display: inline-block;
+  min-width: 38px;
+  margin-right: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sunk);
+  color: var(--blue);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.inv-chip.fee {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+}
+.inv-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.inv-pill.pending {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+}
+.inv-pill.posted {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+.inv-pill.blocked {
+  background: var(--red-soft);
+  color: var(--rc-red-ink);
+}
+.inv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.inv-check.ok {
+  color: var(--green-ink);
+}
+.inv-check.error {
+  color: var(--rc-red-ink);
+  white-space: normal;
+}
+.inv-also {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px dashed var(--line);
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+  font-size: 12px;
+}
+.inv-also ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.inv-also em {
+  font-weight: 700;
 }
 
 /* Prepayment (Prepayment.jsx): the Create Prepayment dialog's tabs, field grid, cash flow
@@ -928,13 +1028,13 @@
   border: 1px solid var(--blue);
   border-radius: 6px;
   background: var(--blue);
-  color: var(--on-sky, #fff);
+  color: var(--text-on-primary);
   font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
 }
 .pa-approve:hover {
-  box-shadow: 0 2px 6px rgba(10, 110, 209, 0.32);
+  box-shadow: var(--shadow-md);
 }
 @media (max-width: 700px) {
   .pa-filters select {

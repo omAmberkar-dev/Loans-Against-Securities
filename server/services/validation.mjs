@@ -62,6 +62,13 @@ export const text = (v, label) => {
   );
   return v.trim();
 };
+/* An optional remark (human, 2026-10-26: approving and requesting need none; rejecting and
+   reversing use text(), which requires one): trimmed, at most 2,000 characters, "" if absent. */
+export const optionalText = (v, label) => {
+  if (v == null || v === "") return "";
+  check(typeof v === "string" && v.length <= 2000, `${label} must be text of at most 2,000 characters.`);
+  return v.trim();
+};
 export const own = (u, r) =>
   check(
     u.username !== r.createdBy,

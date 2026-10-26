@@ -1,0 +1,2997 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Invoice Report -- Fourth Signal</title>
+<style>
+:root {
+  --sap-shell:#f5f6f7;
+  --sap-surface:#ffffff;
+  --sap-surface-alt:#f7f8f9;
+  --sap-border:#d9d9d9;
+  --sap-border-strong:#b8b8b8;
+  --sap-text:#1d2d3e;
+  --sap-text-secondary:#556b82;
+  --sap-text-muted:#6a6d70;
+  --sap-blue:#0a6ed1;
+  --sap-blue-hover:#0854a0;
+  --sap-blue-active:#004b93;
+  --sap-blue-soft:#eaf3fc;
+  --sap-blue-soft-2:#d1e8ff;
+  --sap-green:#107e3e;
+  --sap-green-soft:#ebf5eb;
+  --sap-orange:#e9730c;
+  --sap-orange-soft:#fff3e8;
+  --sap-red:#bb0000;
+  --sap-red-soft:#ffebeb;
+  --sap-shadow:0 0.125rem 0.5rem rgba(0,0,0,.12);
+  --sap-shadow-lg:0 0.5rem 1.5rem rgba(0,0,0,.18);
+  --sap-radius:0.5rem;
+  --sap-radius-sm:0.25rem;
+  --header-h:48px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;font-family:"72","72full",Arial,Helvetica,sans-serif;}
+html,body{height:100%;}
+body{background:var(--sap-shell);color:var(--sap-text);font-size:13px;line-height:1.45;min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased;}
+button,input,select{font:inherit;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-track{background:#f0f2f4;}
+::-webkit-scrollbar-thumb{background:#a8b3bd;border-radius:8px;border:2px solid #f0f2f4;}
+::-webkit-scrollbar-thumb:hover{background:#8396a8;}
+.shell{display:flex;flex-direction:column;height:100vh;overflow:hidden;position:relative;}
+header{background:var(--sap-surface);border-bottom:1px solid var(--sap-border);display:flex;
+align-items:center;justify-content:space-between;padding:0 20px;position:relative;z-index:10;height:var(--header-h);flex-shrink:0;}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;}
+.brand-logo{height:32px;width:auto;object-fit:contain;flex-shrink:0;}
+.brand-logo-fallback{width:32px;height:32px;border-radius:8px;background:var(--sap-blue);color:#fff;
+display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;}
+.brand-text h1{font-size:16px;font-weight:600;color:var(--sap-text);margin:0;letter-spacing:0;white-space:nowrap;}
+.brand-text p{font-size:10px;font-weight:600;color:var(--sap-text-muted);letter-spacing:.08em;text-transform:uppercase;margin-top:1px;}
+.header-right{display:flex;align-items:center;gap:10px;}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--sap-green);box-shadow:0 0 0 3px var(--sap-green-soft);flex-shrink:0;}
+.hkpi-bar{display:flex;align-items:stretch;gap:0;overflow:hidden;}
+.hkpi{display:flex;align-items:center;gap:6px;padding:4px 12px;border-left:1px solid #c7d4e0;background:#ffffff;white-space:nowrap;}
+.hkpi:first-child{border-left:none;}
+.hkpi-dot{width:5px;height:5px;border-radius:50%;background:var(--sap-blue);flex-shrink:0;}
+.hkpi-content{display:flex;flex-direction:row;align-items:center;gap:5px;}
+.hkpi-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--sap-text-muted);}
+.hkpi-val{font-size:13px;font-weight:800;line-height:1;color:var(--sap-blue-active);}
+.selcrit-panel{background:#ffffff;border:1px solid #d9d9d9;margin:10px 12px 0;border-radius:0.5rem;
+box-shadow:var(--sap-shadow);flex-shrink:0;overflow:visible;}
+.selcrit-head{display:flex;align-items:center;justify-content:space-between;padding:9px 16px;cursor:pointer;
+border-bottom:1px solid var(--sap-border);}
+.selcrit-head span{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--sap-text-muted);}
+.selcrit-toggle-btn{background:none;border:none;color:var(--sap-text-muted);cursor:pointer;padding:2px;
+display:flex;align-items:center;transition:transform .15s;}
+.selcrit-panel.collapsed .selcrit-toggle-btn{transform:rotate(-90deg);}
+.selcrit-panel.collapsed .crit-body{display:none;}
+.crit-body{display:flex;flex-wrap:wrap;align-items:flex-start;padding:14px 16px;gap:16px 10px;}
+.crit-group{display:flex;flex-direction:column;flex:0 0 auto;border-right:1px solid var(--sap-border);padding-right:16px;}
+.crit-group.last{border-right:none;padding-right:0;}
+.crit-group.grow{flex:1 1 auto;}
+.crit-group-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+color:var(--sap-text-muted);margin-bottom:8px;}
+.crit-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;}
+.field{display:flex;flex-direction:column;position:relative;}
+.field label{display:flex;align-items:center;font-size:11px;height:auto;line-height:1.3;font-weight:600;
+color:var(--sap-text-secondary);margin-bottom:5px;}
+.field .req{color:var(--sap-red);margin-left:2px;}
+.field .opt-lbl{color:var(--sap-text-muted);font-weight:500;margin-left:4px;text-transform:none;letter-spacing:0;}
+.field input,.field select,.ac-input{height:36px;padding:0 10px;border:1px solid var(--sap-border-strong);
+border-radius:var(--sap-radius-sm);background:#fff;color:var(--sap-text);font-size:13px;outline:none;width:100%;}
+.field input:disabled,.ac-input:disabled{background:#f2f3f4;color:var(--sap-text-muted);cursor:not-allowed;}
+.field input:focus,.ac-input:focus{border-color:var(--sap-blue);box-shadow:0 0 0 2px var(--sap-blue-soft-2);}
+.f-wide{width:200px;}
+#cust-ms-wrap{width:auto;min-width:200px;max-width:340px;flex:0 1 auto;}
+.f-mid{width:160px;}
+.f-dt{width:148px;}
+.range-to-lbl{font-size:12px;color:var(--sap-text-muted);padding-bottom:9px;}
+.ac-wrap{position:relative;}
+.ac-input{padding-right:28px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ac-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--sap-text-muted);font-size:10px;}
+.selcrit-panel .ac-list{position:absolute;z-index:9999!important;}
+.selcrit-panel .field:focus-within{z-index:100;position:relative;}
+.ac-list{top:calc(100% + 3px);left:0;min-width:100%;width:max-content;max-width:360px;background:#fff;
+border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);box-shadow:var(--sap-shadow-lg);
+max-height:260px;overflow-y:auto;display:none;}
+.ac-list.open{display:block;}
+.ac-item{padding:7px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap;}
+.ac-item:hover,.ac-item.ac-active{background:var(--sap-blue-soft);}
+.ac-item-code{font-weight:700;color:var(--sap-text);}
+.ac-item-sep{margin:0 4px;color:var(--sap-text-muted);}
+.ac-item-name{color:var(--sap-text-secondary);}
+.ac-hl{background:#fff2b2;border-radius:2px;}
+.ac-no-match{padding:10px 12px;font-size:12px;color:var(--sap-text-muted);}
+.date-field-wrap{position:relative;}
+.date-disp-input{padding-right:32px;}
+.date-cal-ico{position:absolute;right:9px;top:29px;width:16px;height:16px;fill:none;stroke:var(--sap-text-muted);
+stroke-width:2;cursor:pointer;pointer-events:auto;}
+.field-error{border-color:var(--sap-red)!important;}
+.dp-panel{position:absolute;top:calc(100% + 3px);left:0;z-index:9999;background:#fff;border:1px solid var(--sap-border-strong);
+border-radius:var(--sap-radius-sm);box-shadow:var(--sap-shadow-lg);padding:8px;width:230px;display:none;}
+.dp-panel.open{display:block;}
+.dp-panel.dp-right{left:auto;right:0;}
+.dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.dp-nav{background:none;border:none;cursor:pointer;font-size:16px;color:var(--sap-text-secondary);padding:2px 8px;}
+.dp-nav:hover{color:var(--sap-blue);}
+.dp-title button{background:none;border:none;font-size:12.5px;font-weight:700;color:var(--sap-text);cursor:pointer;}
+.dp-caret{font-size:9px;color:var(--sap-text-muted);}
+.dp-grid{width:100%;border-collapse:collapse;}
+.dp-grid th{font-size:10px;color:var(--sap-text-muted);font-weight:600;padding:2px 0;}
+.dp-day{width:28px;height:26px;border:none;background:none;border-radius:4px;font-size:12px;cursor:pointer;color:var(--sap-text);}
+.dp-day:hover{background:var(--sap-blue-soft);}
+.dp-out{color:var(--sap-text-muted);}
+.dp-today{font-weight:800;color:var(--sap-blue);}
+.dp-sel{background:var(--sap-blue)!important;color:#fff!important;}
+.dp-pick{width:100%;border-collapse:collapse;}
+.dp-cell{width:70px;height:32px;border:none;background:none;border-radius:4px;font-size:12px;cursor:pointer;color:var(--sap-text);}
+.dp-cell:hover{background:var(--sap-blue-soft);}
+.dp-cur{font-weight:800;color:var(--sap-blue);}
+.dp-foot{display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid var(--sap-border);}
+.dp-foot button{background:none;border:none;font-size:11.5px;font-weight:700;color:var(--sap-blue);cursor:pointer;}
+.dp-foot button:hover{text-decoration:underline;}
+.dp-inrange{background:var(--sap-blue-soft);border-radius:0;}
+.f-daterange{width:230px;}
+/* ---- Customer multi-select (Select All + search + checkbox list) ---- */
+.ms-wrap{position:relative;}
+.ms-trigger{width:100%;height:36px;padding:0 10px;background:var(--sap-surface);
+border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);color:var(--sap-text);font-size:13px;
+display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left;}
+.ms-trigger:hover{border-color:#7f9db9;}
+.ms-trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ms-trigger:disabled{background:var(--sap-surface);border-color:#c7d4e0;color:var(--sap-text-muted);cursor:not-allowed;}
+.ms-panel{position:absolute;top:calc(100% + 3px);left:0;z-index:9999;min-width:100%;width:280px;background:#fff;
+border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);box-shadow:var(--sap-shadow-lg);display:none;}
+.ms-panel.open{display:block;}
+.ms-panel.ms-right{left:auto;right:0;}
+.ms-search{width:250px!important;margin:8px 10px 4px;height:30px;padding:0 8px;border:1px solid var(--sap-border);
+border-radius:var(--sap-radius-sm);font-size:12.5px;}
+.ms-item{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;}
+.ms-item:hover{background:var(--sap-blue-soft);}
+.ms-item input{width:14px;height:14px;cursor:pointer;flex-shrink:0;}
+.ms-item-code{font-weight:700;color:var(--sap-text);}
+.ms-item-name{color:var(--sap-text-secondary);margin-left:4px;}
+.ms-select-all{border-bottom:1px solid var(--sap-border);font-weight:700;padding-bottom:8px;margin-bottom:2px;}
+.ms-list{max-height:220px;overflow-y:auto;padding-bottom:6px;}
+.ms-no-match{padding:10px 12px;font-size:12px;color:var(--sap-text-muted);}
+.radio-row{display:flex;flex-direction:column;gap:8px;}
+.radio-opt{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--sap-text);cursor:pointer;white-space:nowrap;}
+.radio-opt input{width:14px;height:14px;cursor:pointer;}
+.crit-actions{display:flex;flex-direction:column;gap:6px;align-self:flex-start;flex:0 0 auto;margin-left:auto;}
+.crit-actions>button{width:140px;white-space:nowrap;padding:0 8px;}
+#generate-btn{height:36px;}
+#generate-btn:disabled{opacity:.5;cursor:not-allowed;}
+.simulate-btn{min-height:36px;padding:0 14px;background:#0a6ed1;color:#fff;border:1px solid #0a6ed1;
+border-radius:var(--sap-radius-sm);font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;
+justify-content:center;gap:6px;}
+.simulate-btn:hover:not(:disabled){background:#0854a0;border-color:#0854a0;}
+.simulate-btn:disabled{opacity:.45;cursor:not-allowed;}
+.clear-btn{min-height:28px;padding:0 10px;font-size:11px;background:#ffffff;border:1px solid #c7d4e0;color:#0a6ed1;
+border-radius:var(--sap-radius-sm);font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;}
+.clear-btn:hover{background:#eaf3fc;border-color:#0a6ed1;}
+main{flex:1;overflow:hidden;display:flex;flex-direction:column;padding:10px 12px 12px;gap:10px;min-height:0;}
+.panel-shell{background:#fff;border:1px solid var(--sap-border);border-radius:var(--sap-radius);box-shadow:var(--sap-shadow);
+flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+.panel-header{display:flex;align-items:center;gap:14px;margin:0;padding:6px 14px;min-height:48px;
+border-bottom:1px solid var(--sap-border);flex-shrink:0;background:var(--sap-surface);flex-wrap:wrap;}
+.panel-title-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0;}
+.tab-btn{background:transparent;border:none;padding:7px 12px;border-radius:var(--sap-radius-sm);
+font-size:12px;font-weight:700;color:var(--sap-text-secondary);cursor:pointer;display:flex;align-items:center;
+gap:7px;transition:background .15s,color .15s;}
+.tab-btn:hover{background:var(--sap-blue-soft);color:var(--sap-blue-active);}
+.tab-btn.active{color:var(--sap-blue-active);background:var(--sap-blue-soft);}
+.tab-count{font-size:10px;font-weight:800;background:#eaf3fc;color:var(--sap-blue-active);border-radius:999px;
+padding:1px 7px;}
+.tab-btn.active .tab-count{background:var(--sap-blue);color:#fff;}
+.tab-page{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+.panel-actions{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--sap-border);flex-wrap:wrap;}
+.panel-header .panel-actions{padding:4px 0;border-bottom:none;flex:1;min-width:280px;}
+.filter-search{flex:1;min-width:220px;height:32px;padding:0 10px;border:1px solid var(--sap-border-strong);
+border-radius:var(--sap-radius-sm);font-size:12.5px;}
+.count-badge{font-size:11.5px;font-weight:700;color:var(--sap-text-muted);white-space:nowrap;}
+.duesfees-select{height:32px;padding:0 26px 0 10px;border:1px solid var(--sap-border-strong);
+border-radius:var(--sap-radius-sm);font-size:12.5px;font-weight:700;color:var(--sap-text);background:#fff;cursor:pointer;
+-webkit-appearance:none;appearance:none;
+background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23556b82' d='M7 10l5 5 5-5z'/></svg>");
+background-repeat:no-repeat;background-position:right 6px center;background-size:16px;}
+.bulk-btn{min-height:32px;padding:0 12px;border-radius:var(--sap-radius-sm);font-size:12px;font-weight:700;cursor:pointer;
+border:1px solid var(--sap-blue);background:#fff;color:var(--sap-blue);white-space:nowrap;}
+.bulk-btn:hover:not(:disabled){background:var(--sap-blue-soft);}
+.bulk-btn:disabled{opacity:.4;cursor:not-allowed;}
+.bulk-btn.primary{background:var(--sap-blue);color:#fff;}
+.bulk-btn.primary:hover:not(:disabled){background:var(--sap-blue-hover);}
+.icon-btn{width:32px;height:32px;border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);
+background:#fff;color:var(--sap-text-secondary);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.icon-btn:hover{background:var(--sap-surface-alt);}
+.icon-btn svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;}
+/* ---- Amount unit toggle: same segmented "Amt: ..." pill as Receipt
+   Allocation's own crore-toggle-btn, just cycled across 4 segments
+   (Actual/Thousands/Lakhs/Crores) instead of 2, to match R031's own
+   rbc1-4 Amount Conversion options without needing radio buttons
+   sitting in Selection Criteria. ---- */
+.crore-toggle{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 5px;
+background:#ffffff;border:1px solid #c7d4e0;border-radius:4px;font-size:11px;font-weight:600;color:#556b82;
+cursor:pointer;flex-shrink:0;}
+.crore-toggle:hover{border-color:#0a6ed1;}
+.amt-prefix{padding:5px 7px;color:#556b82;white-space:nowrap;}
+.amt-segment{display:inline-flex;align-items:center;border:1px solid #0a6ed1;border-radius:3px;overflow:hidden;background:#ffffff;}
+.amt-side{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:24px;padding:0 8px;
+background:#ffffff;color:#556b82;font-size:11px;font-weight:600;}
+.amt-side.active{background:#0a6ed1;color:#ffffff;}
+.table-wrap{flex:1;overflow:auto;min-height:0;}
+.fac-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.fac-table thead th{position:sticky;top:0;background:var(--sap-surface-alt);border-bottom:2px solid var(--sap-border-strong);
+z-index:2;padding:0;white-space:nowrap;}
+.th-inner{display:flex;align-items:center;gap:4px;padding:9px 10px;position:relative;}
+.th-inner.th-right{justify-content:flex-end;}
+.th-plain{padding:9px 10px;font-weight:700;color:var(--sap-text-secondary);text-align:center;white-space:nowrap;}
+.th-label{font-weight:700;color:var(--sap-text-secondary);cursor:pointer;user-select:none;}
+.th-label.sorted{color:var(--sap-blue-active);}
+.th-filter-btn{background:none;border:none;color:var(--sap-text-muted);cursor:pointer;font-size:9px;padding:2px;}
+.th-filter-btn.active{color:var(--sap-blue);}
+.fac-table tbody td{padding:8px 10px;border-bottom:1px solid #eef0f2;color:var(--sap-text);vertical-align:middle;white-space:nowrap;}
+.fac-table tbody tr:hover td{background:var(--sap-blue-soft);}
+.td-right{text-align:right;font-variant-numeric:tabular-nums;}
+.td-center{text-align:center;}
+.txn-blank{color:var(--sap-text-muted);}
+.hotspot{color:var(--sap-blue);text-decoration:underline;font-weight:600;cursor:pointer;}
+.hotspot:hover{text-decoration:underline;}
+.chk-col{width:36px;text-align:center;padding-left:10px!important;padding-right:10px!important;}
+.fac-table thead th.chk-col{padding:9px 10px!important;}
+.header-checkbox,.row-checkbox{width:14px;height:14px;cursor:pointer;}
+.action-icons-cell{display:flex;align-items:center;gap:6px;padding-left:20px !important;}
+.icon-action-btn{width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+background:#fff;border:1px solid #c7d4e0;border-radius:4px;color:var(--sap-blue);cursor:pointer;flex-shrink:0;}
+.icon-action-btn:hover{background:var(--sap-blue-soft);border-color:var(--sap-blue);}
+.icon-action-btn svg{width:14px;height:14px;}
+.row-allocate-btn{min-height:26px;padding:0 12px;background:var(--sap-blue);color:#fff;border:1px solid var(--sap-blue);
+border-radius:var(--sap-radius-sm);font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;}
+.row-allocate-btn:hover{background:var(--sap-blue-hover);}
+.status-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:10.5px;font-weight:700;white-space:nowrap;}
+.status-pending{background:#fff3e8;color:#9a5312;}
+.status-full{background:var(--sap-green-soft);color:var(--sap-green);}
+.status-posted{background:var(--sap-blue-soft-2);color:var(--sap-blue-active);}
+.col-filter-panel{position:absolute;top:calc(100% + 2px);left:0;z-index:50;background:#fff;
+border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);box-shadow:var(--sap-shadow-lg);
+width:210px;display:none;}
+.col-filter-panel.open{display:block;}
+.col-filter-search{width:calc(100% - 16px);margin:8px;height:28px;padding:0 8px;border:1px solid var(--sap-border);
+border-radius:var(--sap-radius-sm);font-size:12px;}
+.col-filter-list{max-height:200px;overflow-y:auto;padding:0 4px;}
+.col-filter-item{display:flex;align-items:center;gap:7px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:4px;}
+.col-filter-item:hover{background:var(--sap-surface-alt);}
+.col-filter-item.select-all{font-weight:700;border-bottom:1px solid var(--sap-border);margin-bottom:2px;padding-bottom:7px;}
+.col-filter-actions{display:flex;justify-content:flex-end;gap:6px;padding:8px;border-top:1px solid var(--sap-border);}
+.col-filter-btn{padding:5px 12px;font-size:11.5px;font-weight:700;border-radius:var(--sap-radius-sm);cursor:pointer;}
+.col-filter-btn.clear{background:#fff;border:1px solid var(--sap-border-strong);color:var(--sap-text-secondary);}
+.col-filter-btn.apply{background:var(--sap-blue);border:1px solid var(--sap-blue);color:#fff;}
+.pagination-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;
+border-top:1px solid var(--sap-border);flex-shrink:0;}
+.pagination-info{font-size:11.5px;color:var(--sap-text-muted);}
+.pagination-controls{display:flex;gap:4px;}
+.pagination-controls button{min-width:28px;height:28px;border:1px solid var(--sap-border-strong);background:#fff;
+border-radius:var(--sap-radius-sm);cursor:pointer;font-size:12px;}
+.pagination-controls button:disabled{opacity:.35;cursor:not-allowed;}
+.pagination-controls button.active{background:var(--sap-blue);color:#fff;border-color:var(--sap-blue);}
+.page-size-wrap{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--sap-text-muted);}
+.page-size-select{height:28px;border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);padding:0 6px;}
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+color:var(--sap-text-muted);padding:40px;}
+.empty-state-title{font-size:14px;font-weight:700;color:var(--sap-text-secondary);}
+.empty-state-sub{font-size:12px;max-width:420px;text-align:center;}
+.modal-overlay{position:fixed;inset:0;background:rgba(20,30,40,.45);display:flex;align-items:center;justify-content:center;
+z-index:9998;opacity:0;pointer-events:none;transition:opacity .15s;}
+.modal-overlay.open{opacity:1;pointer-events:auto;}
+.modal-card{background:#fff;border-radius:var(--sap-radius);box-shadow:var(--sap-shadow-lg);width:640px;
+max-width:calc(100vw - 40px);max-height:85vh;display:flex;flex-direction:column;overflow:hidden;}
+.modal-card.wide{width:1160px;max-width:calc(100vw - 40px);}
+.modal-header{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 20px;
+border-bottom:1px solid var(--sap-border);}
+.modal-title{font-size:16px;font-weight:700;color:var(--sap-text);}
+.modal-subtitle{font-size:12px;color:var(--sap-text-muted);margin-top:3px;}
+.modal-close{background:none;border:none;font-size:16px;color:var(--sap-text-muted);cursor:pointer;padding:4px;}
+.modal-body{padding:16px 20px;overflow-y:auto;flex:1;}
+.modal-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid var(--sap-border);}
+.btn-cancel{min-height:34px;padding:0 16px;background:#fff;border:1px solid var(--sap-border-strong);
+border-radius:var(--sap-radius-sm);font-weight:700;font-size:12.5px;cursor:pointer;color:var(--sap-text-secondary);}
+.btn-confirm{min-height:34px;padding:0 16px;background:var(--sap-blue);border:1px solid var(--sap-blue);color:#fff;
+border-radius:var(--sap-radius-sm);font-weight:700;font-size:12.5px;cursor:pointer;}
+.btn-confirm:disabled{opacity:.5;cursor:not-allowed;}
+.section-label{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+color:var(--sap-text-muted);margin-bottom:8px;}
+.sim-table-wrap{max-height:360px;overflow:auto;border:1px solid var(--sap-border);border-radius:var(--sap-radius-sm);}
+.row-total td{font-weight:700;background:var(--sap-surface-alt);}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;}
+/* Invoice groups - one summary (parent) row per group carrying the
+   checkbox, View, total and a chevron; member flows sit underneath as
+   lighter, indented child rows. Used on BOTH tabs - on Invoiced the
+   child rows also show each flow's own FI Document No. */
+.fac-table tbody tr.grp-parent td{background:#fff;}
+.fac-table tbody tr.grp-parent:hover td{background:var(--sap-row-hover,#f5f7fa);}
+.fac-table tbody tr.grp-child td{background:#fafcfe;color:var(--sap-text-secondary);font-size:12px;
+padding-top:6px;padding-bottom:6px;border-bottom:1px solid #f0f3f6;}
+.fac-table tbody tr.grp-child:hover td{background:#f3f8fd;}
+.fac-table tbody tr.grp-child.grp-child-last td{border-bottom:1px solid #d6e6f5;}
+td.grp-child-flow{padding-left:34px!important;}
+td.grp-child-flow::before{content:"\2514";color:#a9c3dc;margin-right:8px;}
+.grp-toggle{border:0;background:transparent;cursor:pointer;padding:0;display:inline-flex;align-items:center;
+gap:6px;font:inherit;font-weight:700;color:var(--sap-text);}
+.grp-toggle:focus-visible{outline:2px solid var(--sap-blue-active);outline-offset:2px;border-radius:4px;}
+.grp-chev{display:inline-block;width:12px;color:var(--sap-blue-active);font-size:11px;transition:transform .15s;}
+.grp-chev.open{transform:rotate(90deg);}
+.grp-count{font-weight:700;color:var(--sap-text);}
+.grp-pill{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;
+background:#ffffff;border:1px solid #cfe0f1;color:var(--sap-blue-active);margin-left:5px;}
+.grp-total{font-weight:800;}
+.grp-more{font-size:11px;font-weight:700;color:var(--sap-text-secondary);margin-left:4px;}
+/* Flat group rendering (Customer + Due Month / Invoice No) */
+.fac-table tbody tr.grp-row td{border-bottom:0;}
+.fac-table tbody tr.grp-row.grp-break td{border-top:1px dashed #dfe3e8;}
+.fac-table tbody tr.grp-row.grp-last td{border-bottom:1px solid #d6dbe1;}
+.fac-table tbody tr.grp-subtotal td{background:#f7f8fa;font-weight:700;border-bottom:1px solid #d6dbe1;}
+.fac-table tbody tr.grp-subtotal:hover td{background:#f7f8fa;}
+.fac-table tbody td.grp-subtotal-label{text-align:left;color:var(--sap-text);}
+.detail-span-all{grid-column:1/-1;}
+.group-items-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px;}
+.group-items-table th{text-align:left;color:var(--sap-text-secondary);font-weight:600;padding:6px 8px;
+border-bottom:1px solid var(--sap-border);}
+.group-items-table td{padding:6px 8px;border-bottom:1px solid var(--sap-border);}
+.group-items-table td.td-right{text-align:right;}
+.detail-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;
+background:var(--sap-blue-soft);border-radius:var(--sap-radius-sm);padding:14px 18px;margin-bottom:18px;}
+.detail-summary-amt .detail-item-lbl,.detail-summary-status .detail-item-lbl{color:var(--sap-text-secondary);}
+.detail-summary-val{font-size:20px;font-weight:800;color:var(--sap-blue-active);margin-top:3px;}
+.detail-summary-status{text-align:right;}
+.detail-summary-status .status-pill{margin-top:5px;font-size:12px;padding:3px 12px;}
+.detail-item-lbl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--sap-text-muted);}
+.detail-item-val{font-size:13.5px;font-weight:600;color:var(--sap-text);margin-top:3px;}
+.toast{position:fixed;top:50%;left:50%;
+transform:translate(-50%,-50%) scale(.96);background:var(--sap-text);color:#fff;padding:14px 22px;
+border-radius:var(--sap-radius-sm);font-size:13px;font-weight:600;box-shadow:var(--sap-shadow-lg);
+opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20000;display:flex;
+align-items:center;gap:8px;max-width:520px;text-align:center;}
+.toast.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+.toast.success{background:var(--sap-green);}
+.toast.error{background:var(--sap-red);}
+.toast.info{background:var(--sap-blue-active);}
+.toast.warning{background:var(--sap-orange);}
+/* ===== Popup sheets (detail / post / result / progress) =====
+   One clean layout for every popup: header (eyebrow, title, one meta
+   line, status pill), a key-facts strip, a no-wrap table that sizes
+   the popup to its own data, and a footer. */
+.modal-card.sheet{width:max-content;min-width:560px;max-width:calc(100vw - 40px);max-height:88vh;border-radius:12px;}
+.sh-head{display:flex;justify-content:space-between;align-items:flex-start;gap:28px;padding:18px 24px 14px;border-bottom:1px solid #e4e7ea;}
+.sh-eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--sap-text-secondary);white-space:nowrap;}
+.sh-title{font-size:19px;font-weight:700;color:var(--sap-text);margin-top:3px;white-space:nowrap;}
+.sh-meta{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sap-text-secondary);margin-top:4px;white-space:nowrap;}
+.sh-meta .dot{width:4px;height:4px;border-radius:50%;background:#b8bec5;flex-shrink:0;}
+.sh-meta .code{font-weight:700;color:var(--sap-blue);}
+.sh-head-right{display:flex;align-items:center;gap:12px;flex-shrink:0;}
+.sh-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;}
+.sh-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;}
+.sh-pill.pending{background:#fff3e8;color:#9a4a06;}
+.sh-pill.ok{background:var(--sap-green-soft);color:var(--sap-green);}
+.sh-pill.err{background:var(--sap-red-soft);color:var(--sap-red);}
+.sh-pill.info{background:var(--sap-blue-soft);color:var(--sap-blue-active);}
+.sh-x{width:32px;height:32px;border:1px solid var(--sap-border);border-radius:8px;background:#fff;cursor:pointer;
+display:flex;align-items:center;justify-content:center;color:var(--sap-text-secondary);font-size:13px;padding:0;}
+.sh-x:hover{background:var(--sap-surface-alt);}
+.sh-facts{display:flex;border-bottom:1px solid #e4e7ea;background:#fbfbfc;padding:12px 24px;}
+.sh-fact{padding:0 24px;border-left:1px solid #e4e7ea;white-space:nowrap;}
+.sh-fact:first-child{padding-left:0;border-left:0;}
+.sh-fact-lbl{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sap-text-muted);}
+.sh-fact-val{font-size:16px;font-weight:700;color:var(--sap-text);margin-top:3px;}
+.sh-fact-val.big{font-size:21px;font-weight:800;letter-spacing:-.01em;}
+.sh-fact-val.ok{color:var(--sap-green);}
+.sh-fact-val.err{color:var(--sap-red);}
+.sh-fact-sub{font-size:11.5px;color:var(--sap-text-secondary);margin-top:1px;}
+.sh-body{padding:0 24px 6px;overflow:auto;flex:1;scrollbar-gutter:stable;}
+.sh-tbl{border-collapse:collapse;font-size:12.5px;width:100%;white-space:nowrap;}
+.sh-tbl th{position:sticky;top:0;z-index:1;background:#fff;text-align:left;padding:12px 10px 8px;font-size:10.5px;font-weight:700;
+letter-spacing:.05em;text-transform:uppercase;color:var(--sap-text-muted);border-bottom:1px solid var(--sap-border);}
+.sh-tbl td{padding:8px 10px;border-bottom:1px solid #eef0f2;color:var(--sap-text);}
+.sh-tbl th:first-child,.sh-tbl td:first-child{padding-left:0;}
+.sh-tbl th:last-child,.sh-tbl td:last-child{padding-right:0;}
+.sh-tbl .r{text-align:right;}
+.sh-tbl .mut{color:var(--sap-text-secondary);}
+.sh-tbl .dim{color:#9aa0a6;}
+.sh-tbl .amt{font-weight:600;}
+.sh-tbl tr.sh-sec td{padding:14px 10px 6px 0;border-bottom:0;font-size:12px;color:var(--sap-text-secondary);}
+.sh-tbl tr.sh-sec td b{color:var(--sap-text);}
+.sh-tbl tr.sh-sec td.r{font-weight:700;padding-right:0;}
+.sh-tbl tr.sh-sec td .sep{margin:0 7px;color:#b8bec5;}
+.sh-tbl tfoot td{border-top:2px solid var(--sap-text);border-bottom:0;padding:11px 10px;font-weight:800;}
+.sh-tbl tfoot td:first-child{padding-left:0;}
+.sh-tbl tfoot td:last-child{padding-right:0;}
+.sh-chip{display:inline-block;min-width:36px;padding:1px 6px;margin-right:8px;border-radius:4px;font-size:10.5px;
+font-weight:700;text-align:center;background:var(--sap-blue-soft);color:var(--sap-blue-active);}
+.sh-chip.fee{background:#fff3e8;color:#9a4a06;}
+.sh-chip.gst{background:#f1f3f5;color:#556b82;}
+.sh-reason{display:inline-block;max-width:340px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;
+color:var(--sap-red);margin-left:8px;font-size:12px;}
+.sh-foot{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:12px 24px;border-top:1px solid #e4e7ea;background:#fbfbfc;}
+.sh-legend{display:flex;gap:14px;font-size:11.5px;color:var(--sap-text-secondary);white-space:nowrap;}
+.sh-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+.sh-legend i.d{background:var(--sap-blue-soft);border:1px solid #b6d4f2;}
+.sh-legend i.f{background:#fff3e8;border:1px solid #f5c89c;}
+.sh-note{font-size:11.5px;color:var(--sap-text-secondary);white-space:nowrap;}
+.sh-btns{display:flex;gap:10px;flex-shrink:0;}
+.sh-btn{height:36px;padding:0 18px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.sh-btn.sec{background:#fff;border:1px solid var(--sap-border-strong);color:var(--sap-text-secondary);}
+.sh-btn.sec:hover{background:var(--sap-surface-alt);}
+.sh-btn.pri{background:var(--sap-blue);border:1px solid var(--sap-blue);color:#fff;}
+.sh-btn.pri:hover{background:var(--sap-blue-hover);}
+.sh-btn.pri:disabled{opacity:.55;cursor:not-allowed;}
+.sh-progress{width:440px;max-width:calc(100vw - 40px);padding:24px 26px;display:flex;flex-direction:column;gap:14px;border-radius:12px;}
+.sh-spin{width:24px;height:24px;flex-shrink:0;border:3px solid var(--sap-blue-soft-2);border-top-color:var(--sap-blue);border-radius:50%;animation:shspin .8s linear infinite;}
+@keyframes shspin{to{transform:rotate(360deg);}}
+.sh-bar{height:6px;background:#eef0f2;border-radius:999px;overflow:hidden;}
+.sh-bar span{display:block;height:100%;width:0;background:var(--sap-blue);border-radius:999px;transition:width .3s;}
+.sh-prog-row{font-size:12.5px;color:var(--sap-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+</style>
+</head>
+<body>
+<a id="sap-ev" href="sapevent:x" style="display:none"></a>
+<!-- sap-post-form removed - the queued one-row-per-sapevent approach
+     in confirmPost() replaced it; the length limit lived inside
+     cl_gui_html_viewer's sapevent channel itself, not GET vs POST, so
+     the form never actually helped. -->
+
+<div id="sap-status-data" data-status="~~SAP_STATUS~~" data-trnr="~~SAP_TRNR~~" data-message="~~SAP_MESSAGE~~"
+style="display:none;"></div>
+<script>
+/* ES5 polyfills - no-ops on the SAP GUI Edge (WebView2) control, only
+   fill gaps if the page is ever opened in an older embedded engine. */
+if(!Array.prototype.find){Array.prototype.find=function(fn,t){for(var i=0;i<this.length;i++){if(fn.call(t,this[i],i,this))return this[i];}return undefined;};}
+if(!Array.from){Array.from=function(src){var out=[];if(src&&typeof src.forEach==="function"&&typeof src.length!=="number"){src.forEach(function(v){out.push(v);});return out;}for(var i=0;i<(src?src.length:0);i++)out.push(src[i]);return out;};}
+if(!String.prototype.padStart){String.prototype.padStart=function(n,c){var s=String(this);c=c===undefined?" ":String(c);while(s.length<n)s=c+s;return s.slice(s.length-Math.max(n,String(this).length));};}
+if(window.NodeList&&!NodeList.prototype.forEach){NodeList.prototype.forEach=Array.prototype.forEach;}
+if(window.Element&&!Element.prototype.matches){Element.prototype.matches=Element.prototype.msMatchesSelector||Element.prototype.webkitMatchesSelector;}
+if(window.Element&&!Element.prototype.closest){Element.prototype.closest=function(s){var el=this;while(el&&el.nodeType===1){if(el.matches(s))return el;el=el.parentNode;}return null;};}
+</script>
+<script type="text/plain" id="inv-company-codes">INV_COMPANY_CODES</script>
+<script type="text/plain" id="inv-customers">INV_CUSTOMERS</script>
+<script type="text/plain" id="inv-rows">INV_ROWS</script>
+<script type="text/plain" id="inv-posted-rows">INV_POSTED_ROWS</script>
+<script type="text/plain" id="inv-last-selection">INV_LAST_SELECTION</script>
+<script type="text/plain" id="inv-report-ran">INV_REPORT_RAN</script>
+<script type="text/plain" id="inv-post-result">INV_POST_RESULT</script>
+<script type="text/plain" id="inv-overall-kpis">INV_OVERALL_KPIS</script>
+<div class="shell" id="shell">
+<header>
+<div class="brand">
+<img class="brand-logo" alt="Fourth Signal"
+src="https://res.cloudinary.com/dmf0l0i74/image/upload/v1786020066/FS_logo_g0pkla.png"
+onerror="this.outerHTML='&lt;div class=&quot;brand-logo-fallback&quot;&gt;FS&lt;/div&gt;'"/>
+<div class="brand-text"><h1>Invoice Report</h1>
+<p>FS &bull; LMS</p>
+</div>
+</div>
+<div class="header-right">
+<div class="hkpi-bar">
+<div class="hkpi">
+<span class="hkpi-dot"></span>
+<div class="hkpi-content">
+<span class="hkpi-lbl">Total Invoices</span>
+<span class="hkpi-val" id="h-total">--</span>
+</div>
+</div>
+<div class="hkpi">
+<span class="hkpi-dot"></span>
+<div class="hkpi-content">
+<span class="hkpi-lbl">Total Invoice Amount</span>
+<span class="hkpi-val" id="h-dueamt">--</span>
+</div>
+</div>
+</div>
+<div class="status-dot" title="Treasury system connected"></div>
+</div>
+</header>
+
+<div class="selcrit-panel" id="selcrit-panel">
+<div class="selcrit-head" onclick="toggleSelectionCriteria()">
+<span>Selection Criteria</span>
+<button type="button" class="selcrit-toggle-btn" id="selcrit-toggle-btn"
+onclick="event.stopPropagation();toggleSelectionCriteria()" title="Toggle Selection Criteria">
+<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+</button>
+</div>
+<div class="crit-body" id="crit-body">
+
+<div class="crit-group">
+<div class="crit-row">
+<div class="field ac-wrap f-wide">
+<label>Company Code </label>
+<input type="text" class="ac-input" id="a-cocode-text" placeholder="Select Company Code" autocomplete="off"/>
+<span class="ac-arrow">&#9662;</span>
+<input type="hidden" id="a-cocode"/>
+<div class="ac-list" id="a-cocode-list"></div>
+</div>
+<div class="field date-field-wrap f-daterange" id="dp-keyfrom">
+<label>Due Date</label>
+<input type="text" id="dp-keyrange-disp" class="date-disp-input" placeholder="dd-mm-yyyy - dd-mm-yyyy" maxlength="30"
+autocomplete="off" onclick="openDateRangePicker()" onblur="applyTypedKeyRange()"
+onkeydown="if(event.key==='Enter'){applyTypedKeyRange();this.blur();}"/>
+<input type="hidden" id="dp-keyfrom-native"/>
+<input type="hidden" id="dp-keyto-native"/>
+<svg class="date-cal-ico" viewBox="0 0 24 24" aria-hidden="true" onclick="openDateRangePicker()">
+<rect x="3" y="4.5" width="18" height="16" rx="2"></rect>
+<path d="M3 9.5h18"></path>
+<path d="M8 2.5v4M16 2.5v4"></path>
+</svg>
+</div>
+</div>
+</div>
+
+<div class="crit-group last">
+<div class="crit-row">
+<div class="field ms-wrap f-wide" id="cust-ms-wrap">
+<label>Customer</label>
+<button type="button" class="ms-trigger" id="cust-ms-trigger" onclick="toggleCustomerMultiSelect()" disabled>
+<span id="cust-ms-summary">All Customers</span>
+<span class="ac-arrow">&#9662;</span>
+</button>
+<div class="ms-panel" id="cust-ms-panel">
+<input type="text" class="ms-search" id="cust-ms-search" placeholder="Search customer..." oninput="renderCustomerMsList(this.value)"/>
+<div class="ms-item ms-select-all" onclick="toggleCustomerSelectAll()">
+<input type="checkbox" id="cust-ms-selectall-cb" onclick="event.stopPropagation();toggleCustomerSelectAll()"/>
+<span>Select All</span>
+</div>
+<div class="ms-list" id="cust-ms-list"></div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="crit-actions">
+<button class="clear-btn" onclick="resetForm()" title="Clears only the Selection Criteria fields above - table filters, sorts and selections are untouched">
+<span>&#215;</span> <span>Clear Data</span>
+</button>
+</div>
+</div>
+</div>
+
+<main>
+<div class="panel-shell">
+<div class="panel-header">
+<div class="panel-title-tabs">
+<button class="tab-btn" id="tab-btn-tobeposted" onclick="switchTab('tobeposted')">
+To Be Invoiced <span class="tab-count" id="tab-count-tobeposted">0</span>
+</button>
+<button class="tab-btn active" id="tab-btn-posted" onclick="switchTab('posted')">
+Invoiced <span class="tab-count" id="tab-count-posted">0</span>
+</button>
+</div>
+<div class="panel-actions" id="panel-actions-tobeposted" style="display:none;">
+<input type="text" class="filter-search" id="fl-search" placeholder="Search by Customer, Sanction No, Disb No, Flow Type..."
+oninput="onSharedSearch(this.value)"/>
+<select class="duesfees-select" id="duesfees-select" onchange="onDuesFeesChange()">
+<option value="ALL" selected>All</option>
+<option value="DUES">Due</option>
+<option value="FEES">Fees</option>
+</select>
+<button class="bulk-btn primary" id="post-btn" onclick="openPostModal()" disabled>Post</button>
+</div>
+<div class="panel-actions" id="panel-actions-posted">
+<input type="text" class="filter-search" id="posted-fl-search" placeholder="Search by Customer, Sanction No, Disb No, Invoice No..."
+oninput="onSharedSearch(this.value)"/>
+<button class="bulk-btn primary" id="posted-download-btn" onclick="downloadSelectedPosted()" disabled>Download PDFs</button>
+</div>
+<button class="crore-toggle" id="amt-toggle-btn" onclick="cycleAmtMode()"></button>
+<button class="icon-btn" id="reset-btn-tobeposted" onclick="resetListFilters()" title="Refresh data and reset table filters/sort/selection (Selection Criteria above is untouched)" style="display:none;">
+<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+<path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08a6 6 0 11-1.62-6.12L13 10h7V3l-2.35 3.35z"/>
+</svg>
+</button>
+<button class="icon-btn" id="reset-btn-posted" onclick="resetPostedFilters()" title="Refresh data and reset table filters/sort/selection (Selection Criteria above is untouched)">
+<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+<path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08a6 6 0 11-1.62-6.12L13 10h7V3l-2.35 3.35z"/>
+</svg>
+</button>
+</div>
+
+<div class="tab-page" id="tab-content-tobeposted" style="display:none;">
+<div id="results-area" class="table-wrap">
+<div class="empty-state">
+<div class="empty-state-title">Nothing generated yet</div>
+<div class="empty-state-sub">Choose a Company Code and a Due Date range above - the report loads automatically.</div>
+</div>
+</div>
+</div>
+
+<div class="tab-page" id="tab-content-posted">
+<div id="posted-results-area" class="table-wrap">
+<div class="empty-state">
+<div class="empty-state-title">No posted invoices for this Company Code yet</div>
+<div class="empty-state-sub">This tab loads independently of Due Date - every already-posted invoice for the selected Company Code shows here, narrowed by Customer only if you choose one.</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<!-- ============ Post to Finance - confirm ============ -->
+<div class="modal-overlay" id="post-modal-overlay">
+<div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="post-modal-title">
+<div class="sh-head">
+<div>
+<div class="sh-eyebrow">Post to Finance</div>
+<div class="sh-title" id="post-modal-title"></div>
+</div>
+<div class="sh-head-right">
+<button type="button" class="sh-x" aria-label="Close" onclick="closePostModal()">&#10005;</button>
+</div>
+</div>
+<div class="sh-body" id="post-modal-body"></div>
+<div class="sh-foot" style="justify-content:flex-end;">
+<div class="sh-btns">
+<button type="button" class="sh-btn sec" onclick="closePostModal()">Cancel</button>
+<button type="button" class="sh-btn pri" id="btn-confirm-post" onclick="confirmPost()">Post to Finance</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ============ Posting in progress ============ -->
+<div class="modal-overlay" id="post-progress-overlay">
+<div class="modal-card sh-progress" role="dialog" aria-modal="true" aria-labelledby="post-progress-title">
+<div style="display:flex;align-items:center;gap:14px;">
+<div class="sh-spin"></div>
+<div>
+<div class="sh-title" id="post-progress-title" style="font-size:16px;margin:0;">Posting to Finance</div>
+<div class="sh-meta" id="post-progress-text" style="margin-top:2px;">Starting...</div>
+</div>
+</div>
+<div class="sh-bar"><span id="post-progress-bar"></span></div>
+<div class="sh-prog-row" id="post-progress-row"></div>
+<div class="sh-note" style="white-space:normal;">Each flow is posted through TBB1 and takes a few seconds. Please keep this window open.</div>
+</div>
+</div>
+
+<!-- ============ Post result ============ -->
+<div class="modal-overlay" id="post-result-modal-overlay">
+<div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="post-result-title">
+<div class="sh-head">
+<div>
+<div class="sh-eyebrow">Posting Result</div>
+<div class="sh-title" id="post-result-title"></div>
+<div class="sh-meta" id="post-result-subtitle"></div>
+</div>
+<div class="sh-head-right">
+<span class="sh-pill" id="post-result-pill"></span>
+<button type="button" class="sh-x" aria-label="Close" onclick="closePostResultModal()">&#10005;</button>
+</div>
+</div>
+<div class="sh-facts" id="post-result-facts"></div>
+<div class="sh-body" id="post-result-body"></div>
+<div class="sh-foot">
+<div class="sh-note">Posted invoices are now on the Invoiced tab</div>
+<div class="sh-btns">
+<button type="button" class="sh-btn sec" onclick="closePostResultModal();switchTab('posted');">Go to Invoiced</button>
+<button type="button" class="sh-btn pri" onclick="closePostResultModal()">Done</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ============ Row / group / invoice detail ============ -->
+<div class="modal-overlay" id="detail-modal-overlay">
+<div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+<div class="sh-head">
+<div>
+<div class="sh-eyebrow" id="detail-modal-eyebrow">Due / Fee Detail</div>
+<div class="sh-title" id="detail-modal-title"></div>
+</div>
+<div class="sh-head-right">
+<button type="button" class="sh-x" aria-label="Close" onclick="closeDetailModal()">&#10005;</button>
+</div>
+</div>
+<div class="sh-body" id="detail-grid"></div>
+<div class="sh-foot" style="justify-content:flex-end;">
+<div class="sh-btns"><button type="button" class="sh-btn sec" onclick="closeDetailModal()">Close</button></div>
+</div>
+</div>
+</div>
+
+<script>
+/* =======================================================================
+   INVOICE REPORT
+
+   Selection Criteria (no more Basic/Optional Selection headings - just
+   two fields now):
+     Company Code (required)
+     Key Date - ONE range picker (dp-keyrange-disp), not two separate
+       fields. One calendar, two clicks: first click sets the start,
+       second sets the end (auto-swapped if picked out of order). Still
+       writes into the exact same dp-keyfrom-native/dp-keyto-native
+       hidden inputs as before, so DatePicker.getValue("dp-keyfrom")/
+       ("dp-keyto") and the generate_invoice_report params are
+       unchanged - only the INPUT UI changed, not what gets sent.
+     Customer - ONE multi-select dropdown (checkboxes, search, Select
+       All, "N Customers Selected" summary), replacing the old
+       Customer No From/To range. An EMPTY selectedCustomers Set means
+       "no restriction" (same meaning an empty range used to have).
+       Sent as custList (JSON array of customer codes) instead of
+       custFrom/custTo.
+
+   Dues/Fees moved OUT of Selection Criteria entirely - it's now a
+   dropdown (duesfees-select) in the table toolbar, next to the record
+   count badge. Three options now, not two: All / Due / Fees - All
+   means both dues and fees combined (ABAP needs to treat a blank/ALL
+   value as "no flow-family restriction", same union R031's rad1+rad2
+   would give if both were ever selected together, which R031 itself
+   never actually offers - this is a genuine addition beyond R031, not
+   a faithful reproduction of it). Due/Fees still mirror R031's own
+   rad1/rad2 (dues: 1200/1120/141x-family; fees: 14xx/19xx incl. the
+   already-GST-inclusive lines your own T007 dump showed - still
+   pending your final SE16N distinct list before the ABAP side can be
+   finished).
+
+   Amount Conversion: the SAME segmented "Amt:" pill toggle as Receipt
+     Allocation's crore-toggle-btn (in the table toolbar, after
+     Download PDFs, before the Reset icon) - clicking it flips
+     Actual <-> Crores, identical two-state behaviour to Receipt
+     Allocation's own toggle. R031 divides the amount SERVER-side
+     before the ALV is ever built; here it's a CLIENT-side re-render
+     of the already-loaded rows instead, so switching units needs no
+     new round trip to SAP. It's a toolbar display preference, not a
+     Selection Criteria field - Clear Data doesn't touch it and it's
+     not part of inv-last-selection.
+
+   REMOVED vs the previous draft, per your last messages:
+     - Sanction No / Disbursement No fields (not in the real screen)
+     - The separate "Generate Invoice Numbers" button/popup - R031
+       itself never has one; get_data's own loop reuses an existing
+       invoice number if the due already has one, or calls
+       NUMBER_GET_NEXT and assigns a fresh one right there, silently,
+       every time the report runs. So invoice numbering here is NOT a
+       user action at all - it happens automatically as part of the
+       report loading, and the ABAP side is expected to do the same
+       reuse-if-exists check R031 does. Only "Post to Finance" remains
+       as a real manual action, matching TBB1 being the one deliberate
+       step in your Slack thread ("Generation of invoice runs tbb1 for
+       the posted charges to fix flows").
+     - The "Test Run" checkbox - R031's own concept of a trial run
+       before committing doesn't apply here, since nothing is written
+       or numbered until "Post to Finance" runs (see above) - there is
+       nothing a test run would meaningfully preview that the report
+       itself doesn't already show.
+     - A manual "Generate Report" button IS present (unlike an earlier
+       draft of this program, which auto-fired on every Selection
+       Criteria change) - see generateReport(), wired to the button's
+       onclick. maybeAutoGenerate() is kept only as the button's own
+       enabled/disabled state sync (Company Code + full Key Date range
+       required before it can be clicked) - every field's onchange/
+       DatePicker callback still calls it under that same name, but it
+       no longer fires the report itself.
+     - Basic Selection / Optional Selection group headings - the two
+       crit-group divs are still there for layout (border divider
+       between Company Code+Key Date and Customer), just with no label
+       text above them.
+
+   TWO TABS, two independent data sources - same principle as Receipt
+   Allocation's To Be Allocated / Allocated split:
+     "To Be Posted" - reads ROWS, driven by the live generate_invoice_
+       report round trip above (Key Date range required).
+     "Posted"       - reads POSTED_ROWS, loaded ONCE at page load like
+       Receipt Allocation's ALLOC_HISTORY (T009 read) - already-settled
+       history, cheap to read back, no live TRM re-query needed. Company
+       Code and Customer only FILTER it client-side (see
+       getFilteredPostedRows, now checking selectedCustomers instead of
+       a range) - changing them never fires a round trip for this tab,
+       only for "To Be Posted" via maybeAutoGenerate(). Download PDFs
+       lives exclusively here now, since nothing in "To Be Posted" is
+       ever postStatus "P".
+   A successful Post to Finance reload is expected to refresh BOTH
+   inv-rows (the posted lines now gone / status flipped) and
+   inv-posted-rows (the same lines now present there) in the same
+   response - the browser does nothing special to move a row between
+   tabs, it just re-parses both placeholders fresh on every load.
+
+   BACKEND PLACEHOLDER CONTRACT (fill via /ui2/cl_json=>serialize,
+   camelCase, same convention as every other screen in this suite):
+     inv-company-codes  -> [{code,desc}]
+     inv-customers      -> [{cocode,code,name}]   (T004-style master, feeds the Customer multi-select checkbox list)
+     inv-rows           -> "To Be Posted" tab's rows (see ROWS mapping
+                            below) - ONLY populated in response to a
+                            real generate_invoice_report round trip;
+                            empty on the very first plain screen load
+                            and on any load that isn't that round trip.
+                            Invoice numbers must NOT be assigned yet on
+                            these rows - see the postStatus note below.
+     inv-posted-rows    -> "Posted" tab's rows - loaded and sent on
+                            EVERY page load regardless of what action
+                            triggered it (not gated behind a round trip
+                            the way inv-rows is), scoped however is
+                            cheapest server-side (e.g. all companies, or
+                            the last-selected one - the browser filters
+                            further by Company Code/Customer either way).
+                            Same row shape as inv-rows; postStatus is
+                            always "P" and invoiceNo/invoiceDate/docNo/
+                            gjahr are always populated.
+     inv-last-selection -> {cocode,keyFrom,keyTo,custList,duesFees}
+                            (ISO yyyy-mm-dd for the two dates; custList
+                            is an ARRAY of customer codes now, not
+                            custFrom/custTo; duesFees is "ALL"/"DUES"/
+                            "FEES")
+     inv-report-ran     -> true/false, same purpose as Receipt
+                            Allocation's RA_SIMULATE_RAN.
+     inv-post-result     -> [] unless this load is the response to
+                            EXECUTE_POST_INVOICES (see POST_RESULT mapping)
+     ~~SAP_STATUS~~ / ~~SAP_TRNR~~ / ~~SAP_MESSAGE~~ -> identical toast
+                            channel to every other screen in this suite.
+
+   inv-rows row shape (one row = one flow/due/fee line from T007,
+   refreshed live where applicable, per the earlier VTBFHAPO decision):
+     cocode, custNo, custName, sancNo, disbNo, oldDisbNo, prodType,
+     flow, flowDesc, dueDate ("dd.mm.yyyy" per this suite's convention),
+     baseAmt, dueAmt, intRate, currency, invoiceNo, invoiceDate,
+     docNo, gjahr, postStatus ("N"=not posted / "P"=posted)
+     - invoiceNo/invoiceDate/docNo/gjahr are all BLANK until the row is
+       actually posted. Invoice numbers are a legally sequential series
+       (GST-style "FY:25-26/000123") - assigning one the moment a due
+       merely shows up on screen (which now happens on every Selection
+       Criteria auto-load) would burn numbers for dues that may never
+       get posted, creating exactly the unexplained-gap problem GST
+       compliance doesn't allow. So NUMBER_GET_NEXT must only be called
+       from EXECUTE_POST_INVOICES, at the moment a due is actually about
+       to be posted - never from GENERATE_INVOICE_REPORT. This is a
+       deliberate change from R031 itself, which assigns the number as
+       soon as a due is displayed (R031's Test Run checkbox exists
+       specifically to guard against that - we removed Test Run, so
+       this timing change is what replaces it).
+     - amounts are always sent in PLAIN RUPEES; Amount Conversion is
+       purely a client-side display transform, it never changes what
+       the backend sends.
+
+   POST_RESULT row shape - one row per line actually posted; invoiceNo
+   here is the number EXECUTE_POST_INVOICES just assigned, not one the
+   browser ever sent up:
+     cocode, custNo, invoiceNo, status ("S"/"E"), message, docNo
+
+   Row selection key used throughout: cocode+"~~"+sancNo+"~~"+disbNo+
+   "~~"+flow+"~~"+dueDate - same composite-key convention as before,
+   since T007 still has no single surrogate id exposed to the browser.
+   ======================================================================= */
+
+/* Guarded sessionStorage - the multi-row post queue relies on it
+   surviving the SAP round-trip reload. If the embedded browser ever
+   blocks storage, fall back to memory so the page still loads (posting
+   then proceeds one row per click instead of queuing). */
+var SS=(function(){try{var t="__inv_ss__";window.sessionStorage.setItem(t,"1");window.sessionStorage.removeItem(t);return window.sessionStorage;}
+catch(e){var m={};return{getItem:function(k){return m.hasOwnProperty(k)?m[k]:null;},setItem:function(k,v){m[k]=String(v);},removeItem:function(k){delete m[k];}};}})();
+function I(id){return document.getElementById(id);}
+function gv(id){var el=I(id);return el?el.value:"";}
+function escapeHtml(s){s=String(s==null?"":s);
+return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function txt(v){return(v===undefined||v===null||String(v).trim()==="")?"":String(v).trim();}
+function parseAmt(v){if(typeof v==="number")return v;if(!v)return 0;
+var n=parseFloat(String(v).trim().replace(/,/g,""));return isNaN(n)?0:n;}
+function readInjected(id){
+var el=I(id);if(!el)return null;
+var raw=el.textContent.trim();
+try{return JSON.parse(raw);}catch(e){return null;}
+}
+function injectedList(id){
+var data=readInjected(id);
+if(!Array.isArray(data))return[];
+return data.filter(function(r){return r&&typeof r==="object";});
+}
+function toCompactDate(s){
+if(s==null)return"";
+s=String(s).trim();if(!s)return"";
+if(/^\d{8}$/.test(s))return s;
+var m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+m[2]+m[3];
+m=s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);if(m)return m[3]+m[2]+m[1];
+m=s.match(/^(\d{2})-(\d{2})-(\d{4})$/);if(m)return m[3]+m[2]+m[1];
+return"";
+}
+function formatDateDMY(iso){
+if(!iso)return"";
+var s=String(iso).trim();
+if(/^\d{8}$/.test(s))return s.slice(6,8)+"-"+s.slice(4,6)+"-"+s.slice(0,4);
+var parts=s.split("-");
+if(parts.length!==3)return iso;
+return parts[2]+"-"+parts[1]+"-"+parts[0];
+}
+function fmtTblDate(s){
+if(!s)return s;
+s=String(s).trim();
+var m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+if(m)return m[3]+"-"+m[2]+"-"+m[1];
+m=s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+if(m)return m[1]+"-"+m[2]+"-"+m[3];
+m=s.match(/^(\d{8})$/);
+if(m)return s.slice(6,8)+"-"+s.slice(4,6)+"-"+s.slice(0,4);
+return s;
+}
+/* -------------------------------------------------------------------
+   Amount Conversion - same segmented-pill mechanism as Receipt
+   Allocation's own crore-toggle-btn (_showCrores/setAmtModeUI/
+   toggleCroreMode there), just cycling through 4 states instead of 2 to
+   cover R031's Crores/Lakhs/Thousands/Rupees. Never touches the
+   underlying data (ROWS keeps plain rupees always), only the displayed/
+   formatted number and the column header suffix.
+   ------------------------------------------------------------------- */
+var AMT_MODES=["RS","CR"];
+var AMT_LABELS={RS:"Actual",CR:"Crores"};
+var AMT_DIVISORS={RS:1,CR:10000000};
+var AMT_SUFFIX={RS:"",CR:" (Cr)"};
+var _amtModeIdx=0;
+function currentAmtMode(){return AMT_MODES[_amtModeIdx];}
+function setAmtModeUI(){
+var btn=I("amt-toggle-btn");
+if(!btn)return;
+btn.innerHTML='<span class="amt-prefix">Amt:</span><span class="amt-segment">'+
+AMT_MODES.map(function(m,i){
+return '<span class="amt-side'+(i===_amtModeIdx?" active":"")+'">'+AMT_LABELS[m]+'</span>';
+}).join("")+
+'</span>';
+}
+function cycleAmtMode(){
+_amtModeIdx=(_amtModeIdx+1)%AMT_MODES.length;
+setAmtModeUI();
+renderList();
+}
+function fmtAmt(v){
+var mode=currentAmtMode();
+var n=(Number(v)||0)/AMT_DIVISORS[mode];
+return n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+/* -------------------------------------------------------------------
+   Date picker - identical engine to Receipt Allocation/Loan Account
+   Statement. Works for both Key Date From and Key Date To since it's
+   keyed by baseId, not hardcoded to one field.
+   ------------------------------------------------------------------- */
+var DP_MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var DP_ABBR=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+var DP_DOW=["Mo","Tu","We","Th","Fr","Sa","Su"];
+function dpMonthFromName(s){
+var t=String(s||"").toLowerCase().slice(0,3);var i=DP_ABBR.indexOf(t);return i<0?-1:i+1;
+}
+function dpPad(n){return(n<10?"0":"")+n;}
+function isValidDdMmYyyy(dd,mm,yyyy){
+var d=parseInt(dd,10),m=parseInt(mm,10),y=parseInt(yyyy,10);
+if(m<1||m>12)return false;if(y<1000||y>9999)return false;
+var leap=(y%4===0&&(y%100!==0||y%400===0));
+var dim=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+if(d<1||d>dim[m-1])return false;return true;
+}
+function formatIsoToDdMmYyyy(iso){
+if(!iso||String(iso).indexOf("-")<0)return"";
+var p=String(iso).split("-");if(p.length!==3)return"";
+return p[2]+"-"+p[1]+"-"+p[0];
+}
+function dpYear(y){return y<100?(y<70?2000+y:1900+y):y;}
+function dpIso(y,mo,d){
+if(!y||mo<1||mo>12||!d)return"";
+if(!isValidDdMmYyyy(dpPad(d),dpPad(mo),String(y)))return"";
+return y+"-"+dpPad(mo)+"-"+dpPad(d);
+}
+function parseFlexibleDate(str){
+var s=String(str||"").trim();if(!s)return"";var m;
+m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/);if(m)return dpIso(+m[1],+m[2],+m[3]);
+m=s.match(/^(\d{1,2})[-\/.\s](\d{1,2})[-\/.\s](\d{2}|\d{4})$/);if(m)return dpIso(dpYear(+m[3]),+m[2],+m[1]);
+m=s.match(/^(\d{1,2})[-\/.\s]+([A-Za-z]{3,})[-\/.\s]+(\d{2}|\d{4})$/);
+if(m)return dpIso(dpYear(+m[3]),dpMonthFromName(m[2]),+m[1]);
+m=s.match(/^([A-Za-z]{3,})[-\/.\s]+(\d{1,2}),?[-\/.\s]+(\d{2}|\d{4})$/);
+if(m)return dpIso(dpYear(+m[3]),dpMonthFromName(m[1]),+m[2]);
+m=s.match(/^(\d{2})(\d{2})(\d{4})$/);if(m)return dpIso(+m[3],+m[2],+m[1]);
+return"";
+}
+var _dpOnChange={};
+function commitDateText(baseId){
+var disp=I(baseId+"-disp"),native=I(baseId);if(!disp||!native)return;
+var iso=parseFlexibleDate(disp.value);
+if(iso){
+native.value=iso;disp.value=formatIsoToDdMmYyyy(iso);disp.classList.remove("field-error");
+if(_dpOnChange[baseId])_dpOnChange[baseId]();
+}else if(disp.value.trim()===""){
+native.value="";disp.classList.remove("field-error");
+if(_dpOnChange[baseId])_dpOnChange[baseId]();
+}else{
+native.value="";disp.classList.add("field-error");
+}
+}
+function onDateTextInput(baseId){
+var disp=I(baseId+"-disp");if(!disp)return;
+var iso=parseFlexibleDate(disp.value);
+if(iso){I(baseId).value=iso;disp.classList.remove("field-error");if(_dpOnChange[baseId])_dpOnChange[baseId]();}
+}
+function onDateTextBlur(baseId){commitDateText(baseId);}
+function onDateTextKey(baseId,ev){
+if(ev&&(ev.key==="Enter"||ev.keyCode===13)){commitDateText(baseId);dpClose();return false;}
+return true;
+}
+var _dpBase=null,_dpView=null,_dpMode="days";
+var _dpIsRange=false,_dpRangeStart=null,_dpRangeEnd=null;
+function dpPanelFor(baseId){
+var native=I(baseId);if(!native)return null;
+var wrap=native.parentNode;var panel=wrap.querySelector(".dp-panel");
+if(!panel){
+panel=document.createElement("div");panel.className="dp-panel";
+panel.addEventListener("click",function(ev){ev.stopPropagation();});
+wrap.appendChild(panel);
+}
+return panel;
+}
+function openDatePicker(baseId){
+if(_dpBase===baseId){dpClose();return;}
+dpClose();
+var disp=I(baseId+"-disp");if(disp&&disp.readOnly)return;
+_dpBase=baseId;
+var iso=I(baseId)?I(baseId).value:"";
+var d=iso?new Date(iso+"T00:00:00"):new Date();
+_dpView={y:d.getFullYear(),m:d.getMonth()+1};_dpMode="days";
+dpRender();
+}
+/* Key Date range picker - one calendar, two clicks: first click sets
+   the start, second click sets the end (auto-swapped if picked out of
+   order). Reuses the exact same calendar rendering/nav machinery as
+   the single-date picker above (dpShift/dpRender/dpAlign/dpClose all
+   unchanged) - only dpPick's own branch differs for range mode. Keeps
+   writing into the same dp-keyfrom-native/dp-keyto-native hidden
+   inputs the rest of the app already reads via DatePicker.getValue, so
+   maybeAutoGenerate()/restoreLastSelection() need no changes. */
+function openDateRangePicker(){
+if(_dpBase==="dp-keyfrom-native"&&_dpIsRange){dpClose();return;}
+dpClose();
+_dpBase="dp-keyfrom-native";_dpIsRange=true;
+_dpRangeStart=I("dp-keyfrom-native")?(I("dp-keyfrom-native").value||null):null;
+_dpRangeEnd=I("dp-keyto-native")?(I("dp-keyto-native").value||null):null;
+var iso=_dpRangeStart||_dpRangeEnd;
+var d=iso?new Date(iso+"T00:00:00"):new Date();
+_dpView={y:d.getFullYear(),m:d.getMonth()+1};_dpMode="days";
+dpRender();
+}
+function updateKeyRangeDisplay(){
+var disp=I("dp-keyrange-disp");if(!disp)return;
+var f=I("dp-keyfrom-native")?I("dp-keyfrom-native").value:"";
+var t=I("dp-keyto-native")?I("dp-keyto-native").value:"";
+if(f&&t)disp.value=formatIsoToDdMmYyyy(f)+" - "+formatIsoToDdMmYyyy(t);
+else if(f)disp.value=formatIsoToDdMmYyyy(f)+" - ...";
+else disp.value="";
+}
+/* Parses one "dd-mm-yyyy" token into an ISO "yyyy-mm-dd" string, or
+   null if it isn't a genuine calendar date (not just format-shaped -
+   e.g. 31-02-2026 is rejected, not silently rolled into March). */
+function ddMmYyyyToIso(s){
+s=(s||"").trim();
+var m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(s);
+if(!m)return null;
+var dd=parseInt(m[1],10),mm=parseInt(m[2],10),yyyy=parseInt(m[3],10);
+if(mm<1||mm>12)return null;
+var d=new Date(yyyy,mm-1,dd);
+if(d.getFullYear()!==yyyy||d.getMonth()!==mm-1||d.getDate()!==dd)return null;
+return yyyy+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+}
+/* Typing support for the Key Date range field - the field was
+   previously calendar-only (readonly). Runs on blur/Enter: if the
+   typed text parses as two valid "dd-mm-yyyy" dates separated by
+   " - ", writes them into the same hidden native inputs the calendar
+   picker itself uses, then re-fires the same auto-generate flow a
+   calendar selection would. Anything that doesn't parse cleanly is
+   discarded and the display reverts to whatever was last valid -
+   never sends a half-typed or invalid range to the backend. */
+function applyTypedKeyRange(){
+var disp=I("dp-keyrange-disp");if(!disp)return;
+var raw=disp.value.trim();
+if(!raw){
+I("dp-keyfrom-native").value="";I("dp-keyto-native").value="";
+updateKeyRangeDisplay();
+maybeAutoGenerate();
+return;
+}
+/* Must require actual whitespace around the separator - each date
+   token itself contains hyphens (dd-mm-yyyy) with no surrounding
+   spaces, so a loose "any amount of whitespace" split would also
+   split on those and shatter the string into 6 pieces instead of 2. */
+var m=raw.split(/\s+-\s+/);
+if(m.length===2){
+var fromIso=ddMmYyyyToIso(m[0]);
+var toIso=ddMmYyyyToIso(m[1]);
+if(fromIso&&toIso&&fromIso<=toIso){
+I("dp-keyfrom-native").value=fromIso;
+I("dp-keyto-native").value=toIso;
+updateKeyRangeDisplay();
+maybeAutoGenerate();
+return;
+}
+}
+showToast("Enter the Due Date range as dd-mm-yyyy - dd-mm-yyyy, from date not after to date.","error");
+updateKeyRangeDisplay();
+}
+function dpClose(){
+if(!_dpBase)return;var panel=dpPanelFor(_dpBase);if(panel)panel.className="dp-panel";_dpBase=null;_dpIsRange=false;
+}
+function dpShift(step){
+if(_dpMode==="months"){_dpView={y:_dpView.y+step,m:_dpView.m};}
+else if(_dpMode==="years"){_dpView={y:_dpView.y+step*12,m:_dpView.m};}
+else{var m=_dpView.m+step,y=_dpView.y;while(m<1){m+=12;y--;}while(m>12){m-=12;y++;}_dpView={y:y,m:m};}
+dpRender();
+}
+function dpCycleMode(){_dpMode=(_dpMode==="days")?"years":"days";dpRender();}
+function dpPickMonth(m){_dpView={y:_dpView.y,m:m};_dpMode="days";dpRender();}
+function dpPickYear(y){_dpView={y:y,m:_dpView.m};_dpMode="months";dpRender();}
+function dpPick(y,m,d){
+var iso=dpIso(y,m,d);
+if(_dpIsRange){
+if(!iso)return;
+if(!_dpRangeStart||(_dpRangeStart&&_dpRangeEnd)){
+_dpRangeStart=iso;_dpRangeEnd=null;
+dpRender();
+return;
+}
+if(iso<_dpRangeStart){_dpRangeEnd=_dpRangeStart;_dpRangeStart=iso;}
+else{_dpRangeEnd=iso;}
+I("dp-keyfrom-native").value=_dpRangeStart;
+I("dp-keyto-native").value=_dpRangeEnd;
+updateKeyRangeDisplay();
+maybeAutoGenerate();
+dpClose();
+return;
+}
+var base=_dpBase;
+if(base&&iso){
+I(base).value=iso;I(base+"-disp").value=formatIsoToDdMmYyyy(iso);
+I(base+"-disp").classList.remove("field-error");
+if(_dpOnChange[base])_dpOnChange[base]();
+}
+dpClose();
+}
+function dpClear(){
+if(_dpIsRange){
+I("dp-keyfrom-native").value="";I("dp-keyto-native").value="";
+_dpRangeStart=null;_dpRangeEnd=null;
+updateKeyRangeDisplay();
+maybeAutoGenerate();
+dpClose();
+return;
+}
+var base=_dpBase;
+if(base){
+I(base).value="";I(base+"-disp").value="";I(base+"-disp").classList.remove("field-error");
+if(_dpOnChange[base])_dpOnChange[base]();
+}
+dpClose();
+}
+function dpToday(){
+_dpMode="days";var t=new Date();dpPick(t.getFullYear(),t.getMonth()+1,t.getDate());
+}
+function dpYearBlock(y){return y-((y%12)+12)%12;}
+function dpFoot(){
+return '<div class="dp-foot"><button type="button" onclick="dpClear()">Clear</button>'+
+'<button type="button" onclick="dpToday()">Today</button></div>';
+}
+function dpRender(){
+var panel=dpPanelFor(_dpBase);if(!panel)return;
+var y=_dpView.y,m=_dpView.m,i;
+var selIso=I(_dpBase)?I(_dpBase).value:"";
+var today=new Date();
+var todayIso=today.getFullYear()+"-"+dpPad(today.getMonth()+1)+"-"+dpPad(today.getDate());
+var first=new Date(y,m-1,1);var lead=(first.getDay()+6)%7;
+var dim=new Date(y,m,0).getDate();var prevDim=new Date(y,m-1,0).getDate();
+var title=_dpMode==="years"?(dpYearBlock(y)+" - "+(dpYearBlock(y)+11)):
+(_dpMode==="months"?String(y):DP_MONTHS[m-1]+" "+y);
+var html='<div class="dp-head">'+
+'<button type="button" class="dp-nav" onclick="dpShift(-1)" title="Previous">&#8249;</button>'+
+'<span class="dp-title"><button type="button" onclick="dpCycleMode()" title="Choose year and month">'+
+title+' <span class="dp-caret">&#9662;</span></button></span>'+
+'<button type="button" class="dp-nav" onclick="dpShift(1)" title="Next">&#8250;</button></div>';
+if(_dpMode==="months"){
+var selY=selIso?+selIso.slice(0,4):0;var selM=selIso?+selIso.slice(5,7):0;
+html+='<table class="dp-pick"><tbody>';
+for(var mr=0;mr<4;mr++){
+html+='<tr>';
+for(var mc=0;mc<3;mc++){
+var mi=mr*3+mc+1;
+var mcls="dp-cell"+(mi===m?" dp-cur":"")+(y===selY&&mi===selM?" dp-sel":"");
+html+='<td><button type="button" class="'+mcls+'" onclick="dpPickMonth('+mi+')">'+DP_MONTHS[mi-1]+'</button></td>';
+}
+html+='</tr>';
+}
+html+='</tbody></table>'+dpFoot();
+panel.innerHTML=html;panel.className="dp-panel open";dpAlign(panel);return;
+}
+if(_dpMode==="years"){
+var y0=dpYearBlock(y);var selY2=selIso?+selIso.slice(0,4):0;
+html+='<table class="dp-pick"><tbody>';
+for(var yr=0;yr<4;yr++){
+html+='<tr>';
+for(var yc=0;yc<3;yc++){
+var yv=y0+yr*3+yc;
+var ycls="dp-cell"+(yv===y?" dp-cur":"")+(yv===selY2?" dp-sel":"");
+html+='<td><button type="button" class="'+ycls+'" onclick="dpPickYear('+yv+')">'+yv+'</button></td>';
+}
+html+='</tr>';
+}
+html+='</tbody></table>'+dpFoot();
+panel.innerHTML=html;panel.className="dp-panel open";dpAlign(panel);return;
+}
+html+='<table class="dp-grid"><thead><tr>';
+for(i=0;i<7;i++)html+='<th>'+DP_DOW[i]+'</th>';
+html+='</tr></thead><tbody>';
+var cell=0,day;
+if(_dpIsRange){
+var rangeHint=_dpRangeStart&&!_dpRangeEnd?"Select end date":"Select start date";
+html='<div style="font-size:10.5px;color:var(--sap-text-muted);margin:0 0 5px;text-align:center;">'+rangeHint+'</div>'+html;
+}
+for(var r=0;r<6;r++){
+html+='<tr>';
+for(var c=0;c<7;c++,cell++){
+var cy=y,cm=m,out=false;
+if(cell<lead){day=prevDim-lead+cell+1;cm=m-1;out=true;if(cm<1){cm=12;cy=y-1;}}
+else if(cell-lead<dim){day=cell-lead+1;}
+else{day=cell-lead-dim+1;cm=m+1;out=true;if(cm>12){cm=1;cy=y+1;}}
+var diso=cy+"-"+dpPad(cm)+"-"+dpPad(day);
+var cls="dp-day"+(out?" dp-out":"");
+if(diso===todayIso)cls+=" dp-today";
+if(_dpIsRange){
+if(diso===_dpRangeStart||diso===_dpRangeEnd)cls+=" dp-sel";
+else if(_dpRangeStart&&_dpRangeEnd&&diso>_dpRangeStart&&diso<_dpRangeEnd)cls+=" dp-inrange";
+}else if(diso===selIso){cls+=" dp-sel";}
+html+='<td><button type="button" class="'+cls+'" onclick="dpPick('+cy+','+cm+','+day+')">'+day+'</button></td>';
+}
+html+='</tr>';
+if(cell-lead>=dim)break;
+}
+html+='</tbody></table>'+dpFoot();
+panel.innerHTML=html;panel.className="dp-panel open";dpAlign(panel);
+}
+function dpAlign(panel){
+var wrap=panel.parentNode;if(!wrap)return;
+var host=wrap.parentNode;
+while(host&&host!==document.body){
+if(host.className&&/crit-body|crit-group|tbl-wrap|panel/.test(host.className))break;
+host=host.parentNode;
+}
+if(!host||!host.getBoundingClientRect)return;
+var box=wrap.getBoundingClientRect();var lim=host.getBoundingClientRect();
+if(!box.width||!lim.width)return;
+var w=panel.offsetWidth||210;
+if(box.left+w>lim.right-4)panel.className+=" dp-right";
+}
+document.addEventListener("click",function(e){
+if(!_dpBase)return;
+var n=e.target,wrap=I(_dpBase)?I(_dpBase).parentNode:null;
+while(n){if(n===wrap)return;n=n.parentNode;}
+dpClose();
+});
+document.addEventListener("keydown",function(e){
+if(_dpBase&&(e.key==="Escape"||e.keyCode===27))dpClose();
+});
+var DatePicker={
+getValue:function(id){var el=I(id+"-native");return el&&el.value?el.value:null;},
+clear:function(id){
+var nativeId=id+"-native";
+var native=I(nativeId),disp=I(nativeId+"-disp");
+if(native)native.value="";
+if(disp){disp.value="";disp.classList.remove("field-error");}
+if(_dpBase===nativeId)dpClose();
+if(_dpOnChange[nativeId])_dpOnChange[nativeId]();
+},
+init:function(id,opts){
+opts=opts||{};
+var nativeId=id+"-native";
+_dpOnChange[nativeId]=opts.onChange||null;
+if(opts.value){
+var native=I(nativeId),disp=I(nativeId+"-disp");
+if(native)native.value=opts.value;
+if(disp)disp.value=formatIsoToDdMmYyyy(opts.value);
+}
+}
+};
+
+/* -------------------------------------------------------------------
+   Customer multi-select - replaces the old Customer No From/To range.
+   selectedCustomers holds customer codes; an EMPTY set means "no
+   restriction" (all customers), same meaning an empty range used to
+   have. Narrowed to the currently chosen Company Code, same as the
+   old range fields were.
+   ------------------------------------------------------------------- */
+var selectedCustomers=new Set();
+function toggleCustomerMultiSelect(){
+var trigger=I("cust-ms-trigger");if(trigger&&trigger.disabled)return;
+var panel=I("cust-ms-panel");if(!panel)return;
+if(panel.classList.contains("open")){panel.classList.remove("open");return;}
+renderCustomerMsList();
+panel.className="ms-panel open";
+msAlign(panel);
+var s=I("cust-ms-search");if(s){s.value="";s.focus();}
+}
+function msAlign(panel){
+var wrap=panel.parentNode;if(!wrap)return;
+var host=wrap.parentNode;
+while(host&&host!==document.body){
+if(host.className&&/crit-body|crit-group|tbl-wrap|panel/.test(host.className))break;
+host=host.parentNode;
+}
+if(!host||!host.getBoundingClientRect)return;
+var box=wrap.getBoundingClientRect();var lim=host.getBoundingClientRect();
+if(!box.width||!lim.width)return;
+var w=panel.offsetWidth||280;
+if(box.left+w>lim.right-4)panel.className+=" ms-right";
+}
+function closeCustomerMultiSelect(){var p=I("cust-ms-panel");if(p)p.classList.remove("open");}
+function renderCustomerMsList(searchTerm){
+var list=I("cust-ms-list");if(!list)return;
+var cocode=gv("a-cocode");
+var pool=distinctCustomers(cocode);
+var q=(searchTerm||"").toLowerCase();
+var items=q?pool.filter(function(c){
+return c.code.toLowerCase().indexOf(q)>=0||(c.desc||"").toLowerCase().indexOf(q)>=0;
+}):pool;
+if(!items.length){
+list.innerHTML='<div class="ms-no-match">No matching customers</div>';
+}else{
+list.innerHTML=items.map(function(c){
+var checked=selectedCustomers.has(c.code);
+return '<div class="ms-item" onclick="toggleCustomerMsItem(\''+escapeHtml(c.code)+'\')">'+
+'<input type="checkbox" '+(checked?"checked":"")+' onclick="event.stopPropagation();toggleCustomerMsItem(\''+
+escapeHtml(c.code)+'\')"/>'+
+'<span class="ms-item-code">'+escapeHtml(c.code)+'</span>'+
+(c.desc?'<span class="ms-item-name">- '+escapeHtml(c.desc)+'</span>':'')+
+'</div>';
+}).join("");
+}
+var allSel=I("cust-ms-selectall-cb");
+if(allSel)allSel.checked=pool.length>0&&pool.every(function(c){return selectedCustomers.has(c.code);});
+}
+function toggleCustomerMsItem(code){
+if(selectedCustomers.has(code))selectedCustomers.delete(code);else selectedCustomers.add(code);
+renderCustomerMsList(I("cust-ms-search")?I("cust-ms-search").value:"");
+updateCustomerMsSummary();
+maybeAutoGenerate();
+renderBothTabs();
+}
+function toggleCustomerSelectAll(){
+var cocode=gv("a-cocode");
+var pool=distinctCustomers(cocode);
+var allSelected=pool.length>0&&pool.every(function(c){return selectedCustomers.has(c.code);});
+if(allSelected){pool.forEach(function(c){selectedCustomers.delete(c.code);});}
+else{pool.forEach(function(c){selectedCustomers.add(c.code);});}
+renderCustomerMsList(I("cust-ms-search")?I("cust-ms-search").value:"");
+updateCustomerMsSummary();
+maybeAutoGenerate();
+renderBothTabs();
+}
+function updateCustomerMsSummary(){
+var el=I("cust-ms-summary");if(!el)return;
+if(selectedCustomers.size===0){el.textContent="All Customers";return;}
+if(selectedCustomers.size===1){
+var code=Array.from(selectedCustomers)[0];
+var cocode=gv("a-cocode");
+var c=CUSTOMERS.find(function(x){return x.cocode===cocode&&x.code===code;});
+el.textContent=c?code+" - "+c.name:code;
+return;
+}
+el.textContent=selectedCustomers.size+" Customers Selected";
+}
+document.addEventListener("click",function(e){
+var wrap=I("cust-ms-wrap");if(!wrap)return;
+var n=e.target;
+while(n){if(n===wrap)return;n=n.parentNode;}
+closeCustomerMultiSelect();
+});
+
+/* -------------------------------------------------------------------
+   Injected data
+   ------------------------------------------------------------------- */
+var CO_CODES=injectedList("inv-company-codes");
+var CUSTOMERS=injectedList("inv-customers").map(function(c){
+return{cocode:txt(c.cocode),code:txt(c.code),name:txt(c.name)};
+});
+var ICON_VIEW='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5c-6 0-9.5 5.5-10 7 .5 1.5 4 7 10 7s9.5-5.5 10-7c-.5-1.5-4-7-10-7zm0 11.5A4.5 4.5 0 1112 8a4.5 4.5 0 010 8.5zM12 10a2 2 0 100 4 2 2 0 000-4z"/></svg>';
+var ICON_DOWNLOAD='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.5l3.5-3.5 1.4 1.4L12 16.8l-4.9-4.9 1.4-1.4 3.5 3.5V3h0zM5 18h14v2H5z"/></svg>';
+var ROWS=injectedList("inv-rows").map(function(r){
+return{
+cocode:txt(r.cocode),custNo:txt(r.custNo),custName:txt(r.custName),sancNo:txt(r.sancNo),sancName:txt(r.sancName),
+disbNo:txt(r.disbNo),oldDisbNo:txt(r.oldDisbNo),prodType:txt(r.prodType),flow:txt(r.flow),
+flowDesc:txt(r.flowDesc),dueDate:txt(r.dueDate),baseAmt:parseAmt(r.baseAmt),dueAmt:parseAmt(r.dueAmt),
+intRate:parseAmt(r.intRate),currency:txt(r.currency),invoiceNo:txt(r.invoiceNo),
+invoiceDate:txt(r.invoiceDate),docNo:txt(r.docNo),gjahr:txt(r.gjahr),postStatus:txt(r.postStatus)||"N",
+fromDate:txt(r.fromDate),toDate:txt(r.toDate),cgstAmt:parseAmt(r.cgstAmt),sgstAmt:parseAmt(r.sgstAmt),igstAmt:parseAmt(r.igstAmt),
+noOfDays:parseInt(r.noOfDays,10)||0,baseDays:parseInt(r.baseDays,10)||0,calcMethod:txt(r.calcMethod)
+};
+});
+/* POSTED_ROWS - the "Posted" tab's own data source. Unlike ROWS, this
+   loads ONCE at page load (same principle as Receipt Allocation's
+   ALLOC_HISTORY / T009 read) and is never re-fetched by a Selection
+   Criteria change - it's already-settled history, cheap to read back,
+   no live TRM re-query needed. Company Code and Customer From/To only
+   FILTER this client-side; they never trigger a round trip for this
+   tab. Backend placeholder: inv-posted-rows, same row shape as inv-rows
+   but postStatus is always "P" and invoiceNo/invoiceDate/docNo/gjahr
+   are always populated. */
+var POSTED_ROWS=injectedList("inv-posted-rows").map(function(r){
+return{
+cocode:txt(r.cocode),custNo:txt(r.custNo),custName:txt(r.custName),sancNo:txt(r.sancNo),sancName:txt(r.sancName),
+disbNo:txt(r.disbNo),oldDisbNo:txt(r.oldDisbNo),prodType:txt(r.prodType),flow:txt(r.flow),
+flowDesc:txt(r.flowDesc),dueDate:txt(r.dueDate),baseAmt:parseAmt(r.baseAmt),dueAmt:parseAmt(r.dueAmt),
+intRate:parseAmt(r.intRate),currency:txt(r.currency),invoiceNo:txt(r.invoiceNo),
+invoiceDate:txt(r.invoiceDate),docNo:txt(r.docNo),gjahr:txt(r.gjahr),postStatus:"P",
+fromDate:txt(r.fromDate),toDate:txt(r.toDate),cgstAmt:parseAmt(r.cgstAmt),sgstAmt:parseAmt(r.sgstAmt),igstAmt:parseAmt(r.igstAmt),
+noOfDays:parseInt(r.noOfDays,10)||0,baseDays:parseInt(r.baseDays,10)||0,calcMethod:txt(r.calcMethod)
+};
+});
+var LAST_SELECTION=readInjected("inv-last-selection");
+var OVERALL_KPIS=readInjected("inv-overall-kpis")||{};
+if(!LAST_SELECTION||typeof LAST_SELECTION!=="object")LAST_SELECTION=null;
+var REPORT_RAN=(function(){
+var v=readInjected("inv-report-ran");
+return v===true||v==="true"||v==="X";
+})();
+var POST_RESULT=injectedList("inv-post-result").map(function(r){
+return{cocode:txt(r.cocode),custNo:txt(r.custNo),invoiceNo:txt(r.invoiceNo),
+status:txt(r.status),message:txt(r.message),docNo:txt(r.docNo)};
+});
+
+/* -------------------------------------------------------------------
+   Row key / lookups
+   ------------------------------------------------------------------- */
+function rowKey(r){return r.cocode+"~~"+r.sancNo+"~~"+r.disbNo+"~~"+r.flow+"~~"+r.dueDate+"~~"+(r.fromDate||"")+"~~"+(r.toDate||"");}
+function postedRowKey(r){return r.cocode+"~~"+r.sancNo+"~~"+r.disbNo+"~~"+r.flow+"~~"+r.dueDate+"~~"+(r.fromDate||"")+"~~"+(r.toDate||"");}
+
+/* ---------------------------------------------------------------
+   To Be Posted - visual grouping. Dues flows on the same Customer +
+   Sanction + Disbursement, falling in the same calendar month, are
+   shown as one outlined group with a single checkbox/View action -
+   confirmed rule: exact same due date is just the single-day case of
+   "same month", not a separate condition. Fees are NEVER grouped -
+   always their own single-row group. Grouping only ever considers
+   rows that already passed the current Due Date range filter (i.e.
+   ROWS itself), never reaches outside it.
+   --------------------------------------------------------------- */
+var DUES_FLOWS=["1110","1140","1120","1200"];
+function isDuesFlow(r){return DUES_FLOWS.indexOf(r.flow)>=0;}
+function dueMonthKey(dueDateStr){
+/* dueDate arrives as dd.mm.yyyy (ty_row's own format) - confirmed
+   from ABAP: |{ trldate+6(2) }.{ trldate+4(2) }.{ trldate(4) }| */
+if(!dueDateStr)return "";
+var p=dueDateStr.split(".");
+if(p.length!==3)return dueDateStr;
+return p[2]+"-"+p[1];
+}
+/* DISPLAY grouping - Customer + Due Month only. Every row (Dues AND
+   Fees, any Sanction/Disb) for the same customer in the same month
+   lands in ONE visual group. Drives rendering, pagination, Select All
+   and the group checkbox/View action. */
+function rowGroupKey(r){
+return "grp~~"+r.cocode+"~~"+r.custNo+"~~"+dueMonthKey(r.dueDate);
+}
+/* INVOICE-count basis - the previous grouping rule, kept only for the
+   KPI "Total Invoices" and tab-count badge, so those numbers still
+   mean "invoices that will be minted", not "display groups". */
+function rowInvoiceKey(r){
+if(!isDuesFlow(r))return "single~~"+rowKey(r);
+return "grp~~"+r.cocode+"~~"+r.custNo+"~~"+r.sancNo+"~~"+r.disbNo+"~~"+dueMonthKey(r.dueDate);
+}
+function buildGroups(rowList,keyFn){
+var order=[],map={};
+rowList.forEach(function(r){
+var gk=keyFn(r);
+if(!map[gk]){map[gk]=[];order.push(gk);}
+map[gk].push(r);
+});
+return order.map(function(gk){return {key:gk,rows:map[gk]};});
+}
+var GROUP_MAP={};
+function toggleGroup(gkey,checked){
+var g=GROUP_MAP[gkey];if(!g)return;
+g.forEach(function(r){
+var k=rowKey(r);
+if(checked)selectedKeys.add(k);else selectedKeys.delete(k);
+});
+updateBulkButtons();
+var selectAll=I("list-select-all");
+if(selectAll){
+var rows=Array.prototype.slice.call(document.querySelectorAll("#list-body .row-checkbox"));
+selectAll.checked=rows.length>0&&rows.every(function(cb){return cb.checked;});
+}
+}
+
+/* ---------------------------------------------------------------
+   Posted - grouping by invoice number directly, since every flow
+   that shared a group before posting is now guaranteed (by the
+   anchor invoice-number logic) to carry the identical invoiceNo -
+   simpler and more reliable than re-deriving the month-window rule
+   a second time. A blank invoiceNo is defensively treated as its
+   own single-row group, never merged with other blanks.
+   --------------------------------------------------------------- */
+function postedRowGroupKey(r){
+if(!r.invoiceNo)return "single~~"+postedRowKey(r);
+return "grp~~"+r.invoiceNo;
+}
+var POSTED_GROUP_MAP={};
+function togglePostedGroup(gkey,checked){
+var g=POSTED_GROUP_MAP[gkey];if(!g)return;
+g.forEach(function(r){
+var k=postedRowKey(r);
+if(checked)postedSelectedKeys.add(k);else postedSelectedKeys.delete(k);
+});
+updatePostedBulkButtons();
+var selectAll=I("posted-select-all");
+if(selectAll){
+var rows=Array.prototype.slice.call(document.querySelectorAll("#posted-body .row-checkbox"));
+selectAll.checked=rows.length>0&&rows.every(function(cb){return cb.checked;});
+}
+}
+/* ---------------------------------------------------------------
+   Expandable-group helpers (shared by To Be Posted + Posted).
+   EXPANDED_GROUPS holds the keys of groups the user has collapsed/
+   expanded; GROUPS_DEFAULT_OPEN decides what an untouched group does.
+   --------------------------------------------------------------- */
+var GROUPS_DEFAULT_OPEN=true;
+var GROUP_TOGGLED=new Set();
+function isGroupOpen(gkey){return GROUP_TOGGLED.has(gkey)?!GROUPS_DEFAULT_OPEN:GROUPS_DEFAULT_OPEN;}
+function toggleGroupExpand(gkey){
+if(GROUP_TOGGLED.has(gkey))GROUP_TOGGLED.delete(gkey);else GROUP_TOGGLED.add(gkey);
+renderList();
+}
+/* Invoiced tab - same expand state set; its group keys are
+   "grp~~<invoiceNo>" so they never collide with To Be Invoiced keys. */
+function togglePostedGroupExpand(gkey){
+if(GROUP_TOGGLED.has(gkey))GROUP_TOGGLED.delete(gkey);else GROUP_TOGGLED.add(gkey);
+renderPostedList();
+}
+function groupCountLabel(rows){
+var dues=0;rows.forEach(function(r){if(isDuesFlow(r))dues++;});
+if(dues===rows.length)return rows.length+" Dues";
+if(dues===0)return rows.length+" Fees";
+return rows.length+" Flows";
+}
+var FLOW_SHORT={"1110":"Principal","1120":"Final Repayment","1140":"Annuity","1200":"Interest"};
+function groupFlowPills(rows){
+var order=[],cnt={};
+rows.forEach(function(r){var k=FLOW_SHORT[r.flow]||r.flow;if(!cnt[k]){cnt[k]=0;order.push(k);}cnt[k]++;});
+return order.map(function(k){return '<span class="grp-pill">'+escapeHtml(k)+(cnt[k]>1?' &times;'+cnt[k]:'')+'</span>';}).join("");
+}
+function groupTotal(rows){return rows.reduce(function(s,r){return s+(Number(r.dueAmt)||0);},0);}
+function dateSortKey(d){var t=fmtTblDate(d)||"";var m=t.match(/^(\d{2})-(\d{2})-(\d{4})$/);return m?m[3]+m[2]+m[1]:t;}
+function groupDueRange(rows){
+var ds=rows.map(function(r){return r.dueDate;}).filter(Boolean);
+if(!ds.length)return "-";
+ds.sort(function(a,b){return dateSortKey(a)<dateSortKey(b)?-1:dateSortKey(a)>dateSortKey(b)?1:0;});
+var lo=fmtTblDate(ds[0]),hi=fmtTblDate(ds[ds.length-1]);
+if(lo===hi)return lo;
+if(lo.slice(2)===hi.slice(2))return lo.slice(0,2)+" to "+hi;   /* same month: 01 to 21-10-2026 */
+return lo+" to "+hi;
+}
+function groupStatusPill(rows){
+return rows.every(function(r){return r.postStatus==="P";})?statusPill(rows[0]):
+'<span class="status-pill status-pending">Not Invoiced</span>';
+}
+function custCell(r){return '<td>'+(r.custNo?'<a class="hotspot" onclick="event.stopPropagation();openCustomer(\''+
+escapeHtml(r.custNo)+'\')">'+escapeHtml(r.custNo)+'</a>':'<span class="txn-blank">-</span>')+'</td>';}
+function sancCell(r){return '<td><a class="hotspot" onclick="event.stopPropagation();openSanction(\''+escapeHtml(r.cocode)+'\',\''+
+escapeHtml(r.sancNo)+'\')">'+escapeHtml(r.sancNo)+'</a></td>'+
+'<td>'+escapeHtml(r.sancName||"-")+'</td>';}
+function disbCell(r){return '<td>'+(r.disbNo?'<a class="hotspot" onclick="event.stopPropagation();openTransaction(\''+
+escapeHtml(r.cocode)+'\',\''+escapeHtml(r.disbNo)+'\')">'+escapeHtml(r.disbNo)+'</a>':'<span class="txn-blank">-</span>')+'</td>';}
+function docCell(r){return r.docNo?'<a class="hotspot" onclick="event.stopPropagation();openDocument(\''+
+escapeHtml(r.cocode)+'\',\''+escapeHtml(r.docNo)+'\',\''+escapeHtml(r.gjahr)+'\')">'+escapeHtml(r.docNo)+'</a>':'<span class="txn-blank">-</span>';}
+function fmtRate(r){return r.intRate?r.intRate.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"-";}
+/* Six calc columns - same order as in COLS_BASE / POSTED_COLS_BASE. */
+function intCell(n){return '<td class="td-right">'+(n?escapeHtml(String(n)):"-")+'</td>';}
+function calcCells(r){
+return '<td>'+escapeHtml(fmtTblDate(r.fromDate)||"-")+'</td>'+
+'<td>'+escapeHtml(fmtTblDate(r.toDate)||"-")+'</td>'+
+intCell(r.noOfDays)+intCell(r.baseDays)+
+'<td class="td-right">'+(r.baseAmt?fmtAmt(r.baseAmt):"-")+'</td>'+
+'<td>'+escapeHtml(r.calcMethod||"-")+'</td>';
+}
+/* dd.mm.yyyy -> "Sep 2026" */
+function dueMonthLabel(d){
+var p=String(d||"").split(".");
+if(p.length!==3)return "";
+var m=parseInt(p[1],10);
+return (m>=1&&m<=12?DP_MONTHS[m-1]:p[1])+" "+p[2];
+}
+/* Row classes inside a flat group: dashed separator whenever Sanction/
+   Disb changes vs. the previous row, solid line under the last row. */
+function grpRowClass(rows,idx){
+if(rows.length<2)return "data-row";
+var r=rows[idx],p=idx>0?rows[idx-1]:null;
+var brk=p&&(p.sancNo!==r.sancNo||p.disbNo!==r.disbNo);
+return "data-row grp-row"+(brk?" grp-break":"")+(idx===rows.length-1?" grp-last":"");
+}
+/* Subtotal row: label spans from Customer No up to (not incl.) Due Amt,
+   total under Due Amt, blank cells for every column after it. Built
+   from the live column array, so it stays aligned when GST columns
+   are toggled on/off. */
+function subtotalRow(cols,rows){
+var r0=rows[0],idx=0;
+for(var i=0;i<cols.length;i++){if(cols[i].key==="dueAmt"){idx=i;break;}}
+var mon=dueMonthLabel(r0.dueDate);
+var label=(r0.custName||r0.custNo||"-")+(mon?" ("+mon+")":"");
+var html='<tr class="grp-subtotal"><td class="chk-col"></td><td></td>'+
+'<td class="grp-subtotal-label" colspan="'+idx+'">'+escapeHtml(label)+'</td>'+
+'<td class="td-right grp-total">'+fmtAmt(groupTotal(rows))+'</td>';
+for(var j=idx+1;j<cols.length;j++)html+='<td></td>';
+return html+'</tr>';
+}
+
+function getCoCodeDesc(code){var c=CO_CODES.find(function(x){return x.code===code;});return c?c.desc:"";}
+function distinctCoCodes(){return CO_CODES.map(function(c){return{code:c.code,desc:c.desc};});}
+function distinctCustomers(cocode){
+return CUSTOMERS.filter(function(c){return c.cocode===cocode;})
+.map(function(c){return{code:c.code,desc:c.name};});
+}
+
+/* -------------------------------------------------------------------
+   Toast / SAP status channel - identical mechanism to Receipt Allocation.
+   ------------------------------------------------------------------- */
+function showToast(msg,type){
+var el=I("toast-el");
+if(!el){el=document.createElement("div");el.id="toast-el";el.className="toast";document.body.appendChild(el);}
+el.className="toast "+(type||"info");
+el.textContent=msg;
+el.classList.add("show");
+clearTimeout(window._toastTimer);
+window._toastTimer=setTimeout(function(){el.classList.remove("show");},4200);
+}
+function readSapStatus(){
+var el=I("sap-status-data");
+if(!el)return{status:"",trnr:"",message:""};
+return{status:el.getAttribute("data-status")||"",trnr:el.getAttribute("data-trnr")||"",
+message:el.getAttribute("data-message")||""};
+}
+
+/* -------------------------------------------------------------------
+   sapevent plumbing - identical guard/fire mechanism to Receipt
+   Allocation.
+   ------------------------------------------------------------------- */
+var SAP_EVENT_GUARD={lastKey:"",lastAt:0,minGapMs:900,inFlight:false};
+function shouldFireSapEvent(key){
+var now=Date.now();key=String(key||"");
+if(SAP_EVENT_GUARD.inFlight&&SAP_EVENT_GUARD.lastKey===key)return false;
+if(SAP_EVENT_GUARD.lastKey===key&&now-SAP_EVENT_GUARD.lastAt<SAP_EVENT_GUARD.minGapMs)return false;
+SAP_EVENT_GUARD.lastKey=key;SAP_EVENT_GUARD.lastAt=now;SAP_EVENT_GUARD.inFlight=true;
+window.setTimeout(function(){SAP_EVENT_GUARD.inFlight=false;},SAP_EVENT_GUARD.minGapMs);
+return true;
+}
+function fireSapevent(eventStr){
+try{if(!shouldFireSapEvent(eventStr))return false;
+var link=document.getElementById("sap-ev");if(!link)return false;
+link.setAttribute("href","sap"+"event:"+eventStr);link.click();return true;
+}catch(e){return false;}
+}
+
+/* -------------------------------------------------------------------
+   Selection Criteria panel collapse/expand
+   ------------------------------------------------------------------- */
+function toggleSelectionCriteria(){I("selcrit-panel").classList.toggle("collapsed");}
+
+function onCoCodeChange(){
+I("cust-ms-trigger").disabled=false;
+selectedCustomers.clear();
+updateCustomerMsSummary();
+maybeAutoGenerate();
+renderBothTabs();
+}
+
+/* -------------------------------------------------------------------
+   Clear Data - only the Selection Criteria fields, exactly like Receipt
+   Allocation's own Clear Data. Never touches table search/sort/filters
+   or row selection.
+   ------------------------------------------------------------------- */
+function resetForm(){
+I("a-cocode").value="";I("a-cocode-text").value="";
+selectedCustomers.clear();
+updateCustomerMsSummary();
+I("cust-ms-trigger").disabled=true;
+closeCustomerMultiSelect();
+DatePicker.clear("dp-keyfrom");
+DatePicker.clear("dp-keyto");
+updateKeyRangeDisplay();
+I("duesfees-select").value="ALL";
+rebuildColSets();
+/* Clear the actual loaded data immediately, not just the criteria
+   fields - ROWS only ever gets replaced by a real server round trip,
+   so without this the old company's rows stayed visible even though
+   the form above them looked empty. */
+ROWS=[];
+REPORT_RAN=false;
+renderList();
+generateReport();
+}
+
+/* -------------------------------------------------------------------
+   Auto-load: no Generate Report button - the report re-fetches on its
+   own the moment Company Code and both Due Dates are filled in
+   (Customer/Dues-Fees narrow an already-triggered fetch further).
+   Debounced so typing a date or a customer name doesn't fire a round
+   trip on every keystroke - only once things settle for ~400ms. Silent
+   no-op (no error toast) until the required fields are actually
+   complete, since this isn't a user-initiated submit anymore.
+   ------------------------------------------------------------------- */
+var _autoGenTimer=null;
+/* LAST_AUTOGEN_KEY guards against the real bug this caused: every
+   server response echoes the current selection back into
+   LAST_SELECTION so fields stay filled after a reload - but that
+   echo alone was enough to satisfy "ready" and fire ANOTHER auto-
+   generate, which reloads the page, which echoes again... an
+   infinite refresh loop. Only fire when the selection genuinely
+   changed since the last time THIS function actually fired one. */
+var LAST_AUTOGEN_KEY=(function(){
+var ls=LAST_SELECTION||{};
+return [ls.cocode,ls.keyFrom,ls.keyTo,JSON.stringify(ls.custList||[]),ls.duesFees].join("~~");
+})();
+function maybeAutoGenerate(){
+clearTimeout(_autoGenTimer);
+var ready=!!(gv("a-cocode")&&DatePicker.getValue("dp-keyfrom")&&DatePicker.getValue("dp-keyto"));
+if(!ready)return;
+var key=[gv("a-cocode"),DatePicker.getValue("dp-keyfrom"),DatePicker.getValue("dp-keyto"),
+JSON.stringify(Array.from(selectedCustomers)),gv("duesfees-select")||"ALL"].join("~~");
+if(key===LAST_AUTOGEN_KEY)return;
+_autoGenTimer=setTimeout(function(){LAST_AUTOGEN_KEY=key;generateReport();},400);
+}
+function generateReport(){
+if(!gv("a-cocode"))return;
+if(!DatePicker.getValue("dp-keyfrom"))return;
+if(!DatePicker.getValue("dp-keyto"))return;
+var duesFees=gv("duesfees-select")||"ALL";
+var params=[
+"coCode="+encodeURIComponent(gv("a-cocode")),
+"keyFrom="+encodeURIComponent(DatePicker.getValue("dp-keyfrom")||""),
+"keyTo="+encodeURIComponent(DatePicker.getValue("dp-keyto")||""),
+"custList="+encodeURIComponent(JSON.stringify(Array.from(selectedCustomers))),
+"duesFees="+encodeURIComponent(duesFees)
+].join("&");
+fireSapevent("generate_invoice_report?"+params);
+}
+/* Dues/Fees is a Selection Criteria field like Company Code/Key Date/
+   Customer, so changing it should behave the same way those do: if
+   the minimum required fields are already filled, re-run the report
+   immediately rather than silently leaving stale, wrongly-labeled
+   data on screen until the user notices and clicks Generate Report
+   again. generateReport() already no-ops safely if Company Code/Key
+   Date aren't filled yet, so this is safe to call unconditionally. */
+function onDuesFeesChange(){
+rebuildColSets();
+PG.list.page=1;renderList();
+maybeAutoGenerate();
+generateReport();
+}
+
+/* -------------------------------------------------------------------
+   Table state (sort/filter), column definitions, checkbox selection.
+   Same pattern as Receipt Allocation's Allocated tab.
+   ------------------------------------------------------------------- */
+/* Base column sets. GST columns (CGST/SGST/IGST) are inserted right
+   after Currency by rebuildColSets() whenever the Dues/Fees dropdown
+   is FEES or ALL - never for DUES, per explicit requirement. COLS/
+   POSTED_COLS stay plain mutable arrays (not functions) so every
+   existing COLS.length/COLS.map reference elsewhere keeps working
+   unchanged; only their CONTENTS get swapped. */
+var COLS_BASE=[
+{key:"custNo",label:"Customer No",amount:false},
+{key:"custName",label:"Customer Name",amount:false},
+{key:"sancNo",label:"Sanction No",amount:false},
+{key:"sancName",label:"Sanction Name",amount:false},
+{key:"disbNo",label:"Disb No",amount:false},
+{key:"prodType",label:"Product Type",amount:false},
+{key:"flowLabel",label:"Flow Type",amount:false},
+{key:"dueDate",label:"Due Date",amount:false},
+{key:"fromDate",label:"From Date",amount:false},
+{key:"toDate",label:"To Date",amount:false},
+{key:"noOfDays",label:"No of Days",amount:false,num:true},
+{key:"baseDays",label:"Base Days",amount:false,num:true},
+{key:"baseAmt",label:"Base Amt",amount:true},
+{key:"calcMethod",label:"Int Calc Method",amount:false},
+{key:"dueAmt",label:"Due Amt",amount:true},
+{key:"currency",label:"Currency",amount:false}
+];
+var COLS_GST_EXTRA=[
+{key:"cgstAmt",label:"CGST",amount:true},
+{key:"sgstAmt",label:"SGST",amount:true},
+{key:"igstAmt",label:"IGST",amount:true}
+];
+var COLS_TAIL=[
+{key:"intRate",label:"Interest Rate",amount:true},
+{key:"statusLabel",label:"Status",amount:false}
+];
+var COLS=COLS_BASE.concat(COLS_TAIL);
+function gstColsShouldShow(){
+var v=gv("duesfees-select")||"ALL";
+return v==="FEES"||v==="ALL";
+}
+function rebuildColSets(){
+COLS=COLS_BASE.concat(gstColsShouldShow()?COLS_GST_EXTRA:[]).concat(COLS_TAIL);
+POSTED_COLS=POSTED_COLS_BASE.concat(gstColsShouldShow()?COLS_GST_EXTRA:[]).concat(POSTED_COLS_TAIL);
+}
+var TableState={sort:{col:null,dir:"asc"},filters:{}};
+var selectedKeys=new Set();
+var PG={list:{page:1,size:15}};
+
+function flowLabel(row){return row.flow+(row.flowDesc?" - "+row.flowDesc:"");}
+function statusLabel(row){
+return row.postStatus==="P"?"Invoiced":"Not Invoiced";
+}
+function colValue(row,key){
+if(key==="flowLabel")return row.flow;
+if(key==="statusLabel")return row.postStatus;
+return row[key];
+}
+function colDisplayValue(row,key){
+if(key==="flowLabel")return flowLabel(row);
+if(key==="statusLabel")return statusLabel(row);
+var v=row[key];
+if(v===undefined||v===null||v==="")return"-";
+return String(v);
+}
+function distinctColValues(key){return sharedDistinctValues(key);}
+function amtColLabel(c){
+if(!c.amount)return c.label;
+if(c.key==="intRate")return c.label;
+return c.label+AMT_SUFFIX[currentAmtMode()];
+}
+function buildTheadRow(){
+var chkTh='<th class="chk-col"><input type="checkbox" class="header-checkbox" id="list-select-all" '+
+'onclick="toggleSelectAll(this.checked)"/></th>';
+var actionTh='<th class="th-plain">Action</th>';
+return chkTh+actionTh+COLS.map(function(c){
+var sortActive=TableState.sort.col===c.key;
+var filterActive=!!TableState.filters[c.key];
+return '<th><div class="th-inner'+((c.amount||c.num)?" th-right":"")+'">'+
+'<span class="th-label'+(sortActive?" sorted":"")+'" title="Double-click to sort" '+
+'ondblclick="toggleSort(\''+c.key+'\')">'+escapeHtml(amtColLabel(c))+'</span>'+
+'<button type="button" class="th-filter-btn'+(filterActive?" active":"")+'" '+
+'onclick="event.stopPropagation();toggleColFilterPanel(\''+c.key+'\')">&#9660;</button>'+
+'<div class="col-filter-panel" id="colf-'+c.key+'"></div>'+
+'</div></th>';
+}).join("");
+}
+/* -------------------------------------------------------------------
+   Column filter panel - ONE engine for both tabs (filters are shared).
+   The panel is built once when opened; typing in the search box only
+   re-renders the value list below it, so the typed text and cursor
+   stay put. Ticks are a draft until Apply. Apply with a search term
+   keeps only the ticked values that match it (Excel-style).
+   ------------------------------------------------------------------- */
+var CF={prefix:"",key:"",sel:null,q:"",visible:[]};
+function cfCloseAll(){document.querySelectorAll(".col-filter-panel").forEach(function(p){p.classList.remove("open");});}
+function cfOpen(prefix,key){
+var panel=I(prefix+key);if(!panel)return;
+var wasOpen=panel.classList.contains("open");
+cfCloseAll();
+if(wasOpen)return;
+var active=TableState.filters[key];
+CF={prefix:prefix,key:key,sel:active?active.slice():null,q:"",visible:[]};
+panel.innerHTML=
+'<input type="text" class="col-filter-search" id="cf-search" placeholder="Search values..." autocomplete="off" '+
+'oninput="cfSearch(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();cfApply();}" onclick="event.stopPropagation()"/>'+
+'<div class="col-filter-list" id="cf-list"></div>'+
+'<div class="col-filter-actions">'+
+'<button type="button" class="col-filter-btn clear" onclick="cfClear()">Clear</button>'+
+'<button type="button" class="col-filter-btn apply" onclick="cfApply()">Apply</button>'+
+'</div>';
+panel.classList.add("open");
+cfRenderList();
+var s=I("cf-search");if(s){try{s.focus();}catch(e){}}
+}
+function cfSearch(v){CF.q=String(v||"");cfRenderList();}
+function cfRenderList(){
+var list=I("cf-list");if(!list)return;
+var all=sharedDistinctValues(CF.key);
+var q=CF.q.toLowerCase();
+CF.visible=q?all.filter(function(v){return String(v).toLowerCase().indexOf(q)>=0;}):all;
+var sel=CF.sel===null?null:CF.sel;
+function isOn(v){return sel===null||sel.indexOf(v)>=0;}
+var allOn=CF.visible.length>0&&CF.visible.every(isOn);
+list.innerHTML=
+'<div class="col-filter-item select-all" onclick="cfToggleAll()">'+
+'<input type="checkbox" '+(allOn?"checked":"")+' onclick="event.stopPropagation();cfToggleAll()"/>'+
+'<span>'+(q?"Select All Results":"Select All")+'</span></div>'+
+(CF.visible.length?CF.visible.map(function(v,i){
+return '<div class="col-filter-item" onclick="cfToggle('+i+')">'+
+'<input type="checkbox" '+(isOn(v)?"checked":"")+' onclick="event.stopPropagation();cfToggle('+i+')"/>'+
+'<span>'+escapeHtml(v)+'</span></div>';
+}).join(""):'<div class="col-filter-item" style="cursor:default;color:var(--sap-text-muted)">No matching values</div>');
+}
+function cfToggle(i){
+var v=CF.visible[i];if(v===undefined)return;
+var sel=CF.sel===null?sharedDistinctValues(CF.key).slice():CF.sel.slice();
+var idx=sel.indexOf(v);
+if(idx>=0)sel.splice(idx,1);else sel.push(v);
+CF.sel=sel;cfRenderList();
+}
+function cfToggleAll(){
+var sel=CF.sel===null?sharedDistinctValues(CF.key).slice():CF.sel.slice();
+var allOn=CF.visible.every(function(v){return sel.indexOf(v)>=0;});
+CF.visible.forEach(function(v){
+var idx=sel.indexOf(v);
+if(allOn&&idx>=0)sel.splice(idx,1);
+if(!allOn&&idx<0)sel.push(v);
+});
+CF.sel=sel;cfRenderList();
+}
+function cfApply(){
+var all=sharedDistinctValues(CF.key);
+var sel=CF.sel===null?all.slice():CF.sel.slice();
+if(CF.q){var q=CF.q.toLowerCase();sel=sel.filter(function(v){return String(v).toLowerCase().indexOf(q)>=0;});}
+if(sel.length===all.length)delete TableState.filters[CF.key];
+else TableState.filters[CF.key]=sel;
+cfCloseAll();
+PG.list.page=1;PG.posted.page=1;
+renderBothTabs();
+}
+function cfClear(){
+delete TableState.filters[CF.key];
+cfCloseAll();
+PG.list.page=1;PG.posted.page=1;
+renderBothTabs();
+}
+/* Old entry points kept - header buttons call these. */
+function toggleColFilterPanel(key){cfOpen("colf-",key);}
+function applyColFilter(){cfApply();}
+function clearColFilter(){cfClear();}
+function toggleSort(key){
+if(TableState.sort.col===key){
+TableState.sort.dir=TableState.sort.dir==="asc"?"desc":"asc";
+}else{
+TableState.sort.col=key;TableState.sort.dir="asc";
+}
+renderList();
+}
+document.addEventListener("click",function(e){
+var path=(typeof e.composedPath==="function")?e.composedPath():[];
+var insidePanel=path.some(function(el){
+return el&&el.classList&&(el.classList.contains("col-filter-panel")||el.classList.contains("th-filter-btn"));
+});
+if(!insidePanel){
+document.querySelectorAll(".col-filter-panel").forEach(function(p){p.classList.remove("open");});
+}
+});
+
+/* =======================================================================
+   POSTED TAB - a second, independent table engine, same shape as the
+   one above but reading POSTED_ROWS instead of ROWS. Kept as a fully
+   separate set of functions/state (PostedTableState, postedSelectedKeys,
+   PG.posted, "pcolf-" panel ids) rather than trying to parametrize one
+   engine for both tabs - mirrors how Receipt Allocation keeps its own
+   Pending and Allocated tabs as two independent implementations.
+   ======================================================================= */
+var POSTED_COLS_BASE=[
+{key:"custNo",label:"Customer No",amount:false},
+{key:"custName",label:"Customer Name",amount:false},
+{key:"sancNo",label:"Sanction No",amount:false},
+{key:"sancName",label:"Sanction Name",amount:false},
+{key:"disbNo",label:"Disb No",amount:false},
+{key:"flowLabel",label:"Flow Type",amount:false},
+{key:"dueDate",label:"Due Date",amount:false},
+{key:"fromDate",label:"From Date",amount:false},
+{key:"toDate",label:"To Date",amount:false},
+{key:"noOfDays",label:"No of Days",amount:false,num:true},
+{key:"baseDays",label:"Base Days",amount:false,num:true},
+{key:"baseAmt",label:"Base Amt",amount:true},
+{key:"calcMethod",label:"Int Calc Method",amount:false},
+{key:"dueAmt",label:"Due Amt",amount:true},
+{key:"currency",label:"Currency",amount:false}
+];
+var POSTED_COLS_TAIL=[
+{key:"invoiceNo",label:"Invoice No",amount:false},
+{key:"invoiceDate",label:"Invoice Date",amount:false},
+{key:"docNo",label:"Document No",amount:false}
+];
+var POSTED_COLS=POSTED_COLS_BASE.concat(POSTED_COLS_TAIL);
+var PostedTableState={sort:{col:null,dir:"asc"},filters:{}};
+/* Column filters are SHARED across both tabs - one object, two names.
+   A filter set on either tab narrows both. A filter only applies on a
+   tab that actually shows that column (e.g. Invoice No filter is
+   ignored on To Be Invoiced, Status filter is ignored on Invoiced).
+   Sort stays per-tab. */
+PostedTableState.filters=TableState.filters;
+function colInTab(cols,key){return cols.some(function(c){return c.key===key;});}
+function clearSharedFilters(){for(var k in TableState.filters)delete TableState.filters[k];}
+/* ---------------------------------------------------------------
+   Selection Criteria applied client-side to BOTH tabs, so every
+   count/KPI/table agrees: Company Code + Customer + Due Date range
+   on both; Dues/Fees on To Be Invoiced only (its own toolbar field).
+   --------------------------------------------------------------- */
+function dmyToIso(d){var p=String(d||"").split(".");return p.length===3?p[2]+"-"+p[1]+"-"+p[0]:"";}
+function passesSelection(r,tab){
+var cocode=gv("a-cocode");
+if(cocode&&r.cocode!==cocode)return false;
+if(selectedCustomers.size>0&&!selectedCustomers.has(r.custNo))return false;
+var f=DatePicker.getValue("dp-keyfrom"),t=DatePicker.getValue("dp-keyto"),d=dmyToIso(r.dueDate);
+if(d&&f&&d<f)return false;
+if(d&&t&&d>t)return false;
+if(tab==="tobeposted"){
+var df=gv("duesfees-select")||"ALL";
+if(df==="DUES"&&!isDuesFlow(r))return false;
+if(df==="FEES"&&isDuesFlow(r))return false;
+}
+return true;
+}
+function scopedRows(){return ROWS.filter(function(r){return passesSelection(r,"tobeposted");});}
+function scopedPostedRows(){return POSTED_ROWS.filter(function(r){return passesSelection(r,"posted");});}
+/* Filter-panel values = union of both tabs' rows (Selection-Criteria
+   scoped), so a value that exists only on the other tab is still a
+   checked, included value and never gets silently filtered out. */
+function sharedDistinctValues(key){
+var pool=(colInTab(COLS,key)?scopedRows():[]).concat(colInTab(POSTED_COLS,key)?scopedPostedRows():[]);
+var seen={},out=[];
+pool.forEach(function(r){var v=colDisplayValue(r,key);if(!seen[v]){seen[v]=1;out.push(v);}});
+out.sort();return out;
+}
+/* Search box is shared too - typing on either tab updates both. */
+function onSharedSearch(v){
+var a=I("fl-search"),b=I("posted-fl-search");
+if(a&&a.value!==v)a.value=v;if(b&&b.value!==v)b.value=v;
+PG.list.page=1;PG.posted.page=1;renderBothTabs();
+}
+function renderBothTabs(){renderList();renderPostedList();}
+/* Tab counts = number of INVOICES (groups) left after Selection
+   Criteria + column filters + search - same basis as the KPI strip
+   and each tab's "records" badge. */
+function updateTabCounts(){
+I("tab-count-tobeposted").textContent=buildGroups(getFilteredRows(),rowInvoiceKey).length;
+I("tab-count-posted").textContent=buildGroups(getFilteredPostedRows(),postedRowGroupKey).length;
+}
+var postedSelectedKeys=new Set();
+PG.posted={page:1,size:15};
+
+function postedColValue(row,key){
+if(key==="flowLabel")return row.flow;
+return row[key];
+}
+function postedColDisplayValue(row,key){
+if(key==="flowLabel")return flowLabel(row);
+var v=row[key];
+if(v===undefined||v===null||v==="")return"-";
+return String(v);
+}
+function distinctPostedColValues(key){return sharedDistinctValues(key);}
+function postedAmtColLabel(c){
+if(!c.amount)return c.label;
+return c.label+AMT_SUFFIX[currentAmtMode()];
+}
+function buildPostedTheadRow(){
+var chkTh='<th class="chk-col"><input type="checkbox" class="header-checkbox" id="posted-select-all" '+
+'onclick="togglePostedSelectAll(this.checked)"/></th>';
+var actionTh='<th class="th-plain">Action</th>';
+return chkTh+actionTh+POSTED_COLS.map(function(c){
+var sortActive=PostedTableState.sort.col===c.key;
+var filterActive=!!PostedTableState.filters[c.key];
+return '<th><div class="th-inner'+((c.amount||c.num)?" th-right":"")+'">'+
+'<span class="th-label'+(sortActive?" sorted":"")+'" title="Double-click to sort" '+
+'ondblclick="togglePostedSort(\''+c.key+'\')">'+escapeHtml(postedAmtColLabel(c))+'</span>'+
+'<button type="button" class="th-filter-btn'+(filterActive?" active":"")+'" '+
+'onclick="event.stopPropagation();togglePostedColFilterPanel(\''+c.key+'\')">&#9660;</button>'+
+'<div class="col-filter-panel" id="pcolf-'+c.key+'"></div>'+
+'</div></th>';
+}).join("");
+}
+function togglePostedColFilterPanel(key){cfOpen("pcolf-",key);}
+function applyPostedColFilter(){cfApply();}
+function clearPostedColFilter(){cfClear();}
+function togglePostedSort(key){
+if(PostedTableState.sort.col===key){
+PostedTableState.sort.dir=PostedTableState.sort.dir==="asc"?"desc":"asc";
+}else{
+PostedTableState.sort.col=key;PostedTableState.sort.dir="asc";
+}
+renderPostedList();
+}
+
+function getFilteredPostedRows(){
+var search=(gv("posted-fl-search")||"").toLowerCase();
+var rows=POSTED_ROWS.filter(function(r){
+if(!passesSelection(r,"posted"))return false;
+if(search){
+var hay=(r.custNo+" "+r.custName+" "+r.sancNo+" "+r.disbNo+" "+r.flow+" "+r.flowDesc+" "+r.invoiceNo).toLowerCase();
+if(hay.indexOf(search)<0)return false;
+}
+for(var key in PostedTableState.filters){
+if(!colInTab(POSTED_COLS,key))continue;
+var active=PostedTableState.filters[key];
+if(active.indexOf(postedColDisplayValue(r,key))<0)return false;
+}
+return true;
+});
+if(PostedTableState.sort.col){
+var sc=PostedTableState.sort.col;var dir=PostedTableState.sort.dir==="asc"?1:-1;
+rows.sort(function(a,b){
+var va=postedColValue(a,sc);var vb=postedColValue(b,sc);
+if(typeof va==="number"&&typeof vb==="number")return(va-vb)*dir;
+va=String(va||"").toLowerCase();vb=String(vb||"").toLowerCase();
+if(va<vb)return -1*dir;if(va>vb)return 1*dir;return 0;
+});
+}
+return rows;
+}
+
+function renderPostedEmptyState(msg,sub){
+var area=I("posted-results-area");
+area.innerHTML='<div class="empty-state">'+
+'<div class="empty-state-title">'+escapeHtml(msg)+'</div>'+
+'<div class="empty-state-sub">'+escapeHtml(sub)+'</div></div>';
+}
+
+function renderPostedList(){
+var scoped=scopedPostedRows();
+if(!scoped.length){
+updateTabCounts();
+renderPostedEmptyState(
+"No invoiced records for this Selection Criteria",
+"Nothing has been invoiced yet for the selected Company Code, Customer and Due Date range."
+);
+var plb1=I("posted-list-badge");if(plb1)plb1.textContent="0 records";
+var dBtn=I("posted-download-btn");if(dBtn)dBtn.disabled=true;
+return;
+}
+var area=I("posted-results-area");
+if(!I("posted-thead-row")){
+area.innerHTML='<table class="fac-table"><thead><tr id="posted-thead-row"></tr></thead>'+
+'<tbody id="posted-body"></tbody></table>'+
+'<div class="pagination-bar"><div class="pagination-info" id="posted-pager-info">Showing 0 records</div>'+
+'<div class="pagination-controls" id="posted-pager-ctrl"></div>'+
+'<div class="page-size-wrap"><span>Rows</span><select class="page-size-select" '+
+'onchange="PG.posted.size=+this.value;PG.posted.page=1;renderPostedList();">'+
+'<option value="10">10</option><option value="15" selected>15</option>'+
+'<option value="25">25</option><option value="50">50</option>'+
+'</select></div></div>';
+area.className="table-wrap";
+}
+I("posted-thead-row").innerHTML=buildPostedTheadRow();
+var filtered=getFilteredPostedRows();
+var groups=buildGroups(filtered,postedRowGroupKey);
+var size=PG.posted.size;var totalPages=Math.max(1,Math.ceil(groups.length/size));
+if(PG.posted.page>totalPages)PG.posted.page=totalPages;
+var start=(PG.posted.page-1)*size;var pageGroups=groups.slice(start,start+size);
+POSTED_GROUP_MAP={};
+groups.forEach(function(g){POSTED_GROUP_MAP[g.key]=g.rows;});
+var body=I("posted-body");
+if(!pageGroups.length){
+body.innerHTML='<tr><td colspan="'+(POSTED_COLS.length+2)+'" style="text-align:center;padding:22px;color:var(--sap-text-muted);">No matching records</td></tr>';
+}else{
+body.innerHTML=pageGroups.map(function(g){
+var rows=g.rows;
+var isGroup=rows.length>1;
+var gk=escapeHtml(g.key);
+var checked=rows.every(function(r){return postedSelectedKeys.has(postedRowKey(r));});
+/* One checkbox + one View/Download per GROUP (first row only). Every
+   row in a group shares one invoiceNo, so viewGroupPosted/
+   downloadGroupPosted fire exactly one sapevent = one PDF. */
+var html=rows.map(function(r,idx){
+var k=escapeHtml(postedRowKey(r));
+var lead=idx===0?
+'<td class="chk-col" onclick="event.stopPropagation();"><input type="checkbox" class="row-checkbox" '+(checked?"checked":"")+
+' onclick="'+(isGroup?'togglePostedGroup(\''+gk+'\',this.checked)':'togglePostedRow(\''+k+'\',this.checked)')+'"/></td>'+
+'<td class="action-icons-cell" onclick="event.stopPropagation();">'+
+'<button class="icon-action-btn" title="View" onclick="'+(isGroup?'viewGroupPosted(\''+gk+'\')':'viewOnePosted(\''+k+'\')')+'">'+ICON_VIEW+'</button>'+
+'<button class="icon-action-btn" title="Download PDF" onclick="'+(isGroup?'downloadGroupPosted(\''+gk+'\')':'downloadOnePosted(\''+k+'\')')+'">'+ICON_DOWNLOAD+'</button>'+
+'</td>'+
+custCell(r)+'<td>'+escapeHtml(r.custName||"-")+'</td>':
+'<td class="chk-col"></td><td></td><td></td><td></td>';
+return '<tr class="'+grpRowClass(rows,idx)+'">'+lead+
+sancCell(r)+disbCell(r)+
+'<td>'+escapeHtml(flowLabel(r))+'</td>'+
+'<td>'+escapeHtml(fmtTblDate(r.dueDate)||"-")+'</td>'+
+calcCells(r)+
+'<td class="td-right">'+fmtAmt(r.dueAmt)+'</td>'+
+'<td class="td-center">'+escapeHtml(r.currency||"-")+'</td>'+
+(gstColsShouldShow()?
+'<td class="td-right">'+fmtAmt(r.cgstAmt||0)+'</td>'+
+'<td class="td-right">'+fmtAmt(r.sgstAmt||0)+'</td>'+
+'<td class="td-right">'+fmtAmt(r.igstAmt||0)+'</td>':"")+
+'<td>'+escapeHtml(r.invoiceNo||"-")+'</td>'+
+'<td>'+escapeHtml(fmtTblDate(r.invoiceDate)||"-")+'</td>'+
+'<td>'+docCell(r)+'</td>'+
+'</tr>';
+}).join("");
+return isGroup?html+subtotalRow(POSTED_COLS,rows):html;
+}).join("");
+}
+var plb2=I("posted-list-badge");if(plb2)plb2.textContent=groups.length+" records";
+I("posted-pager-info").textContent="Showing "+(groups.length?start+1:0)+"-"+Math.min(start+size,groups.length)+
+" of "+groups.length+" records";
+renderPostedPager(totalPages);
+var selectAll=I("posted-select-all");
+if(selectAll){
+var visibleRowKeys=[];pageGroups.forEach(function(g){g.rows.forEach(function(r){visibleRowKeys.push(postedRowKey(r));});});
+selectAll.checked=visibleRowKeys.length>0&&visibleRowKeys.every(function(k){return postedSelectedKeys.has(k);});
+}
+updatePostedBulkButtons();
+updateKpis();
+}
+function renderPostedPager(totalPages){
+var ctrl=I("posted-pager-ctrl");if(!ctrl)return;
+var page=PG.posted.page;
+var html='<button onclick="PG.posted.page=1;renderPostedList();" '+(page===1?"disabled":"")+'>&#171;</button>'+
+'<button onclick="PG.posted.page=Math.max(1,PG.posted.page-1);renderPostedList();" '+(page===1?"disabled":"")+'>&#8249;</button>';
+var startP=Math.max(1,page-2);var endP=Math.min(totalPages,startP+4);startP=Math.max(1,endP-4);
+for(var p=startP;p<=endP;p++){
+html+='<button class="'+(p===page?"active":"")+'" onclick="PG.posted.page='+p+';renderPostedList();">'+p+'</button>';
+}
+html+='<button onclick="PG.posted.page=Math.min('+totalPages+',PG.posted.page+1);renderPostedList();" '+
+(page===totalPages?"disabled":"")+'>&#8250;</button>'+
+'<button onclick="PG.posted.page='+totalPages+';renderPostedList();" '+(page===totalPages?"disabled":"")+'>&#187;</button>';
+ctrl.innerHTML=html;
+}
+function togglePostedRow(key,checked){
+if(checked)postedSelectedKeys.add(key);else postedSelectedKeys.delete(key);
+updatePostedBulkButtons();
+var selectAll=I("posted-select-all");
+if(selectAll){
+var rows=Array.prototype.slice.call(document.querySelectorAll("#posted-body .row-checkbox"));
+selectAll.checked=rows.length>0&&rows.every(function(cb){return cb.checked;});
+}
+}
+function togglePostedSelectAll(checked){
+var filtered=getFilteredPostedRows();
+var groups=buildGroups(filtered,postedRowGroupKey);
+var size=PG.posted.size;var start=(PG.posted.page-1)*size;
+var visibleGroups=groups.slice(start,start+size);
+visibleGroups.forEach(function(g){
+g.rows.forEach(function(r){
+var key=postedRowKey(r);
+if(checked)postedSelectedKeys.add(key);else postedSelectedKeys.delete(key);
+});
+});
+renderPostedList();
+}
+function selectedPostedRows(){
+return POSTED_ROWS.filter(function(r){return postedSelectedKeys.has(postedRowKey(r));});
+}
+function updatePostedBulkButtons(){
+var btn=I("posted-download-btn");
+if(btn)btn.disabled=selectedPostedRows().length===0;
+}
+function resetPostedFilters(){
+I("posted-fl-search").value="";I("fl-search").value="";
+PostedTableState.sort={col:null,dir:"asc"};
+clearSharedFilters();PG.list.page=1;renderList();
+postedSelectedKeys.clear();
+PG.posted.page=1;
+renderPostedList();
+/* This icon is also the data-refresh action, not just a local filter
+   clear - re-fires the same round trip Generate Report uses, which
+   refreshes POSTED_ROWS (and ROWS) with whatever is genuinely on the
+   server right now. No-ops safely if Selection Criteria isn't set. */
+generateReport();
+}
+function openPostedDetailModal(key){
+var r=POSTED_ROWS.find(function(x){return postedRowKey(x)===key;});
+if(r)openFlowsDetail([r],true);
+}
+function openPostedGroupDetailModal(gkey){
+openFlowsDetail(POSTED_GROUP_MAP[gkey],true);
+}
+/* Download for a grouped invoice - every flow in the group shares one
+   invoice number and is meant to be ONE PDF (see the Adobe Form/SFP
+   interface, keyed only by P_INVOICE_NO) - sends just cocode+
+   invoiceNo, not a single row's own flow/dueDate, unlike the
+   single-row downloadOnePosted below. */
+function downloadGroupPosted(gkey){
+var rows=POSTED_GROUP_MAP[gkey];
+if(!rows||!rows.length)return;
+var r0=rows[0];
+fireSapevent("download_invoice?coCode="+encodeURIComponent(r0.cocode)+
+"&invoiceNo="+encodeURIComponent(r0.invoiceNo));
+}
+/* Downloads every selected invoice as its own separate file. Each
+   download_invoice sapevent triggers a native Save dialog + GUI_DOWNLOAD
+   on the SAP side without reloading this page (handle_download_invoice
+   has no build_and_display_html call), so the rows are fired in
+   sequence with a short stagger between them rather than all at once -
+   this just guards against the browser coalescing several rapid
+   identical clicks on the same hidden anchor; the ABAP side already
+   processes one sapevent to completion (including its own blocking
+   Save dialog) before the next can be dispatched. */
+function downloadSelectedPosted(){
+var sel=selectedPostedRows();
+if(!sel.length){showToast("Select at least one posted row to download.","error");return;}
+var seen={},queue=[];
+sel.forEach(function(r){
+if(seen[r.invoiceNo])return;
+seen[r.invoiceNo]=true;
+queue.push(r);
+});
+function fireNext(i){
+if(i>=queue.length)return;
+var r=queue[i];
+fireSapevent("download_invoice?coCode="+encodeURIComponent(r.cocode)+
+"&sancNo="+encodeURIComponent(r.sancNo)+"&disbNo="+encodeURIComponent(r.disbNo)+
+"&flow="+encodeURIComponent(r.flow)+"&dueDate="+encodeURIComponent(r.dueDate)+
+"&invoiceNo="+encodeURIComponent(r.invoiceNo));
+setTimeout(function(){fireNext(i+1);},600);
+}
+fireNext(0);
+}
+
+var CURRENT_TAB="posted";
+function switchTab(which){
+var tbpBtn=I("tab-btn-tobeposted"),postedBtn=I("tab-btn-posted");
+var tbpPanel=I("tab-content-tobeposted"),postedPanel=I("tab-content-posted");
+var tbpActions=I("panel-actions-tobeposted"),postedActions=I("panel-actions-posted");
+var tbpReset=I("reset-btn-tobeposted"),postedReset=I("reset-btn-posted");
+CURRENT_TAB=which;
+if(which==="posted"){
+tbpBtn.classList.remove("active");postedBtn.classList.add("active");
+tbpPanel.style.display="none";postedPanel.style.display="flex";
+tbpActions.style.display="none";postedActions.style.display="flex";
+tbpReset.style.display="none";postedReset.style.display="flex";
+renderPostedList();
+}else{
+postedBtn.classList.remove("active");tbpBtn.classList.add("active");
+postedPanel.style.display="none";tbpPanel.style.display="flex";
+postedActions.style.display="none";tbpActions.style.display="flex";
+postedReset.style.display="none";tbpReset.style.display="flex";
+updateKpis();
+}
+}
+
+function getFilteredRows(){
+var search=(gv("fl-search")||"").toLowerCase();
+var rows=ROWS.filter(function(r){
+if(!passesSelection(r,"tobeposted"))return false;
+if(search){
+var hay=(r.custNo+" "+r.custName+" "+r.sancNo+" "+r.disbNo+" "+r.flow+" "+r.flowDesc+" "+r.invoiceNo).toLowerCase();
+if(hay.indexOf(search)<0)return false;
+}
+for(var key in TableState.filters){
+if(!colInTab(COLS,key))continue;
+var active=TableState.filters[key];
+if(active.indexOf(colDisplayValue(r,key))<0)return false;
+}
+return true;
+});
+if(TableState.sort.col){
+var sc=TableState.sort.col;var dir=TableState.sort.dir==="asc"?1:-1;
+rows.sort(function(a,b){
+var va=colValue(a,sc);var vb=colValue(b,sc);
+if(typeof va==="number"&&typeof vb==="number")return(va-vb)*dir;
+va=String(va||"").toLowerCase();vb=String(vb||"").toLowerCase();
+if(va<vb)return -1*dir;if(va>vb)return 1*dir;return 0;
+});
+}
+return rows;
+}
+
+function statusPill(r){
+if(r.postStatus==="P")return'<span class="status-pill status-posted">Invoiced</span>';
+return'<span class="status-pill status-pending">Not Invoiced</span>';
+}
+
+function renderEmptyState(msg,sub){
+var area=I("results-area");
+area.innerHTML='<div class="empty-state">'+
+'<div class="empty-state-title">'+escapeHtml(msg)+'</div>'+
+'<div class="empty-state-sub">'+escapeHtml(sub)+'</div></div>';
+}
+
+function renderList(){
+if(!ROWS.length){
+renderEmptyState(
+REPORT_RAN?"No records found":"Nothing generated yet",
+REPORT_RAN?"No due/fee lines matched this Selection Criteria for the chosen Due Date range.":
+"Choose a Company Code and a Due Date range above - the report loads automatically."
+);
+var lb1=I("list-badge");if(lb1)lb1.textContent="0 records";
+var pBtn=I("post-btn");if(pBtn)pBtn.disabled=true;
+updateKpis();
+return;
+}
+var area=I("results-area");
+if(!I("list-thead-row")){
+area.innerHTML='<table class="fac-table"><thead><tr id="list-thead-row"></tr></thead>'+
+'<tbody id="list-body"></tbody></table>'+
+'<div class="pagination-bar"><div class="pagination-info" id="list-pager-info">Showing 0 records</div>'+
+'<div class="pagination-controls" id="list-pager-ctrl"></div>'+
+'<div class="page-size-wrap"><span>Rows</span><select class="page-size-select" '+
+'onchange="PG.list.size=+this.value;PG.list.page=1;renderList();">'+
+'<option value="10">10</option><option value="15" selected>15</option>'+
+'<option value="25">25</option><option value="50">50</option>'+
+'</select></div></div>';
+area.className="table-wrap";
+}
+I("list-thead-row").innerHTML=buildTheadRow();
+var filtered=getFilteredRows();
+var groups=buildGroups(filtered,rowGroupKey);
+var size=PG.list.size;var totalPages=Math.max(1,Math.ceil(groups.length/size));
+if(PG.list.page>totalPages)PG.list.page=totalPages;
+var start=(PG.list.page-1)*size;var pageGroups=groups.slice(start,start+size);
+GROUP_MAP={};
+groups.forEach(function(g){GROUP_MAP[g.key]=g.rows;});
+var body=I("list-body");
+if(!pageGroups.length){
+body.innerHTML='<tr><td colspan="'+(COLS.length+2)+'" style="text-align:center;padding:22px;color:var(--sap-text-muted);">No matching records</td></tr>';
+}else{
+body.innerHTML=pageGroups.map(function(g){
+var rows=g.rows;
+var isGroup=rows.length>1;
+var gk=escapeHtml(g.key);
+var groupChecked=rows.every(function(r){return selectedKeys.has(rowKey(r));});
+/* Checkbox, View, Customer No/Name on the group's FIRST row only;
+   every other column repeats per row (Sanction/Disb/Flow can differ
+   inside one Customer+Month group). */
+var html=rows.map(function(r,idx){
+var key=escapeHtml(rowKey(r));
+var lead=idx===0?
+'<td class="chk-col" onclick="event.stopPropagation();"><input type="checkbox" class="row-checkbox" '+
+(groupChecked?"checked":"")+' onclick="'+(isGroup?'toggleGroup(\''+gk+'\',this.checked)':'toggleRow(\''+key+'\',this.checked)')+'"/></td>'+
+'<td onclick="event.stopPropagation();"><button class="row-allocate-btn" onclick="'+
+(isGroup?'openGroupDetailModal(\''+gk+'\')':'openDetailModal(\''+key+'\')')+'">View</button></td>'+
+custCell(r)+'<td>'+escapeHtml(r.custName||"-")+'</td>':
+'<td class="chk-col"></td><td></td><td></td><td></td>';
+return '<tr class="'+grpRowClass(rows,idx)+'">'+lead+
+sancCell(r)+disbCell(r)+
+'<td>'+escapeHtml(r.prodType||"-")+'</td>'+
+'<td>'+escapeHtml(flowLabel(r))+'</td>'+
+'<td>'+escapeHtml(fmtTblDate(r.dueDate)||"-")+'</td>'+
+calcCells(r)+
+'<td class="td-right">'+fmtAmt(r.dueAmt)+'</td>'+
+'<td class="td-center">'+escapeHtml(r.currency||"-")+'</td>'+
+(gstColsShouldShow()?
+'<td class="td-right">'+fmtAmt(r.cgstAmt||0)+'</td>'+
+'<td class="td-right">'+fmtAmt(r.sgstAmt||0)+'</td>'+
+'<td class="td-right">'+fmtAmt(r.igstAmt||0)+'</td>':"")+
+'<td class="td-right">'+fmtRate(r)+'</td>'+
+'<td>'+statusPill(r)+'</td></tr>';
+}).join("");
+return isGroup?html+subtotalRow(COLS,rows):html;
+}).join("");
+}
+var lb2=I("list-badge");if(lb2)lb2.textContent=groups.length+" records";
+I("list-pager-info").textContent="Showing "+(groups.length?start+1:0)+"-"+Math.min(start+size,groups.length)+
+" of "+groups.length+" records";
+renderPager(totalPages);
+var selectAll=I("list-select-all");
+if(selectAll){
+var visibleRowKeys=[];pageGroups.forEach(function(g){g.rows.forEach(function(r){visibleRowKeys.push(rowKey(r));});});
+selectAll.checked=visibleRowKeys.length>0&&visibleRowKeys.every(function(k){return selectedKeys.has(k);});
+}
+updateBulkButtons();
+updateKpis();
+}
+function renderPager(totalPages){
+var ctrl=I("list-pager-ctrl");if(!ctrl)return;
+var page=PG.list.page;
+var html='<button onclick="PG.list.page=1;renderList();" '+(page===1?"disabled":"")+'>&#171;</button>'+
+'<button onclick="PG.list.page=Math.max(1,PG.list.page-1);renderList();" '+(page===1?"disabled":"")+'>&#8249;</button>';
+var startP=Math.max(1,page-2);var endP=Math.min(totalPages,startP+4);startP=Math.max(1,endP-4);
+for(var p=startP;p<=endP;p++){
+html+='<button class="'+(p===page?"active":"")+'" onclick="PG.list.page='+p+';renderList();">'+p+'</button>';
+}
+html+='<button onclick="PG.list.page=Math.min('+totalPages+',PG.list.page+1);renderList();" '+
+(page===totalPages?"disabled":"")+'>&#8250;</button>'+
+'<button onclick="PG.list.page='+totalPages+';renderList();" '+(page===totalPages?"disabled":"")+'>&#187;</button>';
+ctrl.innerHTML=html;
+}
+function toggleRow(key,checked){
+if(checked)selectedKeys.add(key);else selectedKeys.delete(key);
+updateBulkButtons();
+var selectAll=I("list-select-all");
+if(selectAll){
+var rows=Array.prototype.slice.call(document.querySelectorAll("#list-body .row-checkbox"));
+selectAll.checked=rows.length>0&&rows.every(function(cb){return cb.checked;});
+}
+}
+function toggleSelectAll(checked){
+var filtered=getFilteredRows();
+var groups=buildGroups(filtered,rowGroupKey);
+var size=PG.list.size;var start=(PG.list.page-1)*size;
+var visibleGroups=groups.slice(start,start+size);
+visibleGroups.forEach(function(g){
+g.rows.forEach(function(r){
+var key=rowKey(r);
+if(checked)selectedKeys.add(key);else selectedKeys.delete(key);
+});
+});
+renderList();
+}
+function selectedRows(){
+return ROWS.filter(function(r){return selectedKeys.has(rowKey(r));});
+}
+function updateBulkButtons(){
+var sel=selectedRows();
+var canPost=sel.some(function(r){return r.postStatus==="N";});
+var b2=I("post-btn");if(b2)b2.disabled=!canPost;
+}
+/* KPIs are now live and contextual, not a static server-computed
+   snapshot - deliberately reversing the earlier "independent of
+   Selection Criteria" design. Computed from whichever tab is
+   currently active, AFTER local search/filter is applied (same
+   filtered+grouped row set the table itself is showing) - so typing
+   in the search box, narrowing Selection Criteria, or switching tabs
+   all update these numbers immediately, with no extra server round
+   trip needed since ROWS/POSTED_ROWS are already loaded client-side.
+   "Total Invoices" counts GROUPS (one invoice = one group, matching
+   how Dues actually get invoiced), not raw flow rows. Amount stays
+   ALWAYS in Crores regardless of the RS/CR toggle used elsewhere. */
+function updateKpis(){
+var rows,groups;
+if(CURRENT_TAB==="posted"){
+rows=getFilteredPostedRows();
+groups=buildGroups(rows,postedRowGroupKey);
+}else{
+rows=getFilteredRows();
+groups=buildGroups(rows,rowInvoiceKey);
+}
+var totalAmt=rows.reduce(function(s,r){return s+(Number(r.dueAmt)||0);},0);
+I("h-total").textContent=groups.length;
+updateTabCounts();
+I("h-dueamt").textContent=
+(totalAmt/AMT_DIVISORS.CR).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+" Cr";
+}
+function resetListFilters(){
+I("fl-search").value="";I("posted-fl-search").value="";
+TableState.sort={col:null,dir:"asc"};
+clearSharedFilters();PG.posted.page=1;renderPostedList();
+selectedKeys.clear();
+PG.list.page=1;
+renderList();
+/* Also refreshes data from the server, not just local filters - see
+   matching comment in resetPostedFilters. */
+generateReport();
+}
+
+/* -------------------------------------------------------------------
+   Hotspots - identical action names/params to Receipt Allocation, so
+   the same ABAP handlers (OPEN_CUSTOMER/OPEN_SANCTION/OPEN_TRANSACTION)
+   can be reused here without change.
+   ------------------------------------------------------------------- */
+function openDocument(cocode,docNo,gjahr){if(docNo&&docNo!=="-")fireSapevent("open_document?coCode="+encodeURIComponent(cocode)+"&docNo="+encodeURIComponent(docNo)+"&gjahr="+encodeURIComponent(gjahr||""));}
+function downloadOnePosted(key){
+var r=POSTED_ROWS.find(function(x){return postedRowKey(x)===key;});
+if(!r)return;
+fireSapevent("download_invoice?coCode="+encodeURIComponent(r.cocode)+
+"&sancNo="+encodeURIComponent(r.sancNo)+"&disbNo="+encodeURIComponent(r.disbNo)+
+"&flow="+encodeURIComponent(r.flow)+"&dueDate="+encodeURIComponent(r.dueDate)+
+"&invoiceNo="+encodeURIComponent(r.invoiceNo));
+}
+/* View now opens the real PDF preview (ADS, via VIEW_INVOICE) instead
+   of the JS detail modal - openPostedDetailModal/openPostedGroupDetail
+   Modal are unused now, left in place rather than removed in case
+   anything still references them indirectly. */
+function viewOnePosted(key){
+var r=POSTED_ROWS.find(function(x){return postedRowKey(x)===key;});
+if(!r||!r.invoiceNo){showToast("This row has no invoice number yet.","error");return;}
+fireSapevent("view_invoice?coCode="+encodeURIComponent(r.cocode)+
+"&invoiceNo="+encodeURIComponent(r.invoiceNo));
+}
+function viewGroupPosted(gkey){
+var rows=POSTED_GROUP_MAP[gkey];
+if(!rows||!rows.length)return;
+var r0=rows[0];
+if(!r0.invoiceNo){showToast("This invoice has no invoice number yet.","error");return;}
+fireSapevent("view_invoice?coCode="+encodeURIComponent(r0.cocode)+
+"&invoiceNo="+encodeURIComponent(r0.invoiceNo));
+}
+function openCustomer(custNo){if(custNo&&custNo!=="-")fireSapevent("open_customer?custNo="+encodeURIComponent(custNo));}
+function openSanction(cocode,sancNo){fireSapevent("open_sanction?coCode="+encodeURIComponent(cocode)+"&sancNo="+encodeURIComponent(sancNo));}
+function openTransaction(cocode,disbNo){if(disbNo&&disbNo!=="-")fireSapevent("open_transaction?coCode="+encodeURIComponent(cocode)+"&disbNo="+encodeURIComponent(disbNo));}
+
+/* -------------------------------------------------------------------
+   Popup sheet helpers - shared by every popup (detail, post, result).
+   ------------------------------------------------------------------- */
+function shGst(r){return (Number(r.cgstAmt)||0)+(Number(r.sgstAmt)||0)+(Number(r.igstAmt)||0);}
+function shGstTitle(r){
+var p=[];if(r.cgstAmt)p.push("CGST "+fmtAmt(r.cgstAmt));if(r.sgstAmt)p.push("SGST "+fmtAmt(r.sgstAmt));if(r.igstAmt)p.push("IGST "+fmtAmt(r.igstAmt));
+return p.join(" + ");
+}
+function shMeta(parts){
+return parts.filter(function(p){return p;}).map(function(p,i){return (i?'<span class="dot"></span>':'')+p;}).join("");
+}
+function shFacts(list){
+return list.map(function(f){
+return '<div class="sh-fact"><div class="sh-fact-lbl">'+escapeHtml(f.l)+'</div>'+
+'<div class="sh-fact-val'+(f.c?" "+f.c:"")+'">'+f.v+'</div>'+
+(f.s?'<div class="sh-fact-sub">'+escapeHtml(f.s)+'</div>':'')+'</div>';
+}).join("");
+}
+function shChip(flow){
+var cls=isDuesFlow({flow:flow})?"":(flow==="1915"||flow==="1916"||flow==="1917"?" gst":" fee");
+return '<span class="sh-chip'+cls+'">'+escapeHtml(flow)+'</span>';
+}
+function shFlowCell(r){return shChip(r.flow)+escapeHtml(r.flowDesc||FLOW_SHORT[r.flow]||"");}
+function shPeriod(r){
+if(!r.fromDate&&!r.toDate)return '<span class="dim">&#8212;</span>';
+return escapeHtml(fmtTblDate(r.fromDate)||"-")+' &#8594; '+escapeHtml(fmtTblDate(r.toDate)||"-");
+}
+function shNum(v,fmt){return v?(fmt?fmtAmt(v):escapeHtml(String(v))):'<span class="dim">&#8212;</span>';}
+function shRate(r){return r.intRate?r.intRate.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):'<span class="dim">&#8212;</span>';}
+function shDistinct(rows,fn){var s={},n=0;rows.forEach(function(r){var k=fn(r);if(k&&!s[k]){s[k]=1;n++;}});return n;}
+function shSectionsBy(rows,keyFn){
+var order=[],map={};
+rows.forEach(function(r){var k=keyFn(r);if(!map[k]){map[k]=[];order.push(k);}map[k].push(r);});
+return order.map(function(k){return map[k];});
+}
+
+/* Shared flat flow table - used by Post to Finance AND Due / Fee
+   Detail, so both popups look the same. One row per flow, Sanction
+   and Disb in their own columns, a Customer column only when rows
+   span more than one customer, a single total row at the bottom. */
+function shCustLabel(r){return (r.custNo||"-")+(r.custName?" - "+r.custName:"");}
+function shFlowTable(rows,opt){
+opt=opt||{};
+var total=rows.reduce(function(s,r){return s+(Number(r.dueAmt)||0);},0);
+var gstTot=rows.reduce(function(s,r){return s+shGst(r);},0);
+var hasGst=gstTot>0;
+var multiCust=shDistinct(rows,function(r){return r.custNo;})>1;
+var cols=[];
+if(multiCust)cols.push({h:"Customer",c:function(r){return escapeHtml(shCustLabel(r));}});
+cols.push({h:"Sanction No",c:function(r){return escapeHtml(r.sancNo||"-");}});
+cols.push({h:"Disb No",c:function(r){return '<b>'+escapeHtml(r.disbNo||"-")+'</b>';}});
+if(opt.prod)cols.push({h:"Product Type",c:function(r){return escapeHtml(r.prodType||"-");},m:1});
+cols.push({h:"Flow Type",c:shFlowCell});
+cols.push({h:"Due Date",c:function(r){return escapeHtml(fmtTblDate(r.dueDate)||"-");}});
+cols.push({h:"Calc Period",c:shPeriod,m:1});
+cols.push({h:"Days",r:1,c:function(r){return shNum(r.noOfDays);}});
+if(opt.extra)cols.push({h:"Base Days",r:1,c:function(r){return shNum(r.baseDays);}});
+cols.push({h:"Rate %",r:1,c:shRate});
+if(opt.extra)cols.push({h:"Base Amt",r:1,m:1,c:function(r){return shNum(r.baseAmt,true);}});
+if(opt.extra)cols.push({h:"Int Calc Method",m:1,c:function(r){return r.calcMethod?escapeHtml(r.calcMethod):'<span class="dim">&#8212;</span>';}});
+var amtIdx=cols.length;
+cols.push({h:"Amount",r:1,a:1,c:function(r){return fmtAmt(r.dueAmt);}});
+if(hasGst)cols.push({h:"GST",r:1,g:1,c:function(r){return shNum(shGst(r),true);}});
+if(opt.inv)cols.push({h:"Invoice No",c:function(r){return escapeHtml(r.invoiceNo||"-");}});
+if(opt.doc)cols.push({h:"Document No",c:function(r){return r.docNo?docCell(r):'<span class="dim">&#8212;</span>';}});
+var html='<table class="sh-tbl"><thead><tr>'+cols.map(function(c){
+return '<th'+(c.r?' class="r"':'')+'>'+c.h+'</th>';}).join("")+'</tr></thead><tbody>';
+rows.forEach(function(r){
+html+='<tr>'+cols.map(function(c){
+var cls=[];if(c.r)cls.push("r");if(c.m)cls.push("mut");if(c.a)cls.push("amt");
+var t=c.g&&shGst(r)?' title="'+escapeHtml(shGstTitle(r))+'"':'';
+return '<td'+(cls.length?' class="'+cls.join(" ")+'"':'')+t+'>'+c.c(r)+'</td>';
+}).join("")+'</tr>';
+});
+html+='</tbody><tfoot><tr><td colspan="'+amtIdx+'">Total &#183; '+rows.length+' flow'+(rows.length>1?'s':'')+'</td>'+
+'<td class="r">'+fmtAmt(total)+'</td>'+(hasGst?'<td class="r">'+fmtAmt(gstTot)+'</td>':'');
+var rest=cols.length-amtIdx-1-(hasGst?1:0);
+if(rest>0)html+='<td colspan="'+rest+'"></td>';
+html+='</tr></tfoot></table>';
+return html;
+}
+function shTitleFor(rows){
+return shDistinct(rows,function(r){return r.custNo;})>1?rows.length+" flows \u00b7 "+shDistinct(rows,function(r){return r.custNo;})+" customers":shCustLabel(rows[0]);
+}
+function openFlowsDetail(rows,posted){
+if(!rows||!rows.length)return;
+I("detail-modal-eyebrow").textContent=posted?"Invoice Detail":"Due / Fee Detail";
+I("detail-modal-title").textContent=shTitleFor(rows);
+I("detail-grid").innerHTML=shFlowTable(rows,{extra:true,prod:true,inv:posted,doc:posted&&rows.some(function(r){return !!r.docNo;})});
+I("detail-modal-overlay").classList.add("open");
+}
+/* -------------------------------------------------------------------
+   Row / group detail (To Be Invoiced) - see openFlowsDetail.
+   ------------------------------------------------------------------- */
+function openDetailModal(key){
+var r=ROWS.find(function(x){return rowKey(x)===key;});
+if(r)openFlowsDetail([r],false);
+}
+function openGroupDetailModal(gkey){
+openFlowsDetail(GROUP_MAP[gkey],false);
+}
+function closeDetailModal(){I("detail-modal-overlay").classList.remove("open");}
+
+/* -------------------------------------------------------------------
+   Post to Finance - confirm popup + result popup.
+   ------------------------------------------------------------------- */
+var postTargetRows=[];
+/* Which invoice a To Be Invoiced row will land in at posting time -
+   mirrors POST_ONE_ROW exactly: Dues = one per customer + due month,
+   each fee = its own invoice (its GST rides on the same number). */
+function postInvoiceKey(r){
+return isDuesFlow(r)?"D~~"+r.cocode+"~~"+r.custNo+"~~"+dueMonthKey(r.dueDate):"F~~"+rowKey(r);
+}
+function openPostModal(){
+postTargetRows=selectedRows().filter(function(r){return r.postStatus==="N";});
+if(!postTargetRows.length){showToast("Select at least one row that has not been posted yet.","error");return;}
+/* Same order the invoices will be built in (Dues per customer+month,
+   then each fee), so rows of one invoice sit together. */
+var rows=[];shSectionsBy(postTargetRows,postInvoiceKey).forEach(function(g){rows=rows.concat(g);});
+var total=rows.reduce(function(s,r){return s+(Number(r.dueAmt)||0)+shGst(r);},0);
+I("post-modal-title").textContent=shTitleFor(rows);
+I("post-modal-body").innerHTML=shFlowTable(rows,{});
+var btn=I("btn-confirm-post");
+if(btn){btn.disabled=false;btn.textContent="Post "+rows.length+" flow"+(rows.length>1?"s":"")+" \u00b7 \u20b9 "+fmtAmt(total);}
+I("post-modal-overlay").classList.add("open");
+}
+function closePostModal(){I("post-modal-overlay").classList.remove("open");postTargetRows=[];}
+function confirmPost(){
+var btn=I("btn-confirm-post");if(btn){btn.disabled=true;btn.textContent="Posting...";}
+/* Interest first, rest keep their order (stable sort). */
+var sortedRows=postTargetRows.slice().sort(function(a,b){
+return (a.flow==="1200"?0:1)-(b.flow==="1200"?0:1);
+});
+/* One shared tag per click - ABAP uses it to give every Dues row of
+   the same customer + month the same invoice number. */
+var groupTag="G"+Date.now()+Math.floor(Math.random()*1000);
+/* GST siblings get their own post-request entry right after their
+   parent fee (same dates) - VTBFHAPO has them as real 1915/1916/1917
+   flows. postInfo keeps display details, index-aligned with payload,
+   so the result popup can show amounts/flows without any extra data
+   from ABAP. */
+var payload=[],info=[];
+function add(r,flow,label,amt,isGst){
+/* dueAmt tells ABAP WHICH flow this is when TRM has two identical
+   flows (same disb / flow type / due date / calc period, different
+   amount - e.g. two 1430 Penal Charges on one day). */
+payload.push({cocode:r.cocode,sancNo:r.sancNo,disbNo:r.disbNo,flow:flow,dueDate:r.dueDate,fromDate:r.fromDate,toDate:r.toDate,groupTag:groupTag,dueAmt:Number(amt)||0});
+info.push({custNo:r.custNo,custName:r.custName,sancNo:r.sancNo,disbNo:r.disbNo,flow:flow,flowDesc:label,
+dueDate:r.dueDate,amt:Number(amt)||0,gst:!!isGst,dues:isDuesFlow(r)});
+}
+sortedRows.forEach(function(r){
+add(r,r.flow,r.flowDesc,r.dueAmt,false);
+if(r.cgstAmt)add(r,"1916","CGST on "+r.flow,r.cgstAmt,true);
+if(r.sgstAmt)add(r,"1917","SGST on "+r.flow,r.sgstAmt,true);
+if(r.igstAmt)add(r,"1915","IGST on "+r.flow,r.igstAmt,true);
+});
+/* One row per sapevent, queued across page reloads via sessionStorage
+   (the sapevent channel truncates a second row in the same request). */
+SS.setItem("postQueue",JSON.stringify(payload));
+SS.setItem("postInfo",JSON.stringify(info));
+SS.setItem("postTotal",String(payload.length));
+SS.setItem("postResults","[]");
+SS.setItem("postCoCode",gv("a-cocode"));
+I("post-modal-overlay").classList.remove("open");
+postNextQueuedRow();
+}
+/* Progress popup - shown on confirm and again straight away on every
+   mid-queue reload, BEFORE anything else renders. */
+function showPostProgress(idx,total,inf){
+I("post-progress-text").textContent="Flow "+idx+" of "+total;
+I("post-progress-bar").style.width=Math.round(((idx-1)/Math.max(total,1))*100)+"%";
+I("post-progress-row").innerHTML=inf?
+shChip(inf.flow)+escapeHtml(inf.flowDesc||"")+' &#183; Disb <b>'+escapeHtml(inf.disbNo||"-")+'</b> &#183; '+
+escapeHtml(fmtTblDate(inf.dueDate)||"")+' &#183; &#8377; '+fmtAmt(inf.amt):"";
+I("post-progress-overlay").classList.add("open");
+}
+function postNextQueuedRow(){
+var queue=JSON.parse(SS.getItem("postQueue")||"[]");
+if(!queue.length){
+SS.removeItem("postQueue");SS.removeItem("postResults");SS.removeItem("postCoCode");
+SS.removeItem("postInfo");SS.removeItem("postTotal");
+I("post-progress-overlay").classList.remove("open");
+return;
+}
+var row=queue.shift();
+SS.setItem("postQueue",JSON.stringify(queue));
+var total=parseInt(SS.getItem("postTotal"),10)||(queue.length+1);
+var idx=total-queue.length;
+var info=JSON.parse(SS.getItem("postInfo")||"[]");
+showPostProgress(idx,total,info[idx-1]);
+/* last=1 only on the final row - ABAP re-runs the full To Be
+   Invoiced report ONCE, after the last posting, instead of after
+   every single row. */
+var params="coCode="+encodeURIComponent(SS.getItem("postCoCode"))+
+"&last="+(queue.length?"0":"1")+
+"&rows="+encodeURIComponent(JSON.stringify([row]));
+fireSapevent("execute_post_invoices?"+params);
+}
+function renderPostResultModal(info){
+if(!POST_RESULT.length)return;
+info=info||[];
+var items=POST_RESULT.map(function(res,i){
+var inf=info[i]||{custNo:res.custNo,flow:"",flowDesc:"",amt:0};
+return {res:res,inf:inf,ok:res.status==="S"};
+});
+var ok=items.filter(function(x){return x.ok;}),bad=items.filter(function(x){return !x.ok;});
+var invNos=shDistinct(ok,function(x){return x.res.invoiceNo;});
+var amtOk=ok.reduce(function(s,x){return s+(Number(x.inf.amt)||0);},0);
+var hasAmt=items.some(function(x){return x.inf.amt;});
+var hasDoc=items.some(function(x){return !!x.res.docNo;});
+var cust=items[0].inf.custName||items[0].res.custNo||"";
+var custCount=shDistinct(items,function(x){return x.inf.custNo||x.res.custNo;});
+
+I("post-result-title").textContent=!bad.length?"All flows posted":(!ok.length?"Posting failed":ok.length+" of "+items.length+" flows posted");
+I("post-result-subtitle").innerHTML=shMeta([
+custCount===1?escapeHtml(cust):custCount+' customers',
+invNos+' invoice'+(invNos===1?'':'s')+' created',
+bad.length?'<span style="color:var(--sap-red);font-weight:700">'+bad.length+' failed</span>':''
+]);
+var pill=I("post-result-pill");
+pill.className="sh-pill "+(!bad.length?"ok":(ok.length?"pending":"err"));
+pill.textContent=!bad.length?"Posted":(ok.length?"Partly posted":"Failed");
+var facts=[
+{l:"Posted",v:ok.length,c:ok.length?"ok":""},
+{l:"Failed",v:bad.length,c:bad.length?"err":""},
+{l:"Invoices Created",v:invNos}
+];
+if(hasAmt)facts.unshift({l:"Amount Posted",v:"&#8377; "+fmtAmt(amtOk),c:"big"});
+I("post-result-facts").innerHTML=shFacts(facts);
+
+/* Sections: one per invoice number (in posting order), failures last. */
+var sections=shSectionsBy(ok,function(x){return x.res.invoiceNo||"-";});
+if(bad.length)sections.push(bad);
+var cols=3+(hasAmt?1:0)+(hasDoc?1:0)+1;
+var html='<table class="sh-tbl"><thead><tr><th>Sanction / Disb</th><th>Flow Type</th><th>Due Date</th>'+
+(hasAmt?'<th class="r">Amount</th>':'')+(hasDoc?'<th>Document No</th>':'')+'<th>Result</th></tr></thead><tbody>';
+sections.forEach(function(sec){
+var s0=sec[0],failed=!s0.ok;
+var sub=sec.reduce(function(s,x){return s+(Number(x.inf.amt)||0);},0);
+html+='<tr class="sh-sec"><td colspan="'+(hasAmt?3:cols-1)+'">'+
+(failed?'<b style="color:var(--sap-red)">Not posted</b>':
+'<b>'+escapeHtml(s0.res.invoiceNo||"-")+'</b><span class="sep">&#183;</span>'+(s0.inf.dues?'Dues':'Fee')+
+(custCount>1?'<span class="sep">&#183;</span>'+escapeHtml(s0.inf.custName||s0.res.custNo||""):''))+
+'<span class="sep">&#183;</span>'+sec.length+' flow'+(sec.length>1?'s':'')+'</td>'+
+(hasAmt?'<td class="r">'+fmtAmt(sub)+'</td>'+'<td colspan="'+(cols-4)+'"></td>':'<td></td>')+'</tr>';
+sec.forEach(function(x){
+var inf=x.inf,res=x.res;
+html+='<tr><td class="mut">'+(inf.disbNo?escapeHtml(inf.sancNo||"")+' / <b style="color:var(--sap-text)">'+escapeHtml(inf.disbNo)+'</b>':escapeHtml(res.custNo||"-"))+'</td>'+
+'<td>'+(inf.flow?shChip(inf.flow)+escapeHtml(inf.flowDesc||""):'<span class="dim">&#8212;</span>')+'</td>'+
+'<td>'+escapeHtml(fmtTblDate(inf.dueDate)||"-")+'</td>'+
+(hasAmt?'<td class="r amt">'+fmtAmt(inf.amt)+'</td>':'')+
+(hasDoc?'<td>'+(res.docNo?escapeHtml(res.docNo):'<span class="dim">&#8212;</span>')+'</td>':'')+
+'<td>'+(x.ok?'<span class="sh-pill ok">Posted</span>':
+'<span class="sh-pill err">Failed</span><span class="sh-reason" title="'+escapeHtml(res.message||"")+'">'+escapeHtml(res.message||"")+'</span>')+'</td></tr>';
+});
+});
+html+='</tbody></table>';
+I("post-result-body").innerHTML=html;
+I("post-result-modal-overlay").classList.add("open");
+}
+function closePostResultModal(){I("post-result-modal-overlay").classList.remove("open");}
+
+
+/* -------------------------------------------------------------------
+   restoreLastSelection - same convention as Receipt Allocation: server
+   echoes back what the screen's Selection Criteria last held, browser
+   repopulates the fields on load.
+   ------------------------------------------------------------------- */
+function restoreLastSelection(){
+var ls=LAST_SELECTION;
+var cocode=ls?ls.cocode:"1000";
+if(!cocode)cocode="1000";
+
+I("a-cocode").value=cocode;
+var coDesc=getCoCodeDesc(cocode);
+I("a-cocode-text").value=coDesc?cocode+" - "+coDesc:cocode;
+
+I("cust-ms-trigger").disabled=false;
+selectedCustomers.clear();
+if(ls&&Array.isArray(ls.custList)){
+ls.custList.forEach(function(code){selectedCustomers.add(code);});
+}
+updateCustomerMsSummary();
+
+/* onChange always registered here, whether or not a value is being
+   restored - otherwise a field that starts empty would never learn to
+   auto-trigger once the user actually picks a date. */
+DatePicker.init("dp-keyfrom",{value:ls&&ls.keyFrom?ls.keyFrom:null,onChange:function(){renderBothTabs();maybeAutoGenerate();}});
+DatePicker.init("dp-keyto",{value:ls&&ls.keyTo?ls.keyTo:null,onChange:function(){renderBothTabs();maybeAutoGenerate();}});
+updateKeyRangeDisplay();
+if(ls&&ls.duesFees){
+var dfSel=I("duesfees-select");
+if(dfSel)dfSel.value=ls.duesFees;
+}
+rebuildColSets();
+}
+
+/* -------------------------------------------------------------------
+   Autocomplete - identical widget to Receipt Allocation.
+   ------------------------------------------------------------------- */
+function buildAC(opts){
+var inp=I(opts.inputId);var list=I(opts.listId);var hidden=I(opts.hiddenId);
+if(!inp||!list||!hidden)return;
+var activeIdx=-1;
+function highlight(text,q){
+if(!q)return escapeHtml(text);
+var i=text.toLowerCase().indexOf(q.toLowerCase());
+if(i<0)return escapeHtml(text);
+return escapeHtml(text.slice(0,i))+'<mark class="ac-hl">'+escapeHtml(text.slice(i,i+q.length))+'</mark>'+
+escapeHtml(text.slice(i+q.length));
+}
+function render(q){
+activeIdx=-1;var lower=(q||"").toLowerCase();
+var pool=opts.data();
+if(!pool.length){list.innerHTML='<div class="ac-no-match">No data available</div>';
+list.classList.add("open");list.scrollTop=0;return;}
+var items=lower?pool.filter(function(d){
+return opts.getCode(d).toLowerCase().indexOf(lower)>=0||opts.getName(d).toLowerCase().indexOf(lower)>=0;
+}):pool;
+if(!items.length){list.innerHTML='<div class="ac-no-match">No matches found</div>';}
+else{list.innerHTML=items.slice(0,80).map(function(d){
+var code=opts.getCode(d);var name=opts.getName(d);
+var display=opts.formatItem?opts.formatItem(code,name):
+('<span class="ac-item-code">'+highlight(code,q)+'</span>'+
+(name?'<span class="ac-item-sep">-</span><span class="ac-item-name">'+highlight(name,q)+'</span>':''));
+return '<div class="ac-item" data-code="'+escapeHtml(code)+'" data-name="'+escapeHtml(name)+'">'+
+display+'</div>';
+}).join("");}
+list.classList.add("open");list.scrollTop=0;
+}
+function selectItem(code,name){
+hidden.value=code;
+inp.value=opts.formatValue?opts.formatValue(code,name):(name?code+" - "+name:code);
+list.classList.remove("open");activeIdx=-1;
+if(opts.onSelect)opts.onSelect(code,name);
+}
+inp.addEventListener("input",function(){render(inp.value);});
+inp.addEventListener("focus",function(){if(!inp.disabled){render("");inp.select();}});
+inp.addEventListener("click",function(){if(!inp.disabled&&!list.classList.contains("open"))render("");});
+inp.addEventListener("keydown",function(e){
+if(!list.classList.contains("open"))return;
+var rows=list.querySelectorAll(".ac-item");
+if(e.key==="ArrowDown"){e.preventDefault();activeIdx=Math.min(activeIdx+1,rows.length-1);}
+if(e.key==="ArrowUp"){e.preventDefault();activeIdx=Math.max(activeIdx-1,0);}
+rows.forEach(function(r,i){r.classList.toggle("ac-active",i===activeIdx);});
+if(e.key==="Enter"&&activeIdx>=0&&rows[activeIdx]){e.preventDefault();var r=rows[activeIdx];selectItem(r.dataset.code,r.dataset.name);}
+if(e.key==="Escape"){list.classList.remove("open");inp.blur();}
+});
+list.addEventListener("mousedown",function(e){
+var item=e.target.closest(".ac-item");if(!item)return;
+e.preventDefault();selectItem(item.dataset.code,item.dataset.name);
+});
+document.addEventListener("click",function(e){
+if(!inp.contains(e.target)&&!list.contains(e.target))list.classList.remove("open");
+});
+}
+
+/* -------------------------------------------------------------------
+   window.onload
+   ------------------------------------------------------------------- */
+window.onload=function(){
+try{window.focus();document.body.tabIndex=-1;document.body.focus();}catch(e){}
+
+I("post-modal-overlay").addEventListener("click",function(e){if(e.target===I("post-modal-overlay"))closePostModal();});
+I("post-result-modal-overlay").addEventListener("click",function(e){if(e.target===I("post-result-modal-overlay"))closePostResultModal();});
+I("detail-modal-overlay").addEventListener("click",function(e){if(e.target===I("detail-modal-overlay"))closeDetailModal();});
+
+/* Posting queue in progress? Handled FIRST, before any table is built.
+   - Mid-queue: this reload only carries ONE row's result. Store it,
+     show the progress popup and fire the next row immediately -
+     nothing else is rendered, so each hop costs no client time.
+   - Last row: show the result popup at once, THEN build the page
+     behind it (next tick), so the popup never waits on the tables. */
+var queueRaw=SS.getItem("postQueue");
+if(queueRaw!==null){
+var accum=JSON.parse(SS.getItem("postResults")||"[]").concat(POST_RESULT);
+SS.setItem("postResults",JSON.stringify(accum));
+var queue=JSON.parse(queueRaw);
+if(queue.length){
+postNextQueuedRow();
+return;
+}
+var info=JSON.parse(SS.getItem("postInfo")||"[]");
+POST_RESULT=accum;
+SS.removeItem("postQueue");SS.removeItem("postResults");SS.removeItem("postCoCode");
+SS.removeItem("postInfo");SS.removeItem("postTotal");
+renderPostResultModal(info);
+setTimeout(bootPage,30);
+return;
+}
+
+bootPage();
+
+var sapStatus=readSapStatus();
+if(sapStatus.status==="E"){
+showToast(sapStatus.message||"The request could not be processed. Please try again.","error");
+}else if(POST_RESULT.length){
+renderPostResultModal();
+}else if(sapStatus.status==="S"&&sapStatus.message){
+showToast(sapStatus.message,"success");
+}
+};
+/* Everything the normal (non-posting) load builds. */
+function bootPage(){
+setAmtModeUI();
+
+buildAC({inputId:"a-cocode-text",listId:"a-cocode-list",hiddenId:"a-cocode",
+data:distinctCoCodes,getCode:function(c){return c.code;},getName:function(c){return c.desc;},
+onSelect:function(code){I("a-cocode").value=code;onCoCodeChange();}});
+
+restoreLastSelection();
+maybeAutoGenerate();
+
+renderList();
+renderPostedList();
+
+/* Default tab is Invoiced; switch to To Be Invoiced only when a real
+   report ran and found rows for the current Selection Criteria. */
+if(REPORT_RAN&&ROWS&&ROWS.length){
+switchTab("tobeposted");
+}
+}
+</script>
+</body>
+</html>

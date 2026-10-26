@@ -9,7 +9,7 @@ import { snapshot } from "../server/services/index.mjs";
  * The DPD / Ageing Report screen (human, 2026-10-15): the SAP prototype ZFS_LMSDEMO_R009's
  * screen ("DPD HTML") in LAS, the only report under Reports & audit, for makers and checkers
  * alike, shown without the report rail, on one screen: Selection Criteria (Key Date required,
- * one Customer No. and one Disbursement No. side by side, Test Run; Generate Report, Reset),
+ * one Customer No. and one Disbursement No. side by side; Generate Report, Reset),
  * then, in this order (human, 2026-10-16), Report Summary (the KPI cards, a checker's Update), Generated Report
  * (sortable, with its record count, hotspots and the chart filter), Analysis (the DPD bucket comparison, the ageing donut, the loan distribution by customer,
  * the classification table)
@@ -227,7 +227,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   await a.until(() => a.input("Key Date"), "DPD screen");
 
   // Basic (Key Date); Optional (Customer No. and Disbursement No., one box each, side by side);
-  // Run Options (Test Run, Generate Report, Reset). No ranges, no amount conversion.
+  // Run Options (Generate Report, Reset). No ranges, no amount conversion.
   assert.deepEqual(
     [...a.doc.querySelectorAll(".dpd-criteria legend")].map((l) => l.textContent),
     ["Basic Selection", "Optional Selection", "Run Options"],
@@ -246,10 +246,11 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   );
   assert.doesNotMatch(a.doc.querySelector(".dpd").textContent, /Loan Account|From|Amount Conversion|Thousand|Lakhs|Crores/);
   assert.equal(a.doc.querySelector('input[type="radio"]'), null);
-  // The prototype's start: no key date, Test Run on; the date picker stops at today.
+  // The prototype's start: no key date; the date picker stops at today. Every report is a
+  // test run, so there is no Test Run box (human, 2026-10-26).
   assert.equal(a.input("Key Date").value, "");
   assert.equal(a.input("Key Date").max, TODAY);
-  assert.equal(a.input("Test Run").checked, true);
+  assert.equal(a.input("Test Run"), null, "no Test Run box");
   for (const [label, max] of [
     ["Customer No.", 10],
     ["Disbursement No.", 13],
@@ -267,16 +268,12 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   a.type("Key Date", "2999-01-01");
   a.type("Customer No.", "700-121");
   a.type("Disbursement No.", "7000-0020");
-  a.input("Test Run").click();
-  await a.until(() => a.doc.querySelector(".dpd-hint"), "final-run hint");
-  assert.match(a.doc.querySelector(".dpd-hint").textContent, /A final run saves the asset classification in SAP, which LAS cannot do yet/);
   a.button("Generate Report").click();
-  await a.until(() => a.problems().length === 4, "all problems");
+  await a.until(() => a.problems().length === 3, "all problems");
   assert.deepEqual(a.problems(), [
     "Key Date cannot be later than today.",
     "Customer No. must be letters and digits only, at most 10.",
     "Disbursement No. must be letters and digits only, at most 13.",
-    "A final run saves the asset classification in SAP, which LAS cannot do yet. Generate the report as a Test Run.",
   ]);
   for (const label of ["Key Date", "Customer No.", "Disbursement No."]) assert.equal(a.input(label).getAttribute("aria-invalid"), "true", label);
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"], "no report yet");
@@ -286,7 +283,6 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   a.type("Key Date", "2026-10-15");
   a.type("Customer No.", "");
   a.type("Disbursement No.", "");
-  a.input("Test Run").click();
   let release;
   reply = () => new Promise((r) => (release = () => r(json(200, REPORT))));
   a.button("Generate Report").click();
@@ -373,7 +369,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
     ["Key Date", "Customer No.", "Disbursement No."].map((l) => a.input(l).value),
     ["", "", ""],
   );
-  assert.equal(a.input("Test Run").checked, true);
+  assert.equal(a.input("Test Run"), null);
   assert.deepEqual(a.problems(), []);
   assert.match(a.body(), /No Report Generated/);
   assert.deepEqual(a.commands, [], "the report only reads");

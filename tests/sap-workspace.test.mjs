@@ -109,3 +109,15 @@ test("a drawdown is checked against the SAP facility: within its Max Loan Amount
   assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 150000, ...terms }), /exceeds available drawing power/);
   command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 100000, ...terms });
 });
+
+test("a drawdown's SAP Status (2026-10-19): 03 reads as Rejected with its Remark; a deal makes it Approved; blank and no deal is Pending", async () => {
+  const { drawdownFromSap } = await import("../server/workspace/sap-workspace.mjs");
+  const row = { CompanyCode: "9990", SrNo: "20000007", SanctionNo: "100451", DrawdownAmount: 1000, TransactionNo: "", Status: "", Remark: "" };
+  assert.equal(drawdownFromSap(row, []).status, "Pending");
+  assert.equal(drawdownFromSap({ ...row, Status: "02", TransactionNo: "70000001" }, []).status, "Approved");
+  assert.equal(drawdownFromSap({ ...row, TransactionNo: "70000001" }, []).status, "Approved");
+  const rejected = drawdownFromSap({ ...row, Status: "03", Remark: "DRAWING POWER TOO LOW" }, []);
+  assert.deepEqual([rejected.status, rejected.reason], ["Rejected", "DRAWING POWER TOO LOW"]);
+  // 04, Reversed, as every LAS table codes it (src/utils/lasStatus.js).
+  assert.equal(drawdownFromSap({ ...row, Status: "04" }, []).status, "Reversed");
+});

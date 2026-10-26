@@ -41,6 +41,14 @@ export const NAV = [
   ["reports", "Reports & audit", BarChart3],
   ["settings", "Settings & integrations", Settings],
 ];
+/* The sidebar's group labels, each shown above the page it names (the reference UI's
+   Dashboard · Origination · Servicing · Administration). Labels only: no page moves. */
+export const NAV_GROUPS = {
+  overview: "Dashboard",
+  customers: "Origination",
+  collateral: "Servicing",
+  masterdata: "Administration",
+};
 export const DESC = {
   overview:
     "A clear view of your lending portfolio, collateral and daily operations.",

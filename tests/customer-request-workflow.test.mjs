@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "../server/workspace/seed.mjs";
 import { DomainError, command, snapshot } from "../server/services/index.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
 
@@ -162,6 +162,7 @@ async function openApp(t, state, user, extra = {}) {
         return { ok: false, status: 400, json: async () => ({ error: e.message }) };
       }
     }
+    if (url === "/api/verification") return ok({ verified: true, message: "PAN verified." });
     return ok({ records: [] });
   };
   dom.window.eval(await bundle);
@@ -224,7 +225,7 @@ test("the checker's record offers Approve, Reject and Return for Correction; Rej
   assert.match(app.doc.querySelector(".cq-stats").textContent, /1\s*Rejected/);
 });
 
-test("Return for Correction: remarks required, the review shows what will be sent, and the maker then sees it Returned", async (t) => {
+test("Return for Correction: remarks required, the review shows what will be sent, and the maker can reapply", async (t) => {
   const state = seed();
   const { id } = command(state, maker, "customerRequestSubmit", { values: values(), documents: {} });
   const checkerApp = await openApp(t, state, checker);
@@ -261,10 +262,41 @@ test("Return for Correction: remarks required, the review shows what will be sen
   assert.match(note, /Returned for Correction/);
   assert.match(note, /The PIN code does not match the city\./);
   assert.ok(!makerApp.byText(".cq-dialog-foot button", "Approve"), "no checker actions for the maker");
-  makerApp.byText(".cq-banner-note button", "Edit").click();
+  makerApp.byText(".cq-banner-note button", "Edit & Reapply").click();
   await makerApp.until(() => makerApp.doc.querySelector('[aria-label="Correct customer request"]'), "the correction form");
   assert.equal(makerApp.doc.querySelector("#vendorEmail").value, "ops@acme.example");
   assert.match(makerApp.doc.body.textContent, /The PIN code does not match the city\./);
+});
+
+test("the maker sees a SAP-reversed request in Reversed and can edit it before reapplying", async (t) => {
+  const state = seed();
+  const { id } = command(state, maker, "customerRequestSubmit", { values: values(), documents: {} });
+  returned(state, id);
+  state.customerRequests[0].email = state.customerRequests[0].values.vendorEmail;
+  state.customerRequests[0].values.vendorPhoneCode = "+91";
+  state.customerRequests[0].status = "Reversed";
+  const app = await openApp(t, state, maker, {
+    customerStore: { mode: "sap", canReturn: true, canResubmit: true, canReverse: true },
+  });
+  await app.until(() => app.doc.querySelector(".cq-identity"), "the maker queue");
+  app.byText(".cq-tabs button", "Reversed").click();
+  await app.until(() => app.doc.querySelector(".cq-identity"), "the reversed request");
+  assert.match(app.doc.querySelector(".cq-table tbody tr").textContent, /Reversed/);
+  app.doc.querySelector(".cq-identity").click();
+  await app.until(() => app.byText(".cq-banner-note button", "Edit & Reapply"), "the reapply action");
+  assert.match(app.doc.querySelector(".cq-banner-note").textContent, /PIN code does not match/);
+  app.byText(".cq-banner-note button", "Edit & Reapply").click();
+  await app.until(() => app.doc.querySelector('[aria-label="Correct customer request"]'), "editable customer request");
+  assert.equal(app.doc.querySelector("#vendorEmail").value, "ops@acme.example");
+  assert.equal(app.doc.querySelector("#vendorPhone").value, "9876543210");
+  app.doc.querySelector('[aria-label="Verify PAN"]').click();
+  await app.until(() => app.doc.querySelector('[data-field="pan"] .vr-verified'), "PAN verification");
+  app.byText(".vr-screen button", "Continue").click();
+  await app.until(() => app.doc.querySelector('[aria-label="Step 2 of 4"]'), "address step");
+  app.byText(".vr-screen button", "Continue").click();
+  await app.until(() => app.doc.querySelector('[aria-label="Step 3 of 4"]'), "bank step");
+  app.byText(".vr-screen button", "Review request").click();
+  await app.until(() => app.byText(".vr-actions button", "Reapply to checker"), "reapply button");
 });
 
 test("with SAP as the store the queue offers Approve only, and a SAP failure shows its reason with a Retry", async (t) => {
@@ -273,7 +305,7 @@ test("with SAP as the store the queue offers Approve only, and a SAP failure sho
   const sap = { customerStore: { mode: "sap", canReject: false, canReturn: false, canResubmit: false } };
   const app = await openApp(t, state, checker, sap);
   await app.until(() => app.doc.querySelector(".cq-identity"), "the queue");
-  assert.deepEqual([...app.doc.querySelectorAll(".cq-tabs button")].map((b) => b.textContent), ["All Status", "Needs Review", "Approved"]);
+  assert.deepEqual([...app.doc.querySelectorAll(".cq-tabs button")].map((b) => b.textContent), ["Approved", "All", "Needs Review"]);
   assert.ok(!app.byText(".cq-panel-head button", "Reject"), "no Reject while SAP has no status fields");
   app.doc.querySelector(".cq-identity").click();
   await app.until(() => app.doc.querySelector(".cq-dialog-foot"), "the record");

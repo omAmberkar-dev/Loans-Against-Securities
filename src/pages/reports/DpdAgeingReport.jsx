@@ -7,7 +7,7 @@
  *
  *   Selection Criteria  Basic: Key Date (required; no later than today, as the reference's
  *                       date picker). Optional: Customer No. and Disbursement No., one each,
- *                       side by side, blank for all. Run Options: Test Run, Generate Report,
+ *                       side by side, blank for all. Run Options: Generate Report and
  *                       Reset.
  *   Report Summary      the report's scope and the KPI cards in one compact row: the totals
  *                       of the server's analysis (disbursements, outstanding and overdue
@@ -29,12 +29,13 @@
  *   Insights            saved (ZFS_LMSDEMO_T012 / T013): LAS can neither read nor write those,
  *                       so the section says so and shows no figures.
  *
- * Test Run: the prototype's final run (Test Run off) saves the classification in SAP, which
- * LAS cannot do, so only a test run is made (refused here and by the server otherwise).
+ * Every report is a test run: it reads SAP and saves nothing. The prototype's final run saves
+ * the classification in SAP, which LAS cannot do, so the screen has no Test Run box (human,
+ * 2026-10-26) and always asks for testRun=true, the only run the server accepts.
  * Update is a checker's refresh of the report on screen (Reports & audit is shared by makers
  * and checkers; only a checker sees it): the same request again, with the selection that
- * produced the report. Reset clears the selection to the prototype's (no key date, Test Run
- * on), the report and its messages.
+ * produced the report. Reset clears the selection to the prototype's (no key date), the
+ * report and its messages.
  *
  * Amounts are shown as SAP holds them, in their currency (INR today, as SAP leaves Zcurr
  * blank and LAS posts in INR), with Indian grouping. A report holding more than one currency
@@ -55,10 +56,11 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-/* The prototype's starting selection: no key date, Test Run on. */
-const initial = () => ({ keyDate: "", customer: "", disbursement: "", testRun: true });
+/* The prototype's starting selection: no key date. */
+const initial = () => ({ keyDate: "", customer: "", disbursement: "" });
 /* What the server is asked for: the selection, trimmed. The numbers are kept as typed, leading zeros and all. */
-const queryOf = (f) => ({ keyDate: f.keyDate, customer: f.customer.trim(), disbursement: f.disbursement.trim(), testRun: f.testRun });
+// Always a test run (see the header): GET /api/reports/dpd refuses any other.
+const queryOf = (f) => ({ keyDate: f.keyDate, customer: f.customer.trim(), disbursement: f.disbursement.trim(), testRun: true });
 const sameQuery = (a, b) => !!a && !!b && Object.keys(a).every((k) => a[k] === b[k]);
 /* The time of day a report was read from SAP, as the operator reads it. */
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
@@ -71,7 +73,6 @@ const unpadded = (v) =>
     .trim()
     .replace(/^0+(?=\d)/, "");
 const classOf = (row) => row.classification || UNCLASSIFIED;
-const FINAL_RUN = "A final run saves the asset classification in SAP, which LAS cannot do yet. Generate the report as a Test Run.";
 /* The report's columns: key, header, how they sort (text, or as numbers). */
 const COLUMNS = [
   ["customerNo", "Customer No.", "text"],
@@ -91,7 +92,6 @@ export function selectionProblems(f) {
   else if (f.keyDate > today()) problems.push("Key Date cannot be later than today.");
   if (f.customer.trim() && !/^[A-Za-z0-9]{1,10}$/.test(f.customer.trim())) problems.push("Customer No. must be letters and digits only, at most 10.");
   if (f.disbursement.trim() && !/^[A-Za-z0-9]{1,13}$/.test(f.disbursement.trim())) problems.push("Disbursement No. must be letters and digits only, at most 13.");
-  if (!f.testRun) problems.push(FINAL_RUN);
   return problems;
 }
 
@@ -120,7 +120,7 @@ export function DpdAgeingReport() {
   const [pick, setPick] = useState({ classification: "", customer: "" });
   // The request in flight: a second Generate or Update before it answers sends nothing; a Reset meanwhile drops its answer.
   const pending = useRef(0);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   async function generate(e) {
     e.preventDefault();
@@ -276,11 +276,6 @@ export function DpdAgeingReport() {
               </fieldset>
               <fieldset className="dpd-run">
                 <legend>Run Options</legend>
-                <label className="dpd-check" title="A test run reads SAP and saves nothing.">
-                  <input type="checkbox" aria-label="Test Run" checked={f.testRun} onChange={set("testRun")} />
-                  Test Run
-                </label>
-                {!f.testRun && <p className="dpd-hint">{FINAL_RUN}</p>}
                 <div className="dpd-actions">
                   <Button type="submit" disabled={run.loading || updating}>
                     {run.loading ? (

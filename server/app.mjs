@@ -26,7 +26,12 @@ export async function handleRequest(req, res) {
   } catch (e) {
     if (!res.headersSent)
       sendJson(res, e.status || 500, {
-        error: e.status ? e.message : "The request could not be completed.",
+        // An unexpected failure: what it means for the user, never its technical detail
+        // (that is in the server log, below).
+        error: e.status
+          ? e.message
+          : "The LAS server ran into an unexpected problem and could not finish this. It may not have been saved: refresh to check, then try again. If it keeps happening, report the time it occurred.",
+        ...(e.status && e.field && { field: e.field }),
       });
     if (!e.status) console.error(e);
   }

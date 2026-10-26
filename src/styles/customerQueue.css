@@ -3,96 +3,53 @@
  * app's Vendor Onboarding Approvals screen: its measurements (12px body, 44px rows, 10px
  * headers, 26px pager buttons, 10px-radius panel) and its colours (tableTone.ts), light and dark.
  */
+/* The queue's own names for the reference UI's tokens (tokens.css), which carry the day
+   and night palettes; nothing here is coloured outside them. */
 .cq {
-  --cq-panel-bg: #ffffff;
-  --cq-border: #e6ebf2;
-  --cq-text: #22354c;
-  --cq-heading: #16314f;
-  --cq-muted: #617791;
-  --cq-active: #1265c8;
-  --cq-toolbar-bg: #fbfcfe;
-  --cq-input-border: #d9e1eb;
-  --cq-input-bg: #ffffff;
-  --cq-btn-border: #c9d7e6;
-  --cq-btn-text: #245784;
-  --cq-btn-hover: #eaf3ff;
-  --cq-btn-hover-border: #b9d3ef;
-  --cq-head-bg: #f9fbfd;
-  --cq-head-text: #657486;
-  --cq-head-active: #2f6fae;
-  --cq-footer-bg: #fafcff;
-  --cq-footer-border: #dbe5ef;
-  --cq-footer-text: #40566e;
-  --cq-empty-title: #45617d;
-  --cq-empty: #66768b;
-  --cq-error-bg: #fff0f1;
-  --cq-error-border: #f4d5d2;
-  --cq-error-text: #8d2b23;
-  --cq-approved: #1f7c64;
-  --cq-avatar-bg: #eaf0f9;
-  --cq-avatar: #466e9c;
-  --cq-dlg-head-bg: #eef6ff;
-  --cq-dlg-head-border: #86bff3;
-  --cq-eyebrow: #536d86;
-  --cq-title: #102a43;
-  --cq-chip-bg: #f2f5f8;
-  --cq-chip-border: #e2e9f2;
-  --cq-chip-text: #526b84;
-  --cq-section-border: #dbe3e9;
-  --cq-section-divider: #cbd3da;
-  --cq-section-title: #6a727a;
-  --cq-section-dot: #37a4de;
-  --cq-field-label: #62778f;
-  --cq-field-empty: #a7b4c4;
-  --cq-foot-bg: #f8fafb;
-  --cq-foot-border: #d8e0e7;
-  --cq-stat-bold: #385e88;
+  --cq-panel-bg: var(--surface);
+  --cq-border: var(--border);
+  --cq-text: var(--text-primary);
+  --cq-heading: var(--text-primary);
+  --cq-muted: var(--text-secondary);
+  --cq-active: var(--primary-blue);
+  --cq-toolbar-bg: var(--surface-subtle);
+  --cq-input-border: var(--border-strong);
+  --cq-input-bg: var(--surface);
+  --cq-btn-border: var(--primary-blue);
+  --cq-btn-text: var(--text-primary);
+  --cq-btn-hover: var(--primary-soft);
+  --cq-btn-hover-border: var(--primary-active);
+  --cq-head-bg: var(--surface-head);
+  --cq-head-text: var(--text-primary);
+  --cq-head-active: var(--primary-blue);
+  --cq-footer-bg: var(--surface-subtle);
+  --cq-footer-border: var(--divider);
+  --cq-footer-text: var(--text-secondary);
+  --cq-empty-title: var(--text-primary);
+  --cq-empty: var(--text-secondary);
+  --cq-error-bg: var(--status-error-soft);
+  --cq-error-border: var(--status-error-border);
+  --cq-error-text: var(--text-primary);
+  --cq-approved: var(--status-success);
+  --cq-avatar-bg: var(--primary-fill);
+  --cq-avatar: var(--text-on-primary);
+  --cq-dlg-head-bg: var(--band-bg);
+  --cq-dlg-head-border: var(--band-border);
+  --cq-eyebrow: var(--text-secondary);
+  --cq-title: var(--text-primary);
+  --cq-chip-bg: var(--surface-subtle);
+  --cq-chip-border: var(--border);
+  --cq-chip-text: var(--text-secondary);
+  --cq-section-border: var(--border);
+  --cq-section-divider: var(--divider);
+  --cq-section-title: var(--text-primary);
+  --cq-section-dot: var(--primary-blue);
+  --cq-field-label: var(--text-secondary);
+  --cq-field-empty: var(--text-disabled);
+  --cq-foot-bg: var(--surface-elevated);
+  --cq-foot-border: var(--border);
+  --cq-stat-bold: var(--text-primary);
   color: var(--cq-text);
-}
-:root[data-theme="dark"] .cq {
-  --cq-panel-bg: #14212f;
-  --cq-border: rgba(148, 186, 224, 0.22);
-  --cq-text: #e6eef8;
-  --cq-heading: #e6eef8;
-  --cq-muted: #a9c2dd;
-  --cq-active: #4fa9f0;
-  --cq-toolbar-bg: #101b28;
-  --cq-input-border: rgba(148, 186, 224, 0.32);
-  --cq-input-bg: #16243a;
-  --cq-btn-border: rgba(148, 186, 224, 0.32);
-  --cq-btn-text: #a9c2dd;
-  --cq-btn-hover: #1b2c45;
-  --cq-btn-hover-border: #2f6ea8;
-  --cq-head-bg: #101b28;
-  --cq-head-text: #a9c2dd;
-  --cq-head-active: #7cc0f8;
-  --cq-footer-bg: #101b28;
-  --cq-footer-border: rgba(148, 186, 224, 0.22);
-  --cq-footer-text: #a9c2dd;
-  --cq-empty-title: #dbe8f7;
-  --cq-empty: #a9c2dd;
-  --cq-error-bg: #2c1a19;
-  --cq-error-border: #4a2724;
-  --cq-error-text: #f3a49b;
-  --cq-approved: #5fd39b;
-  --cq-avatar-bg: #1e3350;
-  --cq-avatar: #a9c2dd;
-  --cq-dlg-head-bg: #17304a;
-  --cq-dlg-head-border: #2f6ea8;
-  --cq-eyebrow: #a9c2dd;
-  --cq-title: #e6eef8;
-  --cq-chip-bg: #16243a;
-  --cq-chip-border: rgba(148, 186, 224, 0.22);
-  --cq-chip-text: #a9c2dd;
-  --cq-section-border: rgba(148, 186, 224, 0.22);
-  --cq-section-divider: rgba(148, 186, 224, 0.42);
-  --cq-section-title: #a9c2dd;
-  --cq-section-dot: #7cc0f8;
-  --cq-field-label: #a9c2dd;
-  --cq-field-empty: #75899f;
-  --cq-foot-bg: #101b28;
-  --cq-foot-border: rgba(148, 186, 224, 0.22);
-  --cq-stat-bold: #e6eef8;
 }
 
 /* Stat strip (the page heading is the shell's) */
@@ -137,16 +94,16 @@
   border-radius: 50%;
 }
 .cq-stats i.green {
-  background: #1f7c64;
+  background: var(--status-success);
 }
 .cq-stats i.amber {
-  background: #936716;
+  background: var(--status-warning);
 }
 .cq-stats i.red {
-  background: #bf4252;
+  background: var(--status-error);
 }
 .cq-stats i.blue {
-  background: #316fbb;
+  background: var(--primary-blue);
 }
 
 /* Panel */
@@ -192,7 +149,7 @@
 .cq-button.primary {
   background: var(--cq-active);
   border-color: var(--cq-active);
-  color: #fff;
+  color: var(--text-on-primary);
 }
 .cq-button.primary:hover:not(:disabled) {
   filter: brightness(0.93);
@@ -478,39 +435,23 @@
   background: currentColor;
 }
 .cq-badge.green {
-  background: #e9f7f1;
-  color: #1f7c64;
+  background: var(--status-success-soft);
+  color: var(--text-primary);
 }
 .cq-badge.amber {
-  background: #fff5e3;
-  color: #936716;
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
 }
 .cq-badge.red {
-  background: #fff0f1;
-  color: #bf4252;
+  background: var(--status-error-soft);
+  color: var(--text-primary);
 }
 .cq-badge.blue {
-  background: #edf4ff;
-  color: #316fbb;
+  background: var(--status-info-soft);
+  color: var(--text-primary);
 }
 .cq-badge.bordered {
   box-shadow: inset 0 0 0 1px currentColor;
-}
-:root[data-theme="dark"] .cq-badge.green {
-  background: #123526;
-  color: #5fd39b;
-}
-:root[data-theme="dark"] .cq-badge.amber {
-  background: #3a2a12;
-  color: #f0b866;
-}
-:root[data-theme="dark"] .cq-badge.red {
-  background: #2c1a19;
-  color: #f3a49b;
-}
-:root[data-theme="dark"] .cq-badge.blue {
-  background: #17304a;
-  color: #7cc0f8;
 }
 
 /* Empty states */
@@ -596,7 +537,7 @@
 .cq-pager.number.active {
   background: var(--cq-active);
   border-color: var(--cq-active);
-  color: #fff;
+  color: var(--text-on-primary);
 }
 .cq-gap {
   padding: 0 2px;
@@ -622,7 +563,7 @@
   overflow: hidden;
   background: var(--cq-panel-bg);
   border-radius: 10px;
-  box-shadow: 0 24px 90px #0c224842;
+  box-shadow: var(--shadow-lg);
 }
 .cq-dialog-head {
   display: flex;
@@ -632,6 +573,18 @@
   padding: 14px 20px;
   background: var(--cq-dlg-head-bg);
   border-bottom: 2px solid var(--cq-dlg-head-border);
+}
+/* The record dialog's head is the reference UI's blue band: white type on it. */
+.cq-dialog-head .cq-dialog-id p {
+  color: var(--text-on-nav-secondary);
+}
+.cq-dialog-head .cq-dialog-id h3 {
+  color: var(--text-on-primary);
+}
+.cq-dialog-head .cq-chip {
+  border-color: var(--nav-input-border);
+  background: var(--nav-input);
+  color: var(--text-on-primary);
 }
 .cq-dialog-id {
   display: flex;
@@ -672,13 +625,13 @@
   padding: 5px;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.72);
-  color: #5d788f;
+  background: transparent;
+  color: var(--text-on-primary);
   cursor: pointer;
 }
 .cq-close:hover {
-  background: #fff;
-  color: #12324d;
+  background: var(--nav-active);
+  color: var(--text-on-primary);
 }
 .cq-dialog-body {
   height: 440px;
@@ -788,28 +741,28 @@
   gap: 8px;
 }
 .cq-button.danger-outline {
-  border-color: #e9b4ba;
-  color: #bf4252;
+  border-color: var(--status-error);
+  color: var(--text-primary);
 }
 .cq-button.danger-outline:hover:not(:disabled) {
-  background: #fff0f1;
-  border-color: #bf4252;
+  background: var(--status-error-soft);
+  border-color: var(--status-error);
 }
 .cq-button.danger {
-  background: #bf4252;
-  border-color: #bf4252;
-  color: #fff;
+  background: var(--status-error-fill);
+  border-color: var(--status-error-fill);
+  color: var(--text-on-primary);
 }
 .cq-button.danger:hover:not(:disabled) {
   filter: brightness(0.92);
-  background: #bf4252;
-  border-color: #bf4252;
+  background: var(--status-error);
+  border-color: var(--status-error);
 }
 .cq-done.amber {
-  color: #936716;
+  color: var(--text-primary);
 }
 .cq-done.red {
-  color: #bf4252;
+  color: var(--text-primary);
 }
 
 /* Returned / Rejected note in the customer record (after the vendor app: Request Returned for Changes) */
@@ -819,13 +772,13 @@
   gap: 12px;
   margin: 12px 20px 0;
   padding: 12px 14px;
-  border: 1px solid #f2e3c8;
+  border: 1px solid var(--status-warning-border);
   border-radius: 8px;
-  background: #fff8ea;
+  background: var(--status-warning-soft);
 }
 .cq-banner-note.rejected {
-  border-color: #f4d5d2;
-  background: #fff0f1;
+  border-color: var(--status-error-border);
+  background: var(--status-error-soft);
 }
 .cq-banner-note > div {
   flex: 1;
@@ -834,19 +787,19 @@
 .cq-banner-note b {
   display: block;
   font-size: 13px;
-  color: #5a4210;
+  color: var(--text-primary);
 }
 .cq-banner-note.rejected b {
-  color: #8d2b23;
+  color: var(--text-primary);
 }
 .cq-banner-note small {
   display: block;
   margin: 2px 0 6px;
   font-size: 11px;
-  color: #936716;
+  color: var(--text-secondary);
 }
 .cq-banner-note.rejected small {
-  color: #bf4252;
+  color: var(--text-secondary);
 }
 .cq-banner-note p {
   margin: 0 0 6px;
@@ -861,30 +814,17 @@
   height: 28px;
   flex: none;
   border-radius: 50%;
-  background: #e8a93a;
-  color: #fff;
+  background: var(--status-warning);
+  color: var(--text-on-warning);
 }
 .cq-banner-note.rejected .cq-banner-icon {
-  background: #bf4252;
+  background: var(--status-error-fill);
+  color: var(--text-on-primary);
 }
 .cq-chips {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-:root[data-theme="dark"] .cq-banner-note {
-  background: #3a2a12;
-  border-color: #5a4210;
-}
-:root[data-theme="dark"] .cq-banner-note.rejected {
-  background: #2c1a19;
-  border-color: #4a2724;
-}
-:root[data-theme="dark"] .cq-banner-note b {
-  color: #f0b866;
-}
-:root[data-theme="dark"] .cq-banner-note.rejected b {
-  color: #f3a49b;
 }
 
 /* History */
@@ -930,7 +870,7 @@
   overflow: hidden;
   background: var(--cq-panel-bg);
   border-radius: 10px;
-  box-shadow: 0 24px 90px #0c224842;
+  box-shadow: var(--shadow-lg);
 }
 .cq-modal.wide {
   width: min(640px, 100%);
@@ -988,17 +928,12 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid #f2e3c8;
+  border: 1px solid var(--status-warning-border);
   border-radius: 8px;
-  background: #fff8ea;
-  color: #7a5a14;
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
   font-size: 12px;
   line-height: 1.5;
-}
-:root[data-theme="dark"] .cq-modal-warning {
-  background: #3a2a12;
-  border-color: #5a4210;
-  color: #f0b866;
 }
 .cq-modal-field {
   display: flex;
@@ -1026,7 +961,7 @@
 }
 .cq-modal-field em {
   font-style: normal;
-  color: #bf4252;
+  color: var(--text-secondary);
 }
 .cq-modal-field textarea {
   min-height: 96px;
@@ -1040,10 +975,10 @@
   resize: vertical;
 }
 .cq-modal-field textarea[aria-invalid="true"] {
-  border-color: #bf4252;
+  border-color: var(--status-error);
 }
 .cq-modal-field small.bad {
-  color: #bf4252;
+  color: var(--status-error);
 }
 .cq-modal-foot {
   display: flex;
@@ -1157,15 +1092,15 @@
   flex-direction: column;
   gap: 4px;
   padding: 10px 14px;
-  border: 1px solid #f2e3c8;
-  border-left: 4px solid #e8a93a;
+  border: 1px solid var(--status-warning-border);
+  border-left: 4px solid var(--status-warning);
   border-radius: 8px;
-  background: #fff8ea;
+  background: var(--status-warning-soft);
   font-size: 12.5px;
-  color: #5a4210;
+  color: var(--text-primary);
 }
 .cq-return-note small {
-  color: #936716;
+  color: var(--text-secondary);
 }
 
 /* The SAP store note and retry */

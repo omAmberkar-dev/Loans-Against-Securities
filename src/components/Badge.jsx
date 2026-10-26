@@ -1,20 +1,39 @@
 import React from "react";
-export function Badge({ children }) {
-  const t = String(children);
-  const tone =
-    /Verified|Active|Approved|Paid|Pledged|Resolved|Completed|Clear|Ready|Regular|Posted/.test(
-      t,
-    )
-      ? "green"
-      : /Rejected|Shortfall|Duplicate|Overdue|Margin call/.test(t)
-        ? "red"
-        : /Pending|review|Notice|Draft|approval|Unpaid|assessment|Returned/.test(t)
-          ? "amber"
-          : "blue";
+import { AlertCircle, CheckCircle2, Clock, Info, MinusCircle } from "lucide-react";
+/*
+ * A status pill. The colour lives in the pill's tint and its icon; the words stay black
+ * (light) or white (dark), and the icon repeats the meaning for anyone who cannot tell
+ * the colours apart:
+ *   green  ✓  approved, active, paid…       amber  ◷  pending, in review, unpaid…
+ *   red    !  rejected, shortfall, overdue   grey   –  draft, closed, released
+ *   blue   i  anything else (informational)
+ * Tested in this order, so "Approved" wins over anything else in the same text.
+ */
+const TONES = [
+  ["green", /Verified|Active|Approved|approved|Paid|Pledged|Resolved|Completed|Clear|Ready|Regular|Posted/],
+  ["red", /Rejected|Shortfall|Duplicate|Overdue|Margin call/],
+  ["grey", /^Draft|Closed|Inactive|Cancelled|Reversed|Released/],
+  ["amber", /Pending|review|Notice|Draft|approval|Unpaid|assessment|Returned/],
+];
+const ICONS = {
+  green: CheckCircle2,
+  amber: Clock,
+  red: AlertCircle,
+  grey: MinusCircle,
+  blue: Info,
+};
+export const toneOf = (text) =>
+  TONES.find(([, pattern]) => pattern.test(String(text)))?.[0] || "blue";
+
+export function StatusBadge({ children, tone }) {
+  const t = tone || toneOf(children);
+  const Icon = ICONS[t] || Info;
   return (
-    <span className={"badge " + tone}>
-      <i />
+    <span className={"badge " + t}>
+      <Icon size={12} strokeWidth={2.4} aria-hidden="true" />
       {children}
     </span>
   );
 }
+/* The name every screen already uses. */
+export const Badge = StatusBadge;

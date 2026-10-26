@@ -248,6 +248,7 @@ async function postDue(row, flow, receiptsById, expected, u, { allocation, recei
   const done = [];
   for (const { r, piece, before } of receipts) {
     const left = expected.get(r.id) - piece.amount;
+    // ZbAmt is Edm.Decimal (receipt.mjs): a JSON number.
     const rres = await sapRequest(receiptService, "PATCH", receiptPath(r.sapKey), "", { ZbAmt: rupees(left), ZaFull: left <= 0 }, { "if-match": before["@odata.etag"] || "*" });
     if (rres.status >= 200 && rres.status <= 299) {
       done.push({ r, before });
@@ -256,7 +257,7 @@ async function postDue(row, flow, receiptsById, expected, u, { allocation, recei
     // Reverse this due's own updates, so T008 and T007 never disagree.
     const undo = [
       ...done.map(({ r: x, before: b }) =>
-        sapRequest(receiptService, "PATCH", receiptPath(x.sapKey), "", { ZbAmt: Number(b.ZbAmt) || 0, ZaFull: b.ZaFull === true }, { "if-match": "*" }),
+        sapRequest(receiptService, "PATCH", receiptPath(x.sapKey), "", { ZbAmt: Number(Number(b.ZbAmt) || 0) || 0, ZaFull: b.ZaFull === true }, { "if-match": "*" }),
       ),
       sapRequest(
         allocation,

@@ -54,7 +54,7 @@ function fiAccDoc({ post, lookup, other = () => ({ status: 200, body: {} }) } = 
     },
   };
 }
-const pendingRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: "2500.50", Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+const pendingRow = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: 2500.5, Currency: "INR", Zstatus: "01", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
 /* A facility SAP approved, with an approved drawdown and its TRM deal. */
 function facility(s) {
   const p = s.proposals.find((x) => x.id === "P2026-001");
@@ -107,13 +107,16 @@ test("a receipt's create body: SAP's keys, the TRM deal as DisbursementNo, Amoun
   // A receipt with no sanction or disbursement sends those keys blank.
   const bare = buildReceiptPayload({ companyCode: "1000", customerCode: "0700000121", date: "2026-10-14", utrType: "R", utrNo: "U", purpose: "01", amount: 1, createdBy: "maker" });
   assert.deepEqual([bare.SanctionNo, bare.DisbursementNo, bare.Amount], ["", "", 1]);
-  assert.throws(() => buildReceiptPayload({ amount: 10000000000 }), /must be more than 0 and at most/);
+  // Rounded to the paisa; SAP refuses a string here since Amount became Edm.Decimal (2026-10-15).
+  assert.equal(buildReceiptPayload({ amount: 1000.005 }).Amount, 1000.01);
+  assert.equal(JSON.stringify({ Amount: buildReceiptPayload({ amount: 1 }).Amount }), '{"Amount":1}');
+  assert.throws(() => buildReceiptPayload({ amount: 10000000000000 }), /above the largest receipt LAS sends to SAP/);
 });
 
 test("a row read back: SAP's status, the LAS users who made and decided it, joined to its sanction and drawdown", () => {
   const s = seed();
   const { p, d } = facility(s);
-  const base = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: 2500.5, ZbAmt: 0, Currency: "INR", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
+  const base = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001", UtrType: "N", UtrNo: "UTR-1", Zpurpose: "08", Amount: 2500.5, Currency: "INR", CreatedBy: "MAKER", CreatedDate: "2026-10-14", CreatedTime: "09:00:00" };
   const pending = receiptFromSap({ ...base, Zstatus: "01" }, s);
   assert.equal(pending.id, "1000/10000001");
   assert.equal(pending.srNo, "10000001");

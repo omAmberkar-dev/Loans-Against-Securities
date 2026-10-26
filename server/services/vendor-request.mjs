@@ -51,13 +51,14 @@ function assertValidDocuments(documents) {
 /* Throws a 400 DomainError naming the first thing wrong with the request. */
 export function assertValidRequest({ values, documents }) {
   if (!values || typeof values !== "object") throw new DomainError("Request body must contain the form values.");
-  const [first] = Object.values(validateVendorRequest(values));
-  if (first) throw new DomainError(first);
-  if (!VENDOR_TYPES.includes(values.vendorType)) throw new DomainError("Customer type is not a recognised value.");
-  if (!MSME_STATUSES.includes(values.msmeStatus)) throw new DomainError("MSME status is not a recognised value.");
+  // Each refusal names its form field, so the screen can take the user to it.
+  const [first] = Object.entries(validateVendorRequest(values));
+  if (first) throw new DomainError(first[1], 400, { field: first[0] });
+  if (!VENDOR_TYPES.includes(values.vendorType)) throw new DomainError("Customer type is not a recognised value.", 400, { field: "vendorType" });
+  if (!MSME_STATUSES.includes(values.msmeStatus)) throw new DomainError("MSME status is not a recognised value.", 400, { field: "msmeStatus" });
   if (values.assignedRm && !RELATIONSHIP_MANAGERS.includes(values.assignedRm))
-    throw new DomainError("Relationship manager is not a recognised value.");
+    throw new DomainError("Relationship manager is not a recognised value.", 400, { field: "assignedRm" });
   if (!values.accurateDeclaration || !values.termsDeclaration)
-    throw new DomainError("Confirm both declarations to submit this request.");
+    throw new DomainError("Confirm both declarations to submit this request.", 400, { field: values.accurateDeclaration ? "termsDeclaration" : "accurateDeclaration" });
   assertValidDocuments(documents);
 }

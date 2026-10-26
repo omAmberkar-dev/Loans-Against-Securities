@@ -12,7 +12,7 @@ export const LIMITS = {
   MsmeStatus: 3, UdyamRegNo: 20, Rm: 10, ClientName: 200, ClientAddress: 200, Country: 3,
   PostalCode: 10, StateName: 20, City: 40, CompRegno: 21, MobileNo: 30, Email: 241, AcNo: 20,
   AcName: 200, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, CreatedTime: 8,
-  ChangedBy: 12, ChangedTime: 8, demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2,
+  ChangedBy: 12, ChangedTime: 8, status: 2, Remark: 255, demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2,
 };
 const OPTIONAL = new Set(["CreatedDate", "ChangedDate", "LocalLastChangedAt"]);
 /* The service's $metadata, as SAP writes it, from the lengths this fake enforces (the times are
@@ -124,6 +124,7 @@ export async function startFakeLasWeb(options = {}) {
   });
   const strip = ({ __v, ...row }) => row;
   const matches = (row, part) => {
+    if (!part.includes("contains(") && part.includes(" or ")) return part.replace(/^\(|\)$/g, "").split(" or ").some((p) => matches(row, p));
     const eq = part.match(/^\(?(\w+) (eq|ne) '(.*?)'\)?$/);
     if (eq) return eq[2] === "eq" ? String(row[eq[1]]) === eq[3] : String(row[eq[1]]) !== eq[3];
     const any = part.match(/contains\((\w+),'(.*?)'\)/g);

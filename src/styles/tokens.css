@@ -1,0 +1,284 @@
+/*
+ * Design tokens: the only place a colour, radius, shadow or spacing value is defined.
+ * Every other sheet reads these, so the light and dark themes are one design system
+ * resolved over two surface hierarchies.
+ *
+ * Composition, both themes:
+ *   strong blue navigation (navbar + sidebar)
+ *     → cool grey application canvas
+ *       → white (light) / raised dark (dark) work surfaces: cards, tables, forms
+ *         → elevated dialogs
+ *           → blue actions, then yellow / red / green / grey status accents
+ *
+ * Typography rule: text is black (light) or white (dark), never a hue. On a blue
+ * fill (navbar, sidebar, header band, primary button) it is white. Secondary,
+ * tertiary and disabled text are the same black or white at a lower opacity.
+ *
+ * Theme selection: data-theme="light" | "dark" on <html> (App.jsx sets it).
+ */
+:root {
+  /* Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radius: moderate, enterprise. Status chips are squared too. */
+  --radius-xs: 4px; /* status chips, small tiles */
+  --radius-sm: 6px; /* inputs, buttons */
+  --radius-md: 8px; /* menus, inner blocks, icon tiles */
+  --radius-lg: 10px; /* cards, tables */
+  --radius-xl: 12px; /* dialogs */
+  --radius-pill: 999px; /* progress tracks only */
+
+  /* Type scale */
+  --font-sans: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-lg: 15px;
+  --text-xl: 19px;
+  --text-2xl: 24px;
+
+  /* Layout */
+  --topbar-height: 64px;
+  --sidebar-width: 256px;
+  --sidebar-rail: 72px;
+  --control-height: 38px;
+  --control-height-sm: 32px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* The four-dot loader: vivid yellow, red, green and silver-grey, the same in both
+     themes so the signature reads identically on light and dark. */
+  --loader-yellow: #ffc400;
+  --loader-red: #ff3b3b;
+  --loader-green: #00d26a;
+  --loader-grey: #a7b4c8;
+}
+
+/* ── Light ─────────────────────────────────────────────────────────────── */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Canvas and surfaces */
+  --background: #f1f4f8; /* application canvas */
+  --canvas-inset: #f4f6f9; /* the grey inside a dialog, behind its white sections */
+  --surface: #ffffff; /* cards, tables, forms */
+  --surface-elevated: #ffffff; /* dialogs, menus */
+  --surface-subtle: #f7f9fc; /* table toolbars and footers */
+  --surface-head: #eef2fb; /* table header row, section header rows */
+  --surface-readonly: #edf0f4; /* read-only, system-controlled fields */
+  --surface-hover: #f2f5fd;
+
+  /* Blue: the product identity (the brand blues supplied for LAS Central) */
+  --primary-blue: #0046dc;
+  --primary-hover: #052e86;
+  --primary-active: #0050fc;
+  --primary-fill: #002880;
+  --bright-blue: #4c70ba;
+  --dark-blue: #2d4373;
+  --light-blue: #2566ff;
+  --primary-soft: #dce6ff;
+  --primary-soft-border: #b3c3e4;
+
+  /* Navigation: navbar and sidebar (white type on them) */
+  --nav-bg: #ecedef;
+  --nav-sidebar: #d5dbe6;
+  --nav-border: rgb(255 255 255 / 0.1);
+  --nav-hover: rgb(255 255 255 / 0.08);
+  --nav-active: rgb(255 255 255 / 0.16);
+  --nav-indicator: #ffffff;
+  --nav-icon-tile: #0046dc;
+  --nav-input: rgb(255 255 255 / 0.1);
+  --nav-input-border: rgb(255 255 255 / 0.18);
+  --text-on-nav: #ffffff;
+  --text-on-nav-secondary: rgb(255 255 255 / 0.74);
+  --text-on-nav-tertiary: rgb(255 255 255 / 0.55);
+
+  /* Header band: dialog headers and the overview welcome (white type on it) */
+  --band-bg: #0046dc;
+  --band-border: #052e86;
+  --band-ring: rgb(255 255 255 / 0.14);
+
+  --border: #d8e0e9;
+  --border-strong: #c2cdda;
+  --divider: #e4e9f0;
+
+  --text-primary: #000000;
+  --text-secondary: rgb(0 0 0 / 0.66);
+  --text-tertiary: rgb(0 0 0 / 0.55);
+  --text-disabled: rgb(0 0 0 / 0.38);
+  --text-on-primary: #ffffff;
+  --text-on-status: #000000;
+  --text-on-warning: #000000;
+
+  /* Semantic accents */
+  --status-success: #2e9b5b;
+  --status-success-soft: #e6f4ec;
+  --status-success-border: #b5ddc5;
+  --status-warning: #e5a900;
+  --status-warning-soft: #fff6db;
+  --status-warning-border: #efd583;
+  --status-error: #d64545;
+  --status-error-fill: #c53b3b;
+  --status-error-soft: #fcebeb;
+  --status-error-border: #f0bfbf;
+  --status-neutral: #8a94a6;
+  --status-neutral-soft: #edf0f4;
+  --status-neutral-border: #d3d9e2;
+  --status-info: #0046dc;
+  --status-info-soft: #dce6ff;
+  --status-info-border: #b3c3e4;
+
+  /* Charts: blue, green, yellow, red, grey */
+  --chart-1: #0046dc;
+  --chart-2: #2e9b5b;
+  --chart-3: #e5a900;
+  --chart-4: #d64545;
+  --chart-5: #8a94a6;
+  --chart-track: #e6ecf3;
+
+  --overlay: rgb(8 24 44 / 0.5);
+  --shadow-xs: 0 1px 2px rgb(11 55 104 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(11 55 104 / 0.06), 0 2px 6px rgb(11 55 104 / 0.05);
+  --shadow-md: 0 6px 18px rgb(11 55 104 / 0.12);
+  --shadow-lg: 0 24px 56px rgb(8 24 44 / 0.28);
+  --focus-ring: 0 0 0 3px rgb(0 70 220 / 0.25);
+
+  /* Illustration palette (flat, no gradients) */
+  --illo-surface: #ffffff;
+  --illo-paper: #e3eaf3;
+  --illo-line: #c4d2e3;
+  --illo-blue: #0046dc;
+  --illo-blue-soft: #c9d8ff;
+  --illo-ink: #002880;
+  --illo-on-accent: #ffffff;
+
+  /* The sign-in brand panel, tooltips (inverted) */
+  --brand-panel: #002880;
+  --text-on-brand: #ffffff;
+  --tooltip-bg: #000000;
+  --tooltip-text: #ffffff;
+}
+
+/* ── Dark ──────────────────────────────────────────────────────────────── */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: #0d141c;
+  --canvas-inset: #111a24;
+  --surface: #151e28;
+  --surface-elevated: #1c2835;
+  --surface-subtle: #18222d;
+  --surface-head: #1b2633;
+  --surface-readonly: #1f2a37;
+  --surface-hover: #1a2531;
+
+  --primary-blue: #4d82ff;
+  --primary-hover: #2566ff;
+  --primary-active: #0050fc;
+  /* White on #2276D2 is 4.6:1, so the bright blue can carry type in dark mode. */
+  --primary-fill: #0046dc;
+  --bright-blue: #7aa2ff;
+  --dark-blue: #a9c1ff;
+  --light-blue: #13234a;
+  --primary-soft: #13234a;
+  --primary-soft-border: #26407a;
+
+  /* Brighter blue navigation than the light theme's, so it still reads as blue. */
+  --nav-bg: #f8f8fa;
+  --nav-sidebar: #f3f4f8;
+  --nav-border: rgb(255 255 255 / 0.08);
+  --nav-hover: rgb(255 255 255 / 0.07);
+  --nav-active: rgb(255 255 255 / 0.12);
+  --nav-indicator: #8fb0ff;
+  --nav-icon-tile: #0046dc;
+  --nav-input: rgb(255 255 255 / 0.08);
+  --nav-input-border: rgb(255 255 255 / 0.16);
+  --text-on-nav: #ffffff;
+  --text-on-nav-secondary: rgb(255 255 255 / 0.74);
+  --text-on-nav-tertiary: rgb(255 255 255 / 0.55);
+
+  --band-bg: #0039b8;
+  --band-border: #0046dc;
+  --band-ring: rgb(255 255 255 / 0.1);
+
+  --border: #2d3a48;
+  --border-strong: #3c4b5c;
+  --divider: #26323f;
+
+  --text-primary: #ffffff;
+  --text-secondary: rgb(255 255 255 / 0.72);
+  --text-tertiary: rgb(255 255 255 / 0.58);
+  --text-disabled: rgb(255 255 255 / 0.38);
+  --text-on-primary: #ffffff;
+  --text-on-status: #ffffff;
+  --text-on-warning: #000000;
+
+  --status-success: #3fb871;
+  --status-success-soft: #15301f;
+  --status-success-border: #24543a;
+  --status-warning: #f0b829;
+  --status-warning-soft: #30280f;
+  --status-warning-border: #5a4a17;
+  --status-error: #e46060;
+  --status-error-fill: #b83c3c;
+  --status-error-soft: #381b1f;
+  --status-error-border: #66313a;
+  --status-neutral: #8a94a6;
+  --status-neutral-soft: #212c39;
+  --status-neutral-border: #354354;
+  --status-info: #4d82ff;
+  --status-info-soft: #13234a;
+  --status-info-border: #26407a;
+
+  --chart-1: #4d82ff;
+  --chart-2: #3fb871;
+  --chart-3: #f0b829;
+  --chart-4: #e46060;
+  --chart-5: #8a94a6;
+  --chart-track: #24303e;
+
+  --overlay: rgb(2 6 12 / 0.7);
+  --shadow-xs: none;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 8px 22px rgb(0 0 0 / 0.38);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / 0.55);
+  --focus-ring: 0 0 0 3px rgb(77 130 255 / 0.35);
+
+  --illo-surface: #1c2835;
+  --illo-paper: #1d2a38;
+  --illo-line: #3c4b5c;
+  --illo-blue: #2566ff;
+  --illo-blue-soft: #1d3466;
+  --illo-ink: #a9c1ff;
+  --illo-on-accent: #ffffff;
+
+  --brand-panel: #0b1d4a;
+  --text-on-brand: #ffffff;
+  --tooltip-bg: #ffffff;
+  --tooltip-text: #000000;
+}
+
+/*
+ * Aliases for the names inline styles in the JSX already use (var(--line),
+ * var(--muted), var(--blue)…). They resolve to the tokens above, so nothing is
+ * coloured outside this file.
+ */
+:root {
+  --page: var(--background);
+  --sunk: var(--surface-subtle);
+  --line: var(--border);
+  --ink: var(--text-primary);
+  --navy: var(--text-primary);
+  --muted: var(--text-secondary);
+  --blue: var(--primary-blue);
+  --hover: var(--surface-hover);
+}

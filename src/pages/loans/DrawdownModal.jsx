@@ -13,15 +13,16 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./dra
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
-import { FeeCharges, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
+import { FeeCharges, FeeSummary, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
+const optionValue = (options, value) => options.find((o) => o.value === value || o.label === value)?.value;
 /* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
    category 550), shown as LAS (23A); only it is offered (human, 2026-10-08). */
 const DRAWDOWN_PRODUCT_TYPE = { code: "23A", label: "LAS (23A)" };
 
-export function DrawdownModal({ facility, onClose, onCreate }) {
+export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const { data } = useWorkspace();
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
   const drawable = data.drawingPower?.[facility.applicationId];
@@ -30,21 +31,20 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     [failure, setFailure] = useState(""),
     // SAP's product types: { loading } → { list } or { list: [], error }.
     [types, setTypes] = useState({ loading: true, list: [], error: "" }),
-    [form, setForm] = useState({
-      productType: "",
-      startDate: "",
-      endDate: "",
-      amountText: "",
-      // SAP's codes, never the labels: Fixed "1", Monthly "01", ACT/365 "3", Month End "02".
-      interestCategory: INTEREST_CATEGORIES[0].value,
-      rate: "",
-      calcMethod: CALC_METHODS[0].value,
-      frequency: FREQUENCIES[0].value,
-      monthEnd: false,
-    });
+    [form, setForm] = useState(() => ({
+      productType: request?.productType || "",
+      startDate: request?.startDate || "",
+      endDate: request?.endDate || "",
+      amountText: request ? formatDrawdownAmount(request.amount, request.currency || facility.currency) : "",
+      interestCategory: optionValue(INTEREST_CATEGORIES, request?.interestCategory) || INTEREST_CATEGORIES[0].value,
+      rate: request?.rate == null ? "" : String(request.rate),
+      calcMethod: optionValue(CALC_METHODS, request?.interestCalc) || CALC_METHODS[0].value,
+      frequency: optionValue(FREQUENCIES, request?.frequency) || FREQUENCIES[0].value,
+      monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
+    }));
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
-  const [fees, setFees] = useState([]);
-  const TABS = ["Basic Details", "Fees & Charges"];
+  const [fees, setFees] = useState(request?.fees || []);
+  const TABS = request ? ["Basic Details"] : ["Basic Details", "Fees & Charges"];
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
@@ -99,7 +99,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
-    const fee = feeProblem(serializeFees(fees));
+    const fee = request ? "" : feeProblem(serializeFees(fees));
     if (fee) e.fees = fee;
     if (form.startDate && !within(form.startDate)) e.startDate = range;
     if (form.endDate && !e.endDate && !within(form.endDate)) e.endDate = range;
@@ -127,8 +127,8 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
         amount: amount.value,
         rate: Number(form.rate.trim().replace(/%$/, "")),
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
-        fees: serializeFees(fees),
-      });
+        fees: request ? undefined : serializeFees(fees),
+      }, request);
     } catch (err) {
       // The popup stays open with what was typed; the button comes back.
       setFailure(err.message);
@@ -140,7 +140,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
   const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
 
   return (
-    <Modal title="Drawdown Management" subtitle="Enter the new drawdown details below" onClose={onClose}>
+    <Modal title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
           <div className="ld-facility">
@@ -169,6 +169,7 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
               ))}
             </div>
           </div>
+          {request?.reason && <p className="panel-note">Checker remarks: {request.reason}</p>}
 
           <div className="tabs" role="tablist" aria-label="Drawdown sections">
             {TABS.map((name) => (
@@ -270,9 +271,12 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
           </div>
           </div>
 
-          <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
-            <FeeCharges value={fees} onChange={setFees} error={errors.fees} />
-          </div>
+          {!request && (
+            <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
+              <FeeCharges value={fees} onChange={setFees} error={errors.fees} />
+            </div>
+          )}
+          {request && fees.length > 0 && <FeeSummary fees={fees} />}
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>
               {failure}
@@ -286,10 +290,10 @@ export function DrawdownModal({ facility, onClose, onCreate }) {
           <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
             {busy ? (
               <>
-                <Loader label="Creating drawdown" /> Creating…
+                <Loader label={request ? "Resubmitting drawdown" : "Creating drawdown"} /> {request ? "Resubmitting…" : "Creating…"}
               </>
             ) : (
-              "Create Drawdown"
+              request ? "Resubmit Drawdown" : "Create Drawdown"
             )}
           </Button>
         </footer>

@@ -1,240 +1,24 @@
-/* DSA report subtree layout, using LAS semantic tokens for both themes. */
-.report-layout {
-  display: grid;
-  grid-template-columns: 262px minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-}
-.report-tree {
-  position: sticky;
-  top: 18px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 14px 10px;
-}
+/*
+ * The DPD / Ageing report and the report rail's LAS-only parts, on the reference tokens
+ * (tokens.css); the rail and report stats themselves are pages.css's.
+ */
 /* The rail's own control. It stays put when the rail folds, so the strip that remains
    is the way back — there is no other affordance to find. */
-.rail-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  margin-bottom: 12px;
-  padding: 6px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.rail-toggle:hover {
-  background: var(--hover);
-  color: var(--navy);
-}
-.rail-closed .report-tree {
-  padding: 10px 6px;
-}
-.rail-closed .rail-toggle {
-  justify-content: center;
-  margin-bottom: 0;
-  padding: 7px 6px;
-}
-.rail-closed .rail-toggle span,
-.rail-closed .report-group {
-  display: none;
-}
-.report-group + .report-group {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.report-group-label {
-  display: block;
-  padding: 0 8px 8px;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.report-tree ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.report-tree li {
-  position: relative;
-  padding-left: 14px;
-}
-.report-tree li:before {
-  content: "";
-  position: absolute;
-  left: 5px;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--line);
-}
-.report-tree li:last-child:before {
-  bottom: auto;
-  height: 16px;
-}
-.report-tree li:after {
-  content: "";
-  position: absolute;
-  left: 5px;
-  top: 16px;
-  width: 7px;
-  border-top: 1px solid var(--line);
-}
-.report-tree button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  border-radius: 6px;
-  padding: 7px 9px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: #53687f;
-  font-weight: 600;
-}
-.report-tree button:hover {
-  background: var(--hover);
-  color: var(--navy);
-}
-.report-tree button.active {
-  background: #e7f1fd;
-  color: #0f5aa8;
-  font-weight: 700;
-  box-shadow: inset 2px 0 0 var(--blue);
-}
-.report-layout.rail-closed {
-  grid-template-columns: 42px minmax(0, 1fr);
-}
 .report-layout.single,
 .report-layout.single.rail-closed {
   grid-template-columns: minmax(0, 1fr);
-}
-.report-body {
-  min-width: 0;
 }
 .report-stat {
   text-align: left;
   font: inherit;
 }
 .report-stat:hover {
-  border-color: #b7d4f5;
-  box-shadow: var(--shadow);
-}
-.report-stats .stat {
-  padding: 14px 16px;
-}
-.report-stats .stat strong {
-  font-size: 23px;
-  font-weight: 800;
-}
-.report-stats .stat > div {
-  margin-bottom: 8px;
-}
-.report-stats .stat > small {
-  font-size: 11px;
-}
-.report-body .panel-head {
-  padding: 13px 16px;
-}
-.report-body .panel-head h3 {
-  font-size: 13px;
-  font-weight: 700;
-}
-.report-body .panel-head p {
-  font-size: 11.5px;
-}
-.report-body .table-tools {
-  flex-wrap: wrap;
-}
-.report-body .table-tools .search {
-  width: 240px;
-}
-.report-body .table-tools .button {
-  min-height: 30px;
-  padding: 5px 10px;
-  font-size: 11px;
-}
-.report-body td.wrap {
-  white-space: normal;
-  min-width: 240px;
-  line-height: 1.6;
-}
-.report-body tfoot td {
-  background: var(--sunk);
-  font-weight: 650;
-  border-top: 1px solid var(--line);
-}
-:root[data-theme="dark"] .report-tree button {
-  color: var(--muted);
-}
-:root[data-theme="dark"] .report-tree button.active {
-  background: #17304a;
-  color: #7cc0f8;
-}
-@media (max-width: 1050px) {
-  .report-layout {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-}
-@media (max-width: 850px) {
-  .report-layout,
-  .report-layout.rail-closed {
-    grid-template-columns: 1fr;
-  }
-  .report-tree {
-    position: static;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  .rail-toggle {
-    grid-column: 1 / -1;
-    margin-bottom: 0;
-  }
-  .rail-closed .report-tree {
-    display: block;
-    padding: 8px 10px;
-  }
-  .rail-closed .rail-toggle {
-    justify-content: flex-start;
-    padding: 6px 9px;
-  }
-  .rail-closed .rail-toggle span {
-    display: inline;
-  }
-  .report-group + .report-group {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-}
-@media (max-width: 500px) {
-  .report-tree {
-    grid-template-columns: 1fr;
-  }
-  .report-body .table-tools .search {
-    width: 100%;
-  }
+  border-color: var(--primary-soft-border);
+  box-shadow: var(--shadow-md);
 }
 
 /* The explanatory line under a master-data status table: why the product differs from
    the workbook, or why a table is deliberately empty. */
-.status-note {
-  margin: 14px 20px 4px;
-  max-width: 78ch;
-  line-height: 1.6;
-}
 
 /* DPD / Ageing Report (pages/reports/DpdAgeingReport.jsx): one screen, its panels one under
    another. minmax(0, 1fr): the column is the screen's width, never the widest table's or
@@ -248,7 +32,7 @@
 .dpd > div > .panel {
   margin-bottom: 0;
 }
-/* Basic | Optional (the two numbers side by side) | Run Options (Test Run and the buttons),
+/* Basic | Optional (the two numbers side by side) | Run Options (the buttons),
    wrapping rather than overflowing when the screen is narrow. */
 .dpd-criteria {
   display: flex;
@@ -303,14 +87,7 @@
   border-radius: 6px;
 }
 .dpd-criteria input[aria-invalid="true"] {
-  border-color: var(--red, #bf4252);
-}
-.dpd-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  cursor: pointer;
+  border-color: var(--status-error);
 }
 .dpd-actions {
   display: flex;
@@ -324,7 +101,7 @@
 .dpd-problems {
   margin: 12px 0 0;
   padding-left: 18px;
-  color: var(--red-ink, #bf4252);
+  color: var(--status-error);
   font-size: 13px;
 }
 /* Report, then Analysis, each the full width: the charts need it more than the table needs
@@ -507,13 +284,6 @@
   line-height: 1.6;
   color: var(--muted);
 }
-.dpd-hint {
-  max-width: 280px;
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--amber-ink, #9a5b00);
-}
 /* The customer name: one line, cut short with its full name on hover. */
 .dpd-table td:nth-child(2) {
   max-width: 240px;
@@ -550,12 +320,12 @@
   color: var(--green-ink);
 }
 .dpd-class.amber {
-  background: var(--amber-soft, #fff4e0);
-  color: var(--amber-ink, #9a5b00);
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
 }
 .dpd-class.red {
-  background: var(--red-soft, #fbe9eb);
-  color: var(--red-ink, #a3283a);
+  background: var(--status-error-soft);
+  color: var(--text-primary);
 }
 /* The KPI cards (Report Summary): one compact row of tiles at the top, wrapping on a
    narrow screen. */
@@ -601,22 +371,15 @@
 /* Analysis charts (pages/reports/DpdCharts.jsx). Series colours validated for contrast and
    colour-blind separation on each theme's surface. */
 .dpd {
-  --dpd-outstanding: #0f9a6b;
-  --dpd-principal: #2563eb;
-  --dpd-interest: #d97706;
+  /* The reference chart series: blue, green, yellow (tokens.css --chart-*). */
+  --dpd-outstanding: var(--chart-2);
+  --dpd-principal: var(--chart-1);
+  --dpd-interest: var(--chart-3);
   /* The ageing ramp (AgeingDonut): the newest bucket to the oldest, mixed in OKLab between
-     them; validated as an ordinal ramp of five and six steps on each theme's surface. */
-  --dpd-age-new: #86b6ef;
-  --dpd-age-old: #0d366b;
-  --dpd-age-none: #9aa6b4;
-}
-:root[data-theme="dark"] .dpd {
-  --dpd-outstanding: #1aa576;
-  --dpd-principal: #4f8ff0;
-  --dpd-interest: #c97d10;
-  --dpd-age-new: #1c5cab;
-  --dpd-age-old: #cde2fb;
-  --dpd-age-none: #5d6b7c;
+     the reference's pale and deep blues, which each theme sets for its own surface. */
+  --dpd-age-new: var(--primary-soft-border);
+  --dpd-age-old: var(--dark-blue);
+  --dpd-age-none: var(--status-neutral);
 }
 /* The Analysis cards two to a row (the bucket comparison and the customers wider than the
    donut and the summary table beside them), one to a row on a narrow screen. */
@@ -690,8 +453,8 @@
   color: var(--navy);
 }
 .dpd-seg button.active {
-  background: var(--blue);
-  color: #fff;
+  background: var(--primary-fill);
+  color: var(--text-on-primary);
 }
 /* The legend: each entry switches its series, as in the reference. */
 .dpd-legend {
@@ -946,7 +709,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 6px 20px #0f2a4a26;
+  box-shadow: var(--shadow-md);
   pointer-events: none;
   font-size: 12px;
   color: var(--ink);

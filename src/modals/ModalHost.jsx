@@ -3,8 +3,9 @@
  * workflow form, or a record's detail view, whose content comes from details/<type>.jsx.
  * A detail opened with `view: true` (a hyperlink on a screen with its own Action
  * column, such as the Drawdown Workbench) is a view only: its body, no action buttons.
+ * A detail's `tools` only show something (the Drawdown Memo), so a view keeps them.
  */
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Button } from "../components/Button.jsx";
 import { Form } from "../components/Form.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -41,6 +42,11 @@ const DETAILS = {
 export function ModalHost() {
   const workspace = useWorkspace();
   const { modal, setModal, error, setError, act } = workspace;
+  // A refusal shown at the top of a detail scrolled down to its buttons: brought into view.
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [error]);
   const close = () => {
     setModal(null);
     setError("");
@@ -71,7 +77,7 @@ export function ModalHost() {
         />
       </Modal>
     );
-  const { title, sub, body, actions } = DETAILS[modal.type]?.(workspace) || {
+  const { title, sub, body, actions, tools } = DETAILS[modal.type]?.(workspace) || {
     title: "",
     sub: "",
     body: null,
@@ -86,7 +92,7 @@ export function ModalHost() {
     >
       <div className="modal-body">
         {error && (
-          <div className="error" role="alert">
+          <div className="error" role="alert" ref={errorRef}>
             {error}
           </div>
         )}
@@ -96,7 +102,10 @@ export function ModalHost() {
         <Button secondary onClick={close}>
           Close
         </Button>
-        <div className="button-row">{modal.view ? null : actions}</div>
+        <div className="button-row">
+          {tools}
+          {modal.view ? null : actions}
+        </div>
       </footer>
     </Modal>
   );

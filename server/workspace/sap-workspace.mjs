@@ -22,6 +22,7 @@
  * An action works on this workspace and writes only to SAP (prepareCommand); its change
  * to the workspace itself is discarded, and the next read shows what SAP now holds.
  */
+import { lasStatusLabel } from "../../src/utils/lasStatus.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
 import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../services/commands/loans.mjs";
@@ -32,6 +33,7 @@ import {
   REJECTED_STATUS,
   RETURNED_STATUS,
   readLasSanctionRows,
+  remarksPropertyOf,
   sapStamp,
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
@@ -57,7 +59,7 @@ function months(start, end) {
 const STAGE = { [APPROVED_STATUS]: 80, [REJECTED_STATUS]: 99, [RETURNED_STATUS]: 10 };
 
 /* One ZFS_LAS_WEB_T001 row (with _Collateral) → the application the rules work on. */
-export function applicationFromSap(r, { securityOf = () => undefined, customerOf = () => undefined } = {}) {
+export function applicationFromSap(r, { securityOf = () => undefined, customerOf = () => undefined, remarksProperty = "" } = {}) {
   const status = text(r.Status);
   const created = sapStamp(r.CreatedDate, r.CreatedTime),
     changed = sapStamp(r.ChangedDate, r.ChangedTime);
@@ -117,6 +119,10 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     // Who approved is not in SAP (one technical user makes every change): only when.
     approvedBy: status === APPROVED_STATUS ? text(r.ChangedBy) || "SAP" : null,
     approvedOn: status === APPROVED_STATUS ? changed.date || null : null,
+    // A rejection or return: when SAP set it, and the checker's remarks once SAP keeps them
+    // (lasSanctionRemarks). Who decided is not in SAP either.
+    ...(status === REJECTED_STATUS && { rejectedOn: changed.date || null, rejectionReason: remarksProperty ? text(r[remarksProperty]) : "" }),
+    ...(status === RETURNED_STATUS && { returnedOn: changed.date || null, returnReason: remarksProperty ? text(r[remarksProperty]) : "" }),
     feePaid: status === APPROVED_STATUS,
     agreement: status === APPROVED_STATUS,
   };
@@ -147,10 +153,14 @@ export function drawdownFromSap(d, proposals) {
     },
     fees: [],
     sapSrNo: text(d.SrNo),
-    status: transactionNo ? "Approved" : "Pending",
+    // SAP's Status (since 2026-10-19): 03 Rejected, 04 Reversed (src/utils/lasStatus.js); Approved once SAP holds the
+    // TRM deal; rows from before Status was added are blank and go by the deal alone.
+    status: [REJECTED_STATUS, RETURNED_STATUS].includes(text(d.Status)) ? lasStatusLabel(d.Status) : transactionNo ? "Approved" : "Pending",
     ...(transactionNo && { sapInstrument: { number: transactionNo, companyCode } }),
     createdAt: created.date,
     createdBy: text(d.CreatedBy),
+    // The checker's Reject reason, as SAP's LasDrawdown keeps it (Remark, 2026-10-19).
+    ...(text(d.Remark) && { reason: text(d.Remark) }),
   };
 }
 
@@ -233,13 +243,13 @@ export const allocationFromSap = (f) => ({
 });
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [] }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], remarksProperty = "" }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
   const customer = new Map(s.customers.map((c) => [unpadded(c.sapCustomer), c]));
   s.proposals = applications.map((r) =>
-    applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)) }),
+    applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)), remarksProperty }),
   );
   s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals));
   // The maker's Fee/Charges (ZFS_LAS_WEB_T005), by the request's own number (fee-register.mjs).
@@ -285,14 +295,15 @@ export async function loadWorkspace() {
       // without them would post no fee.
       readFeeRows(sapService("lasFee")),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees, remarksProperty: remarksPropertyOf(sapService("lasSanction")) });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
     // not enumerable, so never sent with the workspace.
     Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations, fees } });
     return s;
   } catch (e) {
     throw new DomainError(
-      `LAS keeps no data of its own and could not read SAP, so there is nothing to show. Check the FortiVPN connection and retry. ${e.message}`,
+      // The cause first (VPN, SAP login, ...), as the client said it.
+      `Could not read SAP, so there is nothing to show (LAS keeps no data of its own). ${e.message}`,
       e.status === 503 || e.status === 502 ? e.status : 503,
     );
   }

@@ -50,16 +50,21 @@ const FILTERS = [
   { key: "type", label: "Customer Type" },
   { key: "city", label: "City" },
 ];
+/*
+ * The queue's five tabs, in this order (human, 2026-10-26): Approved, Rejected, Reversed, All
+ * and Needs Review. SAP keeps a request returned to its maker as status 04, which reads
+ * "Reversed" (server/integrations/sap/customer-requests.mjs), so the Reversed tab lists those
+ * as well as reversed approvals; a request "Returned" in the local store counts there too.
+ */
 const TABS = [
-  ["all", "All Status"],
-  ["needs-review", "Needs Review"],
-  ["returned", "Returned"],
-  ["rejected", "Rejected"],
   ["approved", "Approved"],
+  ["rejected", "Rejected"],
   ["reversed", "Reversed"],
+  ["all", "All"],
+  ["needs-review", "Needs Review"],
 ];
-/* The status each tab lists (All Status lists every one). */
-const TAB_STATUS = { "needs-review": "Pending", returned: "Returned", rejected: "Rejected", approved: "Approved", reversed: "Reversed" };
+/* The statuses each tab lists (All lists every one). */
+const TAB_STATUS = { "needs-review": ["Pending"], rejected: ["Rejected"], approved: ["Approved"], reversed: ["Reversed", "Returned"] };
 
 /* A request as one flat row: what the table shows, sorts and searches. */
 const toRow = (r) => ({
@@ -157,9 +162,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const canReject = store?.canReject !== false;
   const canReturn = store?.canReturn !== false;
   const canReverse = store?.canReverse === true;
-  const tabs = TABS.filter(
-    ([key]) => (key !== "returned" || canReturn) && (key !== "rejected" || canReject) && (key !== "reversed" || canReverse),
-  );
+  const canResubmit = store?.canResubmit !== false;
+  // A store that can neither reject nor return/reverse has nothing to list under those tabs.
+  const tabs = TABS.filter(([key]) => (key !== "rejected" || canReject) && (key !== "reversed" || canReverse || canReturn));
   const [tab, setTab] = useState(canAct ? "needs-review" : "all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
@@ -195,7 +200,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     const q = search.trim().toLowerCase();
     let list = rows.filter(
       (r) =>
-        (tab === "all" || r.status === TAB_STATUS[tab]) &&
+        (tab === "all" || TAB_STATUS[tab].includes(r.status)) &&
         FILTERS.every((f) => !filters[f.key] || r[f.key] === filters[f.key]) &&
         (!q || SEARCH_KEYS.some((k) => String(r[k] ?? r.request[k] ?? "").toLowerCase().includes(q))),
     );
@@ -317,13 +322,11 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         ? ["No matching customers", "Nothing matches your search and filters right now. Try adjusting them, or use Reset to start over."]
         : tab === "needs-review"
           ? ["Nothing needs review", "You're all caught up — nothing is waiting for approval right now."]
-          : tab === "returned"
-            ? ["No returned customers", "Requests sent back to a maker for correction will show up here."]
-            : tab === "rejected"
-              ? ["No rejected customers", "Customers rejected by a checker will show up here."]
-              : tab === "reversed"
-                ? ["No reversed customers", "Approvals a checker reverses will show up here."]
-                : ["No approved customers", "Customers you approve will show up here."]
+          : tab === "rejected"
+            ? ["No rejected customers", "Customers rejected by a checker will show up here."]
+            : tab === "reversed"
+              ? ["No reversed customers", "Requests returned to a maker for correction, and approvals a checker reverses, will show up here."]
+              : ["No approved customers", "Customers you approve will show up here."]
       : ["No customers yet", "Customer requests a maker sends for approval will show up here."];
 
   return (
@@ -615,7 +618,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         <CustomerRequestDialog
           request={requests.find((r) => r.id === open)}
           canAct={canAct}
-          canEdit={(requests.find((r) => r.id === open)?.createdBy === user.username) && requests.find((r) => r.id === open)?.status === "Returned"}
+          canEdit={
+            canResubmit &&
+            requests.find((r) => r.id === open)?.createdBy === user.username &&
+            ["Returned", "Reversed"].includes(requests.find((r) => r.id === open)?.status) &&
+            !requests.find((r) => r.id === open)?.sapCustomer
+          }
           pending={busy}
           error={error}
           onApprove={async () => {

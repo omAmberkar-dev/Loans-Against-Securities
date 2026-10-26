@@ -130,9 +130,10 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   facilityLink.click();
   await until(() => dialog(), "application dialog");
   assert.equal(dialog().getAttribute("aria-label"), p.id);
-  // A view only: the footer has Close and no action buttons (the Action column has them).
+  // A view only: the footer has Close and no action buttons (the Action column has them),
+  // only the Sanction memo, which shows something rather than doing anything.
   const footer = [...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim());
-  assert.deepEqual(footer, ["Close"]);
+  assert.deepEqual(footer, ["Close", "Sanction memo"]);
   await closeDialog();
   // A facility with no LAS application: a link too, its row saying why, its dialog explaining.
   const orphan = doc.querySelector('button.table-link[aria-label="Open facility 70000004"]');

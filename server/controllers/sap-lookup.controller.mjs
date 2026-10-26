@@ -1,4 +1,5 @@
 import { sendJson } from "../http/response.mjs";
+import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
@@ -13,11 +14,28 @@ import {
   readCompanyCodes,
 } from "../integrations/sap/lookups.mjs";
 import {
+  readAll,
   readCollateralMaster,
   readDrawdownProductTypes,
   readProductTypes,
   SANCTION_COLLATERAL_CATEGORIES,
 } from "../integrations/sap/security-class.mjs";
+
+/* GET /api/sap/customer-details?partner= — a business partner's name, address and GSTIN,
+   for its invoice PDF (bp-details.mjs). */
+export async function getCustomerDetails({ res, url }) {
+  return sendJson(res, 200, { source: "sap", ...(await readCustomerDetails(sapService("bp"), url.searchParams.get("partner"))) });
+}
+
+/* GET /api/sap/product-type?code= — one TRM product type and its name (ZFS_SD_TRMMASTER
+   ProductType), e.g. the sanction's LoanType for its Sanction Memo. */
+export async function getProductType({ res, url }) {
+  const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{1,3}$/.test(code)) return sendJson(res, 400, { error: "Enter the product type (up to 3 characters)." });
+  const rows = await readAll(sapService("trmMaster"), "ProductType", `$filter=${encodeURIComponent(`ProductType eq '${code}'`)}`, "product type");
+  const r = rows.find((x) => String(x.ProductType || "").trim() === code);
+  return sendJson(res, 200, { source: "sap", code, name: String(r?.ProductTypeName ?? "").trim() });
+}
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */
 export async function getCompanyCodes({ res }) {
@@ -94,6 +112,7 @@ export async function getAllocationBook({ res, url }) {
   const flows = await readBook(s, { companyCode: q.get("companyCode"), keyDate: q.get("keyDate") }, { allocation, master: sapService("trmMaster") });
   return sendJson(res, 200, { source: "sap", flows: flows.map(({ row, ...f }) => f), gst: gstTypesOf(allocation) });
 }
+
 
 /*
  * GET /api/sap/prepayment-book?companyCode= — a company code's disbursements, their

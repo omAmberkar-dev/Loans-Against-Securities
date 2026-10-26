@@ -1,41 +1,102 @@
 /*
- * The checker's Invoice Report (InvoiceReportTab.jsx): its rows and its selection
- * criteria, as plain functions the tests run without a browser. Every value is a
- * persisted field of the invoice or of its application; see InvoiceReportTab.jsx.
+ * The checker's Invoice Report (InvoiceReportTab.jsx), after the SAP prototype "Invoice
+ * HTML" (human, 2026-10-15): its selection, grouping and posting batches as plain functions
+ * the tests run without a browser. The rows are GET /api/sap/invoice-report's
+ * (server/integrations/sap/invoice-report.mjs): the dues and fees of LAS's deals, each To Be
+ * Invoiced or Invoiced as SAP's posting status says.
+ *
+ *   Selection   Company Code and the Due Date range are SAP's filter (changing them reads
+ *               SAP again); Customer, Dues/Fees and the search filter the rows already read.
+ *   Display     one group per customer and due month (the prototype's rowGroupKey), its
+ *               first row carrying the checkbox and View, a subtotal under it.
+ *   Invoices    the KPI and tab counts count invoices as the prototype mints them
+ *               (postInvoiceKey): Dues one per customer and due month, each fee its own.
+ *   Posting     one PostFlows per deal (TBB1 takes a deal and a due date, no flow type), up
+ *               to the latest due date picked on it.
  */
-export const ALL = "ALL";
-export const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
-export const EMPTY = { companyCode: ALL, customer: ALL, dueFrom: "", dueTo: "" };
+export const EMPTY = { companyCode: "", dueFrom: "", dueTo: "", customer: "" };
+export const KINDS = [
+  ["ALL", "All"],
+  ["DUES", "Due"],
+  ["FEES", "Fees"],
+];
+export const unpadded = (n) =>
+  String(n ?? "")
+    .trim()
+    .replace(/^0+(?=\d)/, "");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/* One report row per invoice: the invoice's own fields and its application's. */
-export function invoiceReportRows(data) {
-  return data.invoices.map((i) => {
-    const p = data.proposals.find((x) => x.id === i.proposalId) || {};
-    const c = data.customers.find((x) => x.id === p.customerId) || {};
-    return {
-      ...i,
-      flowType: i.kind || "Interest",
-      companyCode: p.companyCode || "",
-      customerNo: p.partner || c.customerCode || "",
-      customerName: p.partnerDesc || c.name || "",
-      sanctionNo: p.sanctionNo || "",
-      sanctionName: p.sanctionName || "",
-      currency: p.currency || "INR",
-      // The sanction's method applies to its interest; a bounce charge has none.
-      interestCalc: i.kind ? "" : p.interestCalc || "",
-    };
-  });
+/* What SAP is asked for: nothing until the company code and both due dates are given, nor
+   while the range runs backwards. */
+export function reportSelection(f) {
+  if (!f.companyCode || !f.dueFrom || !f.dueTo || f.dueFrom > f.dueTo) return null;
+  return { companyCode: f.companyCode, dueFrom: f.dueFrom, dueTo: f.dueTo };
 }
 
-/* The selection criteria, applied as they change (as the app's other filters are). */
-export function filterInvoiceReport(rows, f) {
+export const gstOf = (r) => (Number(r.cgst) || 0) + (Number(r.sgst) || 0) + (Number(r.igst) || 0);
+/* A row's invoice amount: the due or fee with its GST. */
+export const invoiceAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(r)) * 100) / 100;
+export const totalOf = (rows) => Math.round(rows.reduce((a, r) => a + invoiceAmount(r), 0) * 100) / 100;
+
+/* The rows the screen shows: the customer, Dues/Fees and the search, on the rows read. */
+export function filterRows(rows, { customer = "", kind = "ALL", search = "" } = {}) {
+  const q = search.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      (f.companyCode === ALL || r.companyCode === f.companyCode) &&
-      (f.customer === ALL || unpadded(r.customerNo) === unpadded(f.customer)) &&
-      // Inclusive at both ends: ISO dates compare as text.
-      (!f.dueFrom || r.due >= f.dueFrom) &&
-      (!f.dueTo || r.due <= f.dueTo),
+      (!customer || unpadded(r.customer) === unpadded(customer)) &&
+      (kind === "ALL" || (kind === "DUES") === (r.kind === "Due")) &&
+      (!q ||
+        [r.customer, r.customerName, r.sanctionNo, r.disbursementNo, r.drawdownNo, r.flowType, r.flowName, r.productType, ...(r.documents || []).map((d) => d.accountingDocument)]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)),
   );
 }
 
+export const monthOf = (iso) => String(iso || "").slice(0, 7);
+/* "2026-10" or a date in it → "Oct 2026". */
+export function monthLabel(iso) {
+  const [y, m] = String(iso || "").split("-");
+  return m ? `${MONTHS[Number(m) - 1] || m} ${y}` : "";
+}
+
+/* The display group: customer and due month, Dues and Fees alike. */
+export const groupKey = (r) => `${r.companyCode}|${unpadded(r.customer)}|${monthOf(r.dueDate)}`;
+/* The invoice a row is (or would be) on: Dues per customer and due month, each fee alone. */
+export const invoiceKey = (r) => (r.kind === "Due" ? `D|${r.companyCode}|${unpadded(r.customer)}|${monthOf(r.dueDate)}` : `F|${r.id}`);
+
+/* Rows → [{ key, rows }] in the rows' order, one per key. */
+export function groupsOf(rows, keyFn = groupKey) {
+  const map = new Map();
+  for (const r of rows) {
+    const k = keyFn(r);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(r);
+  }
+  return [...map.entries()].map(([key, list]) => ({ key, rows: list }));
+}
+export const invoiceCount = (rows) => groupsOf(rows, invoiceKey).length;
+
+/* A row Post to Finance can take: not posted, not blocked for posting in SAP. */
+export const postable = (r) => !r.invoiced && !r.blocked;
+
+/*
+ * The picked rows → one posting per deal: { companyCode, deal, dueDate (the latest picked
+ * on it, which TBB1 posts up to), flowIds (the rows and their GST flows), rows, amount },
+ * by deal. Rows posted or blocked are left out.
+ */
+export function postingBatches(rows) {
+  const byDeal = new Map();
+  for (const r of rows.filter(postable)) {
+    const k = `${r.companyCode}|${r.disbursementNo}`;
+    if (!byDeal.has(k)) byDeal.set(k, { companyCode: r.companyCode, deal: r.disbursementNo, dueDate: "", flowIds: [], rows: [] });
+    const b = byDeal.get(k);
+    b.rows.push(r);
+    b.flowIds.push(r.id, ...(r.gstFlows || []).map((g) => g.id));
+    if (r.dueDate > b.dueDate) b.dueDate = r.dueDate;
+  }
+  return [...byDeal.values()].map((b) => ({ ...b, amount: totalOf(b.rows) })).sort((a, b) => Number(a.deal) - Number(b.deal) || a.deal.localeCompare(b.deal));
+}
+
+/* SAP's posting status of a flow (VTBFHAPO-SBEWEBE), as the screen says it. */
+export const postingStatusText = (r) => (r.invoiced ? "Invoiced" : r.blocked ? `Posting blocked (${r.blocked})` : "Not invoiced");

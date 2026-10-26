@@ -9,8 +9,7 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
 import { notifyRequestSent } from "../integrations/notifications.mjs";
-import { UNSUPPORTED } from "../integrations/sap/customer-requests.mjs";
-import { createInSap } from "./customer-request-sap.controller.mjs";
+import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest, emailVerificationProblem } from "../services/vendor-request.mjs";
 import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
@@ -104,8 +103,34 @@ export async function submitVendorRequest({ req, res, user }) {
      is updated, not a new one made. Its email was verified when it was first sent, so it needs
      no new verification unless the maker changed it. */
   const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
-  // SAP keeps no returned state, so there is nothing to correct and resubmit.
-  if (requestId) throw new DomainError(UNSUPPORTED, 501);
+  /* A correction: SAP's own row is updated (Status 01 again) and the checker is emailed. Its
+     email was verified when it was first sent; a changed email needs verifying again. */
+  if (requestId) {
+    const { values } = body;
+    // A changed email must be verified before SAP's row is touched; an unchanged one was verified already.
+    const verifyNewEmail = async () => {
+      const verificationId = typeof body.verificationId === "string" ? body.verificationId.trim() : "";
+      if (!verificationId) throw new DomainError("Verify the new email address before resubmitting.", 403);
+      const problem = emailVerificationProblem(await outside.verificationStatus(verificationId), values.vendorEmail);
+      if (problem) throw new DomainError(problem.message, problem.status);
+    };
+    const request = await resubmitInSap(requestId, values, user, verifyNewEmail);
+    let notificationError = "";
+    try {
+      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `http://${req.headers.host}/#customers` });
+    } catch (e) {
+      notificationError = e.message;
+      console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);
+    }
+    return sendJson(res, 200, {
+      requestId,
+      vendorName: request.name,
+      submittedAt: new Date().toISOString(),
+      status: "Pending",
+      resubmitted: true,
+      ...(notificationError && { notificationError }),
+    });
+  }
   {
     const verificationId = body.verificationId;
     if (typeof verificationId !== "string" || !verificationId.trim())

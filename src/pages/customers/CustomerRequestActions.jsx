@@ -8,6 +8,7 @@
  * sending. Nothing changes until the confirm button is pressed.
  */
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, RotateCcw, Undo2, X, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
@@ -26,9 +27,11 @@ function useEscape(onClose) {
   }, [onClose]);
 }
 
+/* Drawn at the end of <body> (a portal), like every dialog (components/Modal.jsx): inside
+   the page it sat under the page's own layers, which painted over it and took its clicks. */
 function Frame({ title, label, onClose, children, wide }) {
   useEscape(onClose);
-  return (
+  return createPortal(
     <div className="overlay cq-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={"cq cq-modal" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={label || title}>
         <header className="cq-modal-head">
@@ -39,7 +42,8 @@ function Frame({ title, label, onClose, children, wide }) {
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

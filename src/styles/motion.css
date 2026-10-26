@@ -1,0 +1,261 @@
+/*
+ * Motion: every animation in the application, in one place. Quiet and short — a page's
+ * cards rise in, table rows fade in, chart bars grow, illustrations breathe — and all
+ * of it switched off for anyone who asks the system for reduced motion (see the end of
+ * this file and base.css). The four-dot loader lives with its component in
+ * components.css.
+ */
+
+/* ── Page entrance: the page's blocks rise in, one after another ───────── */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.content > :not(.page-heading):not(.page-footer) {
+  animation: rise 0.42s var(--ease) backwards;
+}
+.content > :nth-child(2) {
+  animation-delay: 0.03s;
+}
+.content > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+.content > :nth-child(4) {
+  animation-delay: 0.13s;
+}
+.content > :nth-child(5) {
+  animation-delay: 0.18s;
+}
+.content > :nth-child(n + 6) {
+  animation-delay: 0.22s;
+}
+.page-heading {
+  animation: rise 0.36s var(--ease) backwards;
+}
+/* KPI cards arrive left to right. */
+.stats > .stat {
+  animation: rise 0.45s var(--ease) backwards;
+}
+.stats > .stat:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.stats > .stat:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.stats > .stat:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+/* ── Tables: rows fade in down the page (--row is set per row by Table.jsx) ── */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+tbody tr {
+  animation: row-in 0.3s var(--ease) backwards;
+  animation-delay: calc(var(--row, 0) * 28ms);
+}
+
+/* ── Hover lift: cards that open something rise a little toward the pointer ── */
+.stat,
+.action-cards button,
+.integration,
+.summary-strip span,
+.exposure-row,
+.attention {
+  transition:
+    transform 0.18s var(--ease),
+    box-shadow 0.18s var(--ease),
+    background-color 0.15s var(--ease),
+    border-color 0.15s var(--ease);
+}
+.stat:hover,
+.action-cards button:hover,
+.integration:hover,
+.summary-strip span:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.attention:hover > i,
+.stat:hover .tone-icon {
+  transform: scale(1.08);
+}
+.tone-icon,
+.attention > i,
+.attention > svg {
+  transition: transform 0.18s var(--ease);
+}
+.attention:hover > svg {
+  transform: translateX(3px);
+}
+
+/* ── Charts: bars grow from the left, the donut turns in ───────────────── */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.bar-pair i {
+  transform-origin: left center;
+  animation: grow-x 0.7s var(--ease) backwards;
+}
+.bar-pair i + i {
+  animation-delay: 0.12s;
+}
+@keyframes donut-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.9);
+  }
+}
+.donut {
+  animation: donut-in 0.7s var(--ease) backwards;
+}
+
+/* ── Illustrations ─────────────────────────────────────────────────────── */
+.illo .trend {
+  stroke: var(--illo-ink);
+}
+/* The whole picture breathes: a slow float. */
+@keyframes float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.empty-state .illo,
+.loading-state .illo,
+.page-illustration .illo,
+.result .illo {
+  animation: float 4.5s ease-in-out infinite;
+}
+/* Accent dots twinkle, each on its own beat. */
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+.illo > circle:is(.y, .r, .g, .n) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 2.8s ease-in-out infinite;
+}
+.illo > circle:is(.y, .r, .g, .n):nth-of-type(2n) {
+  animation-delay: 1.1s;
+}
+/* The processing gear turns; its four dots pulse like the loader. */
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.illo .gear {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 6s linear infinite;
+}
+@keyframes dot-beat {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+  15% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+}
+.illo .pulse-dots circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-beat 1.2s var(--ease) infinite;
+}
+.illo .pulse-dots circle:nth-child(2) {
+  animation-delay: 0.3s;
+}
+.illo .pulse-dots circle:nth-child(3) {
+  animation-delay: 0.6s;
+}
+.illo .pulse-dots circle:nth-child(4) {
+  animation-delay: 0.9s;
+}
+/* A tick draws itself in once. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 48;
+  }
+}
+.illo .draw {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 0;
+  animation: draw 0.7s 0.25s var(--ease) backwards;
+}
+/* The approval stamp lands. */
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.5) rotate(-12deg);
+  }
+  70% {
+    transform: scale(0.95) rotate(2deg);
+  }
+}
+.illo .stamp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stamp 0.55s 0.15s var(--ease) backwards;
+}
+/* Analytics bars rise; the wallet coins bob. */
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.illo .bars rect {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow-y 0.6s var(--ease) backwards;
+}
+.illo .bars rect:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.illo .bars rect:nth-child(3) {
+  animation-delay: 0.16s;
+}
+.illo .bars rect:nth-child(4) {
+  animation-delay: 0.24s;
+}
+.illo .bars rect:nth-child(5) {
+  animation-delay: 0.32s;
+}
+.illo .coins circle {
+  transform-box: fill-box;
+  animation: float 2.6s ease-in-out infinite;
+}
+.illo .coins circle:nth-child(2) {
+  animation-delay: 1.2s;
+}
+
+/* ── Dialogs and toasts already slide in (components.css). ─────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+  }
+  .stat:hover,
+  .action-cards button:hover,
+  .integration:hover,
+  .summary-strip span:hover {
+    transform: none;
+  }
+}

@@ -128,7 +128,7 @@ test("the application maps onto LasSanction; its collateral lines onto LasSancti
   assert.equal(approved.Status, "02");
   // A stored line → its row; Currency travels with the amounts (L-697).
   assert.deepEqual(
-    buildCollateralLinePayload({ securityClass: "200300", quantity: 20000, value: 30000000, ltvPercent: 50, maxLoanAmount: 15000000 }, "INR"),
+    buildCollateralLinePayload({ securityClass: "200300", quantity: 20000, value: 30000000, ltvPercent: 50, maxLoanAmount: 15000000 }),
     { Security: "200300", Quantity: 20000, CollateralValue: 30000000, LtvPct: 50, MaxLoanAmount: 15000000, Currency: "INR" },
   );
   assert.equal(lasSanctionPath("1000", "10000004"), ROW);
@@ -281,9 +281,9 @@ test("the SAP row's status follows the checker's decision", async () => {
 test("a T003 row carries quantity, per-unit value, LTV and quantity × value × LTV ÷ 100", () => {
   // 12 × 400 = 4,800 at 50% → 2,400.
   const l = { securityClass: "300058", quantity: 12, unitValue: 400, value: 4800, ltvPercent: 50, maxLoanAmount: 2400 };
-  assert.deepEqual(buildCollateralLinePayload(l, "INR"), { Security: "300058", Quantity: 12, CollateralValue: 400, LtvPct: 50, MaxLoanAmount: 2400, Currency: "INR" });
+  assert.deepEqual(buildCollateralLinePayload(l), { Security: "300058", Quantity: 12, CollateralValue: 400, LtvPct: 50, MaxLoanAmount: 2400, Currency: "INR" });
   // The old rule (value × LTV = 200) is refused before anything reaches SAP.
-  assert.throws(() => buildCollateralLinePayload({ ...l, maxLoanAmount: 200 }, "INR"), /does not equal quantity × collateral value × LTV ÷ 100 \(2400\)/);
+  assert.throws(() => buildCollateralLinePayload({ ...l, maxLoanAmount: 200 }), /does not equal quantity × collateral value × LTV ÷ 100 \(2400\)/);
 });
 
 test("the Sanctions tab shows SAP's UTC log stamps in IST and the LAS users, not FS_DEV", () => {

@@ -38,16 +38,18 @@
  *     (the lines cascade), so the save is refused whole. Deleting the header deletes its
  *     lines.
  */
+import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
 import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 
 export const LAS_SANCTION_SET = "LasSanction";
-export const CREATE_STATUS = "01";
-// ZDE_LAS_STATUS after the checker's decision: approved, rejected, returned to the maker.
-export const APPROVED_STATUS = "02";
-export const REJECTED_STATUS = "03";
-export const RETURNED_STATUS = "04";
+// ZDE_LAS_STATUS, one list for every LAS table (src/utils/lasStatus.js): pending on create;
+// after the checker's decision approved, rejected, or reversed (returned to the maker).
+export const CREATE_STATUS = LAS_STATUS.pending;
+export const APPROVED_STATUS = LAS_STATUS.approved;
+export const REJECTED_STATUS = LAS_STATUS.rejected;
+export const RETURNED_STATUS = LAS_STATUS.reversed;
 /* The row's status for the application as it stands: pending (01) until the checker
    decides, and pending again once the maker resubmits a returned one. */
 export const lasSanctionStatus = (p) =>
@@ -58,6 +60,16 @@ export const lasSanctionStatus = (p) =>
       : p.approvedBy
         ? APPROVED_STATUS
         : CREATE_STATUS;
+
+/*
+ * The checker's remarks on a decision: the rejection's reason (Status 03) or the reason for
+ * returning it to the maker (04); none otherwise, so a resubmission clears them.
+ * ZFS_LAS_WEB_T001 has no field for them yet ($metadata read 2026-10-15): the service's
+ * defaults.RemarksProperty names SAP's field once it has one (as LasDrawdown's
+ * StatusProperty); until then the decision's Status is kept and the remarks are not.
+ */
+export const lasSanctionRemarks = (p) => (p.stage === 99 ? p.rejectionReason : p.returned ? p.returnReason : "");
+export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksProperty ?? "").trim();
 
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 export const lasSanctionPath = (companyCode, srNo) =>
@@ -71,10 +83,12 @@ export const collateralLinePath = (companyCode, srNo, security) =>
  * on create also CompanyCode. Status is lasSanctionStatus. Dates are only sent when set:
  * SAP has no use for an empty Edm.Date string.
  */
-export function buildLasSanctionPayload(p, { create }) {
+export function buildLasSanctionPayload(p, { create, remarksProperty = "" }) {
   return {
     ...(create ? { CompanyCode: p.companyCode } : {}),
     Status: lasSanctionStatus(p),
+    // The checker's remarks, once SAP has a field for them (remarksPropertyOf).
+    ...(remarksProperty && { [remarksProperty]: String(lasSanctionRemarks(p) || "").slice(0, 255) }),
     ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
     CustomerCode: p.partner || "",
     CustomerName: String(p.partnerDesc || "").slice(0, 255),
@@ -115,14 +129,17 @@ const unreachable = (what, body, after) =>
  * Approve (recordSecurityDeals below); the Sale* ones stay blank (LAS posts no sale).
  * A line stored before the quantity × value rule carries only its total (value).
  */
-export function buildCollateralLinePayload(l, currency) {
+/* A collateral line's Currency: always INR (human, 2026-10-16: "hardcode it"). */
+export const COLLATERAL_CURRENCY = "INR";
+
+export function buildCollateralLinePayload(l) {
   const payload = {
     Security: l.securityClass,
     Quantity: l.quantity,
     CollateralValue: l.unitValue ?? l.value,
     LtvPct: l.ltvPercent,
     MaxLoanAmount: l.maxLoanAmount,
-    Currency: currency || "INR",
+    Currency: COLLATERAL_CURRENCY,
   };
   // Never send a row that contradicts its own figures (e.g. 12 × 400 at 50% with 200).
   if (l.unitValue != null) {
@@ -142,7 +159,7 @@ export async function createLasSanction(p, service) {
   const header = await createLasSanctionHeader(p, service);
   const path = lasSanctionPath(header.companyCode, header.srNo) + "/_Collateral";
   for (const [i, l] of (p.collateralLines || []).entries()) {
-    const res = await sapRequest(service, "POST", path, "", buildCollateralLinePayload(l, p.currency));
+    const res = await sapRequest(service, "POST", path, "", buildCollateralLinePayload(l));
     if (res.status === 201 || res.status === 200) continue;
     const reason =
       res.status === 502
@@ -161,7 +178,7 @@ export async function createLasSanction(p, service) {
 }
 
 async function createLasSanctionHeader(p, service) {
-  const res = await sapRequest(service, "POST", LAS_SANCTION_SET, "", buildLasSanctionPayload(p, { create: true }));
+  const res = await sapRequest(service, "POST", LAS_SANCTION_SET, "", buildLasSanctionPayload(p, { create: true, remarksProperty: remarksPropertyOf(service) }));
   if (res.status === 502)
     throw unreachable("loan application", res.body, `SAP may still have saved it: check LasSanction for company code ${p.companyCode} before saving again.`);
   if (res.status !== 201 && res.status !== 200)
@@ -189,7 +206,7 @@ export async function updateLasSanction(p, service) {
   const path = lasSanctionPath(p.companyCode, p.sapSrNo);
   const etag = await etagOf(service, path);
   if (!etag) throw new DomainError(`SAP has no row for serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
-  const res = await sapRequest(service, "PATCH", path, "", buildLasSanctionPayload(p, { create: false }), { "if-match": etag });
+  const res = await sapRequest(service, "PATCH", path, "", buildLasSanctionPayload(p, { create: false, remarksProperty: remarksPropertyOf(service) }), { "if-match": etag });
   if (res.status === 502) throw unreachable("change", res.body, "");
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not accept the change: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
@@ -215,7 +232,7 @@ export const buildPurchaseDealPayload = (p, l, deal) => ({
   Quantity: deal.quantity ?? l.quantity,
   // SAP refuses Quantity without it: "Together with property 'Quantity' also property
   // 'Currency' needs to be provided" (DS4, 2026-10-06), as on a line's create (L-697).
-  Currency: p.currency || "INR",
+  Currency: COLLATERAL_CURRENCY,
 });
 export async function recordSecurityDeal(p, l, deal, service) {
   const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
@@ -231,6 +248,34 @@ export async function recordSecurityDeal(p, l, deal, service) {
     throw new DomainError(odataErrorMessage(res.body, `HTTP ${res.status}.`), 502);
   }
 }
+/*
+ * The checker's Approve, once SAP has made the facility: every collateral line gets the
+ * Sanction No and Currency INR (human, 2026-10-16). Only while the collateral entity has
+ * SanctionNo (lasSanction.defaults.CollateralSanctionNo true): SAP refuses a PATCH naming a
+ * property it does not have, and $metadata of 2026-10-16 has none on LasSanctionCollateral.
+ * Repeating it writes the same values. Returns the number of lines written.
+ */
+export const collateralSanctionOn = (service) => service?.defaults?.CollateralSanctionNo === true;
+export async function recordCollateralSanction(p, sanctionNo, service) {
+  if (!collateralSanctionOn(service)) return 0;
+  let written = 0;
+  for (const l of p.collateralLines || []) {
+    const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
+    const body = { SanctionNo: sanctionNo, Currency: COLLATERAL_CURRENCY };
+    for (let attempt = 1; ; attempt++) {
+      const etag = await etagOf(service, path);
+      if (!etag) throw new DomainError(`SAP has no collateral line ${l.securityClass} under serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
+      const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+      if (res.status >= 200 && res.status <= 299) break;
+      if (res.status === 412 && attempt === 1) continue;
+      if (res.status === 502) throw unreachable("collateral line", res.body, "");
+      throw new DomainError(`Collateral line ${l.securityClass}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+    }
+    written++;
+  }
+  return written;
+}
+
 /* The application's collateral lines as SAP holds them, by Security: a line whose
    PurTransaction is filled already has its deal, and never gets a second. */
 export async function readCollateralLines(p, service) {
@@ -393,6 +438,8 @@ export function sanctionRecords(rows, s, utilisation) {
         LtvPct: r.LtvPct ?? null,
         MaxLoanAmount: r.MaxLoanAmount ?? null,
         Status: r.Status || "",
+        // The checker's remarks on a rejection or return, when SAP keeps them (lasSanctionRemarks).
+        Remarks: (r.Status === REJECTED_STATUS ? p?.rejectionReason : r.Status === RETURNED_STATUS ? p?.returnReason : "") || "",
         CreatedBy: p?.createdBy || r.CreatedBy || "",
         CreatedOn: created.date,
         CreatedAt: created.time,

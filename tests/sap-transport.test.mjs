@@ -59,7 +59,7 @@ test("an unreachable service reports 502 and never leaks the host", async () => 
   // The cause in plain words, then the fixed sentence.
   assert.equal(
     res.body.error.message.value,
-    `No connection to the SAP server could be opened: check that the VPN is connected. ${UNREACHABLE_MESSAGE}`,
+    "VPN not connected: no connection to the SAP server could be opened. Connect FortiVPN and try again (if it is connected, SAP itself may be down).",
   );
   const serialized = JSON.stringify(res.body);
   assert.doesNotMatch(serialized, /127\.0\.0\.1/, "must not leak the address");
@@ -109,10 +109,10 @@ test("a service whose password is unset is unavailable, not fatal", async () => 
 
 test("an unreachable request says why in words, never with the host or the Node code", async () => {
   const { unreachableReason } = await import("../server/integrations/sap/client.mjs");
-  assert.match(unreachableReason({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND vhnlqds4ap01" }), /could not be resolved: check that the VPN/);
-  assert.match(unreachableReason({ code: "ETIMEDOUT", message: "connect ETIMEDOUT 10.40.1.33:44300" }), /could be opened: check that the VPN/);
-  assert.equal(unreachableReason({ message: "SAP request timed out after 30000ms" }), "SAP did not answer in time.");
-  assert.equal(unreachableReason({ code: "ECONNRESET", message: "read ECONNRESET" }), "The connection to SAP was dropped mid-request.");
+  assert.match(unreachableReason({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND vhnlqds4ap01" }), /VPN not connected: the SAP server name could not be resolved/);
+  assert.match(unreachableReason({ code: "ETIMEDOUT", message: "connect ETIMEDOUT 10.40.1.33:44300" }), /VPN not connected: no connection to the SAP server could be opened/);
+  assert.equal(unreachableReason({ message: "SAP request timed out after 30000ms" }), "SAP did not answer in time: the VPN may have dropped, or SAP is busy. Check that FortiVPN is connected and try again.");
+  assert.equal(unreachableReason({ code: "ECONNRESET", message: "read ECONNRESET" }), "The connection to SAP was dropped mid-request (the VPN may have disconnected). Check FortiVPN and try again.");
   assert.equal(unreachableReason({ message: "something else" }), "");
 });
 

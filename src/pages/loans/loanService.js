@@ -104,3 +104,19 @@ export async function createDrawdown(facility, form) {
   });
   return { srNo: r.srNo || "", requestId: r.id, message: r.message || "" };
 }
+
+export async function resubmitDrawdown(request, form) {
+  const r = await runCommand("drawdownResubmit", {
+    id: request.id,
+    productType: form.productType,
+    startDate: form.startDate,
+    endDate: form.endDate,
+    amount: form.amount,
+    interestCategory: form.interestCategory,
+    rate: form.rate,
+    frequency: form.frequency,
+    interestCalc: form.calcMethod,
+    monthEnd: form.monthEnd,
+  });
+  return { requestId: request.requestId || request.id, message: r.message || "" };
+}

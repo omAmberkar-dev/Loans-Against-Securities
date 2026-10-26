@@ -32,9 +32,12 @@ export const permissions = {
   presentationResult: ["checker", "admin"],
   drawdownRequest: ["maker", "admin"],
   requestDecide: ["checker", "admin"],
+  drawdownResubmit: ["maker", "admin"],
   receiptSubmit: ["maker", "admin"],
   receiptApprove: ["checker", "admin"],
   receiptReject: ["checker", "admin"],
+  receiptReturn: ["checker", "admin"],
+  receiptResubmit: ["maker", "admin"],
   // Only the checker allocates an approved receipt, with no second approval (human,
   // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
   receiptAllocate: ["checker", "admin"],

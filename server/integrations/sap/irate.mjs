@@ -7,8 +7,13 @@
  * API 1 InterestRateInstrument — key CompanyCode, FinancialTransaction (Computed: SAP's
  *   deal number). Required: CompanyCode, ProductType, TransactionType, Partner, Currency,
  *   StartTerm, NominalAmount. Also ContractDate, EndTerm, ValuationClass, InterestRate,
- *   InterestCalcMethod (1), Frequency (3, "in days/months"). Bound action Settle (not used:
- *   approval creates the contract only, human 2026-10-08). No facility reference.
+ *   InterestCalcMethod (1), Frequency (3, "in days/months"). Bound action Settle, on one
+ *   deal, no parameters, answering the deal (no ETag): the checker's Approve settles the
+ *   deal once it is complete (human 2026-10-15; before, approval made the contract only).
+ *   Unsettled LAS deals read ActiveStatus "0", ActivityCategory "10". FacilityCompanyCode (4) and
+ *   Facility (13), added by SAP by 2026-10-15 ($metadata): the facility the deal draws,
+ *   sent as the sanction's company code and Sanction No (the facility's own
+ *   FinancialTransaction, facility.mjs), so SAP links every drawdown to its facility.
  *   Test deal 9990/70000000 (product 23A): Frequency "3" was IGNORED — SAP answered
  *   Frequency "0" and gave the interest condition one date, the end date. So for 23A,
  *   API 1 alone can only produce interest at the end of term.
@@ -23,6 +28,11 @@
  * The link: API 1's FinancialTransaction is the key of the deal's API 2 records.
  * Neither API is transactional across calls: a deal API 1 created stays if API 2 fails;
  * it is kept on the request and the next Approve finishes it instead of creating another.
+ *
+ * The Approve, in order: create the deal (API 1), set its frequency (API 2), post its
+ * Fee/Charges and name the deal on their T005 rows, then Settle it, so the deal is settled
+ * as it stands complete; only then the LasDrawdown row and LAS. Each step done is kept, so
+ * the next Approve does only what is left.
  */
 import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { addMonths } from "../../services/schedule.mjs";
@@ -32,6 +42,9 @@ import { postFees } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
+export const SETTLE_ACTION = "com.sap.gateway.srvd_a2x.zfs_sd_trmirate.v0001.Settle";
+export const instrumentPath = (companyCode, number) =>
+  `${INSTRUMENT_SET}(CompanyCode='${String(companyCode).replace(/'/g, "''")}',FinancialTransaction='${String(number).replace(/'/g, "''")}')`;
 
 /*
  * Interest frequency → how SAP gets it. `months` is the condition's frequency in months
@@ -83,8 +96,12 @@ export function buildInstrumentPayload(p, r, defaults) {
     InterestRate: t.rate,
     InterestCalcMethod: keyOf(CALC_METHODS, t.interestCalc),
     ...(defaults.ValuationClass ? { ValuationClass: defaults.ValuationClass } : {}),
+    // Persist the facility link on the deal so it is available in FTR_EDIT.
+    ...(linksFacility(defaults) && { FacilityCompanyCode: p.companyCode, Facility: String(p.sanctionNo ?? "").trim() }),
   };
 }
+/* Whether the deal is linked to its facility (trmIrate.defaults.LinkFacility). */
+export const linksFacility = (defaults) => defaults?.LinkFacility === true;
 
 /* The interest condition's update for a frequency SAP sets through API 2. */
 export function buildConditionPatch(t, strategy) {
@@ -131,6 +148,34 @@ async function configureFrequency(p, r, number, strategy, service) {
     throw failed(headline, odataErrorMessage(res.body, `HTTP ${res.status}.`), res.status === 502 ? 503 : 502);
 }
 
+/*
+ * Settle: the complete deal is settled. The deal is read first: when an earlier Settle's
+ * answer was lost (`lostAt`, the ActivityCategory before it), a different category now
+ * means SAP did settle it, and it is not settled twice. Returns SAP's ActivityCategory and
+ * ActiveStatus after. A lost answer throws with `settleCheck`, the category before, for the
+ * next Approve to compare.
+ */
+async function settleInstrument(p, number, service, lostAt = "") {
+  const headline = `Drawdown settlement failed. Instrument ${number} was created in SAP (company code ${p.companyCode}) but is not settled; Approve again to settle it.`;
+  const settleFailed = (message, code) => Object.assign(failed(headline, message, code), { audit: "SAP_DRAWDOWN_SETTLE_FAILED" });
+  const path = instrumentPath(p.companyCode, number);
+  const read = await sapRequest(service, "GET", path, "$select=ActivityCategory,ActiveStatus");
+  if (read.status !== 200) throw settleFailed(odataErrorMessage(read.body, `HTTP ${read.status}.`), read.status === 502 ? 503 : 502);
+  const before = String(read.body?.ActivityCategory ?? "").trim();
+  const state = (b) => ({ activityCategory: String(b?.ActivityCategory ?? "").trim(), activeStatus: String(b?.ActiveStatus ?? "").trim() });
+  if (lostAt && before !== lostAt) return state(read.body);
+  const res = await sapRequest(service, "POST", `${path}/${SETTLE_ACTION}`, "", {});
+  if (res.status === 200 || res.status === 201) return state(res.body);
+  if (res.status === 204) return { activityCategory: "", activeStatus: "" };
+  // No answer (502, client.mjs) or the gateway's timeout (504): SAP may have settled it.
+  if (res.status === 502 || res.status === 504)
+    throw Object.assign(
+      settleFailed(`SAP did not answer the settlement, so it may or may not have happened. ${odataErrorMessage(res.body)} Approve again: LAS checks the deal before settling, so it is never settled twice.`, 503),
+      { settleCheck: before },
+    );
+  throw settleFailed(odataErrorMessage(res.body, `HTTP ${res.status}.`));
+}
+
 /* Approvals at SAP right now, by request, so a double click cannot make two deals. */
 const inFlight = new Set();
 
@@ -138,9 +183,10 @@ const inFlight = new Set();
  * The checker's Approve on a drawdown (live mode), run by prepareCommand before the
  * transaction opens, after the decision passed every LAS check on a throwaway copy:
  * API 1 creates the deal (or reuses the one an earlier Approve made), then API 2 sets
- * its frequency where the strategy says so. Only then may the LasDrawdown row and LAS
- * record the approval. A failure keeps what SAP made on the request (sapProgress).
- * Returns { number, companyCode, frequency, via }.
+ * its frequency where the strategy says so, its fees are posted, and the deal is settled.
+ * Only then may the LasDrawdown row and LAS record the approval. A failure keeps what SAP
+ * made on the request (sapProgress).
+ * Returns { number, companyCode, frequency, via, feesPosted, settled, activityCategory }.
  */
 export async function createDrawdownInstrument(s, u, b, services) {
   const r = s.requests.find((x) => x.id === b.id);
@@ -150,6 +196,9 @@ export async function createDrawdownInstrument(s, u, b, services) {
   if (!strategy)
     throw failed("Drawdown / Interest Rate Instrument creation failed.", `The drawdown's interest frequency (${r.terms?.frequency || "none"}) has no SAP handling.`, 400);
   if (!r.terms?.productType) throw failed("Drawdown / Interest Rate Instrument creation failed.", "The drawdown has no product type.", 400);
+  // A deal linked to its facility (Facility) needs the facility's number from SAP.
+  if (linksFacility(services.instrument?.defaults) && !r.sapInstrument?.number && !String(p.sanctionNo ?? "").trim())
+    throw failed("Drawdown / Interest Rate Instrument creation failed.", `Application ${p.id} has no Sanction No (facility) in SAP yet, so the deal cannot be linked to its facility. Approve the sanction first.`, 400);
   if (inFlight.has(r.id)) throw new DomainError("This drawdown is already being approved in SAP. Wait for it to finish.", 409);
   inFlight.add(r.id);
   const progress = {
@@ -157,6 +206,10 @@ export async function createDrawdownInstrument(s, u, b, services) {
     companyCode: p.companyCode,
     frequencySet: !!r.sapInstrument?.frequencySet,
     feesPosted: r.sapInstrument?.feesPosted || 0,
+    settled: !!r.sapInstrument?.settled,
+    // An earlier Settle whose answer was lost: the deal's ActivityCategory before it.
+    settleCheck: r.sapInstrument?.settleCheck || "",
+    activityCategory: r.sapInstrument?.activityCategory || "",
   };
   try {
     if (!progress.number) progress.number = await createInstrument(p, r, services.instrument);
@@ -188,7 +241,30 @@ export async function createDrawdownInstrument(s, u, b, services) {
         });
       }
     }
-    return { number: progress.number, companyCode: p.companyCode, frequency: r.terms.frequency, via: strategy.via, feesPosted: progress.feesPosted };
+    // The deal is complete: settle it (human, 2026-10-15), once. SAP refusing (or not
+    // answering) does not stop the approval: the deal stands as a contract, its flows blocked
+    // for posting until it is settled (tools/settle-deals.mjs), and the result says why.
+    let settleError = "";
+    if (!progress.settled) {
+      try {
+        const after = await settleInstrument(p, progress.number, services.instrument, progress.settleCheck);
+        Object.assign(progress, { settled: true, settleCheck: "", activityCategory: after.activityCategory });
+      } catch (e) {
+        if (e.settleCheck !== undefined) progress.settleCheck = e.settleCheck;
+        settleError = String(e.message || "").replace(/^Drawdown settlement failed\. Instrument \S+ was created in SAP \(company code \S+\) but is not settled; Approve again to settle it\. /, "");
+        console.error(`SAP_DRAWDOWN_SETTLE_FAILED deal=${p.companyCode}/${progress.number}: ${e.message}`);
+      }
+    }
+    return {
+      number: progress.number,
+      companyCode: p.companyCode,
+      frequency: r.terms.frequency,
+      via: strategy.via,
+      feesPosted: progress.feesPosted,
+      settled: progress.settled,
+      activityCategory: progress.activityCategory,
+      ...(settleError && { settleError }),
+    };
   } catch (e) {
     if (progress.number) e.sapProgress = progress;
     throw e;

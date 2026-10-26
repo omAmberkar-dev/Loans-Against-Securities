@@ -1338,7 +1338,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 <Button type="button" secondary onClick={() => (setDeciding(null), setReason(""), setState((s) => ({ ...s, error: "" })))} disabled={state.busy}>
                   No, go back
                 </Button>
-                <Button type="button" onClick={decideWithRemarks} disabled={state.busy}>
+                <Button type="button" onClick={decideWithRemarks} loading={state.busy}>
                   {deciding === "pushBack" ? (state.busy ? "Pushing back…" : "Yes, Push Back") : state.busy ? "Rejecting…" : "Yes, Reject"}
                 </Button>
               </>
@@ -1357,7 +1357,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 >
                   Push Back
                 </Button>
-                <Button type="button" onClick={approve} disabled={state.busy || blocked} title={blocked ? checks.find(([l]) => l === "error")?.[1] : undefined}>
+                <Button type="button" onClick={approve} loading={state.busy} disabled={blocked} title={blocked ? checks.find(([l]) => l === "error")?.[1] : undefined}>
                   {state.busy ? "Approving…" : "Approve"}
                 </Button>
               </>
@@ -1367,7 +1367,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
               <Button type="button" secondary onClick={() => (setReview(false), setMtab("details"))} disabled={state.busy}>
                 Back to Edit
               </Button>
-              <Button type="button" onClick={confirm} disabled={state.busy}>
+              <Button type="button" onClick={confirm} loading={state.busy}>
                 {resubmit ? (state.busy ? "Resubmitting…" : "Resubmit") : state.busy ? "Confirming…" : "Confirm"}
               </Button>
             </>

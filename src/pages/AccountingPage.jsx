@@ -32,14 +32,14 @@ export function AccountingPage() {
           data.journals.filter((j) => j.status.startsWith("Posted")).length,
           "Stored with local reference numbers",
           Landmark,
-          "teal",
+          "green",
         )}
         {stat(
           "Journal value",
           compact(data.journals.reduce((a, j) => a + j.amount, 0)),
           "Balanced debit and credit entries",
           BarChart3,
-          "purple",
+          "navy",
         )}
       </div>
       <Panel

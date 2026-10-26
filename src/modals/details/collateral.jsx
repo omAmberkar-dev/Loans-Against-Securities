@@ -60,7 +60,7 @@ export function collateralDetail(workspace) {
       )}
       {c.status === "Pending" && (
         <>
-          <h3>Depository pledge progress</h3>
+          <h3 className="section-label">Depository pledge progress</h3>
           <ol className="pledge-flow">
             {data.pledgeStages.map((label, i) => (
               <li
@@ -150,7 +150,7 @@ export function collateralDetail(workspace) {
             form(
               "Request collateral release",
               "releaseRequest",
-              [nf("reference", "Release reason")],
+              [nf("reference", "Release reason", { required: false })],
               {},
               { proposalId: c.proposalId, collateralId: c.id },
             )

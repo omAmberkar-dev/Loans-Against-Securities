@@ -1,0 +1,86 @@
+/*
+ * The Sanction Memo on an application, for maker and checker alike (human, 2026-10-15):
+ * a button that shows the memo (sanctionMemo.js, the business's layout) in a viewer with
+ * Download. Before the checker's approval it says the sanction is pending and names the
+ * Sanction Request No.; once approved, SAP's Sanction No. Product Type's name is SAP's
+ * (GET /api/sap/product-type); if SAP cannot say it, the code alone is shown.
+ */
+import React, { useState } from "react";
+import { Download, FileText } from "lucide-react";
+import { getProductType } from "../../api/endpoints.js";
+import { Button } from "../../components/Button.jsx";
+import { Modal } from "../../components/Modal.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { memoFileName, memoOf, sanctionMemoPdf } from "./sanctionMemo.js";
+
+const typeNames = new Map();
+async function productTypeName(code) {
+  if (!code) return "";
+  if (!typeNames.has(code)) {
+    try {
+      typeNames.set(code, (await getProductType(code)).name || "");
+    } catch {
+      return "";
+    }
+  }
+  return typeNames.get(code);
+}
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export function SanctionMemoButton({ p }) {
+  const { product } = useWorkspace();
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function show() {
+    setBusy(true);
+    try {
+      const memo = memoOf(p, { productName: product(p.productId)?.name || "", productTypeName: await productTypeName(p.loanType), today: today() });
+      const url = URL.createObjectURL(new Blob([sanctionMemoPdf(memo)], { type: "application/pdf" }));
+      setOpen({ url, name: memoFileName(memo), approved: !!memo.sanctionNo, sanctionNo: memo.sanctionNo });
+    } finally {
+      setBusy(false);
+    }
+  }
+  function close() {
+    URL.revokeObjectURL(open.url);
+    setOpen(null);
+  }
+  function save() {
+    const a = Object.assign(document.createElement("a"), { href: open.url, download: open.name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  return (
+    <>
+      <Button secondary onClick={show} disabled={busy} aria-busy={busy || undefined}>
+        <FileText size={14} />
+        Sanction memo
+      </Button>
+      {open && (
+        <Modal
+          title="Sanction Memo"
+          subtitle={open.approved ? `Sanction No ${open.sanctionNo}` : "Pending approval: SAP gives the Sanction No when the checker approves"}
+          onClose={close}
+          wide="full"
+        >
+          <div className="modal-body">
+            <iframe className="memo-frame" title="Sanction Memo" src={open.url} />
+          </div>
+          <footer className="modal-foot">
+            <Button secondary onClick={close}>
+              Close
+            </Button>
+            <Button onClick={save}>
+              <Download size={14} />
+              Download
+            </Button>
+          </footer>
+        </Modal>
+      )}
+    </>
+  );
+}

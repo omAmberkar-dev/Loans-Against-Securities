@@ -60,7 +60,7 @@ export function RiskPage() {
           data.runs[0]?.date || "Not run",
           "Interest accrual, DPD and limit checks",
           Clock,
-          "teal",
+          "green",
         )}
       </div>
       {tabs([

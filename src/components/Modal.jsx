@@ -1,9 +1,19 @@
 import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 /* Open dialogs, innermost last. A dialog opened over another (an error over the
    application under review) is the only one that answers Esc and keeps Tab. */
 const open = [];
-export function Modal({ title, subtitle, onClose, children, wide = false }) {
+/*
+ * Every dialog is drawn at the end of <body> (a portal), not where it is declared. A dialog
+ * opened from inside another one (the Sanction / Drawdown Memo from an application's footer)
+ * was otherwise nested in that footer, whose sticky stacking context put the outer dialog's
+ * header and its close button over the inner dialog: two close buttons, the outer one
+ * closing the wrong dialog. React events still bubble through the component tree.
+ */
+/* `band`: the blue header band (white type), for the workflow dialogs — an application,
+   a customer, a form. The small outcome and confirmation dialogs pass band={false}. */
+export function Modal({ title, subtitle, onClose, children, wide = false, band = true }) {
   const ref = useRef();
   useEffect(() => {
     const old = document.activeElement;
@@ -43,7 +53,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
       old?.focus();
     };
   }, []);
-  return (
+  return createPortal(
     <div
       className="overlay"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -57,7 +67,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
         aria-modal="true"
         aria-label={title}
       >
-        <header className="modal-head">
+        <header className={"modal-head" + (band ? " band" : "")}>
           <div>
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
@@ -73,6 +83,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false }) {
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

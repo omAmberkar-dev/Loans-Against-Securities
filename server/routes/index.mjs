@@ -7,6 +7,8 @@ import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
+import { getDpdReport } from "../controllers/report.controller.mjs";
+import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
   emailVerificationStatus,
   verifyIdentity,
@@ -17,6 +19,8 @@ import {
 } from "../controllers/vendor-request.controller.mjs";
 import {
   getAllocationBook,
+  getCustomerDetails,
+  getProductType,
   getBusinessPartners,
   getCollateralMaster,
   getCompanyCodes,
@@ -41,6 +45,8 @@ export const routes = [
   { method: "GET", path: "/api/state", handler: getState },
   { method: "GET", path: "/api/scenario", handler: getScenario },
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
+  // Reports & audit: DPD / Ageing report, generated read-only from SAP dues.
+  { method: "GET", path: "/api/reports/dpd", handler: getDpdReport },
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },
@@ -58,6 +64,18 @@ export const routes = [
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
+  // The Invoicing screen (sap-posting.controller.mjs): the Invoice Report (read only) and its
+  // Post to Finance (TBB1 per deal; checker only, a test run unless testRun is false).
+  { method: "GET", path: "/api/sap/invoice-report", handler: getInvoiceReport },
+  { method: "POST", path: "/api/sap/invoice-posting", handler: postInvoice },
+  // A customer's name, address and GSTIN for its invoice PDF (read only).
+  { method: "GET", path: "/api/sap/customer-details", handler: getCustomerDetails },
+  // One TRM product type's name, for the Sanction Memo (read only).
+  { method: "GET", path: "/api/sap/product-type", handler: getProductType },
+  // Postings to SAP (sap-posting.controller.mjs): checker only, a test run unless testRun is false.
+  { method: "GET", path: "/api/sap/treasury-flows", handler: getTreasuryFlows },
+  { method: "POST", path: "/api/sap/flow-posting", handler: postTreasuryFlows },
+  { method: "POST", path: "/api/sap/journal-entry", handler: postJournalEntryRequest },
   { method: "GET", path: "/api/sap/prepayment-book", handler: getPrepaymentBook },
   { method: "GET", path: "/api/sap/prepayment-posting", handler: getPrepaymentPosting },
   { method: "POST", path: "/api/command", handler: runCommand },

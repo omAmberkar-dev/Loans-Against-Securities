@@ -41,7 +41,7 @@ import {
   keyOf,
 } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, sapStamp } from "./loan-sanction.mjs";
+import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, RETURNED_STATUS, sapStamp } from "./loan-sanction.mjs";
 import { readBusinessPartners } from "./lookups.mjs";
 import { readAll } from "./security-class.mjs";
 
@@ -52,6 +52,9 @@ export const LAS_DRAWDOWN_SET = "LasDrawdown";
 
 /* The service's status property, if it has one (config: defaults.StatusProperty). */
 export const statusPropertyOf = (service) => String(service?.defaults?.StatusProperty ?? "").trim();
+/* The service's remarks property (config: defaults.RemarksProperty; "Remark" since
+   2026-10-19): the checker's Reject reason, written with the status. */
+export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksProperty ?? "").trim();
 
 /* The request as LAS saves it (amount and terms already checked; terms stored as their
    values) → the create body, each coded term passed as its key. */
@@ -82,7 +85,7 @@ export function buildLasDrawdownPayload(p, r, statusProperty = "") {
 /* SAP's status codes → the status LAS shows; anything else is shown as SAP holds it.
    Looked up when called: loan-sanction.mjs and this module import each other. */
 const statusText = (code) =>
-  ({ [CREATE_STATUS]: "Pending", [APPROVED_STATUS]: "Approved", [REJECTED_STATUS]: "Rejected", "04": "Returned" })[code];
+  ({ [CREATE_STATUS]: "Pending", [APPROVED_STATUS]: "Approved", [REJECTED_STATUS]: "Rejected", [RETURNED_STATUS]: "Returned" })[code];
 export const drawdownRowPath = (companyCode, srNo) =>
   `${LAS_DRAWDOWN_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
 
@@ -98,11 +101,14 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
   if (r?.type !== "Drawdown" || !r.sapSrNo) return undefined;
   command(structuredClone(s), u, "requestDecide", b);
   const p = s.proposals.find((x) => x.id === r.proposalId);
-  const status = b.decision === "Approve" ? APPROVED_STATUS : REJECTED_STATUS;
-  const statusProperty = statusPropertyOf(service);
-  // An approval records the drawdown's TRM deal; a status only where the service has one.
+  const status = b.decision === "Approve" ? APPROVED_STATUS : b.decision === "Reject" ? REJECTED_STATUS : RETURNED_STATUS;
+  const statusProperty = statusPropertyOf(service),
+    remarksProperty = remarksPropertyOf(service);
+  // An approval records the drawdown's TRM deal; a status only where the service has one;
+  // a rejection its reason, with that status.
   const body = {
     ...(statusProperty && { [statusProperty]: status }),
+    ...(statusProperty && remarksProperty && b.decision !== "Approve" && { [remarksProperty]: String(b.reason ?? "").trim().slice(0, 255) }),
     ...(transactionNo && { TransactionNo: transactionNo }),
   };
   // Nothing SAP's row can hold changes (a Reject while the service has no status).
@@ -123,6 +129,34 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
     if (res.status === 502)
       throw sapFailed(`SAP could not be reached, so the decision was not confirmed on drawdown ${r.sapSrNo}. ${odataErrorMessage(res.body)} Refresh the queue to see whether SAP applied it before deciding again.`, 503);
     throw sapFailed(`SAP did not record the decision on drawdown ${r.sapSrNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  }
+}
+
+/* Reopens the same SAP row for its maker; it is never POSTed as a duplicate. */
+export async function resubmitDrawdownRow(s, u, b, service) {
+  const draft = structuredClone(s);
+  command(draft, u, "drawdownResubmit", b);
+  const r = draft.requests.find((x) => x.id === b.id),
+    p = draft.proposals.find((x) => x.id === r.proposalId),
+    statusProperty = statusPropertyOf(service);
+  if (!statusProperty) throw new DomainError("Drawdown resubmission is unavailable: SAP's LasDrawdown service has no status field.");
+  const path = drawdownRowPath(p.companyCode, r.sapSrNo);
+  const failed = (message, code) => Object.assign(new DomainError(message, code), { audit: "SAP_LAS_DRAWDOWN_FAILED" });
+  for (let attempt = 1; ; attempt++) {
+    const read = await sapRequest(service, "GET", path);
+    if (read.status === 502) throw failed(`SAP could not be reached, so drawdown ${r.sapSrNo} was not resubmitted. ${odataErrorMessage(read.body)}`, 503);
+    if (read.status === 404) throw failed(`SAP has no drawdown ${r.sapSrNo} in company code ${p.companyCode}.`, 404);
+    const etag = read.body?.["@odata.etag"];
+    if (read.status !== 200 || !etag) throw failed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so it cannot be resubmitted safely.`, 502);
+    if (String(read.body[statusProperty] ?? "") !== RETURNED_STATUS)
+      throw new DomainError(`Drawdown ${r.sapSrNo} is no longer returned by the checker. Refresh the list.`, 409);
+    const body = buildLasDrawdownPayload(p, r, statusProperty);
+    delete body.CompanyCode;
+    const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
+    if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status: CREATE_STATUS };
+    if (res.status === 412 && attempt === 1) continue;
+    if (res.status === 502) throw failed(`SAP could not confirm the resubmission of drawdown ${r.sapSrNo}. Refresh the queue to see whether SAP applied it.`, 503);
+    throw failed(`SAP did not resubmit drawdown ${r.sapSrNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
   }
 }
 

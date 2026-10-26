@@ -2,6 +2,8 @@
  * The one place the frontend talks HTTP. A payload makes the call a JSON POST;
  * a non-2xx response throws an Error carrying the server's message.
  */
+import { httpFailureMessage } from "../utils/messages.js";
+
 export async function request(path, payload) {
   const r = await fetch("/api" + path, {
     credentials: "same-origin",
@@ -26,11 +28,13 @@ export async function request(path, payload) {
       d?.error ||
         (r.status >= 500 && !d
           ? `The LAS server did not answer (HTTP ${r.status}). Check that it is running (npm run dev) and try again.`
-          : `Request failed (HTTP ${r.status}).`),
+          : httpFailureMessage(r.status)),
     );
     /* For a caller that reads more than the message: the status, the server's whole answer
        and, when it asks the caller to wait, the seconds (email verification's resend limit). */
     e.status = r.status;
+    // The form field the server says is wrong, so the screen can take the user to it.
+    if (d?.field) e.field = d.field;
     e.body = d;
     e.retryAfter = Number(d?.retry_after ?? r.headers?.get("Retry-After")) || 0;
     throw e;

@@ -1,15 +1,47 @@
 import React from "react";
-export function Panel({ title, subtitle, action, children, className = "" }) {
+/*
+ * Card: the one surface every page is built from — white (light) or a raised dark
+ * surface (dark), a 1px border, a header with its title, a line of context and its
+ * action, then its content. Panel is the same component under the name the screens
+ * already use.
+ */
+export function Card({ title, subtitle, action, children, className = "" }) {
   return (
-    <section className={"panel " + className}>
-      <header className="panel-head">
-        <div>
-          <h3>{title}</h3>
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-        {action}
-      </header>
+    <section className={"panel card" + (className ? " " + className : "")}>
+      {(title || action) && (
+        <header className="panel-head">
+          <div>
+            <h3>{title}</h3>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          {action}
+        </header>
+      )}
       {children}
     </section>
   );
+}
+export const Panel = Card;
+
+/*
+ * Section: one logical group inside a card or dialog — a heading over a thin divider,
+ * then its fields. Sections are separated by space and a rule, never by another box.
+ */
+export function Section({ title, action, children, className = "" }) {
+  return (
+    <div className={"card-section" + (className ? " " + className : "")}>
+      {title && (
+        <div className="card-section-head">
+          <h3 className="section-label">{title}</h3>
+          {action}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/* SectionCard: a card that holds one section of a workflow (a form part, a summary). */
+export function SectionCard({ className = "", ...props }) {
+  return <Card {...props} className={"section-card" + (className ? " " + className : "")} />;
 }

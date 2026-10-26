@@ -33,6 +33,7 @@ import {
 import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
+import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, request }) {
   const { reload } = useWorkspace();
@@ -145,6 +146,15 @@ export function VendorRequestScreen({ onClose, request }) {
       setSubmitError(
         err.message || "The request could not be sent. Please try again.",
       );
+      // The field the server says is wrong: its step, its message under it, and focus.
+      const step = err.field ? STEP_FIELDS.findIndex((names) => names.includes(err.field)) : -1;
+      if (step !== -1) {
+        goTo(step + 1);
+        setTimeout(() => {
+          form.setError(err.field, err.message);
+          flagField(err.field);
+        }, 0);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -188,6 +198,7 @@ export function VendorRequestScreen({ onClose, request }) {
         onBack={() => goTo(3)}
         submitting={submitting}
         declarationsComplete={declarationsComplete}
+        editing={editing}
       />
     );
   };

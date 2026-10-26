@@ -1,0 +1,1799 @@
+/*
+ * Components: the design system's reusable parts. Each block names the component
+ * (components/*.jsx) it styles. Reads tokens.css only — no colour literals.
+ */
+
+/* ── LoadingDots (components/LoadingDots.jsx) ───────────────────────────
+   Yellow · red · green · grey, lit one after another. */
+.loading-dots {
+  --dot: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--dot) * 0.75);
+  vertical-align: middle;
+}
+.loading-dots.sm {
+  --dot: 5px;
+}
+.loading-dots.lg {
+  --dot: 12px;
+}
+.loading-dots i {
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  opacity: 0.4;
+  transform: scale(0.6);
+  animation: dot-pulse 1.2s var(--ease) infinite;
+}
+.loading-dots i:nth-child(1) {
+  --c: var(--loader-yellow);
+}
+.loading-dots i:nth-child(2) {
+  --c: var(--loader-red);
+  animation-delay: 0.3s;
+}
+.loading-dots i:nth-child(3) {
+  --c: var(--loader-green);
+  animation-delay: 0.6s;
+}
+.loading-dots i:nth-child(4) {
+  --c: var(--loader-grey);
+  animation-delay: 0.9s;
+}
+.loading-dots i {
+  background: var(--c);
+}
+/* One dot large at a time, the others small: yellow → red → green → grey. */
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.6);
+  }
+  10%,
+  18% {
+    opacity: 1;
+    transform: scale(1.35);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 28%, transparent), 0 0 12px var(--c);
+  }
+  28% {
+    opacity: 0.4;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-dots i {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}
+/* On a filled button the dots sit on blue / red: give them a light keyline. */
+.button:not(.secondary) .loading-dots i {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7);
+}
+
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+.loading-state strong {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.loading-state p {
+  margin: 0;
+  max-width: 44ch;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.loading-state.page {
+  gap: var(--space-4);
+}
+.loading-state.page .illo {
+  margin-bottom: var(--space-2);
+}
+/* The full-screen holders (App.jsx): first load, session check, load failure. */
+.loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--background);
+}
+
+/* ── Illustration (components/Illustration.jsx) ──────────────────────── */
+.illo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.illo .s {
+  fill: var(--illo-surface);
+}
+.illo .p {
+  fill: var(--illo-paper);
+}
+.illo .l {
+  stroke: var(--illo-line);
+  stroke-width: 1.5;
+}
+.illo .lf {
+  fill: var(--illo-line);
+}
+.illo .b {
+  fill: var(--illo-blue);
+}
+.illo .bs {
+  fill: var(--illo-blue-soft);
+}
+.illo .k {
+  fill: var(--illo-ink);
+}
+.illo .y {
+  fill: var(--status-warning);
+}
+.illo .r {
+  fill: var(--status-error);
+}
+.illo .g {
+  fill: var(--status-success);
+}
+.illo .n {
+  fill: var(--status-neutral);
+}
+.illo .wf {
+  fill: var(--illo-on-accent);
+}
+.illo .ws {
+  stroke: var(--illo-on-accent);
+}
+
+/* ── EmptyState (components/EmptyState.jsx) ──────────────────────────── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+}
+.empty-state .illo {
+  margin-bottom: var(--space-2);
+}
+.empty-title {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.empty-state small {
+  max-width: 46ch;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+.empty-action {
+  margin-top: var(--space-3);
+}
+.empty-state.compact,
+.modal .empty-state {
+  padding: var(--space-6) var(--space-4);
+}
+
+/* ── Button (components/Button.jsx) ──────────────────────────────────── */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--primary-fill);
+  background: var(--primary-fill);
+  color: var(--text-on-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+:root[data-theme="dark"] .button:hover:not(:disabled):not(.secondary):not(.danger) {
+  background: var(--primary-active);
+  border-color: var(--primary-active);
+}
+.button:active:not(:disabled) {
+  background: var(--primary-active);
+  border-color: var(--primary-active);
+}
+.button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.button.secondary {
+  background: transparent;
+  border-color: var(--primary-blue);
+  color: var(--text-primary);
+}
+.button.secondary:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary-blue);
+}
+.button.secondary:active:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary-active);
+}
+.button.danger {
+  background: var(--status-error-fill);
+  border-color: var(--status-error-fill);
+  color: var(--text-on-primary);
+}
+.button.danger:hover:not(:disabled),
+.button.danger:active:not(:disabled) {
+  background: var(--status-error);
+  border-color: var(--status-error);
+}
+.button.secondary.danger {
+  background: transparent;
+  border-color: var(--status-error);
+  color: var(--text-primary);
+}
+.button.secondary.danger:hover:not(:disabled) {
+  background: var(--status-error-soft);
+}
+.button.small {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  gap: 6px;
+}
+.button svg {
+  flex-shrink: 0;
+}
+/* Busy, not unavailable: a button showing the dots stays legible. */
+.button:disabled:has(.loading-dots) {
+  opacity: 0.85;
+  cursor: progress;
+}
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.icon-button svg {
+  color: currentColor;
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--primary-blue);
+  text-underline-offset: 3px;
+}
+.text-button svg {
+  color: var(--primary-blue);
+}
+.text-button:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
+}
+.text-button.danger-text {
+  text-decoration-color: var(--status-error);
+}
+.button-row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.row-actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
+/* ── StatusBadge (components/Badge.jsx) ──────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--status-info-border);
+  background: var(--status-info-soft);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.badge svg {
+  color: var(--status-info);
+}
+.badge.green {
+  background: var(--status-success-soft);
+  border-color: var(--status-success-border);
+}
+.badge.green svg {
+  color: var(--status-success);
+}
+.badge.amber {
+  background: var(--status-warning-soft);
+  border-color: var(--status-warning-border);
+}
+.badge.amber svg {
+  color: var(--status-warning);
+}
+.badge.red {
+  background: var(--status-error-soft);
+  border-color: var(--status-error-border);
+}
+.badge.red svg {
+  color: var(--status-error);
+}
+.badge.grey {
+  background: var(--status-neutral-soft);
+  border-color: var(--status-neutral-border);
+}
+.badge.grey svg {
+  color: var(--status-neutral);
+}
+
+/* ── Card / Panel (components/Panel.jsx) ─────────────────────────────── */
+.panel {
+  min-width: 0;
+  margin-bottom: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+:root[data-theme="dark"] .panel {
+  background: var(--surface);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+}
+/* The card title carries a short blue bar: the product's mark on every work surface. */
+.panel-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+.panel-head h3::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--primary-blue);
+  flex-shrink: 0;
+}
+.panel.danger-panel .panel-head h3::before {
+  background: var(--status-error);
+}
+.panel.danger-panel {
+  border-top: 3px solid var(--status-error);
+}
+.panel-head p {
+  margin: 4px 0 0;
+  padding-left: 12px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.panel-head > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+/* Content placed straight in a card gets the card's padding. */
+.panel > p,
+.panel > .notice,
+.panel > .error,
+.panel > .loading-state,
+.panel > .muted {
+  margin-left: var(--space-6);
+  margin-right: var(--space-6);
+}
+.panel > .error:last-child,
+.panel > .notice:last-child {
+  margin-bottom: var(--space-6);
+}
+.panel-note {
+  margin: var(--space-4) var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  max-width: 90ch;
+}
+.panel-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.panel-summary b {
+  color: var(--text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Section: a subsection inside a card or dialog — a heading over a hairline. */
+.card-section + .card-section {
+  margin-top: var(--space-6);
+}
+.card-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-8) 0 var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.section-label::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--primary-blue);
+  flex-shrink: 0;
+}
+.modal-body > .section-label:first-child,
+.modal-body > .error:first-child + .section-label {
+  margin-top: 0;
+}
+
+/* ── KPI cards (components/StatCard.jsx) ─────────────────────────────── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* A white card: the label with its tone's dot, the icon tile, the figure, the caption,
+   and the tone's accent rail along the foot. */
+.stat {
+  --tone: var(--primary-blue);
+  --tone-soft: var(--primary-soft);
+  position: relative;
+  min-width: 0;
+  padding: var(--space-5) var(--space-5) calc(var(--space-5) + 4px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.stat.tone-green {
+  --tone: var(--status-success);
+  --tone-soft: var(--status-success-soft);
+}
+.stat.tone-amber {
+  --tone: var(--status-warning);
+  --tone-soft: var(--status-warning-soft);
+}
+.stat.tone-red {
+  --tone: var(--status-error);
+  --tone-soft: var(--status-error-soft);
+}
+.stat.tone-navy {
+  --tone: var(--dark-blue);
+  --tone-soft: var(--status-neutral-soft);
+}
+.stat::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--tone);
+}
+.stat > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.stat > div > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.stat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex-shrink: 0;
+}
+.stat strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.stat > small {
+  display: block;
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--divider);
+  font-size: var(--text-xs);
+}
+/* Featured: the figure a page leads with, as a blue card with white type. */
+.stat.featured {
+  border-color: var(--band-border);
+  background: var(--band-bg);
+  box-shadow: var(--shadow-md);
+}
+.stat.featured::after {
+  background: var(--nav-indicator);
+}
+.stat.featured > div > span,
+.stat.featured > small {
+  color: var(--text-on-nav-secondary);
+}
+.stat.featured strong {
+  color: var(--text-on-primary);
+}
+.stat.featured > small {
+  border-top-color: var(--nav-input-border);
+}
+.stat.featured .stat-dot {
+  background: var(--nav-indicator);
+}
+.stat.featured .tone-icon {
+  background: var(--nav-active);
+  color: var(--text-on-primary);
+}
+/* Tone icon tiles: tint behind, coloured icon, never coloured type. */
+.tone-icon,
+.attention > i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  font-style: normal;
+  flex-shrink: 0;
+  background: var(--primary-soft);
+  color: var(--primary-blue);
+}
+:is(.tone-icon, .attention > i).green {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+:is(.tone-icon, .attention > i).amber {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+:is(.tone-icon, .attention > i).red {
+  background: var(--status-error-soft);
+  color: var(--status-error);
+}
+:is(.tone-icon, .attention > i).navy {
+  background: var(--status-neutral-soft);
+  color: var(--dark-blue);
+}
+/* A KPI card that opens something (the report summary). */
+button.stat {
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+button.stat:hover {
+  border-color: var(--primary-soft-border);
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Summary strip: figures across the top of a page ─────────────────── */
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.summary-strip span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary-blue);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.summary-strip b {
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Notices, errors, results ────────────────────────────────────────── */
+.notice,
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--status-info-border);
+  border-left: 4px solid var(--status-info);
+  border-radius: var(--radius-md);
+  background: var(--status-info-soft);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+.notice svg {
+  color: var(--status-info);
+  margin-top: 2px;
+}
+.notice.amber {
+  border-color: var(--status-warning-border);
+  border-left-color: var(--status-warning);
+  background: var(--status-warning-soft);
+}
+.notice.amber svg {
+  color: var(--status-warning);
+}
+.error {
+  display: block;
+  border-color: var(--status-error-border);
+  border-left-color: var(--status-error);
+  background: var(--status-error-soft);
+}
+.global-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.global-error button {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 20px;
+  line-height: 1;
+}
+.global-error button:hover {
+  background: var(--status-error-border);
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+.result-lines {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--status-success-border);
+  border-left: 4px solid var(--status-success);
+  border-radius: var(--radius-md);
+  background: var(--status-success-soft);
+}
+.result-error .result-lines {
+  border-color: var(--status-error-border);
+  border-left-color: var(--status-error);
+  background: var(--status-error-soft);
+}
+.result-lines > svg {
+  color: var(--status-success);
+  flex: none;
+  margin-top: 1px;
+}
+.result-error .result-lines > svg {
+  color: var(--status-error);
+}
+.result p {
+  margin: 0 0 6px;
+  line-height: 1.55;
+}
+.result p:last-child {
+  margin-bottom: 0;
+}
+.result p:first-child {
+  font-weight: 650;
+}
+
+/* ── Tabs (components/Tabs.jsx) ──────────────────────────────────────── */
+/* A white strip on the canvas; the selected tab has a blue underline and a pale blue
+   fill. Type stays black / white. */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tabs button {
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.tabs button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.tabs button::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--space-2) 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+}
+.tabs button.active {
+  background: var(--primary-soft);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.tabs button.active::after {
+  background: var(--primary-blue);
+}
+
+/* ── Table (components/Table.jsx) ────────────────────────────────────── */
+/* A table is a white workspace: its toolbar (search, filters, count, export) sits
+   inside the surface on a faint inset, then a tinted header row, then the rows. */
+.data-table {
+  min-width: 0;
+}
+.table-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-subtle);
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 300px;
+  color: var(--primary-blue);
+}
+.search svg {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+.search input {
+  min-height: 34px;
+  padding-left: 34px;
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+.table-tools select {
+  width: auto;
+  min-width: 150px;
+  min-height: 34px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: var(--text-sm);
+}
+.table-count {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--primary-soft);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* Filters: the pick lists, the date range and Reset share one wrapping row. A filter
+   that is set reads blue-edged on a pale blue fill, so what is applied is visible at a
+   glance; Reset is disabled until something is. */
+.table-tools {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.table-filters-label {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary-blue);
+}
+.table-tools select.is-set {
+  border-color: var(--primary-blue);
+  background-color: var(--primary-soft);
+  font-weight: 600;
+}
+.date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.date-range > svg {
+  color: var(--primary-blue);
+}
+.date-range.is-set {
+  border-color: var(--primary-blue);
+  background: var(--primary-soft);
+}
+.date-range-label {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.date-range input {
+  width: 132px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+.date-range input:focus {
+  box-shadow: none;
+  outline: 2px solid var(--primary-blue);
+  outline-offset: 0;
+}
+.table-reset svg {
+  color: var(--primary-blue);
+}
+.table-reset:not(:disabled):hover svg {
+  animation: spin-back 0.5s var(--ease);
+}
+@keyframes spin-back {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+.table-wrap {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 11px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-head);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+th:first-child,
+td:first-child {
+  padding-left: var(--space-6);
+}
+th:last-child,
+td:last-child {
+  padding-right: var(--space-6);
+}
+th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+th svg {
+  opacity: 0.4;
+}
+th button:hover svg {
+  opacity: 0.8;
+  color: var(--primary-blue);
+}
+th svg.sorted {
+  opacity: 1;
+  color: var(--primary-blue);
+}
+th[aria-sort] {
+  box-shadow: inset 0 -2px 0 var(--primary-blue);
+}
+/* Amount columns: right-aligned so figures line up on their last digit. */
+th.numeric,
+td.numeric {
+  text-align: right;
+  white-space: nowrap;
+}
+th.numeric button.numeric {
+  justify-content: flex-end;
+  width: 100%;
+}
+td {
+  padding: 14px var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+/* Secondary detail in a cell sits on the same line, after a middot. */
+td small {
+  display: inline;
+  margin-left: 7px;
+  font-size: var(--text-xs);
+}
+td small::before {
+  content: "· ";
+}
+td b {
+  font-weight: 600;
+}
+td.wrap {
+  white-space: normal;
+  min-width: 240px;
+  line-height: 1.6;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+tbody tr {
+  transition: background-color 0.12s var(--ease);
+}
+/* Hover: a pale blue row with a blue marker on its leading edge. */
+tbody tr:hover td {
+  background: var(--surface-hover);
+}
+tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary-blue);
+}
+tfoot td {
+  background: var(--surface-head);
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  font-weight: 700;
+}
+/* The first cell opens the record: black / white type, blue underline. */
+.table-link {
+  padding: 0;
+  color: var(--text-primary);
+  text-align: left;
+  font-size: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: var(--primary-soft-border);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.table-link:hover {
+  text-decoration-color: var(--primary-blue);
+}
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.table-footer > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.table-footer > div > span {
+  font-variant-numeric: tabular-nums;
+}
+/* A table inside a dialog (collateral lines of an application) is its own white frame. */
+.modal-body .data-table {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.modal-body .data-table .table-tools {
+  border-top: 0;
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+.modal-body .data-table :is(th, td):first-child {
+  padding-left: var(--space-4);
+}
+.modal-body .data-table :is(th, td):last-child {
+  padding-right: var(--space-4);
+}
+.modal-body .data-table .table-footer {
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+/* The hand-built line tables in forms (CollateralLines, DrawdownCollateral). */
+.form-grid .table-wrap {
+  background: var(--surface);
+}
+.form-grid .table-wrap table th:first-child,
+.form-grid .table-wrap table td:first-child {
+  padding-left: 8px;
+}
+.form-grid .table-wrap table th:last-child,
+.form-grid .table-wrap table td:last-child {
+  padding-right: 8px;
+}
+
+/* ── Field / Form (components/Field.jsx, Form.jsx, FormSection.jsx) ──── */
+.form-grid {
+  --form-pad: var(--space-6);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+.form-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.form-grid .span-2 {
+  grid-column: span 2;
+}
+/* In a dialog the form is a white work surface on the grey canvas. */
+.modal form .form-grid {
+  padding: var(--form-pad);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.field > span {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+/* The required marker: a black / white asterisk, never a coloured one. */
+.field em,
+.field > span > b {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.field small {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+/* A message under a field (role="alert"): a red marker, black / white words. */
+.field small[role="alert"],
+.form-grid small[role="alert"] {
+  color: var(--text-primary);
+}
+.field small[role="alert"] em,
+.form-grid small[role="alert"] em {
+  font-style: normal;
+  color: var(--text-primary);
+}
+.field small[role="alert"]::before,
+.form-grid small[role="alert"]::before {
+  content: "!";
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--status-error);
+  color: var(--text-on-primary);
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+/* Editable: white with a blue bar on the left while it has focus. */
+.field:focus-within > span {
+  color: var(--text-primary);
+}
+.field:not(.is-readonly):focus-within > :is(input, select, textarea, .combo .combo-trigger) {
+  box-shadow: inset 3px 0 0 var(--primary-blue), var(--focus-ring);
+}
+.field textarea {
+  min-height: 84px;
+}
+.field > input[type="checkbox"] {
+  margin-top: 4px;
+}
+/* Read-only (ReadonlyField): grey surface, grey border, a lock at the leading edge. */
+.readonly-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.readonly-control > svg {
+  position: absolute;
+  left: 11px;
+  color: var(--status-neutral);
+  pointer-events: none;
+}
+.readonly-control input {
+  padding-left: 32px;
+  border-style: dashed;
+  border-color: var(--status-neutral-border);
+  background: var(--surface-readonly);
+  color: var(--text-primary);
+  font-weight: 550;
+}
+.form-section {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+/* In a dialog form, a section heading is a tinted header row across the surface. */
+.modal form .form-grid > .form-section {
+  margin: 0 calc(var(--form-pad) * -1);
+  padding: var(--space-3) var(--form-pad);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-head);
+  font-size: var(--text-md);
+}
+.modal form .form-grid > .form-section:first-child {
+  margin-top: calc(var(--form-pad) * -1);
+  border-top: 0;
+}
+.modal form .form-grid > .form-section:not(:first-child) {
+  margin-top: var(--space-3);
+}
+
+/* ── Detail views (modals/details/*) ─────────────────────────────────── */
+/* Each group of label / value pairs is a white surface on the dialog's grey canvas,
+   under its section heading. */
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.modal.wide .details-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.details-grid > div {
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--primary-soft-border);
+}
+.details-grid dt {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.details-grid dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.detail-heading > span:last-child:not(.badge) {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.detail-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--primary-soft-border);
+  border-left: 4px solid var(--primary-blue);
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+}
+.panel > .detail-stats {
+  margin: 0 var(--space-6) var(--space-6);
+}
+.detail-stats small {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--text-xs);
+}
+.detail-stats b {
+  color: var(--text-primary);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.document-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.document-list a {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.document-list a:hover {
+  border-color: var(--primary-blue);
+  background: var(--surface-hover);
+}
+.document-list a > svg {
+  color: var(--primary-blue);
+}
+.document-list span {
+  flex: 1;
+}
+.document-list small {
+  display: block;
+  margin-top: 2px;
+}
+.upload-form {
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  border: 1px dashed var(--primary-soft-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.upload-form .form-grid {
+  margin: var(--space-4) 0;
+}
+.notification-body {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+/* ── Modal (components/Modal.jsx) ────────────────────────────────────── */
+/* An elevated dialog: a blue header band (workflow dialogs) or a plain header (outcome
+   and confirmation dialogs), then a grey canvas holding white sections. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--overlay);
+  animation: overlay-in 0.16s var(--ease);
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 700px;
+  max-width: 100%;
+  max-height: 90vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--canvas-inset);
+  box-shadow: var(--shadow-lg);
+  overflow: auto;
+  animation: modal-in 0.2s var(--ease);
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+.modal.wide {
+  width: 1060px;
+}
+.modal.wide.full {
+  width: 1260px;
+}
+.modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-elevated);
+  flex-shrink: 0;
+}
+.modal-head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.modal-head p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.modal-head .icon-button {
+  margin: -6px -8px 0 0;
+}
+/* The blue header band: white type, a ring ornament, a white close button. */
+.modal-head.band {
+  overflow: hidden;
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-6);
+  border-bottom-color: var(--band-border);
+  background: var(--band-bg);
+}
+.modal-head.band::after {
+  content: "";
+  position: absolute;
+  right: 40px;
+  top: -120px;
+  width: 220px;
+  height: 220px;
+  border: 36px solid var(--band-ring);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.modal-head.band h2 {
+  color: var(--text-on-primary);
+}
+.modal-head.band p {
+  color: var(--text-on-nav-secondary);
+}
+.modal-head.band .icon-button {
+  position: relative;
+  z-index: 1;
+  color: var(--text-on-primary);
+}
+.modal-head.band .icon-button:hover {
+  background: var(--nav-active);
+  color: var(--text-on-primary);
+}
+.modal-head.band .icon-button:focus-visible {
+  outline-color: var(--text-on-primary);
+}
+.modal-body {
+  padding: var(--space-6);
+}
+.modal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+.modal form > .modal-foot {
+  justify-content: flex-end;
+}
+
+/* ── Combo (components/Combo.jsx) ────────────────────────────────────── */
+.combo-trigger {
+  width: 100%;
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 7px 12px;
+  text-align: left;
+  font: inherit;
+  font-size: var(--text-md);
+}
+.combo-trigger:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+}
+.combo-trigger > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.combo-trigger > svg {
+  flex: none;
+  color: var(--text-tertiary);
+  transition: transform 0.15s var(--ease);
+}
+.combo.open .combo-trigger {
+  border-color: var(--primary-blue);
+  box-shadow: var(--focus-ring);
+}
+.combo.open .combo-trigger > svg {
+  transform: rotate(180deg);
+}
+.combo-trigger:disabled {
+  background: var(--surface-readonly);
+  border-color: var(--border);
+  cursor: default;
+  opacity: 1;
+}
+.combo-trigger[aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+.combo-placeholder {
+  color: var(--text-tertiary);
+}
+.combo-panel {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.combo-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-tertiary);
+}
+.combo-search input {
+  min-height: 26px;
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+}
+.combo-search input:focus {
+  box-shadow: none;
+}
+.combo-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.combo-list:focus-visible {
+  outline: none;
+}
+.combo-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  cursor: pointer;
+}
+.combo-list li.active {
+  background: var(--surface-hover);
+}
+.combo-list li.selected {
+  font-weight: 650;
+  background: var(--primary-soft);
+}
+.combo-list li.selected svg {
+  color: var(--primary-blue);
+}
+.combo-list li.combo-empty {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* ── Tooltip (components/Tooltip.jsx) ────────────────────────────────── */
+.tooltip {
+  position: fixed;
+  z-index: 1100;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  animation: tooltip-in 0.12s ease-out;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+.tooltip.below {
+  animation-name: tooltip-in-below;
+}
+@keyframes tooltip-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* ── Notification (components/Notification.jsx) ──────────────────────── */
+.toast {
+  --tone: var(--status-success);
+  --tone-soft: var(--status-success-soft);
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(460px, calc(100vw - 32px));
+  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  animation: toast-in 0.22s var(--ease);
+}
+.toast.warning {
+  --tone: var(--status-warning);
+  --tone-soft: var(--status-warning-soft);
+}
+.toast.info {
+  --tone: var(--status-info);
+  --tone-soft: var(--status-info-soft);
+}
+.toast-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--tone-soft);
+  color: var(--tone);
+  flex-shrink: 0;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ── Small parts ─────────────────────────────────────────────────────── */
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--primary-fill);
+  color: var(--text-on-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.date-chip svg {
+  color: var(--primary-blue);
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--chart-1);
+}
+.legend i:nth-of-type(2) {
+  margin-left: var(--space-2);
+  background: var(--chart-2);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .form-grid.cols-3,
+  .modal.wide .details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .form-grid,
+  .form-grid.cols-3,
+  .details-grid,
+  .modal.wide .details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form-grid .span-2 {
+    grid-column: auto;
+  }
+  .detail-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .table-tools {
+    flex-wrap: wrap;
+    padding: var(--space-3) var(--space-4);
+  }
+  .search {
+    width: 100%;
+  }
+  .table-tools select {
+    flex: 1;
+    min-width: 0;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: var(--space-4);
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: var(--space-4);
+  }
+  .table-footer {
+    padding: var(--space-3) var(--space-4);
+  }
+  .panel-head {
+    flex-wrap: wrap;
+    padding: var(--space-4);
+  }
+  .panel-note {
+    margin-left: var(--space-4);
+    margin-right: var(--space-4);
+  }
+  .overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal,
+  .modal.wide,
+  .modal.wide.full {
+    width: 100%;
+    max-height: 94vh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+  .modal-head,
+  .modal-body {
+    padding: var(--space-4);
+  }
+  .modal-foot {
+    padding: var(--space-3) var(--space-4);
+    align-items: flex-end;
+  }
+  .modal-foot .button-row {
+    max-width: 75%;
+  }
+  .summary-strip span {
+    flex: 1 1 calc(50% - var(--space-3));
+  }
+  .toast {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+}

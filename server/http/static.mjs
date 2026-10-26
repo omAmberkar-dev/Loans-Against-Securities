@@ -32,8 +32,11 @@ export function serveFrontend(req, res, route) {
     // The page names the current hashed bundle, so it is never reused without asking: a rebuilt app shows on the next load.
     ...(path.extname(f) === ".html" && { "Cache-Control": "no-cache" }),
     "X-Content-Type-Options": "nosniff",
+    // frame-src blob: lets the app show a PDF it made itself (the Sanction Memo viewer) in a
+    // frame; the PDF never leaves the browser. Nothing from another site may be framed, and
+    // no site may frame LAS (frame-ancestors).
     "Content-Security-Policy":
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'",
   });
   res.end(readFileSync(f));
 }

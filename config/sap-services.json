@@ -43,7 +43,11 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lassanction_o4_api/srvd_a2x/sap/zfs_sd_lassanction/0001",
-      "description": "ZFS_SD_LASSANCTION (OData V4) — the loan application's SAP row in ZFS_LAS_WEB_T001: created when an application is saved in live mode, updated on every stage change, deleted with the application; the Sanctions tab reads it"
+      "description": "ZFS_SD_LASSANCTION (OData V4) — the loan application's SAP row in ZFS_LAS_WEB_T001: created when an application is saved in live mode, updated on every stage change (the checker's Reject sets Status 03, Return 04), deleted with the application; the Sanctions tab reads it. RemarksProperty: the T001 field that keeps the checker's Reject / Return remarks, blank while SAP has none ($metadata 2026-10-15); set it (e.g. \"Remarks\") once SAP adds the field and LAS writes and reads the remarks there. CollateralSanctionNo: true once LasSanctionCollateral has SanctionNo; the checker's Approve then writes the Sanction No and Currency INR to every collateral line (T003). Collateral lines always carry Currency INR",
+      "defaults": {
+        "RemarksProperty": "Remark",
+        "CollateralSanctionNo": true
+      }
     },
     "trmFac": {
       "kind": "odata",
@@ -84,7 +88,8 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdrawdown_o4_api/srvd_a2x/sap/zfs_sd_lasdrawdown/0001",
       "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No. StatusProperty: the service's status field name, empty while it has none (removed 2026-10-08); set it (e.g. \"status\") when it is back",
       "defaults": {
-        "StatusProperty": ""
+        "StatusProperty": "Status",
+        "RemarksProperty": "Remark"
       }
     },
     "trmIrate": {
@@ -94,10 +99,11 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
-      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility",
+      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP may refuse a deal linked to a facility in status Contract; LAS facilities cannot be settled through ZFS_SD_TRMFAC. After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval",
       "defaults": {
         "TransactionType": "100",
-        "ValuationClass": "006"
+        "ValuationClass": "006",
+        "LinkFacility": true
       }
     },
     "trmDealItem": {
@@ -140,11 +146,20 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_fiaccdoc_o4_api/srvd_a2x/sap/zfs_sd_fiaccdoc/0001",
-      "description": "ZFS_SD_FIACCDOC (OData V4) — FI accounting documents (JournalEntry with _Item lines): the checker's receipt Approve POSTs one per receipt (DocumentReferenceID LASRCT + SrNo, looked up first so a retry never posts twice) before setting the receipt approved. Dr GL 100100 (the bank, every receipt), Cr the receipt's customer. DocumentType: FI, as the business's model receipt 1000/100001255/2027. CustomerReconAccounts: company code → the customer line's GL account, blank leaves it to SAP (it filled 106040 on the model)",
+      "description": "ZFS_SD_FIACCDOC (OData V4) — FI accounting documents (JournalEntry with _Item lines): the checker's receipt Approve POSTs one per receipt (DocumentReferenceID LASRCT + SrNo, looked up first so a retry never posts twice) before setting the receipt approved; POST /api/sap/journal-entry posts one as the checker gives it (a test run unless testRun is false; a real posting needs its reference, looked up first). Dr GL 100100 (the bank, every receipt), Cr the receipt's customer. DocumentType: FI, as the business's model receipt 1000/100001255/2027. CustomerReconAccounts: company code → the customer line's GL account, blank leaves it to SAP (it filled 106040 on the model)",
       "defaults": {
         "DocumentType": "FI",
         "CustomerReconAccounts": {}
       }
+    },
+    "trmFlowPost": {
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmflowpost_o4_api/srvd_a2x/sap/zfs_sd_trmflowpost/0001",
+      "description": "ZFS_SD_TRMFLOWPOST (OData V4) — TBB1 flow posting of TRM deals (integrations/sap/flow-posting.mjs): TreasuryFlow (read only) lists a deal's flows and their posting status; the static action TreasuryFlow/com.sap.gateway.srvd_a2x.zfs_sd_trmflowpost.v0001.PostFlows {CompanyCode, FinancialTransaction, DueDate, PostingDate, DocumentDate, TestRun} posts the deal's flows and answers the FI documents (AccountingDocument, FiscalYear, ReferenceKey). SAP chooses the flows. No idempotency key, so a lost answer is never retried"
     },
     "lasAllocation": {
       "kind": "odata",

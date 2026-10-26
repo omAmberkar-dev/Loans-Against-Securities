@@ -11,6 +11,11 @@
     "aadhaar": "",
     "udyamNumber": ""
   },
+  "requestFields": {
+    "$comment": "LasWebTP's status and remark properties, as SAP exposes them (status lower case; Remark capitalised since SAP renamed it, 2026-10-26). Status codes: 01 Pending, 02 Approved, 03 Rejected, 04 Reversed (returned to the maker).",
+    "status": "status",
+    "remark": "Remark"
+  },
   "requestCodes": {
     "$comment": [
       "How the form's values are written to the SAP customer request table (LasWebTP). The SAP codes of",

@@ -14,6 +14,7 @@ import { WorkbookCoverage } from "../components/WorkbookCoverage.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
+import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
 
 const TREE = [
   {
@@ -50,6 +51,7 @@ const TREE = [
     id: "regulatory",
     label: "Regulatory reporting",
     items: [
+      ["dpd", "DPD / Ageing Report"],
       ["exchange", "Pledge reporting · to exchanges"],
       ["concentration", "Concentration by security & issuer"],
     ],
@@ -75,6 +77,7 @@ const VISIBLE_TREE = TREE.map((g) => ({
   items: g.items.filter(([id]) => SHOWN.has(id)),
 })).filter((g) => g.items.length);
 const VISIBLE_IDS = VISIBLE_TREE.flatMap((g) => g.items.map(([id]) => id));
+const SCREENS = { dpd: DpdAgeingReport };
 /* A money column: the unit lives in the header so the rows carry digits only. */
 const amount = (key, label) => ({
   key,
@@ -440,6 +443,7 @@ export function Reports({
     },
   };
   const active = configs[selected];
+  const Screen = SCREENS[selected];
   const kpis = [
     [
       "Outstanding portfolio",
@@ -458,7 +462,7 @@ export function Reports({
       ),
       "Includes unapplied customer funds",
       CheckCircle2,
-      "teal",
+      "green",
       "receipts",
     ],
     [
@@ -474,7 +478,7 @@ export function Reports({
       data.audit.length,
       "Persisted workspace activity",
       Activity,
-      "purple",
+      "navy",
       "audit",
     ],
   ];
@@ -486,14 +490,14 @@ export function Reports({
             .filter((k) => SHOWN.has(k[5]))
             .map(([label, value, detail, Icon, tone, target]) => (
               <button
-                className="stat report-stat"
+                className={"stat report-stat tone-" + tone}
                 key={label}
                 onClick={() => setReport(target)}
                 aria-label={"Open " + configs[target].title}
               >
                 <div>
                   <span>{label}</span>
-                  <i className={tone}>
+                  <i className={"tone-icon " + tone}>
                     <Icon size={18} />
                   </i>
                 </div>
@@ -557,7 +561,9 @@ export function Reports({
           </nav>
         )}
         <div className="report-body" aria-live="polite">
-          {active ? (
+          {Screen ? (
+            <Screen key={selected} />
+          ) : active ? (
             <Panel title={active.title} subtitle={active.subtitle}>
               <Table
                 key={selected}

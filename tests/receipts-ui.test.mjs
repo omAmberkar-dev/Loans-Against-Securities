@@ -92,7 +92,7 @@ async function openApp(user) {
     url: "http://localhost/#collections",
     runScripts: "outside-only",
     pretendToBeVisual: true,
-    virtualConsole: new VirtualConsole(),
+    virtualConsole: new VirtualConsole().sendTo(console),
   });
   const commands = [];
   dom.window.fetch = async (url, init) => {

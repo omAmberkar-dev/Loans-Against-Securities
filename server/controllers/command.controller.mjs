@@ -3,8 +3,11 @@ import { sendJson } from "../http/response.mjs";
 import {
   prepareCommand,
   sapLasSanctionService,
+  sapService,
 } from "../integrations/sap/customer.mjs";
-import { syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
+import { customerMail, mailDrawdownApproved, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
+import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
+import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
@@ -19,9 +22,13 @@ const SAP_ACTIONS = new Set([
   "proposalCreate",
   "proposalAdvance",
   "proposalResubmit",
+  // The checker's Reject and Return: the row's Status 03 / 04 (loan-sanction.mjs).
+  "proposalReject",
+  "proposalReverse",
   "proposalDelete",
   "drawdownRequest",
   "requestDecide",
+  "drawdownResubmit",
   "collateralMasterCreate",
   "collateralMasterUpdate",
   "collateralMasterDelete",
@@ -30,6 +37,8 @@ const SAP_ACTIONS = new Set([
   "receiptSubmit",
   "receiptApprove",
   "receiptReject",
+  "receiptReturn",
+  "receiptResubmit",
   "allocationPost",
   // Prepayment: the maker's request in ZFS_LAS_WEB_T014, the checker's decision; the
   // approval posts 1108 MainFlows and reduces the receipts' ZbAmt (prepayment.mjs).
@@ -39,19 +48,17 @@ const SAP_ACTIONS = new Set([
   "prepaymentPushBack",
   "prepaymentResubmit",
 ]);
-/* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). */
-const WAITING_FOR_SAP = {
-  proposalReject:
-    "Rejecting an application is not available yet: its remarks need a field in SAP's ZFS_LAS_WEB_T001, which SAP does not have.",
-  proposalReverse:
-    "Returning an application to the maker is not available yet: its remarks need a field in SAP's ZFS_LAS_WEB_T001, which SAP does not have.",
-};
+/* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). Reject
+   and Return left it on 2026-10-15: SAP keeps their Status, and their remarks once
+   ZFS_LAS_WEB_T001 has a field (lasSanction.defaults.RemarksProperty). */
+const WAITING_FOR_SAP = {};
 function refusal(s, b, u) {
   if (WAITING_FOR_SAP[b.action]) return WAITING_FOR_SAP[b.action];
   if (!SAP_ACTIONS.has(b.action))
     return "Not available yet: LAS keeps no data of its own, and SAP has no service to keep this.";
   const payload = b.payload || {};
-  if (b.action === "requestDecide" && payload.decision !== "Approve")
+  // A drawdown's Reject is kept once LasDrawdown has a status (lasDrawdown.defaults.StatusProperty).
+  if (b.action === "requestDecide" && payload.decision !== "Approve" && !statusPropertyOf(sapService("lasDrawdown")))
     return "Rejecting a drawdown is not available yet: SAP's LasDrawdown has no status field to record it.";
   if (b.action === "proposalAdvance") {
     const p = s.proposals.find((x) => x.id === payload.id);
@@ -105,27 +112,57 @@ export async function runCommand({ req, res, user: u }) {
   if (b.action === "drawdownRequest" && pre?.lasDrawdown) result.id = `${pre.lasDrawdown.companyCode}/${pre.lasDrawdown.srNo}`;
   if (b.action === "receiptSubmit" && pre?.receipts) result.id = pre.receipts.map((k) => `${k.companyCode}/${k.srNo}`).join(", ");
 
-  /* A resubmission sets the application's SAP row back to pending (Status 01). An approval
-     updated the row itself (facility.mjs), and every other action wrote SAP already. */
-  if (b.action === "proposalResubmit") {
+  /* A resubmission sets the application's SAP row back to pending (Status 01); the
+     checker's Reject sets it to 03 and Return to 04, with the remarks when SAP has a field
+     for them. An approval updated the row itself (facility.mjs), and every other action
+     wrote SAP already. The rules ran first (command), so SAP gets only a valid decision. */
+  const DECIDED = { proposalResubmit: "resubmission", proposalReject: "rejection", proposalReverse: "return to the maker" };
+  if (DECIDED[b.action]) {
     const p = s.proposals.find((x) => x.id === payload.id);
+    const service = sapLasSanctionService();
     try {
-      await syncApplicationSanction(p, sapLasSanctionService());
+      await syncApplicationSanction(p, service);
     } catch (e) {
-      console.error(`SAP_LAS_SANCTION_SYNC_FAILED application=${payload.id}: ${e.message}`);
-      throw new DomainError(`SAP did not take the resubmission (Sanction Request No. ${p?.sapSrNo}): ${e.message}`, e.status || 502);
+      console.error(`SAP_LAS_SANCTION_SYNC_FAILED ${b.action} application=${payload.id}: ${e.message}`);
+      throw new DomainError(`SAP did not take the ${DECIDED[b.action]} (Sanction Request No. ${p?.sapSrNo}): ${e.message}`, e.status || 502);
+    }
+    if (b.action !== "proposalResubmit") {
+      const kept = remarksPropertyOf(service)
+        ? "The remarks are kept with it."
+        : "The remarks are not kept in SAP: ZFS_LAS_WEB_T001 has no field for them yet.";
+      return sendJson(res, 200, {
+        ok: true,
+        ...result,
+        message:
+          b.action === "proposalReject"
+            ? `Application rejected. SAP holds it as rejected (Status 03, Sanction Request No. ${p.sapSrNo}). ${kept}`
+            : `Application returned to the maker. SAP holds it as returned (Status 04, Sanction Request No. ${p.sapSrNo}). ${kept}`,
+      });
     }
   }
 
   /* A facility SAP created goes back with the result, so the screen can name it. */
-  if (pre?.facility)
+  /* An approval that went through in SAP emails the customer its memo (approval-mail.mjs);
+     the email's outcome is told, never undoes the approval. */
+  if (pre?.facility) {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    const email = await customerMail(() =>
+      mailSanctionApproved(
+        { p, sanctionNo: pre.facility.number, productName: s.products?.find((x) => x.id === p?.productId)?.name || "" },
+        { bp: sapService("bp"), master: sapService("trmMaster") },
+      ),
+    );
     return sendJson(res, 200, {
       ok: true,
       ...result,
       facility: { number: pre.facility.number, companyCode: pre.facility.companyCode },
       sanctionNo: pre.facility.number,
+      // The collateral lines not stamped with the Sanction No (facility.mjs stage 4): said, not failed.
+      ...(pre.collateralWarning && { warning: pre.collateralWarning }),
+      email: { ...email, note: mailNote(email, "Sanction Memo") },
       message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
+  }
   /* An application saved or deleted names its SAP row. */
   if (pre?.lasSanction)
     return sendJson(res, 200, {
@@ -138,13 +175,26 @@ export async function runCommand({ req, res, user: u }) {
           : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
     });
   /* A drawdown approved names its TRM deal. */
-  if (pre?.instrument)
+  if (pre?.instrument) {
+    const r = s.requests.find((x) => x.id === payload.id);
+    const email = await customerMail(() =>
+      mailDrawdownApproved(
+        { r, p: s.proposals.find((x) => x.id === r?.proposalId), dealNo: pre.instrument.number },
+        { bp: sapService("bp"), master: sapService("trmMaster") },
+      ),
+    );
     return sendJson(res, 200, {
       ok: true,
       ...result,
       transactionNo: pre.instrument.number,
-      message: `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest.`,
+      email: { ...email, note: mailNote(email, "Drawdown Memo") },
+      message:
+        `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest. ` +
+        (pre.instrument.settled
+          ? "Deal settled."
+          : `Not settled in SAP: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled.`),
     });
+  }
   if (pre?.lasDrawdownStatus)
     return sendJson(res, 200, {
       ok: true,

@@ -1,0 +1,1770 @@
+*&---------------------------------------------------------------------*
+*& Include          ZFS_LMSDEMO_R019_F01
+*&---------------------------------------------------------------------*
+
+CLASS lcl_event_handler IMPLEMENTATION.
+  METHOD on_sapevent.
+    DATA lv_action TYPE string.
+    lv_action = action.
+    TRANSLATE lv_action TO UPPER CASE.
+
+    CASE lv_action.
+      WHEN 'GENERATE_INVOICE_REPORT'.
+        CLEAR: gv_sap_status, gv_sap_trnr, gv_sap_message, gt_post_result.
+
+        PERFORM parse_report_params USING query_table.
+
+        IF gv_bukrs IS INITIAL.
+          gv_bukrs = gc_default_bukrs.
+        ENDIF.
+
+        PERFORM generate_invoice_report.
+        gv_report_ran = abap_true.
+
+        PERFORM get_master_lists.
+        PERFORM build_and_display_html.
+
+      WHEN 'EXECUTE_POST_INVOICES'.
+        CLEAR: gv_sap_status, gv_sap_trnr, gv_sap_message, gt_post_result.
+
+        PERFORM parse_post_params USING query_table.
+        PERFORM execute_post_invoices.
+
+        " Re-run the live report + posted list so both tabs reflect the
+        " outcome immediately - the posted line(s) disappear from
+        " gt_rows (they now have a T018 entry) and appear in
+        " gt_posted_rows, in the same response, matching the contract
+        " documented at the top of invoice_report.html.
+                " Mid-batch rows skip the heavy refresh - the browser only needs
+        " this row's result to queue the next one. The full report
+        " (TPM13 + T018) is rebuilt ONCE, after the final row.
+        IF gv_post_last = abap_true.
+          IF gv_key_from IS NOT INITIAL AND gv_key_to IS NOT INITIAL.
+            PERFORM generate_invoice_report.
+          ENDIF.
+          PERFORM get_master_lists.
+        ENDIF.
+        PERFORM build_and_display_html.
+
+      WHEN 'OPEN_CUSTOMER'.
+        DATA lv_cust_no TYPE bu_partner.
+        READ TABLE query_table WITH KEY name = 'custNo' ASSIGNING FIELD-SYMBOL(<fs_q1>).
+        IF sy-subrc = 0.
+          lv_cust_no = <fs_q1>-value.
+          CALL FUNCTION 'FTR_PARTNER_DISPLAY'
+            EXPORTING
+              pi_partner_id     = lv_cust_no
+              pi_partner_role   = '0005'
+            EXCEPTIONS
+              partner_not_found = 1
+              OTHERS            = 2.
+        ENDIF.
+
+      WHEN 'OPEN_SANCTION'.
+        DATA: lv_open_sanc_co    TYPE bukrs,
+              lv_open_sanc_sanc  TYPE tb_rfha.
+        READ TABLE query_table WITH KEY name = 'coCode' ASSIGNING FIELD-SYMBOL(<fs_q2>).
+        IF sy-subrc = 0. lv_open_sanc_co = <fs_q2>-value. ENDIF.
+        READ TABLE query_table WITH KEY name = 'sancNo' ASSIGNING FIELD-SYMBOL(<fs_q3>).
+        IF sy-subrc = 0. lv_open_sanc_sanc = <fs_q3>-value. ENDIF.
+
+        DATA(lv_rfha_sanc) = lv_open_sanc_sanc.
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+          EXPORTING input = lv_rfha_sanc
+          IMPORTING output = lv_rfha_sanc.
+        CALL FUNCTION 'TB_DEAL_DISPLAY'
+          EXPORTING
+            i_bukrs = lv_open_sanc_co
+            i_rfha  = lv_rfha_sanc
+          EXCEPTIONS
+            deal    = 1
+            OTHERS  = 2.
+        IF sy-subrc <> 0.
+          MESSAGE |Unable to display Sanction { lv_open_sanc_sanc }| TYPE 'W'.
+        ENDIF.
+
+      WHEN 'OPEN_TRANSACTION'.
+        DATA: lv_open_disb_co   TYPE bukrs,
+              lv_open_disb_disb TYPE tb_rfha.
+        READ TABLE query_table WITH KEY name = 'coCode' ASSIGNING FIELD-SYMBOL(<fs_q4>).
+        IF sy-subrc = 0. lv_open_disb_co = <fs_q4>-value. ENDIF.
+        READ TABLE query_table WITH KEY name = 'disbNo' ASSIGNING FIELD-SYMBOL(<fs_q5>).
+        IF sy-subrc = 0. lv_open_disb_disb = <fs_q5>-value. ENDIF.
+
+        DATA(lv_rfha_disb) = lv_open_disb_disb.
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+          EXPORTING input = lv_rfha_disb
+          IMPORTING output = lv_rfha_disb.
+        CALL FUNCTION 'TB_DEAL_DISPLAY'
+          EXPORTING
+            i_bukrs = lv_open_disb_co
+            i_rfha  = lv_rfha_disb
+          EXCEPTIONS
+            deal    = 1
+            OTHERS  = 2.
+        IF sy-subrc <> 0.
+          MESSAGE |Unable to display Disbursement { lv_open_disb_disb }| TYPE 'W'.
+        ENDIF.
+
+
+       WHEN 'OPEN_DOCUMENT'.
+        DATA: lv_open_doc_co    TYPE bukrs,
+              lv_open_doc_docno TYPE belnr_d,
+              lv_open_doc_gjahr TYPE gjahr.
+        READ TABLE query_table WITH KEY name = 'coCode' ASSIGNING FIELD-SYMBOL(<fs_q6>).
+        IF sy-subrc = 0. lv_open_doc_co = <fs_q6>-value. ENDIF.
+        READ TABLE query_table WITH KEY name = 'docNo' ASSIGNING FIELD-SYMBOL(<fs_q7>).
+        IF sy-subrc = 0. lv_open_doc_docno = <fs_q7>-value. ENDIF.
+        READ TABLE query_table WITH KEY name = 'gjahr' ASSIGNING FIELD-SYMBOL(<fs_q8>).
+        IF sy-subrc = 0. lv_open_doc_gjahr = <fs_q8>-value. ENDIF.
+
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+          EXPORTING input = lv_open_doc_docno
+          IMPORTING output = lv_open_doc_docno.
+
+        SET PARAMETER ID 'BUK' FIELD lv_open_doc_co.
+        SET PARAMETER ID 'BLN' FIELD lv_open_doc_docno.
+        SET PARAMETER ID 'GJR' FIELD lv_open_doc_gjahr.
+        CALL TRANSACTION 'FB03' AND SKIP FIRST SCREEN.
+
+            WHEN 'DOWNLOAD_INVOICE'.
+        DATA lv_dl_invoice TYPE char24.
+        READ TABLE query_table WITH KEY name = 'invoiceNo' ASSIGNING FIELD-SYMBOL(<fs_dl_inv>).
+        IF sy-subrc = 0. lv_dl_invoice = <fs_dl_inv>-value. ENDIF.
+        PERFORM handle_download_invoice USING lv_dl_invoice.
+
+      WHEN 'VIEW_INVOICE'.
+        DATA lv_vw_invoice TYPE char24.
+        READ TABLE query_table WITH KEY name = 'invoiceNo' ASSIGNING FIELD-SYMBOL(<fs_vw_inv>).
+        IF sy-subrc = 0. lv_vw_invoice = <fs_vw_inv>-value. ENDIF.
+        PERFORM handle_view_invoice USING lv_vw_invoice.
+
+      WHEN OTHERS.
+        RETURN.
+    ENDCASE.
+
+  ENDMETHOD.
+ENDCLASS.
+
+*&---------------------------------------------------------------------*
+*&      Module  STATUS_9000  OUTPUT
+*&---------------------------------------------------------------------*
+MODULE status_9000 OUTPUT.
+  SET PF-STATUS '111'.
+  SET TITLEBAR 'AAA'.
+
+  IF go_container IS INITIAL.
+    IF gv_bukrs IS INITIAL.
+      gv_bukrs = gc_default_bukrs.
+    ENDIF.
+    PERFORM get_master_lists.
+    PERFORM build_and_display_html.
+  ENDIF.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*&      Module  USER_COMMAND_9000  INPUT
+*&---------------------------------------------------------------------*
+MODULE user_command_9000 INPUT.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*&      Module  USER_COMMAND_9000_EXIT  INPUT
+*&---------------------------------------------------------------------*
+MODULE user_command_9000_exit INPUT.
+  CASE sy-ucomm.
+    WHEN 'BACK' OR 'EXIT' OR 'CANCEL'.
+      LEAVE TO SCREEN 0.
+  ENDCASE.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_MASTER_LISTS
+*&---------------------------------------------------------------------*
+*       Company codes, customer master, and the Posted tab's own data -
+*       all loaded on EVERY round trip, independent of whether a live
+*       report was actually generated this time. Matches the contract:
+*       inv-posted-rows is sent on every load, never gated behind
+*       GENERATE_INVOICE_REPORT the way inv-rows is.
+*----------------------------------------------------------------------*
+FORM get_master_lists.
+  CLEAR: gt_cocodes, gt_customers.
+
+  SELECT bukrs AS code, butxt AS desc
+    FROM t001
+    INTO CORRESPONDING FIELDS OF TABLE @gt_cocodes
+    ORDER BY bukrs.
+
+  " Same customer/sanction master Receipt Allocation already reads -
+  " ZFS_LMSDEMO_T004. Distinct customers per Company Code, for the
+  " multi-select's own checkbox list.
+  SELECT DISTINCT zbukrs AS cocode, zpartner AS code, zpartner_desc AS name
+    FROM zfs_lmsdemo_t004
+    INTO CORRESPONDING FIELDS OF TABLE @gt_customers.
+
+  LOOP AT gt_customers ASSIGNING FIELD-SYMBOL(<fs_cust_fix>).
+    IF <fs_cust_fix>-code IS NOT INITIAL.
+      <fs_cust_fix>-code = |{ <fs_cust_fix>-code ALPHA = OUT }|.
+    ENDIF.
+  ENDLOOP.
+
+  PERFORM get_posted_rows.
+  PERFORM get_overall_kpis.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_POSTED_ROWS
+*&---------------------------------------------------------------------*
+*       Reads ZFS_LMSDEMO_T018 directly - every row here IS a posted
+*       invoice by definition (post_status = 'P' is how it got into
+*       T018 in the first place - see execute_post_invoices), so there
+*       is no live VTBFHAPO re-query here at all, unlike
+*       GENERATE_INVOICE_REPORT. Settled history, cheap to read back.
+*----------------------------------------------------------------------*
+FORM get_posted_rows.
+  CLEAR gt_posted_rows.
+
+  DATA: BEGIN OF ls_t018,
+          zbukrs       TYPE zfs_lmsdemo_t018-zbukrs,
+          gsart        TYPE zfs_lmsdemo_t018-gsart,
+          zsanc_no     TYPE zfs_lmsdemo_t018-zsanc_no,
+          zdisb_no     TYPE zfs_lmsdemo_t018-zdisb_no,
+          zbustransid  TYPE zfs_lmsdemo_t018-zbustransid,
+          zflow        TYPE zfs_lmsdemo_t018-zflow,
+          zdue_date    TYPE zfs_lmsdemo_t018-zdue_date,
+          zcustomer    TYPE zfs_lmsdemo_t018-zcustomer,
+          zflow_desc   TYPE zfs_lmsdemo_t018-zflow_desc,
+          zinv_amt     TYPE zfs_lmsdemo_t018-zinv_amt,
+          currency     TYPE zfs_lmsdemo_t018-currency,
+          zinv_date    TYPE zfs_lmsdemo_t018-zinv_date,
+          zint_calc_method TYPE zfs_lmsdemo_t018-zint_calc_method,
+          zint_rate    TYPE zfs_lmsdemo_t018-zint_rate,
+          zcalc_from   TYPE zfs_lmsdemo_t018-zcalc_from,
+          zcalc_to     TYPE zfs_lmsdemo_t018-zcalc_to,
+          zbase_amt    TYPE zfs_lmsdemo_t018-zbase_amt,      " NEW
+          zno_of_days  TYPE zfs_lmsdemo_t018-zno_of_days,    " NEW
+          zbase_days   TYPE zfs_lmsdemo_t018-zbase_days,     " NEW
+          zinvoice_no  TYPE zfs_lmsdemo_t018-zinvoice_no,
+          zdoc_no      TYPE zfs_lmsdemo_t018-zdoc_no,
+          zgjahr       TYPE zfs_lmsdemo_t018-zgjahr,
+          zpost_status TYPE zfs_lmsdemo_t018-zpost_status,
+        END OF ls_t018.
+  DATA lt_t018 LIKE STANDARD TABLE OF ls_t018.
+
+  SELECT zbukrs, gsart, zsanc_no, zdisb_no, zbustransid, zflow, zdue_date,
+         zcustomer, zflow_desc, zinv_amt, currency, zinv_date,
+         zint_calc_method, zint_rate, zinvoice_no, zdoc_no, zgjahr, zpost_status,
+         zcalc_from, zcalc_to, zbase_amt, zno_of_days, zbase_days      " CHG: 3 new fields
+    FROM zfs_lmsdemo_t018
+    INTO CORRESPONDING FIELDS OF TABLE @lt_t018
+    WHERE zpost_status = 'P'.
+
+    DATA lt_t018_gst LIKE lt_t018.
+  CLEAR lt_t018_gst.
+  LOOP AT lt_t018 INTO DATA(ls_t018_split) WHERE zflow = '1915' OR zflow = '1916' OR zflow = '1917'.
+    APPEND ls_t018_split TO lt_t018_gst.
+  ENDLOOP.
+  DELETE lt_t018 WHERE zflow = '1915' OR zflow = '1916' OR zflow = '1917'.
+
+    " Sanction names read ONCE, not one SELECT SINGLE per posted row.
+  SELECT zsanc_no, zsanc_name FROM zfs_lmsdemo_t004
+    INTO TABLE @DATA(lt_sanc_nm_p).
+  SORT lt_sanc_nm_p BY zsanc_no.
+  DELETE ADJACENT DUPLICATES FROM lt_sanc_nm_p COMPARING zsanc_no.
+
+  LOOP AT lt_t018 INTO ls_t018.
+    DATA ls_row TYPE ty_row.
+    CLEAR ls_row.
+    ls_row-cocode      = ls_t018-zbukrs.
+    ls_row-gsart       = ls_t018-gsart.
+    ls_row-sanc_no     = |{ ls_t018-zsanc_no ALPHA = OUT }|.
+    ls_row-disb_no     = |{ ls_t018-zdisb_no ALPHA = OUT }|.
+    ls_row-bustransid  = ls_t018-zbustransid.
+    ls_row-flow        = ls_t018-zflow.
+    ls_row-flow_desc   = ls_t018-zflow_desc.
+    ls_row-cust_no     = |{ ls_t018-zcustomer ALPHA = OUT }|.
+    ls_row-due_amt     = ls_t018-zinv_amt.
+    ls_row-currency    = ls_t018-currency.
+    " CHG: code -> domain text, plus the three new display fields
+    PERFORM get_calc_method_text USING ls_t018-zint_calc_method
+                              CHANGING ls_row-calc_method.
+    ls_row-base_amt    = ls_t018-zbase_amt.
+    ls_row-no_of_days  = ls_t018-zno_of_days.
+    ls_row-base_days   = ls_t018-zbase_days.
+    ls_row-int_rate    = ls_t018-zint_rate.
+    ls_row-invoice_no  = ls_t018-zinvoice_no.
+    ls_row-doc_no      = ls_t018-zdoc_no.
+    ls_row-gjahr       = ls_t018-zgjahr.
+    ls_row-post_status = 'P'.
+
+    IF ls_t018-zdue_date IS NOT INITIAL.
+      ls_row-due_date = |{ ls_t018-zdue_date+6(2) }.{ ls_t018-zdue_date+4(2) }.{ ls_t018-zdue_date(4) }|.
+    ENDIF.
+    IF ls_t018-zcalc_from IS NOT INITIAL.
+      ls_row-from_date = |{ ls_t018-zcalc_from+6(2) }.{ ls_t018-zcalc_from+4(2) }.{ ls_t018-zcalc_from(4) }|.
+    ENDIF.
+    IF ls_t018-zcalc_to IS NOT INITIAL.
+      ls_row-to_date = |{ ls_t018-zcalc_to+6(2) }.{ ls_t018-zcalc_to+4(2) }.{ ls_t018-zcalc_to(4) }|.
+    ENDIF.
+    IF ls_t018-zinv_date IS NOT INITIAL.
+      ls_row-invoice_date = |{ ls_t018-zinv_date+6(2) }.{ ls_t018-zinv_date+4(2) }.{ ls_t018-zinv_date(4) }|.
+    ENDIF.
+
+    " Customer name and Sanction's own Product Type - looked up from
+    " the same T004 master used above, since T018 itself only stores
+    " the customer CODE, not the display name.
+        " GST siblings share this row's own ZINVOICE_NO (Fees reuse-by-
+    " exact-due-date guarantees this), so a plain match on invoice
+    " number attaches them correctly.
+    LOOP AT lt_t018_gst INTO DATA(ls_gst_t018) WHERE zinvoice_no = ls_t018-zinvoice_no
+                                                  AND zinvoice_no <> space.
+      CASE ls_gst_t018-zflow.
+        WHEN '1916'. ls_row-cgst_amt = ls_gst_t018-zinv_amt.
+        WHEN '1917'. ls_row-sgst_amt = ls_gst_t018-zinv_amt.
+        WHEN '1915'. ls_row-igst_amt = ls_gst_t018-zinv_amt.
+      ENDCASE.
+    ENDLOOP.
+
+    " Customer name and Sanction Name - both looked up from T004,
+    " since T018 itself only stores the codes, not the display names.
+    READ TABLE gt_customers INTO DATA(ls_cust_lk)
+      WITH KEY cocode = ls_row-cocode code = ls_row-cust_no.
+    IF sy-subrc = 0.
+      ls_row-cust_name = ls_cust_lk-name.
+    ENDIF.
+
+   DATA lv_sanc_no_stripped_p TYPE tb_rfha.
+    lv_sanc_no_stripped_p = |{ ls_t018-zsanc_no ALPHA = OUT }|.
+   READ TABLE lt_sanc_nm_p INTO DATA(ls_sanc_nm_p)
+      WITH KEY zsanc_no = lv_sanc_no_stripped_p BINARY SEARCH.
+    IF sy-subrc = 0.
+      ls_row-sanc_name = ls_sanc_nm_p-zsanc_name.
+    ENDIF.
+
+    APPEND ls_row TO gt_posted_rows.
+  ENDLOOP.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_OVERALL_KPIS
+*&---------------------------------------------------------------------*
+*       Cheap by design - computed purely from gt_posted_rows, which is
+*       already loaded on every round trip anyway (see GET_POSTED_ROWS).
+*       No new database or TPM13 calls at all.
+*----------------------------------------------------------------------*
+FORM get_overall_kpis.
+  CLEAR gs_overall_kpis.
+  gs_overall_kpis-total_invoices = lines( gt_posted_rows ).
+  LOOP AT gt_posted_rows INTO DATA(ls_kpi_row).
+    gs_overall_kpis-total_invoice_amt = gs_overall_kpis-total_invoice_amt + ls_kpi_row-due_amt.
+  ENDLOOP.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  PARSE_REPORT_PARAMS
+*&---------------------------------------------------------------------*
+FORM parse_report_params USING pt_query TYPE cnht_query_table.
+  CLEAR: gv_bukrs, gv_key_from, gv_key_to, gt_cust_list, gv_dues_fees.
+  gv_dues_fees = 'ALL'.
+
+  READ TABLE pt_query WITH KEY name = 'coCode' ASSIGNING FIELD-SYMBOL(<fs_co>).
+  IF sy-subrc = 0. gv_bukrs = <fs_co>-value. ENDIF.
+
+  READ TABLE pt_query WITH KEY name = 'keyFrom' ASSIGNING FIELD-SYMBOL(<fs_kf>).
+  IF sy-subrc = 0 AND <fs_kf>-value IS NOT INITIAL.
+    " Browser sends ISO yyyy-mm-dd.
+    REPLACE ALL OCCURRENCES OF '-' IN <fs_kf>-value WITH ''.
+    gv_key_from = <fs_kf>-value.
+  ENDIF.
+
+  READ TABLE pt_query WITH KEY name = 'keyTo' ASSIGNING FIELD-SYMBOL(<fs_kt>).
+  IF sy-subrc = 0 AND <fs_kt>-value IS NOT INITIAL.
+    REPLACE ALL OCCURRENCES OF '-' IN <fs_kt>-value WITH ''.
+    gv_key_to = <fs_kt>-value.
+  ENDIF.
+
+  READ TABLE pt_query WITH KEY name = 'duesFees' ASSIGNING FIELD-SYMBOL(<fs_df>).
+  IF sy-subrc = 0 AND <fs_df>-value IS NOT INITIAL.
+    gv_dues_fees = <fs_df>-value.
+  ENDIF.
+
+  " custList arrives as a JSON array string, e.g. ["700000492","700000455"].
+  READ TABLE pt_query WITH KEY name = 'custList' ASSIGNING FIELD-SYMBOL(<fs_cl>).
+  IF sy-subrc = 0 AND <fs_cl>-value IS NOT INITIAL.
+    /ui2/cl_json=>deserialize(
+      EXPORTING json = CONV string( <fs_cl>-value )
+      CHANGING  data = gt_cust_list ).
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  PARSE_POST_PARAMS
+*&---------------------------------------------------------------------*
+FORM parse_post_params USING pt_query TYPE cnht_query_table.
+  CLEAR gt_post_request.
+  gv_post_last = abap_true.            " default: refresh (older HTML sends no flag)
+  READ TABLE pt_query WITH KEY name = 'last' ASSIGNING FIELD-SYMBOL(<fs_last>).
+  IF sy-subrc = 0 AND <fs_last>-value = '0'.
+    gv_post_last = abap_false.
+  ENDIF.
+  READ TABLE pt_query WITH KEY name = 'coCode' ASSIGNING FIELD-SYMBOL(<fs_co2>).
+  IF sy-subrc = 0. gv_bukrs = <fs_co2>-value. ENDIF.
+
+    READ TABLE pt_query WITH KEY name = 'rows' ASSIGNING FIELD-SYMBOL(<fs_rows>).
+  IF sy-subrc = 0 AND <fs_rows>-value IS NOT INITIAL.
+    /ui2/cl_json=>deserialize(
+      EXPORTING json        = CONV string( <fs_rows>-value )
+                pretty_name = /ui2/cl_json=>pretty_mode-camel_case
+      CHANGING  data        = gt_post_request ).
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_FLOW_RANGE
+*&---------------------------------------------------------------------*
+*       Builds the SELECT-OPTIONS-style range for the CURRENT
+*       gv_dues_fees value. "ALL" is the union of both constant lists -
+*       a genuine addition beyond R031, which never offers a combined
+*       Dues+Fees run in one go (rad1/rad2 are mutually exclusive
+*       radio buttons there).
+*----------------------------------------------------------------------*
+FORM get_flow_range CHANGING pt_flow TYPE tt_flow_range.
+  CLEAR pt_flow.
+
+  CASE gv_dues_fees.
+    WHEN 'DUES'.
+      " Only the four Dues flows
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = c_dues_flow-flow_1110 )       TO pt_flow.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = c_dues_flow-flow_1140 )       TO pt_flow.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = c_dues_flow-final_repayment ) TO pt_flow.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = c_dues_flow-interest_due )    TO pt_flow.
+
+    WHEN 'FEES'.
+      " Everything except Dues and the disbursement itself
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = c_dues_flow-flow_1110 )       TO pt_flow.
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = c_dues_flow-flow_1140 )       TO pt_flow.
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = c_dues_flow-final_repayment ) TO pt_flow.
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = c_dues_flow-interest_due )    TO pt_flow.
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = '1100' )                      TO pt_flow.
+
+    WHEN OTHERS.
+      " ALL = Dues + Fees together: every flow except the disbursement.
+      " Only an exclude line - with no include line, everything else passes.
+      APPEND VALUE #( sign = 'E' option = 'EQ' low = '1100' )                      TO pt_flow.
+  ENDCASE.
+  " 1915/1916/1917 (GST) pass in FEES and ALL; they are attached onto
+  " their parent fee row in GENERATE_INVOICE_REPORT, never shown alone.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  GENERATE_INVOICE_REPORT
+*&---------------------------------------------------------------------*
+*       Live TPM13 query via SUBMIT rtpm_trl_show_flows + IMPORT FROM
+*       MEMORY - same proven mechanism as BOTH ZFS_LMSDEMO_R031's own
+*       get_data and ZFS_LMSDEMO_R005's own capture_tpm13_flows, not a
+*       raw VTBFHAPO SELECT. Eligible disbursements (and their Sanction
+*       No) come from ZFS_LMSDEMO_T005, confirmed against R005's own
+*       source of truth - the earlier open TODO about deriving Sanction
+*       No from some unknown disbursement master is resolved: ZSANC_NO
+*       is a plain field already sitting on the T005 row, no separate
+*       master join needed. ZBUSTRANSID is deliberately NOT populated
+*       here - see the note inside the loop below and POST_ONE_ROW,
+*       where it is captured for real, only after an actual posting
+*       event, matching R005's own timing exactly.
+*----------------------------------------------------------------------*
+FORM generate_invoice_report.
+  CLEAR gt_rows.
+
+  DATA lr_flow TYPE tt_flow_range.
+  PERFORM get_flow_range CHANGING lr_flow.
+
+  DATA lr_kontrh TYPE RANGE OF vtbfha-kontrh.
+  IF gt_cust_list IS NOT INITIAL.
+    LOOP AT gt_cust_list INTO DATA(lv_cust).
+      " Same ALPHA-format fix as sanction/disbursement - gt_cust_list
+      " holds the browser's stripped display value (e.g. "700000495"),
+      " but KONTRH is stored padded ("0700000495"). Without this, the
+      " WHERE kontrh IN @lr_kontrh below silently matches nothing the
+      " moment a specific customer is selected.
+      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+        EXPORTING input = lv_cust
+        IMPORTING output = lv_cust.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = lv_cust ) TO lr_kontrh.
+    ENDLOOP.
+  ENDIF.
+
+  " Eligible disbursements: booked + approved drawdowns from
+  " ZFS_LMSDEMO_T005 - same source of truth as Drawdown Approval
+  " itself. ZTXN_NO IS the disbursement's own TRM RFHA; ZSANC_NO is a
+  " plain field already sitting on this same row.
+  SELECT bukrs, ztxn_no, zsanc_no, kontrh, zstatus, zappr_status
+    FROM zfs_lmsdemo_t005
+    INTO TABLE @DATA(lt_drawdowns)
+    WHERE bukrs   = @gv_bukrs
+      AND kontrh  IN @lr_kontrh
+      AND ztxn_no <> @space.
+
+  DELETE lt_drawdowns WHERE zstatus <> 'S'.
+  " ZAPPR_STATUS is stored inconsistently between '01'/'02'/'03' and
+  " '1'/'2'/'3' across this system (see R005's own
+  " NORMALIZE_APPR_STATUS) - checked both forms rather than assuming
+  " one. If this DELETE is removing every row and nothing loads, that
+  " is the first thing worth checking directly against the actual
+  " ZAPPR_STATUS value stored on the row you are testing with.
+  DELETE lt_drawdowns WHERE zappr_status <> '02' AND zappr_status <> '2'.
+
+  IF lt_drawdowns IS INITIAL.
+    RETURN.
+  ENDIF.
+
+  " ------------------------------------------------------------------
+  " ALPHA-format discipline, applied consistently from here on: every
+  " RFHA-type value lives in exactly ONE of two states from this point
+  " forward - PADDED (ALPHA-INPUT'd) for every database read/write/
+  " comparison, or STRIPPED (ALPHA-OUT'd) only in the final row built
+  " for the browser's JSON. lt_dd_lookup below holds the PADDED form
+  " only - never compared against anything stripped.
+  " ------------------------------------------------------------------
+  DATA: lr_otcnr  TYPE RANGE OF tb_rfha,
+        lr_bukrs2 TYPE RANGE OF vtbfha-bukrs,
+        lr_varea  TYPE RANGE OF trgc_val_area-valuation_area,
+        lt_tpm13  TYPE TABLE OF trls_flow_alv.
+  CLEAR: lr_otcnr, lr_bukrs2, lr_varea, lt_tpm13.
+
+  TYPES: BEGIN OF ty_dd_lookup,
+           rfha    TYPE tb_rfha,
+           bukrs   TYPE bukrs,
+           sanc_no TYPE tb_rfha,
+           kontrh  TYPE zfs_lmsdemo_t005-kontrh,
+         END OF ty_dd_lookup.
+  DATA lt_dd_lookup TYPE HASHED TABLE OF ty_dd_lookup WITH UNIQUE KEY rfha.
+  CLEAR lt_dd_lookup.
+
+  LOOP AT lt_drawdowns INTO DATA(ls_dd).
+    DATA lv_rfha TYPE tb_rfha.
+    lv_rfha = ls_dd-ztxn_no.
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING input = lv_rfha
+      IMPORTING output = lv_rfha.
+
+    " Sanction No normalized the SAME way, immediately on read from
+    " T005 - not left as whatever raw form T005 happens to store it
+    " in, and not stripped either. This is the fix for the earlier
+    " concern: different custom tables format these differently, so
+    " every RFHA-type value gets normalized to the SAME padded form
+    " the moment it is first read, regardless of source table.
+    DATA lv_sanc_rfha TYPE tb_rfha.
+    lv_sanc_rfha = ls_dd-zsanc_no.
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING input = lv_sanc_rfha
+      IMPORTING output = lv_sanc_rfha.
+
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = lv_rfha ) TO lr_otcnr.
+    INSERT VALUE #( rfha = lv_rfha bukrs = ls_dd-bukrs
+                     sanc_no = lv_sanc_rfha kontrh = ls_dd-kontrh )
+      INTO TABLE lt_dd_lookup.
+  ENDLOOP.
+
+    TYPES: BEGIN OF ty_sanc_lookup,
+           sanc_no   TYPE tb_rfha,
+           sanc_name TYPE char100,
+         END OF ty_sanc_lookup.
+  DATA lt_sanc_lookup TYPE HASHED TABLE OF ty_sanc_lookup WITH UNIQUE KEY sanc_no.
+  CLEAR lt_sanc_lookup.
+  LOOP AT lt_dd_lookup INTO DATA(ls_dd_sanc).
+    IF NOT line_exists( lt_sanc_lookup[ sanc_no = ls_dd_sanc-sanc_no ] ).
+      INSERT VALUE #( sanc_no = ls_dd_sanc-sanc_no ) INTO TABLE lt_sanc_lookup.
+    ENDIF.
+  ENDLOOP.
+    LOOP AT lt_sanc_lookup ASSIGNING FIELD-SYMBOL(<fs_sanc_lk>).
+    DATA lv_sanc_no_stripped TYPE tb_rfha.
+    lv_sanc_no_stripped = |{ <fs_sanc_lk>-sanc_no ALPHA = OUT }|.
+    SELECT SINGLE zsanc_name FROM zfs_lmsdemo_t004
+      INTO @<fs_sanc_lk>-sanc_name
+      WHERE zsanc_no = @lv_sanc_no_stripped.
+  ENDLOOP.
+
+  lr_bukrs2 = VALUE #( ( sign = 'I' option = 'EQ' low = gv_bukrs ) ).
+  lr_varea  = VALUE #( ( sign = 'I' option = 'EQ' low = '001' ) ).
+
+  SUBMIT rtpm_trl_show_flows
+    WITH p_sec    = abap_false
+    WITH p_dea    = abap_true
+    WITH pa_del   = abap_true
+    WITH so_otcnr IN lr_otcnr
+    WITH so_varea IN lr_varea
+    WITH so_bukrs IN lr_bukrs2
+    EXPORTING LIST TO MEMORY AND RETURN.
+
+  IMPORT g_tab_selected_flowdata = lt_tpm13 FROM MEMORY ID 'G_TAB_SELECTED_FLOWDATA'.
+  FREE MEMORY ID 'G_TAB_SELECTED_FLOWDATA'.
+
+    IF lt_tpm13 IS INITIAL.
+    RETURN.
+  ENDIF.
+
+  SELECT bukrs, rfha, sgsart FROM vtbfha
+    INTO TABLE @DATA(lt_gsart)
+    FOR ALL ENTRIES IN @lt_dd_lookup
+    WHERE bukrs = @lt_dd_lookup-bukrs
+      AND rfha  = @lt_dd_lookup-rfha.
+
+     " GROUP BY cannot be combined with FOR ALL ENTRIES on this system
+  " (confirmed by the syntax error) - the "latest version per
+  " disbursement" filter is computed in ABAP instead of SQL. Read
+  " every version first, unfiltered, then keep only the rows whose
+  " RFHAZU matches the highest one seen for that same bukrs+rfha.
+  " CHG: ABASTAGE (Base Days) added to the field list.
+  SELECT bukrs, rfha, rfhazu, sfhazba, dfaell, dbervon, dberbis, sbewebe, abastage, bzbetr FROM vtbfhapo
+    INTO TABLE @DATA(lt_post_status_raw)
+    FOR ALL ENTRIES IN @lt_dd_lookup
+    WHERE bukrs = @lt_dd_lookup-bukrs
+      AND rfha  = @lt_dd_lookup-rfha.
+
+  TYPES: BEGIN OF ty_max_rfhazu,
+           bukrs  TYPE vtbfhapo-bukrs,
+           rfha   TYPE vtbfhapo-rfha,
+           rfhazu TYPE vtbfhapo-rfhazu,
+         END OF ty_max_rfhazu.
+  DATA lt_max_rfhazu TYPE HASHED TABLE OF ty_max_rfhazu WITH UNIQUE KEY bukrs rfha.
+  CLEAR lt_max_rfhazu.
+  LOOP AT lt_post_status_raw INTO DATA(ls_raw_max).
+    READ TABLE lt_max_rfhazu ASSIGNING FIELD-SYMBOL(<fs_max>)
+      WITH TABLE KEY bukrs = ls_raw_max-bukrs rfha = ls_raw_max-rfha.
+    IF sy-subrc <> 0.
+      INSERT VALUE #( bukrs = ls_raw_max-bukrs rfha = ls_raw_max-rfha rfhazu = ls_raw_max-rfhazu )
+        INTO TABLE lt_max_rfhazu.
+    ELSEIF ls_raw_max-rfhazu > <fs_max>-rfhazu.
+      <fs_max>-rfhazu = ls_raw_max-rfhazu.
+    ENDIF.
+  ENDLOOP.
+
+  DATA lt_post_status LIKE lt_post_status_raw.
+  CLEAR lt_post_status.
+  LOOP AT lt_post_status_raw INTO DATA(ls_raw2).
+    READ TABLE lt_max_rfhazu INTO DATA(ls_max_chk)
+      WITH TABLE KEY bukrs = ls_raw2-bukrs rfha = ls_raw2-rfha.
+    IF sy-subrc = 0 AND ls_raw2-rfhazu = ls_max_chk-rfhazu.
+      APPEND ls_raw2 TO lt_post_status.
+    ENDIF.
+  ENDLOOP.
+
+
+    " GST flows (1915/1916/1917) never become their own gt_rows entry -
+  " collected here, attached onto their parent fee row after the loop.
+  TYPES: BEGIN OF ty_gst_flow,
+           disb_no  TYPE tb_rfha,
+           due_date TYPE sy-datum,
+           flow     TYPE tb_sfhazba,
+           amt      TYPE tpm_amount,
+         END OF ty_gst_flow.
+  DATA lt_gst_flows TYPE TABLE OF ty_gst_flow.
+  CLEAR lt_gst_flows.
+
+  LOOP AT lt_tpm13 INTO DATA(ls_flow) WHERE booking_state < '3'.
+    IF ls_flow-flowtype CP '*DBT*'.
+      CONTINUE.
+    ENDIF.
+
+    DATA(lv_flow_code) = ls_flow-flowtype+2(4).
+    CHECK lv_flow_code IN lr_flow.
+    CHECK ls_flow-trldate BETWEEN gv_key_from AND gv_key_to.
+
+    READ TABLE lt_dd_lookup INTO DATA(ls_lookup) WITH TABLE KEY rfha = ls_flow-deal_number.
+    IF sy-subrc <> 0.
+      CONTINUE.
+    ENDIF.
+
+        IF lv_flow_code = '1915' OR lv_flow_code = '1916' OR lv_flow_code = '1917'.
+      APPEND VALUE #( disb_no = ls_lookup-rfha due_date = ls_flow-trldate
+                       flow = lv_flow_code amt = ls_flow-position_amt )
+        TO lt_gst_flows.
+      CONTINUE.
+    ENDIF.
+
+    READ TABLE lt_gsart INTO DATA(ls_gsart_lk)
+      WITH KEY bukrs = ls_lookup-bukrs rfha = ls_lookup-rfha.
+    DATA(lv_gsart) = COND #( WHEN sy-subrc = 0 THEN ls_gsart_lk-sgsart ELSE space ).
+
+    " Live posted-status check - replaces the old T018-only reuse-
+    " check, which was blind to anything posted outside this program.
+     READ TABLE lt_post_status INTO DATA(ls_post_chk)
+      WITH KEY bukrs = ls_lookup-bukrs rfha = ls_lookup-rfha
+               sfhazba = lv_flow_code dfaell = ls_flow-trldate
+               dbervon = ls_flow-calc_begin dberbis = ls_flow-calc_end
+               bzbetr  = ls_flow-position_amt.
+    IF sy-subrc <> 0.
+      READ TABLE lt_post_status INTO ls_post_chk
+        WITH KEY bukrs = ls_lookup-bukrs rfha = ls_lookup-rfha
+                 sfhazba = lv_flow_code dfaell = ls_flow-trldate
+                 dbervon = ls_flow-calc_begin dberbis = ls_flow-calc_end.
+    ENDIF.
+    " CHG: remember whether the match was found - otherwise a failed
+    " READ leaves the PREVIOUS pass's ls_post_chk (and its ABASTAGE)
+    " in place.
+    DATA(lv_hapo_found) = xsdbool( sy-subrc = 0 ).
+    IF lv_hapo_found = abap_true AND ls_post_chk-sbewebe = '2'.
+      CONTINUE.
+    ENDIF.
+
+    DATA ls_new_row TYPE ty_row.
+    CLEAR ls_new_row.
+    ls_new_row-cocode      = ls_lookup-bukrs.
+    ls_new_row-cust_no     = |{ ls_lookup-kontrh ALPHA = OUT }|.
+    " Stripped (ALPHA=OUT) ONLY here, for the browser's own JSON - the
+    " padded ls_lookup values above already did every comparison this
+    " row needed before this point.
+    ls_new_row-sanc_no     = |{ ls_lookup-sanc_no ALPHA = OUT }|.
+        READ TABLE lt_sanc_lookup INTO DATA(ls_sanc_nm)
+      WITH TABLE KEY sanc_no = ls_lookup-sanc_no.
+    IF sy-subrc = 0.
+      ls_new_row-sanc_name = ls_sanc_nm-sanc_name.
+    ENDIF.
+    ls_new_row-disb_no     = |{ ls_lookup-rfha ALPHA = OUT }|.
+    ls_new_row-gsart       = lv_gsart.
+    ls_new_row-prod_type   = COND #( WHEN lv_gsart = '22A' THEN 'Term Loans'
+                                      WHEN lv_gsart = '22C' THEN 'Debentures'
+                                      ELSE lv_gsart ).
+    ls_new_row-flow        = lv_flow_code.
+    ls_new_row-flow_desc   = ls_flow-flowtype_t.
+    ls_new_row-base_amt    = ls_flow-bbasis.          " CHG: calc base (R031 'Base Amount'), was position_amt
+    ls_new_row-due_amt     = ls_flow-position_amt.
+    ls_new_row-currency    = ls_flow-position_curr.
+    " CHG: SZBMETH code -> domain text (same as R031 szbmeth_t)
+    PERFORM get_calc_method_text USING ls_flow-szbmeth
+                              CHANGING ls_new_row-calc_method.
+
+    " NEW: No of Days - R031 ATAGE logic
+    PERFORM calc_no_of_days USING ls_flow-calc_begin ls_flow-calc_end
+                                  ls_flow-sexclvon   ls_flow-sinclbis
+                         CHANGING ls_new_row-no_of_days.
+
+    " NEW: Base Days - VTBFHAPO-ABASTAGE of this exact flow
+    IF lv_hapo_found = abap_true.
+      ls_new_row-base_days = ls_post_chk-abastage.
+    ENDIF.
+
+    IF ls_flow-trldate IS NOT INITIAL.
+      ls_new_row-due_date = |{ ls_flow-trldate+6(2) }.{ ls_flow-trldate+4(2) }.{ ls_flow-trldate(4) }|.
+    ENDIF.
+    IF ls_flow-calc_begin IS NOT INITIAL.
+      ls_new_row-from_date = |{ ls_flow-calc_begin+6(2) }.{ ls_flow-calc_begin+4(2) }.{ ls_flow-calc_begin(4) }|.
+    ENDIF.
+    IF ls_flow-calc_end IS NOT INITIAL.
+      ls_new_row-to_date = |{ ls_flow-calc_end+6(2) }.{ ls_flow-calc_end+4(2) }.{ ls_flow-calc_end(4) }|.
+    ENDIF.
+
+     IF lv_flow_code = c_dues_flow-interest_due.
+      DATA lv_pe_irate TYPE vts_cf_irate.
+      CALL FUNCTION 'FTR_IRATE_STRUC_GET'
+        EXPORTING
+          pi_bukrs  = ls_lookup-bukrs
+          pi_rfha   = ls_lookup-rfha
+          pi_dstich = ls_flow-trldate
+        IMPORTING
+          pe_irate  = lv_pe_irate
+        EXCEPTIONS
+          OTHERS    = 1.
+      IF sy-subrc = 0.
+        ls_new_row-int_rate = COND #( WHEN lv_pe_irate-irate_structure = '1' THEN lv_pe_irate-pkond
+                                       ELSE lv_pe_irate-pkond1stper ).
+      ENDIF.
+    ENDIF.
+
+    READ TABLE gt_customers INTO DATA(ls_cust)
+      WITH KEY cocode = ls_new_row-cocode code = ls_new_row-cust_no.
+    IF sy-subrc = 0.
+      ls_new_row-cust_name = ls_cust-name.
+    ENDIF.
+
+        ls_new_row-post_status = 'N'.
+    APPEND ls_new_row TO gt_rows.
+  ENDLOOP.
+
+  " Attach GST amounts onto their parent fee row - same disbursement,
+  " same exact due date.
+  LOOP AT gt_rows ASSIGNING FIELD-SYMBOL(<fs_row_gst>).
+    DATA lv_row_disb_padded TYPE tb_rfha.
+    lv_row_disb_padded = <fs_row_gst>-disb_no.
+    CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+      EXPORTING input = lv_row_disb_padded
+      IMPORTING output = lv_row_disb_padded.
+
+    DATA lv_row_due_dats TYPE sy-datum.
+    DATA(lv_row_due_str) = <fs_row_gst>-due_date.
+    REPLACE ALL OCCURRENCES OF '.' IN lv_row_due_str WITH ''.
+    IF strlen( lv_row_due_str ) = 8.
+      lv_row_due_dats = lv_row_due_str+4(4) && lv_row_due_str+2(2) && lv_row_due_str(2).
+    ENDIF.
+
+    LOOP AT lt_gst_flows INTO DATA(ls_gst) WHERE disb_no = lv_row_disb_padded
+                                              AND due_date = lv_row_due_dats.
+      CASE ls_gst-flow.
+        WHEN '1916'. <fs_row_gst>-cgst_amt = ls_gst-amt.
+        WHEN '1917'. <fs_row_gst>-sgst_amt = ls_gst-amt.
+        WHEN '1915'. <fs_row_gst>-igst_amt = ls_gst-amt.
+      ENDCASE.
+    ENDLOOP.
+  ENDLOOP.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  CHECK_GL_MAPPING
+*&---------------------------------------------------------------------*
+*       Looks up ZFS_LMSDEMO_T011 for a given Company Code + Flow Type.
+*       Returns p_found = space if nothing is mapped (e.g. flow 1912
+*       today) - the caller is responsible for turning that into a
+*       per-row error result rather than posting, per the error-
+*       handling discussion.
+*----------------------------------------------------------------------*
+FORM check_gl_mapping USING p_bukrs TYPE bukrs
+                             p_flow  TYPE tb_sfhazba
+                    CHANGING p_gl_acct TYPE zfs_lmsdemo_t011-zgl
+                             p_found   TYPE abap_bool.
+  CLEAR: p_gl_acct, p_found.
+  SELECT SINGLE zgl FROM zfs_lmsdemo_t011
+    INTO @p_gl_acct
+    WHERE bukrs = @p_bukrs
+      AND zflow = @p_flow.
+  IF sy-subrc = 0 AND p_gl_acct IS NOT INITIAL.
+    p_found = abap_true.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  CALC_NO_OF_DAYS                                   (NEW)
+*&---------------------------------------------------------------------*
+*       Exact copy of ZFS_LMS_R031 get_data (rad1 block) No of Days
+*       logic. Uses VTBFHAPO-ATAGE as the work field, same as R031's
+*       gs_data-atage, so the result is identical.
+*       R031 also shifts calc_begin/calc_end there - NOT copied, as
+*       R019 uses those dates as the posting key (DBERVON/DBERBIS).
+*----------------------------------------------------------------------*
+FORM calc_no_of_days USING pv_begin   TYPE d
+                           pv_end     TYPE d
+                           pv_exclvon TYPE any
+                           pv_inclbis TYPE any
+                  CHANGING pv_days    TYPE i.
+  DATA lv_atage TYPE vtbfhapo-atage.
+  CLEAR: pv_days, lv_atage.
+
+  IF pv_begin IS INITIAL OR pv_end IS INITIAL.
+    RETURN.                                   " Fees - no calc period
+  ENDIF.
+
+  IF pv_exclvon = '0' AND pv_inclbis = '1'.
+    lv_atage = pv_begin - pv_end.
+    lv_atage = lv_atage + 1.
+  ELSEIF pv_exclvon = '0' AND pv_inclbis = '0'.
+    lv_atage = pv_begin - pv_end.
+  ELSEIF pv_exclvon = '1' AND pv_inclbis = '1'.
+    lv_atage = pv_begin - pv_end.
+  ELSEIF pv_exclvon = '1' AND pv_inclbis = '0'.
+    lv_atage = pv_begin - pv_end.
+    lv_atage = lv_atage - 1.
+  ENDIF.
+
+  pv_days = lv_atage.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_CALC_METHOD_TEXT                              (NEW)
+*&---------------------------------------------------------------------*
+*       SZBMETH code -> domain text (same source R031 uses). Domain
+*       values read once per session via STATICS.
+*----------------------------------------------------------------------*
+FORM get_calc_method_text USING pv_code TYPE any
+                       CHANGING pv_text TYPE any.
+  STATICS st_dd07v TYPE STANDARD TABLE OF dd07v.
+  CLEAR pv_text.
+  IF pv_code IS INITIAL.
+    RETURN.
+  ENDIF.
+  IF st_dd07v IS INITIAL.
+    CALL FUNCTION 'GET_DOMAIN_VALUES'
+      EXPORTING
+        domname         = 'SZBMETH'
+        text            = 'X'
+      TABLES
+        values_tab      = st_dd07v
+      EXCEPTIONS
+        no_values_found = 1
+        OTHERS          = 2.
+  ENDIF.
+  READ TABLE st_dd07v INTO DATA(ls_dd07v) WITH KEY domvalue_l = pv_code.
+  IF sy-subrc = 0.
+    pv_text = ls_dd07v-ddtext.
+  ELSE.
+    pv_text = pv_code.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  MINT_INVOICE_NUMBER                               (NEW)
+*&---------------------------------------------------------------------*
+*       One place for NUMBER_GET_NEXT + FY:yy-yy/n formatting (was
+*       copy-pasted three times in POST_ONE_ROW). Returns initial on
+*       failure - the caller stops before TBB1 runs.
+*----------------------------------------------------------------------*
+FORM mint_invoice_number CHANGING pv_invoice_no TYPE char24.
+  DATA: lv_nr_char    TYPE char10,
+        lv_year       TYPE char4,
+        lv_fy_start   TYPE i,
+        lv_fy_start_c TYPE char4,
+        lv_fy_end_c   TYPE char4.
+  CLEAR pv_invoice_no.
+
+  lv_year     = sy-datum(4).
+  lv_fy_start = COND i( WHEN sy-datum+4(2) < '04' THEN lv_year - 1 ELSE lv_year ).
+  lv_fy_start_c = lv_fy_start.
+  lv_fy_end_c   = lv_fy_start + 1.
+
+  CALL FUNCTION 'NUMBER_GET_NEXT'
+    EXPORTING
+      nr_range_nr = gc_nr_range
+      object      = gc_nr_object
+    IMPORTING
+      number      = lv_nr_char
+    EXCEPTIONS
+      OTHERS      = 1.
+  IF sy-subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  SHIFT lv_nr_char LEFT DELETING LEADING '0'.
+  pv_invoice_no = |FY:{ lv_fy_start_c+2(2) }-{ lv_fy_end_c+2(2) }/{ lv_nr_char }|.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  EXECUTE_POST_INVOICES
+*&---------------------------------------------------------------------*
+*       One row at a time, deliberately - each posting run is
+*       restricted to BOTH the exact transaction (s_rfha) AND the
+*       exact flow type (s_fhazba), so a disbursement flow (1100) or
+*       any other unrelated flow under the same RFHA can never be
+*       swept into a posting the user never selected or saw on screen -
+*       this is the fix for the exact accidental-disbursement-posting
+*       scenario found during testing (R031 itself restricts only by
+*       RFHA, not by flow type - this is a deliberate improvement over
+*       that gap, not a faithful reproduction of it).
+*----------------------------------------------------------------------*
+FORM execute_post_invoices.
+  CLEAR gt_post_result.
+
+  LOOP AT gt_post_request INTO DATA(ls_req).
+    PERFORM post_one_row USING ls_req.
+  ENDLOOP.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  POST_ONE_ROW
+*&---------------------------------------------------------------------*
+FORM post_one_row USING ps_req TYPE ty_post_request_row.
+  DATA ls_result TYPE ty_post_result.
+  CLEAR ls_result.
+  ls_result-cocode = ps_req-cocode.
+
+  DATA lv_disb_rfha TYPE tb_rfha.
+  lv_disb_rfha = ps_req-disb_no.
+  CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+    EXPORTING input = lv_disb_rfha
+    IMPORTING output = lv_disb_rfha.
+
+  DATA lv_sanc_rfha2 TYPE tb_rfha.
+  lv_sanc_rfha2 = ps_req-sanc_no.
+  CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+    EXPORTING input = lv_sanc_rfha2
+    IMPORTING output = lv_sanc_rfha2.
+
+  " One consistent dd.mm.yyyy -> yyyymmdd parse, reused for all three
+  " dates (due/from/to) - same logic, no drift between them.
+  DATA lv_due_date  TYPE sy-datum.
+  DATA lv_from_date TYPE sy-datum.
+  DATA lv_to_date   TYPE sy-datum.
+
+  DATA(lv_due_str) = ps_req-due_date.
+  REPLACE ALL OCCURRENCES OF '.' IN lv_due_str WITH ''.
+  IF strlen( lv_due_str ) = 8 AND lv_due_str+4(2) > '12'.
+    lv_due_date = lv_due_str+4(4) && lv_due_str+2(2) && lv_due_str(2).
+  ELSE.
+    lv_due_date = lv_due_str.
+  ENDIF.
+
+  DATA(lv_from_str) = ps_req-from_date.
+  REPLACE ALL OCCURRENCES OF '.' IN lv_from_str WITH ''.
+  IF strlen( lv_from_str ) = 8 AND lv_from_str+4(2) > '12'.
+    lv_from_date = lv_from_str+4(4) && lv_from_str+2(2) && lv_from_str(2).
+  ELSE.
+    lv_from_date = lv_from_str.
+  ENDIF.
+
+  DATA(lv_to_str) = ps_req-to_date.
+  REPLACE ALL OCCURRENCES OF '.' IN lv_to_str WITH ''.
+  IF strlen( lv_to_str ) = 8 AND lv_to_str+4(2) > '12'.
+    lv_to_date = lv_to_str+4(4) && lv_to_str+2(2) && lv_to_str(2).
+  ELSE.
+    lv_to_date = lv_to_str.
+  ENDIF.
+
+    " Blank date from the browser (e.g. 1110 has no Calc From/To) arrives
+  " as spaces. A TYPE d holding spaces never matches VTBFHAPO's
+  " '00000000', so force a true initial date.
+  IF lv_due_str  IS INITIAL OR lv_due_date  CO ' 0'. CLEAR lv_due_date.  ENDIF.
+  IF lv_from_str IS INITIAL OR lv_from_date CO ' 0'. CLEAR lv_from_date. ENDIF.
+  IF lv_to_str   IS INITIAL OR lv_to_date   CO ' 0'. CLEAR lv_to_date.   ENDIF.
+
+  " 1) Live re-fetch of THIS exact flow. Latest Activity (MAX RFHAZU)
+  "    AND Calc From/To both scoped in - two same-type flows on the
+  "    same disbursement/due date, genuinely different calc periods,
+  "    are otherwise indistinguishable to a plain SELECT SINGLE.
+  SELECT SINGLE rfha, kontrh, sgsart, sanlf
+    FROM vtbfha AS d
+    INTO @DATA(ls_deal_chk)
+    WHERE bukrs = @ps_req-cocode
+      AND rfha  = @lv_disb_rfha.
+
+  DATA lv_max_rfhazu_chk TYPE vtbfhapo-rfhazu.
+  SELECT SINGLE MAX( rfhazu ) FROM vtbfhapo
+    INTO @lv_max_rfhazu_chk
+    WHERE bukrs = @ps_req-cocode
+      AND rfha  = @lv_disb_rfha.
+
+  " CHG: ABASTAGE (Base Days) added to the field list.
+    " Read ALL matches - TRM can hold two flows identical in every key
+  " field except the amount (e.g. two 1430 Penal Charges on one day).
+  SELECT rfha, dfaell, sfhazba, bzbetr, szbmeth, abastage
+    FROM vtbfhapo
+    INTO TABLE @DATA(lt_flow_chk)
+    WHERE bukrs   = @ps_req-cocode
+      AND rfha    = @lv_disb_rfha
+      AND rfhazu  = @lv_max_rfhazu_chk
+      AND sfhazba = @ps_req-flow
+      AND dfaell  = @lv_due_date
+      AND dbervon = @lv_from_date
+      AND dberbis = @lv_to_date.
+
+  " Amount picks the right one; falls back to the first if no exact match.
+  READ TABLE lt_flow_chk INTO DATA(ls_flow_chk) WITH KEY bzbetr = ps_req-due_amt.
+  IF sy-subrc <> 0.
+    READ TABLE lt_flow_chk INTO ls_flow_chk INDEX 1.
+  ENDIF.
+
+  IF lt_flow_chk IS INITIAL.
+    ls_result-status  = 'E'.
+    ls_result-message = |Due no longer found live in VTBFHAPO for { ps_req-disb_no } / { ps_req-flow } - posting skipped.|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+
+  ls_result-cust_no = |{ ls_deal_chk-kontrh ALPHA = OUT }|.
+
+   " 2) Invoice number - R031 grouping rule, applied at POSTING time.
+  "    Option A: an invoice already posted in an earlier click is never
+  "    extended - late rows always get a new number.
+  "    - Dues (1200/1110/1140/1120): ONE number per customer + due
+  "      month, per Post click (ZGROUP_TAG), across all sanctions and
+  "      disbursements. First Dues row of the group mints it; every
+  "      later Dues row of the same customer/month in the same click
+  "      reuses it (rows post one-by-one, each COMMITted to T018).
+  "    - GST (1915/1916/1917): same number as its parent fee row -
+  "      confirmPost queues each GST sibling right after its fee.
+  "    - Fees: new number per fee row (R031 rad2).
+  DATA lv_invoice_no TYPE char24.
+  CLEAR lv_invoice_no.
+
+  IF ps_req-flow = c_dues_flow-interest_due
+     OR ps_req-flow = c_dues_flow-flow_1110
+     OR ps_req-flow = c_dues_flow-flow_1140
+     OR ps_req-flow = c_dues_flow-final_repayment.
+
+    DATA: lv_month_from TYPE sy-datum,
+          lv_month_to   TYPE sy-datum.
+    lv_month_from      = lv_due_date.
+    lv_month_from+6(2) = '01'.                 " 1st of due month
+    lv_month_to        = lv_month_from + 31.   " lands in next month
+    lv_month_to+6(2)   = '01'.
+    lv_month_to        = lv_month_to - 1.      " last day of due month
+
+    SELECT SINGLE zinvoice_no FROM zfs_lmsdemo_t018
+      INTO @lv_invoice_no
+      WHERE zbukrs      = @ps_req-cocode
+        AND zcustomer   = @ls_deal_chk-kontrh
+        AND zgroup_tag  = @ps_req-group_tag
+        AND zflow       IN ( @c_dues_flow-interest_due, @c_dues_flow-flow_1110,
+                             @c_dues_flow-flow_1140,    @c_dues_flow-final_repayment )
+        AND zdue_date   BETWEEN @lv_month_from AND @lv_month_to
+        AND zinvoice_no <> @space.
+
+  ELSEIF ps_req-flow = '1915' OR ps_req-flow = '1916' OR ps_req-flow = '1917'.
+
+    " Parent fee = the latest fee row posted in this same click for the
+    " same disbursement + due date (ORDER BY handles two fees on one day).
+    SELECT zinvoice_no FROM zfs_lmsdemo_t018
+      WHERE zbukrs      = @ps_req-cocode
+        AND zgroup_tag  = @ps_req-group_tag
+        AND zdisb_no    = @lv_disb_rfha
+        AND zdue_date   = @lv_due_date
+        AND zflow       NOT IN ( '1915', '1916', '1917',
+                                 @c_dues_flow-interest_due, @c_dues_flow-flow_1110,
+                                 @c_dues_flow-flow_1140,    @c_dues_flow-final_repayment )
+        AND zinvoice_no <> @space
+      ORDER BY zcreated_date DESCENDING, zcreated_time DESCENDING
+      INTO @lv_invoice_no
+      UP TO 1 ROWS.
+    ENDSELECT.
+
+  ENDIF.
+
+  " Fees always land here; Dues/GST only when nothing to reuse.
+  IF lv_invoice_no IS INITIAL.
+    PERFORM mint_invoice_number CHANGING lv_invoice_no.
+  ENDIF.
+
+  IF lv_invoice_no IS INITIAL.
+    ls_result-status  = 'E'.
+    ls_result-message = |Invoice number could not be generated (number range { gc_nr_object }/{ gc_nr_range }) - posting skipped.|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+  " 3) Post via TBB1 - restricted to THIS ONE RFHA and THIS ONE flow.
+  "    Run as an immediate background job: in dialog, RFTBBB00 pops its
+  "    own application-log screen ("Messages") after every posting,
+  "    which EXPORTING LIST TO MEMORY cannot suppress (it is not list
+  "    output) - confirmed real, and a genuine blocker for our one-
+  "    row-per-sapevent queue, since nothing in that automated flow
+  "    can click past an interactive popup. In batch the log is
+  "    written, not displayed.
+  DATA(lr_post_rfha)  = VALUE rsdsselopt_t( ( sign = 'I' option = 'EQ' low = lv_disb_rfha ) ).
+  DATA(lr_post_bukrs) = VALUE rsdsselopt_t( ( sign = 'I' option = 'EQ' low = ps_req-cocode ) ).
+  DATA(lr_post_flow)  = VALUE rsdsselopt_t( ( sign = 'I' option = 'EQ' low = ps_req-flow ) ).
+
+  DATA: lv_jobname  TYPE tbtcjob-jobname VALUE 'ZFS_INV_TBB1',
+        lv_jobcount TYPE tbtcjob-jobcount,
+        lv_jobstat  TYPE tbtco-status.
+
+  CALL FUNCTION 'JOB_OPEN'
+    EXPORTING
+      jobname          = lv_jobname
+    IMPORTING
+      jobcount         = lv_jobcount
+    EXCEPTIONS
+      cant_create_job  = 1
+      invalid_job_data = 2
+      jobname_missing  = 3
+      OTHERS           = 4.
+  IF sy-subrc <> 0.
+    ls_result-status  = 'E'.
+    ls_result-message = |Could not create TBB1 background job for { ps_req-disb_no } / { ps_req-flow }.|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+
+  SUBMIT rftbbb00
+          WITH p_ts     = ' '
+          WITH p_tm     = 'X'
+          WITH p_opval  = abap_true
+          WITH s_bukrs  IN lr_post_bukrs
+          WITH s_rfha   IN lr_post_rfha
+          WITH s_fhazba IN lr_post_flow
+          WITH p_dzterm = lv_due_date
+          WITH p_test   = ''
+          WITH p_allval = 'S'
+          VIA JOB lv_jobname NUMBER lv_jobcount
+          AND RETURN.
+
+  CALL FUNCTION 'JOB_CLOSE'
+    EXPORTING
+      jobcount             = lv_jobcount
+      jobname              = lv_jobname
+      strtimmed            = abap_true
+    EXCEPTIONS
+      cant_start_immediate = 1
+      invalid_startdate    = 2
+      jobname_missing      = 3
+      job_close_failed     = 4
+      job_nosteps          = 5
+      job_notex            = 6
+      lock_failed          = 7
+      OTHERS               = 8.
+  IF sy-subrc <> 0.
+    ls_result-status  = 'E'.
+    ls_result-message = |TBB1 background job could not be started (JOB_CLOSE rc { sy-subrc }).|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+
+  " Wait for the job to finish: F = finished, A = cancelled.
+  DO 30 TIMES.
+    SELECT SINGLE status FROM tbtco INTO @lv_jobstat
+      WHERE jobname  = @lv_jobname
+        AND jobcount = @lv_jobcount.
+    IF lv_jobstat = 'F' OR lv_jobstat = 'A'.
+      EXIT.
+    ENDIF.
+    WAIT UP TO 1 SECONDS.
+  ENDDO.
+
+  IF lv_jobstat = 'A'.
+    ls_result-status  = 'E'.
+    ls_result-message = |TBB1 job cancelled for { ps_req-disb_no } / { ps_req-flow } - see SM37 job { lv_jobname } / { lv_jobcount }.|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+
+  " 4) Re-read the flow after posting - retried, latest Activity, AND
+  "    Calc From/To scoped in, same reasoning as step 1.
+  DATA: ls_after      TYPE vtbfhapo,
+        lv_tries      TYPE i,
+        lv_max_rfhazu TYPE vtbfhapo-rfhazu.
+  DO 5 TIMES.
+    lv_tries = sy-index.
+    SELECT SINGLE MAX( rfhazu ) FROM vtbfhapo
+      INTO @lv_max_rfhazu
+      WHERE bukrs = @ps_req-cocode
+        AND rfha  = @lv_disb_rfha.
+
+    SELECT SINGLE sbewebe, belnr, gjahr
+      FROM vtbfhapo
+      INTO CORRESPONDING FIELDS OF @ls_after
+      WHERE bukrs   = @ps_req-cocode
+        AND rfha    = @lv_disb_rfha
+        AND rfhazu  = @lv_max_rfhazu
+        AND sfhazba = @ps_req-flow
+        AND dfaell  = @lv_due_date
+        AND dbervon = @lv_from_date
+        AND dberbis = @lv_to_date
+        AND bzbetr  = @ls_flow_chk-bzbetr.
+    IF sy-subrc = 0 AND ls_after-sbewebe = '2'.
+      EXIT.
+    ENDIF.
+    IF lv_tries < 5.
+      WAIT UP TO 1 SECONDS.
+    ENDIF.
+  ENDDO.
+
+   IF ls_after-sbewebe <> '2'.
+    ls_result-status  = 'E'.
+    ls_result-message = |TBB1 did not post this flow - check SM37 job { lv_jobname } / { lv_jobcount } log.|.
+    APPEND ls_result TO gt_post_result.
+    RETURN.
+  ENDIF.
+
+  " 5) Capture ZBUSTRANSID - Calc From/To added to the match, same
+  "    reasoning throughout: without it, two same-day Interest flows
+  "    could both resolve to the SAME bustransid, colliding on T018's
+  "    own key (MANDT/ZBUKRS/GSART/ZSANC_NO/ZDISB_NO/ZBUSTRANSID/
+  "    ZFLOW/ZDUE_DATE) and overwriting each other.
+  DATA: lr_bustrans_otcnr TYPE RANGE OF tb_rfha,
+        lr_bustrans_bukrs TYPE RANGE OF vtbfha-bukrs,
+        lr_bustrans_varea TYPE RANGE OF trgc_val_area-valuation_area,
+        lt_bustrans_tpm13 TYPE TABLE OF trls_flow_alv,
+        lv_bustransid      TYPE tpm_bustransid.
+  CLEAR: lr_bustrans_otcnr, lr_bustrans_bukrs, lr_bustrans_varea,
+         lt_bustrans_tpm13, lv_bustransid.
+  lr_bustrans_otcnr = VALUE #( ( sign = 'I' option = 'EQ' low = lv_disb_rfha ) ).
+  lr_bustrans_bukrs = VALUE #( ( sign = 'I' option = 'EQ' low = ps_req-cocode ) ).
+  lr_bustrans_varea = VALUE #( ( sign = 'I' option = 'EQ' low = '001' ) ).
+
+  SUBMIT rtpm_trl_show_flows
+    WITH p_sec    = abap_false
+    WITH p_dea    = abap_true
+    WITH pa_del   = abap_true
+    WITH so_otcnr IN lr_bustrans_otcnr
+    WITH so_varea IN lr_bustrans_varea
+    WITH so_bukrs IN lr_bustrans_bukrs
+    EXPORTING LIST TO MEMORY AND RETURN.
+
+  IMPORT g_tab_selected_flowdata = lt_bustrans_tpm13 FROM MEMORY ID 'G_TAB_SELECTED_FLOWDATA'.
+  FREE MEMORY ID 'G_TAB_SELECTED_FLOWDATA'.
+
+  DATA lv_flow_desc TYPE char30.
+  DATA lv_update_type TYPE char8.
+    " Amount added so two otherwise-identical flows get their OWN
+  " bustransid (and so their own T018 key) - fallback without amount.
+  DATA(ls_bustrans_match) = REDUCE trls_flow_alv(
+    INIT r = VALUE trls_flow_alv( )
+    FOR ls_bt IN lt_bustrans_tpm13
+    NEXT r = COND #( WHEN ls_bt-flowtype+2(4) = ps_req-flow AND ls_bt-trldate = lv_due_date
+                         AND ls_bt-calc_begin = lv_from_date AND ls_bt-calc_end = lv_to_date
+                         AND ls_bt-position_amt = ls_flow_chk-bzbetr
+                      THEN ls_bt ELSE r ) ).
+  IF ls_bustrans_match IS INITIAL.
+    ls_bustrans_match = REDUCE trls_flow_alv(
+      INIT r = VALUE trls_flow_alv( )
+      FOR ls_bt IN lt_bustrans_tpm13
+      NEXT r = COND #( WHEN ls_bt-flowtype+2(4) = ps_req-flow AND ls_bt-trldate = lv_due_date
+                           AND ls_bt-calc_begin = lv_from_date AND ls_bt-calc_end = lv_to_date
+                        THEN ls_bt ELSE r ) ).
+  ENDIF.
+
+  " NEW: No of Days for T018 - same R031 logic, same TPM13 line
+  DATA lv_no_of_days_post TYPE i.
+  CLEAR lv_no_of_days_post.
+  IF ls_bustrans_match IS NOT INITIAL.
+    lv_bustransid  = ls_bustrans_match-bustransid.
+    lv_flow_desc   = ls_bustrans_match-flowtype_t.
+    lv_update_type = ls_bustrans_match-flowtype.
+    PERFORM calc_no_of_days USING lv_from_date lv_to_date
+                                  ls_bustrans_match-sexclvon ls_bustrans_match-sinclbis
+                         CHANGING lv_no_of_days_post.
+  ENDIF.
+
+  DATA lv_pe_irate_post TYPE vts_cf_irate.
+  DATA lv_int_rate_post TYPE pkond.
+  CALL FUNCTION 'FTR_IRATE_STRUC_GET'
+    EXPORTING
+      pi_bukrs  = ps_req-cocode
+      pi_rfha   = lv_disb_rfha
+      pi_dstich = lv_due_date
+    IMPORTING
+      pe_irate  = lv_pe_irate_post
+    EXCEPTIONS
+      OTHERS    = 1.
+  IF sy-subrc = 0.
+    lv_int_rate_post = COND #( WHEN lv_pe_irate_post-irate_structure = '1' THEN lv_pe_irate_post-pkond
+                                ELSE lv_pe_irate_post-pkond1stper ).
+  ENDIF.
+
+  " 6) Document No / Fiscal Year - real source is TRACV_ACCITEM,
+  "    matched on flow text + exact amount + posting date (the two
+  "    same-day Interest rows have genuinely different amounts, so
+  "    this match was already safe before this fix - unchanged).
+  DATA lv_real_belnr TYPE belnr_d.
+  DATA lv_real_gjahr TYPE gjahr.
+  DATA lv_flow_text_pattern TYPE string.
+  lv_flow_text_pattern = |MM{ ps_req-flow }|.
+
+  SELECT belnr, acpostingyear, sgtxt, position_amt, acpostingdate FROM tracv_accitem
+    INTO TABLE @DATA(lt_accitem_chk)
+    WHERE deal_number = @lv_disb_rfha
+    ORDER BY belnr DESCENDING.
+
+  LOOP AT lt_accitem_chk INTO DATA(ls_accitem_chk).
+    IF ls_accitem_chk-sgtxt CS lv_flow_text_pattern
+       AND ls_accitem_chk-position_amt = ls_flow_chk-bzbetr
+       AND ls_accitem_chk-acpostingdate = lv_due_date.
+      lv_real_belnr = ls_accitem_chk-belnr.
+      lv_real_gjahr = ls_accitem_chk-acpostingyear.
+      EXIT.
+    ENDIF.
+  ENDLOOP.
+
+  IF lv_real_belnr IS NOT INITIAL.
+    ls_after-belnr = lv_real_belnr.
+    ls_after-gjahr = lv_real_gjahr.
+  ENDIF.
+
+  DATA lv_belnr_display TYPE char10.
+  lv_belnr_display = ls_after-belnr.
+  SHIFT lv_belnr_display LEFT DELETING LEADING '0'.
+  ls_after-belnr = lv_belnr_display.
+
+  " 7) Write/update ZFS_LMSDEMO_T018 - ZCALC_FROM/ZCALC_TO now stored
+  "    (new fields), closing the same collision on the Posted tab's
+  "    own display side.
+  DATA ls_t018_wr TYPE zfs_lmsdemo_t018.
+  CLEAR ls_t018_wr.
+  ls_t018_wr-mandt            = sy-mandt.
+  ls_t018_wr-zbukrs           = ps_req-cocode.
+  ls_t018_wr-gsart            = ls_deal_chk-sgsart.
+  ls_t018_wr-zsanc_no         = lv_sanc_rfha2.
+  ls_t018_wr-zdisb_no         = lv_disb_rfha.
+  ls_t018_wr-zbustransid      = lv_bustransid.
+  ls_t018_wr-zflow            = ps_req-flow.
+  ls_t018_wr-zdue_date        = lv_due_date.
+  ls_t018_wr-zgroup_tag       = ps_req-group_tag.
+  ls_t018_wr-zcalc_from       = lv_from_date.
+  ls_t018_wr-zcalc_to         = lv_to_date.
+  ls_t018_wr-zcustomer        = ls_deal_chk-kontrh.
+  ls_t018_wr-zinv_amt         = ls_flow_chk-bzbetr.
+  ls_t018_wr-currency         = 'INR'.
+  ls_t018_wr-zinv_date        = sy-datum.
+  ls_t018_wr-zint_calc_method = ls_flow_chk-szbmeth.
+  ls_t018_wr-zbase_amt        = ls_bustrans_match-bbasis.      " NEW
+  ls_t018_wr-zno_of_days      = lv_no_of_days_post.            " NEW
+  ls_t018_wr-zbase_days       = ls_flow_chk-abastage.          " NEW
+  ls_t018_wr-zflow_desc       = lv_flow_desc.
+  ls_t018_wr-zint_rate        = lv_int_rate_post.
+  ls_t018_wr-zupdate_type     = lv_update_type.
+  ls_t018_wr-zinvoice_no      = lv_invoice_no.
+  ls_t018_wr-zdoc_no          = ls_after-belnr.
+  ls_t018_wr-zgjahr           = ls_after-gjahr.
+  ls_t018_wr-zpost_status     = 'P'.
+  ls_t018_wr-zcreated_by      = sy-uname.
+  ls_t018_wr-zcreated_date    = sy-datum.
+  ls_t018_wr-zcreated_time    = sy-uzeit.
+
+  MODIFY zfs_lmsdemo_t018 FROM ls_t018_wr.
+  IF sy-subrc = 0.
+    COMMIT WORK AND WAIT.
+  ENDIF.
+
+    ls_result-status     = 'S'.
+  ls_result-invoice_no = lv_invoice_no.
+  ls_result-doc_no     = ls_after-belnr.
+  ls_result-message    = |Invoice { lv_invoice_no } posted. Document { ls_after-belnr }.|.
+  APPEND ls_result TO gt_post_result.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  DETERMINE_INVOICE_FORM
+*&---------------------------------------------------------------------*
+*       One invoice's own flow codes never mix Dues and Fees (confirmed
+*       by the anchor/group_tag and exact-due-date reuse rules) - so
+*       checking any single row sharing that invoice number is enough
+*       to classify the whole thing.
+*----------------------------------------------------------------------*
+FORM determine_invoice_form USING pv_invoice_no TYPE char24
+                          CHANGING pv_form_name  TYPE tdsfname.
+  DATA lv_flow TYPE tb_sfhazba.
+  CLEAR pv_form_name.
+
+  SELECT SINGLE zflow FROM zfs_lmsdemo_t018
+    INTO lv_flow
+    WHERE zinvoice_no = pv_invoice_no.
+
+  IF lv_flow = c_dues_flow-interest_due
+      OR lv_flow = c_dues_flow-flow_1110
+      OR lv_flow = c_dues_flow-flow_1140
+      OR lv_flow = c_dues_flow-final_repayment.
+    pv_form_name = gc_form_dues.
+  ELSE.
+    pv_form_name = gc_form_fees.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  HANDLE_DOWNLOAD_INVOICE
+*&---------------------------------------------------------------------*
+FORM handle_download_invoice USING pv_invoice_no TYPE char24.
+  DATA: ls_outputparams TYPE sfpoutputparams,
+        ls_docparams    TYPE sfpdocparams,
+        ls_formoutput   TYPE fpformoutput,
+        lv_fm_name      TYPE funcname,
+        lv_form_name    TYPE tdsfname,
+        lt_bin          TYPE solix_tab,
+        lv_len          TYPE i,
+        lv_default      TYPE string,
+        lv_fullpath     TYPE string,
+        lv_filename     TYPE string,
+        lv_path         TYPE string,
+        lv_action       TYPE i.
+
+  IF pv_invoice_no IS INITIAL.
+    MESSAGE 'No invoice number was passed.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  PERFORM determine_invoice_form USING pv_invoice_no CHANGING lv_form_name.
+
+  ls_outputparams-nodialog = abap_true.
+  ls_outputparams-getpdf   = abap_true.
+  ls_outputparams-preview  = space.
+
+  CALL FUNCTION 'FP_JOB_OPEN'
+    CHANGING ie_outputparams = ls_outputparams
+    EXCEPTIONS cancel = 1 usage_error = 2 system_error = 3 internal_error = 4 OTHERS = 5.
+  IF sy-subrc <> 0.
+    MESSAGE 'Could not start the form output job.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'FP_FUNCTION_MODULE_NAME'
+    EXPORTING i_name = lv_form_name
+    IMPORTING e_funcname = lv_fm_name.
+
+  IF lv_fm_name IS INITIAL.
+    CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+    MESSAGE |Form { lv_form_name } is not active.| TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  ls_docparams-langu   = sy-langu.
+  ls_docparams-country = 'IN'.
+
+  CALL FUNCTION lv_fm_name
+    EXPORTING
+      /1bcdwb/docparams  = ls_docparams
+      p_invoice_no       = pv_invoice_no
+    IMPORTING
+      /1bcdwb/formoutput = ls_formoutput
+    EXCEPTIONS
+      usage_error    = 1
+      system_error   = 2
+      internal_error = 3
+      OTHERS         = 4.
+
+  IF sy-subrc <> 0.
+    CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+    MESSAGE 'The invoice could not be generated.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+
+  IF ls_formoutput-pdf IS INITIAL.
+    MESSAGE 'The invoice came back empty.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  lv_default = |Invoice_{ pv_invoice_no }.pdf|.
+  REPLACE ALL OCCURRENCES OF ':' IN lv_default WITH '_'.
+  REPLACE ALL OCCURRENCES OF '/' IN lv_default WITH '_'.
+
+  cl_gui_frontend_services=>file_save_dialog(
+    EXPORTING
+      window_title      = 'Save Invoice'
+      default_extension = 'pdf'
+      default_file_name = lv_default
+      file_filter       = 'PDF Files (*.pdf)|*.pdf'
+    CHANGING
+      filename    = lv_filename
+      path        = lv_path
+      fullpath    = lv_fullpath
+      user_action = lv_action
+    EXCEPTIONS OTHERS = 1 ).
+
+  IF sy-subrc <> 0 OR lv_action = cl_gui_frontend_services=>action_cancel
+     OR lv_fullpath IS INITIAL.
+    RETURN.
+  ENDIF.
+
+  lv_len = xstrlen( ls_formoutput-pdf ).
+  lt_bin = cl_bcs_convert=>xstring_to_solix( ls_formoutput-pdf ).
+
+  cl_gui_frontend_services=>gui_download(
+    EXPORTING
+      bin_filesize = lv_len
+      filename     = lv_fullpath
+      filetype     = 'BIN'
+    CHANGING data_tab = lt_bin
+    EXCEPTIONS OTHERS = 1 ).
+
+  IF sy-subrc <> 0.
+    MESSAGE 'The invoice could not be saved to that location.' TYPE 'S' DISPLAY LIKE 'E'.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  HANDLE_VIEW_INVOICE
+*&---------------------------------------------------------------------*
+*       Same form, same invoice - only PREVIEW='X' differs, so ADS
+*       opens the PDF directly rather than streaming to GUI_DOWNLOAD.
+*----------------------------------------------------------------------*
+FORM handle_view_invoice USING pv_invoice_no TYPE char24.
+  DATA: ls_outputparams TYPE sfpoutputparams,
+        ls_docparams    TYPE sfpdocparams,
+        ls_formoutput   TYPE fpformoutput,
+        lv_fm_name      TYPE funcname,
+        lv_form_name    TYPE tdsfname.
+
+  IF pv_invoice_no IS INITIAL.
+    MESSAGE 'No invoice number was passed.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  PERFORM determine_invoice_form USING pv_invoice_no CHANGING lv_form_name.
+
+  ls_outputparams-nodialog = abap_true.
+  ls_outputparams-getpdf   = space.
+  ls_outputparams-preview  = abap_true.
+
+  CALL FUNCTION 'FP_JOB_OPEN'
+    CHANGING ie_outputparams = ls_outputparams
+    EXCEPTIONS cancel = 1 usage_error = 2 system_error = 3 internal_error = 4 OTHERS = 5.
+  IF sy-subrc <> 0.
+    MESSAGE 'Could not start the preview job.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'FP_FUNCTION_MODULE_NAME'
+    EXPORTING i_name = lv_form_name
+    IMPORTING e_funcname = lv_fm_name.
+
+  IF lv_fm_name IS INITIAL.
+    CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+    MESSAGE |Form { lv_form_name } is not active.| TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  ls_docparams-langu   = sy-langu.
+  ls_docparams-country = 'IN'.
+
+  CALL FUNCTION lv_fm_name
+    EXPORTING
+      /1bcdwb/docparams  = ls_docparams
+      p_invoice_no       = pv_invoice_no
+    IMPORTING
+      /1bcdwb/formoutput = ls_formoutput
+    EXCEPTIONS
+      usage_error    = 1
+      system_error   = 2
+      internal_error = 3
+      OTHERS         = 4.
+
+  IF sy-subrc <> 0.
+    CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+    MESSAGE 'The invoice preview could not be generated.' TYPE 'S' DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'FP_JOB_CLOSE' EXCEPTIONS OTHERS = 1.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  ESCAPE_HTML_ATTR
+*&---------------------------------------------------------------------*
+*       Identical helper to Receipt Allocation's own - escapes text
+*       destined for an HTML attribute before REPLACE injects it.
+*----------------------------------------------------------------------*
+FORM escape_html_attr USING p_in TYPE string
+                    CHANGING p_out TYPE string.
+  p_out = p_in.
+  REPLACE ALL OCCURRENCES OF '&' IN p_out WITH '&amp;'.
+  REPLACE ALL OCCURRENCES OF '"' IN p_out WITH '&quot;'.
+  REPLACE ALL OCCURRENCES OF '<' IN p_out WITH '&lt;'.
+  REPLACE ALL OCCURRENCES OF '>' IN p_out WITH '&gt;'.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  BUILD_AND_DISPLAY_HTML
+*&---------------------------------------------------------------------*
+*       Identical mechanism to Receipt Allocation's own FORM of the
+*       same name - loads the HTML template from SMW0, swaps every
+*       placeholder token for real JSON, loads it into the viewer.
+*----------------------------------------------------------------------*
+FORM build_and_display_html.
+  DATA: lt_html     TYPE TABLE OF w3html,
+        lv_html_str TYPE string,
+        lt_out      TYPE TABLE OF w3html,
+        lv_url      TYPE char255,
+        ls_www_key  TYPE wwwdatatab,
+        lv_json     TYPE string,
+        lv_msg_esc  TYPE string.
+
+  CLEAR ls_www_key.
+  ls_www_key-relid = gc_mime_relid.
+  ls_www_key-objid = gc_mime_objid.
+
+  CALL FUNCTION 'WWWDATA_IMPORT'
+    EXPORTING
+      key               = ls_www_key
+    TABLES
+      html              = lt_html
+    EXCEPTIONS
+      wrong_object_type = 1
+      import_error      = 2
+      OTHERS            = 3.
+
+  IF sy-subrc <> 0.
+    MESSAGE 'HTML object not found in SMW0' TYPE 'E'.
+    RETURN.
+  ENDIF.
+
+  CONCATENATE LINES OF lt_html INTO lv_html_str SEPARATED BY cl_abap_char_utilities=>newline.
+
+  lv_json = /ui2/cl_json=>serialize( data = gt_cocodes pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_cocodes IN lv_html_str WITH lv_json.
+
+  lv_json = /ui2/cl_json=>serialize( data = gt_customers pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_customers IN lv_html_str WITH lv_json.
+
+  lv_json = /ui2/cl_json=>serialize( data = gt_rows pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_rows IN lv_html_str WITH lv_json.
+
+  lv_json = /ui2/cl_json=>serialize( data = gt_posted_rows pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_posted IN lv_html_str WITH lv_json.
+
+  lv_json = /ui2/cl_json=>serialize( data = gt_post_result pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_postres IN lv_html_str WITH lv_json.
+
+  lv_json = /ui2/cl_json=>serialize( data = gs_overall_kpis pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_overall_kpis IN lv_html_str WITH lv_json.
+
+  "---------------------------------------------------------------
+  " Preserve current screen selection when HTML is rebuilt.
+  "---------------------------------------------------------------
+  IF gv_bukrs IS INITIAL.
+    gv_bukrs = gc_default_bukrs.
+  ENDIF.
+
+  CLEAR gs_last_selection.
+  gs_last_selection-cocode = gv_bukrs.
+  IF gv_key_from IS NOT INITIAL.
+    gs_last_selection-key_from = |{ gv_key_from(4) }-{ gv_key_from+4(2) }-{ gv_key_from+6(2) }|.
+  ENDIF.
+  IF gv_key_to IS NOT INITIAL.
+    gs_last_selection-key_to = |{ gv_key_to(4) }-{ gv_key_to+4(2) }-{ gv_key_to+6(2) }|.
+  ENDIF.
+  gs_last_selection-cust_list = gt_cust_list.
+  gs_last_selection-dues_fees = gv_dues_fees.
+
+  lv_json = /ui2/cl_json=>serialize( data = gs_last_selection pretty_name = /ui2/cl_json=>pretty_mode-camel_case ).
+  REPLACE ALL OCCURRENCES OF gc_ph_last IN lv_html_str WITH lv_json.
+
+  REPLACE ALL OCCURRENCES OF gc_ph_ran IN lv_html_str
+    WITH COND string( WHEN gv_report_ran = abap_true THEN 'true' ELSE 'false' ).
+
+  REPLACE ALL OCCURRENCES OF gc_ph_status  IN lv_html_str WITH gv_sap_status.
+  REPLACE ALL OCCURRENCES OF gc_ph_trnr    IN lv_html_str WITH gv_sap_trnr.
+  PERFORM escape_html_attr USING gv_sap_message CHANGING lv_msg_esc.
+  REPLACE ALL OCCURRENCES OF gc_ph_message IN lv_html_str WITH lv_msg_esc.
+
+  CALL FUNCTION 'SCMS_STRING_TO_FTEXT'
+    EXPORTING
+      text      = lv_html_str
+    TABLES
+      ftext_tab = lt_out
+    EXCEPTIONS
+      failed    = 1
+      OTHERS    = 2.
+
+  IF sy-subrc <> 0.
+    MESSAGE 'Error converting HTML for viewer' TYPE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF go_container IS INITIAL.
+    CREATE OBJECT go_container
+      EXPORTING
+        container_name = 'CC_HTML'.
+
+    CREATE OBJECT go_html
+      EXPORTING
+        parent = go_container.
+
+    CREATE OBJECT go_event_handler.
+    SET HANDLER go_event_handler->on_sapevent FOR go_html.
+
+    DATA: lt_events TYPE cntl_simple_events,
+          ls_event  TYPE cntl_simple_event.
+
+    ls_event-eventid    = cl_gui_html_viewer=>m_id_sapevent.
+    ls_event-appl_event = 'X'.
+    APPEND ls_event TO lt_events.
+
+    CALL METHOD go_html->set_registered_events
+      EXPORTING
+        events = lt_events.
+  ENDIF.
+
+  CALL METHOD go_html->load_data
+    EXPORTING
+      type         = 'text'
+      subtype      = 'html'
+    IMPORTING
+      assigned_url = lv_url
+    CHANGING
+      data_table   = lt_out
+    EXCEPTIONS
+      OTHERS       = 1.
+
+  IF sy-subrc = 0.
+    CALL METHOD go_html->show_url
+      EXPORTING
+        url = lv_url.
+
+    CALL METHOD cl_gui_cfw=>flush.
+  ENDIF.
+ENDFORM.

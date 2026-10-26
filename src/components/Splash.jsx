@@ -1,7 +1,7 @@
 /* The full-screen loading state shown while the session is restored and the workspace
    is read from SAP: the logo inside a turning ring, the step being waited on, and an
    indeterminate bar. With `error`, the ring stops and `onRetry` offers another try.
-   Styled by .splash in styles.css. */
+   Styled by .splash in app.css, as the reference UI's page loading state. */
 import React from "react";
 import fsLogo from "../assets/fs-logo.png";
 import { Button } from "./Button.jsx";

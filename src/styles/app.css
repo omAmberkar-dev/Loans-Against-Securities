@@ -1,0 +1,486 @@
+/*
+ * LAS-only styles on the reference design system (tokens.css … login.css, copied from
+ * the "LAS-Application overview" UI, 2026-10-26). Everything here colours itself from
+ * those tokens, so the day and night themes follow the reference palette. It holds:
+ *  - the names the LAS screens' sheets and inline styles already use (--sky, --red…),
+ *    resolved to the reference tokens in both themes;
+ *  - parts the reference has no equivalent for: detail sections, the splash, the inline
+ *    loader, memo/PDF frames, the review dialog width and the field-error highlight.
+ */
+:root {
+  --sky: var(--primary-blue);
+  --sky-strong: var(--primary-hover);
+  --on-sky: var(--text-on-primary);
+  --head: var(--surface-head);
+  --head-line: var(--border);
+  --on-head: var(--text-primary);
+  /* Status: the colour is the tint and the mark; the words stay black / white. */
+  --yellow: var(--status-warning);
+  --yellow-soft: var(--status-warning-soft);
+  --yellow-ink: var(--text-primary);
+  --amber-soft: var(--status-warning-soft);
+  --amber-ink: var(--text-primary);
+  --green: var(--status-success);
+  --green-soft: var(--status-success-soft);
+  --green-ink: var(--text-primary);
+  --red: var(--status-error);
+  --red-soft: var(--status-error-soft);
+  --red-ink: var(--text-primary);
+  --shadow: var(--shadow-md);
+}
+
+/* A table's empty row (components/Table.jsx) when it is not an EmptyState. */
+.empty:not(.empty-state) {
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.empty:not(.empty-state) small {
+  display: block;
+  margin-top: var(--space-2);
+}
+
+/* The application under review: room for its collateral table, a little narrower. */
+.modal.wide.review {
+  width: 880px;
+}
+
+/* A titled group of a record's fields in a pop-up (details(entries, title)): a card
+   with a header row, as the reference's dialog form sections. */
+.detail-section {
+  margin: 0 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+.detail-section > h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-head);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+.detail-section > h3::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--primary-blue);
+}
+.detail-section > .details-grid {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.data-table.plain + .details-grid {
+  margin-top: var(--space-4);
+}
+.detail-section > .detail-section-body {
+  padding: var(--space-4) var(--space-5);
+}
+.detail-section > .detail-section-body > :last-child {
+  margin-bottom: 0;
+}
+
+/*
+ * The loaders LAS had before the reference restyle, restored as they were (human,
+ * 2026-10-26): the splash's turning ring in the logo's colours with its sweeping bar, and
+ * the inline loader's red, yellow, green and grey dots pulsing in turn (components/Loader.jsx;
+ * LoadingDots.jsx draws the same). Their colours come from the tokens, so night mode has them.
+ */
+/* The full-screen splash while the session and workspace load (components/Splash.jsx):
+   the logo in a ring that turns in the logo's colours, the step, and a sweeping bar.
+   The card rises in once; failed, the ring stops and greys out. */
+.splash {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background:
+    radial-gradient(circle at 50% 38%, var(--hover), transparent 55%),
+    var(--page);
+  color: var(--muted);
+}
+.splash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(340px, 100%);
+  text-align: center;
+  animation: splash-in 0.45s ease-out both;
+}
+.splash-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 6px;
+}
+.splash-mark img {
+  position: relative;
+  width: 54px;
+  height: auto;
+  animation: splash-breathe 2.4s ease-in-out infinite;
+}
+.splash-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--red) 0 22%,
+    transparent 22% 25%,
+    var(--yellow) 25% 47%,
+    transparent 47% 50%,
+    var(--green) 50% 72%,
+    transparent 72% 75%,
+    var(--muted) 75% 97%,
+    transparent 97%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  animation: spin 1.6s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+.splash-mark::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.splash-title {
+  color: var(--navy);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.splash-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+}
+.splash-step.error {
+  color: var(--red);
+  line-height: 1.6;
+}
+.splash-bar {
+  position: relative;
+  width: 180px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.splash-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--red), var(--yellow), var(--green));
+  animation: splash-sweep 1.4s ease-in-out infinite;
+}
+.splash.failed .splash-ring {
+  animation: none;
+  background: var(--line);
+}
+.splash.failed .splash-mark img {
+  animation: none;
+  opacity: 0.6;
+}
+@keyframes splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes splash-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.92);
+  }
+}
+@keyframes splash-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-card,
+  .splash-mark img,
+  .splash-ring,
+  .splash-bar i {
+    animation: none;
+  }
+  .splash-bar i {
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+/* A small loader in the logo's colours: red, yellow, green and grey dots that pulse in
+   turn. Inline, so it never blocks the page (components/Loader.jsx). */
+.loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.loader i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: loader-pulse 1.2s ease-in-out infinite;
+}
+.loader i:nth-child(1) {
+  background: var(--red);
+}
+.loader i:nth-child(2) {
+  background: var(--yellow);
+  animation-delay: 0.15s;
+}
+.loader i:nth-child(3) {
+  background: var(--green);
+  animation-delay: 0.3s;
+}
+.loader i:nth-child(4) {
+  animation-delay: 0.45s;
+}
+@keyframes loader-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader i {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The PDF viewers (Sanction Memo, Drawdown Memo, invoices): the dialog takes a fixed 90vh
+   and does not scroll itself; the PDF fills what its header and footer leave and scrolls
+   in its own frame, so there is one scroller, never a page inside a scrolling page. */
+.modal:has(.memo-frame) {
+  height: 90vh;
+  overflow: hidden;
+}
+.modal:has(.memo-frame) > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.memo-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+@media (max-width: 767px) {
+  .modal:has(.memo-frame) {
+    height: 94vh;
+  }
+}
+.memo-picks {
+  margin-bottom: var(--space-3);
+}
+
+/* The field the user is taken to when something is wrong (src/utils/fieldFocus.js). */
+.has-error > span {
+  color: var(--status-error);
+}
+.has-error input,
+.has-error textarea,
+.has-error select,
+.has-error .combo-trigger {
+  border-color: var(--status-error);
+}
+.field-flash {
+  animation: field-flash 0.9s ease-out 2;
+  border-radius: var(--radius-sm);
+}
+@keyframes field-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-error) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-flash {
+    animation: none;
+    outline: 2px solid var(--status-error);
+  }
+}
+
+/*
+ * Table scrolling (components/Table.jsx .table-wrap): a wide table scrolls sideways and a long
+ * one down, inside its own frame, never the page. The scrollbars are drawn in the theme's
+ * colours and stay usable: a thumb wide enough to grab, a hover state, and the frame takes
+ * keyboard focus (arrow keys scroll it). In a dialog the frame is held to a height, so both
+ * scrollbars stay in view and the header row stays put while the rows scroll under it.
+ */
+.table-wrap {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--surface-subtle);
+}
+.table-wrap::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.table-wrap::-webkit-scrollbar-track {
+  background: var(--surface-subtle);
+}
+.table-wrap::-webkit-scrollbar-thumb {
+  border: 2px solid var(--surface-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+.table-wrap::-webkit-scrollbar-thumb:hover {
+  background: var(--status-neutral);
+}
+.table-wrap::-webkit-scrollbar-corner {
+  background: var(--surface-subtle);
+}
+.table-wrap:focus-visible {
+  outline: 2px solid var(--primary-blue);
+  outline-offset: -2px;
+}
+.data-table {
+  min-width: 0;
+}
+/* On a page, a table is held to the customer queue's height (customerQueue.css .cq-table-
+   wrap, 640px) or 70% of the window: longer tables scroll down inside the frame, the header
+   row staying put, as the checker's queue does. In a dialog, a little less. */
+.table-wrap {
+  max-height: min(640px, 70vh);
+}
+.table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.modal-body .table-wrap {
+  max-height: min(55vh, 520px);
+}
+/* A table inside a form's own grid (collateral lines, fees) grows with its rows: the dialog
+   scrolls, so its pick lists and inputs never sit in a second scroller. */
+.form-grid .table-wrap {
+  max-height: none;
+}
+
+/* A tab's attention count (components/Tabs.jsx): the sidebar's count chip, beside the title. */
+.tabs .tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  margin-left: var(--space-2);
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--status-warning);
+  color: var(--text-on-warning);
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 1.5;
+  text-transform: none;
+}
+
+/*
+ * The collapsible sidebar (Navbar's fold button, AppShell's .nav-collapsed): on a desktop the
+ * sidebar folds to the reference's icon rail (layout.css, as on a tablet), giving the page the
+ * room; each icon keeps its tooltip. A tablet is always the rail and a phone has the menu
+ * button, so the fold button shows on a desktop only.
+ */
+.sidebar-toggle {
+  display: none;
+}
+@media (min-width: 1180px) {
+  .sidebar-toggle {
+    display: inline-grid;
+    place-items: center;
+    margin-right: calc(-1 * var(--space-2));
+  }
+  .sidebar {
+    transition: width 0.2s var(--ease);
+  }
+  .nav-collapsed .brand {
+    width: auto;
+  }
+  .nav-collapsed .sidebar {
+    width: var(--sidebar-rail);
+  }
+  .nav-collapsed .sidebar nav button {
+    justify-content: center;
+    padding: 6px 0;
+    min-height: 44px;
+  }
+  .nav-collapsed .sidebar nav button > span,
+  .nav-collapsed .sidebar-bottom {
+    display: none;
+  }
+  .nav-collapsed .nav-group {
+    height: 1px;
+    margin: var(--space-3) var(--space-2);
+    padding: 0;
+    overflow: hidden;
+    background: var(--nav-border);
+    color: transparent;
+  }
+  .nav-collapsed .sidebar nav > .nav-group:first-child {
+    display: none;
+  }
+  .nav-collapsed .sidebar nav button > b {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 9.5px;
+    box-shadow: 0 0 0 2px var(--nav-sidebar);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}

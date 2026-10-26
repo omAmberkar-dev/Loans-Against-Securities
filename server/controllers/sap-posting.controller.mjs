@@ -1,0 +1,81 @@
+/*
+ * Postings to SAP the checker runs (human, 2026-10-15), each as SAP's service defines it
+ * and each a test run unless the request says testRun: false:
+ *
+ *   GET  /api/sap/treasury-flows   a TRM deal's flows and their posting status (TreasuryFlow)
+ *   POST /api/sap/flow-posting     TBB1 for one deal: PostFlows (integrations/sap/flow-posting.mjs)
+ *   POST /api/sap/journal-entry    an FI journal entry: JournalEntry (integrations/sap/accounting-document.mjs)
+ *
+ * And the checker's Invoicing page (integrations/sap/invoice-report.mjs):
+ *
+ *   GET  /api/sap/invoice-report   the dues and fees of LAS's deals due in a range, To Be
+ *                                  Invoiced or Invoiced as SAP's posting status says (read only)
+ *   POST /api/sap/invoice-posting  Post to Finance for one deal: its picked flows checked live,
+ *                                  then PostFlows up to their due date
+ *
+ * SAP's answer is the result: document numbers, fiscal years and what was posted are
+ * SAP's. LAS keeps nothing.
+ */
+import { readJsonBody } from "../http/request.mjs";
+import { sendJson } from "../http/response.mjs";
+import { postJournalEntry } from "../integrations/sap/accounting-document.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
+import { lasDeals, postInvoiceFlows, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
+import { customerMail, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
+import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { DomainError } from "../services/index.mjs";
+
+/* Posting is the checker's: refused before the request is read. */
+function checkerOnly(user, message = "Only a checker can post to SAP.") {
+  if (!["checker", "admin"].includes(user?.role)) throw new DomainError(message, 403);
+}
+
+export async function getTreasuryFlows({ res, url }) {
+  const q = url.searchParams;
+  const flows = await readDealFlows(sapService("trmFlowPost"), { companyCode: q.get("companyCode"), deal: q.get("deal") });
+  return sendJson(res, 200, { source: "sap", flows });
+}
+
+export async function postTreasuryFlows({ req, res, user }) {
+  checkerOnly(user);
+  const result = await postFlows(sapService("trmFlowPost"), await readJsonBody(req));
+  return sendJson(res, 200, { source: "sap", ...result });
+}
+
+export async function postJournalEntryRequest({ req, res, user }) {
+  checkerOnly(user);
+  const result = await postJournalEntry(sapService("fiAccDoc"), await readJsonBody(req));
+  return sendJson(res, 200, { source: "sap", ...result });
+}
+
+/* The services the Invoice Report reads (and posts through). */
+const invoiceServices = () => ({
+  flows: sapService("trmFlowPost"),
+  master: sapService("trmMaster"),
+  allocation: sapService("lasAllocation"),
+  fi: sapService("fiAccDoc"),
+});
+
+export async function getInvoiceReport({ res, url, user }) {
+  checkerOnly(user, "The Invoice Report is for checkers.");
+  const report = await readInvoiceReport(await loadWorkspace(), Object.fromEntries(url.searchParams), invoiceServices());
+  return sendJson(res, 200, { source: "sap", ...report });
+}
+
+export async function postInvoice({ req, res, user }) {
+  checkerOnly(user);
+  const body = await readJsonBody(req);
+  const s = await loadWorkspace();
+  const result = await postInvoiceFlows(s, body, invoiceServices());
+  /* A real posting emails the customer its invoices' PDFs, as an approval does
+     (approval-mail.mjs), copied to MAIL_BCC. The invoices are built from the posted flows,
+     so it goes whether or not SAP's answer lists the FI documents (it did not always, and no
+     email went: human, 2026-10-26). The email's outcome is told; it never undoes the posting. */
+  if (!result.testRun) {
+    const deal = lasDeals(s, result.companyCode).get(result.deal);
+    const email = await customerMail(() => mailInvoicePosted({ posting: result, deal }, { bp: sapService("bp") }));
+    return sendJson(res, 200, { source: "sap", ...result, email: { ...email, note: mailNote(email, "invoice PDF") } });
+  }
+  return sendJson(res, 200, { source: "sap", ...result });
+}

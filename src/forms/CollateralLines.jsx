@@ -43,7 +43,7 @@ export const collateralMaster = () => ({ records: new Map(), problem: "" });
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
 const full = { width: "100%" };
-const alert = { fontStyle: "normal", color: "#c77374" };
+const alert = { fontStyle: "normal" };
 
 /* One pick list's state, as the shared form's load() fields keep theirs. */
 const pending = { loading: true, items: [], error: "" };
@@ -72,7 +72,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
     // Lines whose value has been left once: a value that cannot be read shows then.
     [left, setLeft] = useState({});
-  const types = useList(sanctionCollateralTypeOptions, "SAP returned neither Equity (23C) nor MF's (26B).");
+  const types = useList(sanctionCollateralTypeOptions, "SAP returned none of Equity (23C), Mutual Fund (23B), or MF's (26B).");
   // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
     collateralMasterRecords,

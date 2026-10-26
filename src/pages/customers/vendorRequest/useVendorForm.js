@@ -6,10 +6,10 @@
  */
 import { useMemo, useReducer, useRef } from "react";
 import { emptyRequest, validateVendorRequest } from "../../../../server/services/vendor-request-rules.mjs";
+import { flagField } from "../../../utils/fieldFocus.js";
 
 /* Moves keyboard focus to a field's control (a text input or a pick list's button). */
-const focusField = (name) =>
-  document.querySelector(`[data-field="${name}"] input:not([type=hidden]), [data-field="${name}"] button`)?.focus();
+const focusField = (name) => flagField(name);
 
 /* `initial` starts the form from a saved request's values (the maker correcting a returned one). */
 export function useVendorForm(initial) {

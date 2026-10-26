@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { ArrowUpDown, Download, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
 import { csv } from "../utils/export.js";
 import { money } from "../utils/format.js";
+import { EmptyState } from "./EmptyState.jsx";
+/* The empty state's picture follows what the table lists (the reference UI). */
+const illustrationFor = (name) =>
+  /customer/i.test(name) ? "customers" : /collateral|pledge|securit/i.test(name) ? "collateral" : "empty";
 /*
  * A money column, right-aligned and set in tabular numerals so the digits line up down
  * the column. Detected from the header rather than declared per column: every amount
@@ -82,8 +86,9 @@ export function Table({
       {!plain && (
         <div className="table-tools">
           <div className="search">
-            <Search size={15} />
+            <Search size={15} aria-hidden="true" />
             <input
+              className="input"
               aria-label={"Search " + name}
               data-tip="Searches every column"
               placeholder={"Search " + name.toLowerCase() + "…"}
@@ -94,6 +99,7 @@ export function Table({
           {filters.length > 0 && (
             <select
               aria-label={filterLabel === "statuses" ? "Filter status" : "Filter " + filterLabel}
+              className={filter ? "is-set" : undefined}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
@@ -109,6 +115,7 @@ export function Table({
               aria-label={
                 "Filter " + (cols.find((c) => c.key === key)?.label || key)
               }
+              className={columnFilters[key] ? "is-set" : undefined}
               value={columnFilters[key] || ""}
               onChange={(e) =>
                 setColumnFilters({ ...columnFilters, [key]: e.target.value })
@@ -139,7 +146,7 @@ export function Table({
           )}
           <span className="table-count">{list.length} records</span>
           <button
-            className={exportLabel ? "button secondary" : "icon-button"}
+            className={exportLabel ? "button secondary small" : "icon-button"}
             data-tip="Download the records shown, with the filters applied, as a CSV file"
             aria-label={"Export " + name}
             onClick={() => csv(name, cols, list)}
@@ -149,12 +156,16 @@ export function Table({
           </button>
         </div>
       )}
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={name + " table"}>
         <table>
           <thead>
             <tr>
               {cols.map((c) => (
-                <th key={c.key} className={numeric(c) ? "numeric" : undefined}>
+                <th
+                  key={c.key}
+                  className={numeric(c) ? "numeric" : undefined}
+                  aria-sort={sort?.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}
+                >
                   <button
                     className={numeric(c) ? "numeric" : undefined}
                     data-tip={`Sort by ${c.label.toLowerCase()}; click again to reverse`}
@@ -166,7 +177,13 @@ export function Table({
                     }
                   >
                     {c.label}
-                    <ArrowUpDown size={11} />
+                    {sort?.key !== c.key ? (
+                      <ArrowUpDown size={12} aria-hidden="true" />
+                    ) : sort.dir > 0 ? (
+                      <ArrowUp size={12} aria-hidden="true" className="sorted" />
+                    ) : (
+                      <ArrowDown size={12} aria-hidden="true" className="sorted" />
+                    )}
                   </button>
                 </th>
               ))}
@@ -174,7 +191,7 @@ export function Table({
           </thead>
           <tbody>
             {list.slice(current * size, current * size + size).map((r, i) => (
-              <tr key={r.id || i}>
+              <tr key={r.id || i} style={{ "--row": i }}>
                 {cols.map((c) => (
                   <td
                     key={c.key}
@@ -228,13 +245,9 @@ export function Table({
           )}
         </table>
         {!list.length && (
-          <div className="empty">
-            No {name.toLowerCase()} found.
-            <small>
-              New records will appear here when you complete the relevant
-              workflow.
-            </small>
-          </div>
+          <EmptyState compact={plain} illustration={illustrationFor(name)} title={`No ${name.toLowerCase()} found.`}>
+            New records will appear here when you complete the relevant workflow.
+          </EmptyState>
         )}
       </div>
       {!plain && (
@@ -244,13 +257,14 @@ export function Table({
             {Math.min((current + 1) * size, list.length)} of {list.length}
           </span>
           <div>
-            <button disabled={current === 0} onClick={() => setPage(current - 1)}>
+            <button className="button secondary small" disabled={current === 0} onClick={() => setPage(current - 1)}>
               Previous
             </button>
             <span>
               {current + 1} / {pages}
             </span>
             <button
+              className="button secondary small"
               disabled={current >= pages - 1}
               onClick={() => setPage(current + 1)}
             >

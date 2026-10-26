@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "./Button.jsx";
 import { Combo } from "./Combo.jsx";
-import { Field } from "./Field.jsx";
+import { Field, ReadonlyField } from "./Field.jsx";
+import { FormSection } from "./FormSection.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
+import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
 /*
  * Opt-in field kinds on top of the plain inputs:
  *  - type "heading": a section title across the grid, not a value.
@@ -72,6 +74,17 @@ function normalise(fields, values) {
   for (const f of fields.filter((f) => typeof f.options === "function" && !errors[f.name]))
     if (values[f.name] !== "" && !f.options(values).some((o) => String(o.value ?? o) === String(values[f.name])))
       errors[f.name] = "Select one.";
+  // A plain input left empty (the form takes no browser validation: it says which field, in it).
+  for (const f of fields.filter((f) => isInput(f) && !f.component && !f.options && !f.load && !PARSE[f.type] && f.type !== "checkbox" && f.required !== false))
+    if (String(values[f.name] ?? "").trim() === "") errors[f.name] = f.requiredMessage || "Required.";
+  for (const f of fields.filter((f) => f.type === "number" && !errors[f.name] && values[f.name] !== "" && values[f.name] != null)) {
+    const n = Number(values[f.name]);
+    if (!Number.isFinite(n)) errors[f.name] = "Enter a number.";
+    else if (f.min !== undefined && n < f.min) errors[f.name] = f.minMessage || `Must be at least ${f.min}.`;
+    else if (f.max !== undefined && n > f.max) errors[f.name] = `Must be at most ${f.max}.`;
+  }
+  for (const f of fields.filter((f) => f.type === "email" && !errors[f.name] && values[f.name]))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values[f.name])) errors[f.name] = "Enter a valid email address, such as name@company.com.";
   for (const f of fields.filter((f) => f.serialize))
     out[f.name] = f.serialize(values[f.name]);
   for (const f of fields.filter((f) => f.compute)) out[f.name] = f.compute(out);
@@ -130,6 +143,9 @@ export function Form({
     /* Set synchronously on submit: `busy` disables the button only after a render,
        and a double click lands two submits before that — two SAP facilities. */
     saving = useRef(false),
+    formRef = useRef(null),
+    // A server message about one field: { name, message }, shown under it until it is changed.
+    [problem, setProblem] = useState(null),
     // Options of each load() field: { loading } → { options } or { options: [], error }.
     [remote, setRemote] = useState(() =>
       Object.fromEntries(
@@ -160,6 +176,14 @@ export function Form({
     ? [...new Set([BASIC_TAB, ...fields.map(tabOf)])].map((name) => [name, fields.filter((f) => tabOf(f) === name)])
     : null;
   const [tab, setTab] = useState(BASIC_TAB);
+  useEffect(() => setProblem(null), [values]);
+  // Takes the user to a field: its tab, then the field itself, scrolled to and flashed.
+  const goTo = (name) => {
+    const f = fields.find((x) => x.name === name);
+    if (groups && f) setTab(tabOf(f));
+    flagFieldSoon(name, formRef.current);
+  };
+  const shownError = (f) => (problem?.name === f.name ? problem.message : tried ? errors[f.name] : "");
   const { out, errors } = normalise(fields, values);
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";
@@ -168,10 +192,11 @@ export function Form({
     e.preventDefault();
     if (saving.current) return;
     setTried(true);
+    setProblem(null);
     const bad = fields.find((f) => errors[f.name]);
     if (bad) {
-      // The problem's own tab, so its message is in view.
-      if (groups) setTab(tabOf(bad));
+      // The problem's own tab, then the field itself, so its message is in view.
+      goTo(bad.name);
       return setError(`${bad.label}: ${errors[bad.name]}`);
     }
     saving.current = true;
@@ -185,13 +210,19 @@ export function Form({
       await onSubmit(payload);
     } catch (e) {
       setError(e.message);
+      // The field the server's message is about (named by the server, or by its label).
+      const name = fieldOfError(e, fields);
+      if (name) {
+        setProblem({ name, message: e.message });
+        goTo(name);
+      }
     } finally {
       saving.current = false;
       setBusy(false);
     }
   }
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} ref={formRef} noValidate>
       <div className="modal-body">
         {groups && (
           <div className="tabs" role="tablist" aria-label="Form sections">
@@ -214,75 +245,42 @@ export function Form({
         {(groups || [[BASIC_TAB, fields]]).map(([name, list]) => {
           const grid = (
         <div key={name} className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
-          {list.map((f, i) =>
+          {list.map((f) =>
             f.component ? (
-              <f.component
-                key={f.name}
-                {...f.props}
-                value={values[f.name]}
-                values={out}
-                onChange={(v) => setValues({ ...values, [f.name]: v })}
-                error={tried ? errors[f.name] : undefined}
-              />
-            ) : f.type === "heading" && columns === 3 ? (
-              // Sectioned layout: the rule and spacing come from .cols-3 in styles.css.
-              <h3 key={f.name} className="section-label form-section">
-                {f.label}
-              </h3>
-            ) : f.type === "heading" ? (
-              /* A coloured marker on each section title, and a coloured rule above
-                 every section after the first to separate the groups. */
-              <h3
-                key={f.name}
-                className="section-label"
-                style={{
-                  gridColumn: "1 / -1",
-                  margin: 0,
-                  ...(i > 0 && {
-                    marginTop: 8,
-                    paddingTop: 22,
-                    backgroundImage:
-                      "linear-gradient(90deg, var(--blue), var(--line) 60%, transparent)",
-                    backgroundSize: "100% 2px",
-                    backgroundRepeat: "no-repeat",
-                  }),
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    display: "inline-block",
-                    width: 4,
-                    height: 15,
-                    borderRadius: 2,
-                    background: "var(--blue)",
-                    marginRight: 9,
-                    verticalAlign: "-2px",
-                  }}
+              <div key={f.name} data-field={f.name} style={{ gridColumn: "1 / -1" }}>
+                <f.component
+                  {...f.props}
+                  value={values[f.name]}
+                  values={out}
+                  onChange={(v) => setValues({ ...values, [f.name]: v })}
+                  error={shownError(f) || undefined}
                 />
-                {f.label}
-              </h3>
+              </div>
+            ) : f.type === "heading" ? (
+              // A titled group of the fields after it (the reference UI's form section).
+              <FormSection key={f.name} title={f.label} />
             ) : f.compute ? (
-              <Field key={f.name} label={f.label} tip={tipOf(f)}>
-                <input
-                  readOnly
-                  aria-readonly="true"
-                  className={f.format ? "amount" : undefined}
-                  value={
-                    out[f.name] == null
-                      ? ""
-                      : f.format
-                        ? f.format(out[f.name])
-                        : out[f.name]
-                  }
-                />{" "}
-                {f.hint && <small>{f.hint}</small>}
-              </Field>
+              <ReadonlyField
+                key={f.name}
+                field={f.name}
+                label={f.label}
+                tip={tipOf(f)}
+                amount={!!f.format}
+                hint={f.hint}
+                value={
+                  out[f.name] == null
+                    ? ""
+                    : f.format
+                      ? f.format(out[f.name])
+                      : out[f.name]
+                }
+              />
             ) : (
               <Field
                 key={f.name}
+                field={f.name}
                 label={f.label}
-                className={f.span === 2 ? "span-2" : ""}
+                className={[f.span === 2 && "span-2", shownError(f) && "has-error"].filter(Boolean).join(" ")}
                 required={f.required !== false && f.type !== "checkbox"}
                 tip={tipOf(f)}
               >
@@ -357,7 +355,11 @@ export function Form({
                     }
                   />
                 )}{" "}
-                {remote[f.name]?.error ? (
+                {problem?.name === f.name ? (
+                  <small role="alert">
+                    <em>{problem.message}</em>
+                  </small>
+                ) : remote[f.name]?.error ? (
                   <small role="alert">
                     <em>{remote[f.name].error}</em>
                   </small>
@@ -365,6 +367,10 @@ export function Form({
                 values[f.name] !== "" &&
                 errors[f.name] &&
                 (left[f.name] || f.check) ? (
+                  <small role="alert">
+                    <em>{errors[f.name]}</em>
+                  </small>
+                ) : tried && errors[f.name] ? (
                   <small role="alert">
                     <em>{errors[f.name]}</em>
                   </small>
@@ -397,7 +403,7 @@ export function Form({
         <Button secondary type="button" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={busy}>{busy ? "Saving…" : submit}</Button>
+        <Button loading={busy}>{busy ? "Saving…" : submit}</Button>
       </footer>
     </form>
   );
