@@ -1,6 +1,7 @@
 /*
  * Tab 2: the drawdown register, by status (Pending, Approved, Reversed, Rejected: Tabs.jsx
- * StatusTabs), with a global search, per-column filters and sorting.
+ * StatusTabs), with one search across every column (no per-column filters: human,
+ * 2026-10-27) and sorting.
  * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No (the
  * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
  * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
@@ -19,7 +20,7 @@ import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
 
-/* [key, label, shown text, kind]. A filter matches the shown text, so dates filter as DD-MM-YYYY. */
+/* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
   // SAP's number for the drawdown request (LasDrawdown SrNo), named as the business does.
   ["drawdownNo", "Drawdown Request ID", (r) => r.drawdownNo || r.requestId, "request"],
@@ -89,29 +90,23 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     ([, , show, kind]) => kind === "link" || kind === "request" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
   );
   const [search, setSearch] = useState(""),
-    [cols, setCols] = useState({}),
     [size, setSize] = useState(20),
     [sort, setSort] = useState({ key: "startDate", dir: -1 }),
     [page, setPage] = useState(0);
   const has = (text, q) => String(text).toLowerCase().includes(q.trim().toLowerCase());
   const list = drawdowns
-    .filter(
-      (r) =>
-        (!search || COLS.some(([, , show]) => has(show(r), search))) &&
-        COLS.every(([k, , show]) => !cols[k] || has(show(r), cols[k])),
-    )
+    .filter((r) => !search || COLS.some(([, , show]) => has(show(r), search)))
     .sort((a, b) => {
       const x = sortValue(sort.key, a),
         y = sortValue(sort.key, b);
       return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir;
     });
-  useEffect(() => setPage(0), [search, cols, size, status]);
+  useEffect(() => setPage(0), [search, size, status]);
   const pages = Math.max(1, Math.ceil(list.length / size)),
     current = Math.min(page, pages - 1);
   const shown = list.slice(current * size, current * size + size);
   const reset = () => {
     setSearch("");
-    setCols({});
     setSort({ key: "startDate", dir: -1 });
   };
   const cell = (r, k, show, kind) =>
@@ -149,7 +144,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
           </select>
         </label>
         <button className="button secondary" onClick={reset}>
-          RESET FILTERS
+          RESET
         </button>
       </div>
       {error && (
@@ -167,18 +162,6 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
                     {label}
                     <ArrowUpDown size={11} />
                   </button>
-                </th>
-              ))}
-            </tr>
-            <tr className="ld-colfilters">
-              {shownCols.map(([k, label, , kind]) => (
-                <th key={k}>
-                  <input
-                    aria-label={"Filter " + label}
-                    placeholder={kind === "date" ? "DD-MM-YYYY" : "Filter"}
-                    value={cols[k] || ""}
-                    onChange={(e) => setCols({ ...cols, [k]: e.target.value })}
-                  />
                 </th>
               ))}
             </tr>
