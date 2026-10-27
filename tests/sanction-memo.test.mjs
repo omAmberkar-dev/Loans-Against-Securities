@@ -213,8 +213,9 @@ test("maker and checker: the Sanction memo on the application and on the sanctio
   };
   for (const user of [{ username: "checker", role: "checker" }, { username: "maker", role: "maker" }]) {
     const c = await openApp(user, pending, [record]);
-    await c.until(() => c.tab("Sanctions"), "Sanctions tab");
-    c.tab("Sanctions").click();
+    // The sanction stage's Approved tab (its status tabs, human 2026-10-27).
+    await c.until(() => c.tab("Approved (1)"), "Approved tab");
+    c.tab("Approved (1)").click();
     // The Sanctions list links the Facility No.
     const { viewer, pdf } = await c.memoOfRow("100440");
     assert.match(viewer.textContent, /Sanction No 100440/);

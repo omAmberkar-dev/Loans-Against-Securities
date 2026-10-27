@@ -9,6 +9,7 @@ import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
+import { STATUS_TABS, StatusTabs } from "../components/Tabs.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
@@ -16,48 +17,95 @@ import { NO_FACILITY } from "../tables/facilityNo.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
 import { SanctionMemoButton } from "../modals/details/SanctionMemo.jsx";
 import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
-import { lasStatusLabel } from "../utils/lasStatus.js";
+import { LAS_STATUS, lasStatusLabel } from "../utils/lasStatus.js";
 import { date, money, num } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
+/*
+ * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
+ * checker), Approved (02), Reversed (04, pushed back to the maker to edit and resubmit) and
+ * Rejected (03), then All. Pending and Reversed are LAS applications, opened to act on;
+ * Approved, Rejected and All are SAP's sanction records, with their limit and utilisation.
+ */
 export function ApplicationsPage() {
-  const { maker, mc, newProposal, proposalRows, setModal, tab, tabs } = useWorkspace();
-  /* Applications: the pending ones (Status 01), for maker and checker alike. Approved,
-     rejected and returned (reversed) ones are under Sanctions. */
+  const { data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
+  const sanctions = useSanctions(data);
+  const status = STATUS_TABS.some(([k]) => k === tab) ? tab : "pending";
   const applied = proposalRows.filter(pendingApproval);
-  const statuses = [...new Set(applied.map((r) => r.status))];
+  const returned = proposalRows.filter((p) => p.returned);
+  const records = sanctions.result?.records || [];
+  const ofStatus = (code) => records.filter((r) => (code === APPROVED ? !r.Status || r.Status === code : r.Status === code));
+  const count = (key) =>
+    ({ pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
+  const applications = (rows, title, subtitle, name) => (
+    <Panel
+      title={title}
+      subtitle={subtitle}
+      action={
+        maker && (
+          <Button onClick={newProposal}>
+            <Plus size={16} />
+            New application
+          </Button>
+        )
+      }
+    >
+      <Table
+        cols={mc}
+        rows={rows}
+        name={name}
+        onRow={(r) => setModal({ type: "proposal", id: r.id })}
+      />
+    </Panel>
+  );
   return (
     <>
-      {tabs([
-        ["applications", "Applications"],
-        ["sanctions", "Sanctions"],
-      ])}
-      {(tab || "applications") === "applications" ? (
-        <Panel
-          title="Applications"
-          subtitle="Pending applications (Status 01). Select one to review it; approved, rejected and reversed ones are under Sanctions."
-          action={
-            maker && (
-              <Button onClick={newProposal}>
-                <Plus size={16} />
-                New application
-              </Button>
+      <StatusTabs active={status} onSelect={setTab} count={count} />
+      {status === "pending"
+        ? applications(applied, "Pending applications", "Waiting for the checker's decision (Status 01). Select one to review it.", "Applications")
+        : status === "reversed"
+          ? applications(
+              returned,
+              "Reversed applications",
+              maker
+                ? "Pushed back by the checker (Status 04), with their remarks. Open one to edit it and resubmit it for approval."
+                : "Pushed back to the maker (Status 04), with your remarks. They return to Pending once the maker resubmits them.",
+              "Reversed applications",
             )
-          }
-        >
-          <Table
-            cols={mc}
-            rows={applied}
-            name="Applications"
-            filterKey="status"
-            filters={statuses}
-            onRow={(r) => setModal({ type: "proposal", id: r.id })}
-          />
-        </Panel>
-      ) : (
-        <Sanctions />
-      )}
+          : (
+            <Sanctions
+              {...sanctions}
+              {...{
+                approved: {
+                  records: ofStatus(APPROVED),
+                  title: "Approved sanctions",
+                  subtitle: "Sanctioned by the checker (Status 02), with their limit, utilisation and debenture details",
+                },
+                rejected: { records: ofStatus(REJECTED), title: "Rejected applications", subtitle: "Rejected by the checker (Status 03)" },
+                all: { records, title: "All applications", subtitle: "Every application SAP holds, whatever its status" },
+              }[status]}
+            />
+          )}
     </>
   );
+}
+
+const APPROVED = LAS_STATUS.approved,
+  REJECTED = LAS_STATUS.rejected;
+
+/* GET /api/sanctions, re-read whenever the workspace changes so an application the checker
+   has just decided moves to its tab. */
+function useSanctions(data) {
+  const [result, setResult] = useState(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    getSanctions()
+      .then((r) => {
+        setResult(r);
+        setError("");
+      })
+      .catch((e) => setError(e.message));
+  }, [data]);
+  return { result, error };
 }
 
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "");
@@ -154,21 +202,10 @@ const collateralLineCols = [
   { key: "Transaction", label: "Transaction no." },
 ];
 
-/* The approved sanctions from GET /api/sanctions, re-read whenever the workspace
-   changes so an application the checker has just approved shows up here. */
-function Sanctions() {
+/* The sanction records of one status, from GET /api/sanctions (useSanctions). */
+function Sanctions({ result, error, records, title, subtitle }) {
   const { data } = useWorkspace();
-  const [result, setResult] = useState(null),
-    [error, setError] = useState(""),
-    [open, setOpen] = useState(null);
-  useEffect(() => {
-    getSanctions()
-      .then((r) => {
-        setResult(r);
-        setError("");
-      })
-      .catch((e) => setError(e.message));
-  }, [data]);
+  const [open, setOpen] = useState(null);
   return (
     <>
       {result?.source === "sap" && (
@@ -189,10 +226,7 @@ function Sanctions() {
           </span>
         </div>
       )}
-      <Panel
-        title="Sanctions"
-        subtitle="Approved, rejected and reversed applications, with their limit, utilisation and debenture details"
-      >
+      <Panel title={title} subtitle={subtitle}>
         {error ? (
           <div className="error" role="alert">
             {error}
@@ -202,8 +236,8 @@ function Sanctions() {
         ) : (
           <Table
             cols={sanctionCols}
-            rows={result.records}
-            name="Sanctions"
+            rows={records}
+            name={title}
             filterKey="ProductCategory"
             filters={data.productCategories}
             onRow={setOpen}

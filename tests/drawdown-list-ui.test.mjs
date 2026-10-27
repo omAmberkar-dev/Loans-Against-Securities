@@ -155,6 +155,9 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
 
   // The register, from the API: SAP's numbers exactly as SAP holds them.
   [...doc.querySelectorAll(".tabs button")].find((b) => b.textContent === "List of Drawdowns").click();
+  // By status: Pending first; All lists every drawdown.
+  await until(() => doc.querySelector(".tabs.sub button.active")?.textContent.startsWith("Pending"), "status tabs");
+  [...doc.querySelectorAll(".tabs.sub button")].find((b) => b.textContent.startsWith("All")).click();
   const register = () => [...doc.querySelectorAll("section.panel")].find((x) => x.querySelector("h3")?.textContent === "List of Drawdowns");
   await until(() => register()?.querySelectorAll("tbody tr").length === 3 && /00000043/.test(doc.body.textContent), "register rows");
   assert.ok(drawdownCalls >= 1);

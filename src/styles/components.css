@@ -250,6 +250,18 @@
 .button.secondary.danger:hover:not(:disabled) {
   background: var(--status-error-soft);
 }
+/* Push back / reverse: the record goes back to its maker (Button.jsx `warning`). */
+.button.warning {
+  background: var(--status-warning);
+  border-color: var(--status-warning);
+  color: var(--text-on-warning);
+}
+.button.warning:hover:not(:disabled),
+.button.warning:active:not(:disabled) {
+  background: var(--status-warning);
+  border-color: var(--status-warning);
+  filter: brightness(0.92);
+}
 .button.small {
   min-height: var(--control-height-sm);
   padding: 0 var(--space-3);
@@ -798,6 +810,30 @@ button.stat:hover {
 }
 .tabs button.active::after {
   background: var(--primary-blue);
+}
+/* A stage's status tabs (Tabs.jsx `sub`): a lighter row of pills inside the page or panel. */
+.tabs.sub {
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  background: var(--surface-hover);
+}
+.tabs.sub button {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.tabs.sub button::after {
+  display: none;
+}
+.tabs.sub button.active {
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.panel > .tabs.sub {
+  margin: 0 var(--space-6) var(--space-4);
 }
 
 /* ── Table (components/Table.jsx) ────────────────────────────────────── */

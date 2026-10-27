@@ -10,8 +10,8 @@ import { AlertCircle, CheckCircle2, Clock, Info, MinusCircle } from "lucide-reac
  * Tested in this order, so "Approved" wins over anything else in the same text.
  */
 const TONES = [
-  ["green", /Verified|Active|Approved|approved|Paid|Pledged|Resolved|Completed|Clear|Ready|Regular|Posted/],
-  ["red", /Rejected|Shortfall|Duplicate|Overdue|Margin call/],
+  ["green", /Verified|Active|Approved|approved|Paid|Pledged|Resolved|Completed|Clear|Ready|Regular|Posted|Fully covered/],
+  ["red", /Rejected|Shortfall|shortfall|Duplicate|Overdue|Margin call/],
   ["grey", /^Draft|Closed|Inactive|Cancelled|Reversed|Released/],
   ["amber", /Pending|review|Notice|Draft|approval|Unpaid|assessment|Returned/],
 ];

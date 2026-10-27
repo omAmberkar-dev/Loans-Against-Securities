@@ -193,7 +193,7 @@ export function ReverseDialog({ request, pending, error, onConfirm, onClose }) {
           <button type="button" className="cq-button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="cq-button danger" disabled={invalid || pending}>
+          <button type="submit" className="cq-button warning" disabled={invalid || pending}>
             {pending ? (
               <>
                 <Loader /> Reversing…
@@ -311,7 +311,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
           <button type="button" className="cq-button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="cq-button primary" disabled={invalid || pending}>
+          <button type="submit" className="cq-button warning" disabled={invalid || pending}>
             {pending ? (
               <>
                 <Loader /> Returning…

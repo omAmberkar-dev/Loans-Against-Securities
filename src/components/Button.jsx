@@ -6,6 +6,7 @@ import { LoadingDots } from "./LoadingDots.jsx";
  *   secondary           blue outline, black / white type: cancel, back, view
  *   danger              red fill, white type: delete, reject, reset
  *   secondary + danger  red outline: a destructive choice that is not the main action
+ *   warning             amber fill, black type: push back / reverse, sending a record back
  * `small`: the compact toolbar size. `loading`: shows the four dots and disables the
  * button; the label stays as given ("Saving…").
  * `tip`: the button's tooltip (components/Tooltip.jsx).
@@ -14,6 +15,7 @@ export function Button({
   children,
   secondary = false,
   danger = false,
+  warning = false,
   small = false,
   loading = false,
   tip,
@@ -23,7 +25,7 @@ export function Button({
 }) {
   return (
     <button
-      className={["button", secondary && "secondary", danger && "danger", small && "small", className]
+      className={["button", secondary && "secondary", danger && "danger", warning && "warning", small && "small", className]
         .filter(Boolean)
         .join(" ")}
       data-tip={tip}

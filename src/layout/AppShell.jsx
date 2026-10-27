@@ -37,13 +37,15 @@ export function AppShell({ children }) {
      Onboarding Approval", without the shared description. The maker (and admin) keep the
      page's own heading. */
   const approvalsHeading = page === "customers" && checker && !maker;
-  /* The sidebar folded to its icon rail, for more room on the page (human, 2026-10-26);
-     remembered in this browser. Each icon keeps its page's description as its tooltip. */
+  /* The sidebar folded to its icon rail, for more room on the page (human, 2026-10-26), and
+     opening by itself while pointed at (app.css): the default (human, 2026-10-27). Pinned
+     open with the navbar's fold button; the choice is remembered in this browser. Each icon
+     keeps its page's description as its tooltip. */
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem("las-sidebar") === "collapsed";
+      return localStorage.getItem("las-sidebar") !== "open";
     } catch {
-      return false;
+      return true;
     }
   });
   useEffect(() => {

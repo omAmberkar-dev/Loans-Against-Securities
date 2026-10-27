@@ -233,6 +233,8 @@ test("maker: the Drawdown memo on each drawdown of the List of Drawdowns, shown 
   const a = await openApp({ username: "maker", role: "maker" });
   await a.until(() => [...a.doc.querySelectorAll(".tabs button")].some((b) => b.textContent === "List of Drawdowns"), "tabs");
   [...a.doc.querySelectorAll(".tabs button")].find((b) => b.textContent === "List of Drawdowns").click();
+  // Every status: the drawdowns below are approved, pending and rejected.
+  [...a.doc.querySelectorAll(".tabs.sub button")].find((b) => b.textContent.startsWith("All")).click();
   const link = (no) => () => a.doc.querySelector(`button.table-link[aria-label="Open drawdown ${no}"]`);
 
   // Approved: SAP's Drawdown No on the memo, in a view-only popup (no decision, the memo still there).

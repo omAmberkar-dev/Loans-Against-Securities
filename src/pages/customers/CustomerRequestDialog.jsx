@@ -296,7 +296,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
               </button>
             )}
             {onReturn && (
-              <button type="button" className="cq-button" disabled={pending} onClick={onReturn}>
+              <button type="button" className="cq-button warning" disabled={pending} onClick={onReturn}>
                 <RotateCcw size={14} /> Return for Correction
               </button>
             )}
@@ -318,7 +318,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
         )}
         {request.status === "Approved" && canAct && onReverse && (
           <footer className="cq-dialog-foot">
-            <button type="button" className="cq-button danger-outline" disabled={pending} onClick={onReverse}>
+            <button type="button" className="cq-button warning" disabled={pending} onClick={onReverse}>
               <Undo2 size={14} /> Reverse Approval
             </button>
           </footer>

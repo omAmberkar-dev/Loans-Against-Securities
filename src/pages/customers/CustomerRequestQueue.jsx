@@ -28,6 +28,7 @@ import { runCommand } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { RejectDialog, ReturnDialog, ReverseDialog } from "./CustomerRequestActions.jsx";
+import { STATUS_TABS, StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
 import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
 import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
@@ -51,20 +52,12 @@ const FILTERS = [
   { key: "city", label: "City" },
 ];
 /*
- * The queue's five tabs, in this order (human, 2026-10-26): Approved, Rejected, Reversed, All
- * and Needs Review. SAP keeps a request returned to its maker as status 04, which reads
- * "Reversed" (server/integrations/sap/customer-requests.mjs), so the Reversed tab lists those
- * as well as reversed approvals; a request "Returned" in the local store counts there too.
+ * The queue's status tabs: the same row as every other stage (components/Tabs.jsx
+ * StatusTabs, human 2026-10-27): Pending, Approved, Reversed, Rejected and All. SAP keeps a
+ * request returned to its maker as status 04, which reads "Reversed"
+ * (server/integrations/sap/customer-requests.mjs), so the Reversed tab lists those as well as
+ * reversed approvals; a request "Returned" in the local store counts there too.
  */
-const TABS = [
-  ["approved", "Approved"],
-  ["rejected", "Rejected"],
-  ["reversed", "Reversed"],
-  ["all", "All"],
-  ["needs-review", "Needs Review"],
-];
-/* The statuses each tab lists (All lists every one). */
-const TAB_STATUS = { "needs-review": ["Pending"], rejected: ["Rejected"], approved: ["Approved"], reversed: ["Reversed", "Returned"] };
 
 /* A request as one flat row: what the table shows, sorts and searches. */
 const toRow = (r) => ({
@@ -164,8 +157,8 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const canReverse = store?.canReverse === true;
   const canResubmit = store?.canResubmit !== false;
   // A store that can neither reject nor return/reverse has nothing to list under those tabs.
-  const tabs = TABS.filter(([key]) => (key !== "rejected" || canReject) && (key !== "reversed" || canReverse || canReturn));
-  const [tab, setTab] = useState(canAct ? "needs-review" : "all");
+  const tabs = STATUS_TABS.map(([key]) => key).filter((key) => (key !== "rejected" || canReject) && (key !== "reversed" || canReverse || canReturn));
+  const [tab, setTab] = useState(canAct ? "pending" : "all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
   const [sort, setSort] = useState(null);
@@ -200,7 +193,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     const q = search.trim().toLowerCase();
     let list = rows.filter(
       (r) =>
-        (tab === "all" || TAB_STATUS[tab].includes(r.status)) &&
+        inStatusTab(tab, r.status) &&
         FILTERS.every((f) => !filters[f.key] || r[f.key] === filters[f.key]) &&
         (!q || SEARCH_KEYS.some((k) => String(r[k] ?? r.request[k] ?? "").toLowerCase().includes(q))),
     );
@@ -320,7 +313,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     visible.length === 0 && (hasCriteria || rows.length > 0)
       ? hasCriteria
         ? ["No matching customers", "Nothing matches your search and filters right now. Try adjusting them, or use Reset to start over."]
-        : tab === "needs-review"
+        : tab === "pending"
           ? ["Nothing needs review", "You're all caught up — nothing is waiting for approval right now."]
           : tab === "rejected"
             ? ["No rejected customers", "Customers rejected by a checker will show up here."]
@@ -369,7 +362,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               <Plus size={16} /> Customer
             </button>
           )}
-          {canAct && (tab === "needs-review" || tab === "all") && (
+          {canAct && (tab === "pending" || tab === "all") && (
             <div className="cq-panel-actions">
               {canReject && (
               <button
@@ -404,23 +397,17 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           )}
         </header>
 
-        <div className="cq-tabs" role="tablist">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              className={tab === key ? "active" : ""}
-              onClick={() => {
-                setTab(key);
-                setPage(0);
-                setSelected(new Set());
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="cq-status-tabs">
+          <StatusTabs
+            keys={tabs}
+            active={tab}
+            onSelect={(key) => {
+              setTab(key);
+              setPage(0);
+              setSelected(new Set());
+            }}
+            count={(key) => rows.filter((r) => inStatusTab(key, r.status)).length}
+          />
         </div>
 
         {error && (

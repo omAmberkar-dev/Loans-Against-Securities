@@ -182,7 +182,7 @@ export function Reports({
     customer: customerName(p.id),
     customerCode: customerCode(p.id),
     ...data.valuations[p.id],
-    status: data.valuations[p.id].shortfall > 0 ? "Margin call" : "Regular",
+    status: data.valuations[p.id].shortfall > 0 ? "Collateral shortfall" : "Fully covered",
   }));
   const reconciliation = data.customers.map((c) => {
     const pids = data.proposals

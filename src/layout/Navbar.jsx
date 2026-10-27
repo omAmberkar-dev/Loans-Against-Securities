@@ -36,10 +36,10 @@ export function Navbar({ collapsed = false, onToggleSidebar }) {
       </button>
       <button
         className="icon-button sidebar-toggle"
-        aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+        aria-label={collapsed ? "Pin the sidebar open" : "Collapse the sidebar"}
         aria-controls="workspace-navigation"
         aria-expanded={!collapsed}
-        data-tip={collapsed ? "Show the menu labels" : "Fold the menu to icons for more room"}
+        data-tip={collapsed ? "Keep the menu open" : "Fold the menu to icons; it opens when you point at it"}
         onClick={onToggleSidebar}
       >
         {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}

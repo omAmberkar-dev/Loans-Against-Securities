@@ -1350,7 +1350,7 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 {/* Not on a request an Approve left part-way: some of its flows are posted. */}
                 <Button
                   type="button"
-                  secondary
+                  warning
                   onClick={() => (setDeciding("pushBack"), setState((s) => ({ ...s, error: "" })))}
                   disabled={state.busy || decide.own || saved.status !== "01"}
                   title="Return the request to the maker to edit and resubmit"

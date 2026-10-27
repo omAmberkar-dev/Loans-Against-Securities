@@ -160,8 +160,10 @@ export function tableColumns(workspace) {
     },
     { key: "dpd", label: "DPD" },
     {
+      /* Whether the pledged securities still cover the loan: "Collateral shortfall" (a margin
+         call: the customer must pledge more or repay) or "Fully covered". */
       key: "risk",
-      label: "Risk status",
+      label: "Collateral cover",
       render: (r) => <Badge>{r.risk}</Badge>,
     },
   ];

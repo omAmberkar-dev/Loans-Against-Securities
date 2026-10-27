@@ -6,6 +6,7 @@
  * a decision shows at once.
  */
 import React, { useEffect, useState } from "react";
+import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Badge } from "../../components/Badge.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
@@ -90,7 +91,9 @@ const COLS = [
   { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
 ];
 
+/* By status (Tabs.jsx StatusTabs): Pending first, the requests waiting for a decision. */
 export function CheckerApprovalQueue({ queue, rows, setModal }) {
+  const [status, setStatus] = useState("pending");
   return (
     <Panel title="Maker–checker workbench" subtitle="A request must be approved by someone other than its maker">
       {queue.loading ? (
@@ -104,12 +107,11 @@ export function CheckerApprovalQueue({ queue, rows, setModal }) {
               The drawdowns could not be loaded: {queue.error}
             </div>
           )}
+          <StatusTabs active={status} onSelect={setStatus} count={(key) => rows.filter((r) => inStatusTab(key, r.status)).length} />
           <Table
             cols={COLS}
-            rows={rows}
+            rows={rows.filter((r) => inStatusTab(status, r.status))}
             name="Requests"
-            filters={["Pending", "Approved", "Rejected"]}
-            filterKey="status"
             onRow={(r) =>
               setModal(r.record ? { type: "request", id: r.id, drawdown: r.record } : { type: "request", id: r.id })
             }

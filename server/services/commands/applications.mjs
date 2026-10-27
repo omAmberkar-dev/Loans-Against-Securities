@@ -433,10 +433,31 @@ export const applicationCommands = {
     p.returned = true;
     p.stage = 10;
   },
-  /* The maker sends a returned application back to the checker, pending again. */
+  /* The maker sends a returned application back to the checker, pending again, with the
+     corrections the checker asked for (human, 2026-10-27): the sanction amount, the dates and
+     the penal interest, each only when sent. The customer, company code and collateral lines
+     are SAP's keys and rows, so they stay as saved. The post-commit sync writes the
+     corrected values to the application's ZFS_LAS_WEB_T001 row with Status 01. */
   proposalResubmit(s, u, b) {
     const p = find(s.proposals, b.id);
     check(p.returned, "Only an application returned by the checker can be resubmitted.");
+    if (!blank(b.requested)) {
+      p.requested = number(b.requested, 1);
+      p.sanction = p.requested;
+      check(
+        p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
+        `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
+      );
+    }
+    const startDate = blank(b.startDate) ? p.startDate : date(b.startDate),
+      endDate = blank(b.endDate) ? p.endDate : date(b.endDate);
+    check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
+    if (startDate !== p.startDate || endDate !== p.endDate) {
+      p.startDate = startDate;
+      p.endDate = endDate;
+      if (startDate && endDate) p.tenure = termMonths(startDate, endDate);
+    }
+    if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, 50);
     p.returned = false;
     p.resubmittedBy = u.username;
     p.resubmittedOn = today();

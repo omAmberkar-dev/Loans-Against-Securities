@@ -1,5 +1,6 @@
 /*
- * Tab 2: the drawdown register, with a global search, per-column filters and sorting.
+ * Tab 2: the drawdown register, by status (Pending, Approved, Reversed, Rejected: Tabs.jsx
+ * StatusTabs), with a global search, per-column filters and sorting.
  * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No (the
  * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
  * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
@@ -10,6 +11,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
 import { Badge } from "../../components/Badge.jsx";
 import { Loader } from "../../components/Loader.jsx";
+import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Pager } from "./Pager.jsx";
 import { INTEREST_CATEGORIES, labelOf } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
@@ -77,7 +79,9 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
       () => {},
     );
   }, [active, types]);
-  const drawdowns = rows.map((r) => ({ ...r, productDesc: r.productDesc || types?.get(r.productType) || "" }));
+  const all = rows.map((r) => ({ ...r, productDesc: r.productDesc || types?.get(r.productType) || "" }));
+  const [status, setStatus] = useState("pending");
+  const drawdowns = all.filter((r) => inStatusTab(status, r.status));
   // A column with nothing in it on any row is left out (the numbers' columns always stay).
   const shownCols = COLS.filter(
     ([, , show, kind]) => kind === "link" || kind === "request" || kind === "action" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
@@ -99,7 +103,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
         y = sortValue(sort.key, b);
       return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir;
     });
-  useEffect(() => setPage(0), [search, cols, size]);
+  useEffect(() => setPage(0), [search, cols, size, status]);
   const pages = Math.max(1, Math.ceil(list.length / size)),
     current = Math.min(page, pages - 1);
   const shown = list.slice(current * size, current * size + size);
@@ -134,6 +138,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
           <p>Drawdowns as SAP numbers them. Select a Drawdown No to open it.</p>
         </div>
       </header>
+      <StatusTabs active={status} onSelect={setStatus} count={(key) => all.filter((r) => inStatusTab(key, r.status)).length} />
       <div className="ld-filters">
         <div className="search">
           <Search size={15} />

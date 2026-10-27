@@ -5,10 +5,11 @@ import React from "react";
  * An item may carry a third element, { count, label }: the number of records on that tab
  * needing attention, shown as a small badge after the title when it is above zero, and
  * `label` saying what it counts for a screen reader ("2 drawdowns returned to you").
+ * `sub`: the smaller row of status tabs inside a stage (StatusTabs below).
  */
-export function Tabs({ items, active, onSelect }) {
+export function Tabs({ items, active, onSelect, sub = false }) {
   return (
-    <div className="tabs">
+    <div className={sub ? "tabs sub" : "tabs"}>
       {items.map(([id, title, note]) => (
         <button className={(active || items[0][0]) === id ? "active" : ""} key={id} onClick={() => onSelect(id)}>
           {title}
@@ -20,5 +21,35 @@ export function Tabs({ items, active, onSelect }) {
         </button>
       ))}
     </div>
+  );
+}
+
+/*
+ * A stage's records by their maker–checker status (human, 2026-10-27): Pending, Approved,
+ * Reversed, Rejected and All, each with its count, the same row on every stage (customer
+ * onboarding, sanction, drawdown) so the application reads as one. STATUS_TABS[key] is the
+ * record statuses a tab lists ("Reversed" takes "Returned" too: the same SAP status 04,
+ * named either way; All, every one). Counts come from `count(key)`; `keys` (optional) is the
+ * tabs a stage offers, when it has fewer.
+ */
+export const STATUS_TABS = [
+  ["pending", "Pending", ["Pending"]],
+  ["approved", "Approved", ["Approved"]],
+  ["reversed", "Reversed", ["Reversed", "Returned"]],
+  ["rejected", "Rejected", ["Rejected"]],
+  ["all", "All", null],
+];
+export const inStatusTab = (key, status) => {
+  const statuses = STATUS_TABS.find(([k]) => k === key)?.[2];
+  return statuses === null || !!statuses?.includes(status);
+};
+export function StatusTabs({ active, onSelect, count, keys }) {
+  return (
+    <Tabs
+      sub
+      items={STATUS_TABS.filter(([key]) => !keys || keys.includes(key)).map(([key, title]) => [key, `${title} (${count(key)})`])}
+      active={active}
+      onSelect={onSelect}
+    />
   );
 }

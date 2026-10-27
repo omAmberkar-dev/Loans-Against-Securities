@@ -279,7 +279,7 @@ test("the maker sees a SAP-reversed request in Reversed and can edit it before r
     customerStore: { mode: "sap", canReturn: true, canResubmit: true, canReverse: true },
   });
   await app.until(() => app.doc.querySelector(".cq-identity"), "the maker queue");
-  app.byText(".cq-tabs button", "Reversed").click();
+  app.byText(".cq-status-tabs button", "Reversed (1)").click();
   await app.until(() => app.doc.querySelector(".cq-identity"), "the reversed request");
   assert.match(app.doc.querySelector(".cq-table tbody tr").textContent, /Reversed/);
   app.doc.querySelector(".cq-identity").click();
@@ -305,7 +305,8 @@ test("with SAP as the store the queue offers Approve only, and a SAP failure sho
   const sap = { customerStore: { mode: "sap", canReject: false, canReturn: false, canResubmit: false } };
   const app = await openApp(t, state, checker, sap);
   await app.until(() => app.doc.querySelector(".cq-identity"), "the queue");
-  assert.deepEqual([...app.doc.querySelectorAll(".cq-tabs button")].map((b) => b.textContent), ["Approved", "All", "Needs Review"]);
+  // The same status tabs as every stage, without Reversed and Rejected (SAP keeps neither here).
+  assert.deepEqual([...app.doc.querySelectorAll(".cq-status-tabs button")].map((b) => b.textContent), ["Pending (1)", "Approved (0)", "All (1)"]);
   assert.ok(!app.byText(".cq-panel-head button", "Reject"), "no Reject while SAP has no status fields");
   app.doc.querySelector(".cq-identity").click();
   await app.until(() => app.doc.querySelector(".cq-dialog-foot"), "the record");

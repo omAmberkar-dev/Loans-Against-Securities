@@ -6,6 +6,7 @@ import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
 import { date, money, num } from "../../utils/format.js";
+import { indian } from "../../utils/amount.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal, emailResultLines } from "../ResultModal.jsx";
 import { details, section } from "./detailsGrid.jsx";
@@ -96,31 +97,58 @@ export function CheckerDecision({ p, onDone }) {
       <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection remarks")}>
         Reject
       </Button>
-      <Button secondary onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
+      <Button warning onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
         Pushback
       </Button>
     </>
   );
 }
 
-/* The maker sends an application the checker returned back for approval. */
-function ResubmitButton({ p }) {
-  const { act } = useWorkspace();
-  const [busy, setBusy] = useState(false);
-  async function resubmit() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await act("proposalResubmit", { id: p.id });
-    } catch {
-      setBusy(false);
-    }
-  }
-  return (
-    <Button disabled={busy} aria-busy={busy || undefined} onClick={resubmit}>
-      {busy ? "Resubmitting…" : "Resubmit for approval"}
-    </Button>
-  );
+/* The maker corrects an application the checker reversed (pushed back) and sends it back
+   for approval (human, 2026-10-27): its sanction amount, dates and penal interest, filled in
+   as saved. The customer, company code and collateral lines are SAP's keys and rows and stay
+   as they are (proposalResubmit); the max loan the collateral allows still caps the amount. */
+function EditResubmitButton({ p }) {
+  const { form, setModal } = useWorkspace();
+  const edit = () =>
+    form(
+      "Edit & resubmit application",
+      "proposalResubmit",
+      [
+        nf("requested", "Sanction Amount (₹)", {
+          type: "amount",
+          min: 1,
+          minMessage: "Must be at least ₹1.",
+          placeholder: "e.g. 20,00,000 or 20L",
+          check: (v) =>
+            p.maxLoanAmount != null && v.requested > p.maxLoanAmount
+              ? `Cannot exceed the max loan amount of ${indian(p.maxLoanAmount, true)}.`
+              : "",
+        }),
+        nf("startDate", "Start date", { type: "date" }),
+        nf("endDate", "End date", {
+          type: "date",
+          check: (v) => (v.startDate && v.endDate && v.endDate < v.startDate ? "Cannot be before the start date." : undefined),
+        }),
+        nf("penalCharges", "Penal interest (%)", {
+          type: "percent",
+          required: false,
+          placeholder: "e.g. 2%",
+          check: (v) => (v.penalCharges > 50 ? "Cannot be more than 50%." : undefined),
+        }),
+      ],
+      {
+        requested: indian(p.requested),
+        startDate: p.startDate || "",
+        endDate: p.endDate || "",
+        penalCharges: p.penalCharges == null ? "" : p.penalCharges + "%",
+      },
+      { id: p.id },
+      () => setModal({ type: "proposal", id: p.id }),
+      undefined,
+      "Resubmit for approval",
+    );
+  return <Button onClick={edit}>Edit &amp; Resubmit</Button>;
 }
 
 export function proposalDetail(workspace) {
@@ -268,7 +296,7 @@ export function proposalDetail(workspace) {
           Approve
         </Button>
       )}
-      {maker && p.returned && <ResubmitButton p={p} />}
+      {maker && p.returned && <EditResubmitButton p={p} />}
       {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
       {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>

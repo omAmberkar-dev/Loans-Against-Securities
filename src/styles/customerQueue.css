@@ -167,6 +167,13 @@
 }
 
 /* Status tabs (also inside the popup) */
+/* The queue's status tabs (components/Tabs.jsx StatusTabs), set in from the card's edges. */
+.cq-status-tabs {
+  padding: var(--space-4) var(--space-6) 0;
+}
+.cq-status-tabs .tabs.sub {
+  margin-bottom: 0;
+}
 .cq-tabs {
   display: flex;
   gap: 20px;
@@ -747,6 +754,17 @@
 .cq-button.danger-outline:hover:not(:disabled) {
   background: var(--status-error-soft);
   border-color: var(--status-error);
+}
+/* Return for correction / reverse: the request goes back (Button.jsx `warning`). */
+.cq-button.warning {
+  background: var(--status-warning);
+  border-color: var(--status-warning);
+  color: var(--text-on-warning);
+}
+.cq-button.warning:hover:not(:disabled) {
+  background: var(--status-warning);
+  border-color: var(--status-warning);
+  filter: brightness(0.92);
 }
 .cq-button.danger {
   background: var(--status-error-fill);

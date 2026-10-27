@@ -570,6 +570,24 @@ test("the checker returns an application to the maker, who resubmits it; or reje
   assert.deepEqual([p.stage, p.rejectedBy], [99, checker.username]);
 });
 
+test("the maker corrects a reversed application as it is resubmitted: amount, dates, penal interest", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  command(s, checker, "proposalReverse", { id: p.id, reference: "Reduce the amount" });
+  const max = p.maxLoanAmount ?? Infinity;
+  // Never past what the collateral allows, never ending before it starts: nothing changes.
+  if (Number.isFinite(max)) assert.throws(() => command(s, maker, "proposalResubmit", { id: p.id, requested: max + 1 }), /max loan amount/);
+  assert.throws(() => command(s, maker, "proposalResubmit", { id: p.id, startDate: "2026-12-01", endDate: "2026-11-01" }), /before the start date/);
+  assert.equal(p.returned, true);
+  const amount = Math.min(100000, max);
+  command(s, maker, "proposalResubmit", { id: p.id, requested: amount, startDate: "2026-11-01", endDate: "2027-11-01", penalCharges: 3 });
+  assert.deepEqual(
+    [p.returned, p.requested, p.sanction, p.startDate, p.endDate, p.tenure, p.penalCharges],
+    // The term in months as proposalCreate counts it (termMonths).
+    [false, amount, amount, "2026-11-01", "2027-11-01", 13, 3],
+  );
+});
+
 test("an application with collateral lines is approved against its max loan, not the pledge records", () => {
   const s = seed();
   const p = s.proposals.find((x) => x.id === "P2026-006");

@@ -224,7 +224,7 @@ function DrawdownDecision({ d }) {
       <Button danger disabled={busy || !!doing} onClick={() => decide("Reject")}>
         {label("Reject")}
       </Button>
-      <Button secondary disabled={busy || !!doing} onClick={() => decide("Pushback")}>
+      <Button warning disabled={busy || !!doing} onClick={() => decide("Pushback")}>
         {label("Pushback")}
       </Button>
       <Button disabled={busy || !!doing} onClick={() => decide("Approve")}>

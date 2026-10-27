@@ -60,7 +60,7 @@ export function tableRows(workspace) {
     product: product(proposal(l.proposalId)?.productId)?.name,
     outstanding: l.principal + l.interest + l.accrued,
     risk:
-      data.valuations[l.proposalId]?.shortfall > 0 ? "Margin call" : "Regular",
+      data.valuations[l.proposalId]?.shortfall > 0 ? "Collateral shortfall" : "Fully covered",
   }));
   return { customerRows, proposalRows, colRows, loanRows };
 }

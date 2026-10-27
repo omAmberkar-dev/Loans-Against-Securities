@@ -37,7 +37,7 @@ export function RiskPage() {
       name: customer(p.customerId)?.name,
       customerCode: customer(p.customerId)?.customerCode || "—",
       ...data.valuations[p.id],
-      status: data.valuations[p.id].shortfall > 0 ? "Margin call" : "Regular",
+      status: data.valuations[p.id].shortfall > 0 ? "Collateral shortfall" : "Fully covered",
     }));
   return (
     <>
