@@ -439,14 +439,16 @@
     width: var(--sidebar-rail);
     will-change: width;
   }
-  /* Open while pointed at: a short wait first, so passing over the rail does not open it. */
+  /* Open while pointed at: a short wait first, so passing over the rail does not open it.
+     Keyboard focus (:focus-visible) keeps it open too, but not a click: the clicked item
+     keeps focus, and the sidebar must fold once the pointer leaves (human, 2026-10-27). */
   .nav-collapsed .sidebar:hover,
-  .nav-collapsed .sidebar:focus-within {
+  .nav-collapsed .sidebar:has(:focus-visible) {
     width: var(--sidebar-width);
     transition-delay: 0.12s;
   }
   /* Folding waits for the labels to fade. */
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) {
     transition-delay: 0.08s;
   }
 
@@ -458,7 +460,7 @@
     opacity: 1;
     transition: opacity 0.2s var(--nav-ease) 0.3s;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button > span {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) nav button > span {
     opacity: 0;
     transition: opacity 0.1s linear;
   }
@@ -468,14 +470,14 @@
     white-space: nowrap;
     transition: opacity 0.2s var(--nav-ease) 0.3s;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group > span {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) .nav-group > span {
     opacity: 0;
     transition: opacity 0.1s linear;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) .nav-group {
     gap: 0;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group > span {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) .nav-group > span {
     width: 0;
     overflow: hidden;
   }
@@ -492,10 +494,10 @@
       transform 0.3s var(--nav-ease);
   }
   .nav-collapsed .sidebar:hover nav button > b,
-  .nav-collapsed .sidebar:focus-within nav button > b {
+  .nav-collapsed .sidebar:has(:focus-visible) nav button > b {
     transition-delay: 0.12s;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button > b {
+  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) nav button > b {
     top: 2px;
     left: 28px;
     transform: none;

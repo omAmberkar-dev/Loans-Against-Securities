@@ -61,8 +61,14 @@
   color: var(--muted);
   font-size: 13px;
 }
-.ld-table {
-  min-width: 1400px;
+/* Fits its card (human, 2026-10-27): values stay on one line, but names and descriptions
+   (.ld-wrap) and the headers wrap, and the column filters shrink with their column. */
+.ld-table td {
+  white-space: nowrap;
+}
+.ld-table td.ld-wrap {
+  min-width: 140px;
+  white-space: normal;
 }
 .ld-table th button {
   all: unset;
@@ -70,14 +76,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  white-space: nowrap;
-}
-.ld-table th {
-  white-space: nowrap;
 }
 .ld-colfilters th input {
   width: 100%;
-  min-width: 90px;
+  min-width: 56px;
   height: 30px;
 }
 .ld-table .numeric {

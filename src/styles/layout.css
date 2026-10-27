@@ -269,6 +269,12 @@ li.nav-search-empty {
   color: var(--text-on-nav);
   overflow-y: auto;
   overflow-x: hidden;
+  /* No scrollbar (human, 2026-10-27): on a short screen the menu still scrolls with the
+     wheel, touch or keyboard, so no item is ever out of reach. */
+  scrollbar-width: none;
+}
+.sidebar::-webkit-scrollbar {
+  display: none;
 }
 .sidebar nav {
   display: grid;

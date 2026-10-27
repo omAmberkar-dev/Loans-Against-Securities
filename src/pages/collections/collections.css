@@ -602,18 +602,20 @@
   border-collapse: collapse;
   font-size: 13px;
 }
+/* Headers wrap between words and values keep to one line, so the table fits its card. */
 .ra-t th {
-  padding: 9px 14px;
+  padding: 9px 10px;
   text-align: left;
+  vertical-align: bottom;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
-  white-space: nowrap;
 }
 .ra-t td {
-  padding: 9px 14px;
+  padding: 9px 10px;
+  white-space: nowrap;
   border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }

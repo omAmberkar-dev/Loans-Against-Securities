@@ -37,6 +37,8 @@ const COLS = [
   ["status", "Status", (r) => r.status, "status"],
   ["action", "Action", () => "", "action"],
 ];
+/* The columns of free text, which wrap (loans.css .ld-wrap); every other value stays whole. */
+const WRAPS = ["bpName", "productDesc"];
 const sortValue = (key, r) => (key === "drawdownNo" ? r.drawdownNo || r.requestId : r[key]) ?? "";
 
 /* The Drawdown No cell: the link to the drawdown's detail. Every row has one; a drawdown
@@ -191,7 +193,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
             {shown.map((r) => (
               <tr key={r.id}>
                 {shownCols.map(([k, , show, kind]) => (
-                  <td key={k} className={kind === "num" ? "numeric" : undefined}>
+                  <td key={k} className={kind === "num" ? "numeric" : WRAPS.includes(k) ? "ld-wrap" : undefined}>
                     {cell(r, k, show, kind)}
                   </td>
                 ))}

@@ -28,7 +28,8 @@ body {
  * (human, 2026-10-27): a slim rounded thumb on a clear track, darker while pointed at, and
  * in dark mode from the dark tokens. Chrome, Edge and Safari draw them from the
  * ::-webkit-scrollbar rules; Firefox, which has none, from scrollbar-width / -color. No other
- * rule sets scrollbar-width or scrollbar-color: in Chrome those would replace these.
+ * rule sets scrollbar-width or scrollbar-color (in Chrome those would replace these), except
+ * the sidebar's, which hides its scrollbar (layout.css).
  */
 :root {
   --scrollbar-thumb: var(--border-strong);

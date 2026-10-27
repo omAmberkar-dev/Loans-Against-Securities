@@ -129,7 +129,7 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
                     {!r.applicationId && <small className="ld-sub">{NO_APPLICATION}</small>}
                   </td>
                   <td>{r.bp}</td>
-                  <td>{r.bpName}</td>
+                  <td className="ld-wrap">{r.bpName}</td>
                   <td>{date(r.startDate)}</td>
                   <td>{date(r.endDate)}</td>
                   <td className="numeric">{fmtAmount(r.limit, r.currency)}</td>

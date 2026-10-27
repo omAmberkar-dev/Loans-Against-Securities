@@ -32,6 +32,10 @@ const hasData = (c, rows) =>
  * from the column marked `link: true` when the identifier is not the first column. There
  * is no separate "View" column: the same click, in the place the eye already is.
  */
+/* A value kept on one line: a number, or short text, or text with no spaces (a date, a code,
+   an id); longer text wraps so the table fits its card (components.css). */
+const whole = (v) => typeof v === "number" || (typeof v === "string" && (v.length <= 20 || !/\s/.test(v)));
+
 export function Table({
   cols: allCols,
   rows,
@@ -192,31 +196,32 @@ export function Table({
           <tbody>
             {list.slice(current * size, current * size + size).map((r, i) => (
               <tr key={r.id || i} style={{ "--row": i }}>
-                {cols.map((c) => (
-                  <td
-                    key={c.key}
-                    className={
-                      [numeric(c) && "numeric", c.wrap && "wrap"]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                  >
-                    {c === linkCol && onRow ? (
-                      <button
-                        className="table-link"
-                        aria-label={"Open " + (r.name || r.id || "record")}
-                        data-tip="Open details"
-                        onClick={() => onRow(r)}
-                      >
-                        {c.render ? c.render(r) : r[c.key]}
-                      </button>
-                    ) : c.render ? (
-                      c.render(r)
-                    ) : (
-                      r[c.key]
-                    )}
-                  </td>
-                ))}
+                {cols.map((c) => {
+                  const value = c.render ? c.render(r) : r[c.key];
+                  return (
+                    <td
+                      key={c.key}
+                      className={
+                        [numeric(c) && "numeric", c.wrap && "wrap", !c.wrap && whole(value) && "nowrap"]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                    >
+                      {c === linkCol && onRow ? (
+                        <button
+                          className="table-link"
+                          aria-label={"Open " + (r.name || r.id || "record")}
+                          data-tip="Open details"
+                          onClick={() => onRow(r)}
+                        >
+                          {value}
+                        </button>
+                      ) : (
+                        value
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
