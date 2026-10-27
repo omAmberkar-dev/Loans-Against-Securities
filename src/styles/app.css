@@ -352,8 +352,8 @@
 
 /*
  * Table scrolling (components/Table.jsx .table-wrap): a wide table scrolls sideways and a long
- * one down, inside its own frame, never the page. The scrollbars are drawn in the theme's
- * colours and stay usable: a thumb wide enough to grab, a hover state, and the frame takes
+ * one down, inside its own frame, never the page. The scrollbars are the app's own (base.css)
+ * and stay usable: a thumb wide enough to grab, a hover state, and the frame takes
  * keyboard focus (arrow keys scroll it). In a dialog the frame is held to a height, so both
  * scrollbars stay in view and the header row stays put while the rows scroll under it.
  */
@@ -361,26 +361,6 @@
   max-width: 100%;
   overflow: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) var(--surface-subtle);
-}
-.table-wrap::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.table-wrap::-webkit-scrollbar-track {
-  background: var(--surface-subtle);
-}
-.table-wrap::-webkit-scrollbar-thumb {
-  border: 2px solid var(--surface-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.table-wrap::-webkit-scrollbar-thumb:hover {
-  background: var(--status-neutral);
-}
-.table-wrap::-webkit-scrollbar-corner {
-  background: var(--surface-subtle);
 }
 .table-wrap:focus-visible {
   outline: 2px solid var(--primary-blue);
@@ -427,11 +407,17 @@
 
 /*
  * The auto-collapsing sidebar (Navbar's fold button, AppShell's .nav-collapsed): on a desktop
- * the folded sidebar is the reference's icon rail (layout.css, as on a tablet), giving the page
- * the room, and it opens by itself while the pointer is over it or a key has moved focus into
- * it, the page narrowing beside it as it does, then folds again and the page widens back
- * (human, 2026-10-27). The fold button pins it open instead. A tablet is always the rail and a
- * phone has the menu button, so the fold button shows on a desktop only.
+ * the folded sidebar is the reference's icon rail, giving the page the room, and it opens by
+ * itself while the pointer is over it or a key has moved focus into it, the page narrowing
+ * beside it as it does, then folds again and the page widens back (human, 2026-10-27). The
+ * fold button pins it open instead. A tablet is always the rail (layout.css) and a phone has
+ * the menu button, so the fold button shows on a desktop only.
+ *
+ * Smooth (human, 2026-10-27): nothing in the sidebar changes its layout between rail and
+ * open, so only the width moves. Icons stay where they are, the labels and the group names
+ * keep their size and fade (in after the sidebar has opened, out before it folds), the group
+ * headings keep their height, and the count badge glides between the icon's corner and the
+ * row's end.
  */
 .sidebar-toggle {
   display: none;
@@ -443,53 +429,86 @@
     margin-right: calc(-1 * var(--space-2));
   }
   .sidebar {
-    transition: width 0.2s var(--ease);
+    --nav-ease: cubic-bezier(0.4, 0, 0.2, 1);
+    transition: width 0.3s var(--nav-ease);
   }
   .nav-collapsed .brand {
     width: auto;
   }
   .nav-collapsed .sidebar {
     width: var(--sidebar-rail);
+    will-change: width;
   }
-  /* Open while pointed at, taking its room from the page: a short delay, so passing over
-     the rail does not flash it open. */
+  /* Open while pointed at: a short wait first, so passing over the rail does not open it. */
   .nav-collapsed .sidebar:hover,
   .nav-collapsed .sidebar:focus-within {
     width: var(--sidebar-width);
-    transition-delay: 0.15s;
+    transition-delay: 0.12s;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button {
-    justify-content: center;
-    padding: 6px 0;
-    min-height: 44px;
+  /* Folding waits for the labels to fade. */
+  .nav-collapsed .sidebar:not(:hover):not(:focus-within) {
+    transition-delay: 0.08s;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button > span,
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .sidebar-bottom {
-    display: none;
+
+  /* The labels: the open sidebar's width always (sidebar 256 − padding 24 − item padding 16
+     − icon 30 − gap 12), so they never rewrap while the width moves; the sidebar clips them. */
+  .nav-collapsed .sidebar nav button > span {
+    flex: none;
+    width: calc(var(--sidebar-width) - 82px);
+    opacity: 1;
+    transition: opacity 0.2s var(--nav-ease) 0.3s;
+  }
+  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button > span {
+    opacity: 0;
+    transition: opacity 0.1s linear;
+  }
+
+  /* The group headings keep their height; the name fades and the rule runs the full width. */
+  .nav-collapsed .sidebar .nav-group > span {
+    white-space: nowrap;
+    transition: opacity 0.2s var(--nav-ease) 0.3s;
+  }
+  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group > span {
+    opacity: 0;
+    transition: opacity 0.1s linear;
   }
   .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group {
-    height: 1px;
-    margin: var(--space-3) var(--space-2);
-    padding: 0;
-    overflow: hidden;
-    background: var(--nav-border);
-    color: transparent;
+    gap: 0;
   }
-  .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav > .nav-group:first-child {
-    display: none;
+  .nav-collapsed .sidebar:not(:hover):not(:focus-within) .nav-group > span {
+    width: 0;
+    overflow: hidden;
+  }
+
+  /* The count badge: on the icon's corner in the rail, at the row's end when open. */
+  .nav-collapsed .sidebar nav button > b {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--sidebar-width) - var(--space-6) - 30px);
+    transform: translateY(-50%);
+    transition:
+      left 0.3s var(--nav-ease),
+      top 0.3s var(--nav-ease),
+      transform 0.3s var(--nav-ease);
+  }
+  .nav-collapsed .sidebar:hover nav button > b,
+  .nav-collapsed .sidebar:focus-within nav button > b {
+    transition-delay: 0.12s;
   }
   .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button > b {
-    position: absolute;
     top: 2px;
-    right: 2px;
+    left: 28px;
+    transform: none;
     min-width: 16px;
     padding: 0 4px;
     font-size: 9.5px;
     box-shadow: 0 0 0 2px var(--nav-sidebar);
+    transition-delay: 0.08s;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar {
-    transition: none;
+  .sidebar,
+  .sidebar * {
+    transition: none !important;
   }
 }

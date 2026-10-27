@@ -6,7 +6,6 @@
  * count, are as they were.
  */
 import React from "react";
-import { ShieldCheck } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { DESC, NAV, NAV_GROUPS } from "./navigation.js";
 
@@ -25,7 +24,11 @@ export function Sidebar() {
         <nav aria-label="Workspace">
           {pages.map(([id, label, Icon]) => (
             <React.Fragment key={id}>
-              {NAV_GROUPS[id] && <span className="nav-group">{NAV_GROUPS[id]}</span>}
+              {NAV_GROUPS[id] && (
+                <span className="nav-group">
+                  <span>{NAV_GROUPS[id]}</span>
+                </span>
+              )}
               <button
                 data-tip={DESC[id]}
                 className={page === id ? "active" : ""}
@@ -43,15 +46,6 @@ export function Sidebar() {
             </React.Fragment>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="workspace-state">
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>
-              <b>SAP live</b>
-              <small>SAP S/4HANA · INR</small>
-            </span>
-          </div>
-        </div>
       </aside>
     </>
   );

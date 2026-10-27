@@ -781,7 +781,6 @@ button.stat:hover {
   background: var(--surface);
   box-shadow: var(--shadow-xs);
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 .tabs button {
   position: relative;
@@ -958,7 +957,6 @@ button.stat:hover {
 }
 .table-wrap {
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 table {
   width: 100%;

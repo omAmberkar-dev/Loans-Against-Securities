@@ -1,14 +1,14 @@
 /*
  * The signed-in frame around every page (the reference UI's layout): the navbar
- * (Navbar.jsx) across the top, the sidebar (Sidebar.jsx) under it, then the SAP-mode
- * banner, the page header, the modal slot and the save notification. The page itself
+ * (Navbar.jsx) across the top, the sidebar (Sidebar.jsx) under it, then the page
+ * header, the modal slot and the save notification. The page itself
  * is `children`, laid on the grey canvas.
  *
  * Desktop shows the sidebar with its labels; a tablet folds it to an icon rail (each
  * item's description is its tooltip); a phone hides it behind the menu button.
  */
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Clock, Plus } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Illustration } from "../components/Illustration.jsx";
@@ -30,7 +30,7 @@ const PAGE_ART = {
 };
 
 export function AppShell({ children }) {
-  const { checker, error, go, maker, newProposal, notice, page, setError, user } = useWorkspace();
+  const { checker, error, maker, newProposal, notice, page, setError, user } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
   const overview = page === "overview";
   /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
@@ -61,20 +61,6 @@ export function AppShell({ children }) {
       <div className="app-body">
         <Sidebar />
         <div className="main">
-          {/* What this workspace does to the world outside it: LAS always works against
-              SAP (no simulation, human 2026-10-13), and an approval creates real records
-              there, so the banner says so rather than reassuring the reader. */}
-          <div className="simulation live">
-            <AlertTriangle size={15} aria-hidden="true" />
-            <span>
-              <b>SAP live</b> · Approvals create real records in S/4HANA; a business
-              partner can be blocked but never deleted. Depositories, market feeds and
-              payments are not connected.
-            </span>
-            <button onClick={() => go("settings")} data-tip="See which external services are connected">
-              View setup <ArrowUpRight size={13} />
-            </button>
-          </div>
           <main className="content">
             <PageHeader
               icon={overview ? undefined : current[2]}
