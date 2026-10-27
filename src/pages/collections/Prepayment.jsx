@@ -351,7 +351,7 @@ export function Prepayment() {
       )}
 
       {tab === "outstanding" ? (
-        <Panel className="rc-card" title="Outstanding Requests" subtitle="Receipts with a balance amount (ZFS_LAS_WEB_T007 ZbAmt). Repay prepays a disbursement the receipt can pay">
+        <Panel className="rc-card" title="Outstanding Requests" subtitle="Receipts with an unapplied balance available to prepay outstanding principal">
           <Table
             cols={[
               {
@@ -390,7 +390,7 @@ export function Prepayment() {
           {ready && rows.length === 0 && <p className="panel-note rc-empty-note">No receipts with a balance amount match the current filters.</p>}
         </Panel>
       ) : tab === "pushedBack" ? (
-        <Panel className="rc-card" title="Pushed Back" subtitle="Requests the checker returned to the maker. Edit one, then Resubmit it for approval">
+        <Panel className="rc-card" title="Pushed Back" subtitle="Prepayment requests returned for correction before resubmission">
           <Table
             cols={[
               {

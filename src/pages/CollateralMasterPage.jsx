@@ -222,7 +222,7 @@ export function CollateralMasterPage() {
     <>
       <Panel
         title="Collateral master records"
-        subtitle="SAP security classes (bonds and investment certificates) recorded in the LAS collateral table (ZFS_LAS_WEB_T002), with their ISIN and LTV"
+        subtitle="Securities eligible as collateral, with their ISIN and loan-to-value"
         action={
           maker && (
             <Button onClick={create} tip="Create a security class in SAP">

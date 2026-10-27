@@ -1,0 +1,216 @@
+/*
+ * Customer onboarding → Portal applications (human, 2026-10-27): the applications customers
+ * submit on the Customer Onboarding portal, read live from its LAS API through the LAS server
+ * (nothing is kept in LAS). Every application is read (queue=all) and split by the status tabs
+ * every stage has (components/Tabs.jsx): Pending is what waits for this user (the maker's
+ * queue, or the checker's; an admin, who holds both roles, both), Approved the portal's
+ * "active", Reversed the ones returned to the customer, Rejected and All. One waiting for the
+ * other role shows under All only. The user acts as whichever queue an application is in.
+ * Laid out as the Customer Onboarding Approvals panel (styles/customerQueue.css, .cq); a
+ * name opens the application (PortalApplicationDialog.jsx).
+ */
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, Inbox, RefreshCw, Search } from "lucide-react";
+import { getPortalApplications } from "../../api/endpoints.js";
+import { Loader } from "../../components/Loader.jsx";
+import { STATUS_TABS, StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { PortalApplicationDialog, portalStatus } from "./PortalApplicationDialog.jsx";
+import { StatusBadge, initials } from "./cqShared.jsx";
+
+const COLUMNS = [
+  { key: "legal_name", label: "Customer Legal Name", width: "24%" },
+  { key: "pan", label: "PAN", width: "11%" },
+  { key: "gstin", label: "GSTIN", width: "15%" },
+  { key: "email", label: "Email", width: "20%" },
+  { key: "submission_round", label: "Round", width: "6%" },
+  { key: "submitted_at", label: "Submitted", width: "11%" },
+  { key: "status", label: "Status", width: "13%" },
+];
+const SEARCH_KEYS = ["id", "legal_name", "pan", "gstin", "email"];
+const day = (v) => {
+  const d = new Date(String(v || "").replace(" ", "T"));
+  return v && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : v || "";
+};
+const EMPTY = {
+  pending: ["Nothing needs review", ""],
+  approved: ["No approved applications", "Applications the checker approves will show up here."],
+  reversed: ["No returned applications", "Applications returned to the customer for correction will show up here."],
+  rejected: ["No rejected applications", "Applications rejected by the maker or the checker will show up here."],
+  all: ["No portal applications yet", "Applications customers submit on the portal will show up here."],
+};
+const DONE = {
+  submit: "submitted for the checker's approval",
+  approve: "approved",
+  reject: "rejected",
+};
+
+/* An application's status in the tabs' words, for this user: "Pending" when it waits for them. */
+const tabStatus = (r, mine) => {
+  if (mine(r)) return "Pending";
+  return { active: "Approved", returned: "Returned", rejected: "Rejected" }[String(r.status || "").toLowerCase()] || "In review";
+};
+
+export function PortalApplications() {
+  const { data, maker, checker, setNotice } = useWorkspace();
+  const queue = maker && checker ? "all" : maker ? "maker" : "checker";
+  const [tab, setTab] = useState("pending");
+  /* The role this user acts as on an application: the queue it is in, when it is theirs. */
+  const roleFor = (r) => ((r?.queue === "maker" && maker) || (r?.queue === "checker" && checker) ? r.queue : null);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError("");
+    return getPortalApplications("all")
+      .then(setRows)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [queue]);
+  // Read again with every workspace refresh (App.jsx: every 10 s and on clicks).
+  useEffect(() => {
+    load();
+  }, [load, data]);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (rows || []).filter((r) => inStatusTab(tab, tabStatus(r, roleFor)) && (!q || SEARCH_KEYS.some((k) => String(r[k] ?? "").toLowerCase().includes(q))));
+  }, [rows, search, tab]);
+  const openRow = rows?.find((r) => r.id === open);
+
+  return (
+    <div className="cq">
+      <section className="cq-panel">
+        <header className="cq-panel-head">
+          <h3>{queue === "checker" ? "Portal applications waiting for approval" : queue === "maker" ? "Portal applications to review" : "Portal applications"}</h3>
+          <div className="cq-panel-actions">
+            <button type="button" className="cq-button ghost" disabled={loading} onClick={load} title="Read the queue from the portal again">
+              {loading ? <Loader /> : <RefreshCw size={13} />} Refresh
+            </button>
+          </div>
+        </header>
+
+        <div className="cq-status-tabs">
+          <StatusTabs
+            keys={STATUS_TABS.map(([key]) => key)}
+            active={tab}
+            onSelect={setTab}
+            count={(key) => (rows || []).filter((r) => inStatusTab(key, tabStatus(r, roleFor))).length}
+          />
+        </div>
+
+        {error && (
+          <div className="cq-banner-wrap">
+            <div className="cq-banner" role="alert">
+              <AlertCircle size={16} />
+              <div>The portal applications could not be loaded: {error}</div>
+              <button type="button" className="cq-retry" onClick={load}>
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="cq-toolbar">
+          <label className="cq-search">
+            <Search size={16} />
+            <input aria-label="Search portal applications" placeholder="Search name, PAN, GSTIN or email..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <div className="cq-toolbar-end">
+            <span className="cq-count">
+              {visible.length} of {(rows || []).filter((r) => inStatusTab(tab, tabStatus(r, roleFor))).length}
+            </span>
+          </div>
+        </div>
+
+        {rows === null ? (
+          !error && (
+            <div className="cq-empty plain">
+              <Loader />
+              <span>Loading the queue from the portal…</span>
+            </div>
+          )
+        ) : (
+          <div className="cq-table-wrap">
+            <table className="cq-table">
+              <thead>
+                <tr>
+                  {COLUMNS.map((c) => (
+                    <th key={c.key} style={{ width: c.width }}>
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.length === 0 ? (
+                  <tr>
+                    <td colSpan={COLUMNS.length} className="cq-empty-cell">
+                      <div className="cq-empty">
+                        <Inbox size={26} strokeWidth={1.5} />
+                        <b>{search ? "No matching applications" : EMPTY[tab][0]}</b>
+                        <span>
+                          {search
+                            ? "Nothing matches your search. Try another name, PAN, GSTIN or email."
+                            : tab === "pending"
+                              ? queue === "checker"
+                                ? "Applications the maker submits for approval will show up here."
+                                : "Applications customers submit on the portal will show up here."
+                              : EMPTY[tab][1]}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  visible.map((r) => (
+                    <tr key={r.id}>
+                      {COLUMNS.map((c) => (
+                        <td key={c.key} title={c.key === "legal_name" || c.key === "status" ? undefined : String(r[c.key] ?? "") || undefined}>
+                          {c.key === "legal_name" ? (
+                            <button type="button" className="cq-identity table-link" aria-label={`Open ${r.legal_name}`} onClick={() => setOpen(r.id)}>
+                              <span className="cq-avatar">{initials(r.legal_name || "?")}</span>
+                              <span>{r.legal_name}</span>
+                            </button>
+                          ) : c.key === "status" ? (
+                            <StatusBadge value={portalStatus(r.status)} />
+                          ) : c.key === "submitted_at" ? (
+                            day(r.submitted_at)
+                          ) : (
+                            r[c.key]
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {open != null && (
+        <PortalApplicationDialog
+          id={open}
+          role={roleFor(openRow)}
+          canCreateSap={checker}
+          onDone={(r, action, to) => {
+            const name = openRow?.legal_name || "The application";
+            const sap = r.sapCustomer ? ` SAP customer ${r.sapCustomer}${r.adopted ? " (already in SAP)" : " created"}.` : "";
+            if (action === "sap") return setNotice(`${name}:${sap}`);
+            setNotice(
+              `${name} was ${action === "return" ? (to === "maker" ? "returned to the maker" : "returned to the customer") : DONE[action]}.${sap}`,
+            );
+            setOpen(null);
+            load();
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}

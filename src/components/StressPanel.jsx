@@ -153,7 +153,7 @@ export function StressPanel({
       </Panel>
       <Panel
         title="Standing scenarios"
-        subtitle="Recalculated with every workspace refresh"
+        subtitle="Portfolio impact under standard market shocks"
       >
         <Table
           name="Standing scenarios"

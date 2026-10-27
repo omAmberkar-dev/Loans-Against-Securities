@@ -28,8 +28,9 @@ function useEscape(onClose) {
 }
 
 /* Drawn at the end of <body> (a portal), like every dialog (components/Modal.jsx): inside
-   the page it sat under the page's own layers, which painted over it and took its clicks. */
-function Frame({ title, label, onClose, children, wide }) {
+   the page it sat under the page's own layers, which painted over it and took its clicks.
+   The portal applications' pop-ups (PortalActionDialogs.jsx) use it too. */
+export function Frame({ title, label, onClose, children, wide }) {
   useEscape(onClose);
   return createPortal(
     <div className="overlay cq-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -47,7 +48,7 @@ function Frame({ title, label, onClose, children, wide }) {
   );
 }
 
-const tooShort = (value) => value.trim().length < MIN_REASON_LENGTH;
+export const tooShort = (value) => value.trim().length < MIN_REASON_LENGTH;
 
 export function RejectDialog({ requests, pending, error, onConfirm, onClose }) {
   const [reason, setReason] = useState("");

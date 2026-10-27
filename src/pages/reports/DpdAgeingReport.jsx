@@ -527,7 +527,7 @@ export function DpdAgeingReport() {
           )}
 
           <div className="dpd-results">
-            <Panel title="Overall Portfolio Insights (All-Time)" subtitle="Every classification saved by final runs, whatever the key date: not the generated report's figures">
+            <Panel title="Overall Portfolio Insights (All-Time)" subtitle="Asset classification history across all reporting dates">
               <div className="dpd-body dpd-empty-state" role="status">
                 <strong>No All-Time Insights Available</strong>
                 <span>

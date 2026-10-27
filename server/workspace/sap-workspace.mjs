@@ -134,7 +134,8 @@ export function drawdownFromSap(d, proposals) {
   const companyCode = text(d.CompanyCode),
     sanctionNo = text(d.SanctionNo);
   const p = proposals.find((x) => x.companyCode === companyCode && x.sanctionNo && x.sanctionNo === sanctionNo);
-  const created = sapStamp(d.CreatedDate, d.CreatedTime);
+  const created = sapStamp(d.CreatedDate, d.CreatedTime),
+    changed = sapStamp(d.ChangedDate, d.ChangedTime);
   const transactionNo = text(d.TransactionNo);
   return {
     id: `${companyCode}/${text(d.SrNo)}`,
@@ -159,6 +160,8 @@ export function drawdownFromSap(d, proposals) {
     ...(transactionNo && { sapInstrument: { number: transactionNo, companyCode } }),
     createdAt: created.date,
     createdBy: text(d.CreatedBy),
+    // When the row last changed: for a decided drawdown, when it was decided (the bell's date).
+    decidedOn: changed.date || "",
     // The checker's Reject reason, as SAP's LasDrawdown keeps it (Remark, 2026-10-19).
     ...(text(d.Remark) && { reason: text(d.Remark) }),
   };

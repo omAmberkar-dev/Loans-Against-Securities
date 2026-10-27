@@ -68,7 +68,8 @@
       "defaults": {
         "TransactionType": "100",
         "SecuritiesAccount": "1000",
-        "ValuationClass": "3"
+        "ValuationClass": "3",
+        "ValuationClassBy": { "Stock": "7" }
       }
     },
     "trmSecClass": {
@@ -101,6 +102,7 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
       "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP may refuse a deal linked to a facility in status Contract; LAS facilities cannot be settled through ZFS_SD_TRMFAC. After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval",
       "defaults": {
+        "AutoDisburseFrom": { "9990": "70000022" },
         "TransactionType": "100",
         "ValuationClass": "006",
         "LinkFacility": true

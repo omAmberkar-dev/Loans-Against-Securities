@@ -95,7 +95,7 @@ const COLS = [
 export function CheckerApprovalQueue({ queue, rows, setModal }) {
   const [status, setStatus] = useState("pending");
   return (
-    <Panel title="Maker–checker workbench" subtitle="A request must be approved by someone other than its maker">
+    <Panel title="Drawdown approvals" subtitle="Disbursement requests awaiting credit sign-off">
       {queue.loading ? (
         <p className="ld-busy">
           <Loader label="Loading drawdowns" /> Loading drawdowns from SAP…

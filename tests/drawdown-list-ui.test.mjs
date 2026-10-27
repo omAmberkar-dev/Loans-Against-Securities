@@ -36,13 +36,15 @@ test("the browser makes up no drawdown numbers: the mock register is gone", () =
   }
 });
 
-test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown", async () => {
+test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown", async (t) => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#loans",
     runScripts: "outside-only",
     pretendToBeVisual: true,
     virtualConsole: new VirtualConsole(),
   });
+  // The app refreshes from SAP every 10 s (App.jsx); a window left open keeps the run alive.
+  t.after(() => dom.window.close());
   const state = seed();
   const maker = { username: "maker", role: "maker" };
   const p = state.proposals.find((x) => x.id === "P2026-002");

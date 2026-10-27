@@ -16,7 +16,7 @@ export function SettingsPage() {
     <>
       <Panel
         title="Lending policy"
-        subtitle="Workbook defaults, maintained by an administrator"
+        subtitle="Margins, limits and pricing defaults"
         action={
           admin && (
             <Button
@@ -138,7 +138,7 @@ export function SettingsPage() {
       </Panel>
       <Panel
         title="Integration readiness"
-        subtitle="What LAS is connected to. Services not yet connected need provider credentials and API contracts"
+        subtitle="Connected banking, depository and core-ledger services"
       >
         <div className="integration-grid">
           {[
@@ -196,7 +196,7 @@ export function SettingsPage() {
       </Panel>
       <Panel
         title="SAP product mapping"
-        subtitle="Customizing worksheet used as the initial reference"
+        subtitle="Product and flow types mapped to the core ledger"
       >
         <Table
           cols={[

@@ -3,7 +3,7 @@
  * than building URLs, so the API surface is readable in one file (server/routes/index.mjs
  * is its other half).
  */
-import { request } from "./client.js";
+import { request, requestFile } from "./client.js";
 
 // Session
 export const getHealth = () => request("/health");
@@ -71,3 +71,17 @@ export const runCommand = (action, payload) =>
 // What an approved prepayment posted on the TRM deal (its 1108 MainFlows and the dues they prepaid).
 export const getPrepaymentPosting = (companyCode, prepaymentNo) =>
   request(`/sap/prepayment-posting?${new URLSearchParams({ companyCode, prepaymentNo })}`);
+
+// Applications from the Customer Onboarding portal (server/integrations/portal.mjs): the
+// maker's and the checker's queues, one application, a document's file, the reasons a field
+// can be returned for, and an action (the server adds the signed-in user as `by`).
+export const getPortalApplications = (queue) => request(`/portal/applications?${new URLSearchParams({ queue })}`);
+export const getPortalApplication = (id) => request(`/portal/application?${new URLSearchParams({ id })}`);
+export const getPortalDocument = (id, blobName) =>
+  requestFile(`/portal/document?${new URLSearchParams({ id, blob_name: blobName })}`);
+export const getPortalReturnReasons = () => request("/portal/return-reasons");
+export const actOnPortalApplication = (id, { role, action, remark, items, to }) =>
+  request("/portal/action", { id, role, action, remark, items, to });
+// The application's SAP customer: found by its portal id, or created for an approved one.
+export const getPortalSapCustomer = (id) => request(`/portal/sap-customer?${new URLSearchParams({ id })}`);
+export const createPortalSapCustomer = (id) => request("/portal/sap-customer", { id });

@@ -9,12 +9,17 @@ import {
   facilityErrorMessage,
 } from "../server/integrations/sap/facility.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
+import { buildSecurityDealPayload } from "../server/integrations/sap/security-deal.mjs";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { command } from "../server/services/index.mjs";
 import { maxLoanAmount, parseAmount } from "../src/utils/amount.js";
 
 const maker = { username: "maker", role: "maker" };
+/* The borrower's roles (API_BUSINESS_PARTNER to_BusinessPartnerRole), as 700000461 has
+   them: the Approve adds none (bp-roles.mjs). */
+const ROLES = ["FLCU00", "TR0150", "TR0151", "CMMF03"].map((BusinessPartnerRole) => ({ BusinessPartnerRole }));
 const lists = {
+  to_BusinessPartnerRole: ROLES,
   companyCodeSet: [{ Companycode: "1000", Companyname: "NIIF IFL" }],
   businessPartnerSet: [
     { BusinessPartner: "0700000121", PartnerCategory: "2", PartnerType: "", Name1: "Acme Infra", Name2: "Limited" },
@@ -85,7 +90,7 @@ function config(fake, lasSanction = {}) {
     file,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: { ...svc, defaults: lasSanction }, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
+      services: { bp: svc, lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: { ...svc, defaults: lasSanction }, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
   return file;
@@ -125,6 +130,15 @@ async function live(fn, options) {
     await fake.close();
   }
 }
+
+test("a stock's security deal takes the stock valuation class; any other line the default", () => {
+  const p = { companyCode: "9990", partner: "700000690", currency: "INR" };
+  const defaults = { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3", ValuationClassBy: { Stock: "7" } };
+  const line = (entitySet, productType) => ({ entitySet, productType, securityClass: "400104", quantity: 10, unitValue: 2500, value: 25000 });
+  assert.equal(buildSecurityDealPayload(p, line("Stock", "23C"), defaults, "2026-10-27").ValuationClass, "7");
+  assert.equal(buildSecurityDealPayload(p, line("InvestmentCertificate", "26B"), defaults, "2026-10-27").ValuationClass, "3");
+  assert.equal(buildSecurityDealPayload(p, line("Bond", "22B"), { ...defaults, ValuationClassBy: undefined }, "2026-10-27").ValuationClass, "3");
+});
 
 test("the form's shorthand amounts are plain numbers before they reach SAP", () => {
   for (const [typed, value] of [["10L", 1000000], ["10T", 10000], ["5H", 500], ["1Cr", 10000000], ["2.5Cr", 25000000], ["2.5L", 250000], ["10 lacs", 1000000], ["3 lakhs", 300000], ["2 crores", 20000000], ["4K", 4000]])
@@ -218,6 +232,37 @@ test("the maker's save creates no facility: the application waits for the checke
     const p = await pendingApproval(s, cfg);
     assert.equal(facilityPosts(fake).length, 0);
     assert.equal(p.sanctionNo, "", "no Sanction No before approval");
+  });
+});
+
+test("a borrower without SAP's Treasury roles gets them first, before any deal; TR0151 refused, nothing is made", async () => {
+  // Onboarded before the roles were added: FLCU00 only.
+  const fluOnly = { sets: { ...lists, to_BusinessPartnerRole: [{ BusinessPartnerRole: "FLCU00" }] } };
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const p = await pendingApproval(s, cfg);
+    const sent = (fake.state.requests || []).length;
+    await approve(s, p.id, cfg);
+    const writes = fake.state.requests.slice(sent);
+    assert.deepEqual(
+      writes.filter((r) => r.path.endsWith("/A_BusinessPartnerRole")).map((r) => r.payload),
+      ["TR0150", "TR0151", "CMMF03"].map((BusinessPartnerRole) => ({ BusinessPartner: "0700000121", BusinessPartnerRole })),
+    );
+    assert.deepEqual(writeOrder(fake).slice(sent, sent + 4), ["A_BusinessPartnerRole", "A_BusinessPartnerRole", "A_BusinessPartnerRole", "SecurityDeal"]);
+  }, fluOnly);
+  // SAP refuses TR0151: the approval stops there, with no deal and no facility.
+  await live(async (fake, cfg) => {
+    const s = seed();
+    const p = await pendingApproval(s, cfg);
+    await assert.rejects(approve(s, p.id, cfg), /has no Treasury role \(TR0151\).*SAP did not add it: Role not allowed.*Nothing was approved/);
+    assert.equal(dealPosts(fake).length, 0);
+    assert.equal(facilityPosts(fake).length, 0);
+  }, {
+    ...fluOnly,
+    respond: (payload, url, method) =>
+      url.pathname.endsWith("/A_BusinessPartnerRole") && payload.BusinessPartnerRole === "TR0151"
+        ? { status: 400, body: { error: { message: { value: "Role not allowed" } } } }
+        : created(payload, url, method),
   });
 });
 

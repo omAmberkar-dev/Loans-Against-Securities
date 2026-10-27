@@ -61,14 +61,14 @@ export function ApplicationsPage() {
     <>
       <StatusTabs active={status} onSelect={setTab} count={count} />
       {status === "pending"
-        ? applications(applied, "Pending applications", "Waiting for the checker's decision (Status 01). Select one to review it.", "Applications")
+        ? applications(applied, "Pending applications", "Applications awaiting credit sanction", "Applications")
         : status === "reversed"
           ? applications(
               returned,
               "Reversed applications",
               maker
-                ? "Pushed back by the checker (Status 04), with their remarks. Open one to edit it and resubmit it for approval."
-                : "Pushed back to the maker (Status 04), with your remarks. They return to Pending once the maker resubmits them.",
+                ? "Returned for correction with credit remarks; update and resubmit for sanction"
+                : "Returned to origination for correction",
               "Reversed applications",
             )
           : (
@@ -78,10 +78,10 @@ export function ApplicationsPage() {
                 approved: {
                   records: ofStatus(APPROVED),
                   title: "Approved sanctions",
-                  subtitle: "Sanctioned by the checker (Status 02), with their limit, utilisation and debenture details",
+                  subtitle: "Sanctioned facilities with their limit, utilisation and debenture details",
                 },
-                rejected: { records: ofStatus(REJECTED), title: "Rejected applications", subtitle: "Rejected by the checker (Status 03)" },
-                all: { records, title: "All applications", subtitle: "Every application SAP holds, whatever its status" },
+                rejected: { records: ofStatus(REJECTED), title: "Rejected applications", subtitle: "Applications declined at credit review" },
+                all: { records, title: "All applications", subtitle: "The complete application book across all stages" },
               }[status]}
             />
           )}

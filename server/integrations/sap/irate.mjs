@@ -31,7 +31,8 @@
  *
  * The Approve, in order: create the deal (API 1), set its frequency (API 2), post its
  * Fee/Charges and name the deal on their T005 rows, then Settle it, so the deal is settled
- * as it stands complete; only then the LasDrawdown row and LAS. Each step done is kept, so
+ * as it stands complete, then disburse it (disbursement.mjs: TBB1 posts its disbursement
+ * flow; human, 2026-10-27); only then the LasDrawdown row and LAS. Each step done is kept, so
  * the next Approve does only what is left.
  */
 import { DomainError, command, localStamp } from "../../services/index.mjs";
@@ -40,6 +41,7 @@ import { CALC_METHODS, keyOf } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { postFees } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
+import { disburseDeal, documentsText } from "./disbursement.mjs";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
 export const SETTLE_ACTION = "com.sap.gateway.srvd_a2x.zfs_sd_trmirate.v0001.Settle";
@@ -121,6 +123,30 @@ const failed = (headline, e, code = 502) =>
   Object.assign(new DomainError(`${headline} ${String(e).trim()}`, code), { audit: "SAP_DRAWDOWN_INSTRUMENT_FAILED" });
 
 /* API 1: one POST, never retried (SAP numbers the deal). Returns its FinancialTransaction. */
+/*
+ * The facility the deal draws must be settled (human, 2026-10-27): SAP refuses a deal linked
+ * to a facility still a contract (ActivityCategory "10") with "Facility … is in status
+ * Contract … No payment details entered for transaction … Date . . contains invalid
+ * characters", after the facility's own messages. ZFS_SD_TRMFAC has no Settle action, so LAS
+ * cannot settle it: the facility is read first (Facility, service "trmFac") and a contract is
+ * refused in words before anything is created.
+ */
+export const FACILITY_CONTRACT = "10";
+async function checkFacilitySettled(p, service) {
+  const headline = "Drawdown / Interest Rate Instrument creation failed.";
+  const sanctionNo = String(p.sanctionNo ?? "").trim();
+  const path = `Facility(CompanyCode='${String(p.companyCode).replace(/'/g, "''")}',FinancialTransaction='${sanctionNo.replace(/'/g, "''")}')`;
+  const res = await sapRequest(service, "GET", path, "$select=ActivityCategory");
+  if (res.status !== 200)
+    throw failed(headline, `Facility ${sanctionNo} (company code ${p.companyCode}) could not be read from SAP: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+  if (String(res.body?.ActivityCategory ?? "").trim() === FACILITY_CONTRACT)
+    throw failed(
+      headline,
+      `Facility ${sanctionNo} (the Sanction No of application ${p.id}) is still a contract in SAP, not settled, and SAP draws no drawdown on an unsettled facility. Settle facility ${sanctionNo} in company code ${p.companyCode} in SAP (FTR_EDIT), then approve the drawdown again. Nothing was created.`,
+      409,
+    );
+}
+
 async function createInstrument(p, r, service) {
   const headline = "Drawdown / Interest Rate Instrument creation failed.";
   if (!String(service.defaults?.TransactionType ?? "").trim())
@@ -155,7 +181,18 @@ async function configureFrequency(p, r, number, strategy, service) {
  * ActiveStatus after. A lost answer throws with `settleCheck`, the category before, for the
  * next Approve to compare.
  */
-async function settleInstrument(p, number, service, lostAt = "") {
+export const settling = new Set(); // "<company code>/<deal>" being settled right now (Approve or the auto-settle)
+export async function settleInstrument(p, number, service, lostAt = "") {
+  const key = `${p.companyCode}/${number}`;
+  if (settling.has(key)) throw Object.assign(new DomainError(`Deal ${key} is being settled right now; refresh in a moment.`, 409), { audit: "SAP_DRAWDOWN_SETTLE_FAILED" });
+  settling.add(key);
+  try {
+    return await settleOnce(p, number, service, lostAt);
+  } finally {
+    settling.delete(key);
+  }
+}
+async function settleOnce(p, number, service, lostAt) {
   const headline = `Drawdown settlement failed. Instrument ${number} was created in SAP (company code ${p.companyCode}) but is not settled; Approve again to settle it.`;
   const settleFailed = (message, code) => Object.assign(failed(headline, message, code), { audit: "SAP_DRAWDOWN_SETTLE_FAILED" });
   const path = instrumentPath(p.companyCode, number);
@@ -186,7 +223,10 @@ const inFlight = new Set();
  * its frequency where the strategy says so, its fees are posted, and the deal is settled.
  * Only then may the LasDrawdown row and LAS record the approval. A failure keeps what SAP
  * made on the request (sapProgress).
- * Returns { number, companyCode, frequency, via, feesPosted, settled, activityCategory }.
+ * Then the settled deal is disbursed; like the settlement, a refusal does not stop the
+ * approval (the result says why, and drawdown-settler.mjs tries again).
+ * Returns { number, companyCode, frequency, via, feesPosted, settled, activityCategory,
+ * disbursement? | disburseError? }.
  */
 export async function createDrawdownInstrument(s, u, b, services) {
   const r = s.requests.find((x) => x.id === b.id);
@@ -212,7 +252,10 @@ export async function createDrawdownInstrument(s, u, b, services) {
     activityCategory: r.sapInstrument?.activityCategory || "",
   };
   try {
-    if (!progress.number) progress.number = await createInstrument(p, r, services.instrument);
+    if (!progress.number) {
+      if (linksFacility(services.instrument?.defaults) && services.facility) await checkFacilitySettled(p, services.facility);
+      progress.number = await createInstrument(p, r, services.instrument);
+    }
     if (strategy.via === "condition" && !progress.frequencySet) {
       await configureFrequency(p, r, progress.number, strategy, services.dealItem);
       progress.frequencySet = true;
@@ -255,6 +298,17 @@ export async function createDrawdownInstrument(s, u, b, services) {
         console.error(`SAP_DRAWDOWN_SETTLE_FAILED deal=${p.companyCode}/${progress.number}: ${e.message}`);
       }
     }
+    // The settled deal is disbursed: its disbursement flow posted to Finance (TBB1).
+    let disbursement, disburseError = "";
+    if (progress.settled && services.flowPost) {
+      try {
+        disbursement = await disburseDeal(p.companyCode, progress.number, services.flowPost);
+        if (disbursement.documents) console.log(`SAP_DRAWDOWN_DISBURSED deal=${p.companyCode}/${progress.number} documents=${documentsText(disbursement.documents) || "none"}`);
+      } catch (e) {
+        disburseError = e.message;
+        console.error(`SAP_DRAWDOWN_DISBURSE_FAILED deal=${p.companyCode}/${progress.number}: ${e.message}`);
+      }
+    }
     return {
       number: progress.number,
       companyCode: p.companyCode,
@@ -264,6 +318,8 @@ export async function createDrawdownInstrument(s, u, b, services) {
       settled: progress.settled,
       activityCategory: progress.activityCategory,
       ...(settleError && { settleError }),
+      ...(disbursement && { disbursement }),
+      ...(disburseError && { disburseError }),
     };
   } catch (e) {
     if (progress.number) e.sapProgress = progress;

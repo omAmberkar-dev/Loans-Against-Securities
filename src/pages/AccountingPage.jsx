@@ -43,8 +43,8 @@ export function AccountingPage() {
         )}
       </div>
       <Panel
-        title="SAP posting workbench"
-        subtitle="Product 23A · interest 1230 · disbursement flow 1106"
+        title="General ledger postings"
+        subtitle="Accounting entries for disbursements, interest and fees"
       >
         <Table
           cols={[

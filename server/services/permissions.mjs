@@ -13,6 +13,10 @@ export const permissions = {
   customerRequestReturn: ["checker", "admin"],
   customerRequestResubmit: ["maker", "admin"],
   customerOpsApprove: ["operations", "admin"],
+  // Applications from the Customer Onboarding portal (portal.controller.mjs): the maker
+  // submits, returns or rejects; the checker approves, returns or rejects.
+  portalMakerAct: ["maker", "admin"],
+  portalCheckerAct: ["checker", "admin"],
   customerOpsReject: ["operations", "admin"],
   documentAdd: ["maker", "admin"],
   proposalCreate: ["maker", "admin"],

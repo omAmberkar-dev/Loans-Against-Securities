@@ -186,9 +186,10 @@ for (const role of ["maker", "checker"]) {
     assert.ok(a.doc.querySelector(".report-layout.single"));
     assert.equal(a.doc.querySelector(".report-stats"), null, "the headline cards open hidden reports");
     assert.equal(a.doc.querySelectorAll(".report-body .dpd").length, 1, "once");
-    // A link to a hidden report (the bell opens Notification drafts) lands on the DPD report.
-    a.doc.querySelector('button[aria-label="Open notifications"]').click();
+    // The bell opens its own panel over the page; the DPD report stays where it is.
+    a.doc.querySelector('.nb button.notify').click();
     await a.pause();
+    assert.ok(a.doc.querySelector('.nb-panel[role="dialog"]'), "the notifications panel");
     assert.ok(a.input("Key Date"));
     a.dom.window.close();
   });

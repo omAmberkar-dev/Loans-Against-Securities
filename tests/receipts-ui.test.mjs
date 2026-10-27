@@ -87,6 +87,11 @@ function allocateInSap(user, b) {
 }
 const drawdown = { id: "DRW-1", companyCode: "1000", srNo: "10000035", businessPartner: "0700000121", sanctionNo: "100352", status: "Approved", proposalId: "P2026-001", amount: 1000000 };
 
+/* Every window opened, closed when the file's tests end: the app refreshes from SAP every
+   10 s (App.jsx), and a window left open would keep the run alive. */
+const windows = [];
+test.after(() => windows.forEach((w) => w.close()));
+
 async function openApp(user) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#collections",
@@ -179,6 +184,7 @@ async function openApp(user) {
     [...doc.querySelectorAll("#workspace-navigation nav button")].find((b) => b.querySelector("span").textContent === label).click();
     await until(() => doc.querySelector("#workspace-navigation nav button.active span")?.textContent === label, label + " page");
   };
+  windows.push(dom.window);
   return { dom, doc, commands, pause, until, workflowTabs, trigger, input, select, choose_, cellOf, options, choose, type, button, tab, rows, sidebar, nav };
 }
 

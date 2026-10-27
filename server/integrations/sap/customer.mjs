@@ -1,3 +1,4 @@
+import { CUSTOMER_ROLES } from "./bp-roles.mjs";
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
 import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
@@ -24,7 +25,8 @@ import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepay
    106040 is the reconciliation account 9990's customers carry, LAS's own 700000461 among
    them (A_CustomerCompany read on 2026-10-27). */
 const COMPANY = { CompanyCode: "9990", ReconciliationAccount: "106040" };
-const CUSTOMER_ROLE = "FLCU00";
+/* Every new customer is created with the roles LAS's working customer 700000461 has
+   (bp-roles.mjs CUSTOMER_ROLES: FLCU00, TR0150, TR0151, CMMF03; human, 2026-10-27). */
 const ORGANISATION_GROUPING = "7000";
 /*
  * UNCONFIRMED. Of 22 natural-person business partners on DS4, none carries a customer
@@ -103,7 +105,7 @@ export function buildCustomerPayload(customer) {
     SearchTerm1: externalId(customer.id),
     BusinessPartnerIDByExtSystem: externalId(customer.id),
     CorrespondenceLanguage: "EN",
-    to_BusinessPartnerRole: { results: [{ BusinessPartnerRole: CUSTOMER_ROLE }] },
+    to_BusinessPartnerRole: { results: CUSTOMER_ROLES.map((BusinessPartnerRole) => ({ BusinessPartnerRole })) },
     to_BusinessPartnerAddress: {
       results: [
         {
@@ -275,7 +277,7 @@ export const COLLATERAL_MASTER_ACTIONS = [
  * returning null: "the query failed" must never be treated as "the customer does not
  * exist", or a failed dedupe check would fall through to a duplicate-creating POST.
  */
-async function findByExternalId(customerId, service) {
+export async function findByExternalId(customerId, service) {
   const id = externalId(customerId);
   const literal = id.replace(/'/g, "''");
   const query = `$filter=BusinessPartnerIDByExtSystem eq '${encodeURIComponent(literal)}'&$select=BusinessPartner&$format=json`;
@@ -481,6 +483,10 @@ export async function prepareCommand(s, u, action, b, configPath) {
       instrument = await createDrawdownInstrument(s, u, b, {
         instrument: sapService("trmIrate", configPath),
         dealItem: sapService("trmDealItem", configPath),
+        // The facility the deal draws, checked settled first (irate.mjs checkFacilitySettled).
+        facility: sapService("trmFac", configPath),
+        // TBB1, to disburse the settled deal (disbursement.mjs).
+        flowPost: sapService("trmFlowPost", configPath),
         // Only looked up when there is a fee to post.
         get feeRegister() {
           return sapService("lasFee", configPath);
@@ -573,6 +579,8 @@ export async function prepareCommand(s, u, action, b, configPath) {
     if (!service) return undefined;
     // SecurityDeal per collateral line → Facility (Sanction No) → LasSanction (facility.mjs).
     return await approveApplication(s, u, b, {
+      // The borrower's Treasury role (TR0151), given before its deals when it lacks it.
+      bp: sapService("bp", configPath),
       securityDeal: sapService("trmSecDeal", configPath),
       facility: service,
       lasSanction: sapLasSanctionService(configPath),

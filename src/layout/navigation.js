@@ -67,8 +67,8 @@ export const DESC = {
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   risk: "Monitor drawing power, resolve shortfalls and manage collateral sales.",
   masterdata:
-    "Approved securities, and every status code this workspace runs on.",
-  accounting: "Review balanced accounting entries (not yet posted to SAP: no posting service is connected).",
+    "Approved securities and lending reference data.",
+  accounting: "Review balanced accounting entries across the loan book.",
   reports:
     "Regulatory reporting: days past due and asset classification of the loan book.",
   settings: "Configure lending policies and review external service readiness.",

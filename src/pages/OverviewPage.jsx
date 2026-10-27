@@ -120,7 +120,7 @@ export function OverviewPage() {
         </Panel>
         <Panel
           title="Needs your attention"
-          subtitle="Next steps across your workspace"
+          subtitle="Pending actions across the loan book"
         >
           {[
             [

@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM, VirtualConsole } from "jsdom";
+import { build } from "esbuild";
+import { seed } from "./helpers/sample-workspace.mjs";
+import { snapshot } from "../server/services/index.mjs";
+
+/*
+ * Customer onboarding → Portal applications, in an in-memory DOM with the LAS server's
+ * /api/portal endpoints stubbed: the maker's tab lists queue=maker, the application opens with
+ * its Demat section, Submit for Approval sends the maker's action, a refused action shows the
+ * portal's message, and a return to the customer sends the flagged reason and demat field. The
+ * checker's tab lists queue=checker and returns to the maker. Not a visual check.
+ */
+const bundle = build({
+  entryPoints: ["src/main.jsx"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  loader: { ".png": "dataurl" },
+  plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
+  define: { "process.env.NODE_ENV": '"test"' },
+  logLevel: "silent",
+}).then((r) => r.outputFiles[0].text);
+
+const APP = {
+  id: 84,
+  legal_name: "Osprey Security Solutions",
+  email: "osprey@example.com",
+  pan: "ABCDE1234F",
+  gstin: "27ABCDE1234F1Z5",
+  submission_round: 1,
+  submitted_at: "2026-10-27T10:00:00",
+};
+
+async function openApp(role, { actionAnswer } = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "http://localhost/#customers",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    virtualConsole: process.env.DEBUG_DOM ? new VirtualConsole().sendTo(console) : new VirtualConsole(),
+  });
+  const state = seed();
+  const queue = role === "maker" ? "maker" : "checker";
+  const app = { ...APP, status: queue === "maker" ? "Pending" : "01", queue };
+  const calls = [];
+  dom.window.fetch = async (url, init) => {
+    const ok = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
+    if (url === "/api/me") return ok({ user: { username: role, role } });
+    if (url === "/api/state") return ok(snapshot(state));
+    if (url.startsWith("/api/portal/")) calls.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
+    if (url.startsWith("/api/portal/applications?")) return ok([app]);
+    if (url.startsWith("/api/portal/application?")) return ok({ ...app, details: { vendor_legal_name: app.legal_name, demat_id: "IN30012345678901", depository: "NSDL" }, documents: [] });
+    if (url === "/api/portal/return-reasons")
+      return ok([{ reason_code: "PAN_MISMATCH", section: "KYC", field_key: "pan", field_label: "PAN", reason_label: "PAN does not match" }]);
+    if (url === "/api/portal/action") return actionAnswer ? actionAnswer(ok) : ok({ ...app, status: "01" });
+    return ok({ records: [] });
+  };
+  dom.window.eval(await bundle);
+  const doc = dom.window.document;
+  async function until(fn, what) {
+    for (let i = 0; i < 250; i++) {
+      if (fn()) return;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    throw new Error(`Not reached ${what}: ` + doc.body.textContent.slice(0, 400));
+  }
+  const button = (text, root = doc) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim().includes(text));
+  const dialog = () => [...doc.querySelectorAll("[role=dialog]")].at(-1);
+  await until(() => button("Portal applications"), "the Portal applications tab");
+  button("Portal applications").click();
+  await until(() => doc.querySelector('[aria-label="Open Osprey Security Solutions"]'), "the application row");
+  doc.querySelector('[aria-label="Open Osprey Security Solutions"]').click();
+  await until(() => dialog()?.textContent.includes("Portal Application") && button("Compliance & Banking", dialog()), "the application dialog");
+  return { dom, doc, calls, until, button, dialog };
+}
+
+test("the maker reviews a portal application and submits it for approval", async (t) => {
+  const ui = await openApp("maker");
+  t.after(() => ui.dom.window.close());
+  assert.equal(ui.calls[0].url, "/api/portal/applications?queue=all");
+  ui.button("Compliance & Banking", ui.dialog()).click();
+  await ui.until(() => /Demat Account Details/.test(ui.dialog().textContent), "the Demat section");
+  assert.match(ui.dialog().textContent, /IN30012345678901/);
+  ui.button("Submit for Approval", ui.dialog()).click();
+  await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/action"), "the action");
+  assert.deepEqual(ui.calls.find((c) => c.url === "/api/portal/action").body, { id: 84, role: "maker", action: "submit" });
+  await ui.until(() => /submitted for the checker's approval/.test(ui.doc.body.textContent), "the notice");
+});
+
+test("a refused action shows the portal's message", async (t) => {
+  const ui = await openApp("maker", { actionAnswer: (ok) => ok({ error: "The application changed meanwhile; reload it." }, 409) });
+  t.after(() => ui.dom.window.close());
+  ui.button("Submit for Approval", ui.dialog()).click();
+  await ui.until(() => /changed meanwhile; reload it/.test(ui.dialog().textContent), "the portal's message");
+});
+
+test("the maker returns an application to the customer with a reason and a demat field", async (t) => {
+  const ui = await openApp("maker");
+  t.after(() => ui.dom.window.close());
+  ui.button("Return to Customer", ui.dialog()).click();
+  await ui.until(() => /PAN does not match/.test(ui.dialog().textContent), "the return reasons");
+  const check = (text) => [...ui.dialog().querySelectorAll("label")].find((l) => l.textContent.includes(text)).querySelector("input").click();
+  check("PAN does not match");
+  check("Demat ID");
+  const remark = () => ui.dialog().querySelector('input[aria-label="Remark for Demat ID"]');
+  await ui.until(remark, "the demat remark box");
+  Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, "value").set.call(remark(), "Does not match the CML");
+  remark().dispatchEvent(new ui.dom.window.Event("input", { bubbles: true }));
+  ui.button("Return to Customer", ui.dialog()).click();
+  await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/action"), "the action");
+  const body = ui.calls.find((c) => c.url === "/api/portal/action").body;
+  assert.equal(body.role, "maker");
+  assert.equal(body.action, "return");
+  assert.equal(body.to, "customer");
+  assert.deepEqual(body.items, [{ reason_code: "PAN_MISMATCH" }, { field_key: "demat_id", remark: "Does not match the CML" }]);
+});
+
+test("the checker sees queue=checker and can return an application to the maker", async (t) => {
+  const ui = await openApp("checker");
+  t.after(() => ui.dom.window.close());
+  assert.equal(ui.calls[0].url, "/api/portal/applications?queue=all");
+  assert.ok(ui.button("Approve", ui.dialog()));
+  ui.button("Return", ui.dialog()).click();
+  await ui.until(() => /Return to/.test(ui.dialog().textContent), "the return pop-up");
+  [...ui.dialog().querySelectorAll("label")].find((l) => l.textContent.includes("LAS maker")).querySelector("input").click();
+  await ui.until(() => ui.button("Return to Maker", ui.dialog()), "Return to Maker");
+  ui.button("Return to Maker", ui.dialog()).click();
+  await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/action"), "the action");
+  const body = ui.calls.find((c) => c.url === "/api/portal/action").body;
+  assert.equal(body.role, "checker");
+  assert.equal(body.to, "maker");
+});

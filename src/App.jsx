@@ -40,6 +40,9 @@ import { PageErrorBoundary } from "./components/PageErrorBoundary.jsx";
 import { NAV } from "./layout/navigation.js";
 import { successMessage } from "./utils/messages.js";
 
+/* How often the workspace is read from SAP again in the background (human, 2026-10-27). */
+const POLL_MS = 10000;
+
 /* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
 const PAGES = {
   overview: OverviewPage,
@@ -128,16 +131,16 @@ export function App() {
      lists (sanctions, drawdowns) read them again with it. One read at a time, at most one
      every 5 seconds, none while a command runs (it reloads anyway), and none for a click
      inside a dialog or a form being filled in. A failed refresh keeps what the screen had. */
+  /* And every POLL_MS on its own (human, 2026-10-27), whatever screen is open, so every
+     screen and tab, the ones not in use too, holds SAP's latest data when it is opened. */
   const busyNow = useRef(false);
   busyNow.current = busy;
   useEffect(() => {
     if (!user) return;
     let last = 0,
       running = false;
-    const onClick = (e) => {
-      const button = e.target.closest?.("button");
-      if (!button || button.closest("[role=dialog], form, .vr-screen, .cq-dialog, .cq-modal")) return;
-      if (running || busyNow.current || Date.now() - last < 5000) return;
+    const refresh = () => {
+      if (running || busyNow.current) return;
       running = true;
       last = Date.now();
       const n = ++reads.current;
@@ -145,8 +148,17 @@ export function App() {
         .then((fresh) => n === reads.current && setData(fresh), () => {})
         .finally(() => (running = false));
     };
+    const onClick = (e) => {
+      const button = e.target.closest?.("button");
+      if (!button || button.closest("[role=dialog], form, .vr-screen, .cq-dialog, .cq-modal")) return;
+      if (Date.now() - last >= 5000) refresh();
+    };
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    const timer = setInterval(refresh, POLL_MS);
+    return () => {
+      document.removeEventListener("click", onClick);
+      clearInterval(timer);
+    };
   }, [user]);
   useEffect(() => {
     if (notice) {

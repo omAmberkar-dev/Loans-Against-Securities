@@ -32,6 +32,7 @@ import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { collateralSanctionOn, readCollateralLines, recordCollateralSanction, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
+import { ensureTreasuryRole } from "./bp-roles.mjs";
 import { postFees } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
 
@@ -210,6 +211,10 @@ export async function approveApplication(s, u, b, services) {
       progress.facility = earlier.facility || null;
       progress.feesPosted = earlier.feesPosted || 0;
       const date = today();
+
+      // Stage 0: the borrower in SAP's Treasury role (TR0151), which every deal below needs
+      // (bp-roles.mjs). Nothing is made in SAP before it, so a failure leaves nothing behind.
+      if (services.bp) await ensureTreasuryRole(services.bp, p.partner);
 
       // Stage 1: per collateral line, its security deal, then the deal on its T003 line.
       const saved = p.sapSrNo ? await readCollateralLines(p, services.lasSanction) : new Map();

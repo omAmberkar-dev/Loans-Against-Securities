@@ -367,7 +367,7 @@ export function ReceiptAllocation() {
         <Panel
           className="rc-card"
           title="To Be Allocated"
-          subtitle="Approved receipts with an amount left. Allocate pays the dues up to the key date, oldest first; you confirm before anything is posted"
+          subtitle="Approved receipts with funds available to settle dues up to the key date, oldest first"
           action={
             <div className="ra-actions">
               <Button type="button" secondary disabled={!eligible.length} onClick={() => setSelected(chosen.length === eligible.length ? new Set() : new Set(eligible.map((r) => r.id)))}>
@@ -436,7 +436,7 @@ export function ReceiptAllocation() {
         <Panel
           className="rc-card"
           title="Allocated"
-          subtitle="Dues paid from receipts, as SAP's T008 holds them: each due's total allocated and the latest receipt that paid it"
+          subtitle="Dues settled from receipts, with the amount allocated and the latest receipt applied"
         >
           <Table
             cols={[

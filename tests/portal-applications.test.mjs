@@ -1,0 +1,215 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Readable } from "node:stream";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeSap } from "./helpers/fake-sap.mjs";
+
+/*
+ * Portal applications (server/controllers/portal.controller.mjs, integrations/portal.mjs)
+ * against a stand-in for the Customer Onboarding portal's LAS API: every call carries the key
+ * in X-LAS-Key, the queue and the acting role are the signed-in user's, `by` is their
+ * username, the portal's refusals keep its message and status, a wrong key is a 503 that says
+ * what to fix, and a document's bytes pass through. The checker's Approve creates the SAP
+ * customer (a stand-in SAP gateway) before the portal approves: a SAP refusal approves
+ * nothing, and an Approve repeated after the portal failed reuses the partner.
+ */
+const KEY = "test-portal-key";
+const calls = [];
+let answer = null; // (req, body) -> [status, data] overriding the default reply
+let status = "01"; // application 7's portal status
+const DETAILS = {
+  vendor_legal_name: "Acme Industries Private Limited",
+  vendor_type: "Private limited company",
+  pan: "ABCDE1234F",
+  email: "acme@example.com",
+  contact_no: "+91 98765 43210",
+  street: "12 MG Road",
+  city: "Bangalore",
+  region: "Karnataka",
+  postal_code: "560001",
+};
+
+const portal = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const json = body ? JSON.parse(body) : undefined;
+    calls.push({ method: req.method, url: req.url, key: req.headers["x-las-key"], body: json });
+    const send = (status, data, type = "application/json") => {
+      res.writeHead(status, { "Content-Type": type });
+      res.end(type === "application/json" ? JSON.stringify(data) : data);
+    };
+    if (req.headers["x-las-key"] !== KEY) return send(401, { error: "Invalid or missing X-LAS-Key." });
+    const custom = answer?.(req, json);
+    if (custom) return send(...custom);
+    const url = new URL(req.url, "http://portal");
+    if (url.pathname === "/las/applications") return send(200, [{ id: 7, legal_name: "Acme", queue: url.searchParams.get("queue") }]);
+    if (url.pathname === "/las/applications/7")
+      return send(200, { id: 7, legal_name: "Acme", status, queue: status === "01" ? "checker" : null, details: DETAILS, documents: [] });
+    if (url.pathname === "/las/applications/7/documents/content") return send(200, "%PDF-1.4 test", "application/pdf");
+    if (url.pathname === "/las/return-reasons") return send(200, [{ reason_code: "PAN_MISMATCH", section: "KYC" }]);
+    if (url.pathname === "/las/applications/7/actions") return send(200, { id: 7, status: "01" });
+    send(404, { error: "Application not found." });
+  });
+});
+await new Promise((r) => portal.listen(0, "127.0.0.1", r));
+process.env.PORTAL_API_URL = `http://127.0.0.1:${portal.address().port}/`;
+process.env.PORTAL_LAS_KEY = KEY;
+const sap = await startFakeSap();
+const dir = mkdtempSync(path.join(tmpdir(), "las-portal-"));
+process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
+process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test";
+writeFileSync(
+  process.env.SAP_SERVICES_CONFIG,
+  JSON.stringify({
+    auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+    services: { bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base } },
+  }),
+);
+const controller = await import("../server/controllers/portal.controller.mjs");
+test.after(() => {
+  portal.close();
+  sap.close();
+});
+
+const maker = { username: "maker", role: "maker" };
+const checker = { username: "checker", role: "checker" };
+const admin = { username: "admin", role: "admin" };
+
+function res() {
+  const out = { status: 0, headers: {}, chunks: [] };
+  return Object.assign(out, {
+    writeHead(status, headers) {
+      out.status = status;
+      out.headers = headers;
+    },
+    end(data) {
+      if (data) out.chunks.push(Buffer.from(data));
+    },
+    json() {
+      return JSON.parse(Buffer.concat(out.chunks).toString());
+    },
+  });
+}
+const get = async (handler, user, query = "") => {
+  const r = res();
+  await controller[handler]({ res: r, url: new URL(`http://las/x?${query}`), user });
+  return r;
+};
+const post = async (user, body) => {
+  const r = res();
+  await controller.postPortalAction({ req: Readable.from([Buffer.from(JSON.stringify(body))]), res: r, user });
+  return r;
+};
+
+test("each role reads its own queue or every application, with the key on every call", async () => {
+  calls.length = 0;
+  assert.deepEqual((await get("getPortalApplications", maker, "queue=maker")).json()[0].queue, "maker");
+  assert.deepEqual((await get("getPortalApplications", checker, "queue=checker")).json()[0].queue, "checker");
+  assert.deepEqual((await get("getPortalApplications", admin, "queue=all")).json()[0].queue, "all");
+  assert.ok(calls.every((c) => c.key === KEY));
+  await assert.rejects(get("getPortalApplications", maker, "queue=checker"), { status: 403 });
+  assert.deepEqual((await get("getPortalApplications", checker, "queue=all")).json()[0].queue, "all");
+  await assert.rejects(get("getPortalApplications", { username: "ops", role: "operations" }, "queue=maker"), { status: 403 });
+});
+
+test("an action goes as the signed-in user's role, by their username", async () => {
+  calls.length = 0;
+  const r = await post(maker, { id: 7, role: "maker", action: "return", to: "customer", items: [{ field_key: "demat_id", remark: "Wrong" }], by: "someone-else" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls[0].body, { role: "maker", action: "return", by: "maker", to: "customer", items: [{ field_key: "demat_id", remark: "Wrong" }] });
+  await assert.rejects(post(maker, { id: 7, role: "checker", action: "approve" }), { status: 403 });
+  await assert.rejects(post(checker, { id: "7/../8", role: "checker", action: "approve" }), { status: 400 });
+});
+
+test("the portal's refusal keeps its message and status", async () => {
+  answer = (req) => req.method === "POST" && [409, { error: "The application is not with the checker (status Pending)." }];
+  try {
+    await assert.rejects(post(maker, { id: 7, role: "maker", action: "submit" }), {
+      status: 409,
+      message: "The application is not with the checker (status Pending).",
+    });
+  } finally {
+    answer = null;
+  }
+});
+
+test("a wrong key or an absent portal is a 503 that says what to fix", async () => {
+  answer = () => [401, { error: "Invalid or missing X-LAS-Key." }];
+  try {
+    await assert.rejects(get("getPortalReturnReasons", maker), { status: 503, message: /PORTAL_LAS_KEY/ });
+  } finally {
+    answer = null;
+  }
+});
+
+test("a document's bytes pass through with the portal's type", async () => {
+  const r = await get("getPortalDocument", checker, "id=7&blob_name=vendor_7%2Fpan.pdf");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["Content-Type"], "application/pdf");
+  assert.equal(Buffer.concat(r.chunks).toString(), "%PDF-1.4 test");
+  assert.equal(new URL(calls.at(-1).url, "http://p").searchParams.get("blob_name"), "vendor_7/pan.pdf");
+});
+
+test("the checker's Approve creates the SAP customer, then approves on the portal", async () => {
+  sap.state.existing.length = 0;
+  calls.length = 0;
+  const r = await post(checker, { id: 7, role: "checker", action: "approve" });
+  assert.equal(r.status, 200);
+  const created = r.json();
+  assert.match(created.sapCustomer, /^\d+$/);
+  assert.equal(created.adopted, false);
+  const bp = sap.state.posts.at(-1);
+  assert.equal(bp.BusinessPartnerIDByExtSystem, "PORTAL-7");
+  assert.equal(bp.OrganizationBPName1, "Acme Industries Private Limited");
+  assert.equal(bp.to_BusinessPartnerAddress.results[0].to_MobilePhoneNumber.results[0].PhoneNumber, "9876543210");
+  assert.deepEqual(calls.at(-1).body, { role: "checker", action: "approve", by: "checker" });
+
+  // The portal refuses after SAP: the message names the partner, and Approve again reuses it.
+  const posts = sap.state.posts.length;
+  answer = (req) => req.method === "POST" && [500, { error: "Database is down." }];
+  try {
+    await assert.rejects(post(checker, { id: 7, role: "checker", action: "approve" }), { message: new RegExp(`SAP customer ${created.sapCustomer} was found.*Database is down`) });
+  } finally {
+    answer = null;
+  }
+  const again = (await post(checker, { id: 7, role: "checker", action: "approve" })).json();
+  assert.equal(again.sapCustomer, created.sapCustomer);
+  assert.equal(again.adopted, true);
+  assert.equal(sap.state.posts.length, posts, "no second business partner");
+  assert.equal((await get("getPortalSapCustomer", maker, "id=7")).json().sapCustomer, created.sapCustomer);
+});
+
+test("a SAP refusal approves nothing on the portal", async () => {
+  sap.state.existing.length = 0;
+  sap.state.failWith = "Tax number is invalid";
+  calls.length = 0;
+  try {
+    await assert.rejects(post(checker, { id: 7, role: "checker", action: "approve" }), { message: /Tax number is invalid/ });
+  } finally {
+    sap.state.failWith = null;
+  }
+  assert.ok(!calls.some((c) => c.method === "POST"), "the portal was not asked to approve");
+});
+
+test("an application approved without a SAP customer gets one from Create SAP Customer, by a checker only", async () => {
+  sap.state.existing.length = 0;
+  status = "active";
+  try {
+    assert.equal((await get("getPortalSapCustomer", checker, "id=7")).json().sapCustomer, null);
+    const create = async (user) => {
+      const r = res();
+      await controller.postPortalSapCustomer({ req: Readable.from([Buffer.from(JSON.stringify({ id: 7 }))]), res: r, user });
+      return r;
+    };
+    await assert.rejects(create(maker), { status: 403 });
+    const made = (await create(checker)).json();
+    assert.match(made.sapCustomer, /^\d+$/);
+    assert.equal((await get("getPortalSapCustomer", checker, "id=7")).json().sapCustomer, made.sapCustomer);
+  } finally {
+    status = "01";
+  }
+});

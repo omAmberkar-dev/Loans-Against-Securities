@@ -35,7 +35,8 @@ test("an organisation payload matches the values observed on DS4", () => {
   assert.equal(p.OrganizationBPName1, "Reliance Holdings Private Limited".slice(0, 40));
   assert.equal(p.BusinessPartnerIDByExtSystem, "CUS-4A2F9C11");
   assert.equal(p.SearchTerm1, "CUS-4A2F9C11");
-  assert.deepEqual(p.to_BusinessPartnerRole.results, [{ BusinessPartnerRole: "FLCU00" }]);
+  // The roles 700000461 has (bp-roles.mjs), the Treasury ones the sanction's deals need.
+  assert.deepEqual(p.to_BusinessPartnerRole.results.map((r) => r.BusinessPartnerRole), ["FLCU00", "TR0150", "TR0151", "CMMF03"]);
 
   const company = p.to_Customer.to_CustomerCompany.results[0];
   assert.equal(company.CompanyCode, "9990");

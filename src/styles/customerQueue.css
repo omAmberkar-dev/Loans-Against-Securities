@@ -1099,3 +1099,72 @@
   font-size: 11px;
   color: var(--cq-muted);
 }
+
+/* Portal applications (customers/PortalActionDialogs.jsx, PortalApplicationDialog.jsx): the
+   return reasons by section, each with its remark once flagged, and a document link. */
+.pa-reason-group h5 {
+  margin: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cq-section-title);
+}
+.pa-reasons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pa-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pa-reason label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cq-input-border);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pa-reason label.on {
+  border-color: var(--cq-active);
+  background: var(--cq-btn-hover);
+}
+.pa-reason label input {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--cq-active);
+}
+.pa-reason > input {
+  padding: 6px 9px;
+  border: 1px solid var(--cq-input-border);
+  border-radius: 6px;
+  background: var(--cq-input-bg);
+  color: var(--cq-text);
+  font: inherit;
+  font-size: 12px;
+}
+.pa-reason > input[aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+.pa-doc button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.pa-doc button small {
+  color: var(--cq-muted);
+}
+@media (max-width: 640px) {
+  .pa-reasons {
+    grid-template-columns: 1fr;
+  }
+}

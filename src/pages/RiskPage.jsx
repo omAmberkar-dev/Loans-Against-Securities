@@ -73,7 +73,7 @@ export function RiskPage() {
       {(tab || "ltv") === "ltv" ? (
         <Panel
           title="Daily LTV & drawing power"
-          subtitle="Stale, expired or ineligible collateral contributes zero drawing power"
+          subtitle="Loan-to-value and drawing power against eligible collateral"
           action={
             maker && (
               <Button
@@ -219,7 +219,7 @@ export function RiskPage() {
       ) : tab === "sales" ? (
         <Panel
           title="Collateral realization"
-          subtitle="Invocation → sale order → broker confirmation → transfer → realization"
+          subtitle="Pledge invocation and sale of collateral to recover dues"
         >
           <Table
             cols={[
@@ -270,7 +270,7 @@ export function RiskPage() {
       ) : (
         <Panel
           title="End-of-day runs"
-          subtitle="One completed run per business date; repeated accrual cannot double charge"
+          subtitle="Daily interest accrual and portfolio valuation"
         >
           <Table
             cols={[

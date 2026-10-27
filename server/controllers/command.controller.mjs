@@ -11,6 +11,17 @@ import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { documentsText } from "../integrations/sap/disbursement.mjs";
+
+/* What the Approve's disbursement did, for its message (integrations/sap/disbursement.mjs). */
+const disbursedText = (i) => {
+  const d = i.disbursement;
+  if (i.disburseError) return `Not disbursed: ${i.disburseError} LAS tries again automatically.`;
+  if (!d) return "";
+  if (d.notDue) return `Disbursement due on ${d.dueDate}: LAS posts it automatically that day.`;
+  if (d.already) return "Already disbursed.";
+  return `Disbursed: ${documentsText(d.documents) ? `FI document ${documentsText(d.documents)}` : "posted"} (TBB1, due ${d.dueDate}).`;
+};
 
 /*
  * POST /api/command — { action, payload }. LAS keeps no data of its own (human,
@@ -191,8 +202,8 @@ export async function runCommand({ req, res, user: u }) {
       message:
         `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest. ` +
         (pre.instrument.settled
-          ? "Deal settled."
-          : `Not settled in SAP: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled.`),
+          ? `Deal settled. ${disbursedText(pre.instrument)}`
+          : `Not settled in SAP: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled; LAS settles and disburses it automatically once SAP allows.`),
     });
   }
   if (pre?.lasDrawdownStatus)

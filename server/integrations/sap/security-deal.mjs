@@ -24,6 +24,11 @@
  * the service's "defaults" in config/sap-services.json. Confirmed with a senior on
  * 2026-10-06: TransactionType "100" is a purchase ("200", a sale, which LAS does not
  * post yet) and SecuritiesAccount is "1000".
+ *
+ * A stock's deal takes its own valuation class (defaults.ValuationClassBy, by the line's
+ * entity set; human, 2026-10-27): a 23C equity deal sent with "3" was refused with "Fill out
+ * all required entry fields", and SAP's stock deals in 9990 (26E, 2026-10-27) carry "7", but
+ * for one with a portfolio. Any other line keeps defaults.ValuationClass.
  */
 import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
@@ -42,6 +47,9 @@ function dealDefaults(service) {
   return d;
 }
 
+/* The line's valuation class: its entity set's own (ValuationClassBy), else the default. */
+const valuationClassOf = (l, defaults) => String(defaults.ValuationClassBy?.[l.entitySet] ?? defaults.ValuationClass ?? "").trim();
+
 /* One collateral line of the saved application → its SecurityDeal create body. */
 export function buildSecurityDealPayload(p, l, defaults, date) {
   const currency = p.currency || "INR";
@@ -54,7 +62,7 @@ export function buildSecurityDealPayload(p, l, defaults, date) {
     Partner: p.partner,
     SecurityClass: l.securityClass,
     SecuritiesAccount: defaults.SecuritiesAccount,
-    ...(defaults.ValuationClass ? { ValuationClass: defaults.ValuationClass } : {}),
+    ...(valuationClassOf(l, defaults) ? { ValuationClass: valuationClassOf(l, defaults) } : {}),
     ContractDate: date,
     PositionValueDate: date,
     CalculationDate: date,

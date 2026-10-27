@@ -75,7 +75,7 @@ test("+ Customer opens Request customer account as a dialog that speaks only of 
   assert.doesNotMatch(dialog.textContent, /vendor|supplier/i);
   // The approval queue stays behind the dialog, and the dialog closes only after confirming.
   assert.match(app.doc.body.textContent, /Approval Queue/);
-  assert.equal(app.doc.querySelectorAll(".sidebar ~ * .tabs, .content > .tabs").length, 0, "no Customer directory tab");
+  assert.ok(![...app.doc.querySelectorAll(".tabs button")].some((b) => /Customer directory/.test(b.textContent)), "no Customer directory tab");
   dialog.querySelector(".modal-head .icon-button").click();
   await app.until(() => app.dialog()?.getAttribute("aria-label") === "Discard this request?", "discard question");
   app.button("Keep editing").click();

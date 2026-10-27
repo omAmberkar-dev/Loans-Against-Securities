@@ -119,7 +119,7 @@ function ReceiptApprovalTab() {
   const c = useReceiptColumns();
   const rows = data.receipts.filter((r) => r.status === RECEIPT_STATUS.awaiting);
   return (
-    <Panel className="rc-card" title="Receipts to be approved" subtitle="Open a receipt to review what the maker submitted, then approve or reject it">
+    <Panel className="rc-card" title="Receipts to be approved" subtitle="Customer receipts pending verification before they are applied">
       <Table
         cols={[c.id, c.customerCo, c.sanctionDisb, c.purpose, c.utrPair, c.receiptDate, c.amount, { key: "createdBy", label: "Maker" }, c.status]}
         rows={rows}
@@ -141,7 +141,7 @@ function ApprovedReceiptsTab() {
     <Panel
       className="rc-card"
       title="Approved receipts"
-      subtitle={checker ? "Approved receipts not yet allocated; allocate them under Allocations → Receipts to be Allocated" : "Approved by the checker, who allocates them"}
+      subtitle="Verified receipts awaiting application against dues"
     >
       <Table
         cols={[
@@ -164,7 +164,7 @@ function CompletedAllocationsTab() {
   const c = useReceiptColumns();
   const rows = withTotals(data.receipts.filter((r) => r.status === RECEIPT_STATUS.allocated));
   return (
-    <Panel className="rc-card" title="Allocations" subtitle="Allocated receipts, the same records for maker and checker; allocation needs no further approval">
+    <Panel className="rc-card" title="Allocations" subtitle="Receipts applied against customer dues">
       <Table
         cols={[
           c.id, c.customerCo, c.sanctionDisb, c.utrPair, c.amount,

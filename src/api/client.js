@@ -42,3 +42,16 @@ export async function request(path, payload) {
   if (!d) throw new Error("The LAS server answered with a response the screen could not read.");
   return d;
 }
+
+/* A file the server passes through (a portal application's document), as a Blob; a failure
+   throws an Error with the server's message, as request() does. */
+export async function requestFile(path) {
+  const r = await fetch("/api" + path, { credentials: "same-origin" });
+  if (!r.ok) {
+    const d = await r.json().catch(() => null);
+    const e = new Error(d?.error || httpFailureMessage(r.status));
+    e.status = r.status;
+    throw e;
+  }
+  return r.blob();
+}

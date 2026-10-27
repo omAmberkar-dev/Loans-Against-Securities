@@ -27,6 +27,8 @@ function config(fake, irate = {}) {
         lasDrawdown: svc,
         trmDealItem: svc,
         lasFee: svc,
+        trmFlowPost: svc,
+        trmFac: svc,
         trmIrate: { ...svc, defaults: { TransactionType: "100", ValuationClass: "006", LinkFacility: true, ...irate } },
       },
     }),
@@ -37,9 +39,12 @@ function config(fake, irate = {}) {
    reads ActivityCategory "10" until settled; "20" after is the fake's own value (SAP's is
    whatever it answers). refuse.settle refuses the settlement; refuse.settleLost settles it
    but loses the answer (504); refuse.settleLostUnapplied loses it without settling;
-   `settled` starts the deal settled. */
-function sap({ refuse = {}, settled = false } = {}) {
+   `settled` starts the deal settled. Its disbursement flow (category 10) is due on a past
+   date and open, so the Approve disburses it (PostFlows) once settled; refuse.disburse
+   refuses that. */
+function sap({ refuse = {}, settled = false, facility = "20" } = {}) {
   const deal = settled ? { ActivityCategory: "20", ActiveStatus: "1" } : { ActivityCategory: "10", ActiveStatus: "0" };
+  const flow = { status: "1" };
   return startFakeSap({
     sets: {
       "InterestRateInstrument(CompanyCode='9990',FinancialTransaction='70000001')": () => ({ status: 200, body: { CompanyCode: "9990", FinancialTransaction: "70000001", ...deal } }),
@@ -53,6 +58,10 @@ function sap({ refuse = {}, settled = false } = {}) {
         },
       }),
       "LasDrawdown(CompanyCode='9990',SrNo='20000007')": () => ({ status: 200, body: { SrNo: "20000007", status: "01", "@odata.etag": 'W/"dd-1"' } }),
+      // The facility the deal draws (Sanction No 100451): settled ("20") unless `facility` says.
+      "Facility(CompanyCode='9990',FinancialTransaction='100451')": () => ({ status: 200, body: { CompanyCode: "9990", FinancialTransaction: "100451", ActivityCategory: facility } }),
+      // The deal's flows (TBB1): the disbursement, open until PostFlows posts it.
+      TreasuryFlow: () => ({ status: 200, body: { value: [{ CompanyCode: "9990", FinancialTransaction: "70000001", FinTransFlowCategory: "10", FinTransFlowType: "1106", FinTransFlowPaymentDueDate: "2026-01-02", FinTransFlowPostingStatus: flow.status }] } }),
       // The drawdown's Fee/Charge in ZFS_LAS_WEB_T005, read for its ETag before its deal is named.
       "ZC_FS_LAS_WEB_T005(SrNo='20000007')": () => ({ status: 200, body: { SrNo: "20000007", BelongsTo: "DRAWDOWN", TransactionNo: "", "@odata.etag": 'W/"fee"' } }),
     },
@@ -66,6 +75,11 @@ function sap({ refuse = {}, settled = false } = {}) {
         Object.assign(deal, { ActivityCategory: "20", ActiveStatus: "1" });
         if (refuse.settleLost) return { status: 504, body: { error: { message: "Gateway timeout" } } };
         return { status: 200, body: { CompanyCode: "9990", FinancialTransaction: "70000001", ...deal } };
+      }
+      if (at.endsWith(".PostFlows")) {
+        if (refuse.disburse) return { status: 400, body: { error: { code: "X", message: refuse.disburse } } };
+        flow.status = "2";
+        return { status: 200, body: { value: [{ CompanyCode: "9990", FinancialTransaction: "70000001", AccountingDocument: "100000777", FiscalYear: "2026", IsTestRun: false }] } };
       }
       if (at.endsWith("/AdditionalFlow"))
         return globalThis.refuseFee === payload.FlowType
@@ -112,10 +126,13 @@ test("Approve (Quarterly): the instrument, then its interest condition, then the
     const p = pending(s);
     const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
     // The deal settled once complete, before the LasDrawdown row.
-    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "PATCH LasDrawdown"]);
-    const [post, cond, settle, row] = fake.state.requests;
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
+    const [post, cond, settle, disburse, row] = fake.state.requests;
     assert.match(decodeURIComponent(settle.path), /InterestRateInstrument\(CompanyCode='9990',FinancialTransaction='70000001'\)\/com\.sap\.gateway\.srvd_a2x\.zfs_sd_trmirate\.v0001\.Settle$/);
     assert.deepEqual(settle.payload, {});
+    // Then disbursed: TBB1 posts the disbursement flow, for real, up to its due date.
+    assert.deepEqual(disburse.payload, { CompanyCode: "9990", FinancialTransaction: "70000001", DueDate: "2026-01-02", TestRun: false });
+    assert.equal(pre.instrument.disbursement.documents[0].accountingDocument, "100000777");
     // API 1: the maker's data, keys where SAP wants them; no frequency (SAP ignores it on 23A).
     assert.deepEqual(post.payload, {
       CompanyCode: "9990",
@@ -139,7 +156,9 @@ test("Approve (Quarterly): the instrument, then its interest condition, then the
     assert.deepEqual(cond.payload, { Frequency: "3", FrequencyUnit: "0", CalcDate: first, DueDate: first, CalcDateMonthEnd: false });
     // The LasDrawdown row: the deal number (no status: the service has none today).
     assert.deepEqual([row.payload, row.ifMatch], [{ TransactionNo: "70000001" }, 'W/"dd-1"']);
-    assert.deepEqual(pre.instrument, { number: "70000001", companyCode: "9990", frequency: "Quarterly", via: "condition", feesPosted: 0, settled: true, activityCategory: "20" });
+    const { disbursement, ...instrument } = pre.instrument;
+    assert.deepEqual(instrument, { number: "70000001", companyCode: "9990", frequency: "Quarterly", via: "condition", feesPosted: 0, settled: true, activityCategory: "20" });
+    assert.equal(disbursement.disbursed, true);
     // Nothing in LAS until the command runs; then the request and its loan keep the deal.
     assert.equal(s.requests[0].status, "Pending");
     command(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, pre);
@@ -154,7 +173,7 @@ test("End of Term is the instrument's own schedule: no condition update", async 
     const s = seed();
     pending(s, { frequency: "End of Term" });
     const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "POST Settle", "PATCH LasDrawdown"]);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
     assert.equal(pre.instrument.via, "native");
   });
 });
@@ -182,7 +201,7 @@ test("API 2 refusing: no approval; the deal is kept and the next Approve only fi
       refuse.condition = "";
       const sent = fake.state.requests.length;
       const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-      assert.deepEqual(writes(fake).slice(sent), ["PATCH Condition", "POST Settle", "PATCH LasDrawdown"]);
+      assert.deepEqual(writes(fake).slice(sent), ["PATCH Condition", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
       assert.equal(pre.instrument.number, "70000001");
     },
     { get refuse() { return refuse; } },
@@ -252,8 +271,10 @@ test("Settle refusing: the drawdown is still approved; the result says the deal 
         const s = seed();
         pending(s);
         const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+        // Not settled, so not disbursed either.
         assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "PATCH LasDrawdown"]);
         assert.equal(pre.instrument.settled, false);
+        assert.equal(pre.instrument.disbursement, undefined);
         assert.equal(pre.instrument.settleError, "No payment details entered for transaction");
         command(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, pre);
         assert.equal(s.requests[0].status, "Approved");
@@ -284,7 +305,8 @@ test("Settle is never run twice: a deal SAP already settled (a lost answer) is o
       // An earlier Approve made the deal; its Settle answer was lost, but SAP settled it.
       s.requests[0].sapInstrument = { number: "70000001", companyCode: "9990", frequencySet: true, feesPosted: 0, settled: false, settleCheck: "10" };
       const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-      assert.deepEqual(writes(fake), ["PATCH LasDrawdown"]);
+      // Settled already, so it is disbursed.
+      assert.deepEqual(writes(fake), ["POST PostFlows", "PATCH LasDrawdown"]);
       assert.deepEqual([pre.instrument.settled, pre.instrument.activityCategory], [true, "20"]);
     },
     { settled: true },
@@ -381,7 +403,7 @@ test("Fee/Charges: posted on the new deal after its frequency, before the LasDra
       globalThis.refuseFee = "";
       const sent = fake.state.requests.length;
       const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-      assert.deepEqual(writes(fake).slice(sent), ["POST AdditionalFlow", "POST Settle", "PATCH LasDrawdown"]);
+      assert.deepEqual(writes(fake).slice(sent), ["POST AdditionalFlow", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
       assert.equal(fake.state.requests[sent].payload.FlowType, "1909");
       assert.equal(pre.instrument.feesPosted, 2);
     },
@@ -395,7 +417,7 @@ test("a drawdown's T005 Fee/Charge: posted on the new deal, then its T005 row na
     // As the workspace reads it from T005: the Drawdown Request ID, not yet posted.
     s.requests[0].fees = [{ srNo: "20000007", belongsTo: "DRAWDOWN", flowType: "1901", amount: 10000, date: "2026-10-09", posted: false }];
     await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "POST Settle", "PATCH LasDrawdown"]);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
     const named = fake.state.requests.find((r) => /ZC_FS_LAS_WEB_T005/.test(r.path));
     assert.deepEqual([named.payload.SanctionNo, named.payload.TransactionNo, named.payload.ChangedBy, named.ifMatch], ["100451", "70000001", "checker", 'W/"fee"']);
   });
@@ -404,6 +426,35 @@ test("a drawdown's T005 Fee/Charge: posted on the new deal, then its T005 row na
     pending(s);
     s.requests[0].fees = [{ srNo: "20000007", belongsTo: "DRAWDOWN", flowType: "1901", amount: 10000, date: "2026-10-09", transactionNo: "70000001", posted: true }];
     await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
-    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "PATCH LasDrawdown"]);
+    assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
   });
+});
+
+test("Disbursement refusing: the drawdown is still approved; the result says it is not disbursed and why", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      pending(s);
+      const pre = await prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg);
+      assert.deepEqual(writes(fake), ["POST InterestRateInstrument", "PATCH Condition", "POST Settle", "POST PostFlows", "PATCH LasDrawdown"]);
+      assert.equal(pre.instrument.settled, true);
+      assert.match(pre.instrument.disburseError, /Posting period 010 2026 is not open/);
+    },
+    { refuse: { disburse: "Posting period 010 2026 is not open" } },
+  );
+});
+
+test("a facility still a contract in SAP: refused in words before anything is created", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      pending(s);
+      await assert.rejects(prepareCommand(s, checker, "requestDecide", { id: "REQ-1", decision: "Approve" }, cfg), {
+        status: 409,
+        message: /Facility 100451 .* is still a contract in SAP, not settled.*Settle facility 100451 in company code 9990.*Nothing was created/,
+      });
+      assert.deepEqual(writes(fake), []);
+    },
+    { facility: "10" },
+  );
 });

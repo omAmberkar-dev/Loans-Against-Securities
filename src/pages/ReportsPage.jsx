@@ -577,8 +577,8 @@ export function Reports({
             </Panel>
           ) : (
             <Panel
-              title="Workbook implementation map"
-              subtitle="D3 BBP Working File – Loan Against Securities · all seven worksheets reviewed"
+              title="Product coverage"
+              subtitle="Loan Against Securities product scope, by business process"
             >
               <WorkbookCoverage />
             </Panel>

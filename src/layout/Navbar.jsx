@@ -5,13 +5,14 @@
  * where they sit and how they look changed.
  */
 import React, { useState } from "react";
-import { Bell, Building2, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun } from "lucide-react";
+import { Building2, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun } from "lucide-react";
 import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { NotificationBell } from "./NotificationBell.jsx";
 
 /* `collapsed` / `onToggleSidebar`: the desktop sidebar folded to its icon rail (AppShell.jsx). */
 export function Navbar({ collapsed = false, onToggleSidebar }) {
-  const { busy, data, go, reload, setSidebarOpen, setTab, setTheme, sidebarOpen, signOut, theme, user } =
+  const { busy, data, reload, setSidebarOpen, setTheme, sidebarOpen, signOut, theme, user } =
     useWorkspace();
   const name = user.username[0].toUpperCase() + user.username.slice(1);
   /* The refresh icon turns while this button's own reload runs (as it did before the
@@ -79,17 +80,7 @@ export function Navbar({ collapsed = false, onToggleSidebar }) {
         >
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
-        <button
-          aria-label="Open notifications"
-          data-tip="Notifications"
-          className="icon-button notify"
-          onClick={() => {
-            go("reports");
-            setTab("notifications");
-          }}
-        >
-          <Bell size={17} />
-        </button>
+        <NotificationBell />
         <div className="topbar-user">
           <span className="avatar" aria-hidden="true">
             {user.username[0].toUpperCase()}

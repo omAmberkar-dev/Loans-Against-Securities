@@ -36,3 +36,9 @@ export const notifyCustomerFallbackEmail = emails(process.env.NOTIFY_CUSTOMER_EM
    (registry key lasWeb). LAS keeps no database of its own (human, 2026-10-14), so there is no
    local store to choose instead. */
 export const customerStore = "sap";
+/* The Customer Onboarding portal's LAS API (its supplier-portal-backend las_integration.py):
+   the applications customers submit there, which the LAS maker and checker review. Called
+   from this server only; the key (the portal's LAS_INTEGRATION_KEY) goes in X-LAS-Key and
+   never reaches the browser. */
+export const portalApiUrl = (process.env.PORTAL_API_URL || "").replace(/\/+$/, "");
+export const portalLasKey = process.env.PORTAL_LAS_KEY || "";

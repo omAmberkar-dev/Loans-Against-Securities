@@ -284,7 +284,9 @@ export function rowToRequest(row) {
     // The checker's remark: a rejection's reason, or what a return asks the maker to correct.
     ...(status === "Rejected" && { rejectionReason: remark, rejectedBy: row.ChangedBy, rejectedAt: decidedAt }),
     ...(returnedForCorrection && { returnRemarks: remark, returnItems: [], returnedBy: row.ChangedBy, returnedAt: decidedAt }),
-    createdBy: row.CreatedBy,
+    // The LAS user who sent it. SAP upper-cases it (MAKER); LAS user names are lower case, so it
+    // is read back as LAS knows it: the maker's Edit & Reapply and the four-eyes checks compare it.
+    createdBy: String(row.CreatedBy ?? "").toLowerCase(),
     createdAt: row.CreatedDate || "",
     // The row keeps only its last change: who made it and when is the approval, rejection or reversal.
     approvedBy: approved ? row.ChangedBy : "",

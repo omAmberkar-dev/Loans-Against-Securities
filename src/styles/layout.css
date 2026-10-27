@@ -755,3 +755,146 @@ li.nav-search-empty {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Notifications (layout/NotificationBell.jsx) ─────────────────────── */
+.nb {
+  position: relative;
+}
+.nb .notify {
+  position: relative;
+}
+/* What needs action: the sidebar's count chip on the bell's corner. */
+.nb-count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--status-warning);
+  color: var(--text-on-warning);
+  font-size: 9.5px;
+  font-weight: 750;
+  line-height: 1.6;
+  box-shadow: 0 0 0 2px var(--nav-bg);
+}
+.nb-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - var(--topbar-height) - 24px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.nb-panel header {
+  padding: var(--space-3) var(--space-4);
+}
+.nb-panel header {
+  border-bottom: 1px solid var(--divider);
+}
+.nb-panel h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.nb-body {
+  overflow-y: auto;
+}
+.nb-body section + section {
+  border-top: 1px solid var(--divider);
+}
+.nb-body h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nb-body h4 span {
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.nb-body ul {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  list-style: none;
+}
+.nb-body li button {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+.nb-body li button:hover,
+.nb-body li button:focus-visible {
+  background: var(--surface-hover);
+}
+.nb-body li span {
+  flex: 1;
+  min-width: 0;
+}
+.nb-body li b {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.nb-body li small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.nb-body time {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.nb-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  font-style: normal;
+}
+.nb-icon.pending {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+.nb-icon.back {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+.nb-icon.rejected {
+  background: var(--status-error-soft);
+  color: var(--status-error);
+}
+.nb-icon.approved {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.nb-empty {
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

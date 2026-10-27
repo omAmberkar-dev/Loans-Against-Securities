@@ -33,6 +33,15 @@ import {
   getSanctionCollateralTypes,
 } from "../controllers/sap-lookup.controller.mjs";
 import {
+  getPortalApplication,
+  getPortalApplications,
+  getPortalDocument,
+  getPortalReturnReasons,
+  getPortalSapCustomer,
+  postPortalAction,
+  postPortalSapCustomer,
+} from "../controllers/portal.controller.mjs";
+import {
   getScenario,
   getState,
 } from "../controllers/workspace.controller.mjs";
@@ -63,6 +72,14 @@ export const routes = [
   { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
+  // Applications from the Customer Onboarding portal, through its LAS API (integrations/portal.mjs).
+  { method: "GET", path: "/api/portal/applications", handler: getPortalApplications },
+  { method: "GET", path: "/api/portal/application", handler: getPortalApplication },
+  { method: "GET", path: "/api/portal/document", handler: getPortalDocument },
+  { method: "GET", path: "/api/portal/return-reasons", handler: getPortalReturnReasons },
+  { method: "POST", path: "/api/portal/action", handler: postPortalAction },
+  { method: "GET", path: "/api/portal/sap-customer", handler: getPortalSapCustomer },
+  { method: "POST", path: "/api/portal/sap-customer", handler: postPortalSapCustomer },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
   // The Invoicing screen (sap-posting.controller.mjs): the Invoice Report (read only) and its
   // Post to Finance (TBB1 per deal; checker only, a test run unless testRun is false).

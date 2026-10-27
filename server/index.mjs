@@ -13,9 +13,12 @@
 import http from "node:http";
 import { handleRequest } from "./app.mjs";
 import { port } from "./config.mjs";
+import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 
 const server = http.createServer(handleRequest);
 server.listen(port, "127.0.0.1", () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
   console.log(`LAS Central running at http://127.0.0.1:${port} · SAP: every approval creates real records in SAP`);
+  // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
+  startDrawdownSettler();
 });
