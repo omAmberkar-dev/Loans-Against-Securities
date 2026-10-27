@@ -247,6 +247,9 @@ export function drawdownApprovalDetail(workspace, d) {
     body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,
     // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).
     tools: <DrawdownMemoButton d={d} />,
-    actions: workspace.checker && d.status === "Pending" && d.requestId && <DrawdownDecision d={d} />,
+    actions: workspace.checker
+      ? d.status === "Pending" && d.requestId && <DrawdownDecision d={d} />
+      : // The maker's correction of a reversed drawdown (LoanDrawdownsMaker.jsx onEdit).
+        workspace.modal?.onEdit && <Button onClick={workspace.modal.onEdit}>Edit &amp; Resubmit</Button>,
   };
 }

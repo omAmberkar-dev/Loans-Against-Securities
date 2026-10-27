@@ -371,7 +371,9 @@ export const loanCommands = {
     const r = find(s.requests, b.id);
     check(r.type === "Drawdown", "Select a drawdown request.");
     check(r.status === "Reversed", "Only a drawdown returned by the checker can be resubmitted.");
-    check(String(r.createdBy || "").toLowerCase() === String(u.username || "").toLowerCase(), "Only the maker who raised this drawdown can edit and resubmit it.");
+    /* Any maker may correct it (the role is checked in permissions.mjs): SAP records every
+       drawdown as created by its technical user (LasDrawdown CreatedBy, e.g. FS_DEV), never
+       the LAS maker, so "the maker who raised it" cannot be told from SAP (human, 2026-10-27). */
     const p = find(s.proposals, r.proposalId);
     check(drawable(p), "Facility is not available for drawing.");
     r.amount = number(b.amount, 1);

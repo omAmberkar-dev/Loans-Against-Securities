@@ -5,7 +5,8 @@
  * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
  * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
  * not numbered shows the LAS request it is, marked as such, never an invented
- * number.
+ * number. A reversed drawdown is corrected from its detail (Edit & Resubmit there), as an
+ * application is from the Sanction screen; the list has no Action column.
  */
 import React, { useEffect, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
@@ -35,7 +36,6 @@ const COLS = [
   ["currency", "Currency", (r) => r.currency],
   ["interestCategory", "Fixed / Variable", (r) => labelOf(INTEREST_CATEGORIES, r.interestCategory)],
   ["status", "Status", (r) => r.status, "status"],
-  ["action", "Action", () => "", "action"],
 ];
 /* The columns of free text, which wrap (loans.css .ld-wrap); every other value stays whole. */
 const WRAPS = ["bpName", "productDesc"];
@@ -70,7 +70,7 @@ const RequestId = ({ r }) => (
   </>
 );
 
-export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, onEdit, active = true }) {
+export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, active = true }) {
   // Each row's product description from SAP's product types (none until they load),
   // read once the tab is first shown.
   const [types, setTypes] = useState(null);
@@ -86,7 +86,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
   const drawdowns = all.filter((r) => inStatusTab(status, r.status));
   // A column with nothing in it on any row is left out (the numbers' columns always stay).
   const shownCols = COLS.filter(
-    ([, , show, kind]) => kind === "link" || kind === "request" || kind === "action" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
+    ([, , show, kind]) => kind === "link" || kind === "request" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
   );
   const [search, setSearch] = useState(""),
     [cols, setCols] = useState({}),
@@ -115,13 +115,7 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
     setSort({ key: "startDate", dir: -1 });
   };
   const cell = (r, k, show, kind) =>
-    kind === "action" ? (
-      r.status === "Returned" && r.requestId ? (
-        <button type="button" className="button secondary" onClick={() => onEdit(r.record)}>
-          Edit &amp; Resubmit
-        </button>
-      ) : "—"
-    ) : kind === "link" ? (
+    kind === "link" ? (
       <DrawdownNo r={r} onOpen={onOpen} />
     ) : kind === "request" ? (
       <RequestId r={r} />

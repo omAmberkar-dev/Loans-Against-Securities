@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
-import { Tabs } from "../../components/Tabs.jsx";
+import { Tabs, inStatusTab } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
@@ -60,9 +60,23 @@ export function LoanDrawdownsMaker() {
     await reload();
   }
 
-  // The links open a view only (`view`: no action buttons; the Action column acts).
-  // The drawdown's own detail (DrawdownApproval.jsx through the request modal), from its API record.
-  const openDrawdown = (r) => setModal({ type: "request", id: r.requestId || r.id, drawdown: r.record, view: true });
+  // The drawdown's own detail (DrawdownApproval.jsx through the request modal), from its API
+  // record: a view only, except that a reversed drawdown offers Edit & Resubmit there (onEdit),
+  // as an application does on the Sanction screen (human, 2026-10-27).
+  const openDrawdown = (r) =>
+    setModal({
+      type: "request",
+      id: r.requestId || r.id,
+      drawdown: r.record,
+      ...(inStatusTab("reversed", r.status) && r.requestId
+        ? {
+            onEdit: () => {
+              setModal(null);
+              editReturned(r.record);
+            },
+          }
+        : { view: true }),
+    });
   // A facility's LAS application; with none, why not (modals/details/facility.jsx).
   const openFacility = (f) =>
     setModal(
@@ -87,7 +101,7 @@ export function LoanDrawdownsMaker() {
      drawdowns the checker returned for correction, which wait on the maker's Edit & Resubmit. */
   const expiring = rows.filter((f) => statusOf(f.endDate) === "EXPIRING SOON").length;
   // The same rows the List's Edit & Resubmit button appears on (DrawdownList.jsx).
-  const returned = drawdownRows(drawdowns.records).filter((r) => r.status === "Returned" && r.requestId).length;
+  const returned = drawdownRows(drawdowns.records).filter((r) => inStatusTab("reversed", r.status) && r.requestId).length;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   return (
@@ -128,7 +142,6 @@ export function LoanDrawdownsMaker() {
           loading={drawdowns.loading}
           error={drawdowns.error}
           onOpen={openDrawdown}
-          onEdit={editReturned}
           active={view === "list"}
         />
       </div>
