@@ -429,7 +429,7 @@
  * The auto-collapsing sidebar (Navbar's fold button, AppShell's .nav-collapsed): on a desktop
  * the folded sidebar is the reference's icon rail (layout.css, as on a tablet), giving the page
  * the room, and it opens by itself while the pointer is over it or a key has moved focus into
- * it, laid over the page (the negative margin keeps the page where it is), then folds again
+ * it, the page narrowing beside it as it does, then folds again and the page widens back
  * (human, 2026-10-27). The fold button pins it open instead. A tablet is always the rail and a
  * phone has the menu button, so the fold button shows on a desktop only.
  */
@@ -443,24 +443,19 @@
     margin-right: calc(-1 * var(--space-2));
   }
   .sidebar {
-    transition:
-      width 0.2s var(--ease),
-      margin-right 0.2s var(--ease),
-      box-shadow 0.2s var(--ease);
+    transition: width 0.2s var(--ease);
   }
   .nav-collapsed .brand {
     width: auto;
   }
   .nav-collapsed .sidebar {
-    z-index: 30;
     width: var(--sidebar-rail);
   }
-  /* Open while pointed at: a short delay, so passing over the rail does not flash it open. */
+  /* Open while pointed at, taking its room from the page: a short delay, so passing over
+     the rail does not flash it open. */
   .nav-collapsed .sidebar:hover,
   .nav-collapsed .sidebar:focus-within {
     width: var(--sidebar-width);
-    margin-right: calc(var(--sidebar-rail) - var(--sidebar-width));
-    box-shadow: var(--shadow-lg);
     transition-delay: 0.15s;
   }
   .nav-collapsed .sidebar:not(:hover):not(:focus-within) nav button {

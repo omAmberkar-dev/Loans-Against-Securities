@@ -176,11 +176,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
 
   const rows = useMemo(() => requests.map(toRow), [requests]);
   const pending = (r) => r.status === "Pending";
-  const counts = useMemo(() => {
-    const m = new Map();
-    rows.forEach((r) => m.set(r.status, (m.get(r.status) || 0) + 1));
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [rows]);
   const options = useMemo(
     () =>
       Object.fromEntries(
@@ -324,18 +319,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
 
   return (
     <div className="cq">
-      <div className="cq-stats">
-        <span>
-          <b>{rows.length}</b> Total Customers
-        </span>
-        {counts.map(([label, count]) => (
-          <span key={label}>
-            <i className={statusTone(label)} />
-            <b>{count}</b> {label}
-          </span>
-        ))}
-      </div>
-
       {store?.error && (
         <div className="cq-banner-wrap nopad">
           <div className="cq-banner" role="alert">
@@ -359,7 +342,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           <h3>Approval Queue</h3>
           {onNew && (
             <button type="button" className="cq-button primary" onClick={onNew}>
-              <Plus size={16} /> Customer
+              <Plus size={16} /> Add New Customer
             </button>
           )}
           {canAct && (tab === "pending" || tab === "all") && (

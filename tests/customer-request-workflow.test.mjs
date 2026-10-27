@@ -222,7 +222,7 @@ test("the checker's record offers Approve, Reject and Return for Correction; Rej
   assert.deepEqual(app.sent, [{ action: "customerRequestReject", payload: { id, reason: "Registration documents are missing." } }]);
   assert.equal(state.customerRequests[0].rejectionReason, "Registration documents are missing.");
   await app.until(() => !app.doc.querySelector(".cq-modal") && !app.doc.querySelector(".cq-dialog"), "pop-ups closed");
-  assert.match(app.doc.querySelector(".cq-stats").textContent, /1\s*Rejected/);
+  assert.match(app.doc.querySelector(".cq-status-tabs").textContent, /Rejected \(1\)/);
 });
 
 test("Return for Correction: remarks required, the review shows what will be sent, and the maker can reapply", async (t) => {

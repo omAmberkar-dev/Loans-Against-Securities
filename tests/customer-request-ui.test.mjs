@@ -240,9 +240,11 @@ test("the checker sees the Pending request in the Approval queue and approves it
   await until(() => state.customerRequests[0].status === "Approved", "approval saved");
   assert.deepEqual(sent, [{ action: "customerRequestApprove", payload: { id } }]);
   // Approved leaves the Pending view.
-  await until(() => !doc.querySelector(".cq-dialog") && /1\s*Approved/.test(doc.querySelector(".cq-stats").textContent), "queue refreshed");
-  assert.match(doc.querySelector(".cq-stats").textContent, /1\s*Total Customers/);
-  assert.doesNotMatch(doc.querySelector(".cq-stats").textContent, /Pending/);
+  // The status tabs carry the counts.
+  const tabs = () => doc.querySelector(".cq-status-tabs").textContent;
+  await until(() => !doc.querySelector(".cq-dialog") && /Approved \(1\)/.test(tabs()), "queue refreshed");
+  assert.match(tabs(), /All \(1\)/);
+  assert.match(tabs(), /Pending \(0\)/);
   assert.ok(!doc.querySelector(".cq-table tbody .cq-identity"), "no pending rows left");
   // Approved stays under its own tab.
   button("Approved").click();
