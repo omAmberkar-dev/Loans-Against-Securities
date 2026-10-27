@@ -22,7 +22,8 @@
  * by class id) and joins in on read. A class without a T002 row answers Isin "" and Ltv 0.
  * Ltv cannot be filtered on ("The database column 'LTV' is unknown"), so LAS filters after
  * reading; SAP itself lists only T002 bonds, but every investment certificate. ISIN and
- * LTV are SAP's and are sent on create and update. Stock has neither. Only classes with a
+ * LTV are SAP's and are sent on create and update. Stock has both too ($metadata, 2026-10-27:
+ * Isin and Ltv; 23C equity classes such as 400007 hold them). Only classes with a
  * T002 row are listed, and only those with an LTV can be lent against (human, 2026-10-01).
  *
  * The product types come from ZFS_SD_TRMMASTER (service "trmMaster", read-only): its
@@ -74,12 +75,15 @@ export async function readAll(service, path, query, label) {
 }
 
 /* The categories the collateral product type list offers: 20 (investment certificates,
-   mutual fund units) and 40 (bonds), human, 2026-10-01. Stocks (10) are not offered. */
-export const COLLATERAL_CATEGORIES = ["20", "40"];
+   mutual fund units) and 40 (bonds), human, 2026-10-01, and from stocks (10) only Equity,
+   23C "Collateral: Equity" (human, 2026-10-27; COLLATERAL_STOCK_TYPES). */
+export const COLLATERAL_CATEGORIES = ["10", "20", "40"];
+export const COLLATERAL_STOCK_TYPES = ["23C"];
+const collateralType = (p) => Number(p.category) !== 10 || COLLATERAL_STOCK_TYPES.includes(p.code);
 
 /* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
    rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
-export async function readProductTypes(masterService, categories = COLLATERAL_CATEGORIES) {
+export async function readProductTypes(masterService, categories = COLLATERAL_CATEGORIES, keep = categories === COLLATERAL_CATEGORIES ? collateralType : () => true) {
   const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
   const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
   return rows
@@ -90,7 +94,7 @@ export async function readProductTypes(masterService, categories = COLLATERAL_CA
         : null;
     })
     // SAP filters already; a row of another category is still never offered.
-    .filter((p) => p && categories.includes(String(Number(p.category))))
+    .filter((p) => p && categories.includes(String(Number(p.category))) && keep(p))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
 /* The categories the loan application's collateral types come from: 10 (stocks) and 20
@@ -139,9 +143,10 @@ export const DEFAULT_QUOTATION = "2";
  */
 export const ACTIVE_STATUS = "01";
 
-/* The entity sets whose ISIN and LTV SAP keeps (in ZFS_LAS_WEB_T002): bonds and
-   investment certificates (L-699), the two categories the product type list offers. */
-export const T002_SETS = ["Bond", "InvestmentCertificate"];
+/* The entity sets whose ISIN and LTV SAP keeps (in ZFS_LAS_WEB_T002): bonds, investment
+   certificates (L-699) and stocks (Equity 23C, human 2026-10-27), the categories the product
+   type list offers. */
+export const T002_SETS = ["Bond", "InvestmentCertificate", "Stock"];
 
 /* Frontend model → SAP body. Create carries the immutable ProductType and IssueCurrency;
    an update may not, so it sends only the changeable properties. A bond or investment

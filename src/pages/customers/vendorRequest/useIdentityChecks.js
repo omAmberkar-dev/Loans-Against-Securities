@@ -16,10 +16,15 @@
  * A locked field belongs to the GSTIN check that filled it; once the GSTIN is changed, those
  * fields are cleared and unlocked, to be filled again by checking the new one. Kept by the
  * screen, so a check survives moving between steps.
+ *
+ * The PAN verifies itself (human, 2026-10-27): as soon as it reads as a complete PAN, typed or
+ * filled from the GSTIN, it is checked once, and a verified PAN cannot be edited (the screen
+ * locks it). One the GSTIN filled is cleared with the GSTIN's other fields when the GSTIN
+ * changes. A PAN that fails stays editable, to be corrected (and checked again) or retried.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verifyIdentity } from "../../../api/endpoints.js";
-import { INDIAN_STATES, VENDOR_TYPES } from "../../../../server/services/vendor-request-rules.mjs";
+import { INDIAN_STATES, PAN_PATTERN, VENDOR_TYPES } from "../../../../server/services/vendor-request-rules.mjs";
 
 /* Each check's field, the number as the service takes it, and how it is named. */
 export const CHECKS = {
@@ -87,7 +92,10 @@ export function useIdentityChecks(form) {
         owned[name] = { type, ...(hidden.has(key) && { masked: result.masked?.[key] || "" }) };
       }
       if (f.name) patch.vendorLegalName = f.name;
-      if (f.pan) patch.pan = f.pan;
+      if (f.pan) {
+        patch.pan = f.pan;
+        owned.pan = { type };
+      }
       if (f.city) patch.registeredCity = f.city;
       if (f.entityType) patch.vendorType = /individual/i.test(f.entityType) ? VENDOR_TYPES[0] : VENDOR_TYPES[1];
       form.setMany(patch);
@@ -115,6 +123,16 @@ export function useIdentityChecks(form) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numbers]);
+
+  // A complete PAN checks itself, once per number (a failed one is not retried by itself).
+  const pan = numberOf("PAN");
+  useEffect(() => {
+    const c = checks.PAN;
+    if (!PAN_PATTERN.test(pan) || c.loading || c.number === pan) return;
+    const t = setTimeout(() => verify("PAN"), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pan, checks.PAN.loading, checks.PAN.number]);
 
   return useMemo(
     () => ({

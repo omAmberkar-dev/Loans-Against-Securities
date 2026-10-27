@@ -8,9 +8,8 @@
  * item's description is its tooltip); a phone hides it behind the menu button.
  */
 import React, { useEffect, useState } from "react";
-import { Clock, Plus } from "lucide-react";
+import { Clock } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
-import { Button } from "../components/Button.jsx";
 import { Illustration } from "../components/Illustration.jsx";
 import { Notification } from "../components/Notification.jsx";
 import { PageHeader } from "../components/PageHeader.jsx";
@@ -30,7 +29,7 @@ const PAGE_ART = {
 };
 
 export function AppShell({ children }) {
-  const { checker, error, maker, newProposal, notice, page, setError, user } = useWorkspace();
+  const { checker, error, maker, notice, page, setError, user } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
   const overview = page === "overview";
   /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
@@ -82,22 +81,15 @@ export function AppShell({ children }) {
               }
               actions={
                 overview ? (
-                  <>
-                    <span className="date-chip">
-                      <Clock size={14} aria-hidden="true" />
-                      {new Date().toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                    {maker && (
-                      <Button onClick={newProposal}>
-                        <Plus size={16} />
-                        New application
-                      </Button>
-                    )}
-                  </>
+                  // No New application here (human, 2026-10-27): it is on Applications & sanctions.
+                  <span className="date-chip">
+                    <Clock size={14} aria-hidden="true" />
+                    {new Date().toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
                 ) : (
                   <Badge>{user.role + " workspace"}</Badge>
                 )

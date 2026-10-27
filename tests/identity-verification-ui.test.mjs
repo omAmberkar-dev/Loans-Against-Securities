@@ -214,9 +214,9 @@ test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the c
   assert.match(a.hint("vendorLegalName"), /Filled from GSTIN verification; you can edit it\./);
   assert.equal(a.field("pan").value, "AQAPP7250M", "the GSTIN's PAN");
   assert.match(a.doc.querySelector('[data-field="vendorType"]').textContent, /Organization/, "a partnership");
-  // The PAN it filled is verified on its own, as the PAN must be.
-  a.button("Verify PAN").click();
+  // The PAN it filled verifies itself, as the PAN must be verified, and is then locked.
   await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified");
+  assert.ok(a.field("pan").readOnly, "a verified PAN cannot be edited");
   // The maker may correct the name.
   a.type("vendorLegalName", "Osprey Security Solutions");
   assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
@@ -249,12 +249,17 @@ test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the c
   assert.equal(a.field("registeredPostalCode").value, "560086");
   assert.doesNotMatch(a.doc.body.textContent, /Vakola|Dhobighat|Crestline/);
 
-  // A changed GSTIN releases the address it locked; the name, edited, stays the maker's.
+  // A changed GSTIN releases the address and the PAN it filled; the name, edited, stays the
+  // maker's. The PAN, typed again, verifies itself.
   a.button("Back").click();
   await a.until(() => a.field("gstin"), "step 1, third time");
   a.type("gstin", "27AAACH7409R1ZX");
   await a.until(() => a.button("Verify GSTIN"), "gstin check released");
   assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
+  await a.until(() => a.field("pan").value === "", "the GSTIN's PAN cleared");
+  assert.equal(a.field("pan").readOnly, false);
+  a.type("pan", "AQAPP7250M");
+  await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified again");
   a.button("Continue").click();
   await a.until(() => a.field("registeredAddress1"), "step 2, third time");
   assert.deepEqual([a.field("registeredAddress1").value, a.field("registeredAddress1").readOnly], ["", false]);

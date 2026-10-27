@@ -196,7 +196,9 @@ export function VendorInformation({ form, ids, disabled }) {
           label="PAN"
           required
           example="ABCDE1234F"
-          hint={checkHint(ids, "PAN", "Format: ABCDE1234F. Verify it to continue.")}
+          hint={checkHint(ids, "PAN", "Format: ABCDE1234F. It is verified as soon as it is complete.")}
+          // Verified, it cannot be edited (useIdentityChecks: it verifies itself).
+          locked={ids.isVerified("PAN") || ids.locked("pan")}
           action={<VerifyAction ids={ids} type="PAN" label="PAN" value={values.pan} />}
         />
         <AadhaarField

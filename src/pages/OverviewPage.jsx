@@ -7,12 +7,10 @@ import {
   ArrowRight,
   ChevronRight,
   FileText,
-  Plus,
   ShieldCheck,
   TrendingUp,
   WalletCards,
 } from "lucide-react";
-import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
@@ -24,9 +22,7 @@ export function OverviewPage() {
     customer,
     data,
     go,
-    maker,
     mc,
-    newProposal,
     pending,
     product,
     proposalRows,
@@ -232,14 +228,6 @@ export function OverviewPage() {
       <Panel
         title="Recent applications"
         subtitle="Track your latest lending opportunities"
-        action={
-          maker && (
-            <Button secondary onClick={newProposal}>
-              <Plus size={15} />
-              New application
-            </Button>
-          )
-        }
       >
         <Table
           cols={mc}

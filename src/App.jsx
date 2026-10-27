@@ -3,7 +3,7 @@
  * navigation / modal / notice state, and runs every command through the API. Signed
  * in, it hands all of that to the pages through WorkspaceContext.
  */
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   getCurrentUser,
   getWorkspace,
@@ -105,11 +105,15 @@ export function App() {
       document.removeEventListener("visibilitychange", resync);
     };
   }, []);
+  /* Each read of the workspace is numbered, so an older read that answers late never
+     replaces a newer one (a background refresh overtaken by a command's reload). */
+  const reads = useRef(0);
   // Resolves with the fresh workspace (undefined when it could not be read).
   async function reload() {
+    const n = ++reads.current;
     try {
       const fresh = await getWorkspace();
-      setData(fresh);
+      if (n === reads.current) setData(fresh);
       setError("");
       return fresh;
     } catch (e) {
@@ -118,6 +122,31 @@ export function App() {
   }
   useEffect(() => {
     if (user) reload();
+  }, [user]);
+  /* Every button click on a screen re-reads the workspace from SAP in the background (human,
+     2026-10-27), so each screen shows what SAP holds now, and the screens that read SAP's
+     lists (sanctions, drawdowns) read them again with it. One read at a time, at most one
+     every 5 seconds, none while a command runs (it reloads anyway), and none for a click
+     inside a dialog or a form being filled in. A failed refresh keeps what the screen had. */
+  const busyNow = useRef(false);
+  busyNow.current = busy;
+  useEffect(() => {
+    if (!user) return;
+    let last = 0,
+      running = false;
+    const onClick = (e) => {
+      const button = e.target.closest?.("button");
+      if (!button || button.closest("[role=dialog], form, .vr-screen, .cq-dialog, .cq-modal")) return;
+      if (running || busyNow.current || Date.now() - last < 5000) return;
+      running = true;
+      last = Date.now();
+      const n = ++reads.current;
+      getWorkspace()
+        .then((fresh) => n === reads.current && setData(fresh), () => {})
+        .finally(() => (running = false));
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
   }, [user]);
   useEffect(() => {
     if (notice) {

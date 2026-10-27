@@ -38,7 +38,7 @@ test("an organisation payload matches the values observed on DS4", () => {
   assert.deepEqual(p.to_BusinessPartnerRole.results, [{ BusinessPartnerRole: "FLCU00" }]);
 
   const company = p.to_Customer.to_CustomerCompany.results[0];
-  assert.equal(company.CompanyCode, "1000");
+  assert.equal(company.CompanyCode, "9990");
   assert.equal(company.ReconciliationAccount, "106040");
 
   const address = p.to_BusinessPartnerAddress.results[0];

@@ -119,9 +119,11 @@ test("the collateral model maps onto the security class entity's own properties"
     NominalValue: 25000000,
     IssueStart: "2026-10-01",
   });
-  // ProductType and IssueCurrency are Immutable; outside Bond, ISIN and LTV have no SAP property.
+  // ProductType and IssueCurrency are Immutable; a stock (Equity 23C) carries ISIN and LTV
+  // as a bond does (Stock's $metadata, 2026-10-27).
   const update = buildSecurityClassPayload(v, { create: false, entitySet: "Stock" });
-  for (const k of ["ProductType", "IssueCurrency", "Quotation", "Status", "SecurityClass", "isin", "ISIN", "Isin", "Ltv", "ltvPercent"]) assert.ok(!(k in update), k);
+  for (const k of ["ProductType", "IssueCurrency", "Quotation", "Status", "SecurityClass", "isin", "ISIN", "ltvPercent"]) assert.ok(!(k in update), k);
+  assert.deepEqual([update.Isin, update.Ltv], ["INE002A01018", 50]);
   // A bond carries both: SAP keeps them in ZFS_LAS_WEB_T002.
   const bondCreate = buildSecurityClassPayload(v, { create: true, entitySet: "Bond" });
   assert.equal(bondCreate.Isin, "INE002A01018");

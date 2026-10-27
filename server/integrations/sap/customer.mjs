@@ -20,7 +20,10 @@ import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepay
  * docs/SAP-INTEGRATION.md. Changing any of them changes which number range, account
  * group and reconciliation account a real customer is created under.
  */
-const COMPANY = { CompanyCode: "1000", ReconciliationAccount: "106040" };
+/* Customer onboarding's company code is 9990 (human, 2026-10-27), the one LAS lends in.
+   106040 is the reconciliation account 9990's customers carry, LAS's own 700000461 among
+   them (A_CustomerCompany read on 2026-10-27). */
+const COMPANY = { CompanyCode: "9990", ReconciliationAccount: "106040" };
 const CUSTOMER_ROLE = "FLCU00";
 const ORGANISATION_GROUPING = "7000";
 /*

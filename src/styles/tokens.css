@@ -17,16 +17,18 @@
  * Theme selection: data-theme="light" | "dark" on <html> (App.jsx sets it).
  */
 :root {
-  /* Spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 */
+  /* Spacing scale: 4 · 8 · 12 · 16 · 16 · 18 · 24 · 28 · 32. Compact (human, 2026-10-27:
+     "shrink the extra white spaces in the entire application"): the steps above 16 are
+     tighter than they were (20 · 24 · 32 · 40 · 48), the small ones are unchanged. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
+  --space-5: 16px;
+  --space-6: 18px;
+  --space-8: 24px;
+  --space-10: 28px;
+  --space-12: 32px;
 
   /* Radius: moderate, enterprise. Status chips are squared too. */
   --radius-xs: 4px; /* status chips, small tiles */

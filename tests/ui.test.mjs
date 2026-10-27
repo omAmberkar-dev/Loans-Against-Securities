@@ -248,12 +248,14 @@ test("React screens render and application form persists through the API boundar
   // The mobile drawer closes when navigating.
   doc.querySelector('button[aria-label="Toggle navigation"]').click();
   await until(() => doc.querySelector(".sidebar.open"));
+  // New application is on Applications & sanctions (the Overview has none).
   [...doc.querySelectorAll(".sidebar nav button")]
-    .find((b) => b.textContent === "Overview")
+    .find((b) => b.textContent === "Applications & sanctions")
     .click();
   await until(
     () =>
-      !doc.querySelector(".sidebar.open") && !doc.querySelector(".report-tree"),
+      !doc.querySelector(".sidebar.open") &&
+      [...doc.querySelectorAll("button")].some((b) => b.textContent === "New application"),
   );
   const newApp = [...doc.querySelectorAll("button")].find(
     (b) => b.textContent === "New application",
@@ -853,6 +855,9 @@ test("the application form shows an SAP list failure and refuses to save", async
     }
     throw new Error("DOM state not reached: " + doc.body.textContent.slice(0, 500));
   };
+  // New application is on Applications & sanctions (the Overview has none).
+  await until(() => [...doc.querySelectorAll(".sidebar nav button")].some((b) => b.textContent === "Applications & sanctions"));
+  [...doc.querySelectorAll(".sidebar nav button")].find((b) => b.textContent === "Applications & sanctions").click();
   await until(() => [...doc.querySelectorAll("button")].some((b) => b.textContent === "New application"));
   [...doc.querySelectorAll("button")].find((b) => b.textContent === "New application").click();
   await until(() => doc.querySelector("[role=dialog] form"));
