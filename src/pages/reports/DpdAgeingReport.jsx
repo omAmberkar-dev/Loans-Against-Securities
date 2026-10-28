@@ -291,7 +291,7 @@ export function DpdAgeingReport() {
       <div>
         <Panel
           title="DPD / Ageing Report"
-          subtitle="Days past due and asset classification of every disbursement as of the key date, from SAP"
+          subtitle="Days past due and asset classification of every disbursement as of the key date"
         >
           <div className="dpd-body">
             <form
@@ -704,24 +704,6 @@ export function DpdAgeingReport() {
               </Panel>
             </div>
           )}
-
-          <div className="dpd-results">
-            <Panel
-              title="Overall Portfolio Insights (All-Time)"
-              subtitle="Asset classification history across all reporting dates"
-            >
-              <div className="dpd-body dpd-empty-state" role="status">
-                <strong>No All-Time Insights Available</strong>
-                <span>
-                  These come from the classifications that final runs save in
-                  SAP (ZFS_LMSDEMO_T012 and T013). LAS can neither make a final
-                  run nor read those tables yet, so there is nothing to show
-                  here. The Analysis above has the generated report's figures as
-                  of its key date.
-                </span>
-              </div>
-            </Panel>
-          </div>
         </>
       )}
     </div>

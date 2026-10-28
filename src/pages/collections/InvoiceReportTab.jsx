@@ -1504,10 +1504,6 @@ function ResultModal({ results, onClose, onInvoiced }) {
             <span>{r.message}</span>
           </div>
         ))}
-        <p className="panel-note">
-          Invoice numbers are not issued here: SAP exposes no invoice number
-          range to LAS yet. Each invoice's PDF is on the Invoiced tab.
-        </p>
       </div>
       <footer className="modal-foot ra-foot">
         <small>

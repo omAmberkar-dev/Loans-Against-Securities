@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 export function WorkbookCoverage() {
   return (
     <div className="coverage">
@@ -41,17 +41,6 @@ export function WorkbookCoverage() {
           </span>
         </div>
       ))}
-      <div className="notice amber">
-        <AlertTriangle size={18} />
-        <span>
-          Open policy decisions: debt-MF LTV (85% vs 90%); 20A/B/C vs 23A/B/C
-          SAP mappings; invalid source date ranges; borrower/tranche
-          cardinality; regulatory DPD bands. Term loans use monthly
-          equal-principal installments or bullet repayment; interest invoices
-          are consolidated on the EOD billing run. Regulatory DPD bands require
-          approval; DPD is shown numerically.
-        </span>
-      </div>
     </div>
   );
 }

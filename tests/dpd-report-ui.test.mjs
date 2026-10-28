@@ -12,8 +12,7 @@ import { snapshot } from "../server/services/index.mjs";
  * one Customer No. and one Disbursement No. side by side; Generate Report, Reset),
  * then, in this order (human, 2026-10-16), Report Summary (the KPI cards, a checker's Update), Generated Report
  * (sortable, with its record count, hotspots and the chart filter), Analysis (the DPD bucket comparison, the ageing donut, the loan distribution by customer,
- * the classification table)
- * and Overall Portfolio Insights; validation, loading, empty and error states.
+ * the classification table); validation, loading, empty and error states.
  */
 const bundle = build({
   entryPoints: ["src/main.jsx"],
@@ -211,14 +210,11 @@ test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI card
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
   release();
   await a.until(() => a.table(), "report table");
-  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 15-10-2026)", "Overall Portfolio Insights (All-Time)"]);
+  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 15-10-2026)"]);
   assert.ok(a.doc.querySelectorAll(".dpd > .dpd-results")[0].querySelector(".dpd-facts"), "the KPI cards first");
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements3/);
-  // The all-time insights: their own scope, and no figures LAS cannot read.
-  const overall = [...a.doc.querySelectorAll(".dpd > .dpd-results")].at(-1).textContent;
-  assert.match(overall, /The Analysis above has the generated report's figures as of its key date/);
-  assert.match(overall, /No All-Time Insights Available.*ZFS_LMSDEMO_T012 and T013/);
-  assert.doesNotMatch(overall, /\d,\d\d\.\d\d/, "no amounts");
+  // No all-time insights panel: LAS cannot read them, so it takes no space (human, 2026-10-28).
+  assert.doesNotMatch(a.body(), /Overall Portfolio Insights/);
   a.dom.window.close();
 });
 
@@ -425,7 +421,7 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
   const sections = [...a.doc.querySelectorAll(".dpd > .dpd-results")];
   assert.deepEqual(
     sections.map((s) => s.querySelector(".panel-head h3").textContent),
-    ["Report Summary", "Generated Report", "Analysis (As of 15-10-2026)", "Overall Portfolio Insights (All-Time)"],
+    ["Report Summary", "Generated Report", "Analysis (As of 15-10-2026)"],
   );
   // The KPI cards: the server's totals, in one row at the top.
   assert.deepEqual(
@@ -658,7 +654,7 @@ test("DPD / Ageing Report: amounts in more than one currency are not added up", 
   assert.match(a.table().querySelector("tfoot").textContent, /INR 12,65,000.00 · USD 0.00/);
   assert.equal(a.doc.querySelector(".dpd-facts"), null);
   assert.deepEqual(a.cards(), []);
-  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Overall Portfolio Insights (All-Time)"], "no Analysis");
+  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report"], "no Analysis");
   a.dom.window.close();
 });
 

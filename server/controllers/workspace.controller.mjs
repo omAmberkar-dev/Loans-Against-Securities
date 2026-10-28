@@ -1,4 +1,6 @@
-import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { loadWorkspace, workspaceFromSap } from "../workspace/sap-workspace.mjs";
+import { sapConnection } from "../integrations/sap/connection.mjs";
+import { CAPABILITIES } from "../integrations/sap/customer-requests.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapState } from "./customer-request-sap.controller.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
@@ -9,6 +11,21 @@ import { sanctionRecords } from "../integrations/sap/loan-sanction.mjs";
    (ZFS_SD_LASWEB, customer-request-sap.controller.mjs); a failure there leaves their list
    empty with the reason, never the rest of the screens. */
 export async function getState({ res }) {
+  /* VPN down (human, 2026-10-28): SAP cannot be reached at all, so the user still gets into
+     LAS, on empty screens marked `offline`, under the "VPN is down" bar (VpnStatus.jsx),
+     instead of waiting on SAP's connect timeout for an error page. Nothing here is a record:
+     the screens fill on the next refresh once SAP answers. */
+  const connection = await sapConnection();
+  if (!connection.reachable && connection.configured !== false) {
+    const empty = snapshot(workspaceFromSap({}));
+    return sendJson(res, 200, {
+      ...empty,
+      customerRequests: [],
+      customerStore: { ...CAPABILITIES, error: connection.reason },
+      sanctions: { source: "sap", records: [] },
+      offline: { reason: connection.reason, checkedAt: connection.checkedAt },
+    });
+  }
   const [s, requests] = await Promise.all([loadWorkspace(), sapState()]);
   const workspace = snapshot(s);
   // The sanction/workbench list uses the same SAP rows and valuations already read.

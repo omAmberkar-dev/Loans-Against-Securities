@@ -390,7 +390,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6);
+  padding: 9px var(--space-6);
 }
 /* The card title carries a short blue bar: the product's mark on every work surface. */
 .panel-head h3 {
@@ -463,7 +463,7 @@
 
 /* Section: a subsection inside a card or dialog — a heading over a hairline. */
 .card-section + .card-section {
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
 }
 .card-section-head {
   display: flex;
@@ -475,8 +475,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-8) 0 var(--space-4);
-  padding-bottom: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--divider);
   color: var(--text-primary);
   font-size: var(--text-md);
@@ -970,7 +970,7 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px var(--space-3);
+  padding: 7px var(--space-3);
   vertical-align: bottom;
   border-bottom: 1px solid var(--border);
   background: var(--surface-head);
@@ -1024,7 +1024,7 @@ th.numeric button.numeric {
   width: 100%;
 }
 td {
-  padding: 9px var(--space-3);
+  padding: 6px var(--space-3);
   border-bottom: 1px solid var(--divider);
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -1141,8 +1141,12 @@ tfoot td {
   --form-pad: var(--space-6);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
+  gap: 10px var(--space-5);
   align-items: start;
+}
+/* A wide dialog's form takes three fields a row: a third fewer rows to scroll (human, 2026-10-28). */
+.modal.wide form .form-grid:not(.cols-1) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .form-grid.cols-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1162,7 +1166,7 @@ tfoot td {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -1247,7 +1251,7 @@ tfoot td {
 /* In a dialog form, a section heading is a tinted header row across the surface. */
 .modal form .form-grid > .form-section {
   margin: 0 calc(var(--form-pad) * -1);
-  padding: var(--space-3) var(--form-pad);
+  padding: 7px var(--form-pad);
   border-top: 1px solid var(--divider);
   border-bottom: 1px solid var(--divider);
   background: var(--surface-head);
@@ -1258,7 +1262,7 @@ tfoot td {
   border-top: 0;
 }
 .modal form .form-grid > .form-section:not(:first-child) {
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 /* ── Detail views (modals/details/*) ─────────────────────────────────── */
@@ -1438,7 +1442,7 @@ tfoot td {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6);
+  padding: 10px var(--space-6);
   border-bottom: 1px solid var(--divider);
   background: var(--surface-elevated);
   flex-shrink: 0;
@@ -1458,8 +1462,8 @@ tfoot td {
 /* The blue header band: white type, a ring ornament, a white close button. */
 .modal-head.band {
   overflow: hidden;
-  padding-top: var(--space-6);
-  padding-bottom: var(--space-6);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
   border-bottom-color: var(--band-border);
   background: var(--band-bg);
 }
@@ -1493,7 +1497,7 @@ tfoot td {
   outline-color: var(--text-on-primary);
 }
 .modal-body {
-  padding: var(--space-6);
+  padding: var(--space-4);
 }
 .modal-foot {
   position: sticky;
@@ -1503,7 +1507,7 @@ tfoot td {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
+  padding: 8px var(--space-6);
   border-top: 1px solid var(--border);
   background: var(--surface-elevated);
 }
@@ -1835,4 +1839,27 @@ tfoot td {
     right: var(--space-4);
     bottom: var(--space-4);
   }
+}
+
+/* ── VPN status (components/VpnStatus.jsx) ───────────────────────────── */
+/* Above every page and dialog, top centre, until SAP answers again. */
+.vpn-down {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(720px, calc(100vw - 32px));
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-sm);
+  background: var(--status-error-fill);
+  color: #fff;
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-md, 0 6px 18px rgba(0, 0, 0, 0.2));
+}
+.vpn-down b {
+  white-space: nowrap;
 }

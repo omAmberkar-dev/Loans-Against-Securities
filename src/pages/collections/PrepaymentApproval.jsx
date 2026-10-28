@@ -143,39 +143,6 @@ export function PrepaymentApproval() {
           </div>
         }
       >
-        <div className="pa-filters">
-          <select aria-label="Co. Code" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
-            <option value="">Select company code…</option>
-            {companies.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name ? `${c.code} - ${c.name}` : c.code}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            {STATUS_OPTIONS.map(([v, label]) => (
-              <option key={v} value={v}>
-                {label} ({counts[v] || 0})
-              </option>
-            ))}
-          </select>
-          <select aria-label="Prepayment Type" value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="ALL">All Types</option>
-            {PREPAYMENT_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Prepayment Date filter" value={dateMode} onChange={(e) => setDateMode(e.target.value)}>
-            <option value="all">All Dates</option>
-            <option value="on">Prepayment Date On</option>
-            <option value="before">Prepayment Date Before</option>
-            <option value="after">Prepayment Date After</option>
-          </select>
-          {dateMode !== "all" && <input type="date" aria-label="Prepayment Date value" value={dateValue} onChange={(e) => setDateValue(e.target.value)} />}
-          <input className="pa-search" aria-label="Search prepayments" placeholder="Search prepayment no, customer, sanction, disbursement…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
         {book.loading && (
           <p className="panel-note rc-criteria-note">
             <Loader label="Loading" /> Loading the prepayment requests from SAP…
@@ -190,6 +157,42 @@ export function PrepaymentApproval() {
           </p>
         )}
         <Table
+          showSearch={false}
+          toolsFilters={
+            <>
+              <select aria-label="Co. Code" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
+                <option value="">Select company code…</option>
+                {companies.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name ? `${c.code} - ${c.name}` : c.code}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                {STATUS_OPTIONS.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label} ({counts[v] || 0})
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Prepayment Type" value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="ALL">All Types</option>
+                {PREPAYMENT_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Prepayment Date filter" value={dateMode} onChange={(e) => setDateMode(e.target.value)}>
+                <option value="all">All Dates</option>
+                <option value="on">Prepayment Date On</option>
+                <option value="before">Prepayment Date Before</option>
+                <option value="after">Prepayment Date After</option>
+              </select>
+              {dateMode !== "all" && <input type="date" aria-label="Prepayment Date value" value={dateValue} onChange={(e) => setDateValue(e.target.value)} />}
+              <input className="pa-search" aria-label="Search prepayments" placeholder="Search prepayment no, customer, sanction, disbursement…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </>
+          }
           cols={[
             {
               key: "action",

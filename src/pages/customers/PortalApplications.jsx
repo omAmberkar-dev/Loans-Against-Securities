@@ -145,27 +145,6 @@ export function PortalApplications() {
       }
     >
       <section className="cq-panel">
-        <header className="cq-panel-head">
-          <h3>
-            {queue === "checker"
-              ? "Portal applications waiting for approval"
-              : queue === "maker"
-                ? "Portal applications to review"
-                : "Portal applications"}
-          </h3>
-          <div className="cq-panel-actions">
-            <button
-              type="button"
-              className="cq-button ghost"
-              disabled={loading}
-              onClick={load}
-              title="Read the queue from the portal again"
-            >
-              {loading ? <Loader /> : <RefreshCw size={13} />} Refresh
-            </button>
-          </div>
-        </header>
-
         <div className="cq-status-tabs">
           <StatusTabs
             keys={STATUS_TABS.map(([key]) => key)}
@@ -208,12 +187,22 @@ export function PortalApplications() {
                 (rows || []).filter((r) =>
                   inStatusTab(tab, tabStatus(r, roleFor)),
                 ).length
-              }
+              }{" "}
+              Records
             </span>
+            <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
+            <button
+              type="button"
+              className="cq-button ghost"
+              disabled={loading}
+              onClick={load}
+              title="Read the queue from the portal again"
+            >
+              {loading ? <Loader /> : <RefreshCw size={13} />} Refresh
+            </button>
           </div>
         </div>
 
-        <LayoutToolbar control={layoutControl} grouping={false} units={false} />
         {rows === null ? (
           !error && (
             <div className="cq-empty plain">

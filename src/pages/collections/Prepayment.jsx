@@ -1055,11 +1055,6 @@ function PostingDetail({ request: r, d }) {
           </table>
         </>
       )}
-      <p className="pp-hint">
-        Each flow is dated on the principal due it prepays. "Due Open Now" is
-        that due as SAP's ZFS_LAS_WEB_T008 holds it today. The receipts it drew
-        on are not stored with the request.
-      </p>
     </>
   );
 }

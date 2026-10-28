@@ -3,7 +3,7 @@
  * sanction records (SanctionSet) behind them.
  */
 import React, { useEffect, useState } from "react";
-import { Landmark, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
@@ -57,11 +57,30 @@ export function ApplicationsPage() {
       />
     </Panel>
   );
+  /* Pending (human, 2026-10-28): no title (the tab names it); New application sits in the table's toolbar row. */
+  const pending = () => (
+    <Panel>
+      <Table
+        cols={mc}
+        rows={applied}
+        name="Applications"
+        toolsAction={
+          maker && (
+            <Button onClick={newProposal}>
+              <Plus size={16} />
+              New application
+            </Button>
+          )
+        }
+        onRow={(r) => setModal({ type: "proposal", id: r.id })}
+      />
+    </Panel>
+  );
   return (
     <>
       <StatusTabs active={status} onSelect={setTab} count={count} />
       {status === "pending"
-        ? applications(applied, "Pending applications", "Applications awaiting credit sanction", "Applications")
+        ? pending()
         : status === "reversed"
           ? applications(
               returned,
@@ -189,24 +208,6 @@ function Sanctions({ result, error, records, title, subtitle }) {
   const [open, setOpen] = useState(null);
   return (
     <>
-      {result?.source === "sap" && (
-        <div className="notice info">
-          <Landmark size={18} />
-          <span>
-            Live from SAP · ZFS_LAS_WEB_T001 through the LasSanction OData service.
-            Utilisation is LAS's, for rows raised from LAS.
-          </span>
-        </div>
-      )}
-      {result?.source === "sample" && (
-        <div className="notice info">
-          <Landmark size={18} />
-          <span>
-            Sample sanction records · The SAP sanction OData service is not
-            connected yet. Applications approved in LAS are listed too.
-          </span>
-        </div>
-      )}
       <Panel title={title} subtitle={subtitle}>
         {error ? (
           <div className="error" role="alert">
@@ -304,7 +305,7 @@ function SanctionDetail({ s, onClose }) {
         ], "Interest / security details")}
         {s.SrNo &&
           section(
-            "Collateral (SAP, ZFS_LAS_WEB_T003)",
+            "Collateral",
             <>
               <Table
                 cols={collateralLineCols}

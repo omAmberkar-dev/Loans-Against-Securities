@@ -83,7 +83,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 9px 16px;
 }
 .cq-panel-head h3 {
   margin: 0;
@@ -134,7 +134,7 @@
 /* Status tabs (also inside the popup) */
 /* The queue's status tabs (components/Tabs.jsx StatusTabs), set in from the card's edges. */
 .cq-status-tabs {
-  padding: var(--space-4) var(--space-6) 0;
+  padding: 8px var(--space-6) 0;
 }
 .cq-status-tabs .tabs.sub {
   margin-bottom: 0;
@@ -203,10 +203,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
-  min-height: 49px;
-  padding: 8px 14px;
-  margin-top: 12px;
+  gap: 8px;
+  min-height: 0;
+  padding: 6px 12px;
+  margin-top: 6px;
   border-top: 1px solid var(--cq-border);
   border-bottom: 1px solid var(--cq-border);
   background: var(--cq-toolbar-bg);
@@ -295,7 +295,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 10px 8px;
+  padding: 7px 8px;
   border: 0;
   background: transparent;
   color: var(--cq-head-text);
@@ -1160,5 +1160,68 @@
 @media (max-width: 640px) {
   .pa-reasons {
     grid-template-columns: 1fr;
+  }
+}
+
+/* One-row toolbar (human, 2026-10-28): the queues have no title; search, filters, the count,
+   the layout controls and the actions share one line at 26px with 11px type, shrinking (not
+   wrapping) to fit, as the app's other tables (tableLayouts.css .data-table.compact). */
+.cq-toolbar,
+.cq-toolbar-end,
+.cq-filters,
+.cq-toolbar .table-layoutbar.inline {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.cq-toolbar > *,
+.cq-toolbar-end > *,
+.cq-filters > * {
+  min-width: 0;
+}
+.cq-search {
+  flex: 0 1 190px;
+  width: 190px;
+  height: 26px;
+  padding: 0 8px;
+}
+.cq-search input {
+  padding: 2px 0;
+  font-size: 11px;
+}
+.cq-filters select,
+.cq-toolbar .table-layoutbar select {
+  height: 26px;
+  min-height: 26px;
+  min-width: 0;
+  max-width: 150px;
+  padding: 2px 22px 2px 6px;
+  background-position: right 6px center;
+  font-size: 11px;
+}
+.cq-toolbar .table-layoutbar label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cq-toolbar .cq-button,
+.cq-toolbar .table-layoutbar .button {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cq-toolbar .cq-panel-actions {
+  display: flex;
+  gap: 6px;
+}
+.cq-count {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+@media (max-width: 1100px) {
+  .cq-toolbar,
+  .cq-toolbar-end {
+    flex-wrap: wrap;
   }
 }

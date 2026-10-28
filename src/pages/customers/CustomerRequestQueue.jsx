@@ -446,54 +446,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         </p>
       )}
       <section className="cq-panel">
-        <header className="cq-panel-head">
-          <h3>Approval Queue</h3>
-          {onNew && (
-            <button type="button" className="cq-button primary" onClick={onNew}>
-              <Plus size={16} /> Add New Customer
-            </button>
-          )}
-          {canAct && (tab === "pending" || tab === "all") && (
-            <div className="cq-panel-actions">
-              {canReject && (
-                <button
-                  type="button"
-                  className="cq-button danger-outline"
-                  disabled={selectedIds.length === 0 || busy}
-                  onClick={() => {
-                    setActionError("");
-                    setRejecting(
-                      selectedIds.map((id) =>
-                        requests.find((r) => r.id === id),
-                      ),
-                    );
-                  }}
-                >
-                  <XCircle size={14} />{" "}
-                  {selectedIds.length
-                    ? `Reject (${selectedIds.length})`
-                    : "Reject"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="cq-button primary"
-                disabled={selectedIds.length === 0 || busy}
-                onClick={() => approve(selectedIds)}
-              >
-                {busy ? (
-                  <>
-                    <Loader /> Approving…
-                  </>
-                ) : selectedIds.length ? (
-                  `Approve (${selectedIds.length})`
-                ) : (
-                  "Approve"
-                )}
-              </button>
-            </div>
-          )}
-        </header>
 
         <div className="cq-status-tabs">
           <StatusTabs
@@ -561,8 +513,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           </div>
           <div className="cq-toolbar-end">
             <span className="cq-count">
-              {visible.length} of {rows.length}
+              {visible.length} of {rows.length} Records
             </span>
+            <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
             {hasCriteria && (
               <button
                 type="button"
@@ -573,10 +526,54 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                 <RotateCcw size={12} /> Reset
               </button>
             )}
+            {onNew && (
+              <button type="button" className="cq-button primary" onClick={onNew}>
+                <Plus size={16} /> Add New Customer
+              </button>
+            )}
+            {canAct && (tab === "pending" || tab === "all") && (
+              <div className="cq-panel-actions">
+                {canReject && (
+                  <button
+                    type="button"
+                    className="cq-button danger-outline"
+                    disabled={selectedIds.length === 0 || busy}
+                    onClick={() => {
+                      setActionError("");
+                      setRejecting(
+                        selectedIds.map((id) =>
+                          requests.find((r) => r.id === id),
+                        ),
+                      );
+                    }}
+                  >
+                    <XCircle size={14} />{" "}
+                    {selectedIds.length
+                      ? `Reject (${selectedIds.length})`
+                      : "Reject"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="cq-button primary"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => approve(selectedIds)}
+                >
+                  {busy ? (
+                    <>
+                      <Loader /> Approving…
+                    </>
+                  ) : selectedIds.length ? (
+                    `Approve (${selectedIds.length})`
+                  ) : (
+                    "Approve"
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        <LayoutToolbar control={layoutControl} grouping={false} units={false} />
         {rows.length === 0 ? (
           <div className="cq-empty plain">
             <b>Nothing to review yet</b>

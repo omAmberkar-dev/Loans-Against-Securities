@@ -49,5 +49,5 @@ export const securityLabel = (r) =>
    LTV is never assumed, so the line cannot be saved until one is set there. */
 export const missingLtv = (r) =>
   r && r.ltvPercent == null
-    ? `Security class ${r.securityClass} has no LTV in the LAS collateral table (ZFS_LAS_WEB_T002). Set its LTV in Collateral Master Maintenance first.`
+    ? `Security class ${r.securityClass} has no LTV in the LAS collateral table. Set its LTV in Collateral Master Maintenance first.`
     : "";

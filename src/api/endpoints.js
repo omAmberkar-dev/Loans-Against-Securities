@@ -7,6 +7,8 @@ import { request, requestFile } from "./client.js";
 
 // Session
 export const getHealth = () => request("/health");
+/* Whether SAP (behind the VPN) can be reached: { reachable, reason } (server/integrations/sap/connection.mjs). */
+export const getSapConnection = () => request("/sap/connection");
 export const getCurrentUser = () => request("/me");
 export const signIn = (username, password) =>
   request("/login", { username, password });

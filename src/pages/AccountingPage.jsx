@@ -13,13 +13,6 @@ export function AccountingPage() {
   const { data, setModal } = useWorkspace();
   return (
     <>
-      <div className="notice info">
-        <Landmark size={18} />
-        <span>
-          No SAP posting service is connected · These journals are LAS's own
-          entries and are not sent to SAP.
-        </span>
-      </div>
       <div className="stats three">
         {stat(
           "Ready to post",

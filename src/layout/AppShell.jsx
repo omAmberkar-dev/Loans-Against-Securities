@@ -15,6 +15,7 @@ import { Notification } from "../components/Notification.jsx";
 import { PageHeader } from "../components/PageHeader.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { ModalHost } from "../modals/ModalHost.jsx";
+import { VpnStatus } from "../components/VpnStatus.jsx";
 import { Navbar } from "./Navbar.jsx";
 import { DESC, NAV } from "./navigation.js";
 import { Sidebar } from "./Sidebar.jsx";
@@ -96,6 +97,7 @@ export function AppShell({ children }) {
         </div>
       </div>
       <ModalHost />
+      <VpnStatus />
       {notice && <Notification>{notice}</Notification>}
     </div>
   );

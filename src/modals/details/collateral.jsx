@@ -88,10 +88,6 @@ export function collateralDetail(workspace) {
           </p>
         </>
       )}
-      <div className="notice info">
-        Pledge confirmation and release are recorded in LAS only: no depository
-        is connected.
-      </div>
     </>
   );
   actions = (

@@ -2,7 +2,7 @@
  * The approved-securities table, shown as one view of the Master data page.
  */
 import React from "react";
-import { Plus, ShieldCheck } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -13,14 +13,6 @@ export function SecuritiesPanel() {
   const { admin, data, securityForm, setModal } = useWorkspace();
   return (
     <>
-      <div className="notice info">
-        <ShieldCheck size={18} />
-        <span>
-          Prices are local sample valuations. Update the valuation date and
-          price before lending. Fixed deposits and bank guarantees have no
-          configured lending value.
-        </span>
-      </div>
       <Panel
         title="Approved securities"
         subtitle="Security eligibility and valuation master"

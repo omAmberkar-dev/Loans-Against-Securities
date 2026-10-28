@@ -84,49 +84,51 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
             <h3>FACILITY RECORDS</h3>
           </div>
         </header>
-        <div className="ld-filters">
-          <div className="search">
-            <Search size={15} />
-            <input
-              aria-label="Search BP or name"
-              placeholder="Search BP / Name"
-              value={f.q}
-              onChange={set("q")}
-            />
-          </div>
-          <input
-            aria-label="Facility No"
-            placeholder="Facility No"
-            value={f.txn}
-            onChange={set("txn")}
-          />
-          <select aria-label="Co.Code" value={f.co} onChange={set("co")}>
-            <option value="">Co.Code: All</option>
-            {options("coCode").map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-          <select aria-label="Status" value={f.status} onChange={set("status")}>
-            <option value="">Status: All</option>
-            {options("status").map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-          <select aria-label="Bucket" value={f.bucket} onChange={set("bucket")}>
-            <option value="">All Buckets</option>
-            {options("bucket").map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-          <button className="button secondary" onClick={() => setF(blank)}>
-            RESET
-          </button>
-        </div>
         <Table
           name="Facility records"
           layoutId="facility-records"
           rows={list}
           showSearch={false}
+          toolsFilters={
+            <>
+              <div className="search">
+                <Search size={15} />
+                <input
+                  aria-label="Search BP or name"
+                  placeholder="Search BP / Name"
+                  value={f.q}
+                  onChange={set("q")}
+                />
+              </div>
+              <input
+                aria-label="Facility No"
+                placeholder="Facility No"
+                value={f.txn}
+                onChange={set("txn")}
+              />
+              <select aria-label="Co.Code" value={f.co} onChange={set("co")}>
+                <option value="">Co.Code: All</option>
+                {options("coCode").map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Status" value={f.status} onChange={set("status")}>
+                <option value="">Status: All</option>
+                {options("status").map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Bucket" value={f.bucket} onChange={set("bucket")}>
+                <option value="">All Buckets</option>
+                {options("bucket").map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <button type="button" className="button secondary small" onClick={() => setF(blank)}>
+                RESET
+              </button>
+            </>
+          }
           tableClassName="ld-table"
           initialPageSize={10}
           cols={[

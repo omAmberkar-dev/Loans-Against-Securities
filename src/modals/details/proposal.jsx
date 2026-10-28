@@ -199,19 +199,19 @@ export function proposalDetail(workspace) {
         "Customer",
       )}
       {/* Who decided is not in SAP, and the remarks only once ZFS_LAS_WEB_T001 has a field
-          for them (loan-sanction.mjs lasSanctionRemarks): say so rather than show blanks. */}
+          for them (loan-sanction.mjs lasSanctionRemarks): "none recorded" rather than a blank. */}
       {p.returned && (
         <div className="notice amber" role="status">
           <span>
             Pushed back to the maker{p.returnedBy ? ` by ${p.returnedBy}` : ""}
-            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason || "not kept in SAP (ZFS_LAS_WEB_T001 has no remarks field yet)"}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason || "none recorded"}
           </span>
         </div>
       )}
       {p.stage === 99 && (
         <div className="error" role="status">
           Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks:{" "}
-          {p.rejectionReason || "not kept in SAP (ZFS_LAS_WEB_T001 has no remarks field yet)"}
+          {p.rejectionReason || "none recorded"}
         </div>
       )}
       {/* In the form's order: collateral above the loan terms. */}

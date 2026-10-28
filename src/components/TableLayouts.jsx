@@ -139,7 +139,8 @@ export function useTableLayout(id, cols, defaults = {}) {
   };
 }
 
-export function LayoutToolbar({ control: c, grouping = true, units = true }) {
+/* `inline`: the controls sit in the table's own toolbar row (Table's `compact`), not a bar of their own. */
+export function LayoutToolbar({ control: c, grouping = true, units = true, inline = false }) {
   const [dialog, setDialog] = useState("");
   const [draft, setDraft] = useState(null);
   const close = () => {
@@ -148,7 +149,7 @@ export function LayoutToolbar({ control: c, grouping = true, units = true }) {
   };
   return (
     <>
-      <div className="table-layoutbar" aria-label="Table layout controls">
+      <div className={"table-layoutbar" + (inline ? " inline" : "")} aria-label="Table layout controls">
         <label>
           Layout{" "}
           <select

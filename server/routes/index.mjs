@@ -6,7 +6,7 @@
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
-import { health } from "../controllers/health.controller.mjs";
+import { health, sapConnectionStatus } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
@@ -58,6 +58,8 @@ export const routes = [
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
   // Reports & audit: DPD / Ageing report, generated read-only from SAP dues.
   { method: "GET", path: "/api/reports/dpd", handler: getDpdReport },
+  // Whether SAP can be reached (the VPN): the screens' "VPN is down" banner.
+  { method: "GET", path: "/api/sap/connection", handler: sapConnectionStatus },
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },

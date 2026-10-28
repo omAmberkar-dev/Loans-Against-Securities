@@ -274,3 +274,108 @@
   padding: 3px 24px 3px 7px;
   font-size: 11px;
 }
+
+/* Compact table (Table's `compact`, the standard): the layout controls share the search row. */
+.table-layoutbar.inline {
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+.table-layoutbar.inline .layout-unit {
+  margin-left: 0;
+}
+.data-table.compact > .table-tools {
+  padding: 6px var(--space-4);
+  gap: var(--space-2);
+  border-top: 0;
+}
+/* One line, one size (human, 2026-10-28): search, the screen's own filters, the pick lists,
+   the date range, the count, the layout controls and the buttons all sit on the toolbar's
+   single row at 26px with 11px type, shrinking (not wrapping) to fit; only a narrow window
+   wraps them. */
+.data-table.compact > .table-tools {
+  flex-wrap: nowrap;
+  gap: 6px;
+  font-size: 11px;
+}
+.data-table.compact > .table-tools > *,
+.data-table.compact .table-layoutbar.inline > * {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.data-table.compact .table-layoutbar.inline {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.data-table.compact .table-layoutbar.inline label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.data-table.compact .search {
+  flex: 0 1 190px;
+  width: 190px;
+}
+.data-table.compact .search svg {
+  left: 8px;
+  width: 13px;
+  height: 13px;
+}
+.data-table.compact .table-tools input,
+.data-table.compact .table-tools select {
+  width: auto;
+  min-width: 0;
+  max-width: 170px;
+  height: 26px;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.data-table.compact .table-tools select {
+  padding-right: 22px;
+  background-position: right 6px center;
+}
+.data-table.compact .search input {
+  width: 100%;
+  max-width: none;
+  padding-left: 26px;
+}
+.data-table.compact .table-tools input[type="date"] {
+  max-width: 130px;
+}
+.data-table.compact .table-tools .pa-search {
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+.data-table.compact .date-range {
+  height: 26px;
+  min-height: 26px;
+  font-size: 11px;
+}
+.data-table.compact .date-range input {
+  width: 108px;
+  height: 22px;
+  min-height: 22px;
+}
+.data-table.compact .table-tools :is(.button, .button.small) {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.data-table.compact .table-tools .icon-button,
+.data-table.compact .table-filters-label {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+}
+.data-table.compact .table-count {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+@media (max-width: 1100px) {
+  .data-table.compact > .table-tools {
+    flex-wrap: wrap;
+  }
+}

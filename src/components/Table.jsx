@@ -63,6 +63,12 @@ export function Table({
   grouping = true,
   units = true,
   cycleSort = false,
+  /* One toolbar row (search, count, layout, export, `toolsAction`) and tighter rows: every
+     table's standard (human, 2026-10-28), so the screens need less vertical scrolling. */
+  compact = true,
+  toolsAction = null,
+  /* A screen's own filters (pick lists, a date, a search), placed in the same toolbar row. */
+  toolsFilters = null,
 }) {
   const [columnFilters, setColumnFilters] = useState({}),
     [search, setSearch] = useState(""),
@@ -291,7 +297,7 @@ export function Table({
   }
   return (
     <div
-      className={`data-table${plain ? " plain" : ""}${layout.density === "comfortable" ? " layout-comfortable" : ""}`}
+      className={`data-table${plain ? " plain" : ""}${compact ? " compact" : ""}${layout.density === "comfortable" ? " layout-comfortable" : ""}`}
     >
       {!plain && (
         <>
@@ -309,6 +315,7 @@ export function Table({
                 />
               </div>
             )}
+            {toolsFilters}
             {filters.length > 0 && (
               <select
                 aria-label={
@@ -364,7 +371,8 @@ export function Table({
                 Clear filters
               </button>
             )}
-            <span className="table-count">{list.length} records</span>
+            <span className="table-count">{list.length} {compact ? "Records" : "records"}</span>
+            {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline />}
             <button
               type="button"
               className={exportLabel ? "button secondary small" : "icon-button"}
@@ -375,8 +383,9 @@ export function Table({
               <Download size={16} />
               {exportLabel && "Export"}
             </button>
+            {toolsAction}
           </div>
-          <LayoutToolbar control={control} grouping={grouping} units={units} />
+          {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} />}
         </>
       )}
       <div
@@ -451,7 +460,7 @@ export function Table({
         </table>
         {!list.length && (
           <EmptyState
-            compact={plain}
+            compact={plain || compact}
             illustration={illustrationFor(name)}
             title={emptyMessage || `No ${name.toLowerCase()} found.`}
           >
