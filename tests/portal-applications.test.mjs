@@ -67,7 +67,8 @@ const t009Sap = await startFakeSap({
       const filter = url.searchParams.get("$filter") || "";
       const bp = filter.match(/BusinessPartner eq '(\d+)'/)?.[1];
       const pan = filter.match(/Pan eq '(\w+)'/)?.[1];
-      const value = t009.rows.filter((r) => (bp ? r.BusinessPartner === bp : pan ? r.Pan === pan : true));
+      const email = filter.match(/Email eq '([^']*)'/)?.[1];
+      const value = t009.rows.filter((r) => (bp ? r.BusinessPartner === bp : pan ? r.Pan === pan : email ? r.Email === email : true));
       return { status: 200, body: { value, "@odata.count": value.length } };
     },
   },
@@ -94,6 +95,7 @@ writeFileSync(
     auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
     services: {
       bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
+      bpSiAuth: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
       lasWeb: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: t009Sap.base },
     },
   }),

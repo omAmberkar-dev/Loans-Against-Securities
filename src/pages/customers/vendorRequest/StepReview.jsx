@@ -9,7 +9,9 @@ import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { Panel } from "../../../components/Panel.jsx";
-import { DOCUMENT_TYPES, joinPhone } from "../../../../server/services/vendor-request-rules.mjs";
+import { joinPhone } from "../../../../server/services/vendor-request-rules.mjs";
+import { typeLabel } from "../../../../server/services/customer-document-rules.mjs";
+import { shownEntries } from "../CustomerDocuments.jsx";
 import { CheckboxField } from "./controls.jsx";
 import { displayValue, maskAccountNumber } from "./formatters.js";
 
@@ -132,7 +134,15 @@ function TermsModal({ onClose, onAccept }) {
 }
 
 /* `masked`: { field: what is shown } for the verified details that are not to be revealed. */
-export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, submitting, declarationsComplete, editing = false }) {
+/* One type's files as the review lists them: what is new, replaced or removed is said. */
+const documentText = (entries) =>
+  [
+    ...shownEntries(entries).map((e) => (e.saved ? (e.file ? `${e.file.name} (replaces ${e.saved.fileName})` : e.saved.fileName) : `${e.file.name} (new)`)),
+    ...(entries || []).filter((e) => e.remove).map((e) => `${e.saved.fileName} (to be removed)`),
+  ].join(", ");
+
+/* `docs`: the screen's useDocumentDraft (SAP's types and the files picked). */
+export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitting, declarationsComplete, editing = false }) {
   const { values } = form;
   const [termsOpen, setTermsOpen] = useState(false);
   // The terms are accepted from inside the policy, not by ticking the box.
@@ -168,13 +178,15 @@ export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, su
       ))}
       <Panel title="Supporting documents" action={<Edit step={3} />} className="vr-section">
         <dl className="vr-review">
-          {DOCUMENT_TYPES.map(({ key, label }) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>{documents[key]?.length ? documents[key].map((f) => f.name).join(", ") : "—"}</dd>
+          {/* SAP's types, then any type a saved document has that SAP no longer lists. */}
+          {[...new Set([...(docs.types || []).map((t) => t.code), ...Object.keys(docs.documents)])].map((code) => (
+            <div key={code}>
+              <dt>{typeLabel(docs.types, code)}</dt>
+              <dd>{documentText(docs.documents[code]) || "—"}</dd>
             </div>
           ))}
         </dl>
+        {!docs.types && !Object.keys(docs.documents).length && <p className="vr-note">No documents attached.</p>}
       </Panel>
       <Panel title="Confirm declarations" subtitle="All confirmations are required to submit this request." className="vr-section">
         <div className="vr-body">
@@ -213,7 +225,9 @@ export function ReviewRequest({ form, masked = {}, documents, onEdit, onBack, su
 
 /* What replaces the form once the request has been sent. */
 /* `maskedName`: shown for the customer name when it came, hidden, from a PAN or GSTIN check. */
-export function SubmissionSuccess({ result, maskedName, onNew, onClose }) {
+/* `uploads`: the documents sent to SAP after the request was saved: { running } while they go,
+   then { done, failed }; `onRetry` sends what failed again. Null when there were none. */
+export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew, onClose }) {
   const again = Boolean(result.resubmitted);
   const submitted = new Date(result.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const details = [
@@ -238,6 +252,37 @@ export function SubmissionSuccess({ result, maskedName, onNew, onClose }) {
         {result.notificationError && (
           <div className="error" role="alert">
             The request was saved, but an email notification failed: {result.notificationError}
+          </div>
+        )}
+        {uploads?.running && (
+          <div className="notice info" role="status">
+            <Loader /> Uploading the documents to SAP…
+          </div>
+        )}
+        {uploads && !uploads.running && uploads.done.length > 0 && (
+          <div className="notice info" role="status">
+            {uploads.done.length} document {uploads.done.length === 1 ? "change was" : "changes were"} saved in SAP
+            {uploads.done.some((d) => d.warning) && `: ${uploads.done.filter((d) => d.warning).map((d) => d.warning).join(" ")}`}.
+          </div>
+        )}
+        {uploads && !uploads.running && uploads.failed.length > 0 && (
+          <div className="error vr-upload-failed" role="alert">
+            <b>
+              The request was saved, but {uploads.failed.length === 1 ? "this document" : `these ${uploads.failed.length} documents`} did not reach SAP:
+            </b>
+            <ul>
+              {uploads.failed.map((f) => (
+                <li key={f.key}>
+                  {f.label}: {f.fileName} ({f.change}) - {f.reason}
+                </li>
+              ))}
+            </ul>
+            <span>Retry now, or add them later from the request's Supporting Documents.</span>
+            {onRetry && (
+              <Button secondary type="button" onClick={onRetry}>
+                Retry failed uploads
+              </Button>
+            )}
           </div>
         )}
         <div className="notice info">

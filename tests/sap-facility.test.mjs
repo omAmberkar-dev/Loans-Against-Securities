@@ -106,19 +106,23 @@ const isRow = (url) => /\/LasSanction/.test(url.pathname);
 const isHeader = (url) => /\/LasSanction\(/.test(decodeURIComponent(url.pathname));
 
 const isDeal = (url) => /\/SecurityDeal$/.test(url.pathname);
+/* The facility's bound action Settle: SAP answers the facility, now settled (category 20). */
+const isSettle = (url) => /\.Settle$/.test(url.pathname);
+const settled = { status: 200, body: { CompanyCode: "1000", FinancialTransaction: "100352", ActiveStatus: "0", ActivityCategory: "20" } };
 const rowCreated = (payload) => ({ status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3" } });
 /* SAP numbers each security deal; here "16" + its security class. */
 const dealCreated = (payload) => ({ status: 201, body: { ...payload, FinancialTransaction: "16" + payload.SecurityClass, SAP__Messages: [] } });
-/* A write answers as its service does: LasSanction, SecurityDeal, else the Facility create. */
+/* A write answers as its service does: LasSanction, SecurityDeal, the facility's Settle, else the Facility create. */
 const created = (payload, url, method) =>
   isRow(url)
     ? method === "POST" ? rowCreated(payload) : { status: method === "DELETE" ? 204 : 200, body: {} }
-    : isDeal(url) ? dealCreated(payload) : facilityCreated(payload);
+    : isDeal(url) ? dealCreated(payload) : isSettle(url) ? settled : facilityCreated(payload);
 const facilityPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/Facility")).map((r) => r.payload);
 const dealPosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith("/SecurityDeal")).map((r) => r.payload);
-/* Every write, in order, by what it hit: "SecurityDeal", "Facility", "PATCH LasSanction"… */
+/* Every write, in order, by what it hit: "SecurityDeal", "Facility", "Settle", "PATCH LasSanction"… */
 const writeOrder = (fake) =>
-  (fake.state.requests || []).map((r) => (r.method === "POST" ? "" : r.method + " ") + r.path.split("/").pop().replace(/\(.*$/, ""));
+  (fake.state.requests || []).map((r) => (r.method === "POST" ? "" : r.method + " ") + r.path.split("/").pop().replace(/\(.*$/, "").replace(/^com\.sap\.gateway\.srvd_a2x\.\w+\.v\d+\./, ""));
+const settlePosts = (fake) => (fake.state.requests || []).filter((r) => r.path.endsWith(".Settle"));
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
 async function live(fn, options) {
   heldLines = [];
@@ -273,8 +277,14 @@ test("the checker's approval: a security deal per collateral line, then the faci
     const before = structuredClone(s);
     const sent = (fake.state.requests || []).length;
     const pre = await approve(s, p.id, cfg);
-    // Strictly in order: stage 1 (one deal per line), stage 2, stage 3.
-    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+    // Strictly in order: stage 1 (one deal per line), stage 2 (create, then settle), stage 3.
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "Settle", "PATCH LasSanction"]);
+    // The facility SAP just numbered, settled through the same service's bound action, no parameters.
+    assert.deepEqual(
+      settlePosts(fake).map((r) => [r.path.split("/").slice(-2).join("/"), r.payload]),
+      [["Facility(CompanyCode='1000',FinancialTransaction='100352')/com.sap.gateway.srvd_a2x.zfs_sd_trmfac.v0001.Settle", {}]],
+    );
+    assert.equal(pre.facilitySettled, true);
     const today = new Date().toISOString().slice(0, 10);
     // Each deal: the line's units at its per-unit value; PaymentAmount = units × price.
     assert.deepEqual(dealPosts(fake), [
@@ -446,14 +456,14 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
       const s = seed();
       const p = await pendingApproval(s, cfg);
       let failure;
-      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^Sanction No 100352 generated, but ZFS_LAS_WEB_T001 was not updated with it\.\nSAP said: SAP did not accept the change: Row is locked\./.test(e.message) && /Facility created in SAP: Sanction No 100352\./.test(e.message) && /ZFS_LAS_WEB_T001 row 10000004 \(company code 1000\) still has no Sanction No and Status 01; Approve again writes Sanction No 100352 and Status 02\./.test(e.message));
+      await assert.rejects(approve(s, p.id, cfg), (e) => (failure = e) && e.audit === "SAP_LAS_SANCTION_FAILED" && /^Sanction No 100352 generated, but ZFS_LAS_WEB_T001 was not updated with it\.\nSAP said: SAP did not accept the change: Row is locked\./.test(e.message) && /Facility created in SAP: Sanction No 100352, settled\./.test(e.message) && /ZFS_LAS_WEB_T001 row 10000004 \(company code 1000\) still has no Sanction No and Status 01; Approve again writes Sanction No 100352 and Status 02\./.test(e.message));
       assert.equal(p.stage, 30, "not approved");
       // The controller keeps what SAP made on the application (command.controller.mjs).
       p.sapApproval = failure.sapProgress;
       refuse = false;
       const sent = fake.state.requests.length;
       const pre = await approve(s, p.id, cfg);
-      // No second deal, line write or facility: only the row is written again.
+      // No second deal, line write, facility or settlement: only the row is written again.
       assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanction"]);
       assert.equal(pre.facility.number, "100352");
       command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" }, pre);
@@ -469,6 +479,59 @@ test("a LasSanction update SAP refuses is not an approval; the next Approve reus
   );
 });
 
+test("a settlement SAP refuses is not an approval; the next Approve settles the same facility, never a second one", async () => {
+  let refuse = true;
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      let failure;
+      await assert.rejects(approve(s, p.id, cfg), (e) =>
+        (failure = e) &&
+        e.audit === "SAP_FACILITY_SETTLE_FAILED" &&
+        e.message.split("\n")[0] === "Sanction No 100352 generated, but SAP did not settle the facility." &&
+        e.message.split("\n")[1] === "SAP said: Posting period 010 2026 is not open." &&
+        e.message.includes("Facility created in SAP: Sanction No 100352.") &&
+        e.message.includes("ZFS_LAS_WEB_T001 is not updated yet; Approve again to settle facility 100352 (it is not created again), then Sanction No 100352 is written."),
+      );
+      assert.equal(p.stage, 30, "not approved");
+      assert.equal(rowWrites(fake).filter((r) => r.method === "PATCH" && isHeader(new URL(r.path, "http://x"))).length, 0, "T001 untouched");
+      p.sapApproval = failure.sapProgress;
+      refuse = false;
+      const sent = fake.state.requests.length;
+      const pre = await approve(s, p.id, cfg);
+      assert.deepEqual(writeOrder(fake).slice(sent), ["Settle", "PATCH LasSanction"]);
+      assert.equal(facilityPosts(fake).length, 1);
+      assert.equal(pre.facilitySettled, true);
+    },
+    {
+      respond: (payload, url, method) =>
+        refuse && isSettle(url)
+          ? { status: 400, body: { error: { code: "F5/076", message: "Posting period 010 2026 is not open" } } }
+          : created(payload, url, method),
+    },
+  );
+});
+
+test("a facility SAP says is already settled (T4/018) counts as settled: the approval goes on", async () => {
+  await live(
+    async (fake, cfg) => {
+      const s = seed();
+      const p = await pendingApproval(s, cfg);
+      const sent = fake.state.requests.length;
+      const pre = await approve(s, p.id, cfg);
+      assert.deepEqual(writeOrder(fake).slice(sent).slice(-3), ["Facility", "Settle", "PATCH LasSanction"]);
+      assert.equal(pre.facilitySettled, true);
+    },
+    {
+      respond: (payload, url, method) =>
+        isSettle(url)
+          ? { status: 400, body: { error: { code: "T4/018", message: "Settlement already carried out", details: [{ code: "FTR0/161", message: "BAPI processing was terminated" }] } } }
+          : created(payload, url, method),
+    },
+  );
+});
+
 test("a line SAP already records a deal on is skipped: never a second deal", async () => {
   await live(async (fake, cfg) => {
     const s = seed();
@@ -477,7 +540,7 @@ test("a line SAP already records a deal on is skipped: never a second deal", asy
     const sent = fake.state.requests.length;
     const pre = await approve(s, p.id, cfg);
     assert.deepEqual(dealPosts(fake).map((d) => d.SecurityClass), ["200301"], "one deal, for the line without one");
-    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+    assert.deepEqual(writeOrder(fake).slice(sent), ["SecurityDeal", "PATCH LasSanctionCollateral", "Facility", "Settle", "PATCH LasSanction"]);
     assert.deepEqual(pre.securityDeals.map((d) => [d.securityClass, d.number]), [["200300", "1000012"], ["200301", "16200301"]]);
   });
 });
@@ -499,8 +562,8 @@ test("a deal whose line SAP will not save is kept; the next Approve repeats only
       refuse = false;
       const sent = fake.state.requests.length;
       await approve(s, p.id, cfg);
-      // Retry: line 1's write only (same values), then the facility and the row; no deal.
-      assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
+      // Retry: line 1's write only (same values), then the facility, its settlement and the row; no deal.
+      assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "Facility", "Settle", "PATCH LasSanction"]);
       assert.deepEqual(fake.state.requests[sent].payload, { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" });
       assert.equal(dealPosts(fake).length, 2);
     },
@@ -659,7 +722,7 @@ test("Fee/Charges of an application: saved in T005 with it, posted on the facili
     const pre = await approve(s, id, cfg);
     assert.deepEqual(writeOrder(fake).slice(sent), [
       "SecurityDeal", "PATCH LasSanctionCollateral", "SecurityDeal", "PATCH LasSanctionCollateral",
-      "Facility", "AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "PATCH LasSanction",
+      "Facility", "AdditionalFlow", "PATCH ZC_FS_LAS_WEB_T005", "Settle", "PATCH LasSanction",
     ]);
     // On the facility SAP just numbered (the Sanction No): direction "-", currency INR, the code only.
     const posts = fake.state.requests.filter((r) => r.path.endsWith("/AdditionalFlow")).map((r) => r.payload);

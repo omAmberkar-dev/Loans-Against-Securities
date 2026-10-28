@@ -6,7 +6,9 @@
  * (useIdentityChecks.js), the PIN-code lookup and the Send request go through the server
  * (api/endpoints.js), which saves it as a Pending request for the checker. The PAN is
  * mandatory and must verify: Continue and Send request refuse an unverified one, and the
- * server checks it again on submit.
+ * server checks it again on submit. The supporting documents (step 3, SAP's document types)
+ * stay in the browser until SAP has saved the request; each is then uploaded to SAP DMS on its
+ * own (CustomerDocuments.jsx), and one that fails is reported, never failing the request.
  */
 import React, { useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from "lucide-react";
@@ -33,6 +35,7 @@ import {
 import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
+import { applyDocumentChanges, pendingChanges, useDocumentDraft } from "./CustomerDocuments.jsx";
 import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, request }) {
@@ -50,8 +53,10 @@ export function VendorRequestScreen({ onClose, request }) {
   // The PAN, GSTIN and Aadhaar checks live here, so they still stand when you come back to step 1.
   const ids = useIdentityChecks(form);
   const demat = useDematLookup(form);
-  // Supporting documents as { [typeKey]: File[] }; files cannot live in the form's values.
-  const [documents, setDocuments] = useState({});
+  // Supporting documents: SAP's types and the draft of files (a returned request's saved ones first).
+  const docs = useDocumentDraft(editing ? request.id : "");
+  // The documents' upload to SAP once the request is saved: { running } or { done, failed }.
+  const [uploads, setUploads] = useState(null);
   // Lives here (not in step 1) so the verified email survives moving between steps.
   const verification = useEmailVerification(values.vendorEmail, request?.email);
   // The customer information stays locked until a verified email and a valid phone number are in.
@@ -63,13 +68,6 @@ export function VendorRequestScreen({ onClose, request }) {
   const currentFields = STEP_FIELDS[step - 1] || [];
   const errorCount = currentFields.filter((name) => errors[name]).length;
 
-  const setDocumentFiles = (type, files) =>
-    setDocuments((current) => {
-      const next = { ...current };
-      if (files.length) next[type] = files;
-      else delete next[type];
-      return next;
-    });
   /* The PAN is mandatory, so it must be verified as it now is: the reason it is not, or "". */
   const panProblem = () =>
     ids.isVerified("PAN") ? "" : ids.checks.PAN.failed ? ids.checks.PAN.message || "This PAN could not be verified." : "Verify the PAN to continue.";
@@ -126,22 +124,14 @@ export function VendorRequestScreen({ onClose, request }) {
     }
     setSubmitting(true);
     setSubmitError("");
+    let sent;
     try {
-      // The files stay in the browser: only their names and sizes are sent.
-      const named = Object.fromEntries(
-        Object.entries(documents).map(([key, files]) => [
-          key,
-          files.map(({ name, size }) => ({ name, size })),
-        ]),
-      );
-      setResult(
-        await submitVendorRequest({
-          values,
-          documents: named,
-          verificationId: verification.verificationId,
-          ...(editing && { requestId: request.id }),
-        }),
-      );
+      sent = await submitVendorRequest({
+        values,
+        verificationId: verification.verificationId,
+        ...(editing && { requestId: request.id }),
+      });
+      setResult(sent);
     } catch (err) {
       setSubmitError(
         err.message || "The request could not be sent. Please try again.",
@@ -158,11 +148,23 @@ export function VendorRequestScreen({ onClose, request }) {
     } finally {
       setSubmitting(false);
     }
+    if (sent) await sendDocuments(sent.requestId);
+  };
+
+  /* The draft's document changes, sent to SAP for the saved request; what failed stays in the
+     draft, so Retry sends only that. */
+  const sendDocuments = async (requestId) => {
+    if (!pendingChanges(docs.documents)) return;
+    setUploads({ running: true });
+    const out = await applyDocumentChanges(requestId, docs.documents, docs.types);
+    docs.setDocuments(out.documents);
+    setUploads({ done: out.done, failed: out.failed });
   };
 
   const restart = () => {
     form.reset();
-    setDocuments({});
+    docs.reset();
+    setUploads(null);
     ids.reset();
     demat.reset();
     verification.restart();
@@ -183,17 +185,13 @@ export function VendorRequestScreen({ onClose, request }) {
       return <AddressDetails form={form} ids={ids} />;
     if (step === 3)
       return (
-        <BankStep
-          form={form}
-          documents={documents}
-          onDocumentsChange={setDocumentFiles}
-        />
+        <BankStep form={form} docs={docs} />
       );
     return (
       <ReviewRequest
         form={form}
         masked={ids.maskedValues}
-        documents={documents}
+        docs={docs}
         onEdit={goTo}
         onBack={() => goTo(3)}
         submitting={submitting}
@@ -215,6 +213,8 @@ export function VendorRequestScreen({ onClose, request }) {
           <SubmissionSuccess
             result={result}
             maskedName={ids.masked("vendorLegalName")}
+            uploads={uploads}
+            onRetry={() => sendDocuments(result.requestId)}
             onNew={editing ? undefined : restart}
             onClose={onClose}
           />

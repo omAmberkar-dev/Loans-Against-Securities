@@ -134,6 +134,28 @@ export async function createFacility(p, service) {
   };
 }
 
+/*
+ * Settle: the facility's bound action Settle (ZFS_SD_TRMFAC, BAPI_FTR_FAC_SETTLE; added on
+ * 2026-10-28, human: "after creation use the same odata to settle it"). No parameters, it
+ * answers the facility: ActivityCategory 10 (contract) becomes 20 (settled). SAP refuses a
+ * second settlement with T4/018 "Settlement already carried out", which is the outcome
+ * wanted, so it counts as settled: a retry after a lost answer never settles twice and
+ * needs no read first. SAP's W FTR0/035 "No payment details entered" does not stop it.
+ */
+export const FACILITY_SETTLE_ACTION = "com.sap.gateway.srvd_a2x.zfs_sd_trmfac.v0001.Settle";
+const ALREADY_SETTLED = "T4/018";
+export async function settleFacility(companyCode, number, service) {
+  const path = `${FACILITY_SET}(CompanyCode='${String(companyCode).replace(/'/g, "''")}',FinancialTransaction='${String(number).replace(/'/g, "''")}')`;
+  const res = await sapRequest(service, "POST", `${path}/${FACILITY_SETTLE_ACTION}`, "", {});
+  if (res.status >= 200 && res.status <= 299) return { activityCategory: String(res.body?.ActivityCategory ?? "").trim() };
+  const err = res.body?.error;
+  if ([err?.code, ...(err?.details || []).map((d) => d?.code)].includes(ALREADY_SETTLED)) return { activityCategory: "", alreadySettled: true };
+  // No answer (502, client.mjs) or the gateway's timeout (504): SAP may have settled it.
+  if (res.status === 502 || res.status === 504)
+    throw new DomainError(`SAP did not answer the settlement, so it may or may not have happened. ${facilityErrorMessage(res.body)} Approve again: a facility already settled is not settled twice.`, 503);
+  throw new DomainError(facilityErrorMessage(res.body, `HTTP ${res.status}.`), 502);
+}
+
 /* Applications being approved in SAP right now, by application id. Per process and in
    memory, like the customer create's guard (customer.mjs): it stops a double click on
    Approve reaching SAP twice, and clears itself on restart. */
@@ -150,7 +172,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
   const deals = progress.securityDeals.map((d) => `${d.number} (collateral ${d.securityClass})`);
   const done = [
     ...(deals.length ? [`Security deals created in SAP and saved on ZFS_LAS_WEB_T003: ${deals.join(", ")}.`] : []),
-    ...(progress.facility ? [`Facility created in SAP: Sanction No ${progress.facility.number}.`] : []),
+    ...(progress.facility ? [`Facility created in SAP: Sanction No ${progress.facility.number}${progress.facilitySettled ? ", settled" : ""}.`] : []),
   ];
   const lines = [
     sentence(headline),
@@ -175,7 +197,9 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
  *                     SAP already holds a deal for (PurTransaction filled) is skipped;
  *                     a line that fails does not stop the others, but the stage fails
  *                     with a summary of every line, and nothing after it runs
- *   2. Facility     — SAP's FinancialTransaction is the Sanction No
+ *   2. Facility     — SAP's FinancialTransaction is the Sanction No; its fees are posted
+ *                     on it, then it is settled (action Settle), since SAP draws no
+ *                     drawdown on a facility still a contract
  *   3. LasSanction  — the application's row gets that Sanction No and Status 02
  *
  * The approval is first run on a throwaway copy of the workspace, so every LAS check
@@ -187,7 +211,7 @@ function stageError(error, headline, progress, auditAction, { details = [], t001
  * reuses it instead of creating it twice.
  */
 export async function approveApplication(s, u, b, services) {
-  const progress = { securityDeals: [], facility: null, feesPosted: 0 };
+  const progress = { securityDeals: [], facility: null, feesPosted: 0, facilitySettled: false };
   try {
     const draft = structuredClone(s);
     // The dry run stands in for the facility SAP has not made yet; this copy is never saved.
@@ -210,6 +234,7 @@ export async function approveApplication(s, u, b, services) {
       progress.securityDeals = [...(earlier.securityDeals || [])];
       progress.facility = earlier.facility || null;
       progress.feesPosted = earlier.feesPosted || 0;
+      progress.facilitySettled = !!earlier.facilitySettled;
       const date = today();
 
       // Stage 0: the borrower in SAP's Treasury role (TR0151), which every deal below needs
@@ -299,6 +324,19 @@ export async function approveApplication(s, u, b, services) {
         }
       }
 
+      // Stage 2d: the facility is settled (contract → settlement), after its fees, as a
+      // drawdown's deal is. A refusal fails the approval; the next Approve settles only.
+      if (!progress.facilitySettled) {
+        try {
+          await settleFacility(progress.facility.companyCode, progress.facility.number, services.facility);
+          progress.facilitySettled = true;
+        } catch (e) {
+          throw stageError(e, `Sanction No ${progress.facility.number} generated, but SAP did not settle the facility`, progress, "SAP_FACILITY_SETTLE_FAILED", {
+            t001: `ZFS_LAS_WEB_T001 is not updated yet; Approve again to settle facility ${progress.facility.number} (it is not created again), then Sanction No ${progress.facility.number} is written.`,
+          });
+        }
+      }
+
       // Stage 3: the application's row — the Sanction No and Status 02 (approved).
       if (p.sapSrNo) {
         try {
@@ -323,6 +361,7 @@ export async function approveApplication(s, u, b, services) {
         facility: progress.facility,
         securityDeals: progress.securityDeals,
         feesPosted: progress.feesPosted,
+        facilitySettled: progress.facilitySettled,
         lasSanctionUpdated: !!p.sapSrNo,
         ...(collateralWarning && { collateralWarning }),
       };

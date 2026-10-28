@@ -2,6 +2,7 @@ import { CUSTOMER_ROLES } from "./bp-roles.mjs";
 import { cinApplies } from "../../services/vendor-request-rules.mjs";
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
+import { ensureSiAuthorizations } from "./si-authorizations.mjs";
 import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
@@ -13,7 +14,7 @@ import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./fee-regist
 import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
-import { postAllocation } from "./allocation.mjs";
+import { allocateReceipts } from "./allocation.mjs";
 import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
 
 /*
@@ -381,11 +382,16 @@ export async function createCustomerForRequest(request, configPath) {
   inFlight.add(request.id);
   try {
     const bankMaster = customer.bank?.ifsc ? sapService("bankMaster", configPath) : undefined;
-    return await createCustomer(
+    const siAuth = sapService("bpSiAuth", configPath);
+    const created = await createCustomer(
       customer,
       service,
       bankMaster && (() => ensureBankKey(bankMaster, str(customer.bank.ifsc).toUpperCase(), customer.bank.name, customer.bank.branch)),
     );
+    /* Securities and Money Market in the customer's company code (si-authorizations.mjs), for an
+       adopted partner too, so an approval that failed here is completed by approving again. */
+    await ensureSiAuthorizations(siAuth, created.sapCustomer, COMPANY.CompanyCode);
+    return created;
   } catch (error) {
     console.error(`SAP_CUSTOMER_FAILED ${request.id}: ${error.message}`);
     throw error;
@@ -529,14 +535,12 @@ export async function prepareCommand(s, u, action, b, configPath) {
     };
   if (action === "receiptResubmit")
     return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };
-  /* The checker's allocation run: the waterfall, worked out again on SAP's latest dues and
-     receipts, posted due by due to T008 and T007 (allocation.mjs). */
+  /* The checker's allocation: SAP's action `allocate` on each chosen receipt (allocation.mjs). */
   if (action === "allocationPost")
     return {
-      allocationRun: await postAllocation(s, u, b, {
+      allocationRun: await allocateReceipts(s, u, b, {
         allocation: sapService("lasAllocation", configPath),
         receipt: sapService("lasReceipt", configPath),
-        master: sapService("trmMaster", configPath),
       }),
     };
   /* Prepayment, maker and checker (prepayment.mjs): the maker's request is saved in T014 as

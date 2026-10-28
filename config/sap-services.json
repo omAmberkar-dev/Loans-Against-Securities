@@ -59,7 +59,7 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
-      "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; a loan application saved in live mode POSTs its Facility (the sanction) here",
+      "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; the checker's Approve POSTs the application's Facility (the sanction) here, then settles it (bound action Settle)",
       "defaults": { "ProductType": "LAS", "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)." }
     },
     "trmSecDeal": {
@@ -108,7 +108,7 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
-      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP may refuse a deal linked to a facility in status Contract; LAS facilities cannot be settled through ZFS_SD_TRMFAC. After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval",
+      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP refuses a deal linked to a facility in status Contract; the sanction's Approve settles its facility through ZFS_SD_TRMFAC (action Settle, 2026-10-28). After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval",
       "defaults": {
         "AutoDisburseFrom": { "9990": "70000022" },
         "TransactionType": "100",
@@ -183,13 +183,21 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t008_o4/srvd_a2x/sap/zapi_fs_las_web_t008_o4/0001",
-      "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made; the checker's allocation PATCHes a flow's ZaAmt / ZbAmt / ZaFull with the receipt (ZrecNo, ZrecDate). Currency: sent with every amount (SAP requires it)",
+      "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made, with each flow type's priority (Zpriority, from ZFS_LAS_WEB_T012). The checker's allocation is SAP's action `allocate` on the receipt (lasReceipt), which writes ZaAmt / ZbAmt / ZaFull and the receipt (ZrecNo, ZallNo); LAS reads T008 for the Confirm preview and the split SAP made",
       "defaults": {
         "Currency": "INR",
-        "$comment": "FlowPriority: same-date allocation order, lower first (human 2026-10-14: 1200 interest, then 1120 final repayment, then every other flow type at 99). GstFlowTypes: the CGST / SGST / IGST flow types a charge's GST is paid with (ZFS_SD_TRMMASTER FlowType, contract type 5).",
-        "FlowPriority": { "1200": 1, "1120": 2 },
+        "$comment": "GstFlowTypes: the CGST / SGST / IGST flow types a charge's GST is paid with (ZFS_SD_TRMMASTER FlowType, contract type 5), for the invoice report and the customer journey. The allocation order is SAP's (action `allocate`).",
         "GstFlowTypes": { "cgst": "1916", "sgst": "1917", "igst": "1915" }
       }
+    },
+    "lasAllocationHistory": {
+      "table": "ZFS_LAS_WEB_T013 (allocation history)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t013_o4/srvd_a2x/sap/zapi_fs_las_web_t013_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T013_O4 (OData V4) — the allocation history, ZFS_LAS_WEB_T013 (LasAllocationHistory): one row per receipt per due it paid, written by SAP's action `allocate` (Allocation No., date, amount). LAS reads it to show what each receipt was allocated to; it writes nothing to it"
     },
     "lasPrepay": {
       "table": "ZFS_LAS_WEB_T014 (prepayment requests)",
@@ -226,6 +234,46 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasweb_o4_api/srvd_a2x/sap/zfs_sd_lasweb/0001",
       "description": "ZFS_SD_LASWEB (OData V4) - entity set LasWebTP, the custom table of Request customer account requests (CUSTOMER_STORE=sap); keyed by RequestID"
+    },
+    "lasCustomerDoc": {
+      "table": "ZFS_LAS_WEB_T017 (LasCustomerDocument: which SAP DMS document belongs to which customer request)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t017_o4/srvd_a2x/sap/zapi_fs_las_web_t017_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T017_O4 (OData V4) - entity set LasCustomerDocument, key RequestID (the T009 request) + DocNumber (the DMS document): its DocVersion, DocCategory C67, DocType D01..D06 and file details. Written after Send request, one row per uploaded file; PATCH and DELETE carry the row's @odata.etag as If-Match"
+    },
+    "lasDms": {
+      "table": "SAP DMS (DRAW and its originals, document type TRM). No LAS table.",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_almdmsdoc_o4_api/srvd_a2x/sap/zfs_sd_almdmsdoc/0001",
+      "description": "ZFS_SB_ALMDMSDOC_O4_API (OData V4) - SAP DMS documents (type TRM): Upload, CreateNewVersion, GetOriginal, SetDeletionFlag (no physical delete). A customer request's supporting documents, up to 5 MB a file, hence the 120 s timeout"
+    },
+    "lasDocTypes": {
+      "table": "ZFS_T_017 (DMS categories) + ZFS_T_018 (DmsDocType: their document types). Read only: shared LMS customizing",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_dmscategory_o4_api/srvd_a2x/sap/zfs_sd_dmscategory/0001",
+      "description": "ZFS_SD_DMSCATEGORY (OData V4) - the document types a customer request's supporting documents are uploaded as: DmsDocType of category CustomerCategory (C67 Customer Documents: D01 PAN card .. D06 Other supporting documents). All optional in LAS, whatever IsRequired says",
+      "defaults": {
+        "CustomerCategory": "C67"
+      }
+    },
+    "bpSiAuth": {
+      "table": "SAP standard: VTBSTA3 (SI for Business Partner: Transaction Authorizations, the BP's SI: Authorizations tab). No LAS table.",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_bpsiauth_o4_api/srvd_a2x/sap/zfs_sd_bpsiauth/0001",
+      "description": "ZFS_SD_BPSIAUTH (OData V4) - a business partner's SI authorizations; static action BpSiAuth/SetAuthorization { BusinessPartner, CompanyCode, ContractType } authorizes one contract type (a pair already authorized is left as it is). Every customer the checker's Approve creates (or adopts) gets Securities (2) and Money Market (5) in company code 9990 (human, 2026-10-28; integrations/sap/si-authorizations.mjs)"
     }
   }
 }

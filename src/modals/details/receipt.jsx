@@ -5,8 +5,9 @@
 import React, { useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Table } from "../../components/Table.jsx";
-import { date, money, num } from "../../utils/format.js";
+import { date, money } from "../../utils/format.js";
+import { AllocationHistoryTable, historyNote } from "./receiptAllocation.jsx";
+import { ReceiptAmountLink, allocatedOf } from "../../pages/collections/ReceiptAmountLink.jsx";
 import { purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
 import { details, section } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
@@ -56,7 +57,7 @@ export function receiptDetail(workspace) {
           ["UTR Type", r.utrType ? `${utrTypeLabel(r.utrType)} (${r.utrType})` : "—"],
           ["UTR No.", dash(r.utrNo || r.reference)],
           ["Receipt Date", date(r.date)],
-          ["Receipt Amount", money(r.amount)],
+          ["Receipt Amount", <ReceiptAmountLink receipt={r}>{money(r.amount)}</ReceiptAmountLink>],
           ["TDS", r.tds ? money(r.tds) : ""],
           ["Unallocated", r.status === "Allocated" ? money(r.unallocated) : ""],
           ["Principal allocation", r.principal ? "Enabled" : ""],
@@ -76,23 +77,13 @@ export function receiptDetail(workspace) {
         ],
         "Workflow",
       )}
-      {(r.allocations || []).length > 0 &&
+      {allocatedOf(r) > 0 &&
         section(
           "Appropriation details",
-          <Table
-            cols={[
-              { key: "type", label: "Due type" },
-              { key: "reference", label: "Reference" },
-              {
-                key: "amount",
-                label: "Allocated (₹)",
-                render: (r) => num(r.amount),
-              },
-            ]}
-            rows={r.allocations || []}
-            name="Allocations"
-            plain
-          />,
+          <>
+            {(r.allocationHistory || []).length > 0 && <AllocationHistoryTable receipt={r} />}
+            {historyNote(r) && <p className="panel-note rc-history-note">{historyNote(r)}</p>}
+          </>,
         )}
     </>
   );

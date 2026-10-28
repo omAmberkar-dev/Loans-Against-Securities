@@ -3,7 +3,7 @@ import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
-import { gstTypesOf, readBook } from "../integrations/sap/allocation.mjs";
+import { readBook } from "../integrations/sap/allocation.mjs";
 import { readPrepaymentBook, readPrepaymentPosting } from "../integrations/sap/prepayment.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
@@ -101,16 +101,13 @@ export async function getDrawdowns({ res }) {
 }
 
 /*
- * GET /api/sap/allocation-book?companyCode=&keyDate= — the open dues of a company code up
- * to the key date, money paid out left out (allocation.mjs readBook): what the checker's
- * Allocations page previews the waterfall on. With the GST flow types the waterfall needs.
+ * GET /api/sap/allocation-book?companyCode= — the open dues of a company code that SAP's
+ * action can pay (allocation.mjs readBook), for the checker's Confirm dialog.
  */
 export async function getAllocationBook({ res, url }) {
-  const q = url.searchParams;
   const s = await loadWorkspace();
-  const allocation = sapService("lasAllocation");
-  const flows = await readBook(s, { companyCode: q.get("companyCode"), keyDate: q.get("keyDate") }, { allocation, master: sapService("trmMaster") });
-  return sendJson(res, 200, { source: "sap", flows: flows.map(({ row, ...f }) => f), gst: gstTypesOf(allocation) });
+  const flows = await readBook(s, { companyCode: url.searchParams.get("companyCode") }, { allocation: sapService("lasAllocation") });
+  return sendJson(res, 200, { source: "sap", flows });
 }
 
 

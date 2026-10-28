@@ -45,6 +45,14 @@ export async function startFakeSap(options={}){
       return json(200,{d:{results:rows}});
     }
     let raw='';for await(const chunk of req)raw+=chunk;
+    // ZFS_SD_BPSIAUTH's SetAuthorization (si-authorizations.mjs): recorded apart from `posts` and
+    // `writes`, and untouched by `hangPost`/`failWith`, which script the partner create;
+    // `siFail: { status, body }` refuses it.
+    if(url.pathname.endsWith('.SetAuthorization')){
+      state.siAuth=[...(state.siAuth||[]),JSON.parse(raw)];
+      if(state.siFail)return json(state.siFail.status,state.siFail.body);
+      res.writeHead(204);return res.end();
+    }
     state.writes++;
     if(state.hangPost){
       // SAP commits, then the connection dies before the response arrives. This is the exact

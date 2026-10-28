@@ -45,7 +45,7 @@ export const permissions = {
   // Only the checker allocates an approved receipt, with no second approval (human,
   // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
   receiptAllocate: ["checker", "admin"],
-  // The allocation waterfall over approved receipts (sap/allocation.mjs): checker only.
+  // SAP's allocation of approved receipts (sap/allocation.mjs, action `allocate`): checker only.
   allocationPost: ["checker", "admin"],
   // A prepayment from a receipt's excess: the maker raises it, for approval (prepayment.mjs).
   prepaymentSubmit: ["maker", "admin"],

@@ -751,6 +751,8 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         <CustomerRequestDialog
           request={requests.find((r) => r.id === open)}
           canAct={canAct}
+          // A maker (or admin) changes a request's documents; the server checks the role and the lock.
+          canChangeDocuments={["maker", "admin"].includes(user.role)}
           canEdit={
             canResubmit &&
             requests.find((r) => r.id === open)?.createdBy === user.username &&

@@ -183,6 +183,13 @@ const readSet = (service, set) =>
    one it answers Isin "" and Ltv 0. (A T002 row holding neither cannot be told apart.) */
 export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.Ltv) > 0;
 
+/* The live classes of one entity set that have a T002 row, filtered by SAP itself: since
+   2026-10-28 ZCL_FS_TRM_SECCLASS_QUERY joins T002, so Isin and Ltv filter like any column.
+   SAP reads each listed class through BAPI_FP_GETDETAIL (~14 ms a class), so all 242 live
+   classes took ~2 s of every workspace load; the T002 classes are a handful. */
+export const T002_FILTER = `Status ne '${DELETED_STATUS}' and (Isin ne '' or Ltv gt 0)`;
+const readT002Set = (service, set) => readAll(service, set, `$filter=${encodeURIComponent(T002_FILTER)}`, `${set} list`);
+
 /*
  * The table's rows: only the classes that have a row in ZFS_LAS_WEB_T002, the LAS
  * collateral table (human, 2026-10-01): bonds and investment certificates, the entity sets
@@ -194,7 +201,7 @@ export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.
 export async function readCollateralMaster(s, service, bpService, knownPartners) {
   const sets = T002_SETS;
   const [lists, partners] = await Promise.all([
-    Promise.all(sets.map((set) => readSet(service, set))),
+    Promise.all(sets.map((set) => readT002Set(service, set))),
     knownPartners ?? readBusinessPartners(bpService),
   ]);
   const byNumber = new Map(partners.map((p) => [unpadded(p.partner), p]));

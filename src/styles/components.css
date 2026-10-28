@@ -1514,6 +1514,12 @@ tfoot td {
 .modal form > .modal-foot {
   justify-content: flex-end;
 }
+/* A save SAP has not answered yet (components/Form.jsx): left of the buttons. */
+.form-waiting {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
 
 /* ── Combo (components/Combo.jsx) ────────────────────────────────────── */
 .combo-trigger {

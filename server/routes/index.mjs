@@ -44,6 +44,14 @@ import {
 } from "../controllers/portal.controller.mjs";
 import { getCustomerDocument, getCustomerJourney } from "../controllers/customer-portal.controller.mjs";
 import {
+  getCustomerDocumentContent,
+  getCustomerDocumentTypes,
+  getCustomerDocuments,
+  postCustomerDocumentRemove,
+  postCustomerDocumentReplace,
+  postCustomerDocumentUpload,
+} from "../controllers/customer-document.controller.mjs";
+import {
   getScenario,
   getState,
 } from "../controllers/workspace.controller.mjs";
@@ -68,7 +76,8 @@ export const routes = [
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
-  // Request vendor account (Customer onboarding → New customer): nothing it collects is stored.
+  // Request customer account (Customer onboarding → New customer): the lookups store nothing;
+  // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },
   { method: "POST", path: "/api/vendor-request/email-verification/verify-otp", handler: verifyEmailOtp },
   { method: "GET", path: "/api/vendor-request/email-verification/status", handler: emailVerificationStatus },
@@ -76,6 +85,14 @@ export const routes = [
   { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
+  // A customer request's supporting documents: files in SAP DMS, linked in ZFS_LAS_WEB_T017
+  // (customer-document.controller.mjs). Read by any signed-in user; changed by a maker only.
+  { method: "GET", path: "/api/customer-documents/types", handler: getCustomerDocumentTypes },
+  { method: "GET", path: "/api/customer-documents", handler: getCustomerDocuments },
+  { method: "GET", path: "/api/customer-documents/content", handler: getCustomerDocumentContent },
+  { method: "POST", path: "/api/customer-documents/upload", handler: postCustomerDocumentUpload },
+  { method: "POST", path: "/api/customer-documents/replace", handler: postCustomerDocumentReplace },
+  { method: "POST", path: "/api/customer-documents/remove", handler: postCustomerDocumentRemove },
   // Applications from the Customer Onboarding portal, through its LAS API (integrations/portal.mjs).
   { method: "GET", path: "/api/portal/applications", handler: getPortalApplications },
   { method: "GET", path: "/api/portal/application", handler: getPortalApplication },

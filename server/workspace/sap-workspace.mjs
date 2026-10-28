@@ -13,7 +13,9 @@
  *   receipts        ZFS_LAS_WEB_T007 (LasWebReceipt, ZAPI_FS_LAS_WEB_T007_O4), joined to
  *                   the application of their sanction and the drawdown of their TRM deal;
  *                   their allocations are the ZFS_LAS_WEB_T008 flows (AllocationItem) whose
- *                   latest allocation names them (ZrecNo): T008 keeps only the latest one
+ *                   latest allocation names them (ZrecNo): T008 keeps only the latest one;
+ *                   what each receipt itself paid, due by due, is its allocation history
+ *                   (ZFS_LAS_WEB_T013, LasAllocationHistory)
  *
  * Everything else (pledges, allocations, invoices, margin calls, journals, the audit
  * trail…) has no SAP service yet, so it is empty. When SAP cannot be reached (FortiVPN
@@ -37,7 +39,7 @@ import {
   sapStamp,
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
-import { ALLOCATION_SET } from "../integrations/sap/allocation.mjs";
+import { ALLOCATION_HISTORY_SET, ALLOCATION_SET } from "../integrations/sap/allocation.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
@@ -141,6 +143,7 @@ export function drawdownFromSap(d, proposals) {
     id: `${companyCode}/${text(d.SrNo)}`,
     type: "Drawdown",
     proposalId: p?.id || "",
+    sanctionNo: unpadded(sanctionNo),
     amount: Number(d.DrawdownAmount) || 0,
     terms: {
       startDate: d.StartDate || "",
@@ -245,8 +248,27 @@ export const allocationFromSap = (f) => ({
   on: f.ChangedDate || "",
 });
 
-/* The workspace, from SAP rows already read (the pure half, for the tests). */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], remarksProperty = "" }) {
+/* One T013 row → a line of what a receipt paid: the due (its disbursement, pay date and flow
+   type), this receipt's amount on it, and SAP's Allocation No. and date. */
+export const allocationHistoryFromSap = (h) => ({
+  companyCode: text(h.Zbukrs),
+  receiptNo: unpadded(h.ReceiptID),
+  allocationNo: unpadded(h.ZallcNo),
+  date: h.ZallcDate || "",
+  sanctionNo: unpadded(h.ZsancNo),
+  disbursementNo: unpadded(h.ZdisbNo),
+  payDate: h.ZpayDate || "",
+  flowType: text(h.Zflow),
+  amount: Number(h.ZaAmt) || 0,
+  currency: text(h.Currency) || "INR",
+  documentNo: unpadded(h.ZdocNo),
+  by: text(h.CreatedBy).toLowerCase(),
+  on: h.CreatedDate || "",
+});
+
+/* The workspace, from SAP rows already read (the pure half, for the tests). `history` is null
+   when SAP's allocation history could not be read: then no receipt claims to have none. */
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, remarksProperty = "" }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -264,6 +286,11 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   s.receipts = receipts
     .map((r) => receiptFromSap(r, s))
     .sort((a, b) => b.srNo.localeCompare(a.srNo));
+  // A history line's due, as T008 holds it now: its name, scheduled amount and what is left.
+  const dues = allocations.map(allocationFromSap);
+  const dueOf = (h) =>
+    dues.find((d) => d.companyCode === h.companyCode && d.disbursementNo === h.disbursementNo && d.payDate === h.payDate && d.flowType === h.flowType);
+  const lines = history && history.map(allocationHistoryFromSap);
   for (const r of s.receipts) {
     r.allocations = allocations
       .filter((f) => Number(text(f.ZrecNo)) > 0 && unpadded(f.ZrecNo) === unpadded(r.srNo) && text(f.Zbukrs) === r.companyCode)
@@ -271,6 +298,19 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
     if (r.allocations.length) {
       r.allocatedOn = r.allocations.map((a) => a.date).sort().at(-1) || "";
       r.allocatedBy = r.allocations.map((a) => a.by).find(Boolean) || "";
+    }
+    r.allocationHistory = lines
+      ? lines
+          .filter((h) => h.receiptNo === unpadded(r.srNo) && h.companyCode === r.companyCode)
+          .map((h) => {
+            const due = dueOf(h);
+            return { ...h, flowName: due?.flowName || "", dueAmount: due ? due.flowAmount : null, dueBalance: due ? due.remaining : null };
+          })
+          .sort((a, b) => a.allocationNo.localeCompare(b.allocationNo) || a.payDate.localeCompare(b.payDate))
+      : null;
+    if (r.allocationHistory?.length) {
+      r.allocatedOn = r.allocationHistory.map((h) => h.date).sort().at(-1) || r.allocatedOn;
+      r.allocatedBy = r.allocationHistory.map((h) => h.by).find(Boolean) || r.allocatedBy;
     }
   }
   return s;
@@ -280,7 +320,7 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
 export async function loadWorkspace() {
   try {
     const partnersRead = readBusinessPartners(lasSancService());
-    const [applications, drawdowns, partners, securities, receipts, allocations, fees] = await Promise.all([
+    const [applications, drawdowns, partners, securities, receipts, allocations, fees, history] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       partnersRead,
@@ -298,11 +338,17 @@ export async function loadWorkspace() {
       // The maker's Fee/Charges, posted at the checker's Approve. Required: an approval
       // without them would post no fee.
       readFeeRows(sapService("lasFee")),
+      // What each receipt paid, due by due (T013). Without it the receipts still show, and say
+      // their allocation could not be read.
+      (async () => readAll(sapService("lasAllocationHistory"), ALLOCATION_HISTORY_SET, "", "allocation history"))().catch((e) => {
+        console.error(`SAP_ALLOCATION_HISTORY_READ_FAILED ${e.message}`);
+        return null;
+      }),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees, remarksProperty: remarksPropertyOf(sapService("lasSanction")) });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")) });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
     // not enumerable, so never sent with the workspace.
-    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations, fees } });
+    Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations, fees, history } });
     return s;
   } catch (e) {
     throw new DomainError(

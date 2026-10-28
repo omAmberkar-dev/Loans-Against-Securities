@@ -3,13 +3,15 @@
  * vendor app's VendorDetailDialog: a tinted header (avatar, "Customer Record" eyebrow, name,
  * chips, status, close), tabs of bordered sections with label / value fields, and a footer
  * with the checker's action. The fields are the customer request's own; the vendor popup's
- * SAP vendor, Reject and Relationship Manager picker have no LAS counterpart.
+ * SAP vendor, Reject and Relationship Manager picker have no LAS counterpart. The Supporting
+ * Documents tab lists the request's files from SAP (RequestDocuments: View and Download; a
+ * maker's Upload, Replace and Remove until the request is approved or rejected).
  */
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, AlertTriangle, Pencil, RotateCcw, Undo2, X, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
-import { DOCUMENT_TYPES } from "../../../server/services/vendor-request-rules.mjs";
+import { RequestDocuments } from "./CustomerDocuments.jsx";
 import { StatusBadge, initials } from "./cqShared.jsx";
 
 const MONO = new Set(["sapCustomer", "pan", "gstin", "cin", "registrationNumber", "udyamNumber", "aadhaar", "accountNumber", "ifsc", "dematId", "dpId", "boId"]);
@@ -117,7 +119,8 @@ const Section = ({ title, children }) => (
   </section>
 );
 
-export function CustomerRequestDialog({ request, canAct, canEdit, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose }) {
+/* `canChangeDocuments`: the user's role may upload, replace and remove documents (a maker). */
+export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocuments = false, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose }) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     const keys = (e) => e.key === "Escape" && onClose();
@@ -132,7 +135,6 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
   if (!request) return null;
   const all = tabs(request);
   const labels = [...all.map((t) => t.label), "Supporting Documents"];
-  const docs = DOCUMENT_TYPES.filter((t) => request.documents[t.key]?.length);
   const rm = request.values.assignedRm;
   const isPending = request.status === "Pending";
 
@@ -259,13 +261,13 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
               </Section>
             ))
           ) : (
-            <Section title="Supporting Documents">
-              {docs.length ? (
-                docs.map((t) => <Field key={t.key} label={t.label} value={request.documents[t.key].map((f) => f.name).join(", ")} />)
-              ) : (
-                <Field label="Attached" value="" />
-              )}
-            </Section>
+            <section className="cq-section">
+              <h4>
+                <i />
+                Supporting Documents
+              </h4>
+              <RequestDocuments request={request} canChange={canChangeDocuments} />
+            </section>
           )}
           {active === 2 && request.history?.length > 0 && (
             <section className="cq-section">

@@ -1225,3 +1225,56 @@
     flex-wrap: wrap;
   }
 }
+
+/* Supporting Documents tab: one block per SAP document type, its files with View / Download
+   (and a maker's Replace / Remove / Upload). */
+.cq-docs {
+  display: grid;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+.cq-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--cq-foot-border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.cq-doc > .cq-button {
+  align-self: flex-start;
+}
+.cq-doc-empty,
+.cq-doc-file small,
+.cq-docs-note {
+  color: var(--cq-field-empty);
+  font-size: 12px;
+}
+.cq-docs-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.cq-docs-note.error {
+  color: var(--red-ink, #b42318);
+}
+.cq-doc-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cq-doc-file > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cq-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

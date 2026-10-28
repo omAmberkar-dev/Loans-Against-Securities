@@ -46,7 +46,8 @@ Workflow (nothing to hold it today):
 - Who approved, rejected or returned, and when.
 - The request history (submitted, returned, resubmitted, approved or rejected, each with who, when and why).
 - The SAP business partner number and integration status (`BusinessPartner` may serve for the number).
-- The attached document names per document type.
+- The attached document names per document type. (Done 2026-10-28 outside the row: the files are in SAP DMS and
+  ZFS_LAS_WEB_T017 links each to its RequestID; see `docs/SAP-INTEGRATION.md`, Customer documents.)
 
 Values that do not fit as the form allows them (please confirm the intended handling):
 - `RequestID` is 10 characters; LAS ids are `CR-` + 8 characters (11). Who generates the id, and in what format?
@@ -92,7 +93,8 @@ a 405 names the missing behavior-definition permission; an unconfirmed POST or P
 the row; a business partner created but not saved is named so the next Approve reuses it.
 
 Not done while SAP is the store, because the table has no fields for them: Return for Correction,
-Resubmit (refused with a message, the screens hide them), the status history, document names and the CIN.
+Resubmit (refused with a message, the screens hide them), the status history and the CIN. The documents
+are not on the row: SAP DMS files linked in ZFS_LAS_WEB_T017 (`docs/SAP-INTEGRATION.md`, Customer documents).
 The Demat Account Details and the status code are written (`demat_id`, `dp_id`, `bo_id`, `depository`,
 `status`, since 2026-10-19); `status` holds 01 Pending, 02 Approved, 03 Rejected and 04 Reversed. Reject
 and Reverse are done; the reason is emailed and logged only, since the table has no remarks column.

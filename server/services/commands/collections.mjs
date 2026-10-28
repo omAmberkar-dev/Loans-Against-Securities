@@ -224,17 +224,22 @@ export const collectionsCommands = {
     r.allocatedBy = u.username;
     r.allocatedOn = today();
   },
-  /* The checker's allocation run: the waterfall over approved receipts as of a key date
-     (integrations/sap/allocation.mjs works it out on SAP's latest data and posts it to
-     T008 and T007). The request's shape is checked here; nothing is kept. */
+  /* The checker's allocation: SAP's action `allocate` on each receipt as of the allocation date
+     (integrations/sap/allocation.mjs, L-782; a future date allocates future dues, L-786).
+     Checked here: the date is a real date; the receipts exist, are dated on or before it, are
+     approved with something left, and are not cancelled or written off. Nothing is kept. */
   allocationPost(s, u, b) {
-    check(typeof b.companyCode === "string" && b.companyCode.trim(), "Select the company code.");
-    check(/^\d{4}-\d{2}-\d{2}$/.test(String(b.keyDate || "")), "Select the key date.");
-    check(Array.isArray(b.groups) && b.groups.length > 0, "Select at least one receipt to allocate.");
-    check(b.groups.length <= 50, "Allocate at most 50 sanctions or customers at once.");
-    for (const g of b.groups)
-      check(g && (String(g.sanctionNo ?? "").trim() || String(g.customer ?? "").trim()), "Each allocation needs a sanction or a customer.");
-    return `Allocation ${b.companyCode} ${b.keyDate}`;
+    check(/^\d{4}-\d{2}-\d{2}$/.test(String(b.allocationDate ?? "")) && !Number.isNaN(Date.parse(b.allocationDate)), "Enter the allocation date.");
+    check(Array.isArray(b.receiptIds) && b.receiptIds.length > 0, "Select at least one receipt to allocate.");
+    check(b.receiptIds.length <= 50, "Allocate at most 50 receipts at once.");
+    for (const id of b.receiptIds) {
+      const r = s.receipts.find((x) => x.id === id);
+      check(r, `Receipt ${id} was not found. Refresh the list.`);
+      check(r.status === RECEIPT_STATUS.approved, `Receipt ${r.srNo || id} is not approved, or is already fully allocated.`);
+      check(!r.cancelled && !r.writtenOff, `Receipt ${r.srNo || id} is cancelled or written off.`);
+      check(String(r.date) <= b.allocationDate, `Receipt ${r.srNo || id} is dated after the allocation date.`);
+    }
+    return `Allocation ${b.receiptIds.join(", ")} as of ${b.allocationDate}`;
   },
   /* The maker's prepayment from a receipt's excess (integrations/sap/prepayment.mjs checks
      it on SAP's latest dues and receipts). The request's shape is checked here; nothing is

@@ -14,7 +14,9 @@
  * The request's status is the row's `status` code (STATUSES): Pending on create, then Approved
  * (with the business partner number), Rejected, or Reversed (an approval undone) by the checker
  * (setStatus). What the table cannot hold (see docs/SAP-PERSISTENCE-REQUIREMENTS.md): the
- * checker's remarks and rejection reason, the history, the attached document names, the CIN. So
+ * checker's remarks and rejection reason, the history, the CIN. The supporting documents are not
+ * on the row either: they are SAP DMS files linked to the request by ZFS_LAS_WEB_T017
+ * (customer-documents.mjs), read by the screens on their own. So
  * return for correction and resubmit are refused by name, never kept somewhere else; a rejection
  * reason is emailed, not stored. The Demat Account Details are columns of the row since 2026-10-19
  * (DEMAT_COLUMNS).
@@ -279,6 +281,7 @@ export function rowToRequest(row) {
       ifsc: row.Ifsc,
       ...Object.fromEntries(Object.entries(DEMAT_COLUMNS).map(([field, column]) => [field, str(row[column])])),
     },
+    // The documents are read from ZFS_LAS_WEB_T017 when a screen shows them (GET /api/customer-documents).
     documents: {},
     status,
     // The checker's remark: a rejection's reason, or what a return asks the maker to correct.
@@ -353,16 +356,18 @@ export async function listRequests(service, { where = "", top = 500, skip = 0 } 
 }
 
 /* A $filter from search terms. SAP stores these properties in upper case, so the text is matched as such. */
-export function filterFor({ status, pan, city, type, search, open } = {}) {
+export function filterFor({ status, pan, email, city, type, search, open } = {}) {
   const parts = [];
   // A blank code (a row from before the status column) is Pending or Approved by its business partner.
   const code = status && statusCode(status);
   if (status === "Pending") parts.push(`BusinessPartner eq '' and (${code ? `status eq ${lit(code)} or ` : ""}status eq '')`);
   else if (status === "Approved") parts.push(`(${code ? `status eq ${lit(code)} or ` : ""}(status eq '' and BusinessPartner ne ''))`);
   else if (status) parts.push(`status eq ${lit(requiredCode(status))}`);
-  // open: leaves out the rejected and reversed requests, which no longer hold their PAN.
+  // open: leaves out the rejected and reversed requests, which no longer hold their PAN or email.
   if (open) for (const name of ["Rejected", "Reversed"]) if (statusCode(name)) parts.push(`status ne ${lit(statusCode(name))}`);
   if (pan) parts.push(`Pan eq ${lit(String(pan).toUpperCase())}`);
+  // Email is the one property LAS writes in lower case (toRow), so it is matched as such.
+  if (email) parts.push(`Email eq ${lit(String(email).trim().toLowerCase())}`);
   if (city) parts.push(`City eq ${lit(city)}`);
   if (type) parts.push(`CustomerType eq ${lit(type)}`);
   if (search) {
@@ -379,6 +384,17 @@ async function panTaken(service, pan) {
   return rows[0]?.RequestID || "";
 }
 
+/* The open request (other than `exceptId`) that holds this email, or "": one customer request per
+   email (human, 2026-10-28), by the same rule as the PAN. */
+export async function emailTaken(service, email, exceptId = "") {
+  if (!str(email)) return "";
+  const { rows } = await listRequests(service, { where: filterFor({ email, open: true }), top: 2 });
+  return rows.find((r) => r.RequestID !== exceptId)?.RequestID || "";
+}
+
+export const emailTakenError = (id) =>
+  new DomainError(`A customer request for this email address already exists in SAP (${id}). Use a different email address.`, 400, { field: "vendorEmail" });
+
 /**
  * Creates a request row. Success only when SAP says so (HTTP 201) and the row reads back. If the
  * POST never completed, SAP is asked whether it committed the row rather than the POST being sent
@@ -387,6 +403,8 @@ async function panTaken(service, pan) {
 export async function createRequest(service, values, createdBy) {
   const taken = await panTaken(service, str(values.pan).toUpperCase());
   if (taken) throw new DomainError(`A customer request for this PAN already exists in SAP (${taken}).`);
+  const emailHolder = await emailTaken(service, values.vendorEmail);
+  if (emailHolder) throw emailTakenError(emailHolder);
   const id = newRequestId();
   const row = toRow(values, { createdBy, id, limits: await readLimits(service) });
   const res = await sapRequest(service, "POST", SET, "", row);

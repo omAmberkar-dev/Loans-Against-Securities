@@ -319,7 +319,9 @@ test("SAP's own error text reaches the caller and nothing is saved", async () =>
 });
 
 test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pages and joins the issuer's name", async () => {
-  const empty = () => ({ status: 200, body: { value: [] } });
+  // Each set's first page as LAS asked for it: SAP is told to list only the T002 classes.
+  const asked = [];
+  const empty = (url) => (asked.push(["Stock", url.searchParams.get("$filter")]), { status: 200, body: { value: [] } });
   const fake = await startFakeSap({
     sets: {
       businessPartnerSet: PARTNERS,
@@ -361,6 +363,7 @@ test("the list holds only classes with a ZFS_LAS_WEB_T002 row, follows SAP's pag
     // LAS's own values for a bond are ignored: ZFS_LAS_WEB_T002 (through SAP) wins.
     const s = { collateralMaster: [{ id: "Bond/200300", isin: "INE999A01011", ltvPercent: 99 }, { id: "Bond/200301", isin: "INE999A01029", ltvPercent: 60 }] };
     const rows = await readCollateralMaster(s, service, fake.service);
+    assert.deepEqual(asked, [["Stock", "Status ne '2' and (Isin ne '' or Ltv gt 0)"]]);
     assert.deepEqual(
       rows.map((r) => [r.id, r.issuer, r.issuerName, r.isin, r.ltvPercent, r.lendable]),
       [

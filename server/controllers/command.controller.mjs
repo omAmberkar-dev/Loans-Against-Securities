@@ -239,7 +239,7 @@ export async function runCommand({ req, res, user: u }) {
         ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
         : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
     });
-  /* An allocation run names what it posted, run by run. */
+  /* An allocation names, per receipt, the Allocation No. SAP gave it. */
   }
   if (pre?.allocationRun) {
     const { results } = pre.allocationRun;
@@ -251,8 +251,8 @@ export async function runCommand({ req, res, user: u }) {
       allocationRun: pre.allocationRun,
       message:
         ok.length === results.length
-          ? `Allocation posted: ${total.toFixed(2)} to ${ok.reduce((a, r) => a + r.posted, 0)} due(s).`
-          : `Allocation partly posted: ${ok.length} of ${results.length} run(s), ${total.toFixed(2)} in all. See the result for what was not posted.`,
+          ? `Allocation posted: ${total.toFixed(2)} from ${ok.length} receipt${ok.length === 1 ? "" : "s"}. Allocation No. ${ok.map((r) => r.allocationNo).join(", ")}.`
+          : `Allocation partly posted: ${ok.length} of ${results.length} receipts, ${total.toFixed(2)} in all. See the result for what was not allocated.`,
     });
   }
   /* A prepayment names its request number and, once approved, the flows SAP posted. */

@@ -6,7 +6,7 @@
  * receipt, with no second approval. The receipts are SAP's rows of ZFS_LAS_WEB_T007
  * (ZAPI_FS_LAS_WEB_T007_O4, server/integrations/sap/receipt.mjs, 2026-10-14): submission
  * POSTs them, the checker's decision PATCHes their status, and the workspace reads them
- * back. Allocation is not in SAP yet, so it is refused.
+ * back. Allocation runs in SAP (action `allocate`, L-775).
  *
  * Statuses (LAS's own, not SAP codes):
  *   Pending    awaiting the checker (the status a legacy receipt already carried)

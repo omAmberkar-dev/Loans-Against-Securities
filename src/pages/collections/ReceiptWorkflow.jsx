@@ -17,6 +17,7 @@ import { Tabs } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
 import { CreateReceiptTab } from "./CreateReceiptTab.jsx";
+import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import "./collections.css";
 
@@ -52,7 +53,13 @@ function useReceiptColumns() {
       export: (r) => (r.utrNo ? `${utrTypeLabel(r.utrType)} ${r.utrNo}` : r.reference || ""),
     },
     receiptDate: { key: "date", label: "Receipt Date", render: (r) => date(r.date), export: (r) => date(r.date) },
-    amount: { key: "amount", label: "Receipt Amount (₹)", render: (r) => num(r.amount) },
+    // Once allocated, the amount links to what the receipt paid.
+    amount: {
+      key: "amount",
+      label: "Receipt Amount (₹)",
+      render: (r) => <ReceiptAmountLink receipt={r}>{num(r.amount)}</ReceiptAmountLink>,
+      export: (r) => r.amount,
+    },
     utrNo: {
       key: "utrNo",
       label: "UTR No.",
@@ -70,7 +77,9 @@ function useReceiptColumns() {
 }
 
 const withTotals = (receipts) =>
-  receipts.map((r) => ({ ...r, allocated: (r.allocations || []).reduce((a, x) => a + x.amount, 0) }));
+  // What each receipt paid: its amount less what SAP says is left on it (ZbAmt / ZaFull). Its
+  // T008 rows carry each due's running total, which counts other receipts' payments too.
+  receipts.map((r) => ({ ...r, allocated: Math.round((r.amount - (r.unallocated || 0)) * 100) / 100 }));
 
 /* Checker, tab 1: the receipts the makers submitted that no one has decided. */
 function ReceiptApprovalTab() {

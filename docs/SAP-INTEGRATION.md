@@ -59,8 +59,41 @@ row with its ETag and `ChangedBy/Date/Time`:
 | Reverse (`customerRequestReverse`) | Approved | `status` 04 | Reason required (server log only); the business partner stays in SAP and on the row |
 
 Return for correction and resubmit are still refused: the table has no remarks or history. A
-rejected or reversed request no longer holds its PAN, so a fresh request for it can be sent. The business partner
+rejected or reversed request no longer holds its PAN, so a fresh request for it can be sent. The email address
+follows the same rule (2026-10-28): Send request, and a Reapply that changes the email, are refused while another
+Pending, Returned or Approved request holds it (`Email eq '<lower case>'` on `LasWebTP`; LAS writes the column in
+lower case), and the error points at the email field. The business partner
 created on approval carries none of the demat fields: `API_BUSINESS_PARTNER` has no demat node.
+
+### Customer documents (SAP DMS + ZAPI_FS_LAS_WEB_T017_O4, OData V4)
+
+A customer request's supporting documents (Request customer account, step 3) are SAP's: each file is an
+SAP DMS document, and a row of ZFS_LAS_WEB_T017 links it to the request
+(`server/integrations/sap/customer-documents.mjs`; routes in `server/controllers/customer-document.controller.mjs`).
+The same pattern as the LAS Application's sanction and drawdown documents (T015 / T016).
+
+| Service (registry key) | What LAS does with it |
+|---|---|
+| `ZFS_SD_DMSCATEGORY` (`lasDocTypes`) | `GET DmsDocType?$filter=Category eq 'C67'`: the document types the form offers (C67 "Customer Documents": D01 PAN card, D02 Aadhaar card, D03 GST registration certificate, D04 Bank account proof, D05 CIN / certificate of incorporation, D06 Other supporting documents). The category is `defaults.CustomerCategory`. Read only; LAS keeps no list of its own |
+| `ZFS_SB_ALMDMSDOC_O4_API` (`lasDms`) | `POST Document/SAP__self.Upload` {FileName, MimeType, Description, Content}; `Document(DocumentNumber='<25 digits>',DocumentVersion='nn')/SAP__self.CreateNewVersion`, `/SAP__self.GetOriginal()`, `/SAP__self.SetDeletionFlag`. Content is base64url **with** its `=` padding (without it the gateway drops the last bytes); the number is padded to 25 in URLs. DMS has no physical delete |
+| `ZAPI_FS_LAS_WEB_T017_O4` (`lasCustomerDoc`) | Entity set `LasCustomerDocument`, key **RequestID** (the T009 request) + **DocNumber** (the DMS number, without leading zeros). LAS writes DocVersion, DocCategory `C67`, DocType `D01`..`D06`, Description (the type's name, 40), FileName (200, case kept), MimeType, FileSize, CreatedBy/Date/Time, ChangedBy/Date/Time. PATCH and DELETE send the row's `@odata.etag` as If-Match. DocDate and Comments are not used by LAS yet |
+
+| Step | SAP calls | On failure |
+|---|---|---|
+| Upload (after Send request, one call per file) | DMS Upload, then `POST LasCustomerDocument` | A refused link flags the new DMS document for deletion; the request stays saved and the file is reported as not uploaded (Retry, or later from the request) |
+| Replace (a returned request, or the record's Replace) | DMS CreateNewVersion of the stored version, then `PATCH` DocVersion and the file details | A refused PATCH flags the new version |
+| View / Download | Read the link (only a document linked to this request), then GetOriginal of its DocVersion | 404 if not linked |
+| Remove | `DELETE` the link, then SetDeletionFlag on every version 00..DocVersion | A flag that fails after the link is gone is a warning |
+
+Rules: every document is optional (whatever `IsRequired` says; human, 2026-10-28); PDF, JPG or PNG, up to
+5 MB each; D06 takes up to 3 files, every other type 1 (`services/customer-document-rules.mjs`); the MIME
+type stored is the extension's. The upload routes take a body of up to 8 MB (5 MB as base64); every other
+route keeps 3 MB. Any signed-in role lists, views and downloads; only `permissions.customerCreate`
+(maker, admin) uploads, replaces and removes (403). Writes are refused (409) once the request is Approved
+(02), Rejected (03) or has a business partner (an approval later reversed); a request returned for
+correction (04, no business partner) can still change its documents. On this release SAP answers a GET on
+the HTTP session that just did a PATCH or DELETE of a T017 row with 501; `client.mjs` drops the session and
+reads again.
 
 ### Loan application pick lists (ZFS_LAS_SANC_2026_SRV)
 
@@ -111,6 +144,13 @@ only after the one before has succeeded (`approveApplication` in
    does not stop the others; the stage then fails with a ✓/✗ summary of every line, and
    the next Approve reuses the deals made, repeating only a line write that failed.
 2. **Facility** (`trmFac`): SAP's generated `FinancialTransaction` is the Sanction No.
+   The application's Fee/Charges are posted on it, then the same service **settles** it:
+   `POST Facility(CompanyCode='…',FinancialTransaction='…')/com.sap.gateway.srvd_a2x.zfs_sd_trmfac.v0001.Settle`
+   with `{}` (`BAPI_FTR_FAC_SETTLE`, added 2026-10-28), so `ActivityCategory` goes from `10`
+   (contract) to `20` (settled) and the facility can carry drawdowns. SAP's answer to a
+   second settlement, `T4/018` "Settlement already carried out", counts as settled, so a
+   retry never settles twice. A refused settlement fails the approval
+   (`SAP_FACILITY_SETTLE_FAILED`); the next Approve reuses the facility and only settles it.
 3. **LasSanction** (`lasSanction`): the application's row is PATCHed with that Sanction
    No and Status `02`. The `Sale*` fields of the lines stay blank. The Sanction details
    show each line's transaction number.

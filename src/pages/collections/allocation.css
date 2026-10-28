@@ -1,0 +1,388 @@
+/*
+ * Styles of the receipt allocation screen and its dialogs, brought over with the allocation
+ * (LAS Application 5199184, SAP action `allocate`): only the classes this app had no rule for.
+ */
+/* from LAS Application pages/collections/collections.css (5199184) */
+.ra-page .rc-card td {
+  vertical-align: middle;
+}
+
+.ra-page .rc-card td input[type="checkbox"] {
+  margin: 0;
+}
+
+.ra-page .rc-card td .badge {
+  top: 0;
+}
+
+.ra-footnote {
+  margin: 0;
+  padding: 2px 12px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ra-footnote b {
+  color: var(--ink);
+}
+
+.ra-pill.part {
+  background: var(--yellow-soft);
+  color: var(--yellow-ink);
+}
+
+.ra-scroll {
+  overflow-x: auto;
+}
+
+.ra-scroll .ra-t th,
+.ra-scroll .ra-t td {
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.ra-scroll .ra-t th {
+  white-space: normal;
+}
+
+.rc-amount-link {
+  display: inline-flex;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.rc-history-note {
+  margin: 8px 0 0;
+}
+
+.modal.ra-review { width:1480px; max-height:calc(100dvh - 48px);
+}
+
+.ra-context { display:flex; align-items:center; flex-wrap:wrap; gap:10px 24px; padding:11px 20px; border-bottom:1px solid var(--line); background:var(--surface); flex-shrink:0; font-size:12px; color:var(--muted);
+}
+
+.ra-context > span { display:inline-flex; align-items:center; gap:7px;
+}
+
+.ra-context b { color:var(--ink); font-weight:600;
+}
+
+.ra-context .ra-currency { margin-left:auto; font-size:11px;
+}
+
+.ra-review .ra-modal-body { flex:1; min-height:0; max-height:none; padding:16px 20px 4px; background:var(--page); scrollbar-gutter:stable;
+}
+
+.ra-review .ra-cards { margin:0 0 12px; gap:12px;
+}
+
+.ra-review .ra-card { padding:13px 15px; border-radius:8px; background:var(--surface);
+}
+
+.ra-review .ra-card.blue { background:var(--blue-fill, linear-gradient(110deg, #d7e6f8, #b9d3f1));
+}
+
+.ra-review .ra-card span { text-transform:none; font-size:12px; letter-spacing:0;
+}
+
+.ra-review .ra-card b { font-size:22px; letter-spacing:-.3px; margin:7px 0 4px;
+}
+
+.ra-review .ra-card small { font-size:11px; line-height:1.5;
+}
+
+.ra-review-hint { display:flex; align-items:flex-start; gap:7px; color:var(--muted); font-size:11.5px; line-height:1.5; margin:0 0 14px;
+}
+
+.ra-review-hint svg { margin-top:1px;
+}
+
+.ra-review .ra-group { background:var(--surface); border-radius:9px; margin-bottom:16px;
+}
+
+.ra-review .ra-receipt-head { align-items:center; padding:13px 16px; gap:12px;
+}
+
+.ra-receipt-title { display:flex; align-items:center; gap:11px; min-width:0;
+}
+
+.ra-receipt-title > i { display:grid; place-items:center; width:36px; height:36px; border-radius:9px; background:var(--blue-fill, linear-gradient(110deg, #d7e6f8, #b9d3f1)); color:var(--blue); flex-shrink:0;
+}
+
+.ra-receipt-title small { display:block; font-size:10px; line-height:1.4;
+}
+
+.ra-receipt-title h3 { font-size:14px; font-weight:700; margin:2px 0 3px;
+}
+
+.ra-receipt-title p { margin:0; font-size:11.5px; color:var(--muted); line-height:1.5; overflow-wrap:anywhere;
+}
+
+.ra-section-head { display:flex; align-items:flex-start; gap:9px; padding:15px 16px 10px;
+}
+
+.ra-section-head > span { display:grid; place-items:center; min-width:25px; height:25px; background:var(--blue-fill, linear-gradient(110deg, #d7e6f8, #b9d3f1)); color:var(--blue); border-radius:6px; font-size:10px; font-weight:700;
+}
+
+.ra-section-head h4 { margin:0 0 3px; font-size:12px; font-weight:650; color:var(--navy);
+}
+
+.ra-section-head p { margin:0; font-size:11px; line-height:1.5; color:var(--muted);
+}
+
+.ra-review .ra-scroll { margin:0 16px 14px; border:1px solid var(--line); border-radius:7px;
+}
+
+.ra-review .ra-t { font-size:12px;
+}
+
+.ra-review .ra-t th { text-transform:none; letter-spacing:0; font-size:11px; line-height:1.4; vertical-align:middle;
+}
+
+.ra-review .ra-t td { padding:9px 12px;
+}
+
+.ra-review .ra-t tfoot :is(th,td) { font-size:12px;
+}
+
+.ra-review .ra-foot { background:var(--surface); padding:13px 20px; flex-shrink:0; border-top:1px solid var(--line);
+}
+
+.ra-review .ra-foot small { display:flex; align-items:center; gap:9px; line-height:1.6; font-size:11px;
+}
+
+.ra-review .ra-foot small svg { color:var(--blue);
+}
+
+.ra-review .ra-foot .button { min-height:34px; font-size:12px;
+}
+
+@media (max-width:650px) {
+  .modal.ra-review { max-height:calc(100dvh - 20px);
+  }
+  .ra-context { padding:10px 12px; gap:8px 14px; font-size:11px;
+  }
+  .ra-context .ra-currency { margin-left:0; width:100%;
+  }
+  .ra-review .ra-modal-body { padding:12px 10px 0;
+  }
+  .ra-review .ra-cards { gap:8px;
+  }
+  .ra-review .ra-card { padding:10px;
+  }
+  .ra-review .ra-card b { font-size:18px;
+  }
+  .ra-review .ra-receipt-head { padding:12px;
+  }
+  .ra-review .ra-scroll { margin:0 10px 12px;
+  }
+  .ra-review .ra-foot { flex-wrap:wrap; padding:10px 12px;
+  }
+  .ra-review .ra-foot > div { margin-left:auto;
+  }
+}
+
+/* from LAS Application styles/theme.css (5199184) */
+.kpi-button {
+  position: relative;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.kpi-button:hover {
+  box-shadow: inset 0 0 0 1px var(--sky-strong);
+}
+
+.kpi-button.stat {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.kpi-drill-icon {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: var(--blue);
+  opacity: 0.6;
+}
+
+.kpi-button:hover > .kpi-drill-icon,
+.kpi-button:focus-visible > .kpi-drill-icon {
+  opacity: 1;
+}
+
+.ld-summary > .kpi-button,
+.detail-stats > .kpi-button {
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ld-summary .kpi-button b,
+.detail-stats .kpi-button b {
+  font-size: 18px;
+}
+
+.ra-kpis > .kpi-button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 18px 10px 14px;
+  border-left: 1px solid var(--line);
+}
+
+.ra-kpis > .kpi-button:first-child {
+  border-left: 0;
+}
+
+.ra-kpis > .kpi-button b {
+  font-size: 13px;
+}
+
+.cq-stats > .kpi-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 18px 4px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.cq-stats .kpi-drill-icon,
+.ra-kpis .kpi-drill-icon {
+  right: 3px;
+  bottom: 5px;
+  width: 11px;
+}
+
+.pipeline > .kpi-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  padding: 5px 3px;
+  border-radius: 7px;
+}
+
+.pipeline > .kpi-button:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  left: calc(50% + 19px);
+  width: calc(100% - 38px);
+  height: 1px;
+  background: var(--line);
+}
+
+.pipeline .kpi-button strong {
+  font-size: 18px;
+}
+
+.donut > .kpi-button {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.donut .kpi-drill-icon {
+  display: none;
+}
+
+.kpi-drill-body {
+  overflow: auto;
+  min-height: 0;
+}
+
+.kpi-drill-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kpi-drill-summary b {
+  font-size: 18px;
+  color: var(--navy);
+}
+
+:root
+  :is(.table-wrap, .ra-scroll, .cq-table-wrap, .td-table-wrap, .ftr-table-wrap)
+  table {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+:root :is(.table-wrap, .ra-scroll, .cq-table-wrap) :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 9px;
+}
+
+:root :is(.table-wrap, .ra-scroll) th button {
+  white-space: normal;
+  line-height: 1.4;
+  gap: 4px;
+}
+
+:root :is(.table-wrap, .ra-scroll) :is(td.numeric, th.numeric, td.r, th.r) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+:root .ra-scroll .ra-t th {
+  white-space: normal;
+}
+
+@media (max-width: 600px) {
+  :root :is(.table-wrap, .ra-scroll, .cq-table-wrap) :is(th, td) {
+    padding: 7px 6px;
+  }
+}
+
+/* from LAS Application styles/modals.css (5199184) */
+:root .modal.ra-review {
+  width: 1240px;
+}
+
+:root
+  .modal
+  :is(.table-wrap, .td-scroll, .ra-scroll, .doc-lines, .vr-doc-table-wrap) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+
+:root .modal .ra-section-head {
+  padding: 10px 12px 7px;
+}
+
+:root .modal .ra-receipt-head {
+  padding: 10px 12px;
+}
+
+:root .modal .ra-context {
+  padding: 8px 16px;
+  gap: 6px 18px;
+  font-size: 11px;
+}

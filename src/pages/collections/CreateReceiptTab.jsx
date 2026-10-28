@@ -29,6 +29,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
 import { date, num } from "../../utils/format.js";
 import {
   COLLECTION_PURPOSES,
@@ -726,7 +727,7 @@ function ExistingReceipts({ onEdit }) {
             key: "amount",
             label: unit === "crores" ? "Amount (₹ Cr)" : "Amount (₹)",
             numeric: true,
-            render: (r) => amount(r.amount),
+            render: (r) => <ReceiptAmountLink receipt={r}>{amount(r.amount)}</ReceiptAmountLink>,
             export: (r) => r.amount,
           },
           {
