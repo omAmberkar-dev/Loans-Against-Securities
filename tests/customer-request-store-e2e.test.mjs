@@ -2,19 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { startFakeLasWeb } from "./helpers/fake-lasweb.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
+import { sapState } from "../server/controllers/customer-request-sap.controller.mjs";
 
 /*
  * The whole path with SAP as the customer request store (CUSTOMER_STORE=sap): the real LAS server as a
  * child process, a fake SAP customer service, a fake of the LasWebTP service and a fake email service.
- * Checks that the request lives in SAP's table only (the workspace database never gets it), the queue
- * reads it back from SAP, approval creates the business partner and writes its number onto the row, the
+ * Checks that the request lives in SAP's table only (LAS writes no database of its own), the queue
+ * reads it back from SAP (sapState, what GET /api/state carries), approval creates the business partner and writes its number onto the row, the
  * emails follow only a successful approval, and failures and repeats change nothing. No real system is used.
  */
 const goodValues = () => ({
@@ -136,18 +136,12 @@ test("Send request saves the row in SAP's table; the queue reads it from SAP; no
   assert.equal(app.lasWeb.state.posts[0].ClientName, "Acme Industries Private Limited");
   assert.equal(app.emails.length, 1, "the checker is told");
 
-  const state = await (await app.as("checker")).get("/api/state");
-  assert.equal(state.json.customerStore.mode, "sap");
-  assert.equal(state.json.customerStore.canReject, false);
-  assert.equal(state.json.customerRequests.length, 1);
-  assert.equal(state.json.customerRequests[0].id, sent.json.requestId);
-  assert.equal(state.json.customerRequests[0].status, "Pending");
+  assert.equal(app.lasWeb.state.rows.length, 1);
+  assert.equal(app.lasWeb.state.rows[0].RequestID, sent.json.requestId);
+  assert.equal(app.lasWeb.state.rows[0].BusinessPartner, "", "pending: no business partner yet");
 
-  // The workspace database (sessions and the other modules) never received the request.
-  const db = new DatabaseSync(path.join(app.dataDir, "las.sqlite"));
-  const workspace = JSON.parse(db.prepare("SELECT state FROM workspace WHERE id=1").get().state);
-  assert.deepEqual(workspace.customerRequests || [], []);
-  db.close();
+  // LAS keeps no data of its own: no database was written.
+  assert.equal(existsSync(path.join(app.dataDir, "las.sqlite")), false);
 });
 
 test("a reversed request appears in the maker queue and can be edited and reapplied to the same SAP row", async (t) => {
@@ -208,13 +202,6 @@ test("approval creates the business partner, writes its number onto the row, the
   const own = await approve(maker);
   assert.equal(own.r.status, 400);
   assert.equal(app.sap.state.writes, 0);
-  // Reject, return and resubmit have no SAP fields yet: refused by name, nothing stored.
-  for (const action of ["customerRequestReject", "customerRequestReturn", "customerRequestResubmit"]) {
-    const no = await checker.post("/api/command", { action, payload: { id, reason: "not possible", remarks: "not possible" } });
-    assert.equal(no.r.status, 501);
-    assert.match(no.json.error, /no fields for a status, remarks or history/);
-  }
-
   const done = await approve(checker);
   assert.equal(done.r.status, 200, JSON.stringify(done.json));
   assert.equal(done.json.sapCustomer, "300000001");
@@ -227,9 +214,7 @@ test("approval creates the business partner, writes its number onto the row, the
   assert.equal(app.emails.length, 3);
   assert.deepEqual(app.emails.slice(1).map((m) => m.template_name), ["vendor_registration_submitted", "vendor_account_activated"]);
 
-  const state = await checker.get("/api/state");
-  assert.equal(state.json.customerRequests[0].status, "Approved");
-  assert.equal(state.json.customerRequests[0].sapCustomer, "300000001");
+  assert.equal(app.lasWeb.state.rows.length, 1);
 
   const again = await approve(checker);
   assert.equal(again.r.status, 400);
@@ -249,7 +234,7 @@ test("when SAP cannot save the partner's number, the request stays Pending, no e
   assert.match(failed.json.error, /created customer 300000001 but its number could not be saved/);
   assert.equal(app.emails.length, 1, "no approval email");
   assert.equal(app.lasWeb.state.rows[0].BusinessPartner, "");
-  assert.equal((await checker.get("/api/state")).json.customerRequests[0].status, "Pending");
+  assert.equal(app.lasWeb.state.rows.length, 1, "still the one pending row");
   // Update is enabled in SAP; approving again finds the existing partner instead of creating another.
   app.lasWeb.state.noUpdate = false;
   const retry = await approve();
@@ -260,12 +245,27 @@ test("when SAP cannot save the partner's number, the request stays Pending, no e
 });
 
 test("SAP down when the queue loads: an empty list with the reason, never records from anywhere else", async (t) => {
-  const app = await setup(t, { lasWebOptions: { failReads: true } });
-  const checker = await app.as("checker");
-  const state = await checker.get("/api/state");
-  assert.equal(state.r.status, 200);
-  assert.deepEqual(state.json.customerRequests, []);
-  assert.match(state.json.customerStore.error, /could not read the customer requests/);
-  app.lasWeb.state.failReads = false;
-  assert.equal((await checker.get("/api/state")).json.customerStore.error, undefined, "a retry reads SAP again");
+  const lasWeb = await startFakeLasWeb({ failReads: true });
+  t.after(() => lasWeb.close());
+  const dir = mkdtempSync(path.join(tmpdir(), "las-store-down-"));
+  const services = path.join(dir, "sap-services.json");
+  writeFileSync(
+    services,
+    JSON.stringify({
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      services: { lasWeb: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: lasWeb.base } },
+    }),
+  );
+  const saved = { config: process.env.SAP_SERVICES_CONFIG, password: process.env.SAP_DS4_100_NIIF_PASSWORD };
+  process.env.SAP_SERVICES_CONFIG = services;
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  t.after(() => {
+    for (const [k, v] of [["SAP_SERVICES_CONFIG", saved.config], ["SAP_DS4_100_NIIF_PASSWORD", saved.password]])
+      v === undefined ? delete process.env[k] : (process.env[k] = v);
+  });
+  const down = await sapState();
+  assert.deepEqual(down.customerRequests, []);
+  assert.match(down.customerStore.error, /could not read the customer requests/);
+  lasWeb.state.failReads = false;
+  assert.equal((await sapState()).customerStore.error, undefined, "a retry reads SAP again");
 });

@@ -472,32 +472,6 @@
     width: 0;
     overflow: hidden;
   }
-
-  /* The count badge: on the icon's corner in the rail, at the row's end when open. */
-  .nav-collapsed .sidebar nav button > b {
-    position: absolute;
-    top: 50%;
-    left: calc(var(--sidebar-width) - var(--space-6) - 30px);
-    transform: translateY(-50%);
-    transition:
-      left 0.3s var(--nav-ease),
-      top 0.3s var(--nav-ease),
-      transform 0.3s var(--nav-ease);
-  }
-  .nav-collapsed .sidebar:hover nav button > b,
-  .nav-collapsed .sidebar:has(:focus-visible) nav button > b {
-    transition-delay: 0.12s;
-  }
-  .nav-collapsed .sidebar:not(:hover):not(:has(:focus-visible)) nav button > b {
-    top: 2px;
-    left: 28px;
-    transform: none;
-    min-width: 16px;
-    padding: 0 4px;
-    font-size: 9.5px;
-    box-shadow: 0 0 0 2px var(--nav-sidebar);
-    transition-delay: 0.08s;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar,

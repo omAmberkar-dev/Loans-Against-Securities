@@ -142,3 +142,25 @@ export function customerEmail(event, role, details) {
   const text = [c.title, "", `Dear ${c.greeting},`, "", c.body, "", ...table.map(([k, v]) => `${k}: ${v}`), "", c.note, ...(c.action ? ["", `${c.action.label}: ${c.action.url}`] : []), "", "Regards,", "LAS Central · Fourth Signal"].join("\n");
   return { subject: c.subject, html: html(c, table, d.at), text };
 }
+
+/*
+ * A loan application the checker returned to the maker for correction, in the same layout:
+ * { requestId, customerName, returnedBy, reason, reviewUrl, at }. Pure, like customerEmail().
+ */
+export function applicationReturnedEmail({ requestId, customerName, returnedBy, reason, reviewUrl, at = new Date().toISOString() }) {
+  const c = {
+    title: `Application ${requestId} returned for correction`,
+    greeting: "Maker",
+    body: `The loan application below was returned for correction by ${returnedBy}. Correct it and resubmit it for approval.`,
+    note: `Remarks: ${reason}`,
+    action: reviewUrl && { label: "Open applications", url: reviewUrl },
+  };
+  const table = [
+    ["Application No.", requestId],
+    ["Customer name", customerName],
+    ["Returned by", returnedBy],
+    ["Status", "Returned for correction"],
+  ].filter(([, v]) => v);
+  const text = [c.title, "", `Dear ${c.greeting},`, "", c.body, "", ...table.map(([k, v]) => `${k}: ${v}`), "", c.note, ...(c.action ? ["", `${c.action.label}: ${c.action.url}`] : []), "", "Regards,", "LAS Central · Fourth Signal"].join("\n");
+  return { subject: `Application ${requestId} returned for correction: ${customerName}`, html: html(c, table, at), text };
+}

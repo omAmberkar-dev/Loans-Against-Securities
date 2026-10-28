@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { buildCustomerPayload, customerFromRequest, prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "../server/workspace/seed.mjs";
 import { command } from "../server/services/index.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
 
@@ -84,7 +84,11 @@ test("Approve creates one FLCU00 customer partner, keyed by the request id, and 
     const { pre } = await approve(s, id, config);
     assert.equal(fake.state.posts.length, 1);
     const sent = fake.state.posts[0];
-    assert.deepEqual(sent.to_BusinessPartnerRole.results, [{ BusinessPartnerRole: "FLCU00" }], "a customer role, not the vendor's FLVN00");
+    // The roles LAS's working customer has (bp-roles.mjs): FI customer and Treasury, never the vendor's FLVN00.
+    assert.deepEqual(
+      sent.to_BusinessPartnerRole.results.map((r) => r.BusinessPartnerRole),
+      ["FLCU00", "TR0150", "TR0151", "CMMF03"],
+    );
     assert.equal(sent.BusinessPartnerIDByExtSystem, id, "the LAS request id is the idempotency key");
     assert.equal(sent.to_BusinessPartnerAddress.results[0].Region, "13");
     assert.deepEqual(sent.to_BusinessPartnerTax.results, [
@@ -174,16 +178,6 @@ test("what the verified payload cannot carry is refused, not guessed", async (t)
     assert.equal(fake.state.writes, 0);
     assert.equal(customerFromRequest(pendingRequest().request).type, "Organization");
   }));
-
-test("simulation makes no SAP call and writes a local reference", async () => {
-  process.env.SAP_MODE = "simulation";
-  const { s, id, request } = pendingRequest();
-  const { pre } = await approve(s, id);
-  assert.equal(pre, undefined);
-  assert.equal(request.status, "Approved");
-  assert.equal(request.sapCustomer, "SIM-C-" + id);
-  assert.equal(request.sapStatus, "Simulated");
-});
 
 test("every field of the form that SAP can hold is in the payload: founding year, bank row", async (t) =>
   live(t, {}, async (fake, config) => {

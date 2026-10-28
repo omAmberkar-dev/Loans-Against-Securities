@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
-import { seed } from "../server/db/seed.mjs";
+import { seed } from "../server/workspace/seed.mjs";
 import { DomainError, command, snapshot } from "../server/services/index.mjs";
 import { COUNTRIES, emptyRequest, validateVendorRequest } from "../server/services/vendor-request-rules.mjs";
 
@@ -226,7 +226,7 @@ test("the checker sees the Pending request in the Approval queue and approves it
   assert.equal(doc.querySelector(".page-heading .eyebrow"), null);
   assert.equal(doc.querySelector(".page-heading p"), null);
   assert.doesNotMatch(doc.body.textContent, /Lending & collateral management|Customer & Lending Management/);
-  assert.equal(doc.querySelector(".cq-tabs .active").textContent, "Needs Review");
+  assert.match(doc.querySelector(".cq-status-tabs .active").textContent, /^Pending/);
   const row = doc.querySelector(".cq-table tbody tr");
   assert.match(row.textContent, /Acme Industries Private Limited/);
   assert.match(row.textContent, /Pending/);

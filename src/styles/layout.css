@@ -353,17 +353,6 @@ li.nav-search-empty {
 .sidebar nav button:focus-visible {
   outline-color: var(--nav-indicator);
 }
-.sidebar nav button > b {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--status-warning);
-  color: var(--text-on-warning);
-  font-size: 10.5px;
-  font-weight: 750;
-  text-align: center;
-}
 .main {
   flex: 1;
   min-width: 0;
@@ -668,11 +657,6 @@ li.nav-search-empty {
     padding: var(--space-5) var(--space-3) var(--space-2);
     background: none;
     color: var(--text-on-nav-tertiary);
-  }
-  .sidebar nav button > b {
-    position: static;
-    margin-left: auto;
-    box-shadow: none;
   }
   .sidebar-backdrop {
     display: block;

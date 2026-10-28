@@ -6,12 +6,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
+import { startFakeLasWeb } from "./helpers/fake-lasweb.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
 
 /*
  * The email the maker's Send request triggers (server/integrations/notifications.mjs), against
  * a stand-in for the shared-services API: the real LAS server runs as a child process with
- * SHARED_SERVICES_URL pointed at it, so no email is ever sent. Checks the template, recipient,
+ * SHARED_SERVICES_URL pointed at it, so no email is ever sent, and SAP (the business partner
+ * service and LasWebTP, where the requests live) is a stand-in too. Checks the template, recipient,
  * subject and params, that one submit sends one email, that a failed email never fails the
  * saved request, and that the customer's details are never logged.
  */
@@ -37,7 +39,7 @@ const goodValues = () => ({
   termsDeclaration: true,
 });
 
-async function setup(t, { emailAnswer, extraEnv = {} }) {
+async function setup(t, { emailAnswer, sapOptions = {} }) {
   const emails = [];
   const shared = createServer((req, res) => {
     let body = "";
@@ -56,26 +58,55 @@ async function setup(t, { emailAnswer, extraEnv = {} }) {
     });
   });
   await new Promise((r) => shared.listen(0, "127.0.0.1", r));
+  const sap = await startFakeSap(sapOptions);
+  const lasWeb = await startFakeLasWeb();
+  const dir = mkdtempSync(path.join(tmpdir(), "las-email-"));
+  const services = path.join(dir, "sap-services.json");
+  const entry = (base) => ({ kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base });
+  writeFileSync(
+    services,
+    JSON.stringify({
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      services: { bp: entry(sap.base), bankMaster: entry(sap.base), lasWeb: entry(lasWeb.base) },
+    }),
+  );
+  const fields = path.join(dir, "fields.json");
+  writeFileSync(
+    fields,
+    JSON.stringify({
+      requestCodes: {
+        confirmed: true,
+        customerType: { Individual: "1", Organization: "2" },
+        msmeStatus: { Registered: "REG", "Not registered": "NRG", "Not applicable": "NA" },
+        rm: {},
+        status: { Pending: "01", Approved: "02", Rejected: "03", Reversed: "04" },
+      },
+    }),
+  );
   const port = 3800 + Math.floor(Math.random() * 150);
   const log = [];
   const server = spawn(process.execPath, ["server/index.mjs"], {
     env: {
       ...process.env,
       PORT: String(port),
-      LAS_DATA_DIR: mkdtempSync(path.join(tmpdir(), "las-email-")),
-      SAP_MODE: "simulation",
+      LAS_DATA_DIR: path.join(dir, "data"),
+      SAP_MODE: "live",
+      SAP_DS4_100_NIIF_PASSWORD: "secret",
+      SAP_SERVICES_CONFIG: services,
+      SAP_CUSTOMER_FIELDS_CONFIG: fields,
       SHARED_SERVICES_URL: `http://127.0.0.1:${shared.address().port}`,
       NOTIFY_CHECKER_EMAILS: "",
       NOTIFY_MAKER_EMAILS: "",
-      ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout.on("data", (d) => log.push(String(d)));
   server.stderr.on("data", (d) => log.push(String(d)));
-  t.after(() => {
+  t.after(async () => {
     server.kill();
     shared.close();
+    await sap.close();
+    await lasWeb.close();
   });
   for (let i = 0; i < 100 && !log.join("").includes("running at"); i++) await new Promise((r) => setTimeout(r, 100));
   if (!log.join("").includes("running at")) throw new Error("server did not start: " + log.join(""));
@@ -90,7 +121,7 @@ async function setup(t, { emailAnswer, extraEnv = {} }) {
     return (u, b) => post(u, b, cookie);
   }
   const maker = await as("maker");
-  return { emails, log, post: maker, as };
+  return { emails, log, post: maker, as, sap, lasWeb };
 }
 
 test("Send request emails only the checker; the customer is not emailed until approval", async (t) => {
@@ -163,24 +194,8 @@ test("a failed email is reported beside the saved request, never as a failed req
 });
 
 test("live SAP: no approval email while SAP refuses; after SAP creates the partner, approval and both emails follow", async (t) => {
-  const fake = await startFakeSap({ failWith: "Region is required" });
-  t.after(() => fake.close());
-  const dir = mkdtempSync(path.join(tmpdir(), "las-sap-e2e-"));
-  const config = path.join(dir, "sap-services.json");
-  writeFileSync(
-    config,
-    JSON.stringify({
-      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: {
-        bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: fake.base },
-        bankMaster: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: fake.base },
-      },
-    }),
-  );
-  const app = await setup(t, {
-    emailAnswer: (json) => json(200, { success: true }),
-    extraEnv: { SAP_MODE: "live", SAP_DS4_100_NIIF_PASSWORD: "secret", SAP_SERVICES_CONFIG: config },
-  });
+  const app = await setup(t, { emailAnswer: (json) => json(200, { success: true }), sapOptions: { failWith: "Region is required" } });
+  const fake = app.sap;
   const { json: sent } = await app.post("/api/vendor-request/submit", { values: goodValues(), documents: {}, verificationId: "v1" });
   const checker = await app.as("checker");
   const approve = () => checker("/api/command", { action: "customerRequestApprove", payload: { id: sent.requestId } });
@@ -214,16 +229,16 @@ test("Return emails nobody; resubmission updates the same request and emails the
   // Return for Correction: no email (the maker is told in LAS, the customer is not a workflow user).
   const back = await act(checker, "customerRequestReturn", { id: sent.requestId, remarks: "Please check the bank details.", items: ["Bank details"] });
   assert.equal(back.r.status, 200);
-  assert.match(back.json.message, /returned to the maker/);
+  assert.match(back.json.message, /returned to maker for correction/);
   assert.equal(app.emails.length, 1);
 
   // The maker corrects it: same endpoint, naming the request. The email is unchanged, so it needs no
   // new verification; a changed one does.
   const changed = await app.post("/api/vendor-request/submit", { requestId: sent.requestId, values: { ...goodValues(), vendorEmail: "other@acme.example" }, documents: {} });
   assert.equal(changed.r.status, 403);
-  assert.match(changed.json.error, /Verify your email/);
+  assert.match(changed.json.error, /Verify the new email address/);
   const again = await app.post("/api/vendor-request/submit", { requestId: sent.requestId, values: { ...goodValues(), accountNumber: "999999999999" }, documents: {} });
-  assert.equal(again.r.status, 201);
+  assert.equal(again.r.status, 200, "an update of the same SAP row");
   assert.equal(again.json.requestId, sent.requestId, "the same request, not a new one");
   assert.equal(again.json.resubmitted, true);
   assert.equal(app.emails.length, 2, "the checker is emailed again");
