@@ -240,6 +240,7 @@ test("Send request: a PAN that does not verify is refused (422), before anything
       vendorEmail: "maker@example.com",
       vendorType: "Individual",
       registrationNumber: "REG123",
+      cin: "U12345MH2014PTC123456",
       registeredAddress1: "1 Test Street",
       registeredCity: "Mumbai",
       registeredState: "Maharashtra",

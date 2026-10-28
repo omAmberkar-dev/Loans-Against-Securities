@@ -3,7 +3,7 @@
  *
  * The store is the OData V4 service ZFS_SD_LASWEB (registry key "lasWeb"), entity set LasWebTP,
  * key RequestID, read from its $metadata on 2026-10-14. Each customer request is one row of the
- * custom table behind it; nothing is copied anywhere in LAS. Every function takes the service
+ * custom table behind it, ZFS_LAS_WEB_T009 (human, 2026-10-28); nothing is copied anywhere in LAS. Every function takes the service
  * (config/sap-services.json) and answers only from what SAP says:
  *
  *   createRequest   POST a row, then read it back; an unconfirmed POST is settled by asking SAP

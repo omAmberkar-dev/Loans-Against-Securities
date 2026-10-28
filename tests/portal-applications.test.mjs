@@ -59,6 +59,32 @@ await new Promise((r) => portal.listen(0, "127.0.0.1", r));
 process.env.PORTAL_API_URL = `http://127.0.0.1:${portal.address().port}/`;
 process.env.PORTAL_LAS_KEY = KEY;
 const sap = await startFakeSap();
+/* T009 (LasWebTP): rows by RequestID; SAP numbers a new row, LAS then PATCHes its partner. */
+const t009 = { rows: [], writes: [] };
+const t009Sap = await startFakeSap({
+  sets: {
+    LasWebTP: (url) => {
+      const filter = url.searchParams.get("$filter") || "";
+      const bp = filter.match(/BusinessPartner eq '(\d+)'/)?.[1];
+      const pan = filter.match(/Pan eq '(\w+)'/)?.[1];
+      const value = t009.rows.filter((r) => (bp ? r.BusinessPartner === bp : pan ? r.Pan === pan : true));
+      return { status: 200, body: { value, "@odata.count": value.length } };
+    },
+  },
+  respond: (payload, url, method) => {
+    const path = decodeURIComponent(url.pathname);
+    t009.writes.push({ method, path: path.split("/").pop(), payload });
+    if (method === "POST") {
+      const row = { ...payload, RequestID: String(1000000100 + t009.rows.length), "@odata.etag": 'W/"1"' };
+      t009.rows.push(row);
+      t009Sap.state.sets[`LasWebTP('${row.RequestID}')`] = () => ({ status: 200, body: row });
+      return { status: 201, body: row };
+    }
+    const id = path.match(/LasWebTP\('(\d+)'\)/)[1];
+    Object.assign(t009.rows.find((r) => r.RequestID === id), payload);
+    return { status: 204, body: {} };
+  },
+});
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-"));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
 process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test";
@@ -66,13 +92,17 @@ writeFileSync(
   process.env.SAP_SERVICES_CONFIG,
   JSON.stringify({
     auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-    services: { bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base } },
+    services: {
+      bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
+      lasWeb: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: t009Sap.base },
+    },
   }),
 );
 const controller = await import("../server/controllers/portal.controller.mjs");
 test.after(() => {
   portal.close();
   sap.close();
+  t009Sap.close();
 });
 
 const maker = { username: "maker", role: "maker" };
@@ -167,6 +197,11 @@ test("the checker's Approve creates the SAP customer, then approves on the porta
   assert.equal(bp.OrganizationBPName1, "Acme Industries Private Limited");
   assert.equal(bp.to_BusinessPartnerAddress.results[0].to_MobilePhoneNumber.results[0].PhoneNumber, "9876543210");
   assert.deepEqual(calls.at(-1).body, { role: "checker", action: "approve", by: "checker" });
+  // Kept in T009 as an approved customer request: its details, the partner, status 02, maker PORTAL.
+  const row = t009.rows.find((r) => r.BusinessPartner === created.sapCustomer);
+  assert.equal(created.t009RequestId, row.RequestID);
+  assert.deepEqual([row.ClientName, row.Pan, row.status, row.CreatedBy, row.ChangedBy, row.MobileNo], ["Acme Industries Private Limited", "ABCDE1234F", "02", "PORTAL", "checker", "+919876543210"]);
+  const rowsBefore = t009.rows.length;
 
   // The portal refuses after SAP: the message names the partner, and Approve again reuses it.
   const posts = sap.state.posts.length;
@@ -180,6 +215,8 @@ test("the checker's Approve creates the SAP customer, then approves on the porta
   assert.equal(again.sapCustomer, created.sapCustomer);
   assert.equal(again.adopted, true);
   assert.equal(sap.state.posts.length, posts, "no second business partner");
+  assert.equal(t009.rows.length, rowsBefore, "no second T009 row");
+  assert.equal(again.t009RequestId, row.RequestID);
   assert.equal((await get("getPortalSapCustomer", maker, "id=7")).json().sapCustomer, created.sapCustomer);
 });
 
@@ -197,6 +234,7 @@ test("a SAP refusal approves nothing on the portal", async () => {
 
 test("an application approved without a SAP customer gets one from Create SAP Customer, by a checker only", async () => {
   sap.state.existing.length = 0;
+  t009.rows.length = 0;
   status = "active";
   try {
     assert.equal((await get("getPortalSapCustomer", checker, "id=7")).json().sapCustomer, null);
@@ -209,6 +247,7 @@ test("an application approved without a SAP customer gets one from Create SAP Cu
     const made = (await create(checker)).json();
     assert.match(made.sapCustomer, /^\d+$/);
     assert.equal((await get("getPortalSapCustomer", checker, "id=7")).json().sapCustomer, made.sapCustomer);
+    assert.equal(t009.rows.find((r) => r.RequestID === made.t009RequestId).BusinessPartner, made.sapCustomer);
   } finally {
     status = "01";
   }

@@ -7,7 +7,7 @@ import React, { useEffect, useState } from "react";
 import { BadgeCheck, Lock, MailCheck, Search } from "lucide-react";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
-import { CURRENCIES, DEPOSITORIES, EMAIL_PATTERN, MSME_STATUSES, RELATIONSHIP_MANAGERS, VENDOR_TYPES } from "../../../../server/services/vendor-request-rules.mjs";
+import { CURRENCIES, DEPOSITORIES, EMAIL_PATTERN, MSME_STATUSES, RELATIONSHIP_MANAGERS, VENDOR_TYPES, cinApplies } from "../../../../server/services/vendor-request-rules.mjs";
 import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
 
 const CODE_PATTERN = /^\d{6}$/;
@@ -223,6 +223,7 @@ export function VendorInformation({ form, ids, disabled }) {
         <TextField form={form} name="yearEstablished" label="Year established" inputMode="numeric" placeholder="2014" example="2014" />
         <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
+        {cinApplies(values.msmeStatus) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
         {values.msmeStatus === "Registered" && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
         <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
       </fieldset>

@@ -21,7 +21,7 @@ const SECTIONS = [
       ["GSTIN", "gstin"], ["Legal name", "vendorLegalName"], ["PAN / Tax ID", "pan"], ["Aadhaar number", "aadhaar"],
       ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"],
       ["Currency", "currency"], ["Registration no.", "registrationNumber"], ["MSME status", "msmeStatus"],
-      ["Relationship manager", "assignedRm"], ["Udyam no.", "udyamNumber"],
+      ["CIN", "cin"], ["Relationship manager", "assignedRm"], ["Udyam no.", "udyamNumber"],
     ],
   },
   {
@@ -36,7 +36,7 @@ const SECTIONS = [
     step: 2,
     fields: [
       ["Address", "registeredAddress1"], ["City", "registeredCity"],
-      ["State", "registeredState"], ["Postal code", "registeredPostalCode"], ["Country", "registeredCountry"], ["CIN", "cin"],
+      ["State", "registeredState"], ["Postal code", "registeredPostalCode"], ["Country", "registeredCountry"],
     ],
   },
   {

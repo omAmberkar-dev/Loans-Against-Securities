@@ -54,6 +54,7 @@ const VALID = {
   vendorEmail: "maker@example.com",
   vendorType: "Individual",
   registrationNumber: "REG123",
+  cin: "U12345MH2014PTC123456",
   pan: "AQAPP7250M",
   registeredAddress1: "Plot 12, MIDC, Andheri East",
   registeredCity: "Mumbai",
@@ -213,6 +214,7 @@ test("step 1 has a Demat Account Details section just after the customer informa
   // The customer information in, the PAN verified; the demat details left empty do not stop the step.
   a.type("vendorLegalName", VALID.vendorLegalName);
   a.type("registrationNumber", "REG123");
+  a.type("cin", "U12345MH2014PTC123456");
   // The customer type is the maker's to give: only a GSTIN check fills it.
   await a.pick("vendorType", VALID.vendorType);
   a.type("pan", VALID.pan);

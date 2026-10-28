@@ -1,11 +1,13 @@
 /*
  * The HTTP request pipeline: same-origin check → API route (with session) → built
  * frontend. Any error becomes a JSON response; a DomainError keeps its message and
- * status, anything unexpected is logged and reported generically.
+ * status, anything unexpected is logged and reported generically. A `portalKey` route is
+ * the portal's backend calling server to server: its key instead of a session.
  */
 import { sendJson } from "./http/response.mjs";
 import { serveFrontend } from "./http/static.mjs";
 import { requireUser } from "./middleware/auth.mjs";
+import { requirePortalKey } from "./middleware/portal-key.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
@@ -17,6 +19,10 @@ export async function handleRequest(req, res) {
     assertSameOrigin(req);
     const match = findRoute(req.method, route);
     if (match?.public) return await match.handler({ req, res, url });
+    if (match?.portalKey) {
+      requirePortalKey(req);
+      return await match.handler({ req, res, url });
+    }
     if (route.startsWith("/api/")) {
       const user = requireUser(req);
       if (!match) throw new DomainError("API route not found.", 404);

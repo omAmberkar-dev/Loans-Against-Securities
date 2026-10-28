@@ -1,7 +1,8 @@
 /*
  * Every API endpoint, in one table. `method: "*"` accepts any method. `public` routes
  * need no session; every other /api route is refused 401 without one, including a path
- * that matches nothing (which is 404 only once signed in).
+ * that matches nothing (which is 404 only once signed in). `portalKey` routes need no session
+ * either: the Customer Onboarding portal's backend calls them with its key (X-Portal-Key).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
@@ -41,6 +42,7 @@ import {
   postPortalAction,
   postPortalSapCustomer,
 } from "../controllers/portal.controller.mjs";
+import { getCustomerDocument, getCustomerJourney } from "../controllers/customer-portal.controller.mjs";
 import {
   getScenario,
   getState,
@@ -80,6 +82,10 @@ export const routes = [
   { method: "POST", path: "/api/portal/action", handler: postPortalAction },
   { method: "GET", path: "/api/portal/sap-customer", handler: getPortalSapCustomer },
   { method: "POST", path: "/api/portal/sap-customer", handler: postPortalSapCustomer },
+  // A portal customer's own loan journey and documents, for the portal's "My loans" page
+  // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
+  { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
+  { method: "GET", prefix: "/api/customer-portal/documents/", handler: getCustomerDocument, portalKey: true },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
   // The Invoicing screen (sap-posting.controller.mjs): the Invoice Report (read only) and its
   // Post to Finance (TBB1 per deal; checker only, a test run unless testRun is false).

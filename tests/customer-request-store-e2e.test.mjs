@@ -24,6 +24,7 @@ const goodValues = () => ({
   vendorEmail: "customer@acme.example",
   vendorType: "Organization",
   registrationNumber: "U12345MH2014PTC12",
+  cin: "U12345MH2014PTC123456",
   pan: "ABCDE1234F",
   registeredAddress1: "Plot 12, MIDC, Andheri East",
   registeredCity: "Mumbai",

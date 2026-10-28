@@ -43,6 +43,7 @@ import {
   invoiceAmount,
   invoiceCount,
   invoiceKey,
+  invoiceLines,
   monthLabel,
   postable,
   postingBatches,
@@ -63,21 +64,6 @@ const flowText = (r) => `${r.flowType}${r.flowName ? ` – ${r.flowName}` : ""}`
 const docsText = (r) => (r.documents || []).map((d) => `${d.accountingDocument}/${d.fiscalYear}`).join(", ");
 const rate = (r) => (r.interestRate === null || r.interestRate === undefined ? "—" : `${num(r.interestRate)}%`);
 const cr = (v) => `${(Number(v || 0) / 1e7).toFixed(2)} Cr`;
-/* An invoice's rows → the PDF's lines: each due or fee, then its GST, each its own line. */
-const invoiceLines = (rows) =>
-  rows.flatMap((r) => {
-    const base = { sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, dueDate: r.dueDate };
-    return [
-      { ...base, paymentHead: r.flowName || r.flowType, amount: r.amount, rate: r.interestRate ?? "" },
-      ...[
-        ["cgst", "CGST"],
-        ["sgst", "SGST"],
-        ["igst", "IGST"],
-      ]
-        .filter(([k]) => Number(r[k]) > 0)
-        .map(([k, label]) => ({ ...base, paymentHead: `${label} on ${r.flowName || r.flowType}`, amount: r[k], rate: "" })),
-    ];
-  });
 /* The file's name: SAP's invoice number, else the customer, month and (for a fee) flow. */
 const pdfName = (r) =>
   `Invoice_${(r.invoiceNo || `${r.customer}_${String(r.dueDate).slice(0, 7)}${r.kind === "Due" ? "" : `_${r.flowType}`}`).replace(/[^\w.-]+/g, "_")}.pdf`;

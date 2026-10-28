@@ -42,3 +42,7 @@ export const customerStore = "sap";
    never reaches the browser. */
 export const portalApiUrl = (process.env.PORTAL_API_URL || "").replace(/\/+$/, "");
 export const portalLasKey = process.env.PORTAL_LAS_KEY || "";
+/* The other direction: the portal's backend reads a signed-in customer's loan journey from
+   LAS (controllers/customer-portal.controller.mjs), sending this key in X-Portal-Key. The
+   portal's .env holds the same value under the same name; the browser never sees it. */
+export const portalJourneyKey = process.env.PORTAL_JOURNEY_KEY || "";

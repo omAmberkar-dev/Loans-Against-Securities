@@ -22,6 +22,7 @@
   },
   "services": {
     "bp": {
+      "table": "SAP standard: business partner master (BUT000 and its BP tables). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4",
       "client": "100",
@@ -30,6 +31,7 @@
       "description": "API_BUSINESS_PARTNER (OData V2) — business partner and FI customer creation"
     },
     "lasSanc": {
+      "table": "Pick lists for the loan application (company codes, business partners, sanctions) from ZFS_LAS_SANC_2026_SRV. No LAS table written.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -38,6 +40,7 @@
       "description": "ZFS_LAS_SANC_2026_SRV — LAS sanction service; companyCodeSet and businessPartnerSet feed the loan application's Company code and Customer lists (read-only)"
     },
     "lasSanction": {
+      "table": "ZFS_LAS_WEB_T001 (LasSanction: one row per application / sanction) + ZFS_LAS_WEB_T003 (LasSanctionCollateral: its collateral lines)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -50,6 +53,7 @@
       }
     },
     "trmFac": {
+      "table": "SAP standard: TRM facility (financial transaction, VTBFHA). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -59,6 +63,7 @@
       "defaults": { "ProductType": "LAS", "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)." }
     },
     "trmSecDeal": {
+      "table": "SAP standard: TRM security deal per collateral line (financial transaction, VTBFHA). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -73,6 +78,7 @@
       }
     },
     "trmSecClass": {
+      "table": "SAP standard: security class master (VWPANLA); plus ZFS_LAS_WEB_T002 (LAS collateral table: ISIN and LTV per class)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -82,6 +88,7 @@
       "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them. DS4 can take over 30 s to save a class, hence the 120 s timeout"
     },
     "lasDrawdown": {
+      "table": "LasDrawdown: the LAS drawdown table. Table number not recorded in LAS yet: confirm it (ZFS_LAS_WEB_T0??) and write it here.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -94,6 +101,7 @@
       }
     },
     "trmIrate": {
+      "table": "SAP standard: TRM Interest Rate Instrument, the drawdown deal (financial transaction, VTBFHA). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -109,6 +117,7 @@
       }
     },
     "trmDealItem": {
+      "table": "SAP standard: a TRM deal's conditions, flows and payment details. No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -122,6 +131,7 @@
       }
     },
     "lasFee": {
+      "table": "ZFS_LAS_WEB_T005 (fee / charges register)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -131,6 +141,7 @@
       "description": "ZAPI_FS_LAS_WEB_T005_O4 (OData V4) — the Fee/Charges register, ZFS_LAS_WEB_T005 (ZC_FS_LAS_WEB_T005): the maker's fee saved with the sanction or drawdown (SrNo = its request number, BelongsTo SANCTION / DRAWDOWN), its SanctionNo and TransactionNo written when the checker's Approve posts it"
     },
     "lasReceipt": {
+      "table": "ZFS_LAS_WEB_T007 (receipts)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -142,6 +153,7 @@
       }
     },
     "fiAccDoc": {
+      "table": "SAP standard: FI journal entries (BKPF / ACDOCA). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -155,6 +167,7 @@
       }
     },
     "trmFlowPost": {
+      "table": "SAP standard: TRM deal flows, TBB1 posting (VTBFHAPO). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -164,6 +177,7 @@
       "description": "ZFS_SD_TRMFLOWPOST (OData V4) — TBB1 flow posting of TRM deals (integrations/sap/flow-posting.mjs): TreasuryFlow (read only) lists a deal's flows and their posting status; the static action TreasuryFlow/com.sap.gateway.srvd_a2x.zfs_sd_trmflowpost.v0001.PostFlows {CompanyCode, FinancialTransaction, DueDate, PostingDate, DocumentDate, TestRun} posts the deal's flows and answers the FI documents (AccountingDocument, FiscalYear, ReferenceKey). SAP chooses the flows. No idempotency key, so a lost answer is never retried"
     },
     "lasAllocation": {
+      "table": "ZFS_LAS_WEB_T008 (receipt allocations to dues)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -178,6 +192,7 @@
       }
     },
     "lasPrepay": {
+      "table": "ZFS_LAS_WEB_T014 (prepayment requests)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -186,6 +201,7 @@
       "description": "ZFS_SD_LASPREPAY (OData V4) — prepayment requests, ZFS_LAS_WEB_T014 (LasPrePayTP): the maker's Confirm POSTs one row (SAP numbers ZprepaySnro, Zstatus 01 Pending); the checker's Approve / Reject PATCHes Zstatus 02 / 03 (+ ZapprRemarks)"
     },
     "trmMaster": {
+      "table": "SAP standard: TRM customizing (contract, product, transaction and flow types). Read only, no LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -194,6 +210,7 @@
       "description": "ZFS_SD_TRMMASTER (OData V4, read-only) — TRM customising; ProductType feeds the collateral master's Product type list"
     },
     "bankMaster": {
+      "table": "SAP standard: bank master (BNKA). No LAS table.",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -202,6 +219,7 @@
       "description": "ZFS_SD_BANKMASTER (OData V4) - SAP bank keys by IFSC; a customer's bank row can only refer to a key that exists here (the vendor app's bank master service, same host)"
     },
     "lasWeb": {
+      "table": "ZFS_LAS_WEB_T009 (LasWebTP: customer onboarding requests, LAS's and the portal's, with their SAP business partner)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",

@@ -7,14 +7,14 @@
  * is taken as must be the signed-in user's, and `by` is always their LAS username.
  *
  * The checker's Approve creates the customer in SAP first (integrations/portal-customer.mjs),
- * then approves it on the portal: a refusal by SAP approves nothing. An application approved
- * on the portal without one (before this, or when the portal step failed) gets it from
- * Create SAP Customer.
+ * and keeps it in T009 (LasWebTP, as LAS's own approved customers), then approves it on the
+ * portal: a refusal by SAP approves nothing. An application approved on the portal without
+ * them (before this, or when the portal step failed) gets them from Create SAP Customer.
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { actOnApplication, getApplication, getDocument, getReturnReasons, listApplications, QUEUES } from "../integrations/portal.mjs";
-import { createSapCustomerForApplication, findSapCustomerForApplication } from "../integrations/portal-customer.mjs";
+import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009 } from "../integrations/portal-customer.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 
 /* The portal roles this user may act as: maker, checker, or both (admin). */
@@ -93,6 +93,9 @@ export async function postPortalAction({ req, res, user }) {
   if (app.queue !== "checker")
     throw new DomainError(`The application is not with the checker (status ${app.status}). Refresh the list.`, 409);
   const { sapCustomer, adopted } = await createSapCustomerForApplication(app);
+  const t009 = await recordInT009(app, sapCustomer, user.username).catch((e) => {
+    throw new DomainError(`SAP customer ${sapCustomer} was ${adopted ? "found" : "created"}, but it could not be kept in T009: ${e.message} Nothing was approved on the portal; approve again (LAS reuses SAP customer ${sapCustomer}).`, e.status || 502);
+  });
   let answer;
   try {
     answer = await actOnApplication(id, body);
@@ -102,7 +105,7 @@ export async function postPortalAction({ req, res, user }) {
       e.status || 502,
     );
   }
-  return sendJson(res, 200, { ...answer, sapCustomer, adopted });
+  return sendJson(res, 200, { ...answer, sapCustomer, adopted, t009RequestId: t009.requestId });
 }
 
 /* GET /api/portal/sap-customer?id= — { sapCustomer } (null when SAP has none). */
@@ -120,5 +123,7 @@ export async function postPortalSapCustomer({ req, res, user }) {
   const app = await getApplication(id);
   if (String(app.status).toLowerCase() !== "active")
     throw new DomainError("Only an approved application gets its SAP customer this way; approve it instead.", 409);
-  return sendJson(res, 200, await createSapCustomerForApplication(app));
+  const created = await createSapCustomerForApplication(app);
+  const t009 = await recordInT009(app, created.sapCustomer, user.username);
+  return sendJson(res, 200, { ...created, t009RequestId: t009.requestId });
 }

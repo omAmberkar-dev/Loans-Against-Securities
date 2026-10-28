@@ -200,7 +200,9 @@ export function PortalApplications() {
           canCreateSap={checker}
           onDone={(r, action, to) => {
             const name = openRow?.legal_name || "The application";
-            const sap = r.sapCustomer ? ` SAP customer ${r.sapCustomer}${r.adopted ? " (already in SAP)" : " created"}.` : "";
+            const sap = r.sapCustomer
+              ? ` SAP customer ${r.sapCustomer}${r.adopted ? " (already in SAP)" : " created"}${r.t009RequestId ? `, kept in T009 as request ${r.t009RequestId}` : ""}.`
+              : "";
             if (action === "sap") return setNotice(`${name}:${sap}`);
             setNotice(
               `${name} was ${action === "return" ? (to === "maker" ? "returned to the maker" : "returned to the customer") : DONE[action]}.${sap}`,

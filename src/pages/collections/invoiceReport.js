@@ -76,6 +76,22 @@ export function groupsOf(rows, keyFn = groupKey) {
   return [...map.entries()].map(([key, list]) => ({ key, rows: list }));
 }
 export const invoiceCount = (rows) => groupsOf(rows, invoiceKey).length;
+/* An invoice's rows → the invoice PDF's lines (invoicePdf.js): each due or fee, then its GST,
+   each its own line. The Invoicing screen and the customer portal's copy alike. */
+export const invoiceLines = (rows) =>
+  rows.flatMap((r) => {
+    const base = { sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, dueDate: r.dueDate };
+    return [
+      { ...base, paymentHead: r.flowName || r.flowType, amount: r.amount, rate: r.interestRate ?? "" },
+      ...[
+        ["cgst", "CGST"],
+        ["sgst", "SGST"],
+        ["igst", "IGST"],
+      ]
+        .filter(([k]) => Number(r[k]) > 0)
+        .map(([k, label]) => ({ ...base, paymentHead: `${label} on ${r.flowName || r.flowType}`, amount: r[k], rate: "" })),
+    ];
+  });
 
 /* A row Post to Finance can take: not posted, not blocked for posting in SAP. */
 export const postable = (r) => !r.invoiced && !r.blocked;

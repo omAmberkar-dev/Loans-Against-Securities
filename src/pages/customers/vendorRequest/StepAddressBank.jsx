@@ -1,7 +1,7 @@
 /*
- * Steps 2 and 3 of Request customer account: the registered address (and the CIN of an
- * incorporated entity), then the bank details and supporting documents. (The demat account
- * details are on step 1, after the customer information: StepVendor.jsx.)
+ * Steps 2 and 3 of Request customer account: the registered address, then the bank details
+ * and supporting documents. (The CIN and the demat account details are on step 1, with the
+ * customer information: StepVendor.jsx.)
  */
 import React, { useRef, useState } from "react";
 import { AlertCircle, Eye, EyeOff, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
@@ -9,7 +9,6 @@ import {
   DOCUMENT_ACCEPT,
   DOCUMENT_TYPES,
   COUNTRIES,
-  INCORPORATED_TYPES,
   INDIAN_STATES,
   documentProblem,
 } from "../../../../server/services/vendor-request-rules.mjs";
@@ -28,46 +27,39 @@ export function AddressDetails({ form, ids }) {
     apply: ({ city }) => setMany({ ...(city && { registeredCity: city }) }),
   });
   return (
-    <>
-      <Section title="Registered address" subtitle="Enter the address shown on the customer’s official registration.">
-        <TextField
-          form={form}
-          name="registeredAddress1"
-          label="Address"
-          example="Plot 12, MIDC Industrial Area, Andheri East"
-          span={2}
-          required
-          locked={ids.locked("registeredAddress1")}
-          display={ids.masked("registeredAddress1")}
-          hint={ids.lockHint("registeredAddress1")}
-        />
-        <TextField
-          form={form}
-          name="registeredPostalCode"
-          label="Postal / PIN code"
-          example="400093"
-          inputMode="numeric"
-          required
-          locked={postal}
-          hint={pincodeStatusHint[pincodeStatus] || (postal ? ids.lockHint("registeredPostalCode") : "City fills in from the PIN code")}
-        />
-        <TextField form={form} name="registeredCity" label="City" example="Mumbai" required />
-        <SelectField
-          form={form}
-          name="registeredState"
-          label="State"
-          options={INDIAN_STATES}
-          required
-          locked={ids.locked("registeredState")}
-        />
-        <AutocompleteField form={form} name="registeredCountry" label="Country" example="India" suggestions={COUNTRIES} required />
-      </Section>
-      {INCORPORATED_TYPES.includes(values.vendorType) && (
-        <Section title="Compliance information" subtitle="Additional registration details required for incorporated entities.">
-          <TextField form={form} name="cin" label="CIN" example="U12345MH2014PTC123456" />
-        </Section>
-      )}
-    </>
+    <Section title="Registered address" subtitle="Enter the address shown on the customer’s official registration.">
+      <TextField
+        form={form}
+        name="registeredAddress1"
+        label="Address"
+        example="Plot 12, MIDC Industrial Area, Andheri East"
+        span={2}
+        required
+        locked={ids.locked("registeredAddress1")}
+        display={ids.masked("registeredAddress1")}
+        hint={ids.lockHint("registeredAddress1")}
+      />
+      <TextField
+        form={form}
+        name="registeredPostalCode"
+        label="Postal / PIN code"
+        example="400093"
+        inputMode="numeric"
+        required
+        locked={postal}
+        hint={pincodeStatusHint[pincodeStatus] || (postal ? ids.lockHint("registeredPostalCode") : "City fills in from the PIN code")}
+      />
+      <TextField form={form} name="registeredCity" label="City" example="Mumbai" required />
+      <SelectField
+        form={form}
+        name="registeredState"
+        label="State"
+        options={INDIAN_STATES}
+        required
+        locked={ids.locked("registeredState")}
+      />
+      <AutocompleteField form={form} name="registeredCountry" label="Country" example="India" suggestions={COUNTRIES} required />
+    </Section>
   );
 }
 

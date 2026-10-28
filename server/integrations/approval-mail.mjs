@@ -93,7 +93,7 @@ ${kept
 }
 
 /* SAP's name for a TRM product type (ZFS_SD_TRMMASTER), or "" when SAP cannot say. */
-async function productTypeName(master, code) {
+export async function productTypeName(master, code) {
   if (!master || !code) return "";
   try {
     const rows = await readAll(master, "ProductType", `$filter=${encodeURIComponent(`ProductType eq '${String(code).replace(/'/g, "''")}'`)}`, "product type");
@@ -210,7 +210,7 @@ export function postedInvoices(posting, deal) {
   }
   return [...invoices.values()].map((i) => ({ ...i, amount: Math.round(i.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0) * 100) / 100 }));
 }
-const invoiceFileName = (customer, inv) => `Invoice_${customer}_${inv.month}${inv.kind === "Due" ? "" : `_${inv.flowType}`}.pdf`.replace(/[^\w.-]+/g, "_");
+export const invoiceFileName = (customer, inv) => `Invoice_${customer}_${inv.month}${inv.kind === "Due" ? "" : `_${inv.flowType}`}.pdf`.replace(/[^\w.-]+/g, "_");
 
 /*
  * Invoices posted to Finance (TBB1 done for a deal): the customer is emailed each invoice's

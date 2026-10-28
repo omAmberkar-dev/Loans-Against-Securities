@@ -154,6 +154,7 @@ test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN 
   const order = [...a.doc.querySelectorAll(".vr-fieldset [data-field]")].map((f) => f.dataset.field);
   assert.deepEqual(order.slice(0, 3), ["gstin", "pan", "aadhaar"]);
   a.type("registrationNumber", "REG123");
+  a.type("cin", "U12345MH2014PTC123456");
 
   // Not verified: Continue is refused, and says why.
   a.type("pan", "ABCDE1234F");
@@ -197,6 +198,7 @@ test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the c
   const a = await openScreen();
   await contactDone(a);
   a.type("registrationNumber", "REG123");
+  a.type("cin", "U12345MH2014PTC123456");
 
   // An optional GSTIN not on record: its reason under it, nothing filled.
   a.type("gstin", "27AAACH7409R1ZX");

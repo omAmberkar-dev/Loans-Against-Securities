@@ -14,8 +14,8 @@ export const FORM_STEPS = [
 
 /* The fields each step asks for (the review step has none of its own). */
 export const STEP_FIELDS = [
-  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
-  ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry", "cin"],
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
+  ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry"],
   ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
 ];
 
@@ -25,9 +25,11 @@ export const CORRECTION_AREAS = ["Customer information", "Demat account details"
 export const MIN_REASON_LENGTH = 5;
 
 export const VENDOR_TYPES = ["Individual", "Organization"];
-/* The types that are incorporated entities, which also give a CIN. */
-export const INCORPORATED_TYPES = ["Organization"];
 export const MSME_STATUSES = ["Registered", "Not registered", "Not applicable"];
+/* The CIN is asked for, and required, unless the customer is a registered MSME (human,
+   2026-10-28): a registered MSME gives its Udyam number instead. */
+export const cinApplies = (msmeStatus) => msmeStatus !== "Registered";
+export const CIN_PATTERN = /^[A-Z0-9]{21}$/;
 export const RELATIONSHIP_MANAGERS = ["Priya Nair", "Arjun Verma", "Kavita Rao"];
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "SGD", "AED"];
 export const INDIAN_STATES = ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
@@ -140,6 +142,7 @@ export function validateVendorRequest(values) {
   need("ifsc", "IFSC code");
 
   if (text("msmeStatus") === "Registered" && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
+  if (cinApplies(text("msmeStatus")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");
   format("pan", PAN_PATTERN.test(text("pan")), "Enter a valid PAN, e.g. ABCDE1234F");
   format("registeredPostalCode", /^\d{6}$/.test(text("registeredPostalCode")), "Enter a valid 6-digit PIN code");
   format("gstin", GSTIN_PATTERN.test(text("gstin")), "Enter a valid 15-character GSTIN");

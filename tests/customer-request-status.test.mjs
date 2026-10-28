@@ -17,6 +17,7 @@ const VALUES = {
   yearEstablished: "2010",
   currency: "INR",
   registrationNumber: "U12345MH2010PLC00001",
+  cin: "U12345MH2014PTC123456",
   msmeStatus: "Not registered",
   registeredAddress1: "1 Marine Drive",
   registeredCity: "Mumbai",

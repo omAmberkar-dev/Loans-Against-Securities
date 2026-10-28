@@ -40,6 +40,7 @@ const values = (over = {}) => ({
   vendorEmail: "Ops@Acme.example",
   vendorType: "Organization",
   registrationNumber: "U12345MH2014PTC12",
+  cin: "U12345MH2014PTC123456",
   pan: "ABCDE1234F",
   gstin: "27ABCDE1234F1Z5",
   aadhaar: "2345 6789 0123",

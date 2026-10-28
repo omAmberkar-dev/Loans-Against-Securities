@@ -9,9 +9,16 @@
  * again by that id: an Approve repeated after a failure, or Create SAP Customer on an
  * application approved before this, reuses the partner rather than making a second one. The
  * portal has no field LAS can write the partner number to, so LAS looks it up the same way.
+ *
+ * The approved customer is also kept in T009 (human, 2026-10-28): LAS's customer table, the
+ * service ZFS_SD_LASWEB (LasWebTP, registry key "lasWeb"), where LAS's own customer requests
+ * are. One row per partner, written as LAS writes an approved request (customer-requests.mjs:
+ * createRequest, then markApproved with the partner and status 02), CreatedBy PORTAL. A row
+ * already holding the partner is the row: it is never written twice.
  */
 import { DomainError } from "../services/index.mjs";
-import { createCustomerForRequest, findByExternalId, sapCustomerService } from "./sap/customer.mjs";
+import { createCustomerForRequest, findByExternalId, sapCustomerService, sapService } from "./sap/customer.mjs";
+import { createRequest, listRequests, markApproved } from "./sap/customer-requests.mjs";
 
 export const portalCustomerId = (appId) => `PORTAL-${appId}`;
 const str = (v) => String(v ?? "").trim();
@@ -25,8 +32,9 @@ function mobile(value) {
   return ten;
 }
 
-/* The portal application as the customer request createCustomerForRequest takes. The portal's
-   type is free text ("Private limited company"); only an individual or a proprietor is a person. */
+/* The portal application as the customer request createCustomerForRequest takes. The portal
+   offers Individual or Organization (human, 2026-10-28); an application from before that may
+   hold an older type ("Private limited company"), where only a proprietor is a person. */
 export function requestFromApplication(app) {
   const d = app.details || {};
   return {
@@ -34,6 +42,13 @@ export function requestFromApplication(app) {
     values: {
       vendorLegalName: str(d.vendor_legal_name || app.legal_name),
       vendorType: /individual|proprietor/i.test(str(d.vendor_type)) ? "Individual" : "Organization",
+      msmeStatus: str(d.msme_status) || "Not registered",
+      currency: str(d.currency) || "INR",
+      assignedRm: str(d.assigned_rm),
+      dematId: str(d.demat_id),
+      dpId: str(d.dp_id),
+      boId: str(d.bo_id),
+      depository: str(d.depository),
       pan: str(d.pan || app.pan).toUpperCase(),
       gstin: str(d.gstin || app.gstin).toUpperCase(),
       vendorEmail: str(d.email || app.email),
@@ -69,4 +84,23 @@ export async function createSapCustomerForApplication(app, configPath) {
 export async function findSapCustomerForApplication(appId, configPath) {
   const bp = await findByExternalId(portalCustomerId(appId), sapCustomerService(configPath));
   return bp ? String(bp) : null;
+}
+
+/* Who T009 names as the maker of a row from the portal (CreatedBy, 12 characters). */
+export const PORTAL_MAKER = "PORTAL";
+
+/* The application's customer in T009 with its SAP partner, approved: the row there, or a new
+   one (created, then marked approved with the partner). Returns { requestId, adopted }. */
+export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
+  const service = sapService("lasWeb", configPath);
+  const bp = str(sapCustomer);
+  const { rows } = await listRequests(service, { where: `BusinessPartner eq '${bp.replace(/'/g, "''")}'`, top: 1 });
+  if (rows[0]) return { requestId: str(rows[0].RequestID), adopted: true };
+  const created = await createRequest(service, requestFromApplication(app).values, PORTAL_MAKER);
+  try {
+    const approved = await markApproved(service, created.id, { etag: created.etag, businessPartner: bp, approvedBy });
+    return { requestId: str(approved.id || created.id), adopted: false };
+  } catch (e) {
+    throw new DomainError(`T009 request ${created.id} was saved for SAP customer ${bp} but not marked approved: ${e.message}`, e.status || 502);
+  }
 }
