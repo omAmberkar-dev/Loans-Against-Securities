@@ -36,7 +36,7 @@ export function Sidebar() {
                 onClick={() => go(id)}
               >
                 <i className="nav-icon">
-                  <Icon size={17} aria-hidden="true" />
+                  <Icon size={16} aria-hidden="true" />
                 </i>
                 <span>{label}</span>
                 {id === "loans" && waiting > 0 && (

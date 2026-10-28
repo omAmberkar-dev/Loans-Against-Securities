@@ -8,7 +8,7 @@
  * Correction, and Reverse of an approved request (SAP status 04). The vendor screen's SAP
  * re-trigger has no LAS counterpart, so it is not drawn. Styles are in styles/customerQueue.css (.cq).
  */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Plus,
@@ -27,11 +27,25 @@ import {
 import { runCommand } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { RejectDialog, ReturnDialog, ReverseDialog } from "./CustomerRequestActions.jsx";
-import { STATUS_TABS, StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
+import {
+  RejectDialog,
+  ReturnDialog,
+  ReverseDialog,
+} from "./CustomerRequestActions.jsx";
+import {
+  STATUS_TABS,
+  StatusTabs,
+  inStatusTab,
+} from "../../components/Tabs.jsx";
 import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
 import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
 import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
+
+import {
+  LayoutToolbar,
+  useTableLayout,
+} from "../../components/TableLayouts.jsx";
+import { sortRows } from "../../tables/layout.js";
 
 const ROWS = [10, 25, 50, 100];
 
@@ -75,19 +89,16 @@ const toRow = (r) => ({
 });
 const SEARCH_KEYS = ["id", "name", "pan", "gstin", "email", "phone", "city"];
 
-const compare = (a, b, dir) => {
-  const empty = (v) => v === null || v === undefined || v === "";
-  if (empty(a) && empty(b)) return 0;
-  if (empty(a)) return 1;
-  if (empty(b)) return -1;
-  const c = String(a).localeCompare(String(b), "en", { numeric: true, sensitivity: "base" });
-  return dir === "asc" ? c : -c;
-};
-
 function pageNumbers(current, count) {
   const cur = current + 1;
   if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
-  const set = new Set([1, count, cur, Math.max(1, cur - 1), Math.min(count, cur + 1)]);
+  const set = new Set([
+    1,
+    count,
+    cur,
+    Math.max(1, cur - 1),
+    Math.min(count, cur + 1),
+  ]);
   const sorted = [...set].sort((a, b) => a - b);
   const out = [];
   sorted.forEach((n, i) => {
@@ -97,9 +108,24 @@ function pageNumbers(current, count) {
   return out;
 }
 
-function PaginationBar({ start, end, total, page, pages, size, onPage, onSize }) {
+function PaginationBar({
+  start,
+  end,
+  total,
+  page,
+  pages,
+  size,
+  onPage,
+  onSize,
+}) {
   const pager = (label, disabled, to, icon) => (
-    <button type="button" className="cq-pager" aria-label={label} disabled={disabled} onClick={() => onPage(to)}>
+    <button
+      type="button"
+      className="cq-pager"
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onPage(to)}
+    >
       {icon}
     </button>
   );
@@ -110,7 +136,12 @@ function PaginationBar({ start, end, total, page, pages, size, onPage, onSize })
       </span>
       <div className="cq-pages">
         {pager("First page", page === 0, 0, <ChevronsLeft size={14} />)}
-        {pager("Previous page", page === 0, page - 1, <ChevronLeft size={14} />)}
+        {pager(
+          "Previous page",
+          page === 0,
+          page - 1,
+          <ChevronLeft size={14} />,
+        )}
         {pageNumbers(page, pages).map((n, i) =>
           n === "…" ? (
             <span key={`gap-${i}`} className="cq-gap">
@@ -129,8 +160,18 @@ function PaginationBar({ start, end, total, page, pages, size, onPage, onSize })
             </button>
           ),
         )}
-        {pager("Next page", page >= pages - 1, page + 1, <ChevronRight size={14} />)}
-        {pager("Last page", page >= pages - 1, pages - 1, <ChevronsRight size={14} />)}
+        {pager(
+          "Next page",
+          page >= pages - 1,
+          page + 1,
+          <ChevronRight size={14} />,
+        )}
+        {pager(
+          "Last page",
+          page >= pages - 1,
+          pages - 1,
+          <ChevronsRight size={14} />,
+        )}
       </div>
       <label className="cq-rows">
         Rows
@@ -157,11 +198,23 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const canReverse = store?.canReverse === true;
   const canResubmit = store?.canResubmit !== false;
   // A store that can neither reject nor return/reverse has nothing to list under those tabs.
-  const tabs = STATUS_TABS.map(([key]) => key).filter((key) => (key !== "rejected" || canReject) && (key !== "reversed" || canReverse || canReturn));
+  const tabs = STATUS_TABS.map(([key]) => key).filter(
+    (key) =>
+      (key !== "rejected" || canReject) &&
+      (key !== "reversed" || canReverse || canReturn),
+  );
   const [tab, setTab] = useState(canAct ? "pending" : "all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
-  const [sort, setSort] = useState(null);
+  const layoutControl = useTableLayout("customer-request-queue", COLUMNS);
+  const displayedColumns = layoutControl.shown;
+  const sort = layoutControl.layout.sort[0]
+    ? {
+        key: layoutControl.layout.sort[0].col,
+        direction: layoutControl.layout.sort[0].desc ? "desc" : "asc",
+      }
+    : null;
+  useEffect(() => setPage(0), [JSON.stringify(layoutControl.layout)]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
   const [selected, setSelected] = useState(new Set());
@@ -179,7 +232,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const options = useMemo(
     () =>
       Object.fromEntries(
-        FILTERS.map((f) => [f.key, [...new Set(rows.map((r) => r[f.key]).filter(Boolean))].sort((a, b) => a.localeCompare(b))]),
+        FILTERS.map((f) => [
+          f.key,
+          [...new Set(rows.map((r) => r[f.key]).filter(Boolean))].sort((a, b) =>
+            a.localeCompare(b),
+          ),
+        ]),
       ),
     [rows],
   );
@@ -190,20 +248,29 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       (r) =>
         inStatusTab(tab, r.status) &&
         FILTERS.every((f) => !filters[f.key] || r[f.key] === filters[f.key]) &&
-        (!q || SEARCH_KEYS.some((k) => String(r[k] ?? r.request[k] ?? "").toLowerCase().includes(q))),
+        (!q ||
+          SEARCH_KEYS.some((k) =>
+            String(r[k] ?? r.request[k] ?? "")
+              .toLowerCase()
+              .includes(q),
+          )),
     );
-    if (sort) list = [...list].sort((a, b) => compare(a[sort.key], b[sort.key], sort.direction));
-    return list;
-  }, [rows, tab, search, filters, sort]);
+    return sortRows(list, COLUMNS, { ...layoutControl.layout, subtotals: [] });
+  }, [rows, tab, search, filters, JSON.stringify(layoutControl.layout.sort)]);
 
   const pages = Math.max(1, Math.ceil(visible.length / size));
   const current = Math.min(page, pages - 1);
   const shown = visible.slice(current * size, (current + 1) * size);
-  const hasCriteria = Boolean(search || sort || Object.values(filters).some(Boolean));
+  const hasCriteria = Boolean(
+    search || sort || Object.values(filters).some(Boolean),
+  );
   const selectable = shown.filter(pending).map((r) => r.id);
-  const allSelected = selectable.length > 0 && selectable.every((id) => selected.has(id));
+  const allSelected =
+    selectable.length > 0 && selectable.every((id) => selected.has(id));
   const someSelected = selectable.some((id) => selected.has(id));
-  const selectedIds = [...selected].filter((id) => rows.some((r) => r.id === id && pending(r)));
+  const selectedIds = [...selected].filter((id) =>
+    rows.some((r) => r.id === id && pending(r)),
+  );
 
   const toggle = (id) =>
     setSelected((s) => {
@@ -211,12 +278,11 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-  const toggleSortKey = (key) =>
-    setSort((s) => (s?.key === key ? { key, direction: s.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" }));
+  const toggleSortKey = (key) => layoutControl.sortBy(key);
   const reset = () => {
     setSearch("");
     setFilters({});
-    setSort(null);
+    layoutControl.apply({ ...layoutControl.layout, sort: [] });
     setPage(0);
   };
 
@@ -231,7 +297,11 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         const r = await runCommand("customerRequestApprove", { id });
         done.push(r.message);
       }
-      setNotice(ids.length > 1 ? `${ids.length} customer requests approved. The customers and the maker have been emailed.` : done[0]);
+      setNotice(
+        ids.length > 1
+          ? `${ids.length} customer requests approved. The customers and the maker have been emailed.`
+          : done[0],
+      );
       setSelected(new Set());
       return true;
     } catch (e) {
@@ -258,11 +328,19 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         last = await runCommand("customerRequestReject", { id, reason });
         done += 1;
       }
-      setNotice(ids.length > 1 ? `${ids.length} customer requests rejected. The customers have been emailed the reason.` : last.message);
+      setNotice(
+        ids.length > 1
+          ? `${ids.length} customer requests rejected. The customers have been emailed the reason.`
+          : last.message,
+      );
       setSelected(new Set());
       return true;
     } catch (e) {
-      setActionError(ids.length > 1 && done ? `${done} of ${ids.length} rejected; the next one failed: ${e.message}` : e.message);
+      setActionError(
+        ids.length > 1 && done
+          ? `${done} of ${ids.length} rejected; the next one failed: ${e.message}`
+          : e.message,
+      );
       return false;
     } finally {
       await reload();
@@ -275,7 +353,11 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     setBusy(true);
     setActionError("");
     try {
-      const r = await runCommand("customerRequestReturn", { id, items, remarks });
+      const r = await runCommand("customerRequestReturn", {
+        id,
+        items,
+        remarks,
+      });
       setNotice(r.message);
       return true;
     } catch (e) {
@@ -307,18 +389,43 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const empty =
     visible.length === 0 && (hasCriteria || rows.length > 0)
       ? hasCriteria
-        ? ["No matching customers", "Nothing matches your search and filters right now. Try adjusting them, or use Reset to start over."]
+        ? [
+            "No matching customers",
+            "Nothing matches your search and filters right now. Try adjusting them, or use Reset to start over.",
+          ]
         : tab === "pending"
-          ? ["Nothing needs review", "You're all caught up — nothing is waiting for approval right now."]
+          ? [
+              "Nothing needs review",
+              "You're all caught up — nothing is waiting for approval right now.",
+            ]
           : tab === "rejected"
-            ? ["No rejected customers", "Customers rejected by a checker will show up here."]
+            ? [
+                "No rejected customers",
+                "Customers rejected by a checker will show up here.",
+              ]
             : tab === "reversed"
-              ? ["No reversed customers", "Requests returned to a maker for correction, and approvals a checker reverses, will show up here."]
-              : ["No approved customers", "Customers you approve will show up here."]
-      : ["No customers yet", "Customer requests a maker sends for approval will show up here."];
+              ? [
+                  "No reversed customers",
+                  "Requests returned to a maker for correction, and approvals a checker reverses, will show up here.",
+                ]
+              : [
+                  "No approved customers",
+                  "Customers you approve will show up here.",
+                ]
+      : [
+          "No customers yet",
+          "Customer requests a maker sends for approval will show up here.",
+        ];
 
   return (
-    <div className="cq">
+    <div
+      className={
+        "cq" +
+        (layoutControl.layout.density === "comfortable"
+          ? " layout-comfortable"
+          : "")
+      }
+    >
       {store?.error && (
         <div className="cq-banner-wrap nopad">
           <div className="cq-banner" role="alert">
@@ -334,7 +441,8 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       )}
       {store?.truncated && (
         <p className="cq-truncated">
-          Showing the latest {requests.length} of {store.count} customer requests.
+          Showing the latest {requests.length} of {store.count} customer
+          requests.
         </p>
       )}
       <section className="cq-panel">
@@ -348,33 +456,40 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           {canAct && (tab === "pending" || tab === "all") && (
             <div className="cq-panel-actions">
               {canReject && (
+                <button
+                  type="button"
+                  className="cq-button danger-outline"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => {
+                    setActionError("");
+                    setRejecting(
+                      selectedIds.map((id) =>
+                        requests.find((r) => r.id === id),
+                      ),
+                    );
+                  }}
+                >
+                  <XCircle size={14} />{" "}
+                  {selectedIds.length
+                    ? `Reject (${selectedIds.length})`
+                    : "Reject"}
+                </button>
+              )}
               <button
                 type="button"
-                className="cq-button danger-outline"
+                className="cq-button primary"
                 disabled={selectedIds.length === 0 || busy}
-                onClick={() => {
-                  setActionError("");
-                  setRejecting(selectedIds.map((id) => requests.find((r) => r.id === id)));
-                }}
+                onClick={() => approve(selectedIds)}
               >
-                <XCircle size={14} /> {selectedIds.length ? `Reject (${selectedIds.length})` : "Reject"}
-              </button>
-              )}
-              <button
-              type="button"
-              className="cq-button primary"
-              disabled={selectedIds.length === 0 || busy}
-              onClick={() => approve(selectedIds)}
-            >
-              {busy ? (
-                <>
-                  <Loader /> Approving…
-                </>
-              ) : selectedIds.length ? (
-                `Approve (${selectedIds.length})`
-              ) : (
-                "Approve"
-              )}
+                {busy ? (
+                  <>
+                    <Loader /> Approving…
+                  </>
+                ) : selectedIds.length ? (
+                  `Approve (${selectedIds.length})`
+                ) : (
+                  "Approve"
+                )}
               </button>
             </div>
           )}
@@ -389,7 +504,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               setPage(0);
               setSelected(new Set());
             }}
-            count={(key) => rows.filter((r) => inStatusTab(key, r.status)).length}
+            count={(key) =>
+              rows.filter((r) => inStatusTab(key, r.status)).length
+            }
           />
         </div>
 
@@ -398,7 +515,11 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
             <div className="cq-banner" role="alert">
               <AlertCircle size={16} />
               <div>{error}</div>
-              <button type="button" aria-label="Dismiss" onClick={() => setError("")}>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => setError("")}
+              >
                 <X size={14} />
               </button>
             </div>
@@ -443,17 +564,25 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               {visible.length} of {rows.length}
             </span>
             {hasCriteria && (
-              <button type="button" className="cq-button ghost" title="Reset search, filters and sorting" onClick={reset}>
+              <button
+                type="button"
+                className="cq-button ghost"
+                title="Reset search, filters and sorting"
+                onClick={reset}
+              >
                 <RotateCcw size={12} /> Reset
               </button>
             )}
           </div>
         </div>
 
+        <LayoutToolbar control={layoutControl} grouping={false} units={false} />
         {rows.length === 0 ? (
           <div className="cq-empty plain">
             <b>Nothing to review yet</b>
-            <span>Customer requests a maker sends for approval will show up here.</span>
+            <span>
+              Customer requests a maker sends for approval will show up here.
+            </span>
           </div>
         ) : (
           <>
@@ -467,29 +596,50 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                           type="checkbox"
                           aria-label="Select all customers on this page"
                           checked={allSelected}
-                          ref={(el) => el && (el.indeterminate = someSelected && !allSelected)}
+                          ref={(el) =>
+                            el &&
+                            (el.indeterminate = someSelected && !allSelected)
+                          }
                           disabled={selectable.length === 0}
                           onChange={() =>
                             setSelected((s) => {
                               const next = new Set(s);
-                              selectable.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
+                              selectable.forEach((id) =>
+                                allSelected ? next.delete(id) : next.add(id),
+                              );
                               return next;
                             })
                           }
                         />
                       </th>
                     )}
-                    {COLUMNS.map((c) => {
+                    {displayedColumns.map((c) => {
                       const active = sort?.key === c.key;
                       return (
                         <th
                           key={c.key}
                           style={{ width: c.width }}
-                          aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+                          aria-sort={
+                            active
+                              ? sort.direction === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "none"
+                          }
                         >
-                          <button type="button" className={active ? "active" : ""} onClick={() => toggleSortKey(c.key)}>
+                          <button
+                            type="button"
+                            className={active ? "active" : ""}
+                            onClick={() => toggleSortKey(c.key)}
+                          >
                             {c.label}
-                            <span aria-hidden>{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+                            <span aria-hidden>
+                              {active
+                                ? sort.direction === "asc"
+                                  ? "↑"
+                                  : "↓"
+                                : "↕"}
+                            </span>
                           </button>
                         </th>
                       );
@@ -499,8 +649,14 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                 <tbody>
                   {shown.length === 0 ? (
                     <tr>
-                      <td colSpan={COLUMNS.length + (canAct ? 1 : 0)} className="cq-empty-cell">
-                        <div className="cq-empty" style={{ minHeight: size * 44 }}>
+                      <td
+                        colSpan={displayedColumns.length + (canAct ? 1 : 0)}
+                        className="cq-empty-cell"
+                      >
+                        <div
+                          className="cq-empty"
+                          style={{ minHeight: size * 44 }}
+                        >
                           <Inbox size={26} strokeWidth={1.5} />
                           <b>{empty[0]}</b>
                           <span>{empty[1]}</span>
@@ -510,7 +666,10 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                   ) : (
                     <>
                       {shown.map((r) => (
-                        <tr key={r.id} className={selected.has(r.id) ? "selected" : ""}>
+                        <tr
+                          key={r.id}
+                          className={selected.has(r.id) ? "selected" : ""}
+                        >
                           {canAct && (
                             <td className="cq-select">
                               {pending(r) ? (
@@ -521,7 +680,10 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                   onChange={() => toggle(r.id)}
                                 />
                               ) : (
-                                <span className={"cq-done " + statusTone(r.status)} title={r.status}>
+                                <span
+                                  className={"cq-done " + statusTone(r.status)}
+                                  title={r.status}
+                                >
                                   {r.status === "Rejected" ? (
                                     <XCircle size={17} />
                                   ) : r.status === "Returned" ? (
@@ -535,8 +697,15 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                               )}
                             </td>
                           )}
-                          {COLUMNS.map((c) => (
-                            <td key={c.key} title={c.key === "name" || c.key === "status" ? undefined : r[c.key] || undefined}>
+                          {displayedColumns.map((c) => (
+                            <td
+                              key={c.key}
+                              title={
+                                c.key === "name" || c.key === "status"
+                                  ? undefined
+                                  : r[c.key] || undefined
+                              }
+                            >
                               {c.key === "name" ? (
                                 <button
                                   type="button"
@@ -545,7 +714,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                   title={`View full details for ${r.name}`}
                                   onClick={() => setOpen(r.id)}
                                 >
-                                  <span className="cq-avatar">{initials(r.name)}</span>
+                                  <span className="cq-avatar">
+                                    {initials(r.name)}
+                                  </span>
                                   <span>{r.name}</span>
                                 </button>
                               ) : c.key === "status" ? (
@@ -555,11 +726,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                               )}
                             </td>
                           ))}
-                        </tr>
-                      ))}
-                      {Array.from({ length: size - shown.length }).map((_, i) => (
-                        <tr key={`filler-${i}`} className="cq-filler">
-                          <td colSpan={COLUMNS.length + (canAct ? 1 : 0)} />
                         </tr>
                       ))}
                     </>
@@ -591,7 +757,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           canEdit={
             canResubmit &&
             requests.find((r) => r.id === open)?.createdBy === user.username &&
-            ["Returned", "Reversed"].includes(requests.find((r) => r.id === open)?.status) &&
+            ["Returned", "Reversed"].includes(
+              requests.find((r) => r.id === open)?.status,
+            ) &&
             !requests.find((r) => r.id === open)?.sapCustomer
           }
           pending={busy}
@@ -639,7 +807,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           pending={busy}
           error={actionError}
           onConfirm={async (reason) => {
-            if (await reject(rejecting.map((r) => r.id), reason)) {
+            if (
+              await reject(
+                rejecting.map((r) => r.id),
+                reason,
+              )
+            ) {
               setRejecting(null);
               setOpen(null);
             }
@@ -675,7 +848,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           onClose={() => setReversing(null)}
         />
       )}
-      {editing && <VendorRequestScreen request={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <VendorRequestScreen
+          request={editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

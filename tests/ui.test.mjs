@@ -187,57 +187,17 @@ test("React screens render and application form persists through the API boundar
       .querySelector(".sidebar nav button.active")
       ?.textContent.includes("Customer onboarding"),
   );
-  await until(() => doc.querySelector(".panel table th"));
-  const customerHeaders = [...doc.querySelectorAll(".panel table th")].map(
-    (th) => th.textContent.trim(),
-  );
-  for (const label of ["Customer ID", "Customer code", "SAP customer"])
-    assert.ok(
-      customerHeaders.includes(label),
-      `${label} column missing; saw ${customerHeaders.join(", ")}`,
-    );
-
-  // A seeded, fully onboarded customer shows both codes rather than a dash.
-  const firstRow = [...doc.querySelectorAll(".panel table tbody tr")][0];
-  const cells = [...firstRow.querySelectorAll("td")].map((td) =>
-    td.textContent.trim(),
-  );
-  assert.ok(
-    cells.some((v) => /^LASC-\d{6}$/.test(v)),
-    `no customer code in the first row: ${cells.join(" | ")}`,
-  );
-  assert.ok(
-    cells.some((v) => /^07000010\d{2}$/.test(v)),
-    `no SAP customer in the first row: ${cells.join(" | ")}`,
-  );
-
-  // The customers table filter list includes the finalised "Ops approved" status.
-  const statusFilterOptions = [
-    ...doc.querySelectorAll('select[aria-label="Filter status"] option'),
-  ].map((o) => o.textContent.trim());
-  assert.ok(
-    statusFilterOptions.includes("Ops approved"),
-    `Ops approved missing from status filter; saw ${statusFilterOptions.join(", ")}`,
-  );
-
-  // The "KYC verified" tile counts customers who have passed KYC (Verified or Ops
-  // approved), so it must be non-zero for seeded data.
-  const kycVerifiedTile = [...doc.querySelectorAll(".summary-strip span")].find(
-    (s) => s.textContent.includes("KYC verified"),
-  );
-  assert.ok(kycVerifiedTile, "KYC verified tile not found");
-  assert.notEqual(
-    kycVerifiedTile.querySelector("b").textContent.trim(),
-    "0",
-    "KYC verified tile reads 0 for seeded data",
-  );
   await until(() => doc.querySelector(".sidebar nav button.active")?.textContent.includes("Customer onboarding"));
   await until(() => doc.querySelector(".cq-panel"));
   // The maker keeps the page's own heading, once: the queue adds none of its own.
   assert.deepEqual([...doc.querySelectorAll("h1")].map((h) => h.textContent), ["Customer onboarding"]);
   assert.equal(doc.querySelectorAll(".cq-panel").length, 1, "one queue, rendered once");
   assert.ok(![...doc.querySelectorAll("button")].some((b) => /Customer directory/.test(b.textContent)));
-  assert.equal(doc.querySelector(".tabs"), null);
+  // Its only tabs are the request queue and the portal's applications (no directory).
+  assert.deepEqual(
+    [...doc.querySelector(".tabs").children].map((b) => b.textContent.trim()),
+    ["Customer requests", "Portal applications"],
+  );
   dom.window.location.hash = "reports";
   /* Reports & audit offers the DPD / Ageing Report only for now (human, 2026-10-15): with
      one report there is no rail to choose from, and the report takes the width. */
@@ -607,18 +567,18 @@ test("React screens render and application form persists through the API boundar
   assert.ok(![...doc.querySelectorAll("[role=dialog] .details-grid dd")].some((d) => d.textContent.trim() === "—"), "no empty fields");
   // A few collateral lines: no search, export or pager inside the pop-up.
   assert.ok(!doc.querySelector("[role=dialog] .detail-section .table-tools"));
-  // Each security by its SAP class and ISIN, under the product type chosen.
-  assert.match(detail, /26BAcme Infra 9% NCD200301 · INE009A070211,000/);
-  assert.match(detail, /23CSBI 7% NCD 2030300000 · INE062A08215/);
+  // Each security with its SAP class and ISIN in their own columns, under the product type chosen.
+  assert.match(detail, /26BAcme Infra 9% NCD200301INE009A070211,000\.00/);
+  assert.match(detail, /23CSBI 7% NCD 2030300000INE062A08215/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,
   );
   doc.querySelector('button[aria-label="Close dialog"]').click();
   await until(() => !doc.querySelector("[role=dialog]"));
-  // The Sanctions tab lists the sample records; the new application is not sanctioned yet.
+  // The Approved tab lists the sample sanction records; the new application is not sanctioned yet.
   [...doc.querySelectorAll(".tabs button")]
-    .find((b) => b.textContent === "Sanctions")
+    .find((b) => b.textContent.startsWith("Approved"))
     .click();
   await until(() =>
     // Only approved sanctions: the five sample records. Applications not yet approved

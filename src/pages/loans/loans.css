@@ -8,7 +8,7 @@
   gap: 12px;
 }
 .ld-summary b {
-  font-size: 20px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 .ld-summary div,
@@ -59,7 +59,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 /* Fits its card (human, 2026-10-27): values stay on one line, but names and descriptions
    (.ld-wrap) and the headers wrap. */
@@ -68,7 +68,7 @@
 }
 .ld-table td.ld-wrap {
   min-width: 140px;
-  white-space: normal;
+  white-space: nowrap;
 }
 .ld-table th button {
   all: unset;
@@ -129,7 +129,7 @@
   flex-wrap: wrap;
   padding: 12px 0 2px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .ld-foot-right {
   display: flex;
@@ -206,7 +206,7 @@
   align-items: center;
   gap: 8px;
   padding-top: 22px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .ld-busy {
   display: inline-flex;
@@ -255,7 +255,7 @@
 }
 .dd-approval dd {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink);
   overflow-wrap: anywhere;

@@ -10,6 +10,7 @@ import {
   Building2,
   Database,
   FileText,
+  GitBranch,
   HandCoins,
   Landmark,
   Layers,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
+  ["lifecycle", "Application lifecycle", GitBranch],
   ["customers", "Customer onboarding", Users],
   ["collateralmaster", "Collateral master maintenance", Database],
   ["proposals", "Applications & sanctions", FileText],
@@ -52,6 +54,7 @@ export const NAV_GROUPS = {
 export const DESC = {
   overview:
     "A clear view of your lending portfolio, collateral and daily operations.",
+  lifecycle: "Follow every phase of the loan journey, from customer onboarding to facility closure.",
   customers: "Onboard customers, review documents and track KYC readiness.",
   collateralmaster:
     "Create and maintain the SAP security classes that collateral is recorded against.",

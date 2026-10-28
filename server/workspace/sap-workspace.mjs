@@ -279,12 +279,13 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
 /* The workspace, read from SAP now. Every list is required but the security names. */
 export async function loadWorkspace() {
   try {
+    const partnersRead = readBusinessPartners(lasSancService());
     const [applications, drawdowns, partners, securities, receipts, allocations, fees] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
-      readBusinessPartners(lasSancService()),
+      partnersRead,
       // Only the security names: the lines carry their own figures.
-      readCollateralMaster(null, sapService("trmSecClass"), lasSancService()).catch(() => []),
+      readCollateralMaster(null, sapService("trmSecClass"), lasSancService(), partnersRead).catch(() => []),
       // Required: the duplicate-UTR check and the four-eyes rule read the receipts.
       readReceiptRows(sapService("lasReceipt")),
       // Only the receipts' allocation lines: without them the receipts still show.

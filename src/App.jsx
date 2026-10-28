@@ -27,6 +27,7 @@ import { LoansPage } from "./pages/LoansPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { MasterDataPage } from "./pages/MasterDataPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
+import { LifecyclePage } from "./pages/LifecyclePage.jsx";
 import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
 import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
@@ -46,6 +47,7 @@ const POLL_MS = 10000;
 /* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
 const PAGES = {
   overview: OverviewPage,
+  lifecycle: LifecyclePage,
   customers: CustomersPage,
   collateralmaster: CollateralMasterPage,
   proposals: ApplicationsPage,
@@ -111,52 +113,56 @@ export function App() {
   /* Each read of the workspace is numbered, so an older read that answers late never
      replaces a newer one (a background refresh overtaken by a command's reload). */
   const reads = useRef(0);
+  const lastRead = useRef(0);
   // Resolves with the fresh workspace (undefined when it could not be read).
   async function reload() {
     const n = ++reads.current;
     try {
       const fresh = await getWorkspace();
-      if (n === reads.current) setData(fresh);
-      setError("");
+      if (n === reads.current) {
+        setData(fresh);
+        setError("");
+        lastRead.current = Date.now();
+      }
       return fresh;
     } catch (e) {
-      setError(e.message);
+      if (n === reads.current) setError(e.message);
     }
   }
   useEffect(() => {
     if (user) reload();
   }, [user]);
-  /* Every button click on a screen re-reads the workspace from SAP in the background (human,
-     2026-10-27), so each screen shows what SAP holds now, and the screens that read SAP's
-     lists (sanctions, drawdowns) read them again with it. One read at a time, at most one
-     every 5 seconds, none while a command runs (it reloads anyway), and none for a click
-     inside a dialog or a form being filled in. A failed refresh keeps what the screen had. */
-  /* And every POLL_MS on its own (human, 2026-10-27), whatever screen is open, so every
-     screen and tab, the ones not in use too, holds SAP's latest data when it is opened. */
+  /* Refresh visible screens on the normal polling interval. Clicks and returning to the
+     tab only refresh when that interval has elapsed, rather than rereading SAP for every
+     filter or tab. Hidden browser tabs pause their polling. Saves always reload. */
   const busyNow = useRef(false);
   busyNow.current = busy;
   useEffect(() => {
     if (!user) return;
-    let last = 0,
-      running = false;
+    let running = false;
     const refresh = () => {
-      if (running || busyNow.current) return;
+      if (running || busyNow.current || document.visibilityState === "hidden" || Date.now() - lastRead.current < POLL_MS) return;
       running = true;
-      last = Date.now();
       const n = ++reads.current;
       getWorkspace()
-        .then((fresh) => n === reads.current && setData(fresh), () => {})
+        .then((fresh) => {
+          if (n !== reads.current) return;
+          setData(fresh);
+          lastRead.current = Date.now();
+        }, () => {})
         .finally(() => (running = false));
     };
     const onClick = (e) => {
       const button = e.target.closest?.("button");
       if (!button || button.closest("[role=dialog], form, .vr-screen, .cq-dialog, .cq-modal")) return;
-      if (Date.now() - last >= 5000) refresh();
+      refresh();
     };
     document.addEventListener("click", onClick);
+    document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, POLL_MS);
     return () => {
       document.removeEventListener("click", onClick);
+      document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
     };
   }, [user]);

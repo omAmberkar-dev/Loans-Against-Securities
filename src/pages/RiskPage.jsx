@@ -95,6 +95,7 @@ export function RiskPage() {
           <Table
             cols={[
               facilityNoCol(),
+              { key: "applicationId", label: "Application ID" },
               { key: "name", label: "Customer" },
               { key: "customerCode", label: "Customer code" },
               {

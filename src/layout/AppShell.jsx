@@ -7,7 +7,7 @@
  * Desktop shows the sidebar with its labels; a tablet folds it to an icon rail (each
  * item's description is its tooltip); a phone hides it behind the menu button.
  */
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Clock } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Illustration } from "../components/Illustration.jsx";
@@ -36,31 +36,15 @@ export function AppShell({ children }) {
      Onboarding Approval", without the shared description. The maker (and admin) keep the
      page's own heading. */
   const approvalsHeading = page === "customers" && checker && !maker;
-  /* The sidebar folded to its icon rail, for more room on the page (human, 2026-10-26), and
-     opening by itself while pointed at (app.css): the default (human, 2026-10-27). Pinned
-     open with the navbar's fold button; the choice is remembered in this browser. Each icon
-     keeps its page's description as its tooltip. */
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("las-sidebar") !== "open";
-    } catch {
-      return true;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("las-sidebar", collapsed ? "collapsed" : "open");
-    } catch {
-      // Storage refused (a private window): the choice lasts for this visit only.
-    }
-  }, [collapsed]);
+  // The rail opens on hover or keyboard focus; mobile keeps its menu button.
   return (
-    <div className={"app" + (collapsed ? " nav-collapsed" : "")}>
-      <Navbar collapsed={collapsed} onToggleSidebar={() => setCollapsed(!collapsed)} />
+    <div className="app nav-collapsed">
+      <Navbar />
       <div className="app-body">
         <Sidebar />
         <div className="main">
           <main className="content">
+            <div className="surface-arches" aria-hidden="true" />
             <PageHeader
               icon={overview ? undefined : current[2]}
               breadcrumb={["Workspace", current[1]]}
@@ -74,9 +58,9 @@ export function AppShell({ children }) {
               description={approvalsHeading ? undefined : DESC[page] || DESC.overview}
               illustration={
                 overview ? (
-                  <Illustration name="bank" size={170} />
+                  <Illustration name="bank" size={110} />
                 ) : PAGE_ART[page] ? (
-                  <Illustration name={PAGE_ART[page]} size={118} />
+                  <Illustration name={PAGE_ART[page]} size={88} />
                 ) : undefined
               }
               actions={

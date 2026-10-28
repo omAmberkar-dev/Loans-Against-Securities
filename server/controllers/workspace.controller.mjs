@@ -2,6 +2,7 @@ import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapState } from "./customer-request-sap.controller.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
+import { sanctionRecords } from "../integrations/sap/loan-sanction.mjs";
 
 /* GET /api/state — the whole workspace as the client sees it, read from SAP now: LAS keeps no
    data of its own (sap-workspace.mjs). The customer requests are SAP's rows too
@@ -9,7 +10,14 @@ import { snapshot, stressTest } from "../services/index.mjs";
    empty with the reason, never the rest of the screens. */
 export async function getState({ res }) {
   const [s, requests] = await Promise.all([loadWorkspace(), sapState()]);
-  return sendJson(res, 200, { ...snapshot(s), ...requests });
+  const workspace = snapshot(s);
+  // The sanction/workbench list uses the same SAP rows and valuations already read.
+  // Opening those screens must not read the entire loan book a second time.
+  const sanctions = {
+    source: "sap",
+    records: sanctionRecords(s.sapRows.applications, s, (p) => workspace.valuations[p.id]?.outstanding || 0),
+  };
+  return sendJson(res, 200, { ...workspace, ...requests, sanctions });
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.

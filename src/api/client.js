@@ -4,7 +4,24 @@
  */
 import { httpFailureMessage } from "../utils/messages.js";
 
-export async function request(path, payload) {
+// Share only reads that are still running. Completed data is never cached, and a
+// mutation separates reads made before it from its post-save refresh.
+const pendingReads = new Map();
+export function request(path, payload, { fresh = false } = {}) {
+  if (payload) {
+    pendingReads.clear();
+    return sendRequest(path, payload).finally(() => pendingReads.clear());
+  }
+  if (fresh) pendingReads.delete(path);
+  if (pendingReads.has(path)) return pendingReads.get(path);
+  const pending = sendRequest(path).finally(() => {
+    if (pendingReads.get(path) === pending) pendingReads.delete(path);
+  });
+  pendingReads.set(path, pending);
+  return pending;
+}
+
+async function sendRequest(path, payload) {
   const r = await fetch("/api" + path, {
     credentials: "same-origin",
     ...(payload

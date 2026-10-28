@@ -8,6 +8,7 @@
  * Demark All. The fees are posted to SAP when the checker's Approve generates the deal.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { TableTotals } from "../components/TableTotals.jsx";
 import { Plus, Trash2 } from "lucide-react";
 import { getFeeFlowTypes } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
@@ -16,7 +17,12 @@ import { indian, parseAmount } from "../utils/amount.js";
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
 let next = 0;
-export const newFee = () => ({ key: `fee-${++next}`, flowType: "", amount: "", date: "" });
+export const newFee = () => ({
+  key: `fee-${++next}`,
+  flowType: "",
+  amount: "",
+  date: "",
+});
 /* SAP's fee table (ZFS_LAS_WEB_T005) holds one fee per sanction or drawdown. */
 export const MAX_FEES = 1;
 
@@ -24,7 +30,12 @@ export const MAX_FEES = 1;
 let flowTypes;
 export const loadFeeFlowTypes = () =>
   (flowTypes ??= getFeeFlowTypes()
-    .then((r) => r.records.map((t) => ({ value: t.code, label: t.name ? `${t.code} - ${t.name}` : t.code })))
+    .then((r) =>
+      r.records.map((t) => ({
+        value: t.code,
+        label: t.name ? `${t.code} - ${t.name}` : t.code,
+      })),
+    )
     .catch((e) => {
       flowTypes = undefined;
       throw e;
@@ -32,15 +43,21 @@ export const loadFeeFlowTypes = () =>
 
 /* The rows as they are submitted: the flow type's code, a plain amount, the date. */
 export const serializeFees = (rows) =>
-  rows.map((r) => ({ flowType: r.flowType, amount: parseAmount(r.amount).value, date: r.date }));
+  rows.map((r) => ({
+    flowType: r.flowType,
+    amount: parseAmount(r.amount).value,
+    date: r.date,
+  }));
 
 /* The first problem with the submitted rows (serializeFees), or "": the server's rules. */
 export function feeProblem(fees) {
   for (const [i, f] of fees.entries()) {
     const n = `Fee/Charges row ${i + 1}: `;
     if (!f.flowType) return n + "select a flow type.";
-    if (!(f.amount > 0)) return n + "enter an amount above zero, e.g. 10,000 or 10K.";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || "")) return n + "enter a valid date.";
+    if (!(f.amount > 0))
+      return n + "enter an amount above zero, e.g. 10,000 or 10K.";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || ""))
+      return n + "enter a valid date.";
   }
   return "";
 }
@@ -59,15 +76,27 @@ export function FeeCharges({ value: rows, onChange, error }) {
   useEffect(() => {
     let open = true;
     loadFeeFlowTypes().then(
-      (list) => open && setTypes({ loading: false, list, error: list.length ? "" : "No fee flow types are configured yet (trmDealItem.defaults.FeeFlowTypes)." }),
+      (list) =>
+        open &&
+        setTypes({
+          loading: false,
+          list,
+          error: list.length
+            ? ""
+            : "No fee flow types are configured yet (trmDealItem.defaults.FeeFlowTypes).",
+        }),
       (e) => open && setTypes({ loading: false, list: [], error: e.message }),
     );
     return () => {
       open = false;
     };
   }, []);
-  const set = (key, patch) => change(latest.current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const toggle = (key) => setMarked((m) => (m.includes(key) ? m.filter((k) => k !== key) : [...m, key]));
+  const set = (key, patch) =>
+    change(latest.current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const toggle = (key) =>
+    setMarked((m) =>
+      m.includes(key) ? m.filter((k) => k !== key) : [...m, key],
+    );
   return (
     <div style={{ gridColumn: "1 / -1" }}>
       {types.error && (
@@ -75,13 +104,23 @@ export function FeeCharges({ value: rows, onChange, error }) {
           {types.error}
         </div>
       )}
-      <div className="table-wrap" style={{ border: "1px solid var(--line)", borderRadius: 6 }}>
-        <table style={{ tableLayout: "fixed", minWidth: 560 }} aria-label="Fee/Charges">
+      <div
+        className="table-wrap"
+        style={{ border: "1px solid var(--line)", borderRadius: 6 }}
+      >
+        <table
+          style={{ tableLayout: "fixed", minWidth: 560 }}
+          aria-label="Fee/Charges"
+        >
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }} />
               <th style={cell}>Flow Type *</th>
-              <th style={{ ...cell, width: 170 }} className="numeric" data-tip="Type 10,000, 10K, 1L or 1Cr.">
+              <th
+                style={{ ...cell, width: 170 }}
+                className="numeric"
+                data-tip="Type 10,000, 10K, 1L or 1Cr."
+              >
                 Amount (₹) *
               </th>
               <th style={{ ...cell, width: 160 }}>Date *</th>
@@ -107,7 +146,13 @@ export function FeeCharges({ value: rows, onChange, error }) {
                       onChange={(v) => set(r.key, { flowType: v })}
                       disabled={types.loading || !types.list.length}
                       busy={types.loading}
-                      placeholder={types.loading ? "Loading…" : types.error ? "Unavailable" : "Select…"}
+                      placeholder={
+                        types.loading
+                          ? "Loading…"
+                          : types.error
+                            ? "Unavailable"
+                            : "Select…"
+                      }
                     />
                   </td>
                   <td style={cell}>
@@ -121,12 +166,18 @@ export function FeeCharges({ value: rows, onChange, error }) {
                       // Leaving the field rewrites a readable amount as its figure.
                       onBlur={() => {
                         const a = parseAmount(r.amount);
-                        if (!a.error && a.value != null) set(r.key, { amount: indian(a.value) });
+                        if (!a.error && a.value != null)
+                          set(r.key, { amount: indian(a.value) });
                       }}
                     />
                   </td>
                   <td style={cell}>
-                    <input type="date" aria-label={`Date, fee ${i + 1}`} value={r.date} onChange={(e) => set(r.key, { date: e.target.value })} />
+                    <input
+                      type="date"
+                      aria-label={`Date, fee ${i + 1}`}
+                      value={r.date}
+                      onChange={(e) => set(r.key, { date: e.target.value })}
+                    />
                   </td>
                 </tr>
               ))
@@ -138,6 +189,15 @@ export function FeeCharges({ value: rows, onChange, error }) {
               </tr>
             )}
           </tbody>
+          <TableTotals
+            rows={rows}
+            columns={[
+              null,
+              null,
+              { key: "amount", export: (r) => parseAmount(r.amount).value },
+              null,
+            ]}
+          />
         </table>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
@@ -145,8 +205,15 @@ export function FeeCharges({ value: rows, onChange, error }) {
           type="button"
           secondary
           disabled={rows.length >= MAX_FEES}
-          tip={rows.length >= MAX_FEES ? "SAP keeps one Fee/Charge per sanction or drawdown." : undefined}
-          onClick={() => latest.current.length < MAX_FEES && change([...latest.current, newFee()])}
+          tip={
+            rows.length >= MAX_FEES
+              ? "SAP keeps one Fee/Charge per sanction or drawdown."
+              : undefined
+          }
+          onClick={() =>
+            latest.current.length < MAX_FEES &&
+            change([...latest.current, newFee()])
+          }
         >
           <Plus size={15} />
           Add Charges
@@ -163,10 +230,20 @@ export function FeeCharges({ value: rows, onChange, error }) {
           <Trash2 size={15} />
           Delete Marked
         </Button>
-        <Button type="button" secondary disabled={!rows.length} onClick={() => setMarked(rows.map((r) => r.key))}>
+        <Button
+          type="button"
+          secondary
+          disabled={!rows.length}
+          onClick={() => setMarked(rows.map((r) => r.key))}
+        >
           Mark All
         </Button>
-        <Button type="button" secondary disabled={!marked.length} onClick={() => setMarked([])}>
+        <Button
+          type="button"
+          secondary
+          disabled={!marked.length}
+          onClick={() => setMarked([])}
+        >
           Demark All
         </Button>
       </div>
@@ -198,7 +275,10 @@ export function FeeSummary({ fees, postedOn = "the deal" }) {
   }, []);
   if (!fees?.length) return <p className="muted">No fees or charges.</p>;
   return (
-    <div className="table-wrap" style={{ border: "1px solid var(--line)", borderRadius: 6 }}>
+    <div
+      className="table-wrap"
+      style={{ border: "1px solid var(--line)", borderRadius: 6 }}
+    >
       <table aria-label="Fees and charges" style={{ minWidth: 0 }}>
         <thead>
           <tr>
@@ -218,13 +298,24 @@ export function FeeSummary({ fees, postedOn = "the deal" }) {
                 {indian(f.amount)}
               </td>
               <td style={cell}>{shownDate(f.date)}</td>
-              <td style={cell}>{f.posted ? `Posted on ${f.transactionNo || postedOn}` : "Posted on approval"}</td>
+              <td style={cell}>
+                {f.posted
+                  ? `Posted on ${f.transactionNo || postedOn}`
+                  : "Posted on approval"}
+              </td>
             </tr>
           ))}
         </tbody>
+        <TableTotals
+          rows={fees}
+          columns={[null, { key: "amount" }, null, null]}
+        />
       </table>
     </div>
   );
 }
 /* "2026-10-14" → "14-10-2026". */
-const shownDate = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || "") ? iso.slice(0, 10).split("-").reverse().join("-") : iso || "—");
+const shownDate = (iso) =>
+  /^\d{4}-\d{2}-\d{2}/.test(iso || "")
+    ? iso.slice(0, 10).split("-").reverse().join("-")
+    : iso || "—";

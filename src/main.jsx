@@ -29,6 +29,7 @@ import "./styles/app.css";
 import "./styles/reports.css";
 import "./styles/vendorRequest.css";
 import "./styles/customerQueue.css";
+import "./styles/reportingTheme.css";
 import { App } from "./App.jsx";
 import { TooltipLayer } from "./components/Tooltip.jsx";
 

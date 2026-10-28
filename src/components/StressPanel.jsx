@@ -86,6 +86,7 @@ export function StressPanel({
               name={`Stress ${shock}%`}
               cols={[
                 facilityNoCol(),
+                { key: "applicationId", label: "Application ID" },
                 {
                   key: "customerId",
                   label: "Customer",

@@ -216,7 +216,7 @@ test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI card
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements3/);
   // The all-time insights: their own scope, and no figures LAS cannot read.
   const overall = [...a.doc.querySelectorAll(".dpd > .dpd-results")].at(-1).textContent;
-  assert.match(overall, /not the generated report's figures/);
+  assert.match(overall, /The Analysis above has the generated report's figures as of its key date/);
   assert.match(overall, /No All-Time Insights Available.*ZFS_LMSDEMO_T012 and T013/);
   assert.doesNotMatch(overall, /\d,\d\d\.\d\d/, "no amounts");
   a.dom.window.close();
@@ -654,7 +654,8 @@ test("DPD / Ageing Report: amounts in more than one currency are not added up", 
     a.cells().map((c) => c[5]),
     ["INR", "INR", "USD"],
   );
-  assert.match(a.doc.querySelectorAll(".dpd > .dpd-results")[0].textContent, /The report holds amounts in INR, USD\. Totals and charts are not shown/);
+  assert.match(a.doc.querySelectorAll(".dpd > .dpd-results")[0].textContent, /The report holds amounts in INR, USD\. Table totals are shown separately for each currency/);
+  assert.match(a.table().querySelector("tfoot").textContent, /INR 12,65,000.00 · USD 0.00/);
   assert.equal(a.doc.querySelector(".dpd-facts"), null);
   assert.deepEqual(a.cards(), []);
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Overall Portfolio Insights (All-Time)"], "no Analysis");

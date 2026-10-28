@@ -32,14 +32,11 @@ function useReceiptColumns() {
     customer: {
       key: "customerName",
       label: "Customer",
-      render: (r) => (
-        <>
-          {r.customerName || customerName(r.proposalId)}
-          <small>{r.customerCode || r.proposalId}</small>
-        </>
-      ),
-      export: (r) => `${r.customerCode || ""} ${r.customerName || customerName(r.proposalId)}`.trim(),
+      render: (r) => r.customerName || customerName(r.proposalId),
+      export: (r) => r.customerName || customerName(r.proposalId),
     },
+    customerCode: { key: "customerCode", label: "Customer code" },
+    proposalId: { key: "proposalId", label: "Application ID" },
     sanctionNo: { key: "sanctionNo", label: "Sanction", render: (r) => dash(r.sanctionNo) },
     disbursementNo: { key: "disbursementNo", label: "Disbursement", render: (r) => dash(r.disbursementNo) },
     purpose: {
@@ -56,51 +53,13 @@ function useReceiptColumns() {
     },
     receiptDate: { key: "date", label: "Receipt Date", render: (r) => date(r.date), export: (r) => date(r.date) },
     amount: { key: "amount", label: "Receipt Amount (₹)", render: (r) => num(r.amount) },
-    // Paired: a value with its detail beneath, so a row fits the card without scrolling.
-    customerCo: {
-      key: "customerName",
-      label: "Customer · Company Code",
-      render: (r) => {
-        const name = r.customerName || customerName(r.proposalId);
-        return (
-          <>
-            <span className="rc-clip" title={name}>
-              {name}
-            </span>
-            <span className="rc-sub">
-              {r.customerCode || r.proposalId}
-              {r.companyCode ? ` · Company Code ${r.companyCode}` : ""}
-            </span>
-          </>
-        );
-      },
-      export: (r) => `${r.customerCode || ""} ${r.customerName || customerName(r.proposalId)} ${r.companyCode || ""}`.trim(),
-    },
-    sanctionDisb: {
-      key: "sanctionNo",
-      label: "Sanction · Disbursement",
-      render: (r) => (
-        <>
-          {dash(r.sanctionNo)}
-          <span className="rc-sub">{r.disbursementNo ? `Disbursement ${r.disbursementNo}` : "—"}</span>
-        </>
-      ),
-      export: (r) => `${r.sanctionNo || ""} ${r.disbursementNo || ""}`.trim(),
-    },
-    utrPair: {
+    utrNo: {
       key: "utrNo",
-      label: "UTR No. · UTR Type",
-      render: (r) =>
-        r.utrNo ? (
-          <>
-            {r.utrNo}
-            <span className="rc-sub">{utrTypeLabel(r.utrType)}</span>
-          </>
-        ) : (
-          dash(r.reference)
-        ),
-      export: (r) => (r.utrNo ? `${r.utrNo} ${utrTypeLabel(r.utrType)}` : r.reference || ""),
+      label: "UTR No.",
+      render: (r) => r.utrNo || dash(r.reference),
+      export: (r) => r.utrNo || r.reference || "",
     },
+    utrType: { key: "utrType", label: "UTR Type", render: (r) => r.utrType ? utrTypeLabel(r.utrType) : "", export: (r) => r.utrType ? utrTypeLabel(r.utrType) : "" },
     status: {
       key: "status",
       label: "Status",
@@ -121,7 +80,7 @@ function ReceiptApprovalTab() {
   return (
     <Panel className="rc-card" title="Receipts to be approved" subtitle="Customer receipts pending verification before they are applied">
       <Table
-        cols={[c.id, c.customerCo, c.sanctionDisb, c.purpose, c.utrPair, c.receiptDate, c.amount, { key: "createdBy", label: "Maker" }, c.status]}
+        cols={[c.id, c.customer, c.customerCode, c.proposalId, c.companyCode, c.sanctionNo, c.disbursementNo, c.purpose, c.utrNo, c.utrType, c.receiptDate, c.amount, { key: "createdBy", label: "Maker" }, c.status]}
         rows={rows}
         name="Receipts awaiting approval"
         onRow={(r) => setModal({ type: "receipt", id: r.id })}
@@ -145,7 +104,7 @@ function ApprovedReceiptsTab() {
     >
       <Table
         cols={[
-          c.id, c.customerCo, c.sanctionDisb, c.purpose, c.utrPair, c.receiptDate, c.amount,
+          c.id, c.customer, c.customerCode, c.proposalId, c.companyCode, c.sanctionNo, c.disbursementNo, c.purpose, c.utrNo, c.utrType, c.receiptDate, c.amount,
           { key: "approvedBy", label: "Approved by", render: (r) => r.approvedBy || "—" },
         ]}
         rows={rows}
@@ -167,20 +126,16 @@ function CompletedAllocationsTab() {
     <Panel className="rc-card" title="Allocations" subtitle="Receipts applied against customer dues">
       <Table
         cols={[
-          c.id, c.customerCo, c.sanctionDisb, c.utrPair, c.amount,
+          c.id, c.customer, c.customerCode, c.proposalId, c.companyCode, c.sanctionNo, c.disbursementNo, c.utrNo, c.utrType, c.amount,
           { key: "allocated", label: "Allocated (₹)", render: (r) => num(r.allocated) },
           { key: "unallocated", label: "Unallocated (₹)", render: (r) => num(r.unallocated) },
           {
             key: "allocatedOn",
             label: "Allocation Date",
-            render: (r) => (
-              <>
-                {r.allocatedOn ? date(r.allocatedOn) : "—"}
-                {r.allocatedBy && <span className="rc-sub">by {r.allocatedBy}</span>}
-              </>
-            ),
-            export: (r) => `${r.allocatedOn ? date(r.allocatedOn) : ""} ${r.allocatedBy || ""}`.trim(),
+            render: (r) => r.allocatedOn ? date(r.allocatedOn) : "—",
+            export: (r) => r.allocatedOn ? date(r.allocatedOn) : "",
           },
+          { key: "allocatedBy", label: "Allocated by" },
           c.status,
         ]}
         rows={rows}

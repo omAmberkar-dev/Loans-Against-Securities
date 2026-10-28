@@ -10,11 +10,10 @@
  * application is from the Sanction screen; the list has no Action column.
  */
 import React, { useEffect, useState } from "react";
-import { ArrowUpDown, Search } from "lucide-react";
 import { Badge } from "../../components/Badge.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
-import { Pager } from "./Pager.jsx";
+import { Table } from "../../components/Table.jsx";
 import { INTEREST_CATEGORIES, labelOf } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
@@ -23,9 +22,29 @@ import { date } from "../../utils/format.js";
 /* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
   // SAP's number for the drawdown request (LasDrawdown SrNo), named as the business does.
-  ["drawdownNo", "Drawdown Request ID", (r) => r.drawdownNo || r.requestId, "request"],
+  [
+    "drawdownNo",
+    "Drawdown Request ID",
+    (r) => r.drawdownNo || r.requestId,
+    "request",
+  ],
+  [
+    "requestSource",
+    "Request source",
+    (r) => (r.drawdownNo ? "SAP" : "LAS request; no SAP number"),
+  ],
   // The drawdown's TRM deal, which SAP makes when the checker approves: the link.
-  ["transactionNo", "Drawdown No", (r) => r.transactionNo || NOT_ASSIGNED, "link"],
+  [
+    "transactionNo",
+    "Drawdown No",
+    (r) => r.transactionNo || NOT_ASSIGNED,
+    "link",
+  ],
+  [
+    "numberingNote",
+    "Drawdown numbering",
+    (r) => (r.transactionNo ? "" : notAssignedWhy(r)),
+  ],
   ["facilityNo", "Facility No", (r) => r.facilityNo, "facility"],
   ["bp", "BP", (r) => r.bp],
   ["bpName", "BP Name", (r) => r.bpName],
@@ -33,20 +52,27 @@ const COLS = [
   ["productDesc", "Product Description", (r) => r.productDesc || ""],
   ["startDate", "Start Date", (r) => date(r.startDate), "date"],
   ["endDate", "End Date", (r) => date(r.endDate), "date"],
-  ["amount", "Drawdown Amount", (r) => (r.amount == null ? "–" : fmtAmount(r.amount, r.currency || "INR")), "num"],
+  [
+    "amount",
+    "Drawdown Amount",
+    (r) => (r.amount == null ? "–" : fmtAmount(r.amount, r.currency || "INR")),
+    "num",
+  ],
   ["currency", "Currency", (r) => r.currency],
-  ["interestCategory", "Fixed / Variable", (r) => labelOf(INTEREST_CATEGORIES, r.interestCategory)],
+  [
+    "interestCategory",
+    "Fixed / Variable",
+    (r) => labelOf(INTEREST_CATEGORIES, r.interestCategory),
+  ],
   ["status", "Status", (r) => r.status, "status"],
 ];
-/* The columns of free text, which wrap (loans.css .ld-wrap); every other value stays whole. */
-const WRAPS = ["bpName", "productDesc"];
-const sortValue = (key, r) => (key === "drawdownNo" ? r.drawdownNo || r.requestId : r[key]) ?? "";
-
 /* The Drawdown No cell: the link to the drawdown's detail. Every row has one; a drawdown
    SAP has not given its number yet (it does on the checker's approval) says so, and why. */
 const NOT_ASSIGNED = "Not assigned yet";
 const notAssignedWhy = (r) =>
-  r.status === "Rejected" ? "Rejected: SAP gives no Drawdown No" : "SAP assigns it when the checker approves";
+  r.status === "Rejected"
+    ? "Rejected: SAP gives no Drawdown No"
+    : "SAP assigns it when the checker approves";
 function DrawdownNo({ r, onOpen }) {
   return (
     <>
@@ -58,20 +84,20 @@ function DrawdownNo({ r, onOpen }) {
       >
         {r.transactionNo || NOT_ASSIGNED}
       </button>
-      {!r.transactionNo && <small className="ld-sub">{notAssignedWhy(r)}</small>}
     </>
   );
 }
 
 /* The Drawdown Request ID cell: SAP's number for the request, as text. */
-const RequestId = ({ r }) => (
-  <>
-    {r.drawdownNo || r.requestId}
-    {!r.drawdownNo && <small className="ld-sub">LAS request; no SAP number</small>}
-  </>
-);
+const RequestId = ({ r }) => <>{r.drawdownNo || r.requestId}</>;
 
-export function DrawdownList({ drawdowns: rows, loading = false, error = "", onOpen, active = true }) {
+export function DrawdownList({
+  drawdowns: rows,
+  loading = false,
+  error = "",
+  onOpen,
+  active = true,
+}) {
   // Each row's product description from SAP's product types (none until they load),
   // read once the tab is first shown.
   const [types, setTypes] = useState(null);
@@ -82,40 +108,23 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
       () => {},
     );
   }, [active, types]);
-  const all = rows.map((r) => ({ ...r, productDesc: r.productDesc || types?.get(r.productType) || "" }));
+  const all = rows.map((r) => ({
+    ...r,
+    productDesc: r.productDesc || types?.get(r.productType) || "",
+  }));
   const [status, setStatus] = useState("pending");
   const drawdowns = all.filter((r) => inStatusTab(status, r.status));
-  // A column with nothing in it on any row is left out (the numbers' columns always stay).
-  const shownCols = COLS.filter(
-    ([, , show, kind]) => kind === "link" || kind === "request" || !drawdowns.length || drawdowns.some((r) => !["", "–", "—"].includes(String(show(r) ?? "").trim())),
-  );
-  const [search, setSearch] = useState(""),
-    [size, setSize] = useState(20),
-    [sort, setSort] = useState({ key: "startDate", dir: -1 }),
-    [page, setPage] = useState(0);
-  const has = (text, q) => String(text).toLowerCase().includes(q.trim().toLowerCase());
-  const list = drawdowns
-    .filter((r) => !search || COLS.some(([, , show]) => has(show(r), search)))
-    .sort((a, b) => {
-      const x = sortValue(sort.key, a),
-        y = sortValue(sort.key, b);
-      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir;
-    });
-  useEffect(() => setPage(0), [search, size, status]);
-  const pages = Math.max(1, Math.ceil(list.length / size)),
-    current = Math.min(page, pages - 1);
-  const shown = list.slice(current * size, current * size + size);
-  const reset = () => {
-    setSearch("");
-    setSort({ key: "startDate", dir: -1 });
-  };
   const cell = (r, k, show, kind) =>
     kind === "link" ? (
       <DrawdownNo r={r} onOpen={onOpen} />
     ) : kind === "request" ? (
       <RequestId r={r} />
     ) : kind === "status" ? (
-      r.status ? <Badge>{r.status}</Badge> : "–"
+      r.status ? (
+        <Badge>{r.status}</Badge>
+      ) : (
+        "–"
+      )
     ) : kind === "facility" ? (
       r.facilityNo || "–"
     ) : (
@@ -129,69 +138,38 @@ export function DrawdownList({ drawdowns: rows, loading = false, error = "", onO
           <p>Drawdowns as SAP numbers them. Select a Drawdown No to open it.</p>
         </div>
       </header>
-      <StatusTabs active={status} onSelect={setStatus} count={(key) => all.filter((r) => inStatusTab(key, r.status)).length} />
-      <div className="ld-filters">
-        <div className="search">
-          <Search size={15} />
-          <input aria-label="Search drawdowns" placeholder="Search all columns" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <label className="ld-rows">
-          Rows
-          <select aria-label="Rows per page" value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {[10, 20, 50, 100].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <button className="button secondary" onClick={reset}>
-          RESET
-        </button>
-      </div>
+      <StatusTabs
+        active={status}
+        onSelect={setStatus}
+        count={(key) => all.filter((r) => inStatusTab(key, r.status)).length}
+      />
       {error && (
         <div className="error" role="alert">
           The drawdowns could not be loaded: {error}
         </div>
       )}
-      <div className="table-wrap">
-        <table className="ld-table">
-          <thead>
-            <tr>
-              {shownCols.map(([k, label, , kind]) => (
-                <th key={k} className={kind === "num" ? "numeric" : undefined}>
-                  <button onClick={() => setSort({ key: k, dir: sort.key === k ? -sort.dir : 1 })}>
-                    {label}
-                    <ArrowUpDown size={11} />
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.id}>
-                {shownCols.map(([k, , show, kind]) => (
-                  <td key={k} className={kind === "num" ? "numeric" : WRAPS.includes(k) ? "ld-wrap" : undefined}>
-                    {cell(r, k, show, kind)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {loading ? (
-          <p className="ld-busy">
-            <Loader label="Loading drawdowns" /> Loading drawdowns…
-          </p>
-        ) : (
-          !list.length && <div className="empty">No drawdowns found.</div>
-        )}
-      </div>
-      <footer className="ld-foot">
-        <span>
-          {list.length} drawdown{list.length === 1 ? "" : "s"}
-        </span>
-        <Pager page={current} pages={pages} onPage={setPage} />
-      </footer>
+      <Table
+        cols={COLS.map(([key, label, show, kind]) => ({
+          key,
+          label,
+          keep: kind === "link" || kind === "request",
+          numeric: kind === "num",
+          amount: kind === "num",
+          render: (r) => cell(r, key, show, kind),
+          export: kind === "num" ? (r) => r.amount : show,
+        }))}
+        rows={drawdowns}
+        name="drawdowns"
+        layoutId="drawdown-register"
+        tableClassName="ld-table"
+        initialPageSize={20}
+        initialSort={[{ col: "startDate", desc: true }]}
+      />
+      {loading && (
+        <p className="ld-busy">
+          <Loader label="Loading drawdowns" /> Loading drawdowns…
+        </p>
+      )}
     </section>
   );
 }

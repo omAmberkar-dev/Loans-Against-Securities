@@ -140,7 +140,8 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   // A facility with no LAS application: a link too, its row saying why, its dialog explaining.
   const orphan = doc.querySelector('button.table-link[aria-label="Open facility 70000004"]');
   assert.ok(orphan, "a facility with no LAS application is a link too");
-  assert.match(orphan.closest("td").textContent, /No LAS application/);
+  assert.equal(orphan.closest("td").textContent, "70000004");
+  assert.match(orphan.closest("tr").textContent, /No LAS application/);
   assert.doesNotMatch(facilityLink.closest("td").textContent, /No LAS application/);
   orphan.click();
   await until(() => dialog(), "facility dialog");
@@ -176,7 +177,8 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.match(row("00000043").textContent, /Approved/);
   // Not approved yet: the link says so, and why.
   assert.equal(linkOf("00000042").textContent, "Not assigned yet");
-  assert.match(linkOf("00000042").closest("td").textContent, /SAP assigns it when the checker approves/);
+  assert.equal(linkOf("00000042").closest("td").textContent, "Not assigned yet");
+  assert.ok([...row("00000042").cells].some((cell) => cell.textContent === "SAP assigns it when the checker approves"));
   // The Request IDs are not links; the one SAP has not numbered says what it is.
   assert.ok(!links.some((b) => ["00000042", "00000043", requestId].includes(b.textContent)));
   assert.match(row(requestId).textContent, /LAS request; no SAP number/);

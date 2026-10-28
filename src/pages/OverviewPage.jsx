@@ -16,6 +16,7 @@ import { stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, money } from "../utils/format.js";
+import { topPortfolioExposures } from "../state/portfolioExposure.js";
 export function OverviewPage() {
   const {
     colRows,
@@ -30,6 +31,8 @@ export function OverviewPage() {
     total,
   } = useWorkspace();
   const assets = ["Equity", "Debt MF", "Equity MF"];
+  const exposures = topPortfolioExposures(data.proposals, data.valuations);
+  const exposureMax = Math.max(1, ...exposures.map(({ valuation: v }) => Math.max(v.eligible || 0, v.outstanding || 0)));
   const distribution = assets.map((type) => ({
     type,
     value: colRows
@@ -71,7 +74,7 @@ export function OverviewPage() {
       <div className="dashboard-grid">
         <Panel
           title="Portfolio exposure"
-          subtitle="Outstanding against eligible collateral · by customer"
+          subtitle="Top 5 facilities by outstanding · by customer"
           action={
             <span className="legend">
               <i />
@@ -81,15 +84,8 @@ export function OverviewPage() {
           }
         >
           <div className="exposure-chart">
-            {data.proposals
-              .filter((p) => p.stage === 80)
-              .map((p) => {
-                const v = data.valuations[p.id],
-                  max = Math.max(
-                    ...Object.values(data.valuations).map((v) =>
-                      Math.max(v.eligible, v.outstanding),
-                    ),
-                  );
+            {!exposures.length && <p className="muted exposure-empty">No active facilities to display.</p>}
+            {exposures.map(({ proposal: p, valuation: v }) => {
                 return (
                   <button
                     key={p.id}
@@ -102,9 +98,9 @@ export function OverviewPage() {
                     </span>
                     <div className="bar-pair">
                       <i
-                        style={{ width: `${(v.outstanding / max) * 100}%` }}
+                        style={{ width: `${((v.outstanding || 0) / exposureMax) * 100}%` }}
                       />
-                      <i style={{ width: `${(v.eligible / max) * 100}%` }} />
+                      <i style={{ width: `${((v.eligible || 0) / exposureMax) * 100}%` }} />
                     </div>
                     <b>
                       {compact(v.outstanding)}
@@ -115,7 +111,7 @@ export function OverviewPage() {
               })}
           </div>
           <footer className="panel-summary">
-            Total secured exposure <b>{money(total("outstanding"))}</b>
+            Total portfolio outstanding <b>{money(total("outstanding"))}</b>
           </footer>
         </Panel>
         <Panel

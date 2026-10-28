@@ -116,10 +116,11 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.match(doc.body.textContent, /Loading facilities/);
   releaseSanctions();
   await until(() => doc.querySelector(".ld-add"), "workbench row");
-  // The row's Utilised and Available (columns 10 and 11): the figures the server checks with.
+  // Find the amounts by their headers: record details have their own columns.
   const figures = () => {
     const cells = [...doc.querySelector(".ld-add").closest("tr").querySelectorAll("td")].map((td) => td.textContent);
-    return [cells[9], cells[10]];
+    const heads = [...doc.querySelectorAll(".ld-table th")].map((th) => th.textContent);
+    return [cells[heads.indexOf("Utilised")], cells[heads.indexOf("Available")]];
   };
   const inr = (n) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n);
   const powerBefore = snapshot(state).drawingPower[p.id];

@@ -1,20 +1,22 @@
 /*
  * Client-side downloads: CSV exports of a table, and plain text files.
  */
-export function csv(name, cols, rows) {
+export function csvText(cols, rows) {
   const esc = (x) =>
     '"' +
     String(x ?? "")
       .replace(/^[=+@-]/, "'$&")
       .replaceAll('"', '""') +
     '"';
-  const text = [
+  return [
     cols.map((c) => esc(c.label)).join(","),
     ...rows.map((r) =>
       cols.map((c) => esc(c.export ? c.export(r) : r[c.key])).join(","),
     ),
   ].join("\r\n");
-  download(name + ".csv", "\uFEFF" + text, "text/csv;charset=utf-8");
+}
+export function csv(name, cols, rows) {
+  download(name + ".csv", "\uFEFF" + csvText(cols, rows), "text/csv;charset=utf-8");
 }
 export function download(name, text, type = "text/plain") {
   const u = URL.createObjectURL(new Blob([text], { type }));

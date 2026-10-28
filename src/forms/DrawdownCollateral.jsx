@@ -6,6 +6,7 @@
  * the application saved. Each line's max loan is quantity × collateral value × LTV ÷ 100.
  */
 import React, { useEffect, useState } from "react";
+import { TableTotals } from "../components/TableTotals.jsx";
 import { indian, lineValue, maxLoanAmount } from "../utils/amount.js";
 import { collateralMasterRecords, securityName } from "./collateralMaster.js";
 
@@ -17,11 +18,16 @@ const cell = { padding: "7px 8px", verticalAlign: "middle" };
  * seeded facilities) its own name, ISIN and price.
  */
 export function drawdownLine(l, records) {
-  const r = l.securityClass ? records.get(`${l.entitySet}/${l.securityClass}`) : null;
+  const r = l.securityClass
+    ? records.get(`${l.entitySet}/${l.securityClass}`)
+    : null;
   const unit = l.unitValue ?? l.price ?? null,
     quantity = l.quantity ?? null,
     ltv = l.ltvPercent ?? null;
-  const total = quantity != null && unit != null ? lineValue(quantity, unit) : (l.value ?? null);
+  const total =
+    quantity != null && unit != null
+      ? lineValue(quantity, unit)
+      : (l.value ?? null);
   return {
     key: l.securityClass || l.securityId || l.isin,
     security: l.securityClass
@@ -44,7 +50,12 @@ export function DrawdownCollateral({ values, sanction }) {
   useEffect(() => {
     let open = true;
     collateralMasterRecords().then(
-      (records) => open && setMaster({ records: new Map(records.map((r) => [r.id, r])), error: "" }),
+      (records) =>
+        open &&
+        setMaster({
+          records: new Map(records.map((r) => [r.id, r])),
+          error: "",
+        }),
       (e) => open && setMaster({ records: new Map(), error: e.message }),
     );
     return () => {
@@ -57,31 +68,66 @@ export function DrawdownCollateral({ values, sanction }) {
         Select a sanction to see the collateral it holds.
       </p>
     );
-  const lines = (p.collateralLines || []).map((l) => drawdownLine(l, master.records));
+  const lines = (p.collateralLines || []).map((l) =>
+    drawdownLine(l, master.records),
+  );
   return (
     <div style={{ gridColumn: "1 / -1" }}>
       {master.error && (
         <div className="error" role="alert" style={{ marginBottom: 10 }}>
-          The collateral master could not be loaded, so ISIN and issuer are not shown: {master.error}
+          The collateral master could not be loaded, so ISIN and issuer are not
+          shown: {master.error}
         </div>
       )}
-      <div className="table-wrap" style={{ border: "1px solid var(--line)", borderRadius: 6 }}>
-        <table style={{ tableLayout: "fixed", minWidth: 1140 }} aria-label="Sanction collateral">
+      <div
+        className="table-wrap"
+        style={{ border: "1px solid var(--line)", borderRadius: 6 }}
+      >
+        <table
+          style={{ tableLayout: "fixed", minWidth: 1140 }}
+          aria-label="Sanction collateral"
+        >
           <thead>
             <tr>
-              <th style={cell} data-tip="The security, from the collateral master">Security</th>
-              <th style={{ ...cell, width: 110 }} data-tip="SAP product type of the security">Product type</th>
+              <th
+                style={cell}
+                data-tip="The security, from the collateral master"
+              >
+                Security
+              </th>
+              <th
+                style={{ ...cell, width: 110 }}
+                data-tip="SAP product type of the security"
+              >
+                Product type
+              </th>
               <th style={{ ...cell, width: 130 }}>ISIN</th>
               <th style={{ ...cell, width: 170 }}>Issuer</th>
-              <th style={{ ...cell, width: 100 }} className="numeric">Quantity</th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="The value of one unit">
+              <th style={{ ...cell, width: 100 }} className="numeric">
+                Quantity
+              </th>
+              <th
+                style={{ ...cell, width: 130 }}
+                className="numeric"
+                data-tip="The value of one unit"
+              >
                 Collateral value (₹)
               </th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Quantity × collateral value">
+              <th
+                style={{ ...cell, width: 130 }}
+                className="numeric"
+                data-tip="Quantity × collateral value"
+              >
                 Total value (₹)
               </th>
-              <th style={{ ...cell, width: 70 }} className="numeric">LTV %</th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Quantity × collateral value × LTV ÷ 100">
+              <th style={{ ...cell, width: 70 }} className="numeric">
+                LTV %
+              </th>
+              <th
+                style={{ ...cell, width: 130 }}
+                className="numeric"
+                data-tip="Quantity × collateral value × LTV ÷ 100"
+              >
                 Max loan (₹)
               </th>
             </tr>
@@ -95,22 +141,49 @@ export function DrawdownCollateral({ values, sanction }) {
                   <td style={cell}>{l.isin}</td>
                   <td style={cell}>{l.issuer}</td>
                   <td style={cell} className="numeric">
-                    {l.quantity == null ? "" : l.quantity.toLocaleString("en-IN", { maximumFractionDigits: 3 })}
+                    {l.quantity == null
+                      ? ""
+                      : l.quantity.toLocaleString("en-IN", {
+                          maximumFractionDigits: 3,
+                        })}
                   </td>
-                  <td style={cell} className="numeric">{indian(l.unit)}</td>
-                  <td style={cell} className="numeric">{indian(l.total)}</td>
-                  <td style={cell} className="numeric">{l.ltv == null ? "" : `${l.ltv}%`}</td>
-                  <td style={cell} className="numeric">{indian(l.maxLoan)}</td>
+                  <td style={cell} className="numeric">
+                    {indian(l.unit)}
+                  </td>
+                  <td style={cell} className="numeric">
+                    {indian(l.total)}
+                  </td>
+                  <td style={cell} className="numeric">
+                    {l.ltv == null ? "" : `${l.ltv}%`}
+                  </td>
+                  <td style={cell} className="numeric">
+                    {indian(l.maxLoan)}
+                  </td>
                 </tr>
               ))
             ) : (
               <tr>
                 <td style={cell} colSpan={9}>
-                  This sanction has no collateral lines; its pledged holdings are its cover.
+                  This sanction has no collateral lines; its pledged holdings
+                  are its cover.
                 </td>
               </tr>
             )}
           </tbody>
+          <TableTotals
+            rows={lines}
+            columns={[
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              { key: "total" },
+              null,
+              { key: "maxLoan" },
+            ]}
+          />
         </table>
       </div>
     </div>

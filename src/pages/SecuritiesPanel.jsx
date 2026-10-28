@@ -39,13 +39,9 @@ export function SecuritiesPanel() {
             {
               key: "name",
               label: "Security",
-              render: (r) => (
-                <>
-                  <b>{r.name}</b>
-                  <small>{r.isin}</small>
-                </>
-              ),
+              render: (r) => <b>{r.name}</b>,
             },
+            { key: "isin", label: "ISIN" },
             { key: "type", label: "Asset class" },
             {
               key: "price",

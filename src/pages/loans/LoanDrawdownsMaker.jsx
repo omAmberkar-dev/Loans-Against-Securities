@@ -27,10 +27,12 @@ export function LoanDrawdownsMaker() {
     [notice, setNotice] = useState("");
   const drawdowns = useApiDrawdowns(data, true);
   useEffect(() => {
-    loadFacilities()
-      .then((r) => setFacilities(r.facilities))
-      .catch((e) => setError(e.message));
-  }, []);
+    let current = true;
+    loadFacilities(data)
+      .then((r) => { if (current) { setFacilities(r.facilities); setError(""); } })
+      .catch((e) => current && setError(e.message));
+    return () => { current = false; };
+  }, [data]);
   /*
    * Each facility's figures as the server checks a drawdown against them: Current Amount
    * is what is drawn plus the drawdowns waiting for the checker; Available Amount is LAS's

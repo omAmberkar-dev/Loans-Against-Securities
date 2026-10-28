@@ -184,7 +184,12 @@ test("an application lives in SAP only: created, read back by SAP's key, returne
     assert.deepEqual(writes()[2], ["PATCH", ROW, ETAG]);
     assert.equal(fake.state.requests[2].payload.Status, "04");
     assert.equal(Object.keys(fake.state.requests[2].payload).some((k) => /remark/i.test(k)), false);
-    let back = (await req("state", undefined, maker)).data.proposals.find((x) => x.id === p.id);
+    const returnedState = (await req("state", undefined, maker)).data;
+    let back = returnedState.proposals.find((x) => x.id === p.id);
+    // The same fresh response supplies the sanction/workbench screens, avoiding a
+    // second whole-workspace SAP read when the user switches to those screens.
+    assert.equal(returnedState.sanctions.source, "sap");
+    assert.equal(returnedState.sanctions.records.find((r) => r.ApplicationId === p.id)?.Status, "04");
     assert.deepEqual([back.stage, back.returned, back.returnedOn], [10, true, "2026-10-15"]);
     // The maker resubmits: pending again (Status 01).
     const resubmitted = await cmd("proposalResubmit", { id: p.id }, maker);

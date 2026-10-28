@@ -22,13 +22,15 @@ const appBundle = () =>
     logLevel: "silent",
   }).then((r) => r.outputFiles[0].text);
 
-test("checker Approve: one request, SAP's error keeps it pending, success shows the Sanction No", async () => {
+test("checker Approve: one request, SAP's error keeps it pending, success shows the Sanction No", async (t) => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#proposals",
     runScripts: "outside-only",
     pretendToBeVisual: true,
     virtualConsole: new VirtualConsole(),
   });
+  // Closed even when an assertion fails: the app's refresh timer would keep the run alive.
+  t.after(() => dom.window.close());
   const state = seed();
   const user = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-005");
@@ -82,10 +84,12 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const links = [...doc.querySelectorAll(".table-link")];
   const savedLink = links.find((b) => b.querySelector("b")?.textContent === "10000047");
   assert.ok(savedLink, "the SAP serial number is the link");
-  // The sanction description under the number, not the company.
-  assert.equal(savedLink.textContent, "10000047UTI LAS credit line");
+  // The number stands alone; the sanction description and the record source have their own columns.
+  assert.equal(savedLink.textContent, "10000047");
+  assert.match(savedLink.closest("tr").textContent, /UTI LAS credit line/);
+  assert.match(savedLink.closest("tr").textContent, /SAP/);
   assert.ok(!links.some((b) => b.querySelector("b")?.textContent === saved.id), "no LAS id for an application SAP holds");
-  assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).textContent, /Not in SAP; LAS reference/);
+  assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).closest("tr").textContent, /LAS reference/);
   const review = dialogs()[0];
   assert.match(review.textContent, /Pending sanction approval/);
   // A little narrower than a detail view: the review width.
@@ -119,8 +123,9 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.doesNotMatch(doc.body.textContent, /Successfully Approved/);
   assert.equal(p.stage, 30);
   // Esc closes the error pop-up only; Approve is back.
-  doc.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await until(() => dialogs().length === 1, "error closed");
+  // Pressed again while waiting: under load the pop-up can be drawn before its key handler is attached.
+  const esc = () => doc.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => dialogs().length === 1 || (esc(), false), "error closed");
   assert.ok(button(dialogs()[0], "Approve") && !button(dialogs()[0], "Approve").disabled);
 
   // Approve again: SAP creates the facility; the review closes and the result names it.

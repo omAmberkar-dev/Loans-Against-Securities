@@ -11,10 +11,16 @@
  * together.
  */
 import React, { useEffect, useState } from "react";
+import { TableTotals } from "../components/TableTotals.jsx";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
-import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
+import {
+  indian,
+  lineValue,
+  maxLoanAmount,
+  parseAmount,
+} from "../utils/amount.js";
 import {
   collateralMasterRecords,
   missingLtv,
@@ -72,7 +78,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
     // Lines whose value has been left once: a value that cannot be read shows then.
     [left, setLeft] = useState({});
-  const types = useList(sanctionCollateralTypeOptions, "SAP returned none of Equity (23C), Mutual Fund (23B), or MF's (26B).");
+  const types = useList(
+    sanctionCollateralTypeOptions,
+    "SAP returned none of Equity (23C), Mutual Fund (23B), or MF's (26B).",
+  );
   // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
     collateralMasterRecords,
@@ -97,7 +106,12 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   return (
     <div style={{ gridColumn: "1 / -1" }}>
       {[types.error, records.error].filter(Boolean).map((e) => (
-        <div key={e} className="error" role="alert" style={{ marginBottom: 10 }}>
+        <div
+          key={e}
+          className="error"
+          role="alert"
+          style={{ marginBottom: 10 }}
+        >
           {e}
         </div>
       ))}
@@ -119,21 +133,51 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                   onChange={() => setTicked(all ? [] : lines.map((l) => l.key))}
                 />
               </th>
-              <th style={{ ...cell, width: 210 }} data-tip="SAP product type, the same list Collateral Master Maintenance uses">Collateral type *</th>
-              <th style={cell} data-tip="A security class from the collateral master, of the type chosen">Security *</th>
-              <th style={{ ...cell, width: 110 }} className="numeric" data-tip="Units held, up to 3 decimals. Saved with the line.">
+              <th
+                style={{ ...cell, width: 210 }}
+                data-tip="SAP product type, the same list Collateral Master Maintenance uses"
+              >
+                Collateral type *
+              </th>
+              <th
+                style={cell}
+                data-tip="A security class from the collateral master, of the type chosen"
+              >
+                Security *
+              </th>
+              <th
+                style={{ ...cell, width: 110 }}
+                className="numeric"
+                data-tip="Units held, up to 3 decimals. Saved with the line."
+              >
                 Quantity *
               </th>
-              <th style={{ ...cell, width: 150 }} className="numeric" data-tip="The value of one unit. Type 10,00,000, 10L or 1Cr.">
+              <th
+                style={{ ...cell, width: 150 }}
+                className="numeric"
+                data-tip="The value of one unit. Type 10,00,000, 10L or 1Cr."
+              >
                 Collateral value (₹) *
               </th>
-              <th style={{ ...cell, width: 140 }} className="numeric" data-tip="Quantity × collateral value">
+              <th
+                style={{ ...cell, width: 140 }}
+                className="numeric"
+                data-tip="Quantity × collateral value"
+              >
                 Total value (₹)
               </th>
-              <th style={{ ...cell, width: 90 }} className="numeric" data-tip="The security's LTV from the collateral master. It cannot be edited.">
+              <th
+                style={{ ...cell, width: 90 }}
+                className="numeric"
+                data-tip="The security's LTV from the collateral master. It cannot be edited."
+              >
                 LTV %
               </th>
-              <th style={{ ...cell, width: 130 }} className="numeric" data-tip="Total value × LTV ÷ 100">
+              <th
+                style={{ ...cell, width: 130 }}
+                className="numeric"
+                data-tip="Total value × LTV ÷ 100"
+              >
                 Max loan (₹)
               </th>
             </tr>
@@ -178,7 +222,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                           set(l.key, {
                             productType,
                             securityId:
-                              sec?.productType === productType ? l.securityId : "",
+                              sec?.productType === productType
+                                ? l.securityId
+                                : "",
                           })
                         }
                       />
@@ -192,7 +238,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         }))}
                         value={l.securityId}
                         busy={records.loading}
-                        disabled={!l.productType || !ofType(l.productType).length}
+                        disabled={
+                          !l.productType || !ofType(l.productType).length
+                        }
                         placeholder={placeholder(
                           records,
                           !l.productType
@@ -216,7 +264,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                           undefined
                         }
                         value={l.quantity}
-                        onChange={(e) => set(l.key, { quantity: e.target.value })}
+                        onChange={(e) =>
+                          set(l.key, { quantity: e.target.value })
+                        }
                       />
                     </td>
                     <td style={cell}>
@@ -235,7 +285,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         onBlur={() => {
                           setLeft({ ...left, [l.key]: true });
                           if (parsed.value != null)
-                            set(l.key, { collateralValue: indian(parsed.value) });
+                            set(l.key, {
+                              collateralValue: indian(parsed.value),
+                            });
                         }}
                       />
                       {parsed.error && left[l.key] && (
@@ -244,7 +296,11 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         </small>
                       )}
                     </td>
-                    <td style={cell} className="numeric" aria-label={`Total value, line ${i + 1}`}>
+                    <td
+                      style={cell}
+                      className="numeric"
+                      aria-label={`Total value, line ${i + 1}`}
+                    >
                       {total != null ? indian(total) : "—"}
                     </td>
                     <td style={cell}>
@@ -287,6 +343,36 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               </tr>
             )}
           </tbody>
+          <TableTotals
+            rows={lines}
+            columns={[
+              null,
+              null,
+              null,
+              null,
+              null,
+              {
+                key: "total",
+                export: (l) =>
+                  lineValue(
+                    units(l.quantity),
+                    parseAmount(l.collateralValue).value ?? null,
+                  ),
+              },
+              null,
+              {
+                key: "maxLoan",
+                export: (l) =>
+                  maxLoanAmount(
+                    lineValue(
+                      units(l.quantity),
+                      parseAmount(l.collateralValue).value ?? null,
+                    ),
+                    master.records.get(l.securityId)?.ltvPercent ?? null,
+                  ),
+              },
+            ]}
+          />
         </table>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>

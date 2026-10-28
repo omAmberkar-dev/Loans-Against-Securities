@@ -24,7 +24,12 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { getCompanyCodes, getCustomerDetails, getInvoiceReport, postInvoice } from "../../api/endpoints.js";
+import {
+  getCompanyCodes,
+  getCustomerDetails,
+  getInvoiceReport,
+  postInvoice,
+} from "../../api/endpoints.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -32,6 +37,18 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
+import {
+  LayoutToolbar,
+  useTableLayout,
+} from "../../components/TableLayouts.jsx";
+import { TableTotals } from "../../components/TableTotals.jsx";
+import {
+  additive,
+  amountNumber,
+  columnValue,
+  sortRows,
+  totalText,
+} from "../../tables/layout.js";
 import { csv } from "../../utils/export.js";
 import { date, num } from "../../utils/format.js";
 import {
@@ -60,22 +77,42 @@ const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const PAGE = 10;
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const flowText = (r) => `${r.flowType}${r.flowName ? ` – ${r.flowName}` : ""}`;
-const docsText = (r) => (r.documents || []).map((d) => `${d.accountingDocument}/${d.fiscalYear}`).join(", ");
-const rate = (r) => (r.interestRate === null || r.interestRate === undefined ? "—" : `${num(r.interestRate)}%`);
+const docsText = (r) =>
+  (r.documents || [])
+    .map((d) => `${d.accountingDocument}/${d.fiscalYear}`)
+    .join(", ");
+const rate = (r) =>
+  r.interestRate === null || r.interestRate === undefined
+    ? "—"
+    : `${num(r.interestRate)}%`;
 const cr = (v) => `${(Number(v || 0) / 1e7).toFixed(2)} Cr`;
 /* An invoice's rows → the PDF's lines: each due or fee, then its GST, each its own line. */
 const invoiceLines = (rows) =>
   rows.flatMap((r) => {
-    const base = { sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, dueDate: r.dueDate };
+    const base = {
+      sanctionNo: r.sanctionNo,
+      disbursementNo: r.disbursementNo,
+      dueDate: r.dueDate,
+    };
     return [
-      { ...base, paymentHead: r.flowName || r.flowType, amount: r.amount, rate: r.interestRate ?? "" },
+      {
+        ...base,
+        paymentHead: r.flowName || r.flowType,
+        amount: r.amount,
+        rate: r.interestRate ?? "",
+      },
       ...[
         ["cgst", "CGST"],
         ["sgst", "SGST"],
         ["igst", "IGST"],
       ]
         .filter(([k]) => Number(r[k]) > 0)
-        .map(([k, label]) => ({ ...base, paymentHead: `${label} on ${r.flowName || r.flowType}`, amount: r[k], rate: "" })),
+        .map(([k, label]) => ({
+          ...base,
+          paymentHead: `${label} on ${r.flowName || r.flowType}`,
+          amount: r[k],
+          rate: "",
+        })),
     ];
   });
 /* The file's name: SAP's invoice number, else the customer, month and (for a fee) flow. */
@@ -83,6 +120,7 @@ const pdfName = (r) =>
   `Invoice_${(r.invoiceNo || `${r.customer}_${String(r.dueDate).slice(0, 7)}${r.kind === "Due" ? "" : `_${r.flowType}`}`).replace(/[^\w.-]+/g, "_")}.pdf`;
 
 export function InvoiceReportTab() {
+  const exportRef = useRef(null);
   const [f, setF] = useState(EMPTY);
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState("tobe");
@@ -104,7 +142,11 @@ export function InvoiceReportTab() {
     let live = true;
     getCompanyCodes().then(
       (r) => live && setCompanies({ records: r.records || [] }),
-      (e) => live && setCompanies({ error: e.message || "The company codes could not be loaded." }),
+      (e) =>
+        live &&
+        setCompanies({
+          error: e.message || "The company codes could not be loaded.",
+        }),
     );
     return () => {
       live = false;
@@ -117,7 +159,12 @@ export function InvoiceReportTab() {
   const selection = reportSelection(f);
   const asked = JSON.stringify(selection);
   const [reads, setReads] = useState(0);
-  const [report, setReport] = useState({ rows: null, loading: false, error: "", documentsError: "" });
+  const [report, setReport] = useState({
+    rows: null,
+    loading: false,
+    error: "",
+    documentsError: "",
+  });
   useEffect(() => {
     setSelected(new Set());
     if (!selection) {
@@ -126,9 +173,23 @@ export function InvoiceReportTab() {
     }
     let live = true;
     setReport((r) => ({ ...r, loading: true, error: "" }));
-    getInvoiceReport(selection).then(
-      (r) => live && setReport({ rows: r.rows || [], loading: false, error: "", documentsError: r.documentsError || "" }),
-      (e) => live && setReport({ rows: null, loading: false, error: e.message || "The report could not be read from SAP.", documentsError: "" }),
+    getInvoiceReport(selection, { fresh: true }).then(
+      (r) =>
+        live &&
+        setReport({
+          rows: r.rows || [],
+          loading: false,
+          error: "",
+          documentsError: r.documentsError || "",
+        }),
+      (e) =>
+        live &&
+        setReport({
+          rows: null,
+          loading: false,
+          error: e.message || "The report could not be read from SAP.",
+          documentsError: "",
+        }),
     );
     return () => {
       live = false;
@@ -139,8 +200,12 @@ export function InvoiceReportTab() {
   const all = report.rows || [];
   const customers = useMemo(() => {
     const seen = new Map();
-    for (const r of all) if (!seen.has(unpadded(r.customer))) seen.set(unpadded(r.customer), r.customerName);
-    return [...seen.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b));
+    for (const r of all)
+      if (!seen.has(unpadded(r.customer)))
+        seen.set(unpadded(r.customer), r.customerName);
+    return [...seen.entries()].sort(
+      ([a], [b]) => Number(a) - Number(b) || a.localeCompare(b),
+    );
   }, [report.rows]);
   const shown = filterRows(all, { customer: f.customer, kind, search });
   const toBe = shown.filter((r) => !r.invoiced),
@@ -153,7 +218,10 @@ export function InvoiceReportTab() {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const badRange = f.dueFrom && f.dueTo && f.dueFrom > f.dueTo;
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
-  useEffect(() => setPages({ tobe: 0, invoiced: 0 }), [kind, search, f.customer, report.rows]);
+  useEffect(
+    () => setPages({ tobe: 0, invoiced: 0 }),
+    [kind, search, f.customer, report.rows],
+  );
 
   const picked = toBe.filter((r) => selected.has(r.id) && postable(r));
   const blocked = toBe.filter((r) => r.blocked);
@@ -173,7 +241,8 @@ export function InvoiceReportTab() {
     setPdfError("");
     try {
       const partner = rows[0].customer;
-      if (!customerDetails.current.has(partner)) customerDetails.current.set(partner, await getCustomerDetails(partner));
+      if (!customerDetails.current.has(partner))
+        customerDetails.current.set(partner, await getCustomerDetails(partner));
       const c = customerDetails.current.get(partner);
       const d = new Date();
       const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -183,18 +252,31 @@ export function InvoiceReportTab() {
           date: today,
           invoiceNo: r0.invoiceNo || "",
           currency: r0.currency || "INR",
-          customer: { ...c, partner: c.partner || r0.customer, name: c.name || r0.customerName },
+          customer: {
+            ...c,
+            partner: c.partner || r0.customer,
+            name: c.name || r0.customerName,
+          },
           lines: invoiceLines(inv.rows),
         });
         return {
-          url: URL.createObjectURL(new Blob([pdf], { type: "application/pdf" })),
+          url: URL.createObjectURL(
+            new Blob([pdf], { type: "application/pdf" }),
+          ),
           name: pdfName(r0),
-          label: r0.kind === "Due" ? `Dues · ${monthLabel(r0.dueDate)}` : flowText(r0),
+          label:
+            r0.kind === "Due"
+              ? `Dues · ${monthLabel(r0.dueDate)}`
+              : flowText(r0),
           invoiceNo: r0.invoiceNo || "",
         };
       });
       const r0 = rows[0];
-      setViewer({ files, at: 0, customer: `${unpadded(r0.customer)}${r0.customerName ? ` – ${r0.customerName}` : ""} · ${monthLabel(r0.dueDate)}` });
+      setViewer({
+        files,
+        at: 0,
+        customer: `${unpadded(r0.customer)}${r0.customerName ? ` – ${r0.customerName}` : ""} · ${monthLabel(r0.dueDate)}`,
+      });
     } catch (e) {
       setPdfError(e.message || "SAP did not answer.");
     } finally {
@@ -213,6 +295,7 @@ export function InvoiceReportTab() {
     });
 
   function exportRows() {
+    if (exportRef.current) return exportRef.current();
     const cols = [
       { label: "Company Code", key: "companyCode" },
       { label: "Customer No", key: "customer" },
@@ -220,7 +303,12 @@ export function InvoiceReportTab() {
       { label: "Sanction No", key: "sanctionNo" },
       { label: "Disb No", key: "disbursementNo" },
       { label: "Drawdown No", key: "drawdownNo" },
-      { label: "Product Type", key: "productType", export: (r) => [r.productType, r.productName].filter(Boolean).join(" – ") },
+      {
+        label: "Product Type",
+        key: "productType",
+        export: (r) =>
+          [r.productType, r.productName].filter(Boolean).join(" – "),
+      },
       { label: "Flow Type", key: "flowType", export: flowText },
       { label: "Dues / Fees", key: "kind" },
       { label: "Due Date", key: "dueDate", export: (r) => date(r.dueDate) },
@@ -232,13 +320,25 @@ export function InvoiceReportTab() {
             { label: "IGST", key: "igst" },
           ]
         : []),
-      { label: "Interest Rate", key: "interestRate", export: (r) => r.interestRate ?? "" },
+      {
+        label: "Interest Rate",
+        key: "interestRate",
+        export: (r) => r.interestRate ?? "",
+      },
       { label: "Int Calc Method", key: "calcMethod" },
       { label: "Currency", key: "currency" },
-      ...(tab === "invoiced" ? [{ label: "FI Document", key: "documents", export: docsText }] : []),
+      ...(tab === "invoiced"
+        ? [{ label: "FI Document", key: "documents", export: docsText }]
+        : []),
       { label: "Status", key: "invoiced", export: postingStatusText },
     ];
-    csv(tab === "tobe" ? "Invoice report - To Be Invoiced" : "Invoice report - Invoiced", cols, active);
+    csv(
+      tab === "tobe"
+        ? "Invoice report - To Be Invoiced"
+        : "Invoice report - Invoiced",
+      cols,
+      active,
+    );
   }
 
   return (
@@ -263,10 +363,20 @@ export function InvoiceReportTab() {
         title="Selection Criteria"
         action={
           <div className="ra-actions">
-            <Button type="button" secondary onClick={reload} disabled={!selection || report.loading}>
+            <Button
+              type="button"
+              secondary
+              onClick={reload}
+              disabled={!selection || report.loading}
+            >
               Refresh
             </Button>
-            <button type="button" className="text-button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+            >
               {open ? "Hide" : "Show"}
             </button>
           </div>
@@ -282,28 +392,56 @@ export function InvoiceReportTab() {
                 label="Company code"
                 options={companyOptions(companies.records)}
                 value={f.companyCode}
-                onChange={(v) => setF((x) => ({ ...x, companyCode: v, customer: "" }))}
+                onChange={(v) =>
+                  setF((x) => ({ ...x, companyCode: v, customer: "" }))
+                }
                 disabled={!companies.records}
-                placeholder={companies.loading ? "Loading…" : companies.error ? "Not available" : "Select company code…"}
+                placeholder={
+                  companies.loading
+                    ? "Loading…"
+                    : companies.error
+                      ? "Not available"
+                      : "Select company code…"
+                }
               />
             </label>
             <label className="field">
               <span>
                 Due Date From<em> *</em>
               </span>
-              <input aria-label="Due date from" type="date" value={f.dueFrom} max={f.dueTo || undefined} onChange={(e) => set("dueFrom")(e.target.value)} aria-invalid={!!badRange} />
+              <input
+                aria-label="Due date from"
+                type="date"
+                value={f.dueFrom}
+                max={f.dueTo || undefined}
+                onChange={(e) => set("dueFrom")(e.target.value)}
+                aria-invalid={!!badRange}
+              />
             </label>
             <label className="field">
               <span>
                 Due Date To<em> *</em>
               </span>
-              <input aria-label="Due date to" type="date" value={f.dueTo} min={f.dueFrom || undefined} onChange={(e) => set("dueTo")(e.target.value)} aria-invalid={!!badRange} />
+              <input
+                aria-label="Due date to"
+                type="date"
+                value={f.dueTo}
+                min={f.dueFrom || undefined}
+                onChange={(e) => set("dueTo")(e.target.value)}
+                aria-invalid={!!badRange}
+              />
             </label>
             <label className="field">
               <span>Customer</span>
               <Combo
                 label="Customer"
-                options={[{ value: "", label: "All customers" }, ...customers.map(([code, name]) => ({ value: code, label: name ? `${code} – ${name}` : code }))]}
+                options={[
+                  { value: "", label: "All customers" },
+                  ...customers.map(([code, name]) => ({
+                    value: code,
+                    label: name ? `${code} – ${name}` : code,
+                  })),
+                ]}
                 value={f.customer}
                 onChange={set("customer")}
                 disabled={!report.rows}
@@ -311,7 +449,12 @@ export function InvoiceReportTab() {
               />
             </label>
             <div className="rc-criteria-actions">
-              <Button type="button" secondary onClick={() => setF(EMPTY)} disabled={JSON.stringify(f) === JSON.stringify(EMPTY)}>
+              <Button
+                type="button"
+                secondary
+                onClick={() => setF(EMPTY)}
+                disabled={JSON.stringify(f) === JSON.stringify(EMPTY)}
+              >
                 Clear Data
               </Button>
             </div>
@@ -320,7 +463,11 @@ export function InvoiceReportTab() {
         {companies.error && (
           <p className="rc-err rc-criteria-note" role="alert">
             The company codes could not be loaded: {companies.error}{" "}
-            <button type="button" className="text-button" onClick={loadCompanies}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={loadCompanies}
+            >
               Retry
             </button>
           </p>
@@ -332,7 +479,8 @@ export function InvoiceReportTab() {
         )}
         {report.loading && (
           <p className="panel-note rc-criteria-note">
-            <Loader label="Loading invoice report" /> Reading the deals' dues and fees from SAP…
+            <Loader label="Loading invoice report" /> Reading the deals' dues
+            and fees from SAP…
           </p>
         )}
         {report.error && (
@@ -347,19 +495,38 @@ export function InvoiceReportTab() {
 
       <div className="ra-tabs-row">
         <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "tobe"} className={tab === "tobe" ? "active" : ""} onClick={() => setTab("tobe")}>
-            To Be Invoiced <span className="ra-count">{invoiceCount(toBe)}</span>
+          <button
+            role="tab"
+            aria-selected={tab === "tobe"}
+            className={tab === "tobe" ? "active" : ""}
+            onClick={() => setTab("tobe")}
+          >
+            To Be Invoiced{" "}
+            <span className="ra-count">{invoiceCount(toBe)}</span>
           </button>
-          <button role="tab" aria-selected={tab === "invoiced"} className={tab === "invoiced" ? "active" : ""} onClick={() => setTab("invoiced")}>
+          <button
+            role="tab"
+            aria-selected={tab === "invoiced"}
+            className={tab === "invoiced" ? "active" : ""}
+            onClick={() => setTab("invoiced")}
+          >
             Invoiced <span className="ra-count">{invoiceCount(invoiced)}</span>
           </button>
         </div>
         <div className="ra-unit" role="group" aria-label="Amounts in">
           <span>Amt:</span>
-          <button type="button" className={!crores ? "active" : ""} onClick={() => setCrores(false)}>
+          <button
+            type="button"
+            className={!crores ? "active" : ""}
+            onClick={() => setCrores(false)}
+          >
             Actual
           </button>
-          <button type="button" className={crores ? "active" : ""} onClick={() => setCrores(true)}>
+          <button
+            type="button"
+            className={crores ? "active" : ""}
+            onClick={() => setCrores(true)}
+          >
             Crores
           </button>
         </div>
@@ -376,7 +543,11 @@ export function InvoiceReportTab() {
         action={
           <div className="ra-actions">
             {tab === "tobe" && (
-              <Button type="button" disabled={!picked.length || !!posting} onClick={() => setPosting(postingBatches(picked))}>
+              <Button
+                type="button"
+                disabled={!picked.length || !!posting}
+                onClick={() => setPosting(postingBatches(picked))}
+              >
                 Post to Finance{picked.length ? ` (${picked.length})` : ""}
               </Button>
             )}
@@ -387,9 +558,18 @@ export function InvoiceReportTab() {
           <div className="table-tools">
             <div className="search">
               <Search size={15} />
-              <input aria-label="Search invoice report" placeholder="Search by customer, sanction, disbursement, flow type…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input
+                aria-label="Search invoice report"
+                placeholder="Search by customer, sanction, disbursement, flow type…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-            <select aria-label="Dues or fees" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <select
+              aria-label="Dues or fees"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            >
               {KINDS.map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -397,12 +577,23 @@ export function InvoiceReportTab() {
               ))}
             </select>
             {tab === "tobe" && selected.size > 0 && (
-              <button type="button" className="text-button" onClick={() => setSelected(new Set())}>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setSelected(new Set())}
+              >
                 Clear selection
               </button>
             )}
-            <span className="table-count">{plural(invoiceCount(active), "invoice")}</span>
-            <Button type="button" secondary onClick={exportRows} disabled={!active.length}>
+            <span className="table-count">
+              {plural(invoiceCount(active), "invoice")}
+            </span>
+            <Button
+              type="button"
+              secondary
+              onClick={exportRows}
+              disabled={!active.length}
+            >
               Export
             </Button>
           </div>
@@ -410,9 +601,12 @@ export function InvoiceReportTab() {
               flow of LAS's unsettled deals reads block reason 3, not released). */}
           {tab === "tobe" && blockedCount > 0 && (
             <p className="rc-err rc-criteria-note" role="note">
-              {plural(blockedCount, "flow")} of {toBe.length} cannot be selected: SAP blocks{" "}
-              {blockedCount === 1 ? "it" : "them"} for posting (block reason {blockReasons}, not released for posting). SAP releases a deal's
-              flows once the deal is settled: drawdowns approved from now on are settled at approval; deals approved before need settling in SAP.
+              {plural(blockedCount, "flow")} of {toBe.length} cannot be
+              selected: SAP blocks {blockedCount === 1 ? "it" : "them"} for
+              posting (block reason {blockReasons}, not released for posting).
+              SAP releases a deal's flows once the deal is settled: drawdowns
+              approved from now on are settled at approval; deals approved
+              before need settling in SAP.
             </p>
           )}
           {pdfError && (
@@ -438,6 +632,7 @@ export function InvoiceReportTab() {
             </p>
           ) : (
             <InvoiceTable
+              exportRef={exportRef}
               rows={active}
               invoiced={tab === "invoiced"}
               showGst={showGst}
@@ -447,7 +642,9 @@ export function InvoiceReportTab() {
               setPage={page(tab)}
               selected={selected}
               onToggle={toggle}
-              onView={(rows) => setDetail({ rows, invoiced: tab === "invoiced" })}
+              onView={(rows) =>
+                setDetail({ rows, invoiced: tab === "invoiced" })
+              }
               onRef={(kind, row) => setRef({ kind, row })}
               onPdf={showPdf}
             />
@@ -461,7 +658,9 @@ export function InvoiceReportTab() {
       </Panel>
 
       {detail && <DetailModal {...detail} onClose={() => setDetail(null)} />}
-      {ref && <InvoiceRefModal open={ref} rows={all} onClose={() => setRef(null)} />}
+      {ref && (
+        <InvoiceRefModal open={ref} rows={all} onClose={() => setRef(null)} />
+      )}
       {viewer && (
         <PdfViewer
           title="Invoice"
@@ -472,9 +671,19 @@ export function InvoiceReportTab() {
         >
           {/* A group of more than one invoice (its dues, each fee alone): which one is shown. */}
           {viewer.files.length > 1 && (
-            <div className="tabs memo-picks" role="tablist" aria-label="Invoices">
+            <div
+              className="tabs memo-picks"
+              role="tablist"
+              aria-label="Invoices"
+            >
               {viewer.files.map((f, i) => (
-                <button key={f.url} role="tab" aria-selected={i === viewer.at} className={i === viewer.at ? "active" : ""} onClick={() => setViewer((v) => ({ ...v, at: i }))}>
+                <button
+                  key={f.url}
+                  role="tab"
+                  aria-selected={i === viewer.at}
+                  className={i === viewer.at ? "active" : ""}
+                  onClick={() => setViewer((v) => ({ ...v, at: i }))}
+                >
                   {f.label}
                 </button>
               ))}
@@ -513,39 +722,175 @@ export function InvoiceReportTab() {
 /* A number that opens its popup; a blank one stays a dash. */
 const RefLink = ({ value, label, onOpen }) =>
   value ? (
-    <button type="button" className="table-link" aria-label={`${label} ${value} details`} onClick={onOpen}>
+    <button
+      type="button"
+      className="table-link"
+      aria-label={`${label} ${value} details`}
+      onClick={onOpen}
+    >
       {value}
     </button>
   ) : (
     "—"
   );
 
-function InvoiceTable({ rows, invoiced, showGst, money, head, page, setPage, selected, onToggle, onView, onRef, onPdf }) {
-  const groups = groupsOf(rows);
-  const count = Math.max(1, Math.ceil(groups.length / PAGE));
-  const current = Math.min(page, count - 1);
-  const visible = groups.slice(current * PAGE, current * PAGE + PAGE);
-  const onPage = visible.flatMap((g) => g.rows).filter(postable);
-  const pageChecked = onPage.length > 0 && onPage.every((r) => selected.has(r.id));
-  const cols = [
-    "Customer No",
-    "Customer Name",
-    "Sanction No",
-    "Disb No",
-    "Product Type",
-    "Flow Type",
-    "Due Date",
-    head("Due Amt"),
-    ...(showGst ? [head("CGST"), head("SGST"), head("IGST")] : []),
-    "Interest Rate",
-    "Int Calc Method",
-    "Currency",
-    ...(invoiced ? ["FI Document"] : []),
-    "Status",
+function InvoiceTable({
+  rows,
+  invoiced,
+  showGst,
+  money,
+  head,
+  page,
+  setPage,
+  selected,
+  onToggle,
+  onView,
+  onRef,
+  onPdf,
+  exportRef,
+}) {
+  const allCols = [
+    { key: "customer", label: "Customer No" },
+    { key: "customerName", label: "Customer Name" },
+    { key: "sanctionNo", label: "Sanction No" },
+    { key: "disbursementNo", label: "Disb No" },
+    { key: "productType", label: "Product Type" },
+    { key: "flowType", label: "Flow Type", export: flowText },
+    { key: "dueDate", label: "Due Date", export: (r) => date(r.dueDate) },
+    { key: "amount", label: head("Due Amt"), amount: true },
+    ...(showGst
+      ? [
+          { key: "cgst", label: head("CGST"), amount: true },
+          { key: "sgst", label: head("SGST"), amount: true },
+          { key: "igst", label: head("IGST"), amount: true },
+        ]
+      : []),
+    { key: "interestRate", label: "Interest Rate", numeric: true },
+    { key: "calcMethod", label: "Int Calc Method" },
+    { key: "currency", label: "Currency" },
+    ...(invoiced
+      ? [{ key: "documents", label: "FI Document", export: docsText }]
+      : []),
+    { key: "invoiced", label: "Status", export: postingStatusText },
   ];
-  const amountAt = 7;
+  const control = useTableLayout(
+    `invoice-report-${invoiced ? "invoiced" : "pending"}`,
+    allCols,
+  );
+  const cols = control.shown;
+  const list = sortRows(rows, allCols, { ...control.layout, subtotals: [] });
+  const groups = groupsOf(list),
+    count = Math.max(1, Math.ceil(groups.length / PAGE)),
+    current = Math.min(page, count - 1);
+  const visible = groups.slice(current * PAGE, (current + 1) * PAGE),
+    onPage = visible.flatMap((g) => g.rows).filter(postable);
+  const pageChecked =
+    onPage.length > 0 && onPage.every((r) => selected.has(r.id));
+  useEffect(() => setPage(0), [JSON.stringify(control.layout)]);
+  const footerColumns = [
+    ...(!invoiced ? [null] : []),
+    null,
+    ...cols.map((c) =>
+      additive(c) ? allCols.find((x) => x.key === c.key) : null,
+    ),
+  ];
+  const exportLayout = () => {
+    const records = list.map((r) =>
+      Object.fromEntries(
+        cols.map((c) => {
+          const source = allCols.find((x) => x.key === c.key),
+            v = columnValue(source, r);
+          return [c.key, additive(c) ? amountNumber(source, v) : v];
+        }),
+      ),
+    );
+    const labelKey = cols.find((c) => !additive(c))?.key;
+    records.push(
+      Object.fromEntries(
+        cols.map((c) => [
+          c.key,
+          c.key === labelKey
+            ? "Filtered total"
+            : additive(c)
+              ? totalText(
+                  allCols.find((x) => x.key === c.key),
+                  rows,
+                )
+              : "",
+        ]),
+      ),
+    );
+    csv(
+      invoiced
+        ? "Invoice report - Invoiced"
+        : "Invoice report - To Be Invoiced",
+      cols.map((c) => ({ ...c, export: undefined })),
+      records,
+    );
+  };
+  if (exportRef) exportRef.current = exportLayout;
+  const value = (r, c) => {
+    switch (c.key) {
+      case "sanctionNo":
+        return (
+          <RefLink
+            value={r.sanctionNo}
+            label="Sanction"
+            onOpen={() => onRef("sanction", r)}
+          />
+        );
+      case "disbursementNo":
+        return (
+          <RefLink
+            value={r.disbursementNo}
+            label="Disbursement"
+            onOpen={() => onRef("disbursement", r)}
+          />
+        );
+      case "flowType":
+        return (
+          <>
+            <span className={"inv-chip" + (r.kind === "Due" ? "" : " fee")}>
+              {r.flowType}
+            </span>
+            {r.flowName}
+          </>
+        );
+      case "dueDate":
+        return date(r.dueDate);
+      case "amount":
+      case "cgst":
+      case "sgst":
+      case "igst":
+        return money(r[c.key]);
+      case "interestRate":
+        return rate(r);
+      case "documents":
+        return docsText(r) || "—";
+      case "invoiced":
+        return (
+          <span
+            className={
+              "inv-pill " +
+              (r.invoiced ? "posted" : r.blocked ? "blocked" : "pending")
+            }
+          >
+            {postingStatusText(r)}
+          </span>
+        );
+      default:
+        return dash(r[c.key]);
+    }
+  };
   return (
-    <>
+    <div
+      className={
+        control.layout.density === "comfortable"
+          ? "layout-comfortable"
+          : undefined
+      }
+    >
+      <LayoutToolbar control={control} grouping={false} units={false} />
       <div className="table-wrap">
         <table className="inv-table">
           <thead>
@@ -568,132 +913,154 @@ function InvoiceTable({ rows, invoiced, showGst, money, head, page, setPage, sel
               )}
               <th>Action</th>
               {cols.map((c) => (
-                <th key={c} className={/\((₹|Cr)\)$/.test(c) || c === "Interest Rate" ? "numeric" : undefined}>
-                  {c}
+                <th
+                  key={c.key}
+                  className={c.numeric || c.amount ? "numeric" : undefined}
+                  aria-sort={
+                    control.layout.sort.find((s) => s.col === c.key)
+                      ? control.layout.sort.find((s) => s.col === c.key).desc
+                        ? "descending"
+                        : "ascending"
+                      : undefined
+                  }
+                >
+                  <button type="button" onClick={() => control.sortBy(c.key)}>
+                    {c.label}
+                  </button>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {visible.map((g) => {
-              const eligible = g.rows.filter(postable);
-              const checked = eligible.length > 0 && eligible.every((r) => selected.has(r.id));
-              const r0 = g.rows[0];
+              const eligible = g.rows.filter(postable),
+                checked =
+                  eligible.length > 0 &&
+                  eligible.every((r) => selected.has(r.id)),
+                r0 = g.rows[0];
               return (
                 <React.Fragment key={g.key}>
-                  {g.rows.map((r, i) => {
-                    const brk = i > 0 && (g.rows[i - 1].sanctionNo !== r.sanctionNo || g.rows[i - 1].disbursementNo !== r.disbursementNo);
-                    return (
-                      <tr key={r.id} className={"inv-row" + (brk ? " inv-break" : "") + (i === 0 ? " inv-first" : "")}>
-                        {!invoiced && (
-                          <td className="inv-chk">
-                            {i === 0 && (
-                              <input
-                                type="checkbox"
-                                aria-label={`Select ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
-                                checked={checked}
-                                disabled={!eligible.length}
-                                title={eligible.length ? undefined : "SAP blocks these flows for posting"}
-                                onChange={(e) => onToggle(g.rows, e.target.checked)}
-                              />
-                            )}
-                          </td>
-                        )}
-                        <td>
+                  {g.rows.map((r, i) => (
+                    <tr
+                      key={r.id}
+                      className={"inv-row" + (i === 0 ? " inv-first" : "")}
+                    >
+                      {!invoiced && (
+                        <td className="inv-chk">
                           {i === 0 && (
-                            <>
-                              <button type="button" className="rc-row-action" onClick={() => onView(g.rows)}>
-                                View
-                              </button>
-                              {invoiced && (
-                                <button
-                                  type="button"
-                                  className="rc-row-action"
-                                  aria-label={`Invoice PDF ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
-                                  onClick={() => onPdf(g.rows)}
-                                >
-                                  PDF
-                                </button>
-                              )}
-                            </>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
+                              checked={checked}
+                              disabled={!eligible.length}
+                              title={
+                                eligible.length
+                                  ? undefined
+                                  : "SAP blocks these flows for posting"
+                              }
+                              onChange={(e) =>
+                                onToggle(g.rows, e.target.checked)
+                              }
+                            />
                           )}
                         </td>
-                        <td>{i === 0 ? dash(r.customer) : ""}</td>
-                        <td>
-                          {i === 0 ? (
-                            <span className="rc-clip" title={r.customerName}>
-                              {dash(r.customerName)}
-                            </span>
-                          ) : (
-                            ""
-                          )}
-                        </td>
-                        <td>
-                          <RefLink value={r.sanctionNo} label="Sanction" onOpen={() => onRef("sanction", r)} />
-                        </td>
-                        <td>
-                          <RefLink value={r.disbursementNo} label="Disbursement" onOpen={() => onRef("disbursement", r)} />
-                        </td>
-                        <td title={r.productName || undefined}>{dash(r.productType)}</td>
-                        <td>
-                          <span className={"inv-chip" + (r.kind === "Due" ? "" : " fee")}>{r.flowType}</span>
-                          {r.flowName}
-                        </td>
-                        <td>{date(r.dueDate)}</td>
-                        <td className="numeric">{money(r.amount)}</td>
-                        {showGst && (
+                      )}
+                      <td>
+                        {i === 0 && (
                           <>
-                            <td className="numeric">{money(r.cgst)}</td>
-                            <td className="numeric">{money(r.sgst)}</td>
-                            <td className="numeric">{money(r.igst)}</td>
+                            <button
+                              type="button"
+                              className="rc-row-action"
+                              onClick={() => onView(g.rows)}
+                            >
+                              View
+                            </button>
+                            {invoiced && (
+                              <button
+                                type="button"
+                                className="rc-row-action"
+                                aria-label={`Invoice PDF ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
+                                onClick={() => onPdf(g.rows)}
+                              >
+                                PDF
+                              </button>
+                            )}
                           </>
                         )}
-                        <td className="numeric">{rate(r)}</td>
-                        <td>{dash(r.calcMethod)}</td>
-                        <td>{r.currency}</td>
-                        {invoiced && <td>{docsText(r) || <span title="SAP shows the flow posted, but no FI document of its deal, date and amount was found">—</span>}</td>}
-                        <td>
-                          <span className={"inv-pill " + (r.invoiced ? "posted" : r.blocked ? "blocked" : "pending")}>{postingStatusText(r)}</span>
+                      </td>
+                      {cols.map((c) => (
+                        <td
+                          key={c.key}
+                          className={
+                            c.amount || c.numeric ? "numeric" : undefined
+                          }
+                        >
+                          {value(r, c)}
                         </td>
-                      </tr>
-                    );
-                  })}
+                      ))}
+                    </tr>
+                  ))}
                   {g.rows.length > 1 && (
                     <tr className="inv-subtotal">
                       {!invoiced && <td />}
-                      <td />
-                      <td colSpan={amountAt}>
-                        {r0.customerName || r0.customer} ({monthLabel(r0.dueDate)}) · {plural(g.rows.length, "flow")}
+                      <td>
+                        {r0.customerName || r0.customer} (
+                        {monthLabel(r0.dueDate)}) ·{" "}
+                        {plural(g.rows.length, "flow")}
                       </td>
-                      <td className="numeric">{money(g.rows.reduce((a, r) => a + r.amount, 0))}</td>
-                      <td colSpan={cols.length - amountAt - 1} className="inv-subtotal-gst">
-                        {showGst && g.rows.some((r) => gstOf(r) > 0) ? `GST ${money(g.rows.reduce((a, r) => a + gstOf(r), 0))}` : ""}
-                      </td>
+                      {cols.map((c) => (
+                        <td
+                          key={c.key}
+                          className={additive(c) ? "numeric" : undefined}
+                        >
+                          {additive(c)
+                            ? totalText(
+                                allCols.find((x) => x.key === c.key),
+                                g.rows,
+                              )
+                            : ""}
+                        </td>
+                      ))}
                     </tr>
                   )}
                 </React.Fragment>
               );
             })}
           </tbody>
+          <TableTotals
+            columns={footerColumns}
+            rows={rows}
+            label="Filtered total"
+          />
         </table>
       </div>
       <footer className="table-footer">
         <span>
-          Showing {groups.length ? current * PAGE + 1 : 0}–{Math.min((current + 1) * PAGE, groups.length)} of {plural(groups.length, "group")} ({plural(rows.length, "flow")})
+          Showing {groups.length ? current * PAGE + 1 : 0}–
+          {Math.min((current + 1) * PAGE, groups.length)} of{" "}
+          {plural(groups.length, "group")} ({plural(rows.length, "flow")})
         </span>
         <div>
-          <button disabled={current === 0} onClick={() => setPage(current - 1)}>
+          <button
+            type="button"
+            disabled={!current}
+            onClick={() => setPage(current - 1)}
+          >
             Previous
           </button>
           <span>
             {current + 1} / {count}
           </span>
-          <button disabled={current >= count - 1} onClick={() => setPage(current + 1)}>
+          <button
+            type="button"
+            disabled={current >= count - 1}
+            onClick={() => setPage(current + 1)}
+          >
             Next
           </button>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
 
@@ -717,6 +1084,7 @@ function DetailModal({ rows, invoiced, onClose }) {
               <th>Drawdown No</th>
               <th>Product Type</th>
               <th>Flow Type</th>
+              <th>GST flows</th>
               <th>Due Date</th>
               <th className="r">Amount (₹)</th>
               {gst && <th className="r">CGST (₹)</th>}
@@ -736,11 +1104,12 @@ function DetailModal({ rows, invoiced, onClose }) {
                   <b>{dash(r.disbursementNo)}</b>
                 </td>
                 <td>{dash(r.drawdownNo)}</td>
-                <td>{[r.productType, r.productName].filter(Boolean).join(" – ") || "—"}</td>
                 <td>
-                  {flowText(r)}
-                  {r.gstFlows?.length > 0 && <small className="ra-small">GST flows {r.gstFlows.map((g) => g.flowType).join(", ")}</small>}
+                  {[r.productType, r.productName].filter(Boolean).join(" – ") ||
+                    "—"}
                 </td>
+                <td>{flowText(r)}</td>
+                <td>{r.gstFlows?.map((g) => g.flowType).join(", ") || "—"}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
                 {gst && <td className="r">{num(r.cgst)}</td>}
@@ -749,7 +1118,8 @@ function DetailModal({ rows, invoiced, onClose }) {
                 <td className="r">{rate(r)}</td>
                 <td>{dash(r.calcMethod)}</td>
                 <td>
-                  {postingStatusText(r)} <span className="ra-muted">({dash(r.postingStatus)})</span>
+                  {postingStatusText(r)}{" "}
+                  <span className="ra-muted">({dash(r.postingStatus)})</span>
                 </td>
                 {invoiced && <td>{docsText(r) || "—"}</td>}
               </tr>
@@ -757,13 +1127,15 @@ function DetailModal({ rows, invoiced, onClose }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={6}>
+              <td colSpan={7}>
                 <b>Total · {plural(rows.length, "flow")}</b>
               </td>
-              <td className="r ra-alloc">{num(rows.reduce((a, r) => a + r.amount, 0))}</td>
-              {gst && <td className="r">{num(rows.reduce((a, r) => a + r.cgst, 0))}</td>}
-              {gst && <td className="r">{num(rows.reduce((a, r) => a + r.sgst, 0))}</td>}
-              {gst && <td className="r">{num(rows.reduce((a, r) => a + r.igst, 0))}</td>}
+              <td className="r ra-alloc">
+                {totalText({ key: "amount" }, rows)}
+              </td>
+              {gst && <td className="r">{totalText({ key: "cgst" }, rows)}</td>}
+              {gst && <td className="r">{totalText({ key: "sgst" }, rows)}</td>}
+              {gst && <td className="r">{totalText({ key: "igst" }, rows)}</td>}
               <td colSpan={invoiced ? 4 : 3} />
             </tr>
           </tfoot>
@@ -784,10 +1156,18 @@ function DetailModal({ rows, invoiced, onClose }) {
  * refused is not posted.
  */
 function PostModal({ batches, onCancel, onDone }) {
-  const [checks, setChecks] = useState(() => batches.map(() => ({ state: "checking" })));
+  const [checks, setChecks] = useState(() =>
+    batches.map(() => ({ state: "checking" })),
+  );
   const [progress, setProgress] = useState(null);
   const sending = useRef(false);
-  const request = (b, testRun) => ({ companyCode: b.companyCode, deal: b.deal, dueDate: b.dueDate, flowIds: b.flowIds, testRun });
+  const request = (b, testRun) => ({
+    companyCode: b.companyCode,
+    deal: b.deal,
+    dueDate: b.dueDate,
+    flowIds: b.flowIds,
+    testRun,
+  });
 
   useEffect(() => {
     let live = true;
@@ -796,9 +1176,16 @@ function PostModal({ batches, onCancel, onDone }) {
         let check;
         try {
           const r = await postInvoice(request(b, true));
-          check = { state: "ok", documents: r.documents || [], alsoDue: r.alsoDue || [] };
+          check = {
+            state: "ok",
+            documents: r.documents || [],
+            alsoDue: r.alsoDue || [],
+          };
         } catch (e) {
-          check = { state: "error", message: e.message || "SAP refused the test run." };
+          check = {
+            state: "error",
+            message: e.message || "SAP refused the test run.",
+          };
         }
         if (!live) return;
         setChecks((c) => c.map((x, j) => (j === i ? check : x)));
@@ -813,7 +1200,9 @@ function PostModal({ batches, onCancel, onDone }) {
   const ready = batches.filter((_, i) => checks[i].state === "ok");
   const flows = ready.reduce((a, b) => a + b.rows.length, 0);
   const amount = totalOf(ready.flatMap((b) => b.rows));
-  const customers = new Set(batches.flatMap((b) => b.rows.map((r) => unpadded(r.customer))));
+  const customers = new Set(
+    batches.flatMap((b) => b.rows.map((r) => unpadded(r.customer))),
+  );
 
   async function confirm() {
     if (sending.current) return;
@@ -821,27 +1210,60 @@ function PostModal({ batches, onCancel, onDone }) {
     const results = [];
     for (const [i, b] of batches.entries()) {
       if (checks[i].state !== "ok") {
-        results.push({ batch: b, ok: false, skipped: true, message: `Not posted: SAP refused the test run. ${checks[i].message}` });
+        results.push({
+          batch: b,
+          ok: false,
+          skipped: true,
+          message: `Not posted: SAP refused the test run. ${checks[i].message}`,
+        });
         continue;
       }
-      setProgress({ index: results.length + 1, total: batches.length, batch: b });
+      setProgress({
+        index: results.length + 1,
+        total: batches.length,
+        batch: b,
+      });
       try {
         const r = await postInvoice(request(b, false));
-        results.push({ batch: b, ok: true, documents: r.documents || [], alsoDue: r.alsoDue || [], email: r.email });
+        results.push({
+          batch: b,
+          ok: true,
+          documents: r.documents || [],
+          alsoDue: r.alsoDue || [],
+          email: r.email,
+        });
       } catch (e) {
-        results.push({ batch: b, ok: false, message: e.message || "SAP refused the posting." });
+        results.push({
+          batch: b,
+          ok: false,
+          message: e.message || "SAP refused the posting.",
+        });
       }
     }
     onDone(results);
   }
 
   return (
-    <Modal title="Post to Finance" subtitle={`TBB1 for ${plural(batches.length, "disbursement")} · ${plural(customers.size, "customer")}`} onClose={progress ? () => {} : onCancel} wide="full">
+    <Modal
+      title="Post to Finance"
+      subtitle={`TBB1 for ${plural(batches.length, "disbursement")} · ${plural(customers.size, "customer")}`}
+      onClose={progress ? () => {} : onCancel}
+      wide="full"
+    >
       <div className="ra-modal-body">
         <div className="ra-cards">
           {[
-            ["Flows", batches.reduce((a, b) => a + b.rows.length, 0), "picked to post"],
-            ["Amount", num(totalOf(batches.flatMap((b) => b.rows))), "with GST", "blue"],
+            [
+              "Flows",
+              batches.reduce((a, b) => a + b.rows.length, 0),
+              "picked to post",
+            ],
+            [
+              "Amount",
+              num(totalOf(batches.flatMap((b) => b.rows))),
+              "with GST",
+              "blue",
+            ],
             ["Disbursements", batches.length, "one TBB1 run each"],
             [
               "SAP test run",
@@ -861,16 +1283,24 @@ function PostModal({ batches, onCancel, onDone }) {
           const c = checks[i];
           const r0 = b.rows[0];
           return (
-            <section key={b.companyCode + b.deal} className="ra-group" aria-label={`Disbursement ${b.deal}`}>
+            <section
+              key={b.companyCode + b.deal}
+              className="ra-group"
+              aria-label={`Disbursement ${b.deal}`}
+            >
               <header>
                 <b>
                   <span>Disb {b.deal}</span> {r0.customerName || r0.customer}
                   <span className="ra-muted">
                     {" "}
-                    · Sanction {dash(r0.sanctionNo)} · posts up to {date(b.dueDate)}
+                    · Sanction {dash(r0.sanctionNo)} · posts up to{" "}
+                    {date(b.dueDate)}
                   </span>
                 </b>
-                <span className={"inv-check " + c.state} role={c.state === "error" ? "alert" : undefined}>
+                <span
+                  className={"inv-check " + c.state}
+                  role={c.state === "error" ? "alert" : undefined}
+                >
                   {c.state === "checking" ? (
                     <>
                       <Loader label="Test run" /> SAP test run…
@@ -903,16 +1333,32 @@ function PostModal({ batches, onCancel, onDone }) {
                     </tr>
                   ))}
                 </tbody>
+                <TableTotals
+                  rows={b.rows}
+                  columns={[
+                    null,
+                    null,
+                    { key: "amount" },
+                    { key: "gst", export: gstOf },
+                    { key: "invoiceAmount", export: invoiceAmount },
+                  ]}
+                />
               </table>
               {c.state === "ok" && c.alsoDue.length > 0 && (
                 <div className="inv-also" role="note">
-                  <b>TBB1 posts the deal's unposted flows due up to {date(b.dueDate)}, so SAP may also post:</b>
+                  <b>
+                    TBB1 posts the deal's unposted flows due up to{" "}
+                    {date(b.dueDate)}, so SAP may also post:
+                  </b>
                   <ul>
                     {c.alsoDue.map((x) => (
                       <li key={x.id}>
                         {x.flowType}
-                        {x.flowName ? ` – ${x.flowName}` : ""} due {date(x.dueDate)}, {num(x.amount)}
-                        {x.paidOut && <em> (money paid out, the disbursement)</em>}
+                        {x.flowName ? ` – ${x.flowName}` : ""} due{" "}
+                        {date(x.dueDate)}, {num(x.amount)}
+                        {x.paidOut && (
+                          <em> (money paid out, the disbursement)</em>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -923,18 +1369,35 @@ function PostModal({ batches, onCancel, onDone }) {
         })}
         {progress && (
           <p className="panel-note" role="status">
-            <Loader label="Posting" /> Posting disbursement {progress.batch.deal} ({progress.index} of {progress.total}) through TBB1… Please keep this window open.
+            <Loader label="Posting" /> Posting disbursement{" "}
+            {progress.batch.deal} ({progress.index} of {progress.total}) through
+            TBB1… Please keep this window open.
           </p>
         )}
       </div>
       <footer className="modal-foot ra-foot">
-        <small>SAP's flows are checked again before each deal is posted; a deal SAP refused in the test run is not posted.</small>
+        <small>
+          SAP's flows are checked again before each deal is posted; a deal SAP
+          refused in the test run is not posted.
+        </small>
         <div>
-          <Button type="button" secondary onClick={onCancel} disabled={!!progress}>
+          <Button
+            type="button"
+            secondary
+            onClick={onCancel}
+            disabled={!!progress}
+          >
             Cancel
           </Button>
-          <Button type="button" onClick={confirm} loading={!!progress} disabled={checking || !ready.length}>
-            {progress ? "Posting…" : `Post ${plural(flows, "flow")} · ₹ ${num(amount)}`}
+          <Button
+            type="button"
+            onClick={confirm}
+            loading={!!progress}
+            disabled={checking || !ready.length}
+          >
+            {progress
+              ? "Posting…"
+              : `Post ${plural(flows, "flow")} · ₹ ${num(amount)}`}
           </Button>
         </div>
       </footer>
@@ -950,7 +1413,13 @@ function ResultModal({ results, onClose, onInvoiced }) {
   const amount = totalOf(ok.flatMap((r) => r.batch.rows));
   return (
     <Modal
-      title={!bad.length ? "All flows posted" : !ok.length ? "Posting failed" : `${ok.length} of ${results.length} disbursements posted`}
+      title={
+        !bad.length
+          ? "All flows posted"
+          : !ok.length
+            ? "Posting failed"
+            : `${ok.length} of ${results.length} disbursements posted`
+      }
       subtitle={`${plural(docs, "FI document")} created${bad.length ? ` · ${bad.length} failed` : ""}`}
       onClose={onClose}
       wide="full"
@@ -988,23 +1457,40 @@ function ResultModal({ results, onClose, onInvoiced }) {
               {ok.map(({ batch: b, documents, email }) => (
                 <tr key={b.companyCode + b.deal}>
                   <td>
-                    <b>{b.rows[0].customer}</b> <span className="ra-muted">{b.rows[0].customerName}</span>
+                    <b>{b.rows[0].customer}</b>{" "}
+                    <span className="ra-muted">{b.rows[0].customerName}</span>
                   </td>
                   <td>{dash(b.rows[0].sanctionNo)}</td>
                   <td>{b.deal}</td>
                   <td>{date(b.dueDate)}</td>
                   <td>{b.rows.map((r) => r.flowType).join(", ")}</td>
                   <td className="r ra-alloc">{num(b.amount)}</td>
-                  <td>{documents.length ? documents.map((d) => `${d.accountingDocument}/${d.fiscalYear}`).join(", ") : <span className="ra-muted">SAP found nothing to post</span>}</td>
+                  <td>
+                    {documents.length ? (
+                      documents
+                        .map((d) => `${d.accountingDocument}/${d.fiscalYear}`)
+                        .join(", ")
+                    ) : (
+                      <span className="ra-muted">
+                        SAP found nothing to post
+                      </span>
+                    )}
+                  </td>
                   {/* The invoice PDFs emailed to the customer (server: approval-mail.mjs), or why not. */}
                   <td>
                     {email?.note ? (
                       <>
-                        <span className={email.sent ? undefined : "ra-muted"}>{email.note}</span>
+                        <span className={email.sent ? undefined : "ra-muted"}>
+                          {email.note}
+                        </span>
                         {email.previewUrl && (
                           <>
                             {" "}
-                            <a href={email.previewUrl} target="_blank" rel="noopener noreferrer">
+                            <a
+                              href={email.previewUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
                               Open the email
                             </a>
                           </>
@@ -1017,18 +1503,44 @@ function ResultModal({ results, onClose, onInvoiced }) {
                 </tr>
               ))}
             </tbody>
+            <TableTotals
+              rows={ok}
+              columns={[
+                null,
+                null,
+                null,
+                null,
+                null,
+                {
+                  key: "amount",
+                  export: (r) => r.batch.amount,
+                  currency: (r) => r.batch.rows[0]?.currency || "INR",
+                },
+                null,
+                null,
+              ]}
+            />
           </table>
         )}
         {bad.map((r) => (
-          <div key={r.batch.companyCode + r.batch.deal} className="ra-notposted" role="alert">
+          <div
+            key={r.batch.companyCode + r.batch.deal}
+            className="ra-notposted"
+            role="alert"
+          >
             <span>Disbursement {r.batch.deal} — not posted</span>
             <span>{r.message}</span>
           </div>
         ))}
-        <p className="panel-note">Invoice numbers are not issued here: SAP exposes no invoice number range to LAS yet. Each invoice's PDF is on the Invoiced tab.</p>
+        <p className="panel-note">
+          Invoice numbers are not issued here: SAP exposes no invoice number
+          range to LAS yet. Each invoice's PDF is on the Invoiced tab.
+        </p>
       </div>
       <footer className="modal-foot ra-foot">
-        <small>Posted flows are on the Invoiced tab once SAP shows them posted.</small>
+        <small>
+          Posted flows are on the Invoiced tab once SAP shows them posted.
+        </small>
         <div>
           <Button type="button" secondary onClick={onInvoiced}>
             Go to Invoiced

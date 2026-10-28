@@ -1,6 +1,6 @@
 /*
- * Sign-in (pages/LoginPage.jsx): a solid dark-blue brand panel with white type beside
- * the sign-in card. No gradients; the panel's only ornament is two outline rings.
+ * Sign-in structure (pages/LoginPage.jsx). Reporting's gradients and corner arches
+ * are applied by reportingTheme.css after these shared layout rules.
  */
 .login {
   display: grid;
@@ -52,7 +52,7 @@
 }
 .login-pitch .brand strong {
   color: var(--text-on-brand);
-  font-size: 21px;
+  font-size: 19px;
 }
 .login-pitch .brand small {
   color: rgb(255 255 255 / 0.72);
@@ -84,7 +84,7 @@
   max-width: 50ch;
   margin: 0;
   color: rgb(255 255 255 / 0.82);
-  font-size: 15px;
+  font-size: var(--text-lg);
   line-height: 1.65;
 }
 .login-benefits {
@@ -102,7 +102,7 @@
 }
 .login-benefits b {
   color: var(--text-on-brand);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
 }
 .login-benefits small {
@@ -234,7 +234,7 @@
 }
 .login-card h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: 23px;
   letter-spacing: -0.02em;
 }
 .login-card > p {
@@ -452,7 +452,7 @@
   }
   .pitch-body h1 {
     margin: var(--space-3) 0 0;
-    font-size: 22px;
+    font-size: 20px;
   }
   .pitch-body > p,
   .login-benefits,
@@ -469,7 +469,7 @@
     padding: var(--space-6) var(--space-5);
   }
   .login-card h2 {
-    font-size: 22px;
+    font-size: 20px;
   }
 }
 @media (max-width: 380px) {

@@ -218,7 +218,7 @@ const missing = (what) => (e) => {
   return [];
 };
 export async function readDrawdowns(s, { drawdown, facility, partners }, { utilisation, available }) {
-  const rows = await readAll(drawdown, LAS_DRAWDOWN_SET, "", "drawdown list");
+  const rows = s.sapRows?.drawdowns ?? await readAll(drawdown, LAS_DRAWDOWN_SET, "", "drawdown list");
   const sanctions = [...new Map(rows.filter((r) => r.SanctionNo).map((r) => [`${r.CompanyCode}/${r.SanctionNo}`, r])).values()];
   const filter = sanctions
     .map((r) => `(CompanyCode eq '${quote(r.CompanyCode)}' and FinancialTransaction eq '${quote(r.SanctionNo)}')`)
@@ -227,7 +227,7 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
     filter
       ? readAll(facility, "Facility", `$filter=${encodeURIComponent(filter)}`, "facility list").catch(missing("facility list"))
       : [],
-    readBusinessPartners(partners).catch(missing("business partner list")),
+    s.sapRows?.partners ?? readBusinessPartners(partners).catch(missing("business partner list")),
   ]);
   const facilityOf = new Map(facilities.map((f) => [`${f.CompanyCode}/${f.FinancialTransaction}`, f]));
   const nameOf = new Map(bps.map((b) => [unpadded(b.partner), b.name]));
