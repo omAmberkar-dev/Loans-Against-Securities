@@ -102,7 +102,7 @@
   margin: 12px 0 0;
   padding-left: 18px;
   color: var(--status-error);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 /* Report, then Analysis, each the full width: the charts need it more than the table needs
    a neighbour. minmax(0, 1fr) lets a card shrink below its content, so the charts (which
@@ -275,7 +275,7 @@
   text-align: center;
 }
 .dpd-empty-state strong {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--navy);
 }
 .dpd-empty-state span {
@@ -414,7 +414,7 @@
 .dpd-chart-head h4,
 .dpd-table-title {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--navy);
   text-transform: none;
@@ -598,7 +598,7 @@
 }
 .dpd-donut-value {
   fill: var(--navy);
-  font-size: 15px;
+  font-size: var(--text-lg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

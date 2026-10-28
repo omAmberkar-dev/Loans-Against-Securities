@@ -10,8 +10,8 @@ import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/end
 import { unpadded } from "../../forms/workflowForms.js";
 
 /* Approved sanctions (Status 02; the sample rows carry it too) as workbench facilities. */
-export async function loadFacilities() {
-  const { records } = await getSanctions();
+export async function loadFacilities(workspace) {
+  const { records } = await getSanctions(workspace);
   const facilities = records
     .filter((r) => !r.Status || r.Status === "02")
     .map((r) => ({

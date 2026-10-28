@@ -267,7 +267,10 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   await c.until(() => c.dialog(), "detail");
   assert.match(c.dialog().textContent, /Due \/ Fee Detail/);
   assert.match(c.dialog().textContent, /UTI Mutual Fund House · Nov 2026 · 3 flows/);
-  assert.match(c.dialog().textContent, /GST flows 1916, 1917/);
+  const gstHeaders = [...c.dialog().querySelectorAll("th")].map((th) => th.textContent);
+  const gstColumn = gstHeaders.indexOf("GST flows");
+  assert.ok(gstColumn >= 0);
+  assert.ok([...c.dialog().querySelectorAll("tbody tr")].some((row) => row.cells[gstColumn]?.textContent === "1916, 1917"));
   c.button("Close", c.dialog()).click();
   await c.until(() => !c.dialog(), "detail closed");
 

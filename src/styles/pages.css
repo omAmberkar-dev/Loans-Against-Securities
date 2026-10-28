@@ -15,7 +15,7 @@
   grid-template-columns: minmax(120px, 160px) minmax(80px, 1fr) 96px;
   align-items: center;
   gap: var(--space-5);
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-2);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   text-align: left;
@@ -67,7 +67,7 @@
   align-items: center;
   gap: var(--space-4);
   width: 100%;
-  min-height: 76px;
+  min-height: 60px;
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--divider);
   color: var(--text-primary);
@@ -133,7 +133,7 @@
   background: var(--status-success-soft);
 }
 .pipeline strong {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -144,14 +144,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: 140px;
+  min-height: 116px;
   padding: 0 var(--space-6) var(--space-6);
 }
 .donut {
   flex-shrink: 0;
-  width: 120px;
-  height: 120px;
-  padding: 14px;
+  width: 104px;
+  height: 104px;
+  padding: 12px;
   border-radius: 50%;
 }
 .donut > div {
@@ -476,7 +476,7 @@
   padding: var(--space-4) var(--space-5);
 }
 .report-stats .stat strong {
-  font-size: 22px;
+  font-size: 20px;
 }
 .report-body .table-tools {
   flex-wrap: wrap;

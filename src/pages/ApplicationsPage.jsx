@@ -92,18 +92,20 @@ export function ApplicationsPage() {
 const APPROVED = LAS_STATUS.approved,
   REJECTED = LAS_STATUS.rejected;
 
-/* GET /api/sanctions, re-read whenever the workspace changes so an application the checker
-   has just decided moves to its tab. */
+/* Use the workspace's sanction rows; the separate endpoint supports older snapshots. */
 function useSanctions(data) {
   const [result, setResult] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
-    getSanctions()
+    let current = true;
+    getSanctions(data)
       .then((r) => {
+        if (!current) return;
         setResult(r);
         setError("");
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => current && setError(e.message));
+    return () => { current = false; };
   }, [data]);
   return { result, error };
 }
@@ -119,46 +121,25 @@ const statusLabel = lasStatusLabel;
 
 /* The request number first, always (human, 2026-10-13); the Facility No is the link. */
 const sanctionCols = [
-  // The request number with its customer's name against it.
   {
     key: "SrNo",
     label: "Sanction Request No.",
-    render: (r) =>
-      r.SrNo ? (
-        <>
-          <b>{r.SrNo}</b>
-          {r.BusinessPartnerDescription && <small>{r.BusinessPartnerDescription}</small>}
-        </>
-      ) : (
-        "—"
-      ),
-    export: (r) => (r.SrNo ? [r.SrNo, r.BusinessPartnerDescription].filter(Boolean).join(" – ") : ""),
+    render: (r) => <b>{r.SrNo || "—"}</b>,
   },
   {
     key: "SanctionNumber",
     label: "Facility No",
     link: true,
-    // SAP's facility number only. A rejected or reversed application has none: it says so,
-    // with the application it is, rather than showing another number as if it were one.
-    render: (r) => (
-      <>
-        <b>{r.SanctionNumber || NO_FACILITY}</b>
-        {!r.SanctionNumber && (r.SrNo || r.ApplicationId) && <small>Application {r.SrNo || r.ApplicationId}</small>}
-      </>
-    ),
+    render: (r) => <b>{r.SanctionNumber || NO_FACILITY}</b>,
     export: (r) => r.SanctionNumber || "",
   },
   { key: "SanctionName", label: "Sanction name" },
   {
     key: "BusinessPartnerDescription",
     label: "Business partner",
-    render: (r) => (
-      <>
-        <b>{r.BusinessPartnerDescription}</b>
-        <small>{r.BusinessPartner}</small>
-      </>
-    ),
+    render: (r) => <b>{r.BusinessPartnerDescription}</b>,
   },
+  { key: "BusinessPartner", label: "Business partner code" },
   { key: "ProductCategory", label: "Product category" },
   // SAP's LoanType on the application row (e.g. LAS), named as the business does.
   { key: "LoanType", label: "Product type" },
@@ -196,7 +177,7 @@ const sanctionCols = [
 const collateralLineCols = [
   { key: "Security", label: "Security class" },
   { key: "Quantity", label: "Quantity", render: (l) => (l.Quantity == null ? "" : num(l.Quantity)) },
-  { key: "CollateralValue", label: "Value (₹)", render: (l) => amount(l.CollateralValue) },
+  { key: "CollateralValue", label: "Value (₹)", amount: false, numeric: true, render: (l) => amount(l.CollateralValue) },
   { key: "LtvPct", label: "LTV", render: (l) => pct(l.LtvPct) },
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
   { key: "Transaction", label: "Transaction no." },

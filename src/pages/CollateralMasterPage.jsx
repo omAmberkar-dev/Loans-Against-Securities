@@ -164,14 +164,9 @@ export function CollateralMasterPage() {
     {
       key: "issuerName",
       label: "Issuer",
-      render: (r) => (
-        <>
-          <b>{r.issuerName || "—"}</b>
-          <small>{unpadded(r.issuer)}</small>
-        </>
-      ),
-      export: (r) => `${unpadded(r.issuer)} ${r.issuerName}`.trim(),
+      render: (r) => <b>{r.issuerName || "—"}</b>,
     },
+    { key: "issuer", label: "Issuer code", render: (r) => unpadded(r.issuer), export: (r) => unpadded(r.issuer) },
     {
       key: "issueStart",
       label: "Issue start",

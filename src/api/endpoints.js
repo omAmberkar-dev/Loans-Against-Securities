@@ -15,7 +15,9 @@ export const signOut = () => request("/logout", {});
 // Workspace
 export const getWorkspace = () => request("/state");
 export const getScenario = (shock) => request(`/scenario?shock=${shock}`);
-export const getSanctions = () => request("/sanctions");
+export const getSanctions = (workspace) => workspace?.sanctions
+  ? Promise.resolve(workspace.sanctions)
+  : request("/sanctions");
 // SAP pick lists for the loan application (ZFS_LAS_SANC_2026_SRV).
 export const getCompanyCodes = () => request("/sap/company-codes");
 export const getBusinessPartners = () => request("/sap/business-partners");
@@ -44,8 +46,8 @@ export const getAllocationBook = (companyCode, keyDate) =>
   request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
 // The Invoicing screen: the Invoice Report of a company code and due date range, and Post
 // to Finance (TBB1) for one deal up to a due date, a test run unless testRun is false.
-export const getInvoiceReport = ({ companyCode, dueFrom, dueTo }) =>
-  request(`/sap/invoice-report?${new URLSearchParams({ companyCode, dueFrom, dueTo })}`);
+export const getInvoiceReport = ({ companyCode, dueFrom, dueTo }, options) =>
+  request(`/sap/invoice-report?${new URLSearchParams({ companyCode, dueFrom, dueTo })}`, undefined, options);
 export const postInvoice = ({ companyCode, deal, dueDate, flowIds, testRun = true }) =>
   request("/sap/invoice-posting", { companyCode, deal, dueDate, flowIds, testRun });
 // A customer's name, address and GSTIN (API_BUSINESS_PARTNER), for its invoice PDF.

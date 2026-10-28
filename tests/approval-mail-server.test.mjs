@@ -136,6 +136,8 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
         lasReceipt: svc,
         lasFee: svc,
         trmDealItem: svc,
+        trmFac: svc,
+        trmFlowPost: svc,
         trmIrate: { ...svc, defaults: { TransactionType: "100", ValuationClass: "006" } },
       },
     }),

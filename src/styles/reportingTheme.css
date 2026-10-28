@@ -1,0 +1,171 @@
+/* Final SAP Reporting overrides: theme/alm.css, theme/login.css and styles.css.
+   Its base.css blue (#1769c4) is replaced by #1265c8 in the loaded ALM theme. */
+:root {
+  --reporting-arch: #3fa9f521;
+  --reporting-arch-outer: #3fa9f512;
+  --reporting-pitch:
+    radial-gradient(
+      1200px 620px at 78% 108%,
+      rgb(255 255 255 / 0.17),
+      transparent 62%
+    ),
+    linear-gradient(152deg, #0c4ba6 0%, #1565d8 46%, #2f8ae0 100%);
+  --reporting-login-panel: linear-gradient(180deg, #f7fafd 0%, #eef4fb 100%);
+  --reporting-login-action: linear-gradient(
+    90deg,
+    #0c4ba6 0%,
+    #1565d8 55%,
+    #3fa9f5 100%
+  );
+  --reporting-dialog: linear-gradient(
+    110deg,
+    #f0f8ff 0%,
+    #deeffc 55%,
+    #c7e3fa 100%
+  );
+  --reporting-dialog-ink: #173e64;
+  --reporting-dialog-muted: #416886;
+  --reporting-dialog-border: #bed9ef;
+  --reporting-dialog-hover: #b6d9f3;
+}
+:root[data-theme="dark"] {
+  --reporting-login-panel: linear-gradient(180deg, #101c2b 0%, #0b1420 100%);
+}
+
+/* Clip only the decoration, keeping menus, focus rings and page scrolling usable. */
+.content,
+.page-heading {
+  position: relative;
+  isolation: isolate;
+}
+.surface-arches {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  animation: none !important;
+}
+.surface-arches::before,
+.surface-arches::after,
+.login-panel::before,
+.login-panel::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(1.5px);
+}
+.surface-arches::before,
+.login-panel::before {
+  width: 232px;
+  height: 232px;
+  top: -122px;
+  right: -96px;
+  border: 58px solid var(--reporting-arch);
+}
+.surface-arches::after,
+.login-panel::after {
+  width: 424px;
+  height: 424px;
+  top: -226px;
+  right: -190px;
+  border: 46px solid var(--reporting-arch-outer);
+}
+
+.login-pitch {
+  background: var(--reporting-pitch);
+}
+.login-pitch::before,
+.login-pitch::after {
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.05);
+}
+.login-pitch::before {
+  width: 340px;
+  height: 340px;
+  top: -104px;
+  right: -68px;
+}
+.login-pitch::after {
+  width: 520px;
+  height: 520px;
+  bottom: -228px;
+  right: 8%;
+}
+.login-panel {
+  position: relative;
+  isolation: isolate;
+  overflow-x: hidden;
+  background: var(--reporting-login-panel);
+}
+.login-card {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 5px;
+  background: linear-gradient(90deg, #0c4ba6, #3fa9f5);
+}
+.login-card > .button {
+  background: var(--reporting-login-action);
+}
+
+/* Match Reporting's pale dialog header and its two overlapping corner arches. */
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head) {
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--reporting-dialog);
+  border-bottom: 1px solid var(--reporting-dialog-border);
+  color: var(--reporting-dialog-ink);
+}
+:is(.cq-dialog-head, .cq-modal-head) {
+  position: relative;
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::before,
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+  z-index: -1;
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::before {
+  width: 245px;
+  height: 245px;
+  right: -70px;
+  top: -150px;
+  border: 25px solid #8cc3ec55;
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::after {
+  width: 205px;
+  height: 205px;
+  right: -35px;
+  top: -137px;
+  border: 1px solid #ffffffb8;
+  box-shadow: 0 0 0 16px #eaf6ff50;
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)
+  :is(h2, h3, .icon-button, .cq-close, .cq-modal-close) {
+  color: var(--reporting-dialog-ink);
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head) p {
+  color: var(--reporting-dialog-muted);
+}
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)
+  :is(.icon-button, .cq-close, .cq-modal-close):hover {
+  color: var(--reporting-dialog-ink);
+  background: var(--reporting-dialog-hover);
+}
+.modal-head.band .icon-button:focus-visible {
+  outline-color: var(--primary-blue);
+}
+.cq-dialog-head .cq-chip {
+  color: var(--reporting-dialog-ink);
+  background: #ffffff80;
+  border-color: var(--reporting-dialog-border);
+}

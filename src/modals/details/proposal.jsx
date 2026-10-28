@@ -231,17 +231,10 @@ export function proposalDetail(workspace) {
               {
                 key: "name",
                 label: "Security",
-                render: (r) => (
-                  <>
-                    <b>{r.name}</b>
-                    <small>
-                      {[r.securityClass || r.securityId, r.isin]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  </>
-                ),
+                render: (r) => <b>{r.name}</b>,
               },
+              { key: "securityClass", label: "Security class", render: (r) => r.securityClass || r.securityId, export: (r) => r.securityClass || r.securityId },
+              { key: "isin", label: "ISIN" },
               { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
               ...(p.collateralLines || []).some((l) => l.price != null)
                 ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]

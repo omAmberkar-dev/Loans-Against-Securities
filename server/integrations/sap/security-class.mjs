@@ -191,11 +191,11 @@ export const hasT002Row = (r) => String(r.Isin ?? "").trim() !== "" || Number(r.
  * businessPartnerSet; `issuer` is the BP number as that set spells it, so it matches the
  * Issuer list (SAP itself answers it without leading zeros).
  */
-export async function readCollateralMaster(s, service, bpService) {
+export async function readCollateralMaster(s, service, bpService, knownPartners) {
   const sets = T002_SETS;
   const [lists, partners] = await Promise.all([
     Promise.all(sets.map((set) => readSet(service, set))),
-    readBusinessPartners(bpService),
+    knownPartners ?? readBusinessPartners(bpService),
   ]);
   const byNumber = new Map(partners.map((p) => [unpadded(p.partner), p]));
   return sets.flatMap((set, i) =>

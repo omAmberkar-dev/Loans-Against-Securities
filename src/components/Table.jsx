@@ -1,274 +1,500 @@
 import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Search,
+} from "lucide-react";
 import { csv } from "../utils/export.js";
-import { money } from "../utils/format.js";
 import { EmptyState } from "./EmptyState.jsx";
-/* The empty state's picture follows what the table lists (the reference UI). */
+import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";
+import {
+  additive,
+  amountNumber,
+  amountText,
+  columnValue,
+  groupRows,
+  isAmount,
+  required,
+  sortRows,
+  totalText,
+} from "../tables/layout.js";
+
 const illustrationFor = (name) =>
-  /customer/i.test(name) ? "customers" : /collateral|pledge|securit/i.test(name) ? "collateral" : "empty";
-/*
- * A money column, right-aligned and set in tabular numerals so the digits line up down
- * the column. Detected from the header rather than declared per column: every amount
- * column in this application carries its unit as "(₹)" in the label, which is also what
- * tells a reader the cell is a figure. `numeric: true` marks a column that is a figure
- * without being an amount (a count, a rate); `numeric: false` opts one out.
- */
-const numeric = (c) => c.numeric ?? /\(₹\)/.test(c.label);
-/*
- * A column with nothing in it is left out (human, 2026-10-13): one whose every row is blank
- * ("", null, or the "—" / "–" placeholders), judged on all the rows, not the filtered ones,
- * so columns do not come and go while filtering. Kept whatever it holds: the link column,
- * a column marked `keep`, one drawn from other fields (a render whose key is on no row:
- * an action button, say), and every column while there are no rows at all.
- */
-const blank = (v) => v === undefined || v === null || v === "" || v === "—" || v === "–";
+  /customer/i.test(name)
+    ? "customers"
+    : /collateral|pledge|securit/i.test(name)
+      ? "collateral"
+      : "empty";
+const numeric = (c) => c.numeric ?? (isAmount(c) || /₹/.test(c.label));
+const blank = (v) => v == null || v === "" || v === "—" || v === "–";
 const hasData = (c, rows) =>
   c.keep ||
+  required(c) ||
   !rows.length ||
   (c.render && !rows.some((r) => Object.hasOwn(r, c.key))) ||
-  rows.some((r) => !blank(c.export ? c.export(r) : r[c.key]));
-/*
- * A row opens from its first cell — the id, reference or name that identifies it — or
- * from the column marked `link: true` when the identifier is not the first column. There
- * is no separate "View" column: the same click, in the place the eye already is.
- */
-/* A value kept on one line: a number, or short text, or text with no spaces (a date, a code,
-   an id); longer text wraps so the table fits its card (components.css). */
-const whole = (v) => typeof v === "number" || (typeof v === "string" && (v.length <= 20 || !/\s/.test(v)));
+  rows.some((r) => !blank(columnValue(c, r)));
+const whole = (v) =>
+  typeof v === "number" ||
+  (typeof v === "string" && (v.length <= 20 || !/\s/.test(v)));
 
 export function Table({
   cols: allCols,
   rows,
   name = "Records",
+  layoutId,
   onRow,
   filterKey,
   filters = [],
-  // What `filters` are, for the dropdown's "All …" option and label.
   filterLabel = "statuses",
   filterColumns = [],
   exportLabel = false,
-  // The status the filter starts on (the checker's queue opens on Pending).
   initialFilter = "",
-  // A few rows inside a pop-up: no search, export or pager, every row shown.
   plain = false,
+  initialPageSize = 8,
+  initialSort = [],
+  showSearch = true,
+  tableClassName = "",
+  emptyMessage,
+  rowKey,
+  grouping = true,
+  units = true,
+  cycleSort = false,
 }) {
-  const [columnFilters, setColumnFilters] = useState({});
-  const [search, setSearch] = useState(""),
+  const [columnFilters, setColumnFilters] = useState({}),
+    [search, setSearch] = useState(""),
     [filter, setFilter] = useState(initialFilter),
-    [sort, setSort] = useState(null),
-    [page, setPage] = useState(0);
-  useEffect(() => setPage(0), [search, filter, columnFilters, rows.length]);
-  let list = rows.filter(
+    [page, setPage] = useState(0),
+    [size, setSize] = useState(initialPageSize),
+    [collapsed, setCollapsed] = useState(new Set());
+  const originalLink =
+    allCols.find((c) => c.link) || allCols.find((c) => !required(c));
+  const available = allCols.filter(
+    (c) => c === originalLink || hasData(c, rows),
+  );
+  const id = `${typeof window !== "undefined" ? window.location.pathname + window.location.hash.split("?")[0] : ""}:${layoutId || name}`;
+  const control = useTableLayout(id, allCols, {
+    columns: available.map((c) => c.key),
+    sort: initialSort,
+  });
+  const layout = {
+    ...control.layout,
+    subtotals: grouping ? control.layout.subtotals : [],
+    unit: units ? control.layout.unit : "actual",
+  };
+  const cols = control.shown;
+  const linkCol =
+    cols.find((c) => c.key === originalLink?.key) ||
+    cols.find((c) => !required(c));
+  useEffect(() => {
+    setPage(0);
+    setCollapsed(new Set());
+  }, [
+    search,
+    filter,
+    columnFilters,
+    rows.length,
+    JSON.stringify(layout),
+    size,
+  ]);
+  const filtered = rows.filter(
     (r) =>
       (!filter || String(r[filterKey]) === filter) &&
       Object.entries(columnFilters).every(
         ([key, value]) => !value || String(r[key] ?? "") === value,
       ) &&
-      Object.values(r)
-        .filter((v) => typeof v !== "object")
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+      (!search ||
+        allCols.some((c) =>
+          String(columnValue(c, r) ?? "")
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+        )),
   );
-  if (sort)
-    list = [...list].sort((a, b) => {
-      const x = a[sort.key],
-        y = b[sort.key];
-      return (
-        (typeof x === "number"
-          ? x - y
-          : String(x ?? "").localeCompare(String(y ?? ""))) * sort.dir
-      );
-    });
-  const size = plain ? Math.max(1, list.length) : 8;
-  const pages = Math.max(1, Math.ceil(list.length / size));
-  const linkCol = allCols[Math.max(0, allCols.findIndex((c) => c.link))];
-  const cols = allCols.filter((c) => c === linkCol || hasData(c, rows));
-  const current = Math.min(page, pages - 1);
-  return (
-    <div className={"data-table" + (plain ? " plain" : "")}>
-      {!plain && (
-        <div className="table-tools">
-          <div className="search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              className="input"
-              aria-label={"Search " + name}
-              data-tip="Searches every column"
-              placeholder={"Search " + name.toLowerCase() + "…"}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          {filters.length > 0 && (
-            <select
-              aria-label={filterLabel === "statuses" ? "Filter status" : "Filter " + filterLabel}
-              className={filter ? "is-set" : undefined}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="">All {filterLabel}</option>
-              {filters.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
+  const list = sortRows(filtered, allCols, layout);
+  const grouped = layout.subtotals.length > 0;
+  const groups = grouped ? groupRows(list, allCols, layout.subtotals) : [];
+  const count = grouped ? groups.length : list.length,
+    pageSize = plain ? Math.max(1, count) : size;
+  const pages = Math.max(1, Math.ceil(count / pageSize)),
+    current = Math.min(page, pages - 1);
+  const amountCols = cols.filter(additive),
+    hasTotals = amountCols.length > 0;
+  const labelCol = cols.find((c) => !additive(c))?.key;
+  const labelFor = (c) =>
+    c.label +
+    (isAmount(c) && layout.unit !== "actual" ? ` (${layout.unit})` : "");
+  const totalCells = (records, label) => (
+    <>
+      {cols.map((c, i) => (
+        <td key={c.key} className={numeric(c) ? "numeric" : undefined}>
+          {c.key === labelCol ? (
+            label
+          ) : additive(c) ? (
+            <>
+              {!labelCol && i === 0 && (
+                <span className="table-total-label">{label}</span>
+              )}
+              {totalText(
+                allCols.find((x) => x.key === c.key),
+                records,
+                layout.unit,
+              )}
+            </>
+          ) : (
+            ""
           )}
-          {filterColumns.map((key) => (
-            <select
-              key={key}
-              aria-label={
-                "Filter " + (cols.find((c) => c.key === key)?.label || key)
-              }
-              className={columnFilters[key] ? "is-set" : undefined}
-              value={columnFilters[key] || ""}
-              onChange={(e) =>
-                setColumnFilters({ ...columnFilters, [key]: e.target.value })
-              }
-            >
-              <option value="">
-                All {cols.find((c) => c.key === key)?.label || key}
-              </option>
-              {[...new Set(rows.map((r) => String(r[key] ?? "")))]
+        </td>
+      ))}
+    </>
+  );
+  const row = (r, i) => (
+    <tr key={rowKey ? rowKey(r) : r.id || i} style={{ "--row": i }}>
+      {cols.map((c) => {
+        const source = allCols.find((x) => x.key === c.key);
+        const raw = columnValue(source, r);
+        const value =
+          isAmount(source) &&
+          layout.unit !== "actual" &&
+          !blank(raw) &&
+          Number.isFinite(Number(raw))
+            ? amountText(source, raw, layout.unit)
+            : c.render
+              ? c.render(r)
+              : r[c.key];
+        return (
+          <td
+            key={c.key}
+            className={
+              [
+                numeric(c) && "numeric",
+                c.wrap && "wrap",
+                !c.wrap && whole(value) && "nowrap",
+              ]
                 .filter(Boolean)
-                .sort()
-                .map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-            </select>
-          ))}
-          {(search || filter || Object.values(columnFilters).some(Boolean)) && (
-            <button
-              className="text-button"
-              onClick={() => {
-                setSearch("");
-                setFilter("");
-                setColumnFilters({});
-              }}
-            >
-              Clear filters
-            </button>
-          )}
-          <span className="table-count">{list.length} records</span>
-          <button
-            className={exportLabel ? "button secondary small" : "icon-button"}
-            data-tip="Download the records shown, with the filters applied, as a CSV file"
-            aria-label={"Export " + name}
-            onClick={() => csv(name, cols, list)}
+                .join(" ") || undefined
+            }
           >
-            <Download size={16} />
-            {exportLabel && "Export"}
-          </button>
-        </div>
+            {c.key === linkCol?.key && onRow ? (
+              <button
+                type="button"
+                className="table-link"
+                aria-label={"Open " + (r.name || r.id || "record")}
+                data-tip="Open details"
+                onClick={() => onRow(r)}
+              >
+                {value}
+              </button>
+            ) : (
+              value
+            )}
+          </td>
+        );
+      })}
+    </tr>
+  );
+  const isOpen = (g) =>
+    layout.collapsed ? collapsed.has(g.key) : !collapsed.has(g.key);
+  const renderGroups = (items) =>
+    items.map((g, i) =>
+      g.row ? (
+        row(g.row, i)
+      ) : (
+        <React.Fragment key={g.key}>
+          <tr className="table-group">
+            <td colSpan={cols.length}>
+              <button
+                type="button"
+                className="text-button"
+                aria-expanded={isOpen(g)}
+                style={{ paddingLeft: g.depth * 14 }}
+                onClick={() =>
+                  setCollapsed((old) => {
+                    const next = new Set(old);
+                    if (next.has(g.key)) next.delete(g.key);
+                    else next.add(g.key);
+                    return next;
+                  })
+                }
+              >
+                {!isOpen(g) ? (
+                  <ChevronRight size={13} />
+                ) : (
+                  <ChevronDown size={13} />
+                )}{" "}
+                {layout.headers[g.col] ||
+                  allCols.find((c) => c.key === g.col)?.label}
+                : {g.value || "Not specified"}{" "}
+                <span className="muted">({g.rows.length})</span>
+              </button>
+            </td>
+          </tr>
+          {isOpen(g) && renderGroups(g.children)}
+          <tr className="table-subtotal">
+            {totalCells(g.rows, `${g.value || "Not specified"} subtotal`)}
+          </tr>
+        </React.Fragment>
+      ),
+    );
+  function exportRows() {
+    const out = [],
+      fields = cols.filter((c) => !required(c) || c.exportable);
+    const exportLabelCol = fields.find((c) => !additive(c))?.key;
+    const summary = (records, label) =>
+      Object.fromEntries(
+        fields.map((c, i) => [
+          c.key,
+          c.key === exportLabelCol
+            ? label
+            : additive(c)
+              ? `${!exportLabelCol && i === 0 ? label + ": " : ""}${totalText(
+                  allCols.find((x) => x.key === c.key),
+                  records,
+                  layout.unit,
+                )}`
+              : "",
+        ]),
+      );
+    const detail = (r) =>
+      Object.fromEntries(
+        fields.map((c) => {
+          const source = allCols.find((x) => x.key === c.key),
+            v = columnValue(source, r);
+          return [
+            c.key,
+            isAmount(source) && !blank(v) && Number.isFinite(Number(v))
+              ? amountNumber(source, v, layout.unit)
+              : v,
+          ];
+        }),
+      );
+    const collect = (items) => {
+      for (const g of items) {
+        if (g.row) {
+          if (!layout.collapsed) out.push(detail(g.row));
+        } else {
+          collect(g.children);
+          out.push(summary(g.rows, `${g.value || "Not specified"} subtotal`));
+        }
+      }
+    };
+    if (grouped) collect(groups);
+    else out.push(...list.map(detail));
+    if (hasTotals) out.push(summary(list, "Filtered total"));
+    csv(
+      name,
+      fields.map((c) => ({ ...c, label: labelFor(c), export: undefined })),
+      out,
+    );
+  }
+  return (
+    <div
+      className={`data-table${plain ? " plain" : ""}${layout.density === "comfortable" ? " layout-comfortable" : ""}`}
+    >
+      {!plain && (
+        <>
+          <div className="table-tools">
+            {showSearch && (
+              <div className="search">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label={"Search " + name}
+                  data-tip="Searches every column"
+                  placeholder={"Search " + name.toLowerCase() + "…"}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            )}
+            {filters.length > 0 && (
+              <select
+                aria-label={
+                  filterLabel === "statuses"
+                    ? "Filter status"
+                    : "Filter " + filterLabel
+                }
+                className={filter ? "is-set" : undefined}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="">All {filterLabel}</option>
+                {filters.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            )}
+            {filterColumns.map((key) => (
+              <select
+                key={key}
+                aria-label={
+                  "Filter " + (allCols.find((c) => c.key === key)?.label || key)
+                }
+                className={columnFilters[key] ? "is-set" : undefined}
+                value={columnFilters[key] || ""}
+                onChange={(e) =>
+                  setColumnFilters({ ...columnFilters, [key]: e.target.value })
+                }
+              >
+                <option value="">
+                  All {allCols.find((c) => c.key === key)?.label || key}
+                </option>
+                {[...new Set(rows.map((r) => String(r[key] ?? "")))]
+                  .filter(Boolean)
+                  .sort()
+                  .map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+              </select>
+            ))}
+            {(search ||
+              filter ||
+              Object.values(columnFilters).some(Boolean)) && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setSearch("");
+                  setFilter("");
+                  setColumnFilters({});
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+            <span className="table-count">{list.length} records</span>
+            <button
+              type="button"
+              className={exportLabel ? "button secondary small" : "icon-button"}
+              data-tip="Export filtered records and totals with the current layout"
+              aria-label={"Export " + name}
+              onClick={exportRows}
+            >
+              <Download size={16} />
+              {exportLabel && "Export"}
+            </button>
+          </div>
+          <LayoutToolbar control={control} grouping={grouping} units={units} />
+        </>
       )}
-      <div className="table-wrap" tabIndex={0} role="region" aria-label={name + " table"}>
-        <table>
+      <div
+        className="table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label={name + " table"}
+      >
+        <table aria-label={name} className={tableClassName || undefined}>
           <thead>
             <tr>
-              {cols.map((c) => (
-                <th
-                  key={c.key}
-                  className={numeric(c) ? "numeric" : undefined}
-                  aria-sort={sort?.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}
-                >
-                  <button
+              {cols.map((c) => {
+                const sort = layout.sort.find((s) => s.col === c.key);
+                return (
+                  <th
+                    key={c.key}
                     className={numeric(c) ? "numeric" : undefined}
-                    data-tip={`Sort by ${c.label.toLowerCase()}; click again to reverse`}
-                    onClick={() =>
-                      setSort({
-                        key: c.key,
-                        dir: sort?.key === c.key ? -sort.dir : 1,
-                      })
+                    aria-sort={
+                      sort ? (sort.desc ? "descending" : "ascending") : "none"
                     }
                   >
-                    {c.label}
-                    {sort?.key !== c.key ? (
-                      <ArrowUpDown size={12} aria-hidden="true" />
-                    ) : sort.dir > 0 ? (
-                      <ArrowUp size={12} aria-hidden="true" className="sorted" />
+                    {required(c) ? (
+                      c.label
                     ) : (
-                      <ArrowDown size={12} aria-hidden="true" className="sorted" />
+                      <button
+                        type="button"
+                        className={numeric(c) ? "numeric" : undefined}
+                        data-tip={`Sort by ${c.label.toLowerCase()}; click again to reverse`}
+                        onClick={() =>
+                          cycleSort && sort?.desc
+                            ? control.apply({ ...layout, sort: [] })
+                            : control.sortBy(c.key)
+                        }
+                      >
+                        {labelFor(c)}
+                        {!sort ? (
+                          <ArrowUpDown size={12} aria-hidden="true" />
+                        ) : sort.desc ? (
+                          <ArrowDown
+                            size={12}
+                            aria-hidden="true"
+                            className="sorted"
+                          />
+                        ) : (
+                          <ArrowUp
+                            size={12}
+                            aria-hidden="true"
+                            className="sorted"
+                          />
+                        )}
+                      </button>
                     )}
-                  </button>
-                </th>
-              ))}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {list.slice(current * size, current * size + size).map((r, i) => (
-              <tr key={r.id || i} style={{ "--row": i }}>
-                {cols.map((c) => {
-                  const value = c.render ? c.render(r) : r[c.key];
-                  return (
-                    <td
-                      key={c.key}
-                      className={
-                        [numeric(c) && "numeric", c.wrap && "wrap", !c.wrap && whole(value) && "nowrap"]
-                          .filter(Boolean)
-                          .join(" ") || undefined
-                      }
-                    >
-                      {c === linkCol && onRow ? (
-                        <button
-                          className="table-link"
-                          aria-label={"Open " + (r.name || r.id || "record")}
-                          data-tip="Open details"
-                          onClick={() => onRow(r)}
-                        >
-                          {value}
-                        </button>
-                      ) : (
-                        value
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {grouped
+              ? renderGroups(
+                  groups.slice(current * pageSize, (current + 1) * pageSize),
+                )
+              : list
+                  .slice(current * pageSize, (current + 1) * pageSize)
+                  .map(row)}
           </tbody>
-          {cols.some((c) => c.total) && (
+          {hasTotals && (
             <tfoot>
-              <tr>
-                {cols.map((c, index) => (
-                  <td
-                    key={c.key}
-                    className={numeric(c) ? "numeric" : undefined}
-                  >
-                    {index === 0
-                      ? "Filtered total"
-                      : c.total
-                        ? money(
-                            list.reduce(
-                              (sum, r) => sum + Number(r[c.key] || 0),
-                              0,
-                            ),
-                          )
-                        : ""}
-                  </td>
-                ))}
-              </tr>
+              <tr>{totalCells(list, "Filtered total")}</tr>
             </tfoot>
           )}
         </table>
         {!list.length && (
-          <EmptyState compact={plain} illustration={illustrationFor(name)} title={`No ${name.toLowerCase()} found.`}>
-            New records will appear here when you complete the relevant workflow.
+          <EmptyState
+            compact={plain}
+            illustration={illustrationFor(name)}
+            title={emptyMessage || `No ${name.toLowerCase()} found.`}
+          >
+            New records will appear here when you complete the relevant
+            workflow.
           </EmptyState>
         )}
       </div>
       {!plain && (
         <footer className="table-footer">
           <span>
-            Showing {list.length ? current * size + 1 : 0}–
-            {Math.min((current + 1) * size, list.length)} of {list.length}
+            Showing {count ? current * pageSize + 1 : 0}–
+            {Math.min((current + 1) * pageSize, count)} of {count}
+            {grouped ? " groups" : ""}
           </span>
           <div>
-            <button className="button secondary small" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            <label>
+              Rows{" "}
+              <select
+                aria-label="Rows per page"
+                value={size}
+                onChange={(e) => setSize(Number(e.target.value))}
+              >
+                {[...new Set([initialPageSize, 10, 20, 50, 100])]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="button secondary small"
+              disabled={!current}
+              onClick={() => setPage(current - 1)}
+            >
               Previous
             </button>
             <span>
               {current + 1} / {pages}
             </span>
             <button
+              type="button"
               className="button secondary small"
               disabled={current >= pages - 1}
               onClick={() => setPage(current + 1)}

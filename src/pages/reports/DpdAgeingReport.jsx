@@ -46,10 +46,16 @@ import { RefreshCw, X } from "lucide-react";
 import { getDpdReport } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Loader } from "../../components/Loader.jsx";
+import { Table } from "../../components/Table.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
-import { AgeingDonut, BucketChart, CustomerChart, UNCLASSIFIED } from "./DpdCharts.jsx";
+import {
+  AgeingDonut,
+  BucketChart,
+  CustomerChart,
+  UNCLASSIFIED,
+} from "./DpdCharts.jsx";
 
 /* The viewer's calendar date (not UTC's, which is still yesterday until 05:30 in India). */
 const today = () => {
@@ -60,11 +66,31 @@ const today = () => {
 const initial = () => ({ keyDate: "", customer: "", disbursement: "" });
 /* What the server is asked for: the selection, trimmed. The numbers are kept as typed, leading zeros and all. */
 // Always a test run (see the header): GET /api/reports/dpd refuses any other.
-const queryOf = (f) => ({ keyDate: f.keyDate, customer: f.customer.trim(), disbursement: f.disbursement.trim(), testRun: true });
-const sameQuery = (a, b) => !!a && !!b && Object.keys(a).every((k) => a[k] === b[k]);
+const queryOf = (f) => ({
+  keyDate: f.keyDate,
+  customer: f.customer.trim(),
+  disbursement: f.disbursement.trim(),
+  testRun: true,
+});
+const sameQuery = (a, b) =>
+  !!a && !!b && Object.keys(a).every((k) => a[k] === b[k]);
 /* The time of day a report was read from SAP, as the operator reads it. */
-const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");
-const tone = (c) => (/^Standard$/i.test(c) ? "green" : /^SMA/i.test(c) ? "amber" : /NPA|Sub|Doubt|Loss/i.test(c) ? "red" : "blue");
+const clock = (iso) =>
+  iso
+    ? new Date(iso).toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    : "";
+const tone = (c) =>
+  /^Standard$/i.test(c)
+    ? "green"
+    : /^SMA/i.test(c)
+      ? "amber"
+      : /NPA|Sub|Doubt|Loss/i.test(c)
+        ? "red"
+        : "blue";
 /* How a currency is named in headers: ₹ for INR, otherwise its code. */
 const symbol = (c) => (c === "INR" ? "₹" : c);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -88,22 +114,20 @@ const COLUMNS = [
 /* What is wrong with the selection, or [] (the server checks the same). */
 export function selectionProblems(f) {
   const problems = [];
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.keyDate || "")) problems.push("Key Date is mandatory.");
-  else if (f.keyDate > today()) problems.push("Key Date cannot be later than today.");
-  if (f.customer.trim() && !/^[A-Za-z0-9]{1,10}$/.test(f.customer.trim())) problems.push("Customer No. must be letters and digits only, at most 10.");
-  if (f.disbursement.trim() && !/^[A-Za-z0-9]{1,13}$/.test(f.disbursement.trim())) problems.push("Disbursement No. must be letters and digits only, at most 13.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.keyDate || ""))
+    problems.push("Key Date is mandatory.");
+  else if (f.keyDate > today())
+    problems.push("Key Date cannot be later than today.");
+  if (f.customer.trim() && !/^[A-Za-z0-9]{1,10}$/.test(f.customer.trim()))
+    problems.push("Customer No. must be letters and digits only, at most 10.");
+  if (
+    f.disbursement.trim() &&
+    !/^[A-Za-z0-9]{1,13}$/.test(f.disbursement.trim())
+  )
+    problems.push(
+      "Disbursement No. must be letters and digits only, at most 13.",
+    );
   return problems;
-}
-
-/* The rows in the order asked: ascending, descending, or as the server sent them. */
-function sorted(rows, sort) {
-  if (!sort.key) return rows;
-  const col = COLUMNS.find(([k]) => k === sort.key);
-  const dir = sort.dir === "desc" ? -1 : 1;
-  const value = (r) => (sort.key === "classification" ? classOf(r) : r[sort.key]);
-  return [...rows].sort((a, b) =>
-    col[2] === "num" ? (Number(value(a)) - Number(value(b))) * dir : String(value(a) ?? "").localeCompare(String(value(b) ?? ""), "en", { numeric: true }) * dir,
-  );
 }
 
 export function DpdAgeingReport() {
@@ -111,12 +135,16 @@ export function DpdAgeingReport() {
   const [f, setF] = useState(initial);
   const [problems, setProblems] = useState([]);
   // `query`: the selection that produced `report`, which an Update asks for again.
-  const [run, setRun] = useState({ loading: false, error: "", report: null, query: null });
+  const [run, setRun] = useState({
+    loading: false,
+    error: "",
+    report: null,
+    query: null,
+  });
   // An Update in flight, and what the last Generate or Update said ({ ok, text }).
   const [updating, setUpdating] = useState(false);
   const [notice, setNotice] = useState(null);
   // The report table's own state: its sort, and the chart filter (a classification, a customer).
-  const [sort, setSort] = useState({ key: "", dir: "" });
   const [pick, setPick] = useState({ classification: "", customer: "" });
   // The request in flight: a second Generate or Update before it answers sends nothing; a Reset meanwhile drops its answer.
   const pending = useRef(0);
@@ -137,9 +165,14 @@ export function DpdAgeingReport() {
       const report = await getDpdReport(query);
       if (ticket !== pending.current) return;
       setRun({ loading: false, error: "", report, query });
-      if (report.rows.length) setNotice({ ok: true, text: `Test run successful: ${plural(report.rows.length, "record")} as of ${date(report.keyDate)}. Nothing was saved.` });
+      if (report.rows.length)
+        setNotice({
+          ok: true,
+          text: `Test run successful: ${plural(report.rows.length, "record")} as of ${date(report.keyDate)}. Nothing was saved.`,
+        });
     } catch (x) {
-      if (ticket === pending.current) setRun({ loading: false, error: x.message, report: null, query: null });
+      if (ticket === pending.current)
+        setRun({ loading: false, error: x.message, report: null, query: null });
     }
   }
   /* A checker's Update: the report on screen read again from SAP with its own selection.
@@ -153,10 +186,16 @@ export function DpdAgeingReport() {
       const report = await getDpdReport(run.query);
       if (ticket !== pending.current) return;
       setRun((x) => ({ ...x, report }));
-      setNotice({ ok: true, text: `Report updated with the latest loan data from SAP${report.generatedAt ? ` at ${clock(report.generatedAt)}` : ""}.` });
+      setNotice({
+        ok: true,
+        text: `Report updated with the latest loan data from SAP${report.generatedAt ? ` at ${clock(report.generatedAt)}` : ""}.`,
+      });
     } catch (x) {
       if (ticket === pending.current)
-        setNotice({ ok: false, text: `The report could not be updated: ${String(x.message).replace(/\.$/, "")}. The figures shown are from the previous run.` });
+        setNotice({
+          ok: false,
+          text: `The report could not be updated: ${String(x.message).replace(/\.$/, "")}. The figures shown are from the previous run.`,
+        });
     } finally {
       if (ticket === pending.current) setUpdating(false);
     }
@@ -167,23 +206,31 @@ export function DpdAgeingReport() {
     setProblems([]);
     setUpdating(false);
     setNotice(null);
-    setSort({ key: "", dir: "" });
     setPick({ classification: "", customer: "" });
     setRun({ loading: false, error: "", report: null, query: null });
   }
-  /* A header click: ascending, then descending, then the server's order again. */
-  const sortBy = (key) => setSort((s) => (s.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : { key: "", dir: "" }));
   /* A chart bar: filter the table to it, or clear that filter when it is the one in force. */
-  const pickBy = (kind) => (id) => setPick((p) => ({ ...p, [kind]: p[kind] === id ? "" : id }));
+  const pickBy = (kind) => (id) =>
+    setPick((p) => ({ ...p, [kind]: p[kind] === id ? "" : id }));
   /* The reference's hotspots: the customer and the drawdown, where LAS holds them. */
-  const customerOf = (no) => data.customers.find((c) => c.sapCustomer && unpadded(c.sapCustomer) === unpadded(no));
-  const drawdownOf = (no) => data.requests.find((q) => q.type === "Drawdown" && q.sapInstrument?.number && unpadded(q.sapInstrument.number) === unpadded(no));
+  const customerOf = (no) =>
+    data.customers.find(
+      (c) => c.sapCustomer && unpadded(c.sapCustomer) === unpadded(no),
+    );
+  const drawdownOf = (no) =>
+    data.requests.find(
+      (q) =>
+        q.type === "Drawdown" &&
+        q.sapInstrument?.number &&
+        unpadded(q.sapInstrument.number) === unpadded(no),
+    );
 
   const r = run.report;
   const currencies = r?.currencies?.length ? r.currencies : ["INR"];
   const mixed = currencies.length > 1;
   const unit = mixed ? "" : symbol(currencies[0]);
-  const head = (label, kind) => (mixed || kind === "text" || label === "DPD" ? label : `${label} (${unit})`);
+  const head = (label, kind) =>
+    mixed || kind === "text" || label === "DPD" ? label : `${label} (${unit})`;
   // The selection was changed after the report was generated: say the report is of the old one.
   const stale = r && !sameQuery(queryOf(f), run.query);
   const t = r?.analysis.total;
@@ -195,14 +242,32 @@ export function DpdAgeingReport() {
         [`Total Overdue Principal (${unit})`, num(t.overduePrincipal)],
         [`Total Overdue Interest (${unit})`, num(t.interest)],
         [`Total Overdue Amount (${unit})`, num(t.overdueAmount)],
-        t.overdueAccounts != null && ["Overdue Disbursements", t.overdueAccounts],
+        t.overdueAccounts != null && [
+          "Overdue Disbursements",
+          t.overdueAccounts,
+        ],
         t.maxDpd != null && ["Highest DPD", t.maxDpd],
       ].filter(Boolean)
     : [];
-  const scope = run.query && [run.query.customer && `Customer No. ${run.query.customer}`, run.query.disbursement && `Disbursement No. ${run.query.disbursement}`].filter(Boolean);
-  const filtered = r ? r.rows.filter((row) => (!pick.classification || classOf(row) === pick.classification) && (!pick.customer || row.customerNo === pick.customer)) : [];
-  const shown = sorted(filtered, sort);
-  const picked = [pick.classification, pick.customer && (r?.rows.find((row) => row.customerNo === pick.customer)?.customerName || `Customer No. ${pick.customer}`)].filter(Boolean);
+  const scope =
+    run.query &&
+    [
+      run.query.customer && `Customer No. ${run.query.customer}`,
+      run.query.disbursement && `Disbursement No. ${run.query.disbursement}`,
+    ].filter(Boolean);
+  const filtered = r
+    ? r.rows.filter(
+        (row) =>
+          (!pick.classification || classOf(row) === pick.classification) &&
+          (!pick.customer || row.customerNo === pick.customer),
+      )
+    : [];
+  const picked = [
+    pick.classification,
+    pick.customer &&
+      (r?.rows.find((row) => row.customerNo === pick.customer)?.customerName ||
+        `Customer No. ${pick.customer}`),
+  ].filter(Boolean);
   // Until there is a report, one panel under the selection says why there is none.
   const waiting = run.loading ? (
     <p className="panel-note dpd-body">
@@ -224,9 +289,17 @@ export function DpdAgeingReport() {
   return (
     <div className="dpd">
       <div>
-        <Panel title="DPD / Ageing Report" subtitle="Days past due and asset classification of every disbursement as of the key date, from SAP">
+        <Panel
+          title="DPD / Ageing Report"
+          subtitle="Days past due and asset classification of every disbursement as of the key date, from SAP"
+        >
           <div className="dpd-body">
-            <form className="dpd-criteria" onSubmit={generate} aria-label="DPD report selection" noValidate>
+            <form
+              className="dpd-criteria"
+              onSubmit={generate}
+              aria-label="DPD report selection"
+              noValidate
+            >
               <fieldset className="dpd-basic">
                 <legend>Basic Selection</legend>
                 <label className="field">
@@ -239,7 +312,9 @@ export function DpdAgeingReport() {
                     max={today()}
                     value={f.keyDate}
                     onChange={set("keyDate")}
-                    aria-invalid={problems.some((p) => /^Key Date/.test(p)) || undefined}
+                    aria-invalid={
+                      problems.some((p) => /^Key Date/.test(p)) || undefined
+                    }
                   />
                 </label>
               </fieldset>
@@ -256,7 +331,10 @@ export function DpdAgeingReport() {
                       placeholder="All customers"
                       value={f.customer}
                       onChange={set("customer")}
-                      aria-invalid={problems.some((p) => /^Customer No\./.test(p)) || undefined}
+                      aria-invalid={
+                        problems.some((p) => /^Customer No\./.test(p)) ||
+                        undefined
+                      }
                     />
                   </label>
                   <label className="field">
@@ -269,7 +347,10 @@ export function DpdAgeingReport() {
                       placeholder="All disbursements"
                       value={f.disbursement}
                       onChange={set("disbursement")}
-                      aria-invalid={problems.some((p) => /^Disbursement No\./.test(p)) || undefined}
+                      aria-invalid={
+                        problems.some((p) => /^Disbursement No\./.test(p)) ||
+                        undefined
+                      }
                     />
                   </label>
                 </div>
@@ -337,8 +418,12 @@ export function DpdAgeingReport() {
             >
               <div className="dpd-body">
                 {stale && (
-                  <p className="notice amber dpd-notice dpd-stale" role="status">
-                    The selection has changed since this report was generated. Generate Report above to see it for the new selection.
+                  <p
+                    className="notice amber dpd-notice dpd-stale"
+                    role="status"
+                  >
+                    The selection has changed since this report was generated.
+                    Generate Report above to see it for the new selection.
                   </p>
                 )}
                 {notice &&
@@ -353,8 +438,9 @@ export function DpdAgeingReport() {
                   ))}
                 {mixed ? (
                   <p className="notice amber dpd-notice" role="status">
-                    The report holds amounts in {currencies.join(", ")}. Totals and charts are not shown, as amounts in different currencies cannot be added without an approved
-                    conversion.
+                    The report holds amounts in {currencies.join(", ")}. Table
+                    totals are shown separately for each currency. Combined
+                    summary figures and charts need an approved conversion.
                   </p>
                 ) : (
                   <dl className="dpd-facts">
@@ -379,80 +465,139 @@ export function DpdAgeingReport() {
                 {r.rows.length ? (
                   <>
                     <div className="dpd-tablebar">
-                      <span className="dpd-count">{picked.length ? `${filtered.length} of ${plural(r.rows.length, "record")}` : plural(r.rows.length, "record")}</span>
+                      <span className="dpd-count">
+                        {picked.length
+                          ? `${filtered.length} of ${plural(r.rows.length, "record")}`
+                          : plural(r.rows.length, "record")}
+                      </span>
                       {picked.length > 0 && (
                         <span className="dpd-chip">
                           Filtered: {picked.join(", ")}
-                          <button type="button" aria-label="Clear the chart filter" onClick={() => setPick({ classification: "", customer: "" })}>
+                          <button
+                            type="button"
+                            aria-label="Clear the chart filter"
+                            onClick={() =>
+                              setPick({ classification: "", customer: "" })
+                            }
+                          >
                             <X size={12} aria-hidden="true" />
                           </button>
                         </span>
                       )}
                     </div>
-                    <div className="dpd-scroll">
-                      <table className="dpd-table" aria-label="DPD report">
-                        <thead>
-                          <tr>
-                            {COLUMNS.slice(0, 5).map(([key, label, kind]) => (
-                              <SortHead key={key} k={key} label={head(label, kind)} kind={kind} sort={sort} onSort={sortBy} />
-                            ))}
-                            {mixed && <th>Currency</th>}
-                            {COLUMNS.slice(5).map(([key, label, kind]) => (
-                              <SortHead key={key} k={key} label={head(label, kind)} kind={kind} sort={sort} onSort={sortBy} />
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {shown.map((row) => {
-                            const customer = customerOf(row.customerNo),
-                              drawdown = drawdownOf(row.disbursementNo);
-                            return (
-                              <tr key={row.disbursementNo}>
-                                <td>
-                                  {customer ? (
-                                    <button type="button" className="dpd-hotspot" title="Open the customer" onClick={() => setModal({ type: "customer", id: customer.id })}>
-                                      {row.customerNo}
-                                    </button>
-                                  ) : (
-                                    row.customerNo
-                                  )}
-                                </td>
-                                <td title={row.customerName || undefined}>{row.customerName || "—"}</td>
-                                <td>
-                                  {drawdown ? (
-                                    <button type="button" className="dpd-hotspot" title="Open the drawdown" onClick={() => setModal({ type: "request", id: drawdown.id })}>
-                                      {row.disbursementNo}
-                                    </button>
-                                  ) : (
-                                    row.disbursementNo
-                                  )}
-                                </td>
-                                <td className="num" title={row.oldestDueDate ? `Oldest due unpaid on the key date: ${date(row.oldestDueDate)}` : "Nothing overdue"}>
-                                  {row.dpd}
-                                </td>
-                                <td>
-                                  <span className={"dpd-class " + tone(classOf(row))}>{classOf(row)}</span>
-                                </td>
-                                {mixed && <td>{row.currency}</td>}
-                                <td className="num">{num(row.principal)}</td>
-                                <td className="num">{num(row.overduePrincipal)}</td>
-                                <td className="num">{num(row.interest)}</td>
-                              </tr>
+                    <Table
+                      name="DPD report"
+                      layoutId="dpd-ageing"
+                      cycleSort
+                      rows={filtered}
+                      tableClassName="dpd-table"
+                      initialPageSize={20}
+                      cols={[
+                        {
+                          key: "customerNo",
+                          label: "Customer No.",
+                          keep: true,
+                          render: (row) => {
+                            const customer = customerOf(row.customerNo);
+                            return customer ? (
+                              <button
+                                type="button"
+                                className="dpd-hotspot"
+                                title="Open the customer"
+                                onClick={() =>
+                                  setModal({
+                                    type: "customer",
+                                    id: customer.id,
+                                  })
+                                }
+                              >
+                                {row.customerNo}
+                              </button>
+                            ) : (
+                              row.customerNo
                             );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                          },
+                        },
+                        {
+                          key: "customerName",
+                          label: "Customer Name",
+                          render: (r) => r.customerName || "—",
+                        },
+                        {
+                          key: "disbursementNo",
+                          label: "Disbursement No.",
+                          keep: true,
+                          render: (row) => {
+                            const drawdown = drawdownOf(row.disbursementNo);
+                            return drawdown ? (
+                              <button
+                                type="button"
+                                className="dpd-hotspot"
+                                title="Open the drawdown"
+                                onClick={() =>
+                                  setModal({ type: "request", id: drawdown.id })
+                                }
+                              >
+                                {row.disbursementNo}
+                              </button>
+                            ) : (
+                              row.disbursementNo
+                            );
+                          },
+                        },
+                        {
+                          key: "dpd",
+                          label: "DPD",
+                          numeric: true,
+                          amount: false,
+                        },
+                        {
+                          key: "classification",
+                          label: "Asset Classification",
+                          export: classOf,
+                          render: (row) => (
+                            <span className={"dpd-class " + tone(classOf(row))}>
+                              {classOf(row)}
+                            </span>
+                          ),
+                        },
+                        ...(mixed
+                          ? [{ key: "currency", label: "Currency" }]
+                          : []),
+                        {
+                          key: "principal",
+                          label: head("Outstanding Principal", "num"),
+                          amount: true,
+                          render: (row) => num(row.principal),
+                        },
+                        {
+                          key: "overduePrincipal",
+                          label: head("Overdue Principal", "num"),
+                          amount: true,
+                          render: (row) => num(row.overduePrincipal),
+                        },
+                        {
+                          key: "interest",
+                          label: head("Overdue Interest", "num"),
+                          amount: true,
+                          render: (row) => num(row.interest),
+                        },
+                      ]}
+                    />
                   </>
                 ) : (
                   <div className="dpd-empty-state" role="status">
                     <strong>No Data Found</strong>
-                    <span>No disbursements match the selection on this key date.</span>
+                    <span>
+                      No disbursements match the selection on this key date.
+                    </span>
                   </div>
                 )}
                 <p className="panel-note dpd-note">
-                  Overdue amounts are what was due before the key date and still unpaid on it; a due on the key date itself is not yet overdue. Outstanding Principal is all
-                  principal unpaid on the key date. A payment counts from its receipt date in SAP.
+                  Overdue amounts are what was due before the key date and still
+                  unpaid on it; a due on the key date itself is not yet overdue.
+                  Outstanding Principal is all principal unpaid on the key date.
+                  A payment counts from its receipt date in SAP.
                 </p>
               </div>
             </Panel>
@@ -462,20 +607,42 @@ export function DpdAgeingReport() {
             <div className="dpd-results" aria-busy={updating || undefined}>
               <Panel
                 title={`Analysis (As of ${date(r.keyDate)})`}
-                subtitle={`For the generated report: ${plural(r.rows.length, "disbursement")} · amounts in ${unit}` + (r.policy?.source ? ` · Classification: ${r.policy.source}` : "")}
+                subtitle={
+                  `For the generated report: ${plural(r.rows.length, "disbursement")} · amounts in ${unit}` +
+                  (r.policy?.source
+                    ? ` · Classification: ${r.policy.source}`
+                    : "")
+                }
               >
                 <div className="dpd-body">
                   {picked.length > 0 && (
                     <p className="notice info dpd-notice" role="status">
-                      The report table above is filtered to {picked.join(", ")}. Click the bucket or customer again, or the chip above the table, to clear it.
+                      The report table above is filtered to {picked.join(", ")}.
+                      Click the bucket or customer again, or the chip above the
+                      table, to clear it.
                     </p>
                   )}
                   <div className="dpd-charts">
-                    <BucketChart byClass={r.analysis.byClass} unit={unit} active={pick.classification} onPick={pickBy("classification")} />
-                    <AgeingDonut byClass={r.analysis.byClass} unit={unit} active={pick.classification} onPick={pickBy("classification")} />
+                    <BucketChart
+                      byClass={r.analysis.byClass}
+                      unit={unit}
+                      active={pick.classification}
+                      onPick={pickBy("classification")}
+                    />
+                    <AgeingDonut
+                      byClass={r.analysis.byClass}
+                      unit={unit}
+                      active={pick.classification}
+                      onPick={pickBy("classification")}
+                    />
                   </div>
                   <div className="dpd-charts wide-right">
-                    <CustomerChart rows={r.rows} unit={unit} active={pick.customer} onPick={pickBy("customer")} />
+                    <CustomerChart
+                      rows={r.rows}
+                      unit={unit}
+                      active={pick.customer}
+                      onPick={pickBy("customer")}
+                    />
                     <div className="dpd-chart-card dpd-summary-card">
                       <header className="dpd-chart-head">
                         <div>
@@ -484,7 +651,10 @@ export function DpdAgeingReport() {
                         </div>
                       </header>
                       <div className="dpd-fit">
-                        <table className="dpd-analysis" aria-label="DPD analysis">
+                        <table
+                          className="dpd-analysis"
+                          aria-label="DPD analysis"
+                        >
                           <thead>
                             <tr>
                               <th>Classification</th>
@@ -498,12 +668,21 @@ export function DpdAgeingReport() {
                             {r.analysis.byClass.map((c) => (
                               <tr key={c.classification || UNCLASSIFIED}>
                                 <td>
-                                  <span className={"dpd-class " + tone(c.classification || UNCLASSIFIED)}>{c.classification || UNCLASSIFIED}</span>
+                                  <span
+                                    className={
+                                      "dpd-class " +
+                                      tone(c.classification || UNCLASSIFIED)
+                                    }
+                                  >
+                                    {c.classification || UNCLASSIFIED}
+                                  </span>
                                   <small>DPD {c.range}</small>
                                 </td>
                                 <td className="num">{c.accounts}</td>
                                 <td className="num">{num(c.principal)}</td>
-                                <td className="num">{num(c.overduePrincipal)}</td>
+                                <td className="num">
+                                  {num(c.overduePrincipal)}
+                                </td>
                                 <td className="num">{num(c.interest)}</td>
                               </tr>
                             ))}
@@ -527,12 +706,18 @@ export function DpdAgeingReport() {
           )}
 
           <div className="dpd-results">
-            <Panel title="Overall Portfolio Insights (All-Time)" subtitle="Asset classification history across all reporting dates">
+            <Panel
+              title="Overall Portfolio Insights (All-Time)"
+              subtitle="Asset classification history across all reporting dates"
+            >
               <div className="dpd-body dpd-empty-state" role="status">
                 <strong>No All-Time Insights Available</strong>
                 <span>
-                  These come from the classifications that final runs save in SAP (ZFS_LMSDEMO_T012 and T013). LAS can neither make a final run nor read those tables yet, so there
-                  is nothing to show here. The Analysis above has the generated report's figures as of its key date.
+                  These come from the classifications that final runs save in
+                  SAP (ZFS_LMSDEMO_T012 and T013). LAS can neither make a final
+                  run nor read those tables yet, so there is nothing to show
+                  here. The Analysis above has the generated report's figures as
+                  of its key date.
                 </span>
               </div>
             </Panel>
@@ -540,20 +725,5 @@ export function DpdAgeingReport() {
         </>
       )}
     </div>
-  );
-}
-
-/* A sortable column header: its sort state for assistive technology, the arrow for the eye. */
-function SortHead({ k, label, kind, sort, onSort }) {
-  const dir = sort.key === k ? sort.dir : "";
-  return (
-    <th className={kind === "num" ? "num" : undefined} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none"}>
-      <button type="button" className="dpd-sort" onClick={() => onSort(k)} title={`Sort by ${label}`}>
-        {label}
-        <span className="dpd-sort-arrow" aria-hidden="true">
-          {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
-        </span>
-      </button>
-    </th>
   );
 }

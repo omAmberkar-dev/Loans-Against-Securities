@@ -161,7 +161,7 @@
 }
 .splash-title {
   color: var(--navy);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -406,12 +406,11 @@
 }
 
 /*
- * The auto-collapsing sidebar (Navbar's fold button, AppShell's .nav-collapsed): on a desktop
+ * The auto-collapsing sidebar (AppShell's .nav-collapsed): on a desktop
  * the folded sidebar is the reference's icon rail, giving the page the room, and it opens by
  * itself while the pointer is over it or a key has moved focus into it, the page narrowing
  * beside it as it does, then folds again and the page widens back (human, 2026-10-27). The
- * fold button pins it open instead. A tablet is always the rail (layout.css) and a phone has
- * the menu button, so the fold button shows on a desktop only.
+ * Desktop and tablet use SAP Reporting's 64px / 288px dimensions; a phone has the menu button.
  *
  * Smooth (human, 2026-10-27): nothing in the sidebar changes its layout between rail and
  * open, so only the width moves. Icons stay where they are, the labels and the group names
@@ -419,15 +418,7 @@
  * headings keep their height, and the count badge glides between the icon's corner and the
  * row's end.
  */
-.sidebar-toggle {
-  display: none;
-}
-@media (min-width: 1180px) {
-  .sidebar-toggle {
-    display: inline-grid;
-    place-items: center;
-    margin-right: calc(-1 * var(--space-2));
-  }
+@media (min-width: 751px) {
   .sidebar {
     --nav-ease: cubic-bezier(0.4, 0, 0.2, 1);
     transition: width 0.3s var(--nav-ease);
@@ -452,11 +443,11 @@
     transition-delay: 0.08s;
   }
 
-  /* The labels: the open sidebar's width always (sidebar 256 − padding 24 − item padding 16
-     − icon 30 − gap 12), so they never rewrap while the width moves; the sidebar clips them. */
+  /* Labels keep their expanded width: sidebar minus padding 24, item padding 24,
+     icon 16 and gap 11. Only the sidebar width moves, so labels do not rewrap. */
   .nav-collapsed .sidebar nav button > span {
     flex: none;
-    width: calc(var(--sidebar-width) - 82px);
+    width: calc(var(--sidebar-width) - 75px);
     opacity: 1;
     transition: opacity 0.2s var(--nav-ease) 0.3s;
   }
@@ -512,5 +503,19 @@
   .sidebar,
   .sidebar * {
     transition: none !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .topbar .icon-button {
+    width: 30px;
+    height: 32px;
+  }
+  .brand strong {
+    font-size: 13px;
   }
 }

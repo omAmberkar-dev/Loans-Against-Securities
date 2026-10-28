@@ -369,7 +369,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.tab("Approved Receipts");
   await c.until(() => c.rows() === 1 && c.doc.body.textContent.includes(receiptId), "approved receipt listed");
   assert.ok(!c.button("Allocate"));
-  assert.match(c.doc.body.textContent, /allocate them under Allocations → Receipts to be Allocated/);
+  assert.match(c.doc.body.textContent, /Verified receipts awaiting application against dues/);
   [...c.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId).click();
   await c.until(() => c.doc.querySelector("[role=dialog]"), "approved receipt detail");
   assert.ok(!c.button("Allocate") && !c.button("Approve"));
@@ -382,7 +382,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await m2.tab("Approved Receipts");
   await m2.until(() => m2.rows() === 1 && m2.doc.body.textContent.includes(receiptId), "approved row");
   assert.ok(!m2.button("Allocate"));
-  assert.match(m2.doc.body.textContent, /Approved by the checker, who allocates them/);
+  assert.match(m2.doc.body.textContent, /Verified receipts awaiting application against dues/);
   [...m2.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId).click();
   await m2.until(() => m2.doc.querySelector("[role=dialog]"), "maker opens it");
   assert.ok(!m2.button("Allocate") && !m2.button("Approve"));
@@ -411,7 +411,8 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.until(() => /Confirm Receipt Allocation/.test(dialog()?.textContent || ""), "confirm");
   const previewRows = () => [...dialog().querySelectorAll(".ra-group tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   assert.deepEqual(
-    previewRows().map((r) => [r[0], r[1], r[3], r[5], r[7]]),
+    // Sanction, Disb, Flow, Allocation, Status (Previously allocated sits before Allocation).
+    previewRows().map((r) => [r[0], r[1], r[3], r[6], r[8]]),
     [
       ["100352", "70000008", "Interest Due", num(allocF2), allocF2 === 1000 ? "Full" : "Partial"],
       ...(allocF3 > 0 ? [["100352", "70000008", "Final Repayment", num(allocF3), allocF3 === 5000 ? "Full" : "Partial"]] : []),
@@ -452,7 +453,10 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   m2.doc.querySelector('button[aria-label="Refresh workspace"]').click();
   await m2.tab("Allocated");
   await m2.until(() => m2.rows() === 1 && m2.doc.body.textContent.includes(receiptId), "completed");
-  assert.match(m2.doc.body.textContent, /by checker/);
+  // Who allocated it has its own column.
+  const allocatedByCol = [...m2.doc.querySelectorAll(".panel table th")].findIndex((th) => th.textContent.trim() === "Allocated by");
+  assert.ok(allocatedByCol >= 0, "Allocated by column");
+  assert.equal(m2.doc.querySelector(".panel table tbody tr").children[allocatedByCol].textContent, "checker");
   // The maker's tab is its one list, as before: none of the checker's allocation view.
   assert.equal(m2.doc.querySelectorAll(".rc-workflow .panel").length, 1);
   assert.doesNotMatch(m2.doc.body.textContent, /Selection Criteria|To Be Allocated/);

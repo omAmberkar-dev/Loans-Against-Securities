@@ -8,31 +8,20 @@ import { date, day, num } from "../utils/format.js";
 export function tableColumns(workspace) {
   const { customerName, data, security } = workspace;
   const mc = [
-    /* SAP's number for the application: the serial number (SrNo) SAP gave its
-       ZFS_LAS_WEB_T001 row when it was saved, with the sanction description under it. LAS's own id (the
-       record's key, still what opens it) is shown only for an application SAP does not
-       hold (raised before the SAP link), and says so. */
     {
       key: "sapSrNo",
       label: "Sanction Request No.",
-      render: (r) => (
-        <>
-          <b>{r.sapSrNo || r.id}</b>
-          <small>{r.sapSrNo ? r.sanctionName || "" : "Not in SAP; LAS reference"}</small>
-        </>
-      ),
+      render: (r) => <b>{r.sapSrNo || r.id}</b>,
       export: (r) => r.sapSrNo || r.id,
     },
+    { key: "sanctionName", label: "Sanction name" },
+    { key: "source", label: "Record source", render: (r) => r.sapSrNo ? "SAP" : "LAS reference", export: (r) => r.sapSrNo ? "SAP" : "LAS reference" },
     {
       key: "name",
       label: "Customer",
-      render: (r) => (
-        <>
-          <b>{r.name}</b>
-          <small>{r.customerId}</small>
-        </>
-      ),
+      render: (r) => <b>{r.name}</b>,
     },
+    { key: "customerId", label: "Customer ID" },
     { key: "customerCode", label: "Customer code" },
     { key: "product", label: "Product" },
     {
@@ -79,13 +68,9 @@ export function tableColumns(workspace) {
     {
       key: "name",
       label: "Customer",
-      render: (r) => (
-        <>
-          <b>{r.name}</b>
-          <small>{r.email}</small>
-        </>
-      ),
+      render: (r) => <b>{r.name}</b>,
     },
+    { key: "email", label: "Email" },
     { key: "type", label: "Type" },
     { key: "pan", label: "PAN" },
     { key: "phone", label: "Phone" },
@@ -103,28 +88,20 @@ export function tableColumns(workspace) {
     },
   ];
   const lc = [
-    // SAP's numbers for the loan (rows.js loanRows): the Facility No, its Drawdown Nos (TRM deals) under it.
     {
       key: "sanctionNo",
-      label: "Facility No / Drawdown No",
-      render: (r) => (
-        <>
-          <b>{r.sanctionNo || r.id}</b>
-          <small>{r.deals ? `Drawdown No ${r.deals}` : r.sanctionNo ? "No drawdown no. yet" : "LAS loan; no SAP number"}</small>
-        </>
-      ),
-      export: (r) => [r.sanctionNo || r.id, r.deals].filter(Boolean).join(" / "),
+      label: "Facility No",
+      render: (r) => <b>{r.sanctionNo || "No facility no."}</b>,
+      export: (r) => r.sanctionNo || "",
     },
+    { key: "deals", label: "Drawdown No", render: (r) => r.deals || "Not assigned yet" },
+    { key: "id", label: "Loan ID" },
     {
       key: "name",
       label: "Customer",
-      render: (r) => (
-        <>
-          <b>{r.name}</b>
-          <small>{r.proposalId}</small>
-        </>
-      ),
+      render: (r) => <b>{r.name}</b>,
     },
+    { key: "proposalId", label: "Application ID" },
     { key: "customerCode", label: "Customer code" },
     { key: "product", label: "Product" },
     {
@@ -172,13 +149,9 @@ export function tableColumns(workspace) {
     {
       key: "name",
       label: "Security",
-      render: (r) => (
-        <>
-          <b>{r.name}</b>
-          <small>{security(r.securityId)?.isin}</small>
-        </>
-      ),
+      render: (r) => <b>{r.name}</b>,
     },
+    { key: "isin", label: "ISIN", render: (r) => security(r.securityId)?.isin || "", export: (r) => security(r.securityId)?.isin || "" },
     { key: "customer", label: "Customer" },
     { key: "customerCode", label: "Customer code" },
     { key: "quantity", label: "Quantity" },
@@ -202,29 +175,18 @@ export function tableColumns(workspace) {
     {
       key: "status",
       label: "Pledge status",
-      render: (r) => (
-        <>
-          <Badge>{r.status}</Badge>
-          {r.status === "Pending" && (
-            <small>{data.pledgeStages[r.pledgeStage]}</small>
-          )}
-        </>
-      ),
+      render: (r) => <Badge>{r.status}</Badge>,
     },
+    { key: "pledgeStage", label: "Pledge step", render: (r) => r.status === "Pending" ? data.pledgeStages[r.pledgeStage] : "", export: (r) => r.status === "Pending" ? data.pledgeStages[r.pledgeStage] : "" },
   ];
   const requestCols = [
     { key: "id", label: "Request" },
     { key: "type", label: "Type" },
     {
       key: "proposalId",
-      label: "Facility",
-      render: (r) => (
-        <>
-          {customerName(r.proposalId)}
-          <small>{r.proposalId}</small>
-        </>
-      ),
+      label: "Application ID",
     },
+    { key: "customer", label: "Customer", render: (r) => customerName(r.proposalId), export: (r) => customerName(r.proposalId) },
     { key: "amount", label: "Amount (₹)", render: (r) => num(r.amount) },
     {
       key: "createdAt",

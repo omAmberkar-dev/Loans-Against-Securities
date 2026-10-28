@@ -31,6 +31,7 @@ export function Breadcrumb({ items }) {
 export function PageHeader({ breadcrumb, title, description, actions, icon: Icon, band = false, illustration }) {
   return (
     <header className={"page-heading" + (band ? " band" : "")}>
+      <div className="surface-arches" aria-hidden="true" />
       {Icon && (
         <span className="page-icon" aria-hidden="true">
           <Icon size={22} />

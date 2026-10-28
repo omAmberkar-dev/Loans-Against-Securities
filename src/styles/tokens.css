@@ -4,31 +4,28 @@
  * resolved over two surface hierarchies.
  *
  * Composition, both themes:
- *   strong blue navigation (navbar + sidebar)
+ *   white / dark navigation with blue accents (navbar + sidebar)
  *     → cool grey application canvas
  *       → white (light) / raised dark (dark) work surfaces: cards, tables, forms
  *         → elevated dialogs
  *           → blue actions, then yellow / red / green / grey status accents
  *
- * Typography rule: text is black (light) or white (dark), never a hue. On a blue
- * fill (navbar, sidebar, header band, primary button) it is white. Secondary,
- * tertiary and disabled text are the same black or white at a lower opacity.
+ * Typography uses the SAP Reporting navy / light ink palette. Filled blue actions
+ * and header bands carry white text; secondary text uses quieter slate tones.
  *
  * Theme selection: data-theme="light" | "dark" on <html> (App.jsx sets it).
  */
 :root {
-  /* Spacing scale: 4 · 8 · 12 · 16 · 16 · 18 · 24 · 28 · 32. Compact (human, 2026-10-27:
-     "shrink the extra white spaces in the entire application"): the steps above 16 are
-     tighter than they were (20 · 24 · 32 · 40 · 48), the small ones are unchanged. */
+  /* Compact spacing shared by page gutters, panels, forms and dialogs. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 16px;
-  --space-6: 18px;
-  --space-8: 24px;
-  --space-10: 28px;
-  --space-12: 32px;
+  --space-4: 12px;
+  --space-5: 12px;
+  --space-6: 14px;
+  --space-8: 20px;
+  --space-10: 24px;
+  --space-12: 28px;
 
   /* Radius: moderate, enterprise. Status chips are squared too. */
   --radius-xs: 4px; /* status chips, small tiles */
@@ -38,21 +35,21 @@
   --radius-xl: 12px; /* dialogs */
   --radius-pill: 999px; /* progress tracks only */
 
-  /* Type scale */
+  /* SAP Reporting type scale: 13px body, 12px controls/navigation, 11px captions. */
   --font-sans: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-md: 13.5px;
-  --text-lg: 15px;
-  --text-xl: 19px;
-  --text-2xl: 24px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 14px;
+  --text-xl: 17px;
+  --text-2xl: 23px;
 
   /* Layout */
-  --topbar-height: 64px;
-  --sidebar-width: 256px;
-  --sidebar-rail: 72px;
-  --control-height: 38px;
-  --control-height-sm: 32px;
+  --topbar-height: 52px;
+  --sidebar-width: 288px;
+  --sidebar-rail: 64px;
+  --control-height: 32px;
+  --control-height-sm: 28px;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
@@ -70,34 +67,34 @@
   color-scheme: light;
 
   /* Canvas and surfaces */
-  --background: #f1f4f8; /* application canvas */
+  --background: #f4f7fb; /* SAP Reporting's final theme/alm.css override */
   --canvas-inset: #f4f6f9; /* the grey inside a dialog, behind its white sections */
   --surface: #ffffff; /* cards, tables, forms */
   --surface-elevated: #ffffff; /* dialogs, menus */
-  --surface-subtle: #f7f9fc; /* table toolbars and footers */
-  --surface-head: #eef2fb; /* table header row, section header rows */
+  --surface-subtle: #f7fafd; /* table toolbars and footers */
+  --surface-head: #edf4fc; /* table header row, section header rows */
   --surface-readonly: #edf0f4; /* read-only, system-controlled fields */
-  --surface-hover: #f2f5fd;
+  --surface-hover: #f0f6fd;
 
-  /* Blue: the product identity (the brand blues supplied for LAS Central) */
-  --primary-blue: #0046dc;
-  --primary-hover: #052e86;
-  --primary-active: #0050fc;
-  --primary-fill: #002880;
-  --bright-blue: #4c70ba;
-  --dark-blue: #2d4373;
-  --light-blue: #2566ff;
-  --primary-soft: #dce6ff;
-  --primary-soft-border: #b3c3e4;
+  /* Blue and pale surfaces from SAP Reporting. */
+  --primary-blue: #1265c8;
+  --primary-hover: #105bb5;
+  --primary-active: #0e50a1;
+  --primary-fill: #1265c8;
+  --bright-blue: #3fa9f5;
+  --dark-blue: #173a65;
+  --light-blue: #71afe7;
+  --primary-soft: #eaf3ff;
+  --primary-soft-border: #b7d4f5;
 
-  /* Navigation: navbar and sidebar (white type on them) */
-  --nav-bg: #ecedef;
-  --nav-sidebar: #d5dbe6;
+  /* Navigation surfaces; layout.css resolves their text from the ink tokens. */
+  --nav-bg: #ffffff;
+  --nav-sidebar: #ffffff;
   --nav-border: rgb(255 255 255 / 0.1);
   --nav-hover: rgb(255 255 255 / 0.08);
   --nav-active: rgb(255 255 255 / 0.16);
   --nav-indicator: #ffffff;
-  --nav-icon-tile: #0046dc;
+  --nav-icon-tile: #1265c8;
   --nav-input: rgb(255 255 255 / 0.1);
   --nav-input-border: rgb(255 255 255 / 0.18);
   --text-on-nav: #ffffff;
@@ -105,18 +102,18 @@
   --text-on-nav-tertiary: rgb(255 255 255 / 0.55);
 
   /* Header band: dialog headers and the overview welcome (white type on it) */
-  --band-bg: #0046dc;
-  --band-border: #052e86;
+  --band-bg: #1265c8;
+  --band-border: #105bb5;
   --band-ring: rgb(255 255 255 / 0.14);
 
-  --border: #d8e0e9;
-  --border-strong: #c2cdda;
-  --divider: #e4e9f0;
+  --border: #e6ebf2;
+  --border-strong: #c5d5e5;
+  --divider: #e9eff6;
 
-  --text-primary: #000000;
-  --text-secondary: rgb(0 0 0 / 0.66);
-  --text-tertiary: rgb(0 0 0 / 0.55);
-  --text-disabled: rgb(0 0 0 / 0.38);
+  --text-primary: #22354c;
+  --text-secondary: #637690;
+  --text-tertiary: #718096;
+  --text-disabled: #9aaabd;
   --text-on-primary: #ffffff;
   --text-on-status: #000000;
   --text-on-warning: #000000;
@@ -135,12 +132,12 @@
   --status-neutral: #8a94a6;
   --status-neutral-soft: #edf0f4;
   --status-neutral-border: #d3d9e2;
-  --status-info: #0046dc;
-  --status-info-soft: #dce6ff;
-  --status-info-border: #b3c3e4;
+  --status-info: #1265c8;
+  --status-info-soft: #eaf3ff;
+  --status-info-border: #b7d4f5;
 
   /* Charts: blue, green, yellow, red, grey */
-  --chart-1: #0046dc;
+  --chart-1: #1265c8;
   --chart-2: #2e9b5b;
   --chart-3: #e5a900;
   --chart-4: #d64545;
@@ -152,19 +149,19 @@
   --shadow-sm: 0 1px 2px rgb(11 55 104 / 0.06), 0 2px 6px rgb(11 55 104 / 0.05);
   --shadow-md: 0 6px 18px rgb(11 55 104 / 0.12);
   --shadow-lg: 0 24px 56px rgb(8 24 44 / 0.28);
-  --focus-ring: 0 0 0 3px rgb(0 70 220 / 0.25);
+  --focus-ring: 0 0 0 3px rgb(18 101 200 / 0.2);
 
   /* Illustration palette (flat, no gradients) */
   --illo-surface: #ffffff;
   --illo-paper: #e3eaf3;
   --illo-line: #c4d2e3;
-  --illo-blue: #0046dc;
-  --illo-blue-soft: #c9d8ff;
-  --illo-ink: #002880;
+  --illo-blue: #1265c8;
+  --illo-blue-soft: #d3e7fa;
+  --illo-ink: #173a65;
   --illo-on-accent: #ffffff;
 
   /* The sign-in brand panel, tooltips (inverted) */
-  --brand-panel: #002880;
+  --brand-panel: #0c4ba6;
   --text-on-brand: #ffffff;
   --tooltip-bg: #000000;
   --tooltip-text: #ffffff;
@@ -174,51 +171,51 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --background: #0d141c;
+  --background: #0d1724;
   --canvas-inset: #111a24;
-  --surface: #151e28;
-  --surface-elevated: #1c2835;
+  --surface: #14212f;
+  --surface-elevated: #1b2c40;
   --surface-subtle: #18222d;
   --surface-head: #1b2633;
   --surface-readonly: #1f2a37;
   --surface-hover: #1a2531;
 
-  --primary-blue: #4d82ff;
-  --primary-hover: #2566ff;
-  --primary-active: #0050fc;
-  /* White on #2276D2 is 4.6:1, so the bright blue can carry type in dark mode. */
-  --primary-fill: #0046dc;
-  --bright-blue: #7aa2ff;
-  --dark-blue: #a9c1ff;
-  --light-blue: #13234a;
-  --primary-soft: #13234a;
-  --primary-soft-border: #26407a;
+  --primary-blue: #4fa9f0;
+  --primary-hover: #185fb9;
+  --primary-active: #14539f;
+  /* Dark-mode actions use a deeper fill so white labels remain readable. */
+  --primary-fill: #1c6fd4;
+  --bright-blue: #7cc0f8;
+  --dark-blue: #bcdcfa;
+  --light-blue: #17304a;
+  --primary-soft: #17304a;
+  --primary-soft-border: #2f6ea8;
 
-  /* Brighter blue navigation than the light theme's, so it still reads as blue. */
-  --nav-bg: #f8f8fa;
-  --nav-sidebar: #f3f4f8;
+  /* Dark navigation, matching the SAP Reporting surface palette. */
+  --nav-bg: #14212f;
+  --nav-sidebar: #14212f;
   --nav-border: rgb(255 255 255 / 0.08);
   --nav-hover: rgb(255 255 255 / 0.07);
   --nav-active: rgb(255 255 255 / 0.12);
   --nav-indicator: #8fb0ff;
-  --nav-icon-tile: #0046dc;
+  --nav-icon-tile: #1c6fd4;
   --nav-input: rgb(255 255 255 / 0.08);
   --nav-input-border: rgb(255 255 255 / 0.16);
   --text-on-nav: #ffffff;
   --text-on-nav-secondary: rgb(255 255 255 / 0.74);
   --text-on-nav-tertiary: rgb(255 255 255 / 0.55);
 
-  --band-bg: #0039b8;
-  --band-border: #0046dc;
+  --band-bg: #164a7d;
+  --band-border: #2f6ea8;
   --band-ring: rgb(255 255 255 / 0.1);
 
   --border: #2d3a48;
   --border-strong: #3c4b5c;
   --divider: #26323f;
 
-  --text-primary: #ffffff;
-  --text-secondary: rgb(255 255 255 / 0.72);
-  --text-tertiary: rgb(255 255 255 / 0.58);
+  --text-primary: #e6eef8;
+  --text-secondary: #a9c2dd;
+  --text-tertiary: #8da9c6;
   --text-disabled: rgb(255 255 255 / 0.38);
   --text-on-primary: #ffffff;
   --text-on-status: #ffffff;
@@ -237,11 +234,11 @@
   --status-neutral: #8a94a6;
   --status-neutral-soft: #212c39;
   --status-neutral-border: #354354;
-  --status-info: #4d82ff;
-  --status-info-soft: #13234a;
-  --status-info-border: #26407a;
+  --status-info: #4fa9f0;
+  --status-info-soft: #17304a;
+  --status-info-border: #2f6ea8;
 
-  --chart-1: #4d82ff;
+  --chart-1: #4fa9f0;
   --chart-2: #3fb871;
   --chart-3: #f0b829;
   --chart-4: #e46060;
@@ -253,14 +250,14 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 8px 22px rgb(0 0 0 / 0.38);
   --shadow-lg: 0 24px 60px rgb(0 0 0 / 0.55);
-  --focus-ring: 0 0 0 3px rgb(77 130 255 / 0.35);
+  --focus-ring: 0 0 0 3px rgb(79 169 240 / 0.3);
 
   --illo-surface: #1c2835;
   --illo-paper: #1d2a38;
   --illo-line: #3c4b5c;
-  --illo-blue: #2566ff;
-  --illo-blue-soft: #1d3466;
-  --illo-ink: #a9c1ff;
+  --illo-blue: #4fa9f0;
+  --illo-blue-soft: #17304a;
+  --illo-ink: #bcdcfa;
   --illo-on-accent: #ffffff;
 
   --brand-panel: #0b1d4a;

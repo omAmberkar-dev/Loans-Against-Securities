@@ -22,7 +22,12 @@
  *                Posting Overview, where Confirm sends it
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { getCompanyCodes, getPrepaymentBook, getPrepaymentPosting } from "../../api/endpoints.js";
+import { TableTotals } from "../../components/TableTotals.jsx";
+import {
+  getCompanyCodes,
+  getPrepaymentBook,
+  getPrepaymentPosting,
+} from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
 import { Loader } from "../../components/Loader.jsx";
@@ -54,7 +59,10 @@ const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const today = () => new Date().toISOString().slice(0, 10);
 const amt = (p) => num((p || 0) / 100);
 const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
-const unpad = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+const unpad = (n) =>
+  String(n ?? "")
+    .trim()
+    .replace(/^0+(?=\d)/, "");
 
 /*
  * Hotspots on Customer No., Sanction No. and Disbursement No.: each opens the record's own
@@ -78,21 +86,39 @@ export function useHotspots() {
   );
   return {
     customer: (no) => {
-      const c = (data?.customers || []).find((x) => unpad(x.id) === unpad(no) || unpad(x.sapCustomer) === unpad(no));
+      const c = (data?.customers || []).find(
+        (x) => unpad(x.id) === unpad(no) || unpad(x.sapCustomer) === unpad(no),
+      );
       return no ? (c ? link(no, { type: "customer", id: c.id }) : no) : "—";
     },
     sanction: (companyCode, no) => {
-      const p = (data?.proposals || []).find((x) => x.companyCode === companyCode && x.sanctionNo && unpad(x.sanctionNo) === unpad(no));
+      const p = (data?.proposals || []).find(
+        (x) =>
+          x.companyCode === companyCode &&
+          x.sanctionNo &&
+          unpad(x.sanctionNo) === unpad(no),
+      );
       return no ? (p ? link(no, { type: "proposal", id: p.id }) : no) : "—";
     },
     disbursement: (companyCode, no) => {
-      const r = (data?.requests || []).find((x) => x.type === "Drawdown" && unpad(x.sapInstrument?.number) === unpad(no) && (x.sapInstrument?.companyCode || companyCode) === companyCode);
+      const r = (data?.requests || []).find(
+        (x) =>
+          x.type === "Drawdown" &&
+          unpad(x.sapInstrument?.number) === unpad(no) &&
+          (x.sapInstrument?.companyCode || companyCode) === companyCode,
+      );
       return no ? (r ? link(no, { type: "request", id: r.id }) : no) : "—";
     },
   };
 }
 
-export const EMPTY_BOOK ={ disbursements: [], flows: [], receipts: [], requests: [], pending: [] };
+export const EMPTY_BOOK = {
+  disbursements: [],
+  flows: [],
+  receipts: [],
+  requests: [],
+  pending: [],
+};
 /* The Co. Code selected when the screen opens (human, 2026-10-15). */
 const DEFAULT_COMPANY = "9990";
 
@@ -103,7 +129,13 @@ export function Prepayment() {
   const [view, setView] = useState(null);
   // A pushed-back request the maker edits and resubmits.
   const [edit, setEdit] = useState(null);
-  const [f, setF] = useState({ companyCode: "", keyDate: today(), customer: "", sanction: "", disbursement: "" });
+  const [f, setF] = useState({
+    companyCode: "",
+    keyDate: today(),
+    customer: "",
+    sanction: "",
+    disbursement: "",
+  });
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState("outstanding");
   const [crores, setCrores] = useState(false);
@@ -119,18 +151,44 @@ export function Prepayment() {
   useEffect(() => {
     getCompanyCodes()
       .then((r) => {
-        const list = (r.records || []).map((c) => ({ code: c.code, name: c.name }));
+        const list = (r.records || []).map((c) => ({
+          code: c.code,
+          name: c.name,
+        }));
         setCompanies(list);
-        setF((x) => (x.companyCode || !list.length ? x : { ...x, companyCode: list.some((c) => c.code === DEFAULT_COMPANY) ? DEFAULT_COMPANY : list[0].code }));
+        setF((x) =>
+          x.companyCode || !list.length
+            ? x
+            : {
+                ...x,
+                companyCode: list.some((c) => c.code === DEFAULT_COMPANY)
+                  ? DEFAULT_COMPANY
+                  : list[0].code,
+              },
+        );
       })
-      .catch(() => setBook({ ...EMPTY_BOOK, loading: false, error: "SAP's company codes could not be read." }));
+      .catch(() =>
+        setBook({
+          ...EMPTY_BOOK,
+          loading: false,
+          error: "SAP's company codes could not be read.",
+        }),
+      );
   }, []);
   async function load(companyCode = f.companyCode) {
     if (!companyCode) return setBook({ ...EMPTY_BOOK, loading: false });
     setBook((b) => ({ ...b, loading: true, error: "" }));
     try {
       const r = await getPrepaymentBook(companyCode);
-      setBook({ disbursements: r.disbursements || [], flows: r.flows || [], receipts: r.receipts || [], requests: r.requests || [], pending: r.pending || [], loading: false, for: companyCode });
+      setBook({
+        disbursements: r.disbursements || [],
+        flows: r.flows || [],
+        receipts: r.receipts || [],
+        requests: r.requests || [],
+        pending: r.pending || [],
+        loading: false,
+        for: companyCode,
+      });
     } catch (e) {
       setBook({ ...EMPTY_BOOK, loading: false, error: e.message });
     }
@@ -140,7 +198,12 @@ export function Prepayment() {
   }, [f.companyCode]);
 
   const ready = !book.loading && !book.error && book.for === f.companyCode;
-  const base = { flows: book.flows, receipts: book.receipts, pending: book.pending, keyDate: f.keyDate };
+  const base = {
+    flows: book.flows,
+    receipts: book.receipts,
+    pending: book.pending,
+    keyDate: f.keyDate,
+  };
 
   /* The first screen: the receipts whose balance amount (T007 ZbAmt) is not initial, each
      with the disbursements it can prepay (its own; else those of its sanction or customer
@@ -149,9 +212,21 @@ export function Prepayment() {
     () =>
       book.receipts.map((r) => {
         const choices = book.disbursements
-          .filter((d) => d.customer === r.customer && recLevel(r, d.sanctionNo, d.disbursementNo) > 0 && eligible(d, base))
-          .map((d) => ({ ...d, osPrincipal: outstandingPrincipal(book.flows, d) }));
-        return { ...r, customerName: r.customerName || choices[0]?.customerName || "", choices };
+          .filter(
+            (d) =>
+              d.customer === r.customer &&
+              recLevel(r, d.sanctionNo, d.disbursementNo) > 0 &&
+              eligible(d, base),
+          )
+          .map((d) => ({
+            ...d,
+            osPrincipal: outstandingPrincipal(book.flows, d),
+          }));
+        return {
+          ...r,
+          customerName: r.customerName || choices[0]?.customerName || "",
+          choices,
+        };
       }),
     [book, f.keyDate],
   );
@@ -162,25 +237,57 @@ export function Prepayment() {
      number a receipt names), every one usable at once: a customer chosen narrows the
      sanctions and disbursements offered, a sanction chosen the disbursements. */
   const rows = all.filter(
-    (r) => (!f.customer || r.customer === f.customer) && (!f.sanction || r.sanctionNo === f.sanction) && (!f.disbursement || r.disbursementNo === f.disbursement),
+    (r) =>
+      (!f.customer || r.customer === f.customer) &&
+      (!f.sanction || r.sanctionNo === f.sanction) &&
+      (!f.disbursement || r.disbursementNo === f.disbursement),
   );
   const known = [
-    ...book.disbursements.map((d) => ({ customer: d.customer, customerName: d.customerName, sanctionNo: d.sanctionNo, disbursementNo: d.disbursementNo })),
-    ...all.map((r) => ({ customer: r.customer, customerName: r.customerName, sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo })),
+    ...book.disbursements.map((d) => ({
+      customer: d.customer,
+      customerName: d.customerName,
+      sanctionNo: d.sanctionNo,
+      disbursementNo: d.disbursementNo,
+    })),
+    ...all.map((r) => ({
+      customer: r.customer,
+      customerName: r.customerName,
+      sanctionNo: r.sanctionNo,
+      disbursementNo: r.disbursementNo,
+    })),
   ];
   const listed = (values) => [...new Set(values.filter(Boolean))].sort();
-  const names = new Map(known.filter((k) => k.customerName).map((k) => [k.customer, k.customerName]));
+  const names = new Map(
+    known
+      .filter((k) => k.customerName)
+      .map((k) => [k.customer, k.customerName]),
+  );
   const customerOptions = [
     { value: "", label: "All customers" },
-    ...listed(known.map((k) => k.customer)).map((code) => ({ value: code, label: names.get(code) ? `${code} - ${names.get(code)}` : code })),
+    ...listed(known.map((k) => k.customer)).map((code) => ({
+      value: code,
+      label: names.get(code) ? `${code} - ${names.get(code)}` : code,
+    })),
   ];
   const sanctionOptions = [
     { value: "", label: "All sanctions" },
-    ...listed(known.filter((k) => !f.customer || k.customer === f.customer).map((k) => k.sanctionNo)).map((no) => ({ value: no, label: no })),
+    ...listed(
+      known
+        .filter((k) => !f.customer || k.customer === f.customer)
+        .map((k) => k.sanctionNo),
+    ).map((no) => ({ value: no, label: no })),
   ];
   const disbursementOptions = [
     { value: "", label: "All disbursements" },
-    ...listed(known.filter((k) => (!f.customer || k.customer === f.customer) && (!f.sanction || k.sanctionNo === f.sanction)).map((k) => k.disbursementNo)).map((no) => ({
+    ...listed(
+      known
+        .filter(
+          (k) =>
+            (!f.customer || k.customer === f.customer) &&
+            (!f.sanction || k.sanctionNo === f.sanction),
+        )
+        .map((k) => k.disbursementNo),
+    ).map((no) => ({
       value: no,
       label: no,
     })),
@@ -189,8 +296,16 @@ export function Prepayment() {
   const set = (k) => (e) => {
     const v = e.target.value;
     setF((x) => {
-      if (k === "companyCode") return { ...x, companyCode: v, customer: "", sanction: "", disbursement: "" };
-      if (k === "customer") return { ...x, customer: v, sanction: "", disbursement: "" };
+      if (k === "companyCode")
+        return {
+          ...x,
+          companyCode: v,
+          customer: "",
+          sanction: "",
+          disbursement: "",
+        };
+      if (k === "customer")
+        return { ...x, customer: v, sanction: "", disbursement: "" };
       if (k === "sanction") return { ...x, sanction: v, disbursement: "" };
       return { ...x, [k]: v };
     });
@@ -198,10 +313,18 @@ export function Prepayment() {
 
   // Header totals, of the rows shown: the balances, and each disbursement they can prepay once.
   const kpi = {
-    principal: [...new Map(rows.flatMap((r) => r.choices).map((d) => [d.disbursementNo, d.osPrincipal])).values()].reduce((s, v) => s + v, 0),
+    principal: [
+      ...new Map(
+        rows
+          .flatMap((r) => r.choices)
+          .map((d) => [d.disbursementNo, d.osPrincipal]),
+      ).values(),
+    ].reduce((s, v) => s + v, 0),
     excess: rows.reduce((s, r) => s + r.remaining, 0),
     // The approved prepayments (T014 Zstatus 02), as the Approved Prepayments tab lists them.
-    total: book.requests.filter((p) => p.status === "02").reduce((s, p) => s + p.total, 0),
+    total: book.requests
+      .filter((p) => p.status === "02")
+      .reduce((s, p) => s + p.total, 0),
   };
   // The approved requests of the company code (ZFS_LAS_WEB_T014, Zstatus 02), newest first.
   const approved = book.requests
@@ -209,7 +332,10 @@ export function Prepayment() {
     .map((p) => ({
       ...p,
       typeText: labelOf(PREPAYMENT_TYPES, p.prepaymentType),
-      methodText: p.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
+      methodText:
+        p.prepaymentType === FULL
+          ? "—"
+          : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
     }));
   // The requests the checker pushed back (Zstatus 04), for the maker to edit and resubmit.
   const pushedBack = book.requests
@@ -217,7 +343,10 @@ export function Prepayment() {
     .map((p) => ({
       ...p,
       typeText: labelOf(PREPAYMENT_TYPES, p.prepaymentType),
-      methodText: p.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
+      methodText:
+        p.prepaymentType === FULL
+          ? "—"
+          : labelOf(ALLOCATION_METHODS, p.method) || dash(p.method),
     }));
 
   return (
@@ -239,22 +368,46 @@ export function Prepayment() {
 
       <div className="ra-tabs-row">
         <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "outstanding"} className={tab === "outstanding" ? "active" : ""} onClick={() => setTab("outstanding")}>
+          <button
+            role="tab"
+            aria-selected={tab === "outstanding"}
+            className={tab === "outstanding" ? "active" : ""}
+            onClick={() => setTab("outstanding")}
+          >
             Outstanding Requests <span className="ra-count">{rows.length}</span>
           </button>
-          <button role="tab" aria-selected={tab === "sent"} className={tab === "sent" ? "active" : ""} onClick={() => setTab("sent")}>
-            Approved Prepayments <span className="ra-count">{approved.length}</span>
+          <button
+            role="tab"
+            aria-selected={tab === "sent"}
+            className={tab === "sent" ? "active" : ""}
+            onClick={() => setTab("sent")}
+          >
+            Approved Prepayments{" "}
+            <span className="ra-count">{approved.length}</span>
           </button>
-          <button role="tab" aria-selected={tab === "pushedBack"} className={tab === "pushedBack" ? "active" : ""} onClick={() => setTab("pushedBack")}>
+          <button
+            role="tab"
+            aria-selected={tab === "pushedBack"}
+            className={tab === "pushedBack" ? "active" : ""}
+            onClick={() => setTab("pushedBack")}
+          >
             Pushed Back <span className="ra-count">{pushedBack.length}</span>
           </button>
         </div>
         <div className="ra-unit" role="group" aria-label="Amounts in">
           <span>Amt:</span>
-          <button type="button" className={!crores ? "active" : ""} onClick={() => setCrores(false)}>
+          <button
+            type="button"
+            className={!crores ? "active" : ""}
+            onClick={() => setCrores(false)}
+          >
             Actual
           </button>
-          <button type="button" className={crores ? "active" : ""} onClick={() => setCrores(true)}>
+          <button
+            type="button"
+            className={crores ? "active" : ""}
+            onClick={() => setCrores(true)}
+          >
             Crores
           </button>
         </div>
@@ -266,10 +419,20 @@ export function Prepayment() {
           title="Selection Criteria"
           action={
             <div className="ra-actions">
-              <Button type="button" secondary onClick={() => load()} title="Reload from SAP (keeps the Prepayment Date)">
+              <Button
+                type="button"
+                secondary
+                onClick={() => load()}
+                title="Reload from SAP (keeps the Prepayment Date)"
+              >
                 Refresh
               </Button>
-              <button type="button" className="text-button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+              >
                 {open ? "Hide" : "Show"}
               </button>
             </div>
@@ -281,7 +444,11 @@ export function Prepayment() {
                 <span>
                   Co. Code<em> *</em>
                 </span>
-                <select aria-label="Co. Code" value={f.companyCode} onChange={set("companyCode")}>
+                <select
+                  aria-label="Co. Code"
+                  value={f.companyCode}
+                  onChange={set("companyCode")}
+                >
                   <option value="">Select company code…</option>
                   {companies.map((c) => (
                     <option key={c.code} value={c.code}>
@@ -294,11 +461,24 @@ export function Prepayment() {
                 <span>
                   Prepayment Date<em> *</em>
                 </span>
-                <input type="date" aria-label="Prepayment Date" value={f.keyDate} onChange={set("keyDate")} aria-invalid={!f.keyDate} />
+                <input
+                  type="date"
+                  aria-label="Prepayment Date"
+                  value={f.keyDate}
+                  onChange={set("keyDate")}
+                  aria-invalid={!f.keyDate}
+                />
               </label>
               <div className="field">
                 <span>Customer</span>
-                <Combo label="Customer" options={customerOptions} value={f.customer} busy={book.loading} placeholder="All customers" onChange={pick("customer")} />
+                <Combo
+                  label="Customer"
+                  options={customerOptions}
+                  value={f.customer}
+                  busy={book.loading}
+                  placeholder="All customers"
+                  onChange={pick("customer")}
+                />
               </div>
               <div className="field">
                 <span>Sanction No.</span>
@@ -323,7 +503,18 @@ export function Prepayment() {
                 />
               </div>
               <div className="rc-criteria-actions">
-                <Button type="button" secondary onClick={() => setF((x) => ({ ...x, customer: "", sanction: "", disbursement: "" }))}>
+                <Button
+                  type="button"
+                  secondary
+                  onClick={() =>
+                    setF((x) => ({
+                      ...x,
+                      customer: "",
+                      sanction: "",
+                      disbursement: "",
+                    }))
+                  }
+                >
                   Clear
                 </Button>
               </div>
@@ -331,18 +522,24 @@ export function Prepayment() {
           )}
           {!f.keyDate && (
             <p className="rc-err rc-criteria-note" role="alert">
-              Select a Prepayment Date before raising a prepayment: receipts and dues are matched against it.
+              Select a Prepayment Date before raising a prepayment: receipts and
+              dues are matched against it.
             </p>
           )}
           {book.loading && (
             <p className="panel-note rc-criteria-note">
-              <Loader label="Loading" /> Loading disbursements, dues and receipts from SAP…
+              <Loader label="Loading" /> Loading disbursements, dues and
+              receipts from SAP…
             </p>
           )}
           {book.error && (
             <p className="rc-err rc-criteria-note" role="alert">
               {book.error}{" "}
-              <button type="button" className="text-button" onClick={() => load()}>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => load()}
+              >
                 Retry
               </button>
             </p>
@@ -351,7 +548,11 @@ export function Prepayment() {
       )}
 
       {tab === "outstanding" ? (
-        <Panel className="rc-card" title="Outstanding Requests" subtitle="Receipts with an unapplied balance available to prepay outstanding principal">
+        <Panel
+          className="rc-card"
+          title="Outstanding Requests"
+          subtitle="Receipts with an unapplied balance available to prepay outstanding principal"
+        >
           <Table
             cols={[
               {
@@ -366,7 +567,13 @@ export function Prepayment() {
                         ? "No disbursement this receipt can pay has principal due after the Prepayment Date."
                         : "";
                   return (
-                    <button type="button" className="rc-row-action" disabled={!!why} title={why || undefined} onClick={() => setRepay(r)}>
+                    <button
+                      type="button"
+                      className="rc-row-action"
+                      disabled={!!why}
+                      title={why || undefined}
+                      onClick={() => setRepay(r)}
+                    >
                       Repay
                     </button>
                   );
@@ -374,23 +581,68 @@ export function Prepayment() {
                 export: () => "",
               },
               { key: "srNo", label: "Receipt No." },
-              { key: "date", label: "Receipt Date", render: (r) => date(r.date), export: (r) => date(r.date) },
-              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
-              { key: "customerName", label: "Customer Name", render: (r) => dash(r.customerName) },
-              { key: "sanctionNo", label: "Sanction No.", render: (r) => hot.sanction(r.companyCode, r.sanctionNo), export: (r) => r.sanctionNo },
-              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              {
+                key: "date",
+                label: "Receipt Date",
+                render: (r) => date(r.date),
+                export: (r) => date(r.date),
+              },
+              {
+                key: "customer",
+                label: "Customer No.",
+                render: (r) => hot.customer(r.customer),
+                export: (r) => r.customer,
+              },
+              {
+                key: "customerName",
+                label: "Customer Name",
+                render: (r) => dash(r.customerName),
+              },
+              {
+                key: "sanctionNo",
+                label: "Sanction No.",
+                render: (r) => hot.sanction(r.companyCode, r.sanctionNo),
+                export: (r) => r.sanctionNo,
+              },
+              {
+                key: "disbursementNo",
+                label: "Disbursement No.",
+                render: (r) =>
+                  hot.disbursement(r.companyCode, r.disbursementNo),
+                export: (r) => r.disbursementNo,
+              },
               { key: "utrNo", label: "UTR No.", render: (r) => dash(r.utrNo) },
-              { key: "amount", label: head("Receipt Amount"), numeric: true, render: (r) => money(r.amount), export: (r) => r.amount / 100 },
-              { key: "remaining", label: head("Balance Amount"), numeric: true, render: (r) => money(r.remaining), export: (r) => r.remaining / 100 },
+              {
+                key: "amount",
+                label: head("Receipt Amount"),
+                numeric: true,
+                render: (r) => money(r.amount),
+                export: (r) => r.amount / 100,
+              },
+              {
+                key: "remaining",
+                label: head("Balance Amount"),
+                numeric: true,
+                render: (r) => money(r.remaining),
+                export: (r) => r.remaining / 100,
+              },
             ]}
             rows={rows}
             name="Prepayment outstanding requests"
             filterColumns={["customerName"]}
           />
-          {ready && rows.length === 0 && <p className="panel-note rc-empty-note">No receipts with a balance amount match the current filters.</p>}
+          {ready && rows.length === 0 && (
+            <p className="panel-note rc-empty-note">
+              No receipts with a balance amount match the current filters.
+            </p>
+          )}
         </Panel>
       ) : tab === "pushedBack" ? (
-        <Panel className="rc-card" title="Pushed Back" subtitle="Prepayment requests returned for correction before resubmission">
+        <Panel
+          className="rc-card"
+          title="Pushed Back"
+          subtitle="Prepayment requests returned for correction before resubmission"
+        >
           <Table
             cols={[
               {
@@ -398,33 +650,84 @@ export function Prepayment() {
                 label: "Action",
                 render: (p) =>
                   maker ? (
-                    <button type="button" className="rc-row-action" onClick={() => setEdit(p.id)}>
+                    <button
+                      type="button"
+                      className="rc-row-action"
+                      onClick={() => setEdit(p.id)}
+                    >
                       Edit
                     </button>
                   ) : (
-                    <button type="button" className="rc-row-action" onClick={() => setView(p.id)}>
+                    <button
+                      type="button"
+                      className="rc-row-action"
+                      onClick={() => setView(p.id)}
+                    >
                       View
                     </button>
                   ),
                 export: () => "",
               },
               { key: "prepaymentNo", label: "Prepayment No." },
-              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
-              { key: "customerName", label: "Customer Name", render: (p) => dash(p.customerName) },
-              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              {
+                key: "customer",
+                label: "Customer No.",
+                render: (r) => hot.customer(r.customer),
+                export: (r) => r.customer,
+              },
+              {
+                key: "customerName",
+                label: "Customer Name",
+                render: (p) => dash(p.customerName),
+              },
+              {
+                key: "disbursementNo",
+                label: "Disbursement No.",
+                render: (r) =>
+                  hot.disbursement(r.companyCode, r.disbursementNo),
+                export: (r) => r.disbursementNo,
+              },
               { key: "typeText", label: "Type" },
               { key: "methodText", label: "Method" },
-              { key: "prepay", label: head("Prepayment Amount"), numeric: true, render: (p) => money(p.prepay), export: (p) => p.prepay / 100 },
-              { key: "prepaymentDate", label: "Prepayment Date", render: (p) => date(p.prepaymentDate), export: (p) => date(p.prepaymentDate) },
-              { key: "changedBy", label: "Pushed Back By", render: (p) => dash(p.changedBy) },
-              { key: "changedDate", label: "Pushed Back On", render: (p) => (p.changedDate ? date(p.changedDate) : "—"), export: (p) => (p.changedDate ? date(p.changedDate) : "") },
-              { key: "remarks", label: "Checker's Remarks", render: (p) => dash(p.remarks) },
+              {
+                key: "prepay",
+                label: head("Prepayment Amount"),
+                numeric: true,
+                render: (p) => money(p.prepay),
+                export: (p) => p.prepay / 100,
+              },
+              {
+                key: "prepaymentDate",
+                label: "Prepayment Date",
+                render: (p) => date(p.prepaymentDate),
+                export: (p) => date(p.prepaymentDate),
+              },
+              {
+                key: "changedBy",
+                label: "Pushed Back By",
+                render: (p) => dash(p.changedBy),
+              },
+              {
+                key: "changedDate",
+                label: "Pushed Back On",
+                render: (p) => (p.changedDate ? date(p.changedDate) : "—"),
+                export: (p) => (p.changedDate ? date(p.changedDate) : ""),
+              },
+              {
+                key: "remarks",
+                label: "Checker's Remarks",
+                render: (p) => dash(p.remarks),
+              },
             ]}
             rows={pushedBack}
             name="Pushed back prepayments"
             filterColumns={["typeText", "methodText"]}
           />
-          {ready && pushedBack.length === 0 && <p className="panel-note rc-empty-note">No prepayments pushed back to the maker for this company code.</p>}
+          {ready && pushedBack.length === 0 && (
+            <p className="panel-note rc-empty-note">
+              No prepayments pushed back to the maker for this company code.
+            </p>
+          )}
         </Panel>
       ) : (
         <Panel className="rc-card" title="Approved Prepayments">
@@ -434,45 +737,130 @@ export function Prepayment() {
                 key: "action",
                 label: "Action",
                 render: (p) => (
-                  <button type="button" className="rc-row-action" onClick={() => setView(p.id)}>
+                  <button
+                    type="button"
+                    className="rc-row-action"
+                    onClick={() => setView(p.id)}
+                  >
                     View
                   </button>
                 ),
                 export: () => "",
               },
               { key: "prepaymentNo", label: "Prepayment No." },
-              { key: "customer", label: "Customer No.", render: (r) => hot.customer(r.customer), export: (r) => r.customer },
-              { key: "customerName", label: "Customer Name", render: (p) => dash(p.customerName) },
-              { key: "sanctionNo", label: "Sanction No.", render: (r) => hot.sanction(r.companyCode, r.sanctionNo), export: (r) => r.sanctionNo },
-              { key: "disbursementNo", label: "Disbursement No.", render: (r) => hot.disbursement(r.companyCode, r.disbursementNo), export: (r) => r.disbursementNo },
+              {
+                key: "customer",
+                label: "Customer No.",
+                render: (r) => hot.customer(r.customer),
+                export: (r) => r.customer,
+              },
+              {
+                key: "customerName",
+                label: "Customer Name",
+                render: (p) => dash(p.customerName),
+              },
+              {
+                key: "sanctionNo",
+                label: "Sanction No.",
+                render: (r) => hot.sanction(r.companyCode, r.sanctionNo),
+                export: (r) => r.sanctionNo,
+              },
+              {
+                key: "disbursementNo",
+                label: "Disbursement No.",
+                render: (r) =>
+                  hot.disbursement(r.companyCode, r.disbursementNo),
+                export: (r) => r.disbursementNo,
+              },
               { key: "typeText", label: "Type" },
               { key: "methodText", label: "Method" },
-              { key: "prepay", label: head("Prepayment Amount"), numeric: true, render: (p) => money(p.prepay), export: (p) => p.prepay / 100 },
-              { key: "total", label: head("Total Amount"), numeric: true, render: (p) => money(p.total), export: (p) => p.total / 100 },
-              { key: "prepaymentDate", label: "Prepayment Date", render: (p) => date(p.prepaymentDate), export: (p) => date(p.prepaymentDate) },
-              { key: "createdDate", label: "Submitted On", render: (p) => date(p.createdDate), export: (p) => date(p.createdDate) },
-              { key: "changedBy", label: "Approved By", render: (p) => dash(p.changedBy) },
-              { key: "changedDate", label: "Approved On", render: (p) => (p.changedDate ? date(p.changedDate) : "—"), export: (p) => (p.changedDate ? date(p.changedDate) : "") },
-              { key: "status", label: "Status", render: () => <span className="pp-pill approved">Approved</span>, export: () => "Approved" },
+              {
+                key: "prepay",
+                label: head("Prepayment Amount"),
+                numeric: true,
+                render: (p) => money(p.prepay),
+                export: (p) => p.prepay / 100,
+              },
+              {
+                key: "total",
+                label: head("Total Amount"),
+                numeric: true,
+                render: (p) => money(p.total),
+                export: (p) => p.total / 100,
+              },
+              {
+                key: "prepaymentDate",
+                label: "Prepayment Date",
+                render: (p) => date(p.prepaymentDate),
+                export: (p) => date(p.prepaymentDate),
+              },
+              {
+                key: "createdDate",
+                label: "Submitted On",
+                render: (p) => date(p.createdDate),
+                export: (p) => date(p.createdDate),
+              },
+              {
+                key: "changedBy",
+                label: "Approved By",
+                render: (p) => dash(p.changedBy),
+              },
+              {
+                key: "changedDate",
+                label: "Approved On",
+                render: (p) => (p.changedDate ? date(p.changedDate) : "—"),
+                export: (p) => (p.changedDate ? date(p.changedDate) : ""),
+              },
+              {
+                key: "status",
+                label: "Status",
+                render: () => (
+                  <span className="pp-pill approved">Approved</span>
+                ),
+                export: () => "Approved",
+              },
             ]}
             rows={approved}
             name="Approved prepayments"
             filterColumns={["typeText", "methodText"]}
           />
-          {ready && approved.length === 0 && <p className="panel-note rc-empty-note">No approved prepayments yet for this company code.</p>}
+          {ready && approved.length === 0 && (
+            <p className="panel-note rc-empty-note">
+              No approved prepayments yet for this company code.
+            </p>
+          )}
         </Panel>
       )}
 
       {/* An approved prepayment's summary and the flows it posted, read only. */}
-      {view && <RequestReview book={book} id={view} onClose={() => setView(null)} onDone={() => (setView(null), load())} />}
+      {view && (
+        <RequestReview
+          book={book}
+          id={view}
+          onClose={() => setView(null)}
+          onDone={() => (setView(null), load())}
+        />
+      )}
       {/* A pushed-back request, editable, for the maker's Resubmit. */}
-      {edit && <RequestReview book={book} id={edit} resubmit onClose={() => setEdit(null)} onDone={() => (setEdit(null), load())} />}
+      {edit && (
+        <RequestReview
+          book={book}
+          id={edit}
+          resubmit
+          onClose={() => setEdit(null)}
+          onDone={() => (setEdit(null), load())}
+        />
+      )}
 
       {repay && (
         <CreatePrepayment
           key={repay.id}
           choices={repay.choices}
-          initial={repay.choices.find((d) => d.disbursementNo === repay.disbursementNo) || repay.choices[0]}
+          initial={
+            repay.choices.find(
+              (d) => d.disbursementNo === repay.disbursementNo,
+            ) || repay.choices[0]
+          }
           base={base}
           onClose={() => setRepay(null)}
           onDone={() => (setRepay(null), load())}
@@ -506,10 +894,16 @@ function PostingDetail({ request: r, d }) {
   if (state.loading)
     return (
       <p className="panel-note">
-        <Loader label="Loading" /> Reading the flows posted on deal {r.disbursementNo} from SAP…
+        <Loader label="Loading" /> Reading the flows posted on deal{" "}
+        {r.disbursementNo} from SAP…
       </p>
     );
-  if (state.error) return <p className="pp-warn">The posted flows could not be read from SAP: {state.error}</p>;
+  if (state.error)
+    return (
+      <p className="pp-warn">
+        The posted flows could not be read from SAP: {state.error}
+      </p>
+    );
   const { flows, assignment, history = [] } = state.posting;
   const postedAll = history.reduce((s, h) => s + (h.posted || 0), 0);
   const total = flows.reduce((s, f) => s + f.amount, 0);
@@ -518,11 +912,21 @@ function PostingDetail({ request: r, d }) {
       <h4 className="pp-section">Prepayment Summary</h4>
       <KvGrid
         items={[
-          ["Customer", `${r.customer}${d?.customerName ? ` - ${d.customerName}` : ""}`],
+          [
+            "Customer",
+            `${r.customer}${d?.customerName ? ` - ${d.customerName}` : ""}`,
+          ],
           ["Sanction No.", dash(r.sanctionNo)],
           ["Disbursement No. (TRM deal)", r.disbursementNo],
           ["Prepayment Type", labelOf(PREPAYMENT_TYPES, r.prepaymentType)],
-          [r.prepaymentType === FULL ? "Revised End Date" : "Allocation Method", r.prepaymentType === FULL ? date(r.revisedEndDate) : labelOf(ALLOCATION_METHODS, r.method) || dash(r.method)],
+          [
+            r.prepaymentType === FULL
+              ? "Revised End Date"
+              : "Allocation Method",
+            r.prepaymentType === FULL
+              ? date(r.revisedEndDate)
+              : labelOf(ALLOCATION_METHODS, r.method) || dash(r.method),
+          ],
           ["Prepayment Date", date(r.prepaymentDate)],
           ["Prepayment Amount", amt(r.prepay)],
           ["Charges + GST", amt(r.charges + r.gst)],
@@ -532,9 +936,14 @@ function PostingDetail({ request: r, d }) {
           ["Excess When Submitted", amt(r.excess)],
         ]}
       />
-      <h4 className="pp-section">Posted on the TRM deal · Assignment {assignment}</h4>
+      <h4 className="pp-section">
+        Posted on the TRM deal · Assignment {assignment}
+      </h4>
       {flows.length === 0 ? (
-        <p className="pp-warn">SAP holds no 1108 flow with Assignment {assignment} on deal {r.disbursementNo}.</p>
+        <p className="pp-warn">
+          SAP holds no 1108 flow with Assignment {assignment} on deal{" "}
+          {r.disbursementNo}.
+        </p>
       ) : (
         <table className="ra-t">
           <thead>
@@ -551,9 +960,15 @@ function PostingDetail({ request: r, d }) {
             {flows.map((f) => (
               <tr key={f.flowKey}>
                 <td>{date(f.date)}</td>
-                <td>{f.flowName ? `${f.flowType} - ${f.flowName}` : f.flowType}</td>
+                <td>
+                  {f.flowName ? `${f.flowType} - ${f.flowName}` : f.flowType}
+                </td>
                 <td className="r ra-alloc">{num(f.amount)}</td>
-                <td>{f.due ? `${f.due.flowType} · ${dash(f.due.flowName)} · ${date(f.due.dueDate)}` : "No principal due of this date in T008"}</td>
+                <td>
+                  {f.due
+                    ? `${f.due.flowType} · ${dash(f.due.flowName)} · ${date(f.due.dueDate)}`
+                    : "No principal due of this date in T008"}
+                </td>
                 <td className="r">{f.due ? amt(f.due.amount) : "—"}</td>
                 <td className="r">{f.due ? amt(f.due.balance) : "—"}</td>
               </tr>
@@ -571,7 +986,8 @@ function PostingDetail({ request: r, d }) {
       {history.length > 1 && (
         <>
           <h4 className="pp-section">
-            All prepayments on disbursement {r.disbursementNo} ({history.length})
+            All prepayments on disbursement {r.disbursementNo} ({history.length}
+            )
           </h4>
           <table className="ra-t">
             <thead>
@@ -588,19 +1004,38 @@ function PostingDetail({ request: r, d }) {
             </thead>
             <tbody>
               {history.map((h) => (
-                <tr key={h.prepaymentNo} className={h.current ? "pp-current" : ""}>
+                <tr
+                  key={h.prepaymentNo}
+                  className={h.current ? "pp-current" : ""}
+                >
                   <td>
                     {h.prepaymentNo}
                     {h.current && <span className="ra-chip">This one</span>}
                   </td>
                   <td>{date(h.prepaymentDate)}</td>
                   <td>{labelOf(PREPAYMENT_TYPES, h.prepaymentType)}</td>
-                  <td>{h.prepaymentType === FULL ? "—" : labelOf(ALLOCATION_METHODS, h.method) || dash(h.method)}</td>
+                  <td>
+                    {h.prepaymentType === FULL
+                      ? "—"
+                      : labelOf(ALLOCATION_METHODS, h.method) || dash(h.method)}
+                  </td>
                   <td className="r">{amt(h.prepay)}</td>
                   <td>
-                    <span className={"pp-pill " + (STATUS_PILL[h.status] || "pending")}>{REQUEST_STATUS[h.status] || h.status}</span>
+                    <span
+                      className={
+                        "pp-pill " + (STATUS_PILL[h.status] || "pending")
+                      }
+                    >
+                      {REQUEST_STATUS[h.status] || h.status}
+                    </span>
                   </td>
-                  <td className="r">{h.posted === null ? "Not read" : h.posted ? amt(h.posted) : "—"}</td>
+                  <td className="r">
+                    {h.posted === null
+                      ? "Not read"
+                      : h.posted
+                        ? amt(h.posted)
+                        : "—"}
+                  </td>
                   <td>
                     {dash(h.createdBy)}
                     {h.createdDate ? ` · ${date(h.createdDate)}` : ""}
@@ -610,7 +1045,9 @@ function PostingDetail({ request: r, d }) {
             </tbody>
             <tfoot>
               <tr className="pp-total">
-                <td colSpan={6}>Total principal prepaid on this disbursement</td>
+                <td colSpan={6}>
+                  Total principal prepaid on this disbursement
+                </td>
                 <td className="r">{amt(postedAll)}</td>
                 <td />
               </tr>
@@ -619,7 +1056,9 @@ function PostingDetail({ request: r, d }) {
         </>
       )}
       <p className="pp-hint">
-        Each flow is dated on the principal due it prepays. "Due Open Now" is that due as SAP's ZFS_LAS_WEB_T008 holds it today. The receipts it drew on are not stored with the request.
+        Each flow is dated on the principal due it prepays. "Due Open Now" is
+        that due as SAP's ZFS_LAS_WEB_T008 holds it today. The receipts it drew
+        on are not stored with the request.
       </p>
     </>
   );
@@ -646,30 +1085,72 @@ function KvGrid({ items }) {
  * `resubmit` the maker edits a pushed-back request (against every pending request, as the
  * server checks it); anyone else only sees it.
  */
-export function RequestReview({ book, id, checker, user, resubmit, onClose, onDone }) {
+export function RequestReview({
+  book,
+  id,
+  checker,
+  user,
+  resubmit,
+  onClose,
+  onDone,
+}) {
   const r = book.requests.find((x) => x.id === id);
   if (!r) return null;
-  const d = book.disbursements.find((x) => x.disbursementNo === r.disbursementNo);
+  const d = book.disbursements.find(
+    (x) => x.disbursementNo === r.disbursementNo,
+  );
   if (!d)
     return (
       <Modal title={`Prepayment ${r.prepaymentNo}`} onClose={onClose}>
         <div className="ra-modal-body">
-          <p className="rc-err">Disbursement {r.disbursementNo} is not an approved disbursement of company code {r.companyCode} in SAP, so this request cannot be reviewed.</p>
+          <p className="rc-err">
+            Disbursement {r.disbursementNo} is not an approved disbursement of
+            company code {r.companyCode} in SAP, so this request cannot be
+            reviewed.
+          </p>
         </div>
       </Modal>
     );
   const base = {
     flows: book.flows,
     receipts: book.receipts,
-    pending: resubmit ? book.pending : book.pending.filter((p) => p.id !== r.id && p.customer === r.customer && p.createdAt < r.createdAt),
+    pending: resubmit
+      ? book.pending
+      : book.pending.filter(
+          (p) =>
+            p.id !== r.id &&
+            p.customer === r.customer &&
+            p.createdAt < r.createdAt,
+        ),
     keyDate: r.prepaymentDate,
   };
-  if (resubmit && r.status === "04") return <PrepaymentForm key={r.id} d={d} base={base} request={r} resubmit onClose={onClose} onDone={onDone} />;
+  if (resubmit && r.status === "04")
+    return (
+      <PrepaymentForm
+        key={r.id}
+        d={d}
+        base={base}
+        request={r}
+        resubmit
+        onClose={onClose}
+        onDone={onDone}
+      />
+    );
   const me = String(user?.username || "").toLowerCase();
   const own = !!r.createdBy && r.createdBy === me;
   // A pending row's ChangedBy is the maker who resubmitted it: not its checker either.
   const resubmitter = r.status === "01" && !!r.changedBy && r.changedBy === me;
-  return <PrepaymentForm key={r.id} d={d} base={base} request={r} decide={checker ? { own: own || resubmitter, resubmitter } : undefined} onClose={onClose} onDone={onDone} />;
+  return (
+    <PrepaymentForm
+      key={r.id}
+      d={d}
+      base={base}
+      request={r}
+      decide={checker ? { own: own || resubmitter, resubmitter } : undefined}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  );
 }
 
 /* Create Prepayment for a receipt: its disbursement, or one of those it can pay. Choosing
@@ -682,16 +1163,25 @@ function CreatePrepayment({ choices, initial, ...rest }) {
         <span>
           Disbursement<em> *</em>
         </span>
-        <select aria-label="Disbursement" value={d.disbursementNo} onChange={(e) => setD(choices.find((x) => x.disbursementNo === e.target.value))}>
+        <select
+          aria-label="Disbursement"
+          value={d.disbursementNo}
+          onChange={(e) =>
+            setD(choices.find((x) => x.disbursementNo === e.target.value))
+          }
+        >
           {choices.map((x) => (
             <option key={x.disbursementNo} value={x.disbursementNo}>
-              {x.disbursementNo} · Sanction {dash(x.sanctionNo)} · O/S {amt(x.osPrincipal)}
+              {x.disbursementNo} · Sanction {dash(x.sanctionNo)} · O/S{" "}
+              {amt(x.osPrincipal)}
             </option>
           ))}
         </select>
       </label>
     ) : null;
-  return <PrepaymentForm key={d.disbursementNo} d={d} picker={picker} {...rest} />;
+  return (
+    <PrepaymentForm key={d.disbursementNo} d={d} picker={picker} {...rest} />
+  );
 }
 
 /* A saved request (ZFS_LAS_WEB_T014) → the form it was made with. */
@@ -704,15 +1194,38 @@ const formOfRequest = (r) => ({
   revisedEnd: r.revisedEndDate || "",
   driver: "prepay",
 });
-const EMPTY_FORM = { prepaymentType: "", prepay: "", charges: "", total: "", method: DEFAULT_METHOD, revisedEnd: "", driver: "prepay" };
+const EMPTY_FORM = {
+  prepaymentType: "",
+  prepay: "",
+  charges: "",
+  total: "",
+  method: DEFAULT_METHOD,
+  revisedEnd: "",
+  driver: "prepay",
+};
 /* "mixed": a Custom Allocation's rows with different statuses (an Approve that stopped
    part-way; approving it again finishes it). */
-export const REQUEST_STATUS = { "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Pushed Back", mixed: "Partly approved" };
+export const REQUEST_STATUS = {
+  "01": "Pending",
+  "02": "Approved",
+  "03": "Rejected",
+  "04": "Pushed Back",
+  mixed: "Partly approved",
+};
 /* The pill of each status (collections.css .pp-pill). */
-export const STATUS_PILL = { "01": "pending", "02": "approved", "03": "rejected", "04": "pushedback", mixed: "pending" };
+export const STATUS_PILL = {
+  "01": "pending",
+  "02": "approved",
+  "03": "rejected",
+  "04": "pushedback",
+  mixed: "pending",
+};
 /* A decided request: who decided it, and what its remarks are. */
 const DECIDED = { "02": "Approved", "03": "Rejected", "04": "Pushed back" };
-const REMARKS_LABEL = { "03": "Reason for rejection", "04": "Push back remarks" };
+const REMARKS_LABEL = {
+  "03": "Reason for rejection",
+  "04": "Push back remarks",
+};
 
 /*
  * Create Prepayment for one disbursement. With `request` (a T014 row) it is the checker's
@@ -722,16 +1235,35 @@ const REMARKS_LABEL = { "03": "Reason for rejection", "04": "Push back remarks" 
  * `resubmit` too it is the maker's edit of a pushed-back request: editable but for its key
  * (type and Prepayment Date), and Confirm resubmits it.
  */
-export function PrepaymentForm({ d, picker, base, onClose, onDone, request: saved, decide, resubmit }) {
+export function PrepaymentForm({
+  d,
+  picker,
+  base,
+  onClose,
+  onDone,
+  request: saved,
+  decide,
+  resubmit,
+}) {
   const { act } = useWorkspace();
   const ctx = { ...base, disbursement: d };
   const ro = !!saved && !resubmit;
-  const [form, setForm] = useState(() => (saved ? formOfRequest(saved) : EMPTY_FORM));
+  const [form, setForm] = useState(() =>
+    saved ? formOfRequest(saved) : EMPTY_FORM,
+  );
   // The checker's decision that needs remarks: "reject" or "pushBack".
   const [deciding, setDeciding] = useState(null);
   const [reason, setReason] = useState("");
   // A saved Custom Allocation: the maker's amount on each due, from its T014 rows.
-  const [custom, setCustom] = useState(() => new Map((saved?.lines || []).map((l) => [`${l.dueDate}|${l.flowType}`, l.amount])));
+  const [custom, setCustom] = useState(
+    () =>
+      new Map(
+        (saved?.lines || []).map((l) => [
+          `${l.dueDate}|${l.flowType}`,
+          l.amount,
+        ]),
+      ),
+  );
   const [mtab, setMtab] = useState("details");
   const [review, setReview] = useState(false);
   const [state, setState] = useState({ busy: false, error: "", notice: "" });
@@ -763,7 +1295,10 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     if (next.prepaymentType !== FULL || next.driver !== "prepay") return next;
     const s = settlement(base.flows, d, next.revisedEnd || base.keyDate);
     const typed = paise(parseAmount(next.prepay));
-    if (typed < s.total || (auto.current.prepay && next.prepay === auto.current.prepay)) {
+    if (
+      typed < s.total ||
+      (auto.current.prepay && next.prepay === auto.current.prepay)
+    ) {
       auto.current.prepay = num(s.total / 100);
       return { ...next, prepay: auto.current.prepay };
     }
@@ -773,7 +1308,8 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     const v = e.target.value;
     let next = { ...form, prepaymentType: v };
     if (v === FULL) {
-      if (!auto.current.endTouched || !next.revisedEnd) next.revisedEnd = base.keyDate;
+      if (!auto.current.endTouched || !next.revisedEnd)
+        next.revisedEnd = base.keyDate;
       next = fillFull(next);
     } else if (auto.current.prepay && form.prepay === auto.current.prepay) {
       next.prepay = "";
@@ -793,7 +1329,11 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     const k = customKey(x);
     const placed = [...custom.values()].reduce((s, v) => s + v, 0);
     const rem = w.prepay - placed + (custom.get(k) || 0);
-    if (rem <= 0) return setState((s) => ({ ...s, error: "Prepayment amount fully allocated; no balance left." }));
+    if (rem <= 0)
+      return setState((s) => ({
+        ...s,
+        error: "Prepayment amount fully allocated; no balance left.",
+      }));
     setCustom((m) => new Map(m).set(k, Math.min(rem, x.balance)));
   }
   function clear(x) {
@@ -833,7 +1373,16 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
           charges: r.charges,
           total: r.total,
           revisedEndDate: r.revisedEndDate,
-          allocations: w.method === CUSTOM ? w.dues.filter((x) => x.allocating > 0).map((x) => ({ dueDate: x.dueDate, flowType: x.flowType, amount: x.allocating / 100 })) : [],
+          allocations:
+            w.method === CUSTOM
+              ? w.dues
+                  .filter((x) => x.allocating > 0)
+                  .map((x) => ({
+                    dueDate: x.dueDate,
+                    flowType: x.flowType,
+                    amount: x.allocating / 100,
+                  }))
+              : [],
         },
         false,
       );
@@ -846,24 +1395,53 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
   }
 
   /* The checker's checks (the server makes them again on Approve): errors stop Approve. */
-  const pendingReview = ro && (saved.status === "01" || saved.status === "mixed");
+  const pendingReview =
+    ro && (saved.status === "01" || saved.status === "mixed");
   const checks = [];
   if (pendingReview) {
     for (const p of w.problems) checks.push(["error", p]);
-    if (!w.problems.length && (w.prepay !== saved.prepay || w.total !== saved.total || w.posted !== saved.allocated))
+    if (
+      !w.problems.length &&
+      (w.prepay !== saved.prepay ||
+        w.total !== saved.total ||
+        w.posted !== saved.allocated)
+    )
       checks.push([
         "error",
         `The amounts no longer match SAP's data: now ${amt(w.prepay)} to prepay and ${amt(w.posted)} to post; the request has ${amt(saved.prepay)} and ${amt(saved.allocated)}. Reject it, and the maker raises it again.`,
       ]);
     for (const l of saved.lines || [])
-      if (!l.flowType) checks.push(["error", `Its line ${l.lineNo} is on ${date(l.dueDate)}, which is no longer a principal due of this disbursement.`]);
-    if (saved.status === "mixed") checks.push(["warn", "An earlier Approve stopped part-way: some of its rows are already approved. Approve finishes it without posting anything twice."]);
-    if (decide?.own) checks.push(["error", `You ${decide.resubmitter ? "resubmitted" : "created"} this request. Another user has to approve or reject it.`]);
+      if (!l.flowType)
+        checks.push([
+          "error",
+          `Its line ${l.lineNo} is on ${date(l.dueDate)}, which is no longer a principal due of this disbursement.`,
+        ]);
+    if (saved.status === "mixed")
+      checks.push([
+        "warn",
+        "An earlier Approve stopped part-way: some of its rows are already approved. Approve finishes it without posting anything twice.",
+      ]);
+    if (decide?.own)
+      checks.push([
+        "error",
+        `You ${decide.resubmitter ? "resubmitted" : "created"} this request. Another user has to approve or reject it.`,
+      ]);
     // Resubmitted after a Push Back: the checker's earlier remarks stay on the request.
-    if (saved.remarks) checks.push(["warn", `Pushed back earlier; the checker's remarks: ${saved.remarks}`]);
-    if (base.pending.length) checks.push(["warn", `${base.pending.length} earlier pending request(s) of this customer share these receipts. Approve in creation order.`]);
+    if (saved.remarks)
+      checks.push([
+        "warn",
+        `Pushed back earlier; the checker's remarks: ${saved.remarks}`,
+      ]);
+    if (base.pending.length)
+      checks.push([
+        "warn",
+        `${base.pending.length} earlier pending request(s) of this customer share these receipts. Approve in creation order.`,
+      ]);
     if (!checks.some(([level]) => level === "error"))
-      checks.unshift(["ok", `All checks passed: ${amt(w.posted)} is placed on ${w.flows.length} due(s) and covered by ${w.view.rows.filter((r) => r.allocating > 0).length} receipt(s).`]);
+      checks.unshift([
+        "ok",
+        `All checks passed: ${amt(w.posted)} is placed on ${w.flows.length} due(s) and covered by ${w.view.rows.filter((r) => r.allocating > 0).length} receipt(s).`,
+      ]);
   }
   const blocked = checks.some(([level]) => level === "error");
   async function approve() {
@@ -895,7 +1473,11 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     sending.current = true;
     setState({ busy: true, error: "", notice: "" });
     try {
-      await act(deciding === "pushBack" ? "prepaymentPushBack" : "prepaymentReject", { id: saved.id, reason: why }, false);
+      await act(
+        deciding === "pushBack" ? "prepaymentPushBack" : "prepaymentReject",
+        { id: saved.id, reason: why },
+        false,
+      );
       onDone();
     } catch (e) {
       setState({ busy: false, error: e.message, notice: "" });
@@ -920,7 +1502,11 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     : v.hidden
       ? `${v.hidden} receipt${v.hidden === 1 ? "" : "s"} fully used by earlier requests ${v.hidden === 1 ? "is" : "are"} not listed.`
       : "";
-  const sub = [d.customerName || d.customer, `Sanction ${dash(d.sanctionNo)}`, `Disbursement ${d.disbursementNo}`].join("  |  ");
+  const sub = [
+    d.customerName || d.customer,
+    `Sanction ${dash(d.sanctionNo)}`,
+    `Disbursement ${d.disbursementNo}`,
+  ].join("  |  ");
   const request = review ? requestOf(rules, ctx, w) : null;
 
   return (
@@ -940,7 +1526,13 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
     >
       <div className="pp-tabs tabs" role="tablist">
         {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={mtab === id} className={mtab === id ? "active" : ""} onClick={() => setMtab(id)}>
+          <button
+            key={id}
+            role="tab"
+            aria-selected={mtab === id}
+            className={mtab === id ? "active" : ""}
+            onClick={() => setMtab(id)}
+          >
             {label}
           </button>
         ))}
@@ -952,7 +1544,10 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
               <div className="pp-checks">
                 {checks.map(([level, msg], i) => (
                   <p key={i} className={"pp-check " + level}>
-                    <b>{level === "ok" ? "✓" : level === "error" ? "✗" : "!"}</b> {msg}
+                    <b>
+                      {level === "ok" ? "✓" : level === "error" ? "✗" : "!"}
+                    </b>{" "}
+                    {msg}
                   </p>
                 ))}
               </div>
@@ -961,17 +1556,35 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
               <div className="notice amber" role="status">
                 <span>
                   Pushed back to the maker by {dash(saved.changedBy)}
-                  {saved.changedDate ? ` on ${date(saved.changedDate)}` : ""}. Remarks: {dash(saved.remarks)}
+                  {saved.changedDate ? ` on ${date(saved.changedDate)}` : ""}.
+                  Remarks: {dash(saved.remarks)}
                 </span>
               </div>
             )}
             {ro && !pendingReview && (
               <KvGrid
                 items={[
-                  ["Status", REQUEST_STATUS[saved.status] || saved.status, saved.status === "02" ? "ok" : ""],
-                  [`${DECIDED[saved.status] || "Changed"} by`, dash(saved.changedBy)],
-                  [`${DECIDED[saved.status] || "Changed"} on`, saved.changedDate ? date(saved.changedDate) : "—"],
-                  ...(saved.remarks ? [[REMARKS_LABEL[saved.status] || "Checker's remarks", saved.remarks]] : []),
+                  [
+                    "Status",
+                    REQUEST_STATUS[saved.status] || saved.status,
+                    saved.status === "02" ? "ok" : "",
+                  ],
+                  [
+                    `${DECIDED[saved.status] || "Changed"} by`,
+                    dash(saved.changedBy),
+                  ],
+                  [
+                    `${DECIDED[saved.status] || "Changed"} on`,
+                    saved.changedDate ? date(saved.changedDate) : "—",
+                  ],
+                  ...(saved.remarks
+                    ? [
+                        [
+                          REMARKS_LABEL[saved.status] || "Checker's remarks",
+                          saved.remarks,
+                        ],
+                      ]
+                    : []),
                 ]}
               />
             )}
@@ -980,7 +1593,10 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 items={[
                   ["Prepayment No.", saved.prepaymentNo],
                   ["Prepayment Date", date(saved.prepaymentDate)],
-                  ["Created by", `${dash(saved.createdBy)}${saved.createdDate ? ` on ${date(saved.createdDate)}` : ""}`],
+                  [
+                    "Created by",
+                    `${dash(saved.createdBy)}${saved.createdDate ? ` on ${date(saved.createdDate)}` : ""}`,
+                  ],
                 ]}
               />
             )}
@@ -993,7 +1609,12 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   Prepayment Type<em> *</em>
                 </span>
                 {/* A pushed-back request keeps its type: it is part of its key in T014. */}
-                <select aria-label="Prepayment Type" value={form.prepaymentType} onChange={onType} disabled={resubmit}>
+                <select
+                  aria-label="Prepayment Type"
+                  value={form.prepaymentType}
+                  onChange={onType}
+                  disabled={resubmit}
+                >
                   <option value="">Select type</option>
                   {PREPAYMENT_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -1004,7 +1625,12 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
               </label>
               <label className="field">
                 <span>Available Excess</span>
-                <input readOnly aria-label="Available Excess" className="pp-num" value={amt(w.excess)} />
+                <input
+                  readOnly
+                  aria-label="Available Excess"
+                  className="pp-num"
+                  value={amt(w.excess)}
+                />
               </label>
               {!picker && <span />}
               <label className="field">
@@ -1015,17 +1641,31 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   inputMode="decimal"
                   placeholder="e.g. 10L, 1.5Cr"
                   value={form.driver === "total" ? form.total : shown(w.total)}
-                  onChange={(e) => edit({ driver: "total", total: e.target.value })}
+                  onChange={(e) =>
+                    edit({ driver: "total", total: e.target.value })
+                  }
                   onBlur={commit("total")}
                 />
               </label>
               <label className="field">
                 <span>Prepayment Charges</span>
-                <input aria-label="Prepayment Charges" className="pp-num" inputMode="decimal" value={form.charges} onChange={(e) => edit({ charges: e.target.value })} onBlur={commit("charges")} />
+                <input
+                  aria-label="Prepayment Charges"
+                  className="pp-num"
+                  inputMode="decimal"
+                  value={form.charges}
+                  onChange={(e) => edit({ charges: e.target.value })}
+                  onBlur={commit("charges")}
+                />
               </label>
               <label className="field">
                 <span>GST Applied</span>
-                <input readOnly aria-label="GST Applied" className="pp-num" value={amt(w.gst)} />
+                <input
+                  readOnly
+                  aria-label="GST Applied"
+                  className="pp-num"
+                  value={amt(w.gst)}
+                />
               </label>
               <label className="field">
                 <span>
@@ -1036,8 +1676,12 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   className="pp-num"
                   inputMode="decimal"
                   readOnly={form.driver === "total"}
-                  value={form.driver === "total" ? shown(w.prepay) : form.prepay}
-                  onChange={(e) => edit({ driver: "prepay", prepay: e.target.value })}
+                  value={
+                    form.driver === "total" ? shown(w.prepay) : form.prepay
+                  }
+                  onChange={(e) =>
+                    edit({ driver: "prepay", prepay: e.target.value })
+                  }
                   onBlur={() => form.driver === "prepay" && commit("prepay")()}
                 />
               </label>
@@ -1046,12 +1690,21 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   <span>
                     Revised End Date<em> *</em>
                   </span>
-                  <input type="date" aria-label="Revised End Date" value={form.revisedEnd} onChange={onRevisedEnd} />
+                  <input
+                    type="date"
+                    aria-label="Revised End Date"
+                    value={form.revisedEnd}
+                    onChange={onRevisedEnd}
+                  />
                 </label>
               ) : (
                 <label className="field">
                   <span>Allocation Method</span>
-                  <select aria-label="Allocation Method" value={form.method} onChange={(e) => edit({ method: e.target.value })}>
+                  <select
+                    aria-label="Allocation Method"
+                    value={form.method}
+                    onChange={(e) => edit({ method: e.target.value })}
+                  >
                     {ALLOCATION_METHODS.map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}
@@ -1091,68 +1744,120 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                           </tr>
                         ))}
                       </tbody>
+                      <TableTotals
+                        rows={saved.lines}
+                        columns={[
+                          null,
+                          null,
+                          { key: "amount", export: (r) => r.amount / 100 },
+                          null,
+                        ]}
+                      />
                     </table>
                   </>
                 )}
-                {saved.status === "02" ? <PostingDetail request={saved} d={d} /> : <p className="pp-hint">Nothing was posted: the request was {saved.status === "04" ? "pushed back to the maker" : "rejected"}.</p>}
+                {saved.status === "02" ? (
+                  <PostingDetail request={saved} d={d} />
+                ) : (
+                  <p className="pp-hint">
+                    Nothing was posted: the request was{" "}
+                    {saved.status === "04"
+                      ? "pushed back to the maker"
+                      : "rejected"}
+                    .
+                  </p>
+                )}
               </>
             ) : (
-            <>
-            <h4 className="pp-section">Cash Flow</h4>
-            <table className="ra-t">
-              <thead>
-                <tr>
-                  <th>Due Date</th>
-                  <th>Flow</th>
-                  <th>Description</th>
-                  <th className="r">Amount Due</th>
-                  <th className="r">Allocated</th>
-                  <th className="r">Balance</th>
-                  <th>Status</th>
-                  {!full && !ro && w.method === CUSTOM && <th />}
-                </tr>
-              </thead>
-              <tbody>
-                {w.dues.map((x) => (
-                  <tr key={x.id}>
-                    <td>{date(x.dueDate)}</td>
-                    <td>{x.flowType}</td>
-                    <td>{dash(x.flowName)}</td>
-                    <td className="r">{amt(x.amount)}</td>
-                    <td className={"r" + (x.allocating ? " ra-alloc" : "")}>{amt(x.allocating)}</td>
-                    <td className="r">{amt(x.balance - x.allocating)}</td>
-                    <td>{statusPill(x)}</td>
-                    {!full && !ro && w.method === CUSTOM && (
-                      <td className="pp-row-actions">
-                        <button type="button" className="rc-row-action" onClick={() => allocate(x)}>
-                          Allocate
-                        </button>
-                        {x.allocating > 0 && (
-                          <button type="button" className="rc-row-action" onClick={() => clear(x)}>
-                            Clear
-                          </button>
+              <>
+                <h4 className="pp-section">Cash Flow</h4>
+                <table className="ra-t">
+                  <thead>
+                    <tr>
+                      <th>Due Date</th>
+                      <th>Flow</th>
+                      <th>Description</th>
+                      <th className="r">Amount Due</th>
+                      <th className="r">Allocated</th>
+                      <th className="r">Balance</th>
+                      <th>Status</th>
+                      {!full && !ro && w.method === CUSTOM && <th />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {w.dues.map((x) => (
+                      <tr key={x.id}>
+                        <td>{date(x.dueDate)}</td>
+                        <td>{x.flowType}</td>
+                        <td>{dash(x.flowName)}</td>
+                        <td className="r">{amt(x.amount)}</td>
+                        <td className={"r" + (x.allocating ? " ra-alloc" : "")}>
+                          {amt(x.allocating)}
+                        </td>
+                        <td className="r">{amt(x.balance - x.allocating)}</td>
+                        <td>{statusPill(x)}</td>
+                        {!full && !ro && w.method === CUSTOM && (
+                          <td className="pp-row-actions">
+                            <button
+                              type="button"
+                              className="rc-row-action"
+                              onClick={() => allocate(x)}
+                            >
+                              Allocate
+                            </button>
+                            {x.allocating > 0 && (
+                              <button
+                                type="button"
+                                className="rc-row-action"
+                                onClick={() => clear(x)}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </td>
                         )}
-                      </td>
+                      </tr>
+                    ))}
+                    {w.dues.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="pp-empty">
+                          No principal dues available to prepay (only
+                          installments after the Prepayment Date count for a
+                          partial prepayment).
+                        </td>
+                      </tr>
                     )}
-                  </tr>
-                ))}
-                {w.dues.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="pp-empty">
-                      No principal dues available to prepay (only installments after the Prepayment Date count for a partial prepayment).
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-            </>
+                  </tbody>
+                  <TableTotals
+                    rows={w.dues}
+                    columns={[
+                      null,
+                      null,
+                      null,
+                      { key: "amount", export: (r) => r.amount / 100 },
+                      {
+                        key: "allocating",
+                        export: (r) => (r.allocating || 0) / 100,
+                      },
+                      {
+                        key: "remaining",
+                        export: (r) => (r.balance - (r.allocating || 0)) / 100,
+                      },
+                      null,
+                      ...(!full && !ro && w.method === CUSTOM ? [null] : []),
+                    ]}
+                  />
+                </table>
+              </>
             )}
           </>
         )}
 
         {mtab === "receipts" && (
           <>
-            <h4 className="pp-section">Total available for prepayment = {amt(v.total)}</h4>
+            <h4 className="pp-section">
+              Total available for prepayment = {amt(v.total)}
+            </h4>
             <table className="ra-t">
               <thead>
                 <tr>
@@ -1173,7 +1878,9 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                     <td className="r">{amt(r.amount)}</td>
                     <td className="r">{amt(r.amount - r.available)}</td>
                     <td className="r">{amt(r.available)}</td>
-                    <td className={"r" + (r.allocating ? " pp-green" : "")}>{r.allocating ? amt(r.allocating) : "-"}</td>
+                    <td className={"r" + (r.allocating ? " pp-green" : "")}>
+                      {r.allocating ? amt(r.allocating) : "-"}
+                    </td>
                     <td className="r">{amt(r.available - r.allocating)}</td>
                   </tr>
                 ))}
@@ -1189,8 +1896,14 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 <tfoot>
                   <tr className="pp-total">
                     <td colSpan={2}>Total Available for Prepayment</td>
-                    <td className="r">{amt(v.rows.reduce((s, r) => s + r.amount, 0))}</td>
-                    <td className="r">{amt(v.rows.reduce((s, r) => s + r.amount - r.available, 0))}</td>
+                    <td className="r">
+                      {amt(v.rows.reduce((s, r) => s + r.amount, 0))}
+                    </td>
+                    <td className="r">
+                      {amt(
+                        v.rows.reduce((s, r) => s + r.amount - r.available, 0),
+                      )}
+                    </td>
                     <td className="r">{amt(v.total)}</td>
                     <td className="r pp-green">{amt(v.allocating)}</td>
                     <td className="r">{amt(v.total - v.allocating)}</td>
@@ -1210,18 +1923,32 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                 ["Revised End Date", date(w.settle.endDate)],
                 ["Outstanding Principal", amt(w.settle.principal)],
                 ["Interest Already Due", amt(w.settle.interestDue)],
-                ["Interest Accrued to Revised End Date", amt(w.settle.interestAccrued)],
+                [
+                  "Interest Accrued to Revised End Date",
+                  amt(w.settle.interestAccrued),
+                ],
                 ["Total Interest", amt(w.settle.interest)],
-                ["Total to Settle (Principal + Interest)", amt(w.settle.total), "ok"],
+                [
+                  "Total to Settle (Principal + Interest)",
+                  amt(w.settle.total),
+                  "ok",
+                ],
               ]}
             />
             <p className="pp-hint">
-              Interest comes from the loan's own interest flows: a flow whose period ends on or before the Revised End Date is due in full, and the period that contains the
-              Revised End Date is charged only for the days up to it. Flows after that date are cancelled. This is an estimate — the system recalculates the exact figure when the
+              Interest comes from the loan's own interest flows: a flow whose
+              period ends on or before the Revised End Date is due in full, and
+              the period that contains the Revised End Date is charged only for
+              the days up to it. Flows after that date are cancelled. This is an
+              estimate — the system recalculates the exact figure when the
               request is approved.
             </p>
             {w.settle.noPeriod && (
-              <p className="pp-warn">Some interest flows ending after the Revised End Date carry no calculation period, so interest accrued up to that date could not be worked out here.</p>
+              <p className="pp-warn">
+                Some interest flows ending after the Revised End Date carry no
+                calculation period, so interest accrued up to that date could
+                not be worked out here.
+              </p>
             )}
           </>
         )}
@@ -1231,15 +1958,26 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
             <h4 className="pp-section">Prepayment Summary</h4>
             <KvGrid
               items={[
-                ["Prepayment Type", labelOf(PREPAYMENT_TYPES, form.prepaymentType)],
+                [
+                  "Prepayment Type",
+                  labelOf(PREPAYMENT_TYPES, form.prepaymentType),
+                ],
                 ["Prepayment Date", date(base.keyDate)],
-                full ? ["Revised End Date", date(form.revisedEnd)] : ["Allocation Method", labelOf(ALLOCATION_METHODS, w.method)],
+                full
+                  ? ["Revised End Date", date(form.revisedEnd)]
+                  : [
+                      "Allocation Method",
+                      labelOf(ALLOCATION_METHODS, w.method),
+                    ],
                 ["Prepayment Amount", amt(w.prepay)],
                 ["Charges + GST", amt(w.charges + w.gst)],
                 ["Total Prepayment Amount", amt(w.total), "ok"],
                 ["Available Excess", amt(w.excess)],
                 // What the checker's Approve posts on the TRM deal: a 1108 main flow per due, principal only.
-                ["On approval: TRM Main Flows (1108)", `${w.flows.length} on deal ${d.disbursementNo}: ${amt(w.posted)}`],
+                [
+                  "On approval: TRM Main Flows (1108)",
+                  `${w.flows.length} on deal ${d.disbursementNo}: ${amt(w.posted)}`,
+                ],
               ]}
             />
             <h4 className="pp-section">Receipts to be consumed</h4>
@@ -1265,6 +2003,10 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   </tr>
                 )}
               </tbody>
+              <TableTotals
+                rows={request.receipts}
+                columns={[null, { key: "amount" }]}
+              />
             </table>
             <h4 className="pp-section">Dues to be allocated</h4>
             <table className="ra-t">
@@ -1278,7 +2020,9 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
               <tbody>
                 {w.dues
                   // Posted as 1108 flows: the principal only (interest is not posted yet).
-                  .filter((x) => x.allocating > 0 && (!x.kind || x.kind === "P"))
+                  .filter(
+                    (x) => x.allocating > 0 && (!x.kind || x.kind === "P"),
+                  )
                   .map((x) => (
                     <tr key={x.id}>
                       <td>{date(x.dueDate)}</td>
@@ -1287,6 +2031,16 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                     </tr>
                   ))}
               </tbody>
+              <TableTotals
+                rows={w.dues.filter(
+                  (x) => x.allocating > 0 && (!x.kind || x.kind === "P"),
+                )}
+                columns={[
+                  null,
+                  null,
+                  { key: "allocating", export: (r) => r.allocating / 100 },
+                ]}
+              />
             </table>
             {state.error && (
               <p className="pp-warn" role="alert">
@@ -1300,11 +2054,17 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
         <div className="pp-reject">
           <label className="field">
             <span>
-              {deciding === "pushBack" ? "Push Back Remarks" : "Rejection Reason"}
+              {deciding === "pushBack"
+                ? "Push Back Remarks"
+                : "Rejection Reason"}
               <em> *</em>
             </span>
             <textarea
-              aria-label={deciding === "pushBack" ? "Push Back Remarks" : "Rejection Reason"}
+              aria-label={
+                deciding === "pushBack"
+                  ? "Push Back Remarks"
+                  : "Rejection Reason"
+              }
               maxLength={200}
               rows={3}
               placeholder={
@@ -1313,7 +2073,10 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
                   : "Reason for rejecting this prepayment (10 to 200 characters)"
               }
               value={reason}
-              onChange={(e) => (setReason(e.target.value), setState((s) => ({ ...s, error: "" })))}
+              onChange={(e) => (
+                setReason(e.target.value),
+                setState((s) => ({ ...s, error: "" }))
+              )}
             />
             <small className="ra-muted">{reason.length} / 200</small>
           </label>
@@ -1327,7 +2090,12 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
       <footer className="modal-foot ra-foot">
         <small />
         <div>
-          <Button type="button" secondary onClick={onClose} disabled={state.busy}>
+          <Button
+            type="button"
+            secondary
+            onClick={onClose}
+            disabled={state.busy}
+          >
             {ro ? "Close" : "Cancel"}
           </Button>
           {ro ? (
@@ -1335,40 +2103,91 @@ export function PrepaymentForm({ d, picker, base, onClose, onDone, request: save
             decide &&
             (deciding ? (
               <>
-                <Button type="button" secondary onClick={() => (setDeciding(null), setReason(""), setState((s) => ({ ...s, error: "" })))} disabled={state.busy}>
+                <Button
+                  type="button"
+                  secondary
+                  onClick={() => (
+                    setDeciding(null),
+                    setReason(""),
+                    setState((s) => ({ ...s, error: "" }))
+                  )}
+                  disabled={state.busy}
+                >
                   No, go back
                 </Button>
-                <Button type="button" onClick={decideWithRemarks} loading={state.busy}>
-                  {deciding === "pushBack" ? (state.busy ? "Pushing back…" : "Yes, Push Back") : state.busy ? "Rejecting…" : "Yes, Reject"}
+                <Button
+                  type="button"
+                  onClick={decideWithRemarks}
+                  loading={state.busy}
+                >
+                  {deciding === "pushBack"
+                    ? state.busy
+                      ? "Pushing back…"
+                      : "Yes, Push Back"
+                    : state.busy
+                      ? "Rejecting…"
+                      : "Yes, Reject"}
                 </Button>
               </>
             ) : (
               <>
-                <Button type="button" secondary onClick={() => (setDeciding("reject"), setState((s) => ({ ...s, error: "" })))} disabled={state.busy || decide.own}>
+                <Button
+                  type="button"
+                  secondary
+                  onClick={() => (
+                    setDeciding("reject"),
+                    setState((s) => ({ ...s, error: "" }))
+                  )}
+                  disabled={state.busy || decide.own}
+                >
                   Reject
                 </Button>
                 {/* Not on a request an Approve left part-way: some of its flows are posted. */}
                 <Button
                   type="button"
                   warning
-                  onClick={() => (setDeciding("pushBack"), setState((s) => ({ ...s, error: "" })))}
+                  onClick={() => (
+                    setDeciding("pushBack"),
+                    setState((s) => ({ ...s, error: "" }))
+                  )}
                   disabled={state.busy || decide.own || saved.status !== "01"}
                   title="Return the request to the maker to edit and resubmit"
                 >
                   Push Back
                 </Button>
-                <Button type="button" onClick={approve} loading={state.busy} disabled={blocked} title={blocked ? checks.find(([l]) => l === "error")?.[1] : undefined}>
+                <Button
+                  type="button"
+                  onClick={approve}
+                  loading={state.busy}
+                  disabled={blocked}
+                  title={
+                    blocked
+                      ? checks.find(([l]) => l === "error")?.[1]
+                      : undefined
+                  }
+                >
                   {state.busy ? "Approving…" : "Approve"}
                 </Button>
               </>
             ))
           ) : review ? (
             <>
-              <Button type="button" secondary onClick={() => (setReview(false), setMtab("details"))} disabled={state.busy}>
+              <Button
+                type="button"
+                secondary
+                onClick={() => (setReview(false), setMtab("details"))}
+                disabled={state.busy}
+              >
                 Back to Edit
               </Button>
               <Button type="button" onClick={confirm} loading={state.busy}>
-                {resubmit ? (state.busy ? "Resubmitting…" : "Resubmit") : state.busy ? "Confirming…" : "Confirm"}
+                {resubmit
+                  ? state.busy
+                    ? "Resubmitting…"
+                    : "Resubmit"
+                  : state.busy
+                    ? "Confirming…"
+                    : "Confirm"}
               </Button>
             </>
           ) : (

@@ -231,10 +231,7 @@ export function Reports({
       title: "Customer-wise loan portfolio",
       subtitle:
         "Principal, billed interest and accruals across all loan tranches",
-      cols: loanColumns.map((c) => ({
-        ...c,
-        total: ["principal", "interest", "accrued"].includes(c.key),
-      })),
+      cols: loanColumns,
       rows: loanRows,
       filters: ["product", "risk"],
       onRow: (r) => open({ type: "proposal", id: r.proposalId }),
@@ -328,6 +325,7 @@ export function Reports({
         "Customer exposure against both the drawing power and the maintenance value",
       cols: [
         facilityNoCol(),
+        { key: "applicationId", label: "Application ID" },
         { key: "customer", label: "Customer" },
         { key: "customerCode", label: "Customer code" },
         amount("market", "Market value"),
@@ -359,6 +357,7 @@ export function Reports({
         { key: "customerCode", label: "Customer code" },
         { key: "pan", label: "PAN" },
         facilityNoCol(),
+        { key: "applicationId", label: "Application ID" },
         { key: "quantity", label: "Quantity pledged" },
         amount("value", "Market value"),
         { key: "depository", label: "Depository" },

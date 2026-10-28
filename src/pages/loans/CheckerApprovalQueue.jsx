@@ -74,16 +74,14 @@ const COLS = [
   {
     key: "srNo",
     label: "Request No",
-    render: (r) => (
-      <>
-        <b>{r.srNo || r.id}</b>
-        <small>{r.srNo ? `Drawdown Request ID${r.record?.companyCode ? ` · company code ${r.record.companyCode}` : ""}` : "LAS request; not in SAP"}</small>
-      </>
-    ),
+    render: (r) => <b>{r.srNo || r.id}</b>,
     export: (r) => r.srNo || r.id,
   },
+  { key: "source", label: "Record source", render: (r) => r.srNo ? "SAP drawdown request" : "LAS request; not in SAP", export: (r) => r.srNo ? "SAP drawdown request" : "LAS request; not in SAP" },
+  { key: "companyCode", label: "Company code", render: (r) => r.record?.companyCode || "", export: (r) => r.record?.companyCode || "" },
   { key: "type", label: "Type" },
   facilityNoCol(),
+  { key: "applicationId", label: "Application ID" },
   { key: "party", label: "Business partner" },
   { key: "amount", label: "Amount", render: (r) => (r.amount == null ? "–" : num(r.amount)) },
   { key: "createdAt", label: "Raised", render: (r) => date(r.createdAt), export: (r) => date(r.createdAt) },

@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { request as httpsRequest } from 'node:https';
-import { request as httpRequest } from 'node:http';
+import { request as httpsRequest, Agent as HttpsAgent } from 'node:https';
+import { request as httpRequest, Agent as HttpAgent } from 'node:http';
+
+// Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
+// Limit parallel connections so simultaneous screens cannot flood SAP's gateway.
+const poolOptions = { keepAlive: true, maxSockets: 16, maxFreeSockets: 8, timeout: 60000 };
+const httpAgent = new HttpAgent(poolOptions);
+const httpsAgent = new HttpsAgent(poolOptions);
 
 class MissingSecretError extends Error {}
 
@@ -128,7 +134,7 @@ const cookieHeader=session=>[...session.cookies].map(([k,v])=>`${k}=${v}`).join(
 function send(url,{method,headers,body,rejectUnauthorized,timeoutMs=30000}){
   return new Promise((resolve,reject)=>{
     const target=new URL(url),secure=target.protocol==='https:';
-    const options={method,headers,...(secure?{rejectUnauthorized}:{})};
+    const options={method,headers,agent:secure?httpsAgent:httpAgent,...(secure?{rejectUnauthorized}:{})};
     const req=(secure?httpsRequest:httpRequest)(target,options,res=>{
       let raw='';res.setEncoding('utf8');
       res.on('data',chunk=>raw+=chunk);
