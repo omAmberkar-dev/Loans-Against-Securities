@@ -5,6 +5,7 @@
  * waiver, refund…) are LAS's own, as before. Re-read whenever the workspace changes, so
  * a decision shows at once.
  */
+import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Badge } from "../../components/Badge.jsx";
@@ -78,7 +79,7 @@ const COLS = [
   {
     key: "srNo",
     label: "Request No",
-    render: (r) => <b>{r.srNo || r.id}</b>,
+    render: (r) => <b>{alphaOut(r.srNo) || r.id}</b>,
     export: (r) => r.srNo || r.id,
   },
   { key: "source", label: "Record source", render: (r) => r.srNo ? "SAP drawdown request" : "LAS request; not in SAP", export: (r) => r.srNo ? "SAP drawdown request" : "LAS request; not in SAP" },

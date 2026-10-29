@@ -22,7 +22,9 @@ export function LoanDrawdownsMaker() {
   const [view, setView] = useState("workbench"),
     [facilities, setFacilities] = useState(null),
     [error, setError] = useState(""),
-    [target, setTarget] = useState(null);
+    [target, setTarget] = useState(null),
+    // Bumped by a resubmit: the List opens again on Pending, where the drawdown now is.
+    [resubmits, setResubmits] = useState(0);
   const drawdowns = useApiDrawdowns(data, true);
   useEffect(() => {
     let current = true;
@@ -54,13 +56,11 @@ export function LoanDrawdownsMaker() {
   async function create(facility, form, request) {
     const record = request ? await resubmitDrawdown(request, form) : await createDrawdown(facility, form);
     setTarget(null);
+    if (request) setResubmits((n) => n + 1);
     /* The shared success notice, only once SAP has saved the request: the server's message
        names SAP's Drawdown Request No. as SAP gave it (command.controller.mjs). */
-    setNotice(
-      record.message
-        ? `${record.message} Facility ${facility.facilityNo || facility.id}.`
-        : `Drawdown request ${request ? "resubmitted" : "created"} successfully and sent to the checker for approval. Facility ${facility.facilityNo || facility.id}.`,
-    );
+    // The outcome and the number only (human, 2026-10-29); without an SAP row, LAS's request id.
+    setNotice(record.message || `Successfully ${request ? "resubmitted" : "created"} — LAS request ${record.requestId}`);
     await reload();
   }
 
@@ -133,6 +133,7 @@ export function LoanDrawdownsMaker() {
       </div>
       <div hidden={view !== "list"}>
         <DrawdownList
+          key={resubmits}
           drawdowns={drawdownRows(drawdowns.records)}
           loading={drawdowns.loading}
           error={drawdowns.error}

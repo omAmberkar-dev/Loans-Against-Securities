@@ -63,7 +63,6 @@ tbody tr {
 /* ── Hover lift: cards that open something rise a little toward the pointer ── */
 .stat,
 .action-cards button,
-.integration,
 .summary-strip span,
 .exposure-row,
 .attention {
@@ -75,7 +74,6 @@ tbody tr {
 }
 .stat:hover,
 .action-cards button:hover,
-.integration:hover,
 .summary-strip span:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
@@ -254,7 +252,6 @@ tbody tr {
   }
   .stat:hover,
   .action-cards button:hover,
-  .integration:hover,
   .summary-strip span:hover {
     transform: none;
   }

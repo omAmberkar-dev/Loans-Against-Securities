@@ -231,82 +231,89 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding-top: 16px;
-  padding-bottom: 16px;
 }
 .dd-head {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.dd-approval {
-  display: grid;
-  gap: 12px;
-}
-.dd-approval dl {
-  margin: 0;
-}
-.dd-approval dt {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.dd-approval dd {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.dd-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--sunk);
-}
-.dd-card {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-.dd-card h3 {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--navy);
-}
-.dd-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px 16px;
-}
-.dd-remarks {
-  display: grid;
-  gap: 4px;
-}
-.dd-remarks > span {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+/* The body is the shared detail sections (.detail-section / .details-grid), and the
+   checker's remarks a shared .field: nothing drawn only for this pop-up. */
 .dd-remarks textarea {
   resize: vertical;
+}
+/* Compact (human, 2026-10-29: no blank space): a summary strip, then two columns of cards,
+   each card two label / value columns, so no section leaves a row half empty. */
+.dd-approval {
+  display: grid;
+  gap: 8px;
+}
+.dd-approval .detail-section {
+  margin: 0;
+}
+.dd-approval .details-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 8px 10px;
+}
+.dd-approval .detail-section > h3 {
+  margin-bottom: 4px;
+}
+.dd-strip {
+  display: grid;
+  grid-template-columns: 1.1fr 0.6fr 2fr 1.1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--primary-soft-border, var(--border));
+  border-radius: var(--radius-lg, 8px);
+  background: var(--primary-soft, var(--surface));
+}
+.dd-strip > div {
+  min-width: 0;
+}
+.dd-strip dt {
+  font-size: var(--text-xs, 11px);
+  color: var(--muted);
+}
+.dd-strip dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dd-strip > div:first-child dd {
+  font-size: var(--text-lg, 16px);
+}
+.dd-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: start;
+}
+.dd-col {
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .dd-strip,
+  .dd-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dd-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ── Drawdown pop-ups, maker and checker (human, 2026-10-28) ─────────────
    One size for both: wide enough for four fields a row, never taller than the window,
    the header and footer fixed while the body scrolls. Each group of fields is a white
-   card under a small heading, as the checker's read-only cards (.dd-card) are. */
+   card under a small heading, as the shared detail sections are. */
 .modal:has(.ld-modal),
 .modal:has(.dd-approval) {
-  width: min(940px, calc(100vw - 32px));
-  max-height: min(90vh, calc(100dvh - 32px));
+  /* The widest these two open (styles/uniform.css sizes every dialog to its content). */
+  --modal-max: 900px;
   overflow: hidden;
 }
 .modal > form.ld-modal {
@@ -349,18 +356,7 @@
   gap: 10px;
 }
 .ld-section,
-.dd-card {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  padding: 10px 12px;
-}
 .ld-section > h3,
-.dd-card h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  color: var(--navy);
-}
 .ld-grid.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px 12px;
@@ -370,17 +366,6 @@
 }
 .ld-grid.four .ld-check {
   padding-top: 20px;
-}
-.dd-approval {
-  gap: 10px;
-}
-.dd-grid {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px 14px;
-}
-.dd-strip {
-  padding: 8px 12px;
-  gap: 6px 24px;
 }
 @media (max-width: 860px) {
   .ld-grid.four,

@@ -49,7 +49,38 @@ import {
   sanctionOptions,
 } from "./receiptOptions.js";
 import { defaultCompanyCode } from "../../utils/companyCode.js";
+import { indian } from "../../utils/amount.js";
 import "./collections.css";
+
+/* The Receipt Amount as typed: digits and one decimal point only, grouped the Indian way
+   as it is typed ("1000000" shows as "10,00,000"), like the app's other amount inputs.
+   The row keeps the grouped text; `amountOf` turns it back into the plain number sent. */
+const groupAmount = (text) => {
+  const clean = String(text ?? "").replace(/[^\d.]/g, "");
+  const dot = clean.indexOf(".");
+  const whole = (dot < 0 ? clean : clean.slice(0, dot)).replace(/^0+(?=\d)/, "");
+  const paise = dot < 0 ? null : clean.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+  const grouped = whole ? indian(Number(whole)) : dot < 0 ? "" : "0";
+  return paise == null ? grouped : `${grouped}.${paise}`;
+};
+const amountOf = (text) => {
+  const raw = String(text ?? "").replace(/,/g, "");
+  return raw === "" ? NaN : Number(raw);
+};
+/* Regroups the field and keeps the caret after the same digit it followed. */
+function onAmountInput(e, setAmount) {
+  const el = e.target;
+  const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^\d.]/g, "").length;
+  const next = groupAmount(el.value);
+  setAmount(next);
+  requestAnimationFrame(() => {
+    if (document.activeElement !== el) return;
+    let pos = 0;
+    for (let seen = 0; pos < next.length && seen < before; pos++)
+      if (/[\d.]/.test(next[pos])) seen++;
+    el.setSelectionRange(pos, pos);
+  });
+}
 
 /* A new row. UTR Type starts at RTGS, as in the reference screen; it can be changed. */
 let nextKey = 0;
@@ -194,7 +225,7 @@ export function CreateReceiptTab() {
         utrType: receipt.utrType,
         utrNo: receipt.utrNo,
         date: receipt.date,
-        amount: String(receipt.amount),
+        amount: groupAmount(String(receipt.amount)),
       },
     ]);
     setMarked([]);
@@ -223,7 +254,7 @@ export function CreateReceiptTab() {
       else seen.set(utr, rows.indexOf(r) + 1);
       // Any date, past or future (human, 2026-10-13).
       if (!r.date) f.date = "Required";
-      const amount = Number(r.amount);
+      const amount = amountOf(r.amount);
       if (r.amount === "" || !Number.isFinite(amount)) f.amount = "Required";
       else if (!(amount > 0)) f.amount = "Must be above 0";
       if (Object.keys(f).length) e[r.key] = f;
@@ -246,7 +277,7 @@ export function CreateReceiptTab() {
             purpose: rows[0].purpose,
             utrType: rows[0].utrType,
             utrNo: rows[0].utrNo.trim(),
-            amount: Number(rows[0].amount),
+            amount: amountOf(rows[0].amount),
           })
         : await runCommand("receiptSubmit", {
             receipts: rows.map((x) => ({
@@ -258,7 +289,7 @@ export function CreateReceiptTab() {
               utrType: x.utrType,
               utrNo: x.utrNo.trim(),
               date: x.date,
-              amount: Number(x.amount),
+              amount: amountOf(x.amount),
             })),
           });
       // SAP's receipt numbers (ZFS_LAS_WEB_T007 SrNo, number range ZFS_LAS03).
@@ -295,7 +326,7 @@ export function CreateReceiptTab() {
         ? `Select ${self}`
         : "None eligible";
   const total = rows.reduce(
-    (t, r) => t + (Number(r.amount) > 0 ? Number(r.amount) : 0),
+    (t, r) => t + (amountOf(r.amount) > 0 ? amountOf(r.amount) : 0),
     0,
   );
 
@@ -525,13 +556,12 @@ export function CreateReceiptTab() {
                           <input
                             aria-label={`Receipt Amount, row ${n}`}
                             className="amount"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
+                            type="text"
                             inputMode="decimal"
-                            placeholder="0.00"
+                            placeholder="e.g. 10,00,000"
+                            autoComplete="off"
                             value={r.amount}
-                            onChange={typed(r.key, "amount")}
+                            onChange={(e) => onAmountInput(e, set(r.key, "amount"))}
                             aria-invalid={!!errors[r.key]?.amount}
                           />
                           {err(r.key, "amount")}
@@ -541,7 +571,8 @@ export function CreateReceiptTab() {
                   })}
                 </tbody>
                 <TableTotals
-                  rows={rows}
+                  highlight
+                  rows={rows.map((r) => ({ amount: amountOf(r.amount) || 0 }))}
                   columns={[
                     null,
                     null,

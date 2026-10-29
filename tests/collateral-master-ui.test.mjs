@@ -193,14 +193,20 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await pause();
   assert.equal(commands.length, 0);
   assert.match(dialog().querySelector(".error").textContent, /ISIN/);
-  // A check digit that differs from the standard's only cautions: no alert, save allowed.
+  // A check digit that differs from the standard's: a red caution once the field is left
+  // (2026-10-29), which does not block the save.
+  const leave = () => field("ISIN").dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
   setValue(field("ISIN"), "INE002A01045");
+  leave();
   await pause();
-  assert.equal(field("ISIN").closest(".field").querySelector("[role=alert]"), null);
-  assert.match(field("ISIN").closest(".field").querySelector(".warn-text").textContent, /gives 2 for INE002A0104/);
+  const isinNotes = () => [...field("ISIN").closest(".field").querySelectorAll("small")].map((x) => [x.className, x.textContent]);
+  assert.deepEqual(isinNotes().map(([c]) => c), ["warn-text"]);
+  assert.match(isinNotes()[0][1], /gives 2 for INE002A0104/);
+  // A valid ISIN no other class holds: nothing at all under the field.
   setValue(field("ISIN"), "INE002A01018");
+  leave();
   await pause();
-  assert.equal(field("ISIN").closest(".field").querySelector(".warn-text"), null);
+  assert.deepEqual(isinNotes(), []);
   await pause();
   // The product type shows with SAP's name.
   assert.equal(combo("Product type").textContent, "23C – Equity");
@@ -249,7 +255,8 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   rowButton("200300", "Edit").click();
   await until(() => dialog()?.textContent.includes("Edit security class 200300") && field("ISIN"), "edit dialog");
   assert.equal(field("Product type").readOnly, true);
-  assert.equal(field("Product type").value, "23C");
+  // Fixed on edit, shown with its description (2026-10-29).
+  assert.equal(field("Product type").value, "23C – Equity");
   assert.equal(field("ISIN").value, "INE002A01018");
   setValue(field("LTV (%)"), "45");
   await pause();

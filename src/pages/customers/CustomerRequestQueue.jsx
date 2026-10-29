@@ -303,17 +303,21 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   async function approve(ids) {
     setBusy(true);
     setError("");
-    const done = [];
+    const done = [],
+      warnings = [];
     try {
       for (const id of ids) {
         const r = await runCommand("customerRequestApprove", { id });
-        done.push(r.message);
+        done.push(r);
+        if (r.warning) warnings.push(r.warning);
       }
+      // The outcome and SAP's customer number only; a failed email beside it, in red.
       setNotice(
         ids.length > 1
-          ? `${ids.length} customer requests approved. The customers and the maker have been emailed.`
-          : done[0],
+          ? `Successfully created — Customer No. ${done.map((r) => r.sapCustomer).join(", ")}`
+          : done[0].message,
       );
+      if (warnings.length) setError(warnings.join(" "));
       setSelected(new Set());
       return true;
     } catch (e) {
@@ -868,6 +872,8 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       {editing && (
         <VendorRequestScreen
           request={editing}
+          // Reapplied, the request is Pending again: the queue opens on that tab.
+          onSent={() => setTab("pending")}
           onClose={() => setEditing(null)}
         />
       )}

@@ -8,21 +8,23 @@ import { day } from "../utils/format.js";
 import {
   CollateralLines,
   collateralMaster,
+  lineFrom,
   newLine,
   units,
 } from "./CollateralLines.jsx";
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
-import { FeeCharges, feeProblem, serializeFees } from "./FeeCharges.jsx";
+import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
+import { alphaOut } from "../utils/sapNumber.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
-export const unpadded = (n) => (/^\d+$/.test(n) ? n.replace(/^0+(?=\d)/, "") : n);
+export const unpadded = alphaOut;
 export function workflowForms(workspace) {
-  const { customer, data, drawableSanctions, facilityOptions, form, go, options, product, security, setModal } =
+  const { customer, data, drawableSanctions, facilityOptions, form, go, options, product, security, setModal, setTab } =
     workspace;
   const newCustomer = () =>
     form("New customer", "customerCreate", [
@@ -62,7 +64,13 @@ export function workflowForms(workspace) {
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
       : null;
-  const newProposal = () => {
+  /* The loan application form: new (no `existing`), or the whole saved application opened
+     for the maker to edit before approval, or to correct after a pushback (`resubmit`)
+     (human, 2026-10-29). Editing keeps the record: the company code and the customer are
+     the SAP row's key and party, shown and not changed; everything else is filled in as
+     saved and may be changed; the save goes to the same application (proposalEdit /
+     proposalResubmit), never a new one. */
+  const proposalForm = (existing = null, resubmit = false) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
@@ -104,11 +112,45 @@ export function workflowForms(workspace) {
           return n + `${securityName(r) || r.securityClass} is already listed.`;
       }
     };
+    const editing = !!existing;
+    // The saved application as the form holds values: lines, figures and fees as typed.
+    const saved = editing && {
+      collateralLines: (existing.collateralLines || []).length ? existing.collateralLines.map(lineFrom) : [newLine()],
+      requested: existing.requested == null ? "" : indian(existing.requested),
+      startDate: existing.startDate || "",
+      endDate: existing.endDate || "",
+      penalCharges: existing.penalCharges == null ? "" : existing.penalCharges + "%",
+      fees: (existing.fees || []).length
+        ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: indian(f.amount), date: f.date }))
+        : initialFees(),
+    };
+    /* Edit shows the application's company code and customer as saved, read-only. */
+    const keyFields = editing
+      ? [
+          nf("companyCode", "Company code", {
+            tip: "The SAP company code the application is saved in. It cannot be changed.",
+            compute: () => existing.companyCode,
+            submit: false,
+          }),
+          nf("partner", "Customer", {
+            tip: "The SAP business partner the application is for. It cannot be changed.",
+            compute: () => [unpadded(existing.partner || ""), existing.partnerDesc].filter(Boolean).join(" – "),
+            size: "lg",
+            submit: false,
+          }),
+          nf("customerType", "Customer type", {
+            tip: "From the business partner's category in SAP. It cannot be edited.",
+            compute: () => existing.customerType,
+            submit: false,
+          }),
+        ]
+      : null;
     return form(
-      "New loan application",
-      "proposalCreate",
+      editing ? (resubmit ? "Edit & resubmit application" : `Edit application ${unpadded(existing.sapSrNo) || existing.id}`) : "New loan application",
+      editing ? (resubmit ? "proposalResubmit" : "proposalEdit") : "proposalCreate",
       [
         nf("hCustomer", "Customer and application details", { type: "heading" }),
+        ...(keyFields || [
         // SAP's company codes; the code is submitted, its name shown beside it.
         nf("companyCode", "Company code", {
           tip: "The SAP company code the facility is booked in",
@@ -126,6 +168,7 @@ export function workflowForms(workspace) {
            `partner`); the name shows beside it and is never sent in its place. */
         nf("partner", "Customer", {
           tip: "An SAP business partner. Its BP number is saved.",
+          size: "lg",
           load: () =>
             getBusinessPartners().then((r) =>
               r.records.map((p) => {
@@ -147,6 +190,7 @@ export function workflowForms(workspace) {
           tip: "From the business partner's category in SAP. It cannot be edited.",
           compute: (v) => partners.get(v.partner)?.customerType,
         }),
+        ]),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
@@ -196,11 +240,10 @@ export function workflowForms(workspace) {
               ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
               : "",
         }),
-        nf("startDate", "Start date", { type: "date", default: day(), row: "terms", width: "132px" }),
+        nf("startDate", "Start date", { type: "date", default: day(), row: "terms" }),
         nf("endDate", "End date", {
           type: "date",
           row: "terms",
-          width: "132px",
           check: (v) =>
             v.startDate && v.endDate && v.endDate < v.startDate
               ? "Cannot be before the start date."
@@ -221,18 +264,27 @@ export function workflowForms(workspace) {
           tab: "Fees & Charges",
           component: FeeCharges,
           props: { highlightTotals: true },
-          default: [],
+          // One blank entry row to start with; left blank, it is no fee.
+          default: initialFees(),
           serialize: serializeFees,
           check: (v) => feeProblem(v.fees),
         }),
       ],
-      {},
-      // No loan type input: every application from this form is an LAS loan.
-      { loanType: "LAS" },
-      (r) => setModal({ type: "proposal", id: r.id }),
+      saved || {},
+      // No loan type input: every application from this form is an LAS loan. An edit names
+      // the application it changes.
+      editing ? { id: existing.id } : { loanType: "LAS" },
+      (r) => {
+        // A resubmitted application is pending again: shown on the Pending tab, not left under Reversed.
+        if (resubmit) setTab?.("pending");
+        setModal({ type: "proposal", id: editing ? existing.id : r.id });
+      },
       3,
+      editing ? (resubmit ? "Resubmit for approval" : "Save changes") : undefined,
     );
   };
+  const newProposal = () => proposalForm();
+  const editProposal = (p, resubmit = false) => proposalForm(p, resubmit);
   const addCollateral = (pid = "") =>
     form("Add collateral & initiate pledge", "collateralAdd", [
       nf("proposalId", "Application / facility", {
@@ -563,5 +615,5 @@ export function workflowForms(workspace) {
       {},
       { id: r.id },
     );
-  return { newCustomer, newProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, returnReceipt, securityForm, advance, approveRequest };
+  return { newCustomer, newProposal, editProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, returnReceipt, securityForm, advance, approveRequest };
 }

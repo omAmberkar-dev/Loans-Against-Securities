@@ -155,7 +155,8 @@ test("the checker's Approve emails the customer and the maker, once", async (t) 
   assert.equal(app.emails.length, 1, "only the checker's submit email so far");
   const approved = await checker("/api/command", { action: "customerRequestApprove", payload: { id: sent.requestId } });
   assert.equal(approved.r.status, 200);
-  assert.match(approved.json.message, /emailed/);
+  // The notice is the outcome and the number; the emails are checked below, not said in it.
+  assert.equal(approved.json.warning, undefined);
   assert.equal(app.emails.length, 3);
   const [customer, makerMail] = app.emails.slice(1);
   assert.equal(customer.to, "customer@acme.example", "the customer's own registered email");
@@ -184,9 +185,10 @@ test("a failed email is reported beside the saved request, never as a failed req
   const approved = await checker("/api/command", { action: "customerRequestApprove", payload: { id: json.requestId } });
   // The approval stands; both emails were tried and their failures are said, not hidden.
   assert.equal(approved.r.status, 200);
-  assert.match(approved.json.message, /Customer created successfully. SAP Customer No.: 300000001, but an email notification failed/);
-  assert.match(approved.json.message, /vendor_registration_submitted/);
-  assert.match(approved.json.message, /vendor_account_activated/);
+  assert.equal(approved.json.message, "Successfully created — Customer No. 300000001");
+  assert.match(approved.json.warning, /Customer 300000001 is created, but an email notification failed/);
+  assert.match(approved.json.warning, /vendor_registration_submitted/);
+  assert.match(approved.json.warning, /vendor_account_activated/);
   assert.equal(app.emails.length, 3);
   const logged = app.log.join("");
   assert.match(logged, /CUSTOMER_REQUEST_EMAIL_FAILED/);
@@ -208,7 +210,7 @@ test("live SAP: no approval email while SAP refuses; after SAP creates the partn
   fake.state.failWith = null;
   const ok = await approve();
   assert.equal(ok.r.status, 200);
-  assert.match(ok.json.message, /SAP Customer No.: 300000001/);
+  assert.equal(ok.json.message, "Successfully created — Customer No. 300000001");
   assert.equal(ok.json.sapCustomer, "300000001");
   assert.equal(fake.state.posts.length, 1);
   assert.equal(app.emails.length, 3);

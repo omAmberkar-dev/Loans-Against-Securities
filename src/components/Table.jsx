@@ -1,3 +1,4 @@
+import { alphaOut } from "../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
 import {
   ArrowDown,
@@ -172,8 +173,8 @@ export function Table({
           Number.isFinite(Number(raw))
             ? amountText(source, raw, layout.unit)
             : c.render
-              ? c.render(r)
-              : r[c.key];
+              ? alphaOut(c.render(r))
+              : alphaOut(r[c.key]);
         return (
           <td
             key={c.key}

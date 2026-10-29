@@ -1,4 +1,5 @@
 import React from "react";
+import { alphaOut } from "../../utils/sapNumber.js";
 
 /* A value worth a line: not missing, not blank, not the "—" placeholder. */
 const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" && v !== "—";
@@ -18,7 +19,8 @@ export const details = (entries, title) => {
       {kept.map(([a, b, className]) => (
         <div key={a} className={className}>
           <dt>{a}</dt>
-          <dd>{b}</dd>
+          {/* An SAP number reads without its ALPHA zeros (utils/sapNumber.js). */}
+          <dd>{alphaOut(b)}</dd>
         </div>
       ))}
     </dl>

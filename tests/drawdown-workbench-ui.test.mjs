@@ -138,7 +138,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   for (const gone of ["Repayment Structure", "Repayment Method"])
     assert.ok(!text.includes(gone), `${gone} is gone`);
   // Month End is back (LasDrawdown has it): the one tick box.
-  assert.equal(dialog().querySelectorAll('input[type="checkbox"]').length, 1);
+  assert.equal(dialog().querySelectorAll('[role="tabpanel"][aria-label="Basic Details"] input[type="checkbox"]').length, 1);
 
   // The first product type request fails: its error and Retry, no values made up.
   await until(() => /SAP could not be reached/.test(field("Product Type").textContent), "product type error");
@@ -227,12 +227,13 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // Fee/Charges: one per drawdown (SAP's T005 is keyed by the Drawdown Request ID alone).
   const feeButton = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const feeRows = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] tbody tr')].filter((tr) => tr.querySelector("input"));
-  feeButton("Add Charges").click();
-  feeButton("Add Charges").click(); // a quick second click adds nothing
-  await until(() => feeRows().length === 1, "one fee row");
+  // The table opens with one blank entry row (2026-10-29); + Row adds no second while SAP
+  // keeps one fee per drawdown.
+  await until(() => feeRows().length === 1, "the default entry row");
+  feeButton("Row").click();
   await pause();
   assert.equal(feeRows().length, 1);
-  assert.ok(feeButton("Add Charges").disabled, "a second fee cannot be added");
+  assert.ok(feeButton("Row").disabled, "a second fee cannot be added");
   // Mark All / Demark All, then delete the row and add it again.
   feeButton("Mark All").click();
   await pause();
@@ -242,10 +243,9 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.ok(feeButton("Delete Marked").disabled, "nothing marked, nothing to delete");
   feeRows()[0].querySelector('input[type="checkbox"]').click();
   await pause();
+  // Deleting the only row leaves a blank entry row, never none.
   feeButton("Delete Marked").click();
-  await until(() => feeRows().length === 0 && !feeButton("Add Charges").disabled, "row deleted");
-  feeButton("Add Charges").click();
-  await until(() => feeRows().length === 1, "fee row again");
+  await until(() => feeRows().length === 1 && !feeRows()[0].querySelector('input[type="checkbox"]').checked, "row cleared, still there");
   // Only Flow Type, Amount and Date are typed: no direction or currency input.
   assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Amount (₹) *", "Date *"]);
   // Code and SAP's description shown ("1901 - Loan: Processing Fees"), only the code kept.
@@ -326,6 +326,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   await until(() => figures()[1] === inr(powerBefore - 10000), "available after the request");
   assert.equal(figures()[1], inr(snapshot(state).drawingPower[p.id]));
   // Simulation: no SAP row, so LAS's request id names it.
-  await until(() => new RegExp(`Drawdown request ${r.id} created\\. Facility 100449: sent to the checker`).test(doc.body.textContent), "notice");
+  // The compact notice: the outcome and the number (no SAP row here, so LAS's request id).
+  await until(() => doc.querySelector(".toast")?.textContent === `Successfully created — LAS request ${r.id}`, "notice");
   dom.window.close();
 });

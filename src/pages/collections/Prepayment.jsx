@@ -2051,14 +2051,14 @@ export function PrepaymentForm({
           <label className="field">
             <span>
               {deciding === "pushBack"
-                ? "Push Back Remarks"
+                ? "Pushback Remarks"
                 : "Rejection Reason"}
               <em> *</em>
             </span>
             <textarea
               aria-label={
                 deciding === "pushBack"
-                  ? "Push Back Remarks"
+                  ? "Pushback Remarks"
                   : "Rejection Reason"
               }
               maxLength={200}
@@ -2119,7 +2119,7 @@ export function PrepaymentForm({
                   {deciding === "pushBack"
                     ? state.busy
                       ? "Pushing back…"
-                      : "Yes, Push Back"
+                      : "Yes, Pushback"
                     : state.busy
                       ? "Rejecting…"
                       : "Yes, Reject"}
@@ -2130,6 +2130,7 @@ export function PrepaymentForm({
                 <Button
                   type="button"
                   secondary
+                  danger
                   onClick={() => (
                     setDeciding("reject"),
                     setState((s) => ({ ...s, error: "" }))
@@ -2149,7 +2150,7 @@ export function PrepaymentForm({
                   disabled={state.busy || decide.own || saved.status !== "01"}
                   title="Return the request to the maker to edit and resubmit"
                 >
-                  Push Back
+                  Pushback
                 </Button>
                 <Button
                   type="button"

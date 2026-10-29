@@ -271,7 +271,7 @@ test("checker: the Drawdown memo beside Reject and Approve in the Approval Queue
   // The popup's own footer (the viewer is a dialog of its own, opened from it).
   assert.deepEqual(
     [...popup.querySelectorAll(".modal-foot button")].filter((b) => b.closest("[role=dialog]") === popup).map((b) => b.textContent.trim()),
-    ["Close", "Drawdown memo", "Reject", "Push Back", "Approve"],
+    ["Close", "Drawdown memo", "Reject", "Pushback", "Approve"],
   );
   assert.ok(pdf.includes("Pending approval (Drawdown Request No. 00000042)"));
   assert.ok(pdf.includes("100440 - UTI Mutual Fund House"));

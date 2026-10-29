@@ -30,7 +30,6 @@ import {
   Building2,
   ReceiptText,
   CheckCircle2,
-  Info,
 } from "lucide-react";
 import { getAllocationBook, getCompanyCodes } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
@@ -949,7 +948,7 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
   return (
     <Modal
       title="Confirm Receipt Allocation"
-      subtitle="Review each receipt, its allocation order and the remaining dues before confirming."
+      subtitle="Review each receipt, its FIFO allocation order and the remaining dues before confirming."
       onClose={onCancel}
       wide="full"
       className="ra-review"
@@ -1009,13 +1008,6 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
             ],
           ]}
         />
-        <div className="ra-review-hint">
-          <Info size={14} />
-          <span>
-            Review the sections below for each receipt. The allocation follows
-            the FIFO order and priority shown.
-          </span>
-        </div>
         {preview.items.map((plan, index) => (
           <ReceiptPlan
             key={plan.receipt.id}
@@ -1032,16 +1024,15 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
           </p>
         )}
       </div>
-      <footer className="modal-foot ra-foot">
-        <small>
-          <CheckCircle2 size={16} />
+      <footer className="modal-foot record-foot ra-foot">
+        <small className="muted">
+          <CheckCircle2 size={14} />
           <span>
-            {count} receipt{s} · ₹{num(sum("allocated"))} to allocate
-            <br />
-            Confirm to post this allocation to SAP.
+            {count} receipt{s} · ₹{num(sum("allocated"))} to allocate. Confirm
+            posts this allocation to SAP.
           </span>
         </small>
-        <div>
+        <div className="record-actions">
           <Button
             type="button"
             secondary
@@ -1082,7 +1073,7 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
   const r = plan.receipt,
     sanctionWise = plan.basis === "sanction";
   return (
-    <section className="ra-group" aria-label={`Receipt ${r.receiptNo}`}>
+    <section className="ra-group detail-section" aria-label={`Receipt ${r.receiptNo}`}>
       <header className="ra-receipt-head">
         <div className="ra-receipt-title">
           <i>
@@ -1103,7 +1094,6 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
         <Pill status={plan.status} />
       </header>
       <ReviewSection
-        number="01"
         title="Receipt summary"
         description="Receipt details and the amount available for this allocation."
       />
@@ -1167,7 +1157,6 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
         </table>
       </div>
       <ReviewSection
-        number="02"
         title="FIFO allocation of dues"
         description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.`}
       />
@@ -1256,7 +1245,6 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
         </table>
       </div>
       <ReviewSection
-        number="03"
         title="Disbursement summary"
         description="Allocation and outstanding dues for each disbursement after this receipt is applied."
       />
@@ -1321,10 +1309,9 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
   );
 }
 
-function ReviewSection({ number, title, description }) {
+function ReviewSection({ title, description }) {
   return (
     <div className="ra-section-head">
-      <span>{number}</span>
       <div>
         <h4>{title}</h4>
         <p>{description}</p>

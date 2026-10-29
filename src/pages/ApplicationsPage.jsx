@@ -2,6 +2,7 @@
  * Applications & sanctions: every application from assessment to disbursement, and the
  * sanction records (SanctionSet) behind them.
  */
+import { alphaOut } from "../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
@@ -142,14 +143,14 @@ const statusLabel = lasStatusLabel;
 const sanctionCols = [
   {
     key: "SrNo",
-    label: "Sanction Request No.",
+    label: "Request Id",
     render: (r) => <b>{r.SrNo || "—"}</b>,
   },
   {
     key: "SanctionNumber",
     label: "Facility No",
     link: true,
-    render: (r) => <b>{r.SanctionNumber || NO_FACILITY}</b>,
+    render: (r) => <b>{alphaOut(r.SanctionNumber) || NO_FACILITY}</b>,
     export: (r) => r.SanctionNumber || "",
   },
   { key: "SanctionName", label: "Sanction name" },
@@ -234,7 +235,7 @@ function Sanctions({ result, error, records, title, subtitle }) {
 /* An approved sanction. One raised from LAS opens its application, where the maker
    carries it on (fee collection, KYC, agreement, pledges, drawdown). */
 function SanctionDetail({ s, onClose }) {
-  const { proposal, setModal } = useWorkspace();
+  const { proposal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
   return (
     <Modal
@@ -268,7 +269,7 @@ function SanctionDetail({ s, onClose }) {
         </div>
         {details([
           ["Company code", s.CompanyCode && <CompanyCode code={s.CompanyCode} />],
-          ["Sanction Request No.", s.SrNo],
+          ["Request Id", s.SrNo],
           ["LAS application", s.ApplicationId],
           ["Facility No", s.SanctionNumber],
           ["LAN", s.LAN],
@@ -340,16 +341,6 @@ function SanctionDetail({ s, onClose }) {
         <div className="button-row">
           {/* The Sanction Memo with SAP's Sanction No (human, 2026-10-15). */}
           <SanctionMemoButton p={applicationOfSanction(s, p)} />
-          {p && (
-            <Button
-              onClick={() => {
-                onClose();
-                setModal({ type: "proposal", id: p.id });
-              }}
-            >
-              Open application
-            </Button>
-          )}
         </div>
       </footer>
     </Modal>

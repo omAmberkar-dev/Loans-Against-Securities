@@ -16,11 +16,38 @@ import { maskAadhaarInput } from "./formatters.js";
 
 /* `group`: the control is more than one (a code and a number), so it is not wrapped in a
    <label>, which would hand a click on the caption to the first of them. */
-export function Fld({ name, label, required, hint, error, span, group, children }) {
+/* Each field's width, from what it holds (utils/fieldSize.js): the same scale as every
+   other form, so a PAN here is as wide as a PAN anywhere. The size is the input's own room:
+   wide enough for its longest realistic value (and its "e.g." example) and for its caption on
+   one line. A Verify / show button beside the input adds its own width on top (vendorRequest.css,
+   .vr-has-action), so the value is never squeezed by the button. */
+const SIZE = {
+  // Contact
+  vendorEmail: "lg", vendorPhone: "lg",
+  // Customer information
+  gstin: "md", pan: "sm", aadhaar: "md", vendorLegalName: "xl", registrationNumber: "lg",
+  vendorType: "sm", yearEstablished: "sm", currency: "sm", msmeStatus: "sm", cin: "lg",
+  udyamNumber: "lg", assignedRm: "md",
+  // Demat
+  dematId: "md", dpId: "lg", boId: "lg", depository: "md",
+  // Registered address
+  registeredAddress1: "xl", registeredPostalCode: "sm", registeredCity: "md", registeredState: "lg",
+  registeredCountry: "lg",
+  // Bank
+  accountHolderName: "lg", bankName: "lg", branchName: "lg", accountNumber: "md", ifsc: "sm",
+};
+export function Fld({ name, label, required, hint, error, span, group, action, children }) {
   const Tag = group ? "div" : "label";
   return (
-    <Tag className={"field" + (span === 2 ? " span-2" : "")} data-field={name} data-tip={hint || undefined}>
-      <span>
+    <Tag
+      className={"field" + (span === 2 ? " span-2" : "") + (action ? " vr-has-action" : "")}
+      data-field={name}
+      data-size={SIZE[name] || (span === 2 ? "lg" : "md")}
+      data-tip={hint || undefined}
+    >
+      {/* One line, so every caption in a row sits at the same height (a long one ends in "…"
+          and shows whole on hover). */}
+      <span title={typeof label === "string" ? label : undefined}>
         {label}
         {required && <em> *</em>}
       </span>
@@ -41,7 +68,7 @@ export function TextField({ form, name, label, required, hint, example, span, lo
   const error = form.errors[name];
   const hidden = locked && display !== undefined;
   return (
-    <Fld name={name} label={label} required={required} hint={hint} error={error} span={span}>
+    <Fld name={name} label={label} required={required} hint={hint} error={error} span={span} action={Boolean(action)}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}
@@ -66,7 +93,7 @@ export function TextField({ form, name, label, required, hint, example, span, lo
 export function AadhaarField({ form, name, label, hint, action }) {
   const error = form.errors[name];
   return (
-    <Fld name={name} label={label} hint={hint} error={error}>
+    <Fld name={name} label={label} hint={hint} error={error} action={Boolean(action)}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}

@@ -38,7 +38,7 @@ import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 import { applyDocumentChanges, pendingChanges, useDocumentDraft } from "./CustomerDocuments.jsx";
 import { flagField } from "../../utils/fieldFocus.js";
 
-export function VendorRequestScreen({ onClose, request }) {
+export function VendorRequestScreen({ onClose, onSent, request }) {
   const { reload, setNotice } = useWorkspace();
   // `request`: a returned request being corrected. It keeps its id; the form starts from its values.
   const editing = Boolean(request);
@@ -132,22 +132,11 @@ export function VendorRequestScreen({ onClose, request }) {
         ...(editing && { requestId: request.id }),
       });
       setResult(sent);
-      // The files stay in the browser: only their names and sizes are sent.
-      const named = Object.fromEntries(
-        Object.entries(documents).map(([key, files]) => [
-          key,
-          files.map(({ name, size }) => ({ name, size })),
-        ]),
-      );
-      const sent = await submitVendorRequest({
-        values,
-        documents: named,
-        verificationId: verification.verificationId,
-        ...(editing && { requestId: request.id }),
-      });
-      setResult(sent);
       // Only once SAP has saved it: the message names SAP's number for the request.
       if (sent.message) setNotice(sent.message);
+      // The queue reads the request again: a reapplied one is Pending, no longer Reversed.
+      reload?.();
+      onSent?.(sent);
     } catch (err) {
       setSubmitError(
         err.message || "The request could not be sent. Please try again.",

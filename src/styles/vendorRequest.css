@@ -105,6 +105,46 @@
   background: var(--sunk);
   cursor: default;
 }
+/* Captions on one line, so the captions of a row, and the inputs under them, line up: a
+   caption that wrapped ("Transaction currency *" in a narrow field) pushed its input below its
+   neighbours'. The field sizes (controls.jsx SIZE) leave room for each caption; one that still
+   does not fit ends in "…" and shows whole on hover (title). */
+.vr-screen .field > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A field with a button beside its input (Verify, Verified, show/hide): the button's width is
+   added to the field's size, so the input itself keeps the room its value needs. */
+.vr-screen .form-grid .field.vr-has-action {
+  --vr-action-w: 96px;
+  --vr-fw: calc(var(--fw) + var(--vr-action-w));
+  flex: 1 1 var(--vr-fw);
+  width: var(--vr-fw);
+  max-width: calc(var(--vr-fw) * 1.6);
+  min-width: min(var(--vr-fw), 100%);
+}
+/* Email: once verified it shows the badge and "Change". Account number: an icon button. */
+.vr-screen .form-grid .field.vr-has-action[data-field="vendorEmail"] {
+  --vr-action-w: 150px;
+}
+.vr-screen .form-grid .field.vr-has-action[data-field="accountNumber"] {
+  --vr-action-w: 36px;
+}
+@media (max-width: 560px) {
+  .vr-screen .form-grid .field.vr-has-action {
+    flex-basis: 100%;
+    width: 100%;
+    max-width: none;
+  }
+}
+/* The show / hide button beside the account number: the inputs' 28px height, not 36px, so
+   that field's input sits level with its neighbours'. */
+.vr-inline .icon-button {
+  flex: none;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+}
 .vr-inline {
   display: flex;
   align-items: center;

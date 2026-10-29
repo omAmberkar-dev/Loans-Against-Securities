@@ -161,7 +161,7 @@ test("an application lives in SAP only: created, read back by SAP's key, returne
 
     const saved = await cmd("proposalCreate", APPLICATION);
     assert.equal(saved.status, 200, JSON.stringify(saved.data));
-    assert.match(saved.data.message, /Sanction Request No\. 10000004/);
+    assert.match(saved.data.message, /Request Id 10000004/);
     // Known by SAP's key from the start, the id the next read gives it.
     assert.equal(saved.data.id, "1000/10000004");
     assert.deepEqual(writes(), [["POST", "LasSanction", undefined], ["POST", "_Collateral", undefined]]);
@@ -179,7 +179,7 @@ test("an application lives in SAP only: created, read back by SAP's key, returne
     // T001 (RemarksProperty blank) the remarks are not sent, and the checker is told so.
     const returned = await cmd("proposalReverse", { id: p.id, reference: "Attach the CML copy" }, checker);
     assert.equal(returned.status, 200, JSON.stringify(returned.data));
-    assert.match(returned.data.message, /returned to the maker\. SAP holds it as returned \(Status 04, Sanction Request No\. 10000004\)/);
+    assert.match(returned.data.message, /returned to the maker\. SAP holds it as returned \(Status 04, Request Id 10000004\)/);
     assert.match(returned.data.message, /remarks are not kept in SAP: ZFS_LAS_WEB_T001 has no field for them yet/);
     assert.deepEqual(writes()[2], ["PATCH", ROW, ETAG]);
     assert.equal(fake.state.requests[2].payload.Status, "04");
@@ -228,7 +228,7 @@ test("the checker's Reject: SAP keeps Status 03, and the remarks once T001 has a
     assert.equal(fake.state.requests.filter((r) => r.method === "PATCH").length, 0, "nothing refused reached SAP");
     const rejected = await cmd("proposalReject", { id: "1000/10000004", reference: "Collateral LTV too high for this customer" }, checker);
     assert.equal(rejected.status, 200, JSON.stringify(rejected.data));
-    assert.match(rejected.data.message, /Application rejected\. SAP holds it as rejected \(Status 03, Sanction Request No\. 10000004\)\. The remarks are kept with it\./);
+    assert.match(rejected.data.message, /Application rejected\. SAP holds it as rejected \(Status 03, Request Id 10000004\)\. The remarks are kept with it\./);
     const patch = fake.state.requests.find((r) => r.method === "PATCH").payload;
     assert.deepEqual([patch.Status, patch.Remarks], ["03", "Collateral LTV too high for this customer"]);
     assert.equal(db.row.Remarks, "Collateral LTV too high for this customer");

@@ -218,7 +218,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
   const invalid = tooShort(remarks);
   const toggle = (area) => setItems((cur) => (cur.includes(area) ? cur.filter((x) => x !== area) : [...cur, area]));
   return (
-    <Frame title="Return for Correction" label={`Return for Correction: ${request.name}`} onClose={onClose} wide>
+    <Frame title="Pushback" label={`Pushback: ${request.name}`} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -319,7 +319,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
               </>
             ) : (
               <>
-                <RotateCcw size={14} /> Return for Correction
+                <RotateCcw size={14} /> Pushback
               </>
             )}
           </button>

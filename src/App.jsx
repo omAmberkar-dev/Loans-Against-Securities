@@ -33,7 +33,6 @@ import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { RiskPage } from "./pages/RiskPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
-import { emailResultLines } from "./modals/ResultModal.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
 import { tableRows } from "./tables/rows.js";
@@ -169,7 +168,7 @@ export function App() {
   useEffect(() => {
     if (notice) {
       // Long enough to read (and copy) an SAP number when the message carries one.
-      const t = setTimeout(() => setNotice(""), /SAP [A-Za-z ]*No\.:/.test(notice) ? 9000 : 4500);
+      const t = setTimeout(() => setNotice(""), /(No\.:?|Id) \S/.test(notice) ? 9000 : 4500);
       return () => clearTimeout(t);
     }
   }, [notice]);
@@ -186,15 +185,13 @@ export function App() {
       await reload();
       /* Saved in LAS, but SAP's copy of the application was not updated: said in a
          dialog, not a notice that fades. */
-      if (r.warning)
-        setModal({ type: "result", tone: "error", title: "SAP not updated", lines: [r.warning] });
-      // An approval that emailed the customer (a drawdown's): a dialog, so its link can be opened.
-      else if (r.email) setModal({ type: "result", tone: "success", title: "Successfully Approved", lines: [successMessage(action, payload, r), ...emailResultLines(r.email)] });
+      /* Success is the compact notice alone (human, 2026-10-29): the outcome and SAP's number.
+         What went wrong beside it (SAP not updated, the deal not settled, the customer not
+         emailed) opens in red, so it is read rather than missed. */
+      const issues = [r.warning, r.email && !r.email.sent && r.email.note].filter(Boolean);
+      if (issues.length) setModal({ type: "result", tone: "error", title: "Done, with a problem", lines: issues });
       else if (close) setModal(null);
-      /* What happened, in words (utils/messages.js): the server's message when it sends one
-         (it names what SAP created), else the action's own outcome. The emailed approval's
-         dialog already says it, so no second notice for the same action. */
-      if (!r.email) setNotice(successMessage(action, payload, r));
+      setNotice(successMessage(action, payload, r));
       return r;
     } catch (e) {
       setError(e.message);

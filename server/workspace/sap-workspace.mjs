@@ -324,8 +324,9 @@ export async function loadWorkspace() {
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       partnersRead,
-      // Only the security names: the lines carry their own figures.
-      readCollateralMaster(null, sapService("trmSecClass"), lasSancService(), partnersRead).catch(() => []),
+      // Only the security names: the lines carry their own figures. Not read: null, not [],
+      // so a save that reuses sapRows.securities (customer.mjs) reads it itself.
+      readCollateralMaster(null, sapService("trmSecClass"), lasSancService(), partnersRead).catch(() => null),
       // Required: the duplicate-UTR check and the four-eyes rule read the receipts.
       readReceiptRows(sapService("lasReceipt")),
       // Only the receipts' allocation lines: without them the receipts still show.
@@ -345,9 +346,11 @@ export async function loadWorkspace() {
         return null;
       }),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities, receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")) });
-    // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab);
-    // not enumerable, so never sent with the workspace.
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")) });
+    // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab), and for
+    // a command's SAP half, so it does not read them a second time (customer.mjs prepareCommand,
+    // security-class.mjs); securities is null when it could not be read. Not enumerable, so
+    // never sent with the workspace.
     Object.defineProperty(s, "sapRows", { value: { applications, drawdowns, partners, securities, receipts, allocations, fees, history } });
     return s;
   } catch (e) {

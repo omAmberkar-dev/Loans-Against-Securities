@@ -4,8 +4,13 @@
  * currency ("INR") are the server's, never shown. Flow types are SAP's own
  * (GET /api/sap/fee-flow-types: the configured codes, shown "1901 - Loan: Processing Fees",
  * only the code sent). One fee per sanction or drawdown: SAP's fee table, T005, is keyed by
- * the request's number alone (server/integrations/sap/fee-register.mjs). Rows are marked by their tick box: Add Charges, Delete Marked, Mark All and
+ * the request's number alone (server/integrations/sap/fee-register.mjs). Rows are marked by their tick box: + Row, Delete Marked, Mark All and
  * Demark All. The fees are posted to SAP when the checker's Approve generates the deal.
+ *
+ * The table always has an entry row (human, 2026-10-29): it opens with one blank row, and
+ * deleting every row leaves one blank row rather than none. A row left wholly blank is not
+ * a fee: it is not submitted (serializeFees) and does not block the save; a row partly
+ * filled must be completed (feeProblem). + Row adds rows up to what SAP can keep (MAX_FEES).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
@@ -41,9 +46,15 @@ export const loadFeeFlowTypes = () =>
       throw e;
     }));
 
-/* The rows as they are submitted: the flow type's code, a plain amount, the date. */
+/* A row nothing has been entered in: the default entry row, untouched. */
+export const blankFee = (r) => !r.flowType && String(r.amount ?? "").trim() === "" && !r.date;
+/* A new fee table: one blank entry row. */
+export const initialFees = () => [newFee()];
+
+/* The rows as they are submitted: the flow type's code, a plain amount, the date. A wholly
+   blank row is no fee and is left out. */
 export const serializeFees = (rows) =>
-  rows.map((r) => ({
+  rows.filter((r) => !blankFee(r)).map((r) => ({
     flowType: r.flowType,
     amount: parseAmount(r.amount).value,
     date: r.date,
@@ -64,7 +75,7 @@ export function feeProblem(fees) {
 
 export function FeeCharges({ value: rows, onChange, error, highlightTotals = false }) {
   /* Every change builds on the latest rows, not those of the last render: two quick clicks
-     on Add Charges add two rows. */
+     on + Row add two rows. */
   const latest = useRef(rows);
   latest.current = rows;
   const change = (next) => {
@@ -184,7 +195,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
             ) : (
               <tr>
                 <td style={cell} colSpan={4} className="muted">
-                  No fees or charges. Use Add Charges to add one.
+                  No fees or charges. Use + Row to add one.
                 </td>
               </tr>
             )}
@@ -205,11 +216,12 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
         <Button
           type="button"
           secondary
+          small
           disabled={rows.length >= MAX_FEES}
           tip={
             rows.length >= MAX_FEES
-              ? "SAP keeps one Fee/Charge per sanction or drawdown."
-              : undefined
+              ? "SAP's fee table (ZFS_LAS_WEB_T005) keeps one Fee/Charge per sanction or drawdown until SAP adds a line number to its key."
+              : "Add a Fee/Charge row"
           }
           onClick={() =>
             latest.current.length < MAX_FEES &&
@@ -217,14 +229,17 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
           }
         >
           <Plus size={15} />
-          Add Charges
+          Row
         </Button>
         <Button
           type="button"
           secondary
+          small
           disabled={!marked.length}
           onClick={() => {
-            change(latest.current.filter((r) => !marked.includes(r.key)));
+            // Never no entry row: deleting every row leaves one blank row.
+            const left = latest.current.filter((r) => !marked.includes(r.key));
+            change(left.length ? left : initialFees());
             setMarked([]);
           }}
         >
@@ -234,6 +249,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
         <Button
           type="button"
           secondary
+          small
           disabled={!rows.length}
           onClick={() => setMarked(rows.map((r) => r.key))}
         >
@@ -242,6 +258,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
         <Button
           type="button"
           secondary
+          small
           disabled={!marked.length}
           onClick={() => setMarked([])}
         >

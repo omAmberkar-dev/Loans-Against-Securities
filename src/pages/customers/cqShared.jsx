@@ -1,6 +1,6 @@
 /* Small pieces the Customer Onboarding Approvals queue and its popup share. */
 import React from "react";
-import { statusText } from "../../utils/lasStatus.js";
+import { Badge } from "../../components/Badge.jsx";
 
 export const initials = (value) => {
   const parts = String(value).trim().split(/\s+/).filter(Boolean);
@@ -14,12 +14,10 @@ export const statusTone = (label) => {
   if (/(reject|fail|revers)/.test(v)) return "red";
   return "blue";
 };
-export function StatusBadge({ value, bordered }) {
+/* The status pill every screen uses (components/Badge.jsx), in the queue's colours:
+   one pill design across the application (human, 2026-10-29). */
+const BADGE_TONE = { green: "green", amber: "amber", red: "red", blue: "blue" };
+export function StatusBadge({ value }) {
   if (!value) return null;
-  return (
-    <span className={`cq-badge ${statusTone(value)}${bordered ? " bordered" : ""}`}>
-      <i />
-      {statusText(value)}
-    </span>
-  );
+  return <Badge tone={BADGE_TONE[statusTone(value)]}>{value}</Badge>;
 }

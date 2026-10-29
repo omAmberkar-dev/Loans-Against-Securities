@@ -9,6 +9,7 @@
  * number. A reversed drawdown is corrected from its detail (Edit & Resubmit there), as an
  * application is from the Sanction screen; the list has no Action column.
  */
+import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Loader } from "../../components/Loader.jsx";
@@ -82,7 +83,7 @@ function DrawdownNo({ r, onOpen }) {
         aria-label={`Open drawdown ${r.transactionNo || r.drawdownNo || r.requestId}`}
         onClick={() => onOpen(r)}
       >
-        {r.transactionNo || NOT_ASSIGNED}
+        {alphaOut(r.transactionNo) || NOT_ASSIGNED}
       </button>
     </>
   );

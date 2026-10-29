@@ -1,6 +1,6 @@
 /*
  * Page-specific parts that are not general components: the overview's charts and
- * queues, the reports rail, settings grids, the application journey, the pledge
+ * queues, the reports rail, the settings collage, the application journey, the pledge
  * flow. Built from the same tokens and spacing as components.css.
  */
 
@@ -241,54 +241,245 @@
 }
 
 /* ── Settings (pages/SettingsPage.jsx) ───────────────────────────────── */
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 var(--space-6);
-  padding: 0 var(--space-6) var(--space-4);
+/* A collage of tiles (human, 2026-10-29: "too much blank spaces … something different
+   like the collage type"). Each tile takes the columns and rows its content needs —
+   .bento-wide two columns, .bento-tall two rows — and the dense flow fills any hole an
+   earlier tile left, so the tiles meet edge to edge with only the gutter between them.
+   A row is as tall as its tallest tile and the others stretch to it, their contents
+   spreading to fill the tile rather than leaving a white band at its foot.
+
+   The column count follows the width the page actually has (a container query on
+   .settings-page), not the window's, so an open or folded sidebar is accounted for:
+   four across from 960px, two from 560px (a tablet), one below (a phone). */
+.settings-page {
+  container: settings / inline-size;
 }
-.settings-grid > div {
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--divider);
-}
-.settings-grid small {
-  display: block;
-  margin-bottom: 4px;
-  font-size: var(--text-xs);
-}
-.settings-grid b {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-.integration-grid {
+.settings-bento {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
-  padding: 0 var(--space-6) var(--space-6);
+  grid-auto-flow: row dense;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
 }
-.integration {
-  padding: var(--space-5);
+.settings-bento > .panel {
+  container: tile / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.settings-bento > .bento-wide {
+  grid-column: span 2;
+}
+.settings-bento > .bento-tall {
+  grid-row: span 2;
+}
+.settings-bento .panel-head {
+  padding: var(--space-2) var(--space-3);
+}
+@container settings (max-width: 959px) {
+  .settings-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .settings-bento > .bento-tall {
+    grid-row: auto;
+  }
+}
+@container settings (max-width: 559px) {
+  .settings-bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-bento > .bento-wide {
+    grid-column: auto;
+  }
+}
+
+/* Lending policy: the four LTVs as figures, each over a bar of its share of a rupee. */
+.bento-ltv {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+.bento-ltv > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-left: 3px solid var(--primary-blue);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-subtle);
 }
-.integration > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  color: var(--primary-blue);
-}
-.integration h3 {
-  font-size: var(--text-md);
-}
-.integration p {
-  margin: 4px 0 0;
+.bento-ltv dt {
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  line-height: 1.6;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.bento-ltv dd {
+  margin: 0;
+  color: var(--text-primary);
+}
+.bento-ltv b {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.bento-ltv small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.bento-meter {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--chart-track);
+  overflow: hidden;
+}
+.bento-meter::after {
+  content: "";
+  display: block;
+  width: var(--pct, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary-blue);
+}
+
+/* Margin rules and Limits: label over value, a rule between them; Operations: the same
+   pairs side by side as small blocks (.across). */
+.bento-facts {
+  display: grid;
+  flex: 1;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+}
+.bento-facts > div {
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--divider);
+}
+.bento-facts dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.bento-facts dd {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.bento-facts small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.45;
+}
+.bento-facts.across {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+.bento-facts.across > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.bento-unset {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+/* The cure ladder as chips, smallest shortfall first. */
+.bento-bands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bento-bands li {
+  padding: 1px 8px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: var(--radius-xs);
+  background: var(--primary-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Integration readiness: one chip per service, name and status on top, what it covers
+   under them; two chips across when the tile has the room. */
+.bento-services {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  list-style: none;
+}
+.bento-services li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.bento-services b {
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+.bento-services small {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+/* SAP product mapping: the table fills its tile, its footer at the tile's foot. */
+.settings-bento > .panel > .data-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.settings-bento > .panel > .data-table > .table-wrap {
+  flex: 1;
+}
+
+@container tile (max-width: 519px) {
+  .bento-ltv,
+  .bento-facts.across {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container tile (max-width: 459px) {
+  .bento-services {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .danger-panel {
   border-color: var(--status-error-border);
@@ -639,9 +830,6 @@
 
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media (max-width: 1179px) {
-  .integration-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .report-layout {
     grid-template-columns: 220px minmax(0, 1fr);
   }
@@ -676,9 +864,6 @@
     padding-top: 0;
     border-top: 0;
   }
-  .settings-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .action-cards,
   .report-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -706,10 +891,6 @@
   }
   .pipeline > div:not(:last-child)::after {
     display: none;
-  }
-  .integration-grid,
-  .settings-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
   .danger-zone {
     flex-direction: column;

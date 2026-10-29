@@ -1727,7 +1727,7 @@ tfoot td {
   height: 26px;
 }
 .toast-number {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   letter-spacing: 0.01em;
   user-select: all;

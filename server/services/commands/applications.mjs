@@ -103,10 +103,32 @@ function customerForPartner(s, u, bp) {
   audit(s, u, "customerLinkedFromSap", c.id, `Business partner ${bp.partner}`);
   return c;
 } 
+/* The rest of the form a maker may correct before approval (human, 2026-10-29: Edit opens
+   the whole sanction form): the collateral lines, when sent, from the collateral master as
+   on create (prepareCommand confirmed them against SAP: pre.collateralMaster), with the
+   collateral value, blended LTV and max loan worked out again; and the Fee/Charges, when
+   sent. The company code and the customer are the SAP row's key and party and stay. */
+function applyLineEdits(p, b, pre) {
+  if (b.collateralLines !== undefined) {
+    check(Array.isArray(pre?.collateralMaster), "The collateral master could not be confirmed in SAP. Try again.");
+    const { lines, total, maxLoan } = collateralLinesFromMaster(b.collateralLines, pre.collateralMaster, (m) => check(false, m));
+    p.collateralLines = lines;
+    p.collateralValue = total;
+    p.collateralType = [...new Set(lines.map((l) => l.productType))].join(", ");
+    p.maxLoanAmount = maxLoan;
+    p.ltvPercent = total ? Math.round((maxLoan / total) * 10000) / 100 : 0;
+    check(
+      blank(b.requested) ? p.requested <= maxLoan : true,
+      `Requested amount cannot exceed the max loan amount of ₹${maxLoan.toLocaleString("en-IN")}.`,
+    );
+  }
+  if (b.fees !== undefined) p.fees = feesOf(b.fees);
+}
 /* The loan terms a maker may correct before approval (proposalResubmit, proposalEdit): the
    sanction amount (still capped by the max loan), the dates and the penal interest, each only
    when sent. The customer, company code and collateral lines are SAP's keys and rows. */
-function applyTermEdits(p, b) {
+function applyTermEdits(p, b, pre) {
+  applyLineEdits(p, b, pre);
   if (!blank(b.requested)) {
     p.requested = number(b.requested, 1);
     p.sanction = p.requested;
@@ -461,25 +483,26 @@ export const applicationCommands = {
      the penal interest, each only when sent. The customer, company code and collateral lines
      are SAP's keys and rows, so they stay as saved. The post-commit sync writes the
      corrected values to the application's ZFS_LAS_WEB_T001 row with Status 01. */
-  proposalResubmit(s, u, b) {
+  proposalResubmit(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id);
     check(p.returned, "Only an application returned by the checker can be resubmitted.");
-    applyTermEdits(p, b);
+    applyTermEdits(p, b, pre);
     p.returned = false;
     p.resubmittedBy = u.username;
     p.resubmittedOn = today();
   },
-  /* The maker corrects an application still waiting for the checker (human, 2026-10-28): the
-     same fields as a resubmission, on the same SAP row (no new application). Only before the
+  /* The maker corrects an application still waiting for the checker (human, 2026-10-28; the
+     whole form since 2026-10-29): the same fields as a resubmission, on the same SAP row (no
+     new application); prepareCommand writes the changed collateral lines and fee first. Only before the
      checker decides: an approved, rejected or returned one is not edited here, and a returned
      one goes through Edit & Resubmit. The post-commit sync writes the row, still Status 01. */
-  proposalEdit(s, u, b) {
+  proposalEdit(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id);
     check(
       [10, 20, 30].includes(p.stage) && !p.returned && !p.approvedBy && !p.sanctionNo,
       "Only an application waiting for the checker's approval can be edited.",
     );
-    applyTermEdits(p, b);
+    applyTermEdits(p, b, pre);
     p.editedBy = u.username;
     p.editedOn = today();
   },

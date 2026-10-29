@@ -20,6 +20,7 @@ import {
   collateralMasterRecords,
   createProductTypeOptions,
   productTypeOptions,
+  productTypeText,
 } from "../forms/collateralMaster.js";
 import { nf } from "../forms/fields.js";
 import { unpadded } from "../forms/workflowForms.js";
@@ -34,11 +35,17 @@ const LONG_NAME_MAX = 60;
 /* The form's fields, three to a row: product type, ISIN, nominal value; the long name
    across two columns beside the issuer; issue start and LTV. Editing fixes the product
    type: SAP does not allow it to change. */
-function collateralFields(editing) {
+/* `records`: the security classes SAP listed for this page, for the duplicate ISIN check;
+   the class being edited is not a duplicate of itself. */
+function collateralFields(editing, records = []) {
+  const duplicateOf = (isin) => {
+    const v = String(isin ?? "").trim().toUpperCase();
+    return v && records.find((r) => String(r.isin || "").toUpperCase() === v && r.id !== editing?.id);
+  };
   return [
     editing
       ? nf("productType", "Product type", {
-          compute: () => editing.productType,
+          compute: () => productTypeText(editing.productType),
           hint: "SAP does not allow the product type to change.",
           tip: "Fixed once the security class exists in SAP",
         })
@@ -48,10 +55,24 @@ function collateralFields(editing) {
           empty: "SAP returned neither 23B (Mutual Fund) nor 23C (Equity).",
           combo: true,
         }),
+    /* ISIN (human, 2026-10-29): any characters may be typed; the ISIN rule and uniqueness
+       are checked once the field is left. Red only when it is wrong: a structure the
+       standard refuses or one another security class already holds (both block the save),
+       or a check digit the standard computes differently (a red caution that does not).
+       A valid ISIN no other class holds shows nothing. The server checks the same. */
     nf("isin", "ISIN", {
       tip: "12 characters: country code, issuer and security, check digit. Kept by LAS.",
       placeholder: "e.g. INE002A01018",
-      check: (v) => (v.isin ? isinProblem(v.isin) || undefined : undefined),
+      size: "sm",
+      maxLength: 20,
+      checkOnLeave: true,
+      check: (v) => {
+        if (!v.isin) return undefined;
+        const problem = isinProblem(v.isin);
+        if (problem) return problem;
+        const other = duplicateOf(v.isin);
+        return other ? `ISIN ${String(v.isin).trim().toUpperCase()} is already recorded on security class ${other.securityClass}.` : undefined;
+      },
       warn: (v) => isinCheckDigitWarning(v.isin),
     }),
     nf("nominalValue", "Nominal value (₹)", {
@@ -134,12 +155,12 @@ export function CollateralMasterPage() {
      itself reloads with the workspace. */
   const saved = (r) => setRecent(r.id); // "<entity set>/<security class>", the row's id
   const create = () =>
-    form("New collateral", "collateralMasterCreate", collateralFields(null), {}, {}, saved, 3, "Create collateral");
+    form("New collateral", "collateralMasterCreate", collateralFields(null, result?.records), {}, {}, saved, 3, "Create collateral");
   const edit = (r) =>
     form(
       `Edit security class ${r.securityClass}`,
       "collateralMasterUpdate",
-      collateralFields(r),
+      collateralFields(r, result?.records),
       initialFor(r),
       { entitySet: r.entitySet, securityClass: r.securityClass },
       saved,
@@ -155,7 +176,13 @@ export function CollateralMasterPage() {
       label: "Security class",
       render: (r) => <b>{r.securityClass}</b>,
     },
-    { key: "productType", label: "Product type" },
+    {
+      key: "productType",
+      label: "Product type",
+      // With its description: "23C – Equity".
+      render: (r) => productTypeText(r.productType, productTypes.find((t) => t.value === r.productType)?.label.split(" – ").slice(1).join(" – ")),
+      export: (r) => productTypeText(r.productType),
+    },
     {
       key: "longName",
       label: "Long name",
@@ -281,7 +308,7 @@ function CollateralDetail({ record: r, productType, onClose }) {
         {details(
           [
             ["Security class", r.securityClass],
-            ["Product type", productType ? productType.label : r.productType],
+            ["Product type", productTypeText(r.productType, productType?.label.split(" – ").slice(1).join(" – "))],
             ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
             ["Long name", r.longName],
             ["Short name", r.shortName],
@@ -332,7 +359,7 @@ function DeleteCollateral({ record, onClose, onDone }) {
   return (
     <Modal
       title={`Delete security class ${record.securityClass}`}
-      subtitle={`${record.entityLabel} · ${record.productType}`}
+      subtitle={`${record.entityLabel} · ${productTypeText(record.productType)}`}
       onClose={onClose}
     >
       <div className="modal-body">

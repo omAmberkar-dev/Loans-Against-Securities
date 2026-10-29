@@ -128,15 +128,15 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   await until(() => dialogs().length === 1 || (esc(), false), "error closed");
   assert.ok(button(dialogs()[0], "Approve") && !button(dialogs()[0], "Approve").disabled);
 
-  // Approve again: SAP creates the facility; the review closes and the result names it.
+  // Approve again: SAP creates the facility; the review closes and the compact notice
+  // names it (2026-10-29): no detailed pop-up.
   button(dialogs()[0], "Approve").click();
   await until(() => requests.length === 2, "second request");
   release();
-  await until(() => dialogs().length === 1 && /Successfully Approved/.test(dialogs()[0].textContent), "success pop-up");
-  assert.match(dialogs()[0].textContent, /Sanction No: 100352/);
+  await until(() => dialogs().length === 0 && doc.querySelector(".toast"), "review closed, notice shown");
+  assert.equal(doc.querySelector(".toast").textContent, "Successfully approved — Sanction No. 100352");
+  assert.equal(doc.querySelector(".toast-number").textContent, "100352");
   assert.equal(p.stage, 31);
-  button(dialogs()[0], "OK").click();
-  await until(() => dialogs().length === 0, "closed");
 
   // Approved, it leaves the Applications list (it is listed under Sanctions), with the number.
   await until(() => ![...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === p.id), "left the applications list");

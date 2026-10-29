@@ -32,6 +32,9 @@ import "./styles/customerQueue.css";
 import "./styles/reportingTheme.css";
 import { App } from "./App.jsx";
 import { TooltipLayer } from "./components/Tooltip.jsx";
+// Last: the application-wide uniform layer (field widths, dialog sizes, buttons, errors,
+// total rows), after the screens' own sheets that App.jsx pulls in above.
+import "./styles/uniform.css";
 
 createRoot(document.getElementById("root")).render(
   <>

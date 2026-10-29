@@ -706,7 +706,7 @@ test("Fee/Charges of an application: saved in T005 with it, posted on the facili
     await assert.rejects(prepareCommand(s, maker, "proposalCreate", { ...b, fees: [...fees, { flowType: "1907", amount: 5000, date: "2026-10-02" }] }, cfg), /holds one Fee\/Charge per sanction or drawdown/);
     assert.equal(fake.state.requests?.length ?? 0, 0);
     const pre0 = await prepareCommand(s, maker, "proposalCreate", b, cfg);
-    // The maker's save: the application's row and its collateral lines, then its fee in T005 under the Sanction Request No.
+    // The maker's save: the application's row and its collateral lines, then its fee in T005 under the Request Id
     assert.deepEqual(writeOrder(fake), ["LasSanction", "_Collateral", "_Collateral", "ZC_FS_LAS_WEB_T005"]);
     const feeRow = fake.state.requests.find((r) => r.path.endsWith("/ZC_FS_LAS_WEB_T005")).payload;
     assert.deepEqual(

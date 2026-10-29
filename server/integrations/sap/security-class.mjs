@@ -31,6 +31,7 @@
  * category decides the entity set its classes live in (PRODUCT_CATEGORY_SET).
  */
 import { DomainError, command } from "../../services/index.mjs";
+import { alphaIn } from "./alpha.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readBusinessPartners } from "./lookups.mjs";
 import { collateralMasterInput } from "../../services/commands/collateral-master.mjs";
@@ -85,12 +86,28 @@ const collateralType = (p) => Number(p.category) !== 10 || COLLATERAL_STOCK_TYPE
    still listed, changed and deleted as they are. */
 export const COLLATERAL_CREATE_TYPES = { "23B": "Mutual Fund", "23C": "Equity" };
 
+/*
+ * The collateral product type list as SAP last gave it, per service, for the create's own
+ * lookup (productType below): a create was reported taking up to 3 minutes (human,
+ * 2026-10-29), and every SAP read in front of its POST adds to that. The form reads the list
+ * when it opens (GET /api/sap/product-types), so the create a minute later finds its type
+ * here instead of reading ZFS_SD_TRMMASTER again. Only a successful read is kept, for
+ * PRODUCT_TYPES_TTL_MS, as customer-requests.mjs readLimits keeps $metadata; a code not in it
+ * is read afresh, so a type SAP has just added is never refused. A product type's category,
+ * which decides the entity set, is SAP customizing, not data that changes between creates.
+ */
+export const PRODUCT_TYPES_TTL_MS = 5 * 60 * 1000;
+const productTypesRead = new Map(); // service base and client → { at, types }
+const productTypesKey = (service) => `${service.base}|${service.client}`;
+/** Test hook: forget the product types read. */
+export const resetProductTypes = () => productTypesRead.clear();
+
 /* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
    rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
 export async function readProductTypes(masterService, categories = COLLATERAL_CATEGORIES, keep = categories === COLLATERAL_CATEGORIES ? collateralType : () => true) {
   const filter = categories.map((c) => `ProductCategory eq '${c}'`).join(" or ");
   const rows = await readAll(masterService, "ProductType", `$filter=${encodeURIComponent(filter)}`, "product type list");
-  return rows
+  const types = rows
     .map((r) => {
       const entitySet = PRODUCT_CATEGORY_SET[Number(r.ProductCategory)];
       return entitySet && typeof r.ProductType === "string" && r.ProductType.trim()
@@ -101,6 +118,10 @@ export async function readProductTypes(masterService, categories = COLLATERAL_CA
     .filter((p) => p && categories.includes(String(Number(p.category))) && keep(p))
     .map((p) => (COLLATERAL_CREATE_TYPES[p.code] ? { ...p, label: COLLATERAL_CREATE_TYPES[p.code], creatable: true } : p))
     .sort((a, b) => a.code.localeCompare(b.code));
+  // The collateral list itself (not the sanction form's categories) is what a create looks up.
+  if (categories === COLLATERAL_CATEGORIES && keep === collateralType)
+    productTypesRead.set(productTypesKey(masterService), { at: Date.now(), types });
+  return types;
 }
 /* The categories the loan application's collateral types come from: 10 (stocks) and 20
    (mutual funds, including 23B "Collateral: Mutual Funds" and 26B "Inv: Mutual Funds").
@@ -122,8 +143,13 @@ export async function readDrawdownProductTypes(masterService) {
     .map((r) => ({ code: r.ProductType.trim(), name: String(r.ProductTypeName ?? "").trim(), category: String(r.ProductCategory).trim() }))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
+/* The type from the list read within PRODUCT_TYPES_TTL_MS, else from SAP now. */
 async function productType(code, masterService) {
-  const p = (await readProductTypes(masterService)).find((x) => x.code === String(code ?? "").trim());
+  const want = String(code ?? "").trim();
+  const last = productTypesRead.get(productTypesKey(masterService));
+  const p =
+    (last && Date.now() - last.at < PRODUCT_TYPES_TTL_MS && last.types.find((x) => x.code === want)) ||
+    (await readProductTypes(masterService)).find((x) => x.code === want);
   if (!p) throw new DomainError("Select a product type from SAP's product type list.");
   return p;
 }
@@ -163,7 +189,8 @@ export function buildSecurityClassPayload(v, { create, entitySet }) {
       : {}),
     ShortName: shortNameOf(v.longName),
     LongName: v.longName,
-    Issuer: v.issuer,
+    // The issuer's business partner number, in SAP's ALPHA form (BU_PARTNER, 10).
+    Issuer: alphaIn(v.issuer, 10),
     NominalValue: v.nominalValue,
     IssueStart: v.issueStart,
     ...(T002_SETS.includes(entitySet) ? { Isin: v.isin, Ltv: v.ltvPercent } : {}),
@@ -257,8 +284,17 @@ async function write(service, method, path, body, what) {
  * retry must find that class rather than post a second one.
  */
 async function findCreated(service, entitySet, v) {
-  const rows = await readSet(service, entitySet);
   const isin = T002_SETS.includes(entitySet) && v.isin;
+  /* By ISIN, only a class with a T002 row can match (one without answers Isin ""), so SAP is
+     asked for those alone (T002_FILTER, as the list reads them), not for every live class of
+     the set: SAP reads each listed class through BAPI_FP_GETDETAIL (~14 ms a class, 100 to a
+     page, one page after another), and this ran in front of every create and on every SETTLE
+     look (a create was reported taking up to 3 minutes; human, 2026-10-29). The match below
+     is unchanged. A gateway that refuses the filter (502) is asked for every live class, as
+     before. */
+  const rows = isin
+    ? await readT002Set(service, entitySet).catch((e) => (e.status === 502 ? readSet(service, entitySet) : Promise.reject(e)))
+    : await readSet(service, entitySet);
   const match = (r) =>
     isin
       ? String(r.Isin ?? "").trim().toUpperCase() === isin
@@ -336,6 +372,13 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
     );
     return { record, message: `Security class ${record.securityClass} deleted in SAP.` };
   }
+  /* The issuer's check needs SAP's business partners: the list the workspace read from SAP at
+     the start of this same request (sap-workspace.mjs sapRows, as drawdown.mjs uses it), else
+     read now, beside the product type rather than after it (2026-10-29). Still checked after
+     the product type, so the same refusal comes first. */
+  const issuer = String(b.issuer ?? "").trim();
+  const partnersRead = issuer ? (s.sapRows?.partners ?? readBusinessPartners(bpService)) : undefined;
+  Promise.resolve(partnersRead).catch(() => {}); // awaited below; never an unhandled rejection
   const type = await productType(b.productType, masterService);
   if (action === "collateralMasterCreate" && !type.creatable)
     throw new DomainError(
@@ -343,8 +386,7 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
     );
   const limits = ENTITY_LIMITS[type.entitySet];
   // The issuer must be one of SAP's business partners, as on the loan application.
-  const issuer = String(b.issuer ?? "").trim();
-  if (issuer && !(await readBusinessPartners(bpService)).some((p) => p.partner === issuer))
+  if (issuer && !(await partnersRead).some((p) => p.partner === issuer))
     throw new DomainError(`Business partner ${issuer} is not in SAP's business partner list.`);
   if (action === "collateralMasterUpdate") {
     const record = existing(b);

@@ -42,6 +42,7 @@ import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
 import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
+import { alphaIn } from "./alpha.mjs";
 
 export const LAS_SANCTION_SET = "LasSanction";
 // ZDE_LAS_STATUS, one list for every LAS table (src/utils/lasStatus.js): pending on create;
@@ -90,7 +91,8 @@ export function buildLasSanctionPayload(p, { create, remarksProperty = "" }) {
     // The checker's remarks, once SAP has a field for them (remarksPropertyOf).
     ...(remarksProperty && { [remarksProperty]: String(lasSanctionRemarks(p) || "").slice(0, 255) }),
     ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
-    CustomerCode: p.partner || "",
+    // A business partner number (BU_PARTNER, 10): sent in SAP's ALPHA form.
+    CustomerCode: alphaIn(p.partner || "", 10),
     CustomerName: String(p.partnerDesc || "").slice(0, 255),
     CustomerType: String(p.customerType || "").slice(0, 20),
     PenalInterest: p.penalCharges ?? 0,
@@ -274,6 +276,56 @@ export async function recordCollateralSanction(p, sanctionNo, service) {
     written++;
   }
   return written;
+}
+
+/*
+ * The maker's edit of a pending application (human, 2026-10-29): its collateral lines in
+ * ZFS_LAS_WEB_T003 brought to what the edit saved, line by line under the same header, so
+ * the application keeps its Request Id A line by Security: new ones POSTed under
+ * the header, changed ones PATCHed (If-Match their ETag; Security is the key and is not
+ * sent), dropped ones DELETEd. Nothing is sent when the lines did not change. Stops at the
+ * first refusal and says what was already written, so the edit can simply be saved again.
+ */
+export async function updateApplicationLines(before, after, service) {
+  const old = new Map((before.collateralLines || []).map((l) => [String(l.securityClass), l]));
+  const now = new Map((after.collateralLines || []).map((l) => [String(l.securityClass), l]));
+  const done = [];
+  const base = lasSanctionPath(after.companyCode, after.sapSrNo);
+  const fail = (what, res) => {
+    const reason = res.status === 502 ? `SAP could not be reached. ${odataErrorMessage(res.body)}` : odataErrorMessage(res.body, `HTTP ${res.status}.`);
+    throw new DomainError(
+      `SAP did not ${what}: ${reason}${done.length ? ` Already saved: ${done.join("; ")}.` : ""} Save the edit again to finish it.`,
+      res.status === 502 ? 503 : 502,
+    );
+  };
+  const same = (a, b) =>
+    a.quantity === b.quantity && (a.unitValue ?? a.value) === (b.unitValue ?? b.value) && a.ltvPercent === b.ltvPercent && a.maxLoanAmount === b.maxLoanAmount;
+  for (const [security, l] of now) {
+    const o = old.get(security);
+    if (o && same(o, l)) continue;
+    if (!o) {
+      const res = await sapRequest(service, "POST", base + "/_Collateral", "", buildCollateralLinePayload(l));
+      if (res.status !== 201 && res.status !== 200) fail(`add collateral line ${security}`, res);
+      done.push(`line ${security} added`);
+      continue;
+    }
+    const path = collateralLinePath(after.companyCode, after.sapSrNo, security);
+    const etag = await etagOf(service, path);
+    const { Security, ...changes } = buildCollateralLinePayload(l);
+    const res = await sapRequest(service, "PATCH", path, "", changes, { "if-match": etag || "*" });
+    if (res.status < 200 || res.status > 299) fail(`change collateral line ${security}`, res);
+    done.push(`line ${security} changed`);
+  }
+  for (const security of old.keys()) {
+    if (now.has(security)) continue;
+    const path = collateralLinePath(after.companyCode, after.sapSrNo, security);
+    const etag = await etagOf(service, path);
+    if (!etag) continue; // SAP has it no longer: removed already
+    const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": etag });
+    if (res.status !== 204 && res.status !== 200) fail(`remove collateral line ${security}`, res);
+    done.push(`line ${security} removed`);
+  }
+  return done;
 }
 
 /* The application's collateral lines as SAP holds them, by Security: a line whose

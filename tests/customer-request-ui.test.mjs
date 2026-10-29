@@ -232,19 +232,19 @@ test("the checker sees the Pending request in the Approval queue and approves it
   assert.match(row.textContent, /Acme Industries Private Limited/);
   assert.match(row.textContent, /Pending/);
   row.querySelector(".cq-identity").click();
-  await until(() => doc.querySelector(".cq-dialog"), "the customer popup");
-  const dialog = doc.querySelector(".cq-dialog");
+  // The shared dialog: every section one under another, no tabs (2026-10-29).
+  await until(() => doc.querySelector(".record-body"), "the customer popup");
+  const dialog = doc.querySelector(".record-body").closest("[role=dialog]");
   assert.match(dialog.textContent, /Customer Record/);
-  [...dialog.querySelectorAll(".cq-tabs button")].find((b) => b.textContent === "Compliance & Banking").click();
   await until(() => /•••• •••• 9012/.test(dialog.textContent), "masked account number");
   assert.doesNotMatch(dialog.textContent, /123456789012/);
-  button("Approve Customer").click();
+  [...dialog.querySelectorAll(".record-foot button")].find((b) => b.textContent.trim() === "Approve").click();
   await until(() => state.customerRequests[0].status === "Approved", "approval saved");
   assert.deepEqual(sent, [{ action: "customerRequestApprove", payload: { id } }]);
   // Approved leaves the Pending view.
   // The status tabs carry the counts.
   const tabs = () => doc.querySelector(".cq-status-tabs").textContent;
-  await until(() => !doc.querySelector(".cq-dialog") && /Approved \(1\)/.test(tabs()), "queue refreshed");
+  await until(() => !doc.querySelector(".record-body") && /Approved \(1\)/.test(tabs()), "queue refreshed");
   assert.match(tabs(), /All \(1\)/);
   assert.match(tabs(), /Pending \(0\)/);
   assert.ok(!doc.querySelector(".cq-table tbody .cq-identity"), "no pending rows left");

@@ -1,0 +1,552 @@
+/*
+ * One look across LAS Central (human, 2026-10-29: "the entire application should have a
+ * perfect uniformity"). Loaded last (App.jsx), after every screen's own sheet, so these
+ * shared rules win over the older per-screen variants. Each rule reads the tokens in
+ * tokens.css; nothing here introduces a new colour, font or spacing scale of its own.
+ *
+ *   1  Field widths       one scale (utils/fieldSize.js) for every form
+ *   2  Dialog sizes       a dialog is as wide as its content, up to its kind's maximum
+ *   3  Buttons            one height, radius, type and colour per action, every screen
+ *   4  Errors, warnings   always red text, one accessible red
+ *   5  Total rows         #FFFFCC, the whole row, every table
+ *   6  Detail views       compact label / value groups, no fixed heights
+ *   7  Typography         the one family (Inter); figures in tabular numerals, not a mono face
+ */
+
+:root {
+  /* 1 — field widths */
+  --field-xs: 96px;
+  --field-sm: 140px;
+  --field-md: 200px;
+  --field-lg: 280px;
+  --field-xl: 400px;
+  /* 4 — the red every error and warning is written in (≥ 4.5:1 on white and on the soft red) */
+  --text-danger: #b42318;
+  /* 5 — the total row */
+  --total-row-bg: #ffffcc;
+  --total-row-text: #1d2433;
+  --total-row-border: #e3d98a;
+}
+:root[data-theme="dark"] {
+  --text-danger: #ff8f85;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --text-danger: #ff8f85;
+  }
+}
+
+/* ── 1 Field widths ───────────────────────────────────────────────────────
+   A form is a wrapping row of fields, each as wide as what it holds (data-size, set by
+   Form.jsx and the customer request form). A field may grow a little to fill its line,
+   never past 1.6× its size, and wraps before it is squeezed. Headings, tables and other
+   whole-width parts take the full line. */
+.form-grid,
+.form-grid.cols-3,
+.modal.wide form .form-grid:not(.cols-1),
+.ld-grid.four {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.form-grid > *,
+.form-row > *,
+.ld-grid.four > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.form-grid .field,
+.form-row .field,
+.ld-grid.four .field,
+.ld-grid.four .ld-check {
+  --fw: var(--field-md);
+  flex: 1 1 var(--fw);
+  width: var(--fw);
+  max-width: calc(var(--fw) * 1.6);
+  min-width: min(var(--fw), 100%);
+}
+:is(.field, .ld-check)[data-size="xs"] {
+  --fw: var(--field-xs);
+}
+.field[data-size="sm"] {
+  --fw: var(--field-sm);
+}
+.field[data-size="md"] {
+  --fw: var(--field-md);
+}
+.field[data-size="lg"] {
+  --fw: var(--field-lg);
+}
+.field[data-size="xl"] {
+  --fw: var(--field-xl);
+}
+.form-grid .field[data-size="full"],
+.form-row .field[data-size="full"] {
+  flex-basis: 100%;
+  width: 100%;
+  max-width: none;
+}
+/* Fields that share one line (Form.jsx `row`): the Sanction Amount, dates, penal interest. */
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+/* A dialog form's section heading still runs edge to edge of its white surface. */
+.modal form .form-grid > .form-section {
+  flex-basis: calc(100% + var(--form-pad) * 2);
+}
+@media (max-width: 560px) {
+  .form-grid .field,
+  .form-row .field {
+    flex-basis: 100%;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* ── 2 Dialog sizes ───────────────────────────────────────────────────────
+   A dialog takes the width its content needs, between a readable minimum and its kind's
+   maximum: a small form or a confirmation stays small; a detail view or a form with a
+   table opens wider. The body scrolls inside; the dialog never outgrows the window. */
+:is(.modal, .modal.wide, .modal.wide.full) {
+  --modal-max: 640px;
+  width: max-content;
+  min-width: min(440px, 100%);
+  max-width: min(var(--modal-max), 100%);
+  max-height: min(90vh, calc(100dvh - 32px));
+}
+.modal.wide {
+  --modal-max: 1060px;
+}
+.modal.wide.review {
+  --modal-max: 980px;
+}
+.modal.wide.full {
+  --modal-max: 1260px;
+}
+.overlay {
+  padding: 16px;
+}
+.modal-body {
+  padding: 12px 14px;
+}
+.modal-head {
+  padding: 10px 14px;
+}
+.modal-head.band {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.modal-foot {
+  padding: 8px 14px;
+  gap: 8px;
+}
+
+/* ── 3 Buttons ────────────────────────────────────────────────────────────
+   Two sizes only: 32px in a dialog footer or a page action, 28px in a toolbar or a table.
+   The colour says what the action does, the same on every screen:
+     primary (blue fill) create, save, approve · secondary (blue outline) cancel, view, + Row
+     danger (red fill) reject, delete · danger outline · warning (amber) push back / return.
+   The customer queue's buttons (.cq-button) are drawn as the shared ones. */
+.button,
+.cq-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-height);
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.button.small,
+.cq-button,
+.table-tools .button,
+.cq-toolbar .cq-button {
+  min-height: var(--control-height-sm);
+  padding: 0 12px;
+  font-size: var(--text-sm);
+}
+.modal-foot .button,
+.cq-dialog-foot .cq-button,
+.cq-dialog-foot .button {
+  min-height: var(--control-height);
+  padding: 0 16px;
+  font-size: var(--text-md);
+}
+.button svg,
+.cq-button svg {
+  width: 15px;
+  height: 15px;
+}
+/* Every button is an outline in its action's colour, its words in the same colour; on
+   hover (and while pressed) it fills with that colour, so the user sees what they are about
+   to do (human, 2026-10-29: "only the border with different color and its text in the same
+   color … when we hover … fill the color"). The colour says what the action does, the same
+   on every screen:
+     primary  blue    save, create, approve, submit, edit & resubmit
+     neutral  grey    cancel, close, view, memo, edit, + Row, toolbar actions
+     danger   red     reject, delete
+     warning  amber   pushback, return, reverse
+   The older per-screen fills (Button.jsx variants, the customer queue's .cq-button, page
+   sheets) are overridden here so no screen keeps a filled button of its own. */
+:root {
+  --btn-primary: #1265c8;
+  --btn-primary-fill: #1265c8;
+  --btn-neutral: #4a5d75;
+  --btn-neutral-fill: #4a5d75;
+  --btn-danger: #b42318;
+  --btn-danger-fill: #c53b3b;
+  --btn-warning: #8a5a00;
+  --btn-warning-fill: #e5a900;
+  --btn-on-fill: #ffffff;
+  --btn-on-warning: #000000;
+}
+:root[data-theme="dark"] {
+  --btn-primary: #4fa9f0;
+  --btn-primary-fill: #1c6fd4;
+  --btn-neutral: #a9c2dd;
+  --btn-neutral-fill: #3c4b5c;
+  --btn-danger: #ff8f85;
+  --btn-danger-fill: #b83c3c;
+  --btn-warning: #f0b829;
+  --btn-warning-fill: #f0b829;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --btn-primary: #4fa9f0;
+    --btn-primary-fill: #1c6fd4;
+    --btn-neutral: #a9c2dd;
+    --btn-neutral-fill: #3c4b5c;
+    --btn-danger: #ff8f85;
+    --btn-danger-fill: #b83c3c;
+    --btn-warning: #f0b829;
+    --btn-warning-fill: #f0b829;
+  }
+}
+/* The action's colour: primary unless marked otherwise. */
+.button,
+.cq-button.primary {
+  --btn: var(--btn-primary);
+  --btn-fill: var(--btn-primary-fill);
+  --btn-on: var(--btn-on-fill);
+}
+.button.secondary,
+.cq-button,
+.cq-button.ghost {
+  --btn: var(--btn-neutral);
+  --btn-fill: var(--btn-neutral-fill);
+  --btn-on: var(--btn-on-fill);
+}
+.button.danger,
+.button.secondary.danger,
+.cq-button.danger,
+.cq-button.danger-outline {
+  --btn: var(--btn-danger);
+  --btn-fill: var(--btn-danger-fill);
+  --btn-on: var(--btn-on-fill);
+}
+.button.warning,
+.cq-button.warning {
+  --btn: var(--btn-warning);
+  --btn-fill: var(--btn-warning-fill);
+  --btn-on: var(--btn-on-warning);
+}
+.cq-button.primary {
+  --btn: var(--btn-primary);
+  --btn-fill: var(--btn-primary-fill);
+}
+/* The outline … */
+.button,
+.cq-button {
+  border: 1px solid var(--btn) !important;
+  background: transparent !important;
+  color: var(--btn) !important;
+  filter: none !important;
+}
+/* … filled on hover, focus by keyboard and press. */
+.button:hover:not(:disabled),
+.cq-button:hover:not(:disabled),
+.button:focus-visible:not(:disabled),
+.cq-button:focus-visible:not(:disabled),
+.button:active:not(:disabled),
+.cq-button:active:not(:disabled) {
+  border-color: var(--btn-fill) !important;
+  background: var(--btn-fill) !important;
+  color: var(--btn-on) !important;
+}
+.button:active:not(:disabled),
+.cq-button:active:not(:disabled) {
+  filter: brightness(0.92) !important;
+}
+.button svg,
+.cq-button svg {
+  color: currentColor;
+}
+.cq-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.button:disabled,
+.cq-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.button:disabled:has(.loading-dots) {
+  opacity: 0.85;
+  cursor: progress;
+}
+/* Screens that drew their own button sizes now take the two shared ones: the small size
+   in toolbars, tables, entry grids and beside an input; the regular size for a footer or a
+   page's own actions. (`:not(.u-x)` only weighs the footer rule above the toolbar one.) */
+:is(.table-tools, .data-table.compact .table-tools, .table-layoutbar, .cq-toolbar, .cq-toolbar .table-layoutbar, .rc-entry, .pp-page, .pp-dialog, .inv-data .table-tools, .vr-inline, .ld-filters)
+  :is(.button, .button.small) {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 12px;
+  font-size: var(--text-sm);
+}
+:is(.modal-foot, .ra-foot, .ra-review .ra-foot, .rc-entry-foot, .dpd-actions, .vr-actions, .vr-success, .cq-dialog-foot)
+  :is(.button, .button.small):not(.u-x) {
+  height: auto;
+  min-height: var(--control-height);
+  padding: 0 16px;
+  font-size: var(--text-md);
+}
+/* Footer actions: one row, right-aligned, the same gap everywhere. */
+.modal-foot,
+.cq-dialog-foot,
+.button-row {
+  gap: 8px;
+}
+
+/* ── 4 Errors and warnings ────────────────────────────────────────────────
+   Every error and warning message reads in the one red: messages under fields, the
+   error boxes, SAP's and the API's refusals, duplicate ISIN warnings, cautions. Success
+   and information keep their own colours. */
+.error,
+.error *:not(button):not(.button),
+.global-error span,
+small[role="alert"],
+small[role="alert"] em,
+.field small[role="alert"],
+.field small[role="alert"] em,
+.form-grid small[role="alert"],
+.form-grid small[role="alert"] em,
+.warn-text,
+.field .warn-text,
+.ld-err,
+.ld-warn,
+.rc-err,
+.pp-warn,
+.vr-verify-error,
+.vr-check-error,
+.vr-check-error em,
+.vr-doc-error,
+.cq-dialog-error,
+.cq-dialog-error *,
+.cq-modal-warning,
+.layout-error,
+.danger-text,
+.splash-step.error,
+.notice.amber,
+.notice.amber *:not(button):not(.button),
+.result-error .result-lines {
+  color: var(--text-danger);
+}
+.notice.amber {
+  border-color: var(--status-error-border);
+  border-left-color: var(--status-error);
+  background: var(--status-error-soft);
+}
+.toast.warning {
+  --tone: var(--status-error);
+  --tone-soft: var(--status-error-soft);
+}
+.toast.warning > span {
+  color: var(--text-danger);
+}
+/* An invalid field: red edge, red label marker; its words stay red under it. */
+.has-error :is(input, select, textarea, .combo-trigger),
+:is(input, select, textarea)[aria-invalid="true"],
+.combo-trigger[aria-invalid="true"] {
+  border-color: var(--status-error);
+}
+
+/* ── 5 Total rows ─────────────────────────────────────────────────────────
+   Every total and subtotal row of every table: #FFFFCC across the whole row, label and
+   figures, dark figures in either theme so they stay readable. Summary cards are not rows
+   and keep their own look. */
+tfoot tr td,
+tfoot tr th,
+tr.total-row td,
+tr.table-subtotal td,
+tr.pp-total td,
+.inv-data tbody tr.inv-subtotal td,
+.dpd-analysis tfoot th {
+  background: var(--total-row-bg) !important;
+  color: var(--total-row-text) !important;
+  font-weight: 700;
+}
+tfoot tr:first-child td,
+tfoot tr:first-child th,
+tr.total-row td,
+tr.table-subtotal td,
+tr.pp-total td {
+  border-top: 1px solid var(--total-row-border);
+}
+tfoot .table-total-label {
+  color: var(--total-row-text);
+}
+
+/* ── 6 Detail views ───────────────────────────────────────────────────────
+   Label over value with no gap between them, groups only as tall as what they hold. */
+.details-grid {
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.details-grid > div {
+  padding-left: 8px;
+}
+.details-grid dt {
+  margin-bottom: 1px;
+}
+.detail-section {
+  margin-bottom: 8px;
+}
+.detail-section > h3,
+.detail-section h3 {
+  margin-bottom: 6px;
+  font-size: var(--text-md);
+}
+.detail-heading {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+}
+.detail-stats {
+  margin: 10px 0;
+  padding: 10px 12px;
+  gap: 10px;
+}
+/* The customer record: no fixed body height, compact sections and fields. */
+.cq-dialog {
+  width: min(900px, 100%);
+  max-height: min(92vh, calc(100dvh - 32px));
+}
+.cq-dialog-head {
+  padding: 12px 14px;
+}
+.cq-dialog-body {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 12px 14px;
+}
+.cq-section {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+}
+.cq-section h4 {
+  height: auto;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+}
+.cq-section-grid {
+  gap: 8px 16px;
+}
+.cq-field span {
+  margin-bottom: 1px;
+}
+.cq-dialog-foot {
+  padding: 8px 14px;
+}
+
+/* ── 7 Typography ─────────────────────────────────────────────────────────
+   One family everywhere (--font-sans, Inter: the application's own); SAP numbers keep
+   aligned figures through tabular numerals rather than a second, monospaced face. */
+.toast-number,
+.cq-sapno,
+.mono,
+code {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.modal-head h2,
+.cq-dialog-id h3 {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+/* ── Record pop-ups (customer request, portal application) ──────────────
+   The shared dialog at a record's width: three label / value columns, not the full
+   detail width, so a customer's details read without empty space beside them. */
+.modal:has(.record-body) {
+  --modal-max: 840px;
+}
+.record-sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.record-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.record-body > .detail-section:last-child {
+  margin-bottom: 0;
+}
+.record-foot {
+  justify-content: flex-end;
+}
+.record-foot > .muted:first-child {
+  margin-right: auto;
+}
+.record-docs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.record-docs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.record-docs li > span {
+  min-width: 140px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* A label / value grid on a page (Settings' lending policy): as many columns as fit. */
+.panel .details-grid {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  margin-bottom: 0;
+  box-shadow: none;
+}
+/* A record pop-up's footer: Close on the left, the role's actions together on the right. */
+.record-foot {
+  justify-content: space-between;
+}
+.record-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

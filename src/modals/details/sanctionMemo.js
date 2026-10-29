@@ -4,7 +4,7 @@
  * name; 1. Sanction Overview; 2. Financial Terms; 3. Recommendations; 4. Terms and
  * Conditions; the three signature blocks (Prepared, Reviewed, Approved By), left blank to
  * sign. Before the checker's approval SAP has given no Sanction No, so the maker's memo
- * says the sanction is pending approval and names the Sanction Request No. instead.
+ * says the sanction is pending approval and names the Request Id instead.
  * Pure: the tests run it without a browser.
  *
  *   sanctionMemoPdf({ date, customerNo, customerName, sanctionNo, requestNo, productCategory,
@@ -74,12 +74,12 @@ export const applicationOfSanction = (s, p) => ({
   endDate: s.EndDate,
   penalCharges: s.PenalCharges,
 });
-/* The file's name: the Sanction No once approved, else the Sanction Request No. */
+/* The file's name: the Sanction No once approved, else the Request Id */
 export const memoFileName = (m) => `Sanction_Memo_${m.sanctionNo || `Request_${m.requestNo || "draft"}`}.pdf`;
 
 /* The memo's "Sanction Details": SAP's Sanction No once approved, else pending. */
 export const sanctionDetails = (m) =>
-  m.sanctionNo ? [m.sanctionNo, m.customerName].filter(Boolean).join(" - ") : `Pending approval${m.requestNo ? ` (Sanction Request No. ${m.requestNo})` : ""}`;
+  m.sanctionNo ? [m.sanctionNo, m.customerName].filter(Boolean).join(" - ") : `Pending approval${m.requestNo ? ` (Request Id ${m.requestNo})` : ""}`;
 
 export function sanctionMemoPdf(m) {
   const doc = pdfDocument();

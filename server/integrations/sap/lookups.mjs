@@ -75,15 +75,17 @@ export async function readBusinessPartners(service = lasSancService()) {
 /*
  * proposalCreate's SAP half, run by prepareCommand before the transaction opens. The
  * browser sends only the two codes; the partner's name and type, and the fact that both
- * codes exist, are taken from SAP here and never from the request.
+ * codes exist, are taken from SAP here and never from the request. `knownPartners`: the
+ * business partner list already read from SAP in this same request (the workspace's,
+ * sap-workspace.mjs sapRows), so the whole businessPartnerSet is not read a second time.
  */
-export async function prepareApplication(b, service) {
+export async function prepareApplication(b, service, knownPartners) {
   if (b.partner === undefined || b.partner === null || b.partner === "") return undefined;
   service ??= lasSancService();
   const partner = String(b.partner).trim(),
     companyCode = String(b.companyCode ?? "").trim();
   if (!companyCode) throw new DomainError("Select a company code.");
-  const [codes, partners] = await Promise.all([readCompanyCodes(service), readBusinessPartners(service)]);
+  const [codes, partners] = await Promise.all([readCompanyCodes(service), knownPartners ?? readBusinessPartners(service)]);
   if (!codes.some((c) => c.code === companyCode))
     throw new DomainError(`Company code ${companyCode} is not in SAP's company code list.`);
   const bp = partners.find((p) => p.partner === partner);

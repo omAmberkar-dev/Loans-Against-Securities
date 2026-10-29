@@ -10,7 +10,7 @@
  * application's max loan is their total. "+" adds a line; ticked lines can be deleted
  * together.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "../components/Button.jsx";
@@ -35,6 +35,15 @@ export const newLine = () => ({
   securityId: "",
   quantity: "",
   collateralValue: "",
+});
+/* A saved line (the application as SAP holds it) as the form holds it, for an edit: its
+   security by the collateral master's id, the quantity and per-unit value as typed. */
+export const lineFrom = (l) => ({
+  key: ++seq,
+  productType: l.productType || "",
+  securityId: l.entitySet ? `${l.entitySet}/${l.securityClass}` : "",
+  quantity: l.quantity == null ? "" : String(l.quantity),
+  collateralValue: (l.unitValue ?? l.value) == null ? "" : indian(l.unitValue ?? l.value),
 });
 /* A quantity as typed → units, or null when it is not a positive number (up to three
    decimals, for mutual fund units). */
@@ -91,6 +100,14 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
       master.problem = problem;
     },
   );
+  /* Lines the form opened with (an edit) are valued from the master, which arrives after
+     them: once it has, the form is told, so its max loan and totals are worked out at once
+     rather than at the user's first change (human, 2026-10-29). */
+  const latest = useRef(lines);
+  latest.current = lines;
+  useEffect(() => {
+    if (!records.loading && latest.current.some((l) => l.securityId)) onChange([...latest.current]);
+  }, [records.loading]);
   const set = (key, patch) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const remove = () => {

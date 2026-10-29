@@ -1,22 +1,25 @@
 /*
- * One application from the Customer Onboarding portal, laid out as the Customer Request
- * dialog (CustomerRequestDialog.jsx): a tinted header, tabs of bordered sections with every
- * detail the portal returns (the Demat section included), its documents (each opened in the
- * app through the portal's content endpoint) and a footer with the actions of the queue it is
- * in: the maker's Reject, Return to Customer and Submit for Approval; the checker's Reject,
+ * One application from the Customer Onboarding portal, in the shared dialog as the Customer
+ * Request record (CustomerRequestDialog.jsx): the header band, the label / value sections of
+ * every detail the portal returns (the Demat section included) one under another, its
+ * documents (each opened in the app through the portal's content endpoint) and a footer with
+ * the actions of the queue it is in: the maker's Reject, Return to Customer and Submit for Approval; the checker's Reject,
  * Return and Approve. `role` is the queue the application is in, when this user may act there.
  * The portal's own message is shown when an action is refused (409: it moved meanwhile).
  * An approved application shows its SAP customer (found by its portal id); one approved
  * without it gets Create SAP Customer, for a checker (`canCreateSap`).
  */
 import React, { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { AlertCircle, CheckCircle2, ExternalLink, RotateCcw, Send, UserPlus, X, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, RotateCcw, Send, UserPlus, XCircle } from "lucide-react";
+import { Button } from "../../components/Button.jsx";
+import { Modal } from "../../components/Modal.jsx";
+import { details, section } from "../../modals/details/detailsGrid.jsx";
+import { alphaOut } from "../../utils/sapNumber.js";
 import { actOnPortalApplication, createPortalSapCustomer, getPortalApplication, getPortalDocument, getPortalSapCustomer } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
 import { PortalRejectDialog, PortalReturnDialog } from "./PortalActionDialogs.jsx";
-import { StatusBadge, initials } from "./cqShared.jsx";
+import { StatusBadge } from "./cqShared.jsx";
 
 const maskAccount = (n = "") => (n ? `•••• •••• ${String(n).slice(-4)}` : "");
 const stamp = (v) => {
@@ -119,26 +122,9 @@ function tabs(a, d, sap) {
   ];
 }
 
-const Field = ({ label, value, mono, wide }) => (
-  <div className={"cq-field" + (wide ? " wide" : "")}>
-    <span>{label}</span>
-    <b className={(value || value === 0 ? "" : "empty ") + (mono ? "mono" : "")}>{value || value === 0 ? value : "—"}</b>
-  </div>
-);
-const Section = ({ title, children }) => (
-  <section className="cq-section">
-    <h4>
-      <i />
-      {title}
-    </h4>
-    <div className="cq-section-grid">{children}</div>
-  </section>
-);
-
 export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClose }) {
   const [app, setApp] = useState(null);
   const [loadError, setLoadError] = useState("");
-  const [active, setActive] = useState(0);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [rejecting, setRejecting] = useState(false);
@@ -161,18 +147,8 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   };
   useEffect(load, [id]);
 
-  // Esc closes this dialog only when nothing is open over it.
+  // Esc and the backdrop close this dialog only when nothing is open over it.
   const covered = rejecting || returning || viewer;
-  useEffect(() => {
-    const keys = (e) => e.key === "Escape" && !covered && onClose();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", keys);
-    return () => {
-      document.body.style.overflow = overflow;
-      document.removeEventListener("keydown", keys);
-    };
-  }, [onClose, covered]);
   useEffect(() => () => viewer && URL.revokeObjectURL(viewer.url), [viewer]);
 
   /* One action through the portal; on success the queue reloads and this closes. */
@@ -219,134 +195,116 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   }
 
   const name = app?.legal_name || "Portal application";
-  const all = app ? tabs(app, app.details || {}, sap) : [];
-  const labels = [...all.map((t) => t.label), "Supporting Documents"];
+  const sections = app ? tabs(app, app.details || {}, sap).flatMap((t) => t.sections) : [];
 
-  return createPortal(
-    <div className="overlay cq-overlay" onMouseDown={(e) => e.target === e.currentTarget && !covered && onClose()}>
-      <div className="cq cq-dialog" role="dialog" aria-modal="true" aria-label={`Portal application: ${name}`}>
-        <header className="cq-dialog-head">
-          <div className="cq-dialog-id">
-            <span className="cq-avatar large">{initials(name)}</span>
-            <div>
-              <p>Portal Application</p>
-              <h3>{name}</h3>
-            </div>
-          </div>
-          <div className="cq-dialog-chips">
-            {app && <span className="cq-chip">#{app.id}</span>}
-            {app?.submission_round > 1 && <span className="cq-chip">Round {app.submission_round}</span>}
-            {sap && <span className="cq-chip">SAP Customer {sap}</span>}
-            {app && <StatusBadge value={portalStatus(app.status)} bordered />}
-            <button type="button" className="cq-close" aria-label="Close" onClick={onClose}>
-              <X size={18} />
-            </button>
-          </div>
-        </header>
-
+  /* The shared dialog, as the customer record and every other pop-up (human, 2026-10-29):
+     the details in label / value sections one under another, the documents, the actions. */
+  return (
+    <>
+    <Modal
+      title={name}
+      subtitle={
+        app && (
+          <span className="record-sub">
+            Portal Application #{app.id}
+            {app.submission_round > 1 ? ` · Round ${app.submission_round}` : ""}
+            {sap ? ` · SAP Customer No. ${alphaOut(sap)}` : ""} <StatusBadge value={portalStatus(app.status)} />
+          </span>
+        )
+      }
+      wide="review"
+      onClose={() => !covered && onClose()}
+    >
+      <div className="modal-body record-body">
         {(error || loadError) && (
-          <div className="cq-dialog-error" role="alert">
-            <AlertCircle size={16} />
-            <div>{error || loadError}</div>
+          <div className="error" role="alert">
+            {error || loadError}{" "}
             {loadError && (
-              <button type="button" className="cq-retry" onClick={load}>
+              <button type="button" className="text-button" onClick={load}>
                 Retry
               </button>
             )}
           </div>
         )}
-
-        {!app ? (
-          !loadError && (
-            <div className="cq-dialog-body">
-              <p className="cq-modal-note">
+        {!app
+          ? !loadError && (
+              <p className="muted">
                 <Loader /> Loading the application from the portal…
               </p>
-            </div>
-          )
-        ) : (
-          <>
-            <div className="cq-tabs inset" role="tablist">
-              {labels.map((label, i) => (
-                <button key={label} type="button" role="tab" aria-selected={active === i} className={active === i ? "active" : ""} onClick={() => setActive(i)}>
-                  {label}
-                </button>
+            )
+          : (
+            <>
+              {sections.map((s) => (
+                <React.Fragment key={s.title}>{details(s.fields.map(([label, value]) => [label, value]), s.title)}</React.Fragment>
               ))}
-            </div>
-            <div className="cq-dialog-body">
-              {active < all.length ? (
-                all[active].sections.map((s) => (
-                  <Section key={s.title} title={s.title}>
-                    {s.fields.map(([label, value, kind]) => (
-                      <Field key={label} label={label} value={value} wide={kind === "wide"} mono={kind === "mono"} />
-                    ))}
-                  </Section>
-                ))
-              ) : (
-                <Section title="Supporting Documents">
-                  {app.documents === null ? (
-                    <Field label="Documents" value="The portal's document storage is not configured, so its documents cannot be listed." wide />
-                  ) : app.documents.length === 0 ? (
-                    <Field label="Attached" value="" />
-                  ) : (
-                    app.documents.map((doc) => (
-                      <div key={doc.blob_name} className="cq-field wide pa-doc">
+              {section(
+                "Supporting Documents",
+                app.documents === null ? (
+                  <p className="muted">The portal's document storage is not configured, so its documents cannot be listed.</p>
+                ) : app.documents.length === 0 ? (
+                  <p className="muted">No documents attached.</p>
+                ) : (
+                  <ul className="record-docs">
+                    {app.documents.map((doc) => (
+                      <li key={doc.blob_name} className="pa-doc">
                         <span>{doc.type || "Document"}</span>
                         <button type="button" className="table-link" disabled={!!opening} onClick={() => openDocument(doc)}>
                           {opening === doc.blob_name ? <Loader /> : <ExternalLink size={13} />} {doc.original_name || doc.blob_name}
                           {doc.size != null && <small> · {size(doc.size)}</small>}
                         </button>
-                      </div>
-                    ))
-                  )}
-                </Section>
+                      </li>
+                    ))}
+                  </ul>
+                ),
               )}
-            </div>
-
-            {canCreateSap && sap === null && (
-              <footer className="cq-dialog-foot">
-                <span className="cq-modal-note">Approved on the portal, but SAP has no customer for it yet.</span>
-                <button type="button" className="cq-button primary" disabled={!!busy} onClick={createSap}>
-                  {busy === "sap" ? (
-                    <>
-                      <Loader /> Creating in SAP…
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={14} /> Create SAP Customer
-                    </>
-                  )}
-                </button>
-              </footer>
-            )}
-            {role && (
-              <footer className="cq-dialog-foot">
-                <button type="button" className="cq-button danger-outline" disabled={!!busy} onClick={() => setRejecting(true)}>
-                  <XCircle size={14} /> Reject
-                </button>
-                <button type="button" className="cq-button warning" disabled={!!busy} onClick={() => setReturning(true)}>
-                  <RotateCcw size={14} /> {role === "maker" ? "Return to Customer" : "Return"}
-                </button>
-                <button type="button" className="cq-button primary" disabled={!!busy} onClick={() => act(role === "maker" ? "submit" : "approve")}>
-                  {busy === "submit" || busy === "approve" ? (
-                    <>
-                      <Loader /> {role === "maker" ? "Submitting…" : "Approving…"}
-                    </>
-                  ) : role === "maker" ? (
-                    <>
-                      <Send size={14} /> Submit for Approval
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={14} /> Approve
-                    </>
-                  )}
-                </button>
-              </footer>
-            )}
-          </>
-        )}
+            </>
+          )}
       </div>
+      {/* Close, then the queue's actions in the order every screen uses (human, 2026-10-29):
+          Reject, Pushback (return), then the approving action. */}
+      <footer className="modal-foot record-foot">
+        <Button secondary onClick={() => !covered && onClose()}>
+          Close
+        </Button>
+        <span className="record-actions">
+      {app && canCreateSap && sap === null && (
+        <>
+          <span className="muted">Approved on the portal, but SAP has no customer for it yet.</span>
+          <Button loading={busy === "sap"} disabled={!!busy} onClick={createSap}>
+            {busy === "sap" ? "Creating in SAP…" : (
+              <>
+                <UserPlus size={14} /> Create SAP Customer
+              </>
+            )}
+          </Button>
+        </>
+      )}
+      {app && role && (
+        <>
+          <Button secondary danger disabled={!!busy} onClick={() => setRejecting(true)}>
+            <XCircle size={14} /> Reject
+          </Button>
+          <Button warning disabled={!!busy} onClick={() => setReturning(true)}>
+            <RotateCcw size={14} /> {role === "maker" ? "Return to Customer" : "Pushback"}
+          </Button>
+          <Button loading={busy === "submit" || busy === "approve"} disabled={!!busy} onClick={() => act(role === "maker" ? "submit" : "approve")}>
+            {busy === "submit" || busy === "approve" ? (
+              role === "maker" ? "Submitting…" : "Approving…"
+            ) : role === "maker" ? (
+              <>
+                <Send size={14} /> Submit for Approval
+              </>
+            ) : (
+              <>
+                <CheckCircle2 size={14} /> Approve
+              </>
+            )}
+          </Button>
+        </>
+      )}
+        </span>
+      </footer>
+    </Modal>
       {rejecting && (
         <PortalRejectDialog
           app={app}
@@ -373,7 +331,6 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
         />
       )}
       {viewer && <PdfViewer title={viewer.name} subtitle={name} url={viewer.url} fileName={viewer.name} onClose={() => setViewer(null)} />}
-    </div>,
-    document.body,
+    </>
   );
 }

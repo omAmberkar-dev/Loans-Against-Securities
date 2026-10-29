@@ -2,6 +2,7 @@
  * Column definitions shared by the list screens and the reports:
  * mc applications · cc customers · lc loans · cols collateral · requestCols requests.
  */
+import { alphaOut } from "../utils/sapNumber.js";
 import React from "react";
 import { Badge } from "../components/Badge.jsx";
 import { date, day, num } from "../utils/format.js";
@@ -10,8 +11,8 @@ export function tableColumns(workspace) {
   const mc = [
     {
       key: "sapSrNo",
-      label: "Sanction Request No.",
-      render: (r) => <b>{r.sapSrNo || r.id}</b>,
+      label: "Request Id",
+      render: (r) => <b>{alphaOut(r.sapSrNo) || r.id}</b>,
       export: (r) => r.sapSrNo || r.id,
     },
     { key: "sanctionName", label: "Sanction name" },
@@ -91,7 +92,7 @@ export function tableColumns(workspace) {
     {
       key: "sanctionNo",
       label: "Facility No",
-      render: (r) => <b>{r.sanctionNo || "No facility no."}</b>,
+      render: (r) => <b>{alphaOut(r.sanctionNo) || "No facility no."}</b>,
       export: (r) => r.sanctionNo || "",
     },
     { key: "deals", label: "Drawdown No", render: (r) => r.deals || "Not assigned yet" },

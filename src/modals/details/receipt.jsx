@@ -8,7 +8,7 @@ import { Button } from "../../components/Button.jsx";
 import { date, money } from "../../utils/format.js";
 import { AllocationHistoryTable, historyNote } from "./receiptAllocation.jsx";
 import { ReceiptAmountLink, allocatedOf } from "../../pages/collections/ReceiptAmountLink.jsx";
-import { purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
+import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
 import { details, section } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 /* Approve, with the loader while SAP approves it (and never sent twice). */
@@ -64,7 +64,8 @@ export function receiptDetail(workspace) {
         ],
         "Payment",
       )}
-      {details(
+      {/* Who decided it, once someone has: nothing to show while it awaits approval. */}
+      {r.status !== RECEIPT_STATUS.awaiting && details(
         [
           ["Maker", r.createdBy],
           ["Approved by", r.approvedBy && `${r.approvedBy} on ${date(r.approvedOn)}`],
@@ -96,8 +97,8 @@ export function receiptDetail(workspace) {
           <Button secondary danger disabled={busy || own} tip={own ? "You submitted this receipt; another user must decide it." : undefined} onClick={() => rejectReceipt(r)}>
             Reject
           </Button>
-          <Button secondary disabled={busy || own} tip={own ? "You submitted this receipt; another user must decide it." : undefined} onClick={() => returnReceipt(r)}>
-            Push Back
+          <Button warning disabled={busy || own} tip={own ? "You submitted this receipt; another user must decide it." : undefined} onClick={() => returnReceipt(r)}>
+            Pushback
           </Button>
           <ApproveReceipt id={r.id} run={run} disabled={busy || own} tip={own ? "You submitted this receipt; another user must decide it." : undefined} />
         </>

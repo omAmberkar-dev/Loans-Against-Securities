@@ -8,7 +8,7 @@ import { dMonY, dmy, memoFileName, memoOf, sanctionDetails, sanctionMemoPdf } fr
 
 /*
  * The Sanction Memo (human, 2026-10-15), in the layout of Sanction_Memo_100440.pdf, for the
- * maker and the checker: pending approval it names the Sanction Request No.; approved, SAP's
+ * maker and the checker: pending approval it names the Request Id; approved, SAP's
  * Sanction No.
  */
 const bundle = build({
@@ -58,7 +58,7 @@ test("the memo's values: customer, sanction (pending or SAP's number), product, 
     endDate: "2027-03-31",
     additionalRate: "",
   });
-  assert.equal(sanctionDetails(m), "Pending approval (Sanction Request No. 10000059)");
+  assert.equal(sanctionDetails(m), "Pending approval (Request Id 10000059)");
   assert.equal(sanctionDetails({ ...m, sanctionNo: "100440" }), "100440 - Grand Meridian International Capital");
   assert.deepEqual([memoFileName(m), memoFileName({ ...m, sanctionNo: "100440" })], ["Sanction_Memo_Request_10000059.pdf", "Sanction_Memo_100440.pdf"]);
   assert.deepEqual([dmy("2026-10-15"), dMonY("2026-04-01"), dMonY("2027-03-31")], ["15-10-2026", "1-Apr-2026", "31-Mar-2027"]);
@@ -111,7 +111,7 @@ test("the memo PDF: the sample's sections, rows and wording", () => {
   assert.ok(s.some((v) => v.startsWith("1. Premature withdrawal")));
   // Pending: no Sanction No; "-" for no additional rate; a LAS product name with its "·".
   const pending = shown(sanctionMemoPdf(memoOf(APP, { productName: "Credit Line · Regular", today: "2026-10-15" })));
-  assert.ok(pending.includes("Pending approval (Sanction Request No. 10000059)"));
+  assert.ok(pending.includes("Pending approval (Request Id 10000059)"));
   assert.ok(pending.includes("-"));
   assert.ok(pending.includes("Credit Line · Regular"));
 });
@@ -176,7 +176,7 @@ async function openApp(user, app, sanctions = []) {
 }
 
 test("maker and checker: the Sanction memo on the application and on the sanction, shown and downloadable; the Sanction No once approved", async () => {
-  // An application pending approval: no Sanction No yet, the Sanction Request No. instead.
+  // An application pending approval: no Sanction No yet, the Request Id instead.
   const pending = { sapSrNo: "10000059", companyCode: "9990", partner: "0700000607", partnerDesc: "Grand Meridian International Capital", loanType: "LAS", sanctionNo: "", sanction: 1000000, startDate: "2026-04-01", endDate: "2027-03-31" };
   for (const user of [{ username: "maker", role: "maker" }, { username: "checker", role: "checker" }]) {
     const a = await openApp(user, pending);
@@ -184,7 +184,7 @@ test("maker and checker: the Sanction memo on the application and on the sanctio
     assert.equal(viewer.querySelector(".modal-head h2").textContent, "Sanction Memo");
     assert.match(viewer.textContent, /Pending approval: SAP gives the Sanction No when the checker approves/);
     assert.equal(viewer.querySelector("iframe").getAttribute("src"), "blob:memo-1");
-    assert.ok(pdf.includes("Pending approval (Sanction Request No. 10000059)"), user.role);
+    assert.ok(pdf.includes("Pending approval (Request Id 10000059)"), user.role);
     assert.ok(pdf.includes("LAS - Facility - Loan Against Sec"));
     assert.ok(pdf.includes("10,00,000.00"));
     [...viewer.querySelectorAll("button")].find((b) => b.textContent.trim() === "Download").click();

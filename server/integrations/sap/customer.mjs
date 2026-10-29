@@ -3,14 +3,14 @@ import { cinApplies } from "../../services/vendor-request-rules.mjs";
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
 import { ensureSiAuthorizations } from "./si-authorizations.mjs";
-import { DomainError, checkOpsApprovalAllowed, permissions } from "../../services/index.mjs";
+import { DomainError, checkOpsApprovalAllowed, command, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, drawdownRowPath, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
-import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction } from "./loan-sanction.mjs";
-import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./fee-register.mjs";
+import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction, updateApplicationLines } from "./loan-sanction.mjs";
+import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow, updateFeeRow } from "./fee-register.mjs";
 import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
@@ -442,9 +442,15 @@ export async function prepareCommand(s, u, action, b, configPath) {
   if (action === "proposalCreate") {
     const bpService = configPath ? lasSancService(configPath) : undefined;
     const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;
+    /* Both lists as the workspace read them from SAP at the start of this same request
+       (sap-workspace.mjs sapRows): the business partners, and the collateral master from the
+       same readCollateralMaster call. Read again here only when the workspace has none (or
+       could not read the collateral master): SAP's reads in front of a save add up, and the
+       whole businessPartnerSet was read three times per save (2026-10-29). */
+    const known = s.sapRows;
     const [found, collateralMaster] = await Promise.all([
-      prepareApplication(b, bpService),
-      lines ? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService) : undefined,
+      prepareApplication(b, bpService, known?.partners),
+      lines ? (known?.securities ?? readCollateralMaster(s, sapService("trmSecClass", configPath), bpService, known?.partners)) : undefined,
     ]);
     const pre = lines ? { ...found, collateralMaster } : found;
     /* Live mode saves the application's row in SAP first (LasSanction); SAP's serial
@@ -453,7 +459,7 @@ export async function prepareCommand(s, u, action, b, configPath) {
     if (!service) return pre;
     checkOneFee(b.fees);
     const lasSanction = await createApplicationSanction(s, u, b, pre, service);
-    // Its Fee/Charge, kept in T005 under the Sanction Request No. until the checker's Approve.
+    // Its Fee/Charge, kept in T005 under the Request Id until the checker's Approve.
     const fee = await saveFee(
       feesOf(b.fees),
       buildFeeRow({ srNo: lasSanction.srNo, belongsTo: BELONGS_TO.sanction, fee: feesOf(b.fees)[0] || {}, user: u }),
@@ -461,6 +467,41 @@ export async function prepareCommand(s, u, action, b, configPath) {
       configPath,
     );
     return { ...pre, lasSanction, ...(fee && { feeRegistered: fee }) };
+  }
+  /* The maker's edit of a pending application, or the correction of a returned one, from the
+     whole sanction form (human, 2026-10-29). Every LAS rule runs first on a throwaway copy;
+     then SAP's own rows of THIS application are brought to it: its collateral lines (T003)
+     and its fee (T005). The header (T001) follows after the commit (command.controller.mjs
+     syncApplicationSanction). Nothing new is numbered: the Request Id stays. */
+  if ((action === "proposalEdit" || action === "proposalResubmit") && (b.collateralLines !== undefined || b.fees !== undefined)) {
+    const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;
+    // The collateral master as the workspace read it in this same request, as on create.
+    const collateralMaster = lines
+      ? (s.sapRows?.securities ??
+        (await readCollateralMaster(s, sapService("trmSecClass", configPath), configPath ? lasSancService(configPath) : undefined, s.sapRows?.partners)))
+      : undefined;
+    const pre = lines ? { collateralMaster } : {};
+    checkOneFee(b.fees);
+    const draft = structuredClone(s);
+    command(draft, u, action, b, pre);
+    const before = s.proposals.find((x) => x.id === b.id);
+    const after = draft.proposals.find((x) => x.id === b.id);
+    const service = sapLasSanctionService(configPath);
+    if (!service || !before?.sapSrNo) return pre;
+    const saved = b.collateralLines !== undefined ? await updateApplicationLines(before, after, service) : [];
+    if (b.fees !== undefined) {
+      const fee = await updateFeeRow(sapService("lasFee", configPath), {
+        srNo: before.sapSrNo,
+        belongsTo: BELONGS_TO.sanction,
+        before: before.fees?.[0],
+        after: after.fees?.[0],
+        user: u,
+      }).catch((e) => {
+        throw new DomainError(`${e.message}${saved.length ? ` Already saved: ${saved.join("; ")}.` : ""} Save the edit again to finish it.`, e.status || 502);
+      });
+      if (fee) saved.push(fee);
+    }
+    return { ...pre, sanctionEdit: saved };
   }
   /* A drawdown request: its LasDrawdown row first (drawdown.mjs); SAP's SrNo is kept on
      the request. A refusal refuses the request. */

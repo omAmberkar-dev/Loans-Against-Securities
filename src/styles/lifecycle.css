@@ -51,6 +51,9 @@
   margin: 0;
   flex-shrink: 0;
 }
+.lifecycle-totals.with-attention {
+  grid-template-columns: auto auto auto auto;
+}
 .lifecycle-totals > div {
   min-width: 120px;
   padding: 0 22px;
@@ -132,9 +135,15 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
+  /* Cards open something, so they rise a little toward the pointer, as .stat does. */
   transition:
+    transform 0.18s var(--ease),
     border-color 0.18s,
     box-shadow 0.18s;
+}
+.lifecycle-phase:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 .lifecycle-phase.selected {
   border-color: var(--journey-accent);
@@ -178,6 +187,47 @@
   top: 8px;
   background: var(--surface);
   color: var(--journey-accent);
+}
+/* Work flowing on (human, 2026-10-29): the connector out of a phase that holds cases
+   carries a slow pulse toward the next one, each phase a beat after the one before.
+   Paint only; still under reduced motion. */
+@keyframes lifecycle-flow {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes lifecycle-flow-down {
+  from {
+    background-position: 0 100%;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes lifecycle-nudge {
+  50% {
+    transform: translateX(2px);
+  }
+}
+.lifecycle-phase.flowing .lifecycle-node::after {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--primary-soft-border) 40%,
+    var(--journey-accent) 50%,
+    var(--primary-soft-border) 60%
+  );
+  background-size: 250% 100%;
+  animation: lifecycle-flow 2.8s linear infinite;
+  animation-delay: calc(var(--phase, 0) * 0.45s);
+}
+.lifecycle-phase.flowing .lifecycle-node > i {
+  animation: lifecycle-nudge 2.8s var(--ease) infinite;
+  animation-delay: calc(var(--phase, 0) * 0.45s + 1.4s);
 }
 .lifecycle-phase:last-child .lifecycle-node::after,
 .lifecycle-phase:last-child .lifecycle-node > i {
@@ -223,6 +273,22 @@
   color: var(--journey-accent);
   box-shadow: var(--shadow-xs);
 }
+.lifecycle-phase-top > .lifecycle-phase-attention {
+  margin-left: auto;
+}
+.lifecycle-phase-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--status-warning-border);
+  border-radius: var(--radius-xs);
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .lifecycle-selection {
   display: inline-flex;
   align-items: center;
@@ -262,6 +328,13 @@
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
+.lifecycle-phase-amount {
+  display: block;
+  margin: -4px 0 9px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
 .lifecycle-phase.no-cases .lifecycle-phase-count > b {
   color: var(--text-tertiary);
 }
@@ -285,44 +358,111 @@
   height: 100%;
   border-radius: inherit;
   background: var(--journey-accent);
-  transition: width 0.2s;
+  transform-origin: left center;
+  transition: width 0.35s var(--ease);
+  /* grow-x is motion.css's chart-bar entrance: the shares fill in as the charts do. */
+  animation: grow-x 0.7s var(--ease) backwards;
+  animation-delay: calc(0.1s + var(--phase, 0) * 0.08s);
 }
+/* A phase's live stages (human, 2026-10-29): each one a filter on the register, with its
+   count; empty stages recede, the chosen one takes the accent. Queue links (drawdown
+   requests, margin calls) sit under them with an arrow instead of a dot. */
 .lifecycle-steps {
   list-style: none;
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: 2px;
   margin: 0;
-  padding: 12px 14px 10px;
+  padding: 8px 8px 8px;
   border-top: 1px solid var(--divider);
   font-size: var(--text-xs);
   flex: 1;
 }
-.lifecycle-steps li {
-  position: relative;
+.lifecycle-stage {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  line-height: 1.5;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  text-align: left;
+  line-height: 1.35;
+  transition:
+    background-color 0.15s var(--ease),
+    border-color 0.15s var(--ease),
+    color 0.15s var(--ease);
 }
-.lifecycle-steps li > span {
-  position: relative;
+.lifecycle-stage:hover {
+  background: var(--surface-hover);
+}
+.lifecycle-stage.selected {
+  border-color: var(--primary-soft-border);
+  background: var(--journey-tint);
+  font-weight: 600;
+}
+.lifecycle-stage.empty {
+  color: var(--text-tertiary);
+}
+.lifecycle-stage-name {
+  flex: 1;
+  min-width: 0;
+}
+.lifecycle-stage > b {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.lifecycle-stage.empty > b {
+  color: var(--text-tertiary);
+}
+.lifecycle-stage.selected > b {
+  border-color: var(--journey-accent);
+  background: var(--journey-accent);
+  color: var(--text-on-primary);
+}
+.lifecycle-stage-dot {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  margin-top: 5px;
+  width: 7px;
+  height: 7px;
   border: 1px solid var(--primary-soft-border);
   border-radius: 50%;
   background: var(--surface);
+  transition:
+    background-color 0.15s var(--ease),
+    transform 0.15s var(--ease);
 }
-.lifecycle-steps li:not(:last-child) > span::after {
-  content: "";
-  position: absolute;
-  top: 7px;
-  left: 1px;
-  width: 1px;
-  height: 15px;
-  background: var(--divider);
+.lifecycle-stage:not(.empty) .lifecycle-stage-dot {
+  border-color: var(--journey-accent);
+  background: var(--journey-accent);
+}
+.lifecycle-stage.returned:not(.empty) .lifecycle-stage-dot {
+  border-color: var(--status-warning);
+  background: var(--status-warning);
+}
+.lifecycle-stage:hover .lifecycle-stage-dot,
+.lifecycle-stage.selected .lifecycle-stage-dot {
+  transform: scale(1.25);
+}
+.lifecycle-stage.queue {
+  color: var(--text-secondary);
+}
+.lifecycle-stage.queue > svg {
+  flex-shrink: 0;
+  color: var(--journey-accent);
+}
+.lifecycle-steps li.lifecycle-queue-start {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--divider);
 }
 .lifecycle-owner {
   display: flex;
@@ -382,6 +522,123 @@
 }
 .lifecycle-register > .panel-head {
   padding: 13px 18px;
+}
+/* Waiting on you (human, 2026-10-29): an amber dot that pings, a quiet "your move". In
+   table rows it stays still (.still): a column of pulsing dots would only be noise. */
+@keyframes lifecycle-ping {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--status-warning) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+.lifecycle-attn-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  animation: lifecycle-ping 2.2s var(--ease) infinite;
+}
+.lifecycle-attn-dot.still,
+.lifecycle-total-attention:not(.on) .lifecycle-attn-dot {
+  animation: none;
+}
+.lifecycle-total-attention:not(.on) .lifecycle-attn-dot {
+  background: var(--status-neutral);
+}
+.lifecycle-total-attention dd .text-button {
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--status-warning);
+}
+.lifecycle-total-attention dd .text-button:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+.lifecycle-total-attention dd .text-button svg {
+  transition: transform 0.18s var(--ease);
+}
+.lifecycle-total-attention dd .text-button:hover:not(:disabled) svg {
+  transform: translateX(3px);
+}
+.lifecycle-register > .tabs.sub {
+  width: fit-content;
+  max-width: calc(100% - 28px);
+}
+/* A row waiting on the signed-in role: a pale amber wash and an amber edge. Body rows
+   only, so the table's total row keeps its global highlight. */
+.lifecycle-register tbody tr:has(.lifecycle-next.yours) > td {
+  background: color-mix(in srgb, var(--status-warning-soft) 70%, transparent);
+}
+.lifecycle-register tbody tr:has(.lifecycle-next.yours) > td:first-child {
+  box-shadow: inset 3px 0 0 var(--status-warning);
+}
+.lifecycle-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lifecycle-next em {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+.lifecycle-next.yours em {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+/* A record's progress: four phase segments, filled up to where it stands, growing in
+   with the row (--row comes from Table.jsx). */
+.lifecycle-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+.lifecycle-progress > i {
+  position: relative;
+  width: 16px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--chart-track);
+}
+.lifecycle-progress > i > b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--journey-accent);
+  transform-origin: left center;
+  animation: grow-x 0.6s var(--ease) backwards;
+  animation-delay: calc(0.12s + var(--row, 0) * 28ms);
+}
+.lifecycle-progress > i.current {
+  outline: 1px solid var(--primary-soft-border);
+  outline-offset: 1px;
+}
+.lifecycle-progress.returned > i.current > b {
+  background: var(--status-warning);
+}
+.lifecycle-progress.rejected > i {
+  background: var(--status-neutral-soft);
+}
+.lifecycle-progress > span {
+  margin-left: 4px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.lifecycle-row-actions {
+  display: inline-flex;
+  gap: 6px;
 }
 .lifecycle .table-footer {
   flex-wrap: wrap;
@@ -473,6 +730,9 @@
     align-self: stretch;
     grid-template-columns: 1fr 1fr 1.2fr;
   }
+  .lifecycle-totals.with-attention {
+    grid-template-columns: 1fr 1fr 1.2fr 1fr;
+  }
   .lifecycle-totals > div:first-child {
     padding-left: 0;
     border-left: 0;
@@ -556,6 +816,26 @@
   .lifecycle-node > i {
     display: none;
   }
+  .lifecycle-phase.flowing .lifecycle-node::after {
+    width: 2px;
+    height: auto;
+    background: linear-gradient(
+      180deg,
+      var(--primary-soft-border) 40%,
+      var(--journey-accent) 50%,
+      var(--primary-soft-border) 60%
+    );
+    background-size: 100% 250%;
+    animation-name: lifecycle-flow-down;
+  }
+  .lifecycle-totals.with-attention {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 12px;
+  }
+  .lifecycle-totals.with-attention > div:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
   .lifecycle-phase-select {
     padding: 12px;
   }
@@ -586,7 +866,23 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lifecycle-phase,
-  .lifecycle-share-track > i {
+  .lifecycle-share-track > i,
+  .lifecycle-stage,
+  .lifecycle-stage-dot,
+  .lifecycle-total-attention dd .text-button svg {
     transition: none;
+  }
+  .lifecycle-phase:hover,
+  .lifecycle-stage:hover .lifecycle-stage-dot,
+  .lifecycle-stage.selected .lifecycle-stage-dot,
+  .lifecycle-total-attention dd .text-button:hover svg {
+    transform: none;
+  }
+  .lifecycle-phase.flowing .lifecycle-node::after,
+  .lifecycle-phase.flowing .lifecycle-node > i,
+  .lifecycle-share-track > i,
+  .lifecycle-progress > i > b,
+  .lifecycle-attn-dot {
+    animation: none;
   }
 }

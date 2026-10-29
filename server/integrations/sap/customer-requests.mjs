@@ -401,12 +401,17 @@ export const emailTakenError = (id) =>
  * again; a request SAP does not hold is reported as not saved.
  */
 export async function createRequest(service, values, createdBy) {
-  const taken = await panTaken(service, str(values.pan).toUpperCase());
+  /* The three reads in front of the POST do not depend on each other, so they go to SAP
+     together rather than one after another (2026-10-29: every SAP read in front of a save adds
+     to its wait). Still answered in this order: the PAN's refusal, then the email's. */
+  const reads = [panTaken(service, str(values.pan).toUpperCase()), emailTaken(service, values.vendorEmail), readLimits(service)];
+  for (const r of reads) r.catch(() => {}); // each awaited below; never an unhandled rejection
+  const taken = await reads[0];
   if (taken) throw new DomainError(`A customer request for this PAN already exists in SAP (${taken}).`);
-  const emailHolder = await emailTaken(service, values.vendorEmail);
+  const emailHolder = await reads[1];
   if (emailHolder) throw emailTakenError(emailHolder);
   const id = newRequestId();
-  const row = toRow(values, { createdBy, id, limits: await readLimits(service) });
+  const row = toRow(values, { createdBy, id, limits: await reads[2] });
   const res = await sapRequest(service, "POST", SET, "", row);
   if (res.status === 201 || res.status === 200) {
     // SAP numbers the row itself (seen live 2026-10-19: 1000000009 for LAS's CR… id): read it by SAP's.

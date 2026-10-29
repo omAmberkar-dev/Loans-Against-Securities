@@ -5,6 +5,7 @@
  * (Collateral Master Maintenance), and the quantity, per-unit value and LTV from the line
  * the application saved. Each line's max loan is quantity × collateral value × LTV ÷ 100.
  */
+import { productTypeText } from "./collateralMaster.js";
 import React, { useEffect, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
 import { indian, lineValue, maxLoanAmount } from "../utils/amount.js";
@@ -137,7 +138,7 @@ export function DrawdownCollateral({ values, sanction }) {
               lines.map((l) => (
                 <tr key={l.key}>
                   <td style={cell}>{l.security}</td>
-                  <td style={cell}>{l.productType}</td>
+                  <td style={cell}>{productTypeText(l.productType)}</td>
                   <td style={cell}>{l.isin}</td>
                   <td style={cell}>{l.issuer}</td>
                   <td style={cell} className="numeric">

@@ -2,6 +2,7 @@
    Facility No (SAP's facility number, the Sanction No) is a link (onFacility): to its LAS application when it has one,
    else to a read-only note of SAP's row and why LAS has no application for it, which the
    row also says under the number. The BP is plain text. */
+import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { Table } from "../../components/Table.jsx";
@@ -149,7 +150,7 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
                   aria-label={`Open facility ${r.facilityNo || r.id}`}
                   onClick={() => onFacility(r)}
                 >
-                  {r.facilityNo || NO_FACILITY}
+                  {alphaOut(r.facilityNo) || NO_FACILITY}
                 </button>
               ),
             },

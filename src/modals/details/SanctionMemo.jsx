@@ -2,7 +2,7 @@
  * The Sanction Memo on an application, for maker and checker alike (human, 2026-10-15):
  * a button that shows the memo (sanctionMemo.js, the business's layout) in a viewer with
  * Download. Before the checker's approval it says the sanction is pending and names the
- * Sanction Request No.; once approved, SAP's Sanction No. Product Type's name is SAP's
+ * Request Id; once approved, SAP's Sanction No. Product Type's name is SAP's
  * (GET /api/sap/product-type); if SAP cannot say it, the code alone is shown.
  */
 import React, { useState } from "react";

@@ -428,3 +428,31 @@ test("a create SAP has not finished is never posted again: the retry is held unt
     finish?.();
   }
 });
+
+test("a create asks SAP only for the T002 classes, reuses the workspace's partners and the product types the form read", async () => {
+  const asked = [];
+  await live(
+    async (fake, cfg) => {
+      const { readProductTypes } = await import("../server/integrations/sap/security-class.mjs");
+      const { sapService } = await import("../server/integrations/sap/customer.mjs");
+      // The form's list (GET /api/sap/product-types), read a moment before the create.
+      await readProductTypes(sapService("trmMaster", cfg));
+      asked.length = 0;
+      const s = seed();
+      // The workspace's business partners, read at the start of the same request.
+      Object.defineProperty(s, "sapRows", { value: { partners: [{ partner: "0700000046", name: "Motherson Group LTD" }] } });
+      const { pre } = await run(s, "collateralMasterCreate", collateral(), cfg);
+      assert.equal(pre.record.securityClass, "200300");
+      // One read in front of the POST: the set's T002 classes, by SAP's own filter.
+      assert.deepEqual(asked, [["InvestmentCertificate", "Status ne '2' and (Isin ne '' or Ltv gt 0)"]]);
+      assert.equal(fake.state.requests.length, 1);
+    },
+    {
+      sets: {
+        businessPartnerSet: () => (asked.push(["businessPartnerSet"]), { status: 200, body: { d: { results: PARTNERS } } }),
+        ProductType: () => (asked.push(["ProductType"]), PRODUCT_TYPES),
+        InvestmentCertificate: (url) => (asked.push(["InvestmentCertificate", url.searchParams.get("$filter")]), heldSet("InvestmentCertificate")()),
+      },
+    },
+  );
+});

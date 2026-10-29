@@ -212,7 +212,7 @@
   width: 120px;
 }
 .rc-rows .rc-c-amount {
-  width: 110px;
+  width: 130px;
 }
 .rc-rows .combo-trigger {
   width: 100%;
@@ -391,6 +391,41 @@
 }
 .rc-criteria-note {
   margin: -6px 20px 16px;
+}
+/* The Invoice Report's criteria in the app's compact size (human, 2026-10-29: "the dropdown
+   boxes and all are huge in size … match any other page"). The shared grid above stretched
+   every field to a quarter of the card at 38px; here, as the other screens' filters, the
+   fields sit on one row that wraps, each as wide as what it holds on the app's width scale
+   (uniform.css --field-*: sm a date, md the company code, lg a customer's name), with 28px
+   controls and 12px type. Only this page: Prepayment and Receipt Allocation keep theirs. */
+.rc-criteria.inv-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  padding: 2px var(--space-6) var(--space-3);
+}
+.inv-criteria .field {
+  --fw: var(--field-md);
+  flex: 0 1 var(--fw);
+  width: var(--fw);
+  min-width: min(var(--fw), 100%);
+}
+.inv-criteria .field[data-size="sm"] {
+  --fw: var(--field-sm);
+}
+.inv-criteria .field[data-size="lg"] {
+  --fw: var(--field-lg);
+}
+.rc-criteria.inv-criteria :is(input[type="date"], .combo-trigger) {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.inv-page .rc-card > .rc-criteria-note {
+  margin: 0 var(--space-6) var(--space-3);
 }
 
 /* Receipt Allocation (ReceiptAllocation.jsx): the header totals, the tab row with the
@@ -709,12 +744,14 @@
 /* Invoice Report (InvoiceReportTab.jsx): the grouped table (one group per customer and due
    month, a dashed line where the sanction or disbursement changes, a subtotal under it),
    the status pills and flow chips, and the Post to Finance dialog's test-run notes. */
-.inv-data .table-tools .search {
-  flex: 1;
-  max-width: 380px;
+/* One compact toolbar row (search, Dues / Fees, count, layout, Export, Post to Finance). */
+.inv-data.compact > .table-tools .search {
+  flex: 1 1 240px;
+  max-width: 320px;
 }
-.inv-data .table-tools .button {
-  min-height: 31px;
+.inv-data tfoot td.inv-total-label {
+  text-align: left;
+  white-space: nowrap;
 }
 .inv-data td {
   vertical-align: middle;

@@ -30,11 +30,18 @@ export const SANCTION_COLLATERAL_TYPES = [
   { code: "23C", label: "Equity" },
   { code: "23B", label: "Mutual Fund" },
 ];
+/* A collateral product type with its description, wherever it is shown (human, 2026-10-29):
+   "23C – Equity", "23B – Mutual Fund"; another code as SAP's description gives it, or alone. */
+export const productTypeText = (code, description = "") => {
+  const c = String(code ?? "").trim();
+  const d = SANCTION_COLLATERAL_TYPES.find((t) => t.code === c)?.label || String(description ?? "").trim();
+  return c && d ? `${c} – ${d}` : c || d;
+};
 export const sanctionCollateralTypeOptions = () =>
   getSanctionCollateralTypes().then((r) =>
     SANCTION_COLLATERAL_TYPES.filter((t) => r.records.some((p) => p.code === t.code)).map((t) => ({
       value: t.code,
-      label: t.label,
+      label: productTypeText(t.code),
     })),
   );
 

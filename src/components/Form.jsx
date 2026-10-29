@@ -5,6 +5,7 @@ import { Field, ReadonlyField } from "./Field.jsx";
 import { FormSection } from "./FormSection.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
 import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
+import { fieldSize } from "../utils/fieldSize.js";
 /*
  * Opt-in field kinds on top of the plain inputs:
  *  - type "heading": a section title across the grid, not a value.
@@ -19,7 +20,9 @@ import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
  *    they arrive it reads "Loading…"; a failure, or an empty list (`empty` names
  *    it), shows under the field and blocks the save. There is no fallback list.
  *  - warn(values): a caution shown under the field that does NOT block the save (a
- *    check() message does).
+ *    check() message does). Both are red (styles/uniform.css).
+ *  - checkOnLeave: the check() and warn() messages wait until the field is first left (or
+ *    a save is tried), so a value being typed is not called wrong half-way (an ISIN).
  *  - options / load(): a pick list. Every one is a Combo (Combo.jsx): it opens
  *    downwards with a search box. Required unless `required: false`. `options` may be
  *    a function of the form's values, for a list that narrows on an earlier pick; a
@@ -39,8 +42,9 @@ import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
  *    Sanction Amount from the max loan) and kept in step with it until the user types
  *    their own; clearing the field follows the figure again. A value the form opened
  *    with (an edit) is the user's own.
- *  - row + width: consecutive fields with the same `row` share one line across the grid,
- *    each `width` wide (a CSS length; the rest share what is left).
+ *  - row: consecutive fields with the same `row` share one line across the form, each
+ *    at its own size (utils/fieldSize.js).
+ *  - size: xs … full, how wide the field is; worked out from its kind when not given.
  *  - total: a computed figure that totals other fields, shown on the total colour.
  *  - component: the field draws itself across the grid (a list of lines, say), given
  *    { value, onChange, error, values, ...props } (values: the whole form's, normalised);
@@ -297,6 +301,7 @@ export function Form({
         label={f.label}
         tip={tipOf(f)}
         amount={!!f.format}
+        size={fieldSize(f)}
         className={f.total ? "is-total" : ""}
         value={
           out[f.name] == null
@@ -311,6 +316,7 @@ export function Form({
         key={f.name}
         field={f.name}
         label={f.label}
+        size={fieldSize(f)}
         className={[f.span === 2 && "span-2", shownError(f) && "has-error"].filter(Boolean).join(" ")}
         required={f.required !== false && f.type !== "checkbox"}
         tip={tipOf(f)}
@@ -386,6 +392,7 @@ export function Form({
                     : e.target.value,
               })
             }
+            onBlur={() => f.checkOnLeave && setLeft({ ...left, [f.name]: true })}
           />
         )}{" "}
         {problem?.name === f.name ? (
@@ -399,7 +406,7 @@ export function Form({
         ) : (PARSE[f.type] || f.check) &&
         values[f.name] !== "" &&
         errors[f.name] &&
-        (left[f.name] || f.check) ? (
+        (left[f.name] || (f.check && !f.checkOnLeave)) ? (
           <small role="alert">
             <em>{errors[f.name]}</em>
           </small>
@@ -408,7 +415,14 @@ export function Form({
             <em>{errors[f.name]}</em>
           </small>
         ) : (
-          f.warn && values[f.name] !== "" && f.warn(out) && <small className="warn-text">{f.warn(out)}</small>
+          f.warn &&
+          values[f.name] !== "" &&
+          (left[f.name] || !f.checkOnLeave) &&
+          f.warn(out) && (
+            <small className="warn-text" role="alert">
+              {f.warn(out)}
+            </small>
+          )
         )}
       </Field>
     );
@@ -441,7 +455,6 @@ export function Form({
               <div
                 key={c[0].row}
                 className="form-row"
-                style={{ gridTemplateColumns: c.map((f) => f.width || "minmax(0, 1fr)").join(" ") }}
               >
                 {c.map(renderField)}
               </div>

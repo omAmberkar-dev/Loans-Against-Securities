@@ -187,7 +187,8 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   linkOf("00000043").click();
   await until(() => dialog(), "drawdown dialog");
   assert.equal(dialog().getAttribute("aria-label"), "Drawdown");
-  assert.match(dialog().textContent, /Drawdown Request ID 00000043/);
+  // Shown without SAP's ALPHA zeros (2026-10-29).
+  assert.match(dialog().textContent, /Drawdown Request ID 43 /);
   assert.match(dialog().textContent, /1000000123/);
   assert.match(dialog().textContent, /75,000/);
   assert.ok(!dialog().querySelector("textarea"), "no remarks box for the maker");
@@ -198,7 +199,7 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
 
   linkOf("00000042").click();
   await until(() => dialog(), "second drawdown dialog");
-  assert.match(dialog().textContent, /Drawdown Request ID 00000042/);
+  assert.match(dialog().textContent, /Drawdown Request ID 42 /);
   assert.match(dialog().textContent, /25,000/);
   assert.match(dialog().textContent, new RegExp(requestId));
   assert.ok(!dialog().querySelector("textarea"), "a pending drawdown is read-only for the maker too");

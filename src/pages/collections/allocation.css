@@ -386,3 +386,22 @@
   gap: 6px 18px;
   font-size: 11px;
 }
+
+/* Confirm Receipt Allocation: the record pop-ups' compact look. Each receipt is a
+   detail-section card, section titles are plain headings with a one-line note, tables
+   are compact, and the footer keeps Cancel then Confirm on the right. */
+:root .modal.ra-review .ra-modal-body { padding: 10px 14px 2px; }
+:root .modal.ra-review .ra-cards { margin: 0 0 10px; gap: 8px; }
+:root .modal.ra-review .ra-card { padding: 8px 12px; }
+:root .modal.ra-review .ra-card b { font-size: 18px; margin: 3px 0 2px; }
+:root .modal.ra-review .ra-group.detail-section { margin-bottom: 10px; padding: 0 0 2px; border: 1px solid var(--line); border-radius: 8px; box-shadow: none; }
+:root .modal.ra-review .ra-receipt-head { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+:root .modal.ra-review .ra-receipt-title > i { width: 28px; height: 28px; border-radius: 7px; }
+:root .modal.ra-review .ra-receipt-title h3 { font-size: 13px; margin: 0 0 1px; }
+:root .modal.ra-review .ra-section-head { padding: 8px 12px 5px; }
+:root .modal.ra-review .ra-section-head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+:root .modal.ra-review .ra-section-head h4 { margin: 0; }
+:root .modal.ra-review .ra-scroll { margin: 0 12px 8px; border-radius: 6px; }
+:root .modal.ra-review .ra-t :is(th, td) { padding: 5px 9px; }
+:root .modal.ra-review .ra-foot { padding: 8px 14px; }
+:root .modal.ra-review .ra-foot small { gap: 6px; }

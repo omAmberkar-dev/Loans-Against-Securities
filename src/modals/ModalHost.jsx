@@ -91,7 +91,8 @@ export function ModalHost() {
     <Modal
       title={title}
       subtitle={sub}
-      wide={modal.type === "proposal" ? "review" : modal.type === "receiptAllocation" ? "full" : undefined}
+      // A record under review (an application, a drawdown) opens at the review width.
+      wide={modal.type === "proposal" || modal.type === "request" ? "review" : modal.type === "receiptAllocation" ? "full" : undefined}
       onClose={close}
     >
       <div className="modal-body">

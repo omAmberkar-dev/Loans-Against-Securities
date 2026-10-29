@@ -22,108 +22,73 @@
 
 /* DPD / Ageing Report (pages/reports/DpdAgeingReport.jsx): one screen, its panels one under
    another. minmax(0, 1fr): the column is the screen's width, never the widest table's or
-   chart's, which would push the panels past the edge (where .content clips them). */
+   chart's, which would push the panels past the edge (where .content clips them). The
+   shared layer (uniform.css) draws its fields, buttons, table, badges, totals and errors;
+   only the report's own arrangement is here. */
 .dpd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--space-6);
   min-width: 0;
 }
-.dpd > div > .panel {
-  margin-bottom: 0;
-}
-/* Basic | Optional (the two numbers side by side) | Run Options (the buttons),
-   wrapping rather than overflowing when the screen is narrow. */
-.dpd-criteria {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  align-items: stretch;
-}
-.dpd-criteria fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0 18px 0 0;
-  border: 0;
-  border-right: 1px solid var(--line);
-}
-.dpd-criteria fieldset.dpd-basic {
-  flex: 0 1 210px;
-  min-width: 170px;
-}
-/* Run Options sits at the right edge, its divider beside it rather than across the gap. */
-.dpd-criteria fieldset.dpd-optional {
-  flex: 1 1 340px;
-  max-width: 540px;
-  padding-right: 0;
-  border-right: 0;
-}
-.dpd-criteria fieldset.dpd-run {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 0 0 0 18px;
-  border-right: 0;
-  border-left: 1px solid var(--line);
-}
-.dpd-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.dpd-criteria legend {
-  margin-bottom: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-/* Every box of the selection the same height, padding and corners. */
-.dpd-criteria input[type="date"],
-.dpd-criteria input:not([type]) {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 6px;
-}
-.dpd-criteria input[aria-invalid="true"] {
-  border-color: var(--status-error);
-}
-.dpd-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-.dpd-actions .button {
-  min-height: 36px;
-  white-space: nowrap;
-}
-.dpd-problems {
-  margin: 12px 0 0;
-  padding-left: 18px;
-  color: var(--status-error);
-  font-size: 12.5px;
-}
-/* Report, then Analysis, each the full width: the charts need it more than the table needs
-   a neighbour. minmax(0, 1fr) lets a card shrink below its content, so the charts (which
-   measure their box) follow the window instead of pushing it wider. */
-.dpd-results {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-}
+.dpd > div > .panel,
 .dpd-results > .panel {
   margin-bottom: 0;
 }
+/* The selection: one compact row as the Invoice Report's (.inv-criteria), each field on the
+   shared width scale with 28px controls, the run actions at the end of the row. */
+.dpd-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.dpd-criteria .field {
+  --fw: var(--field-md);
+  flex: 0 1 var(--fw);
+  width: var(--fw);
+  min-width: min(var(--fw), 100%);
+}
+.dpd-criteria .field[data-size="sm"] {
+  --fw: var(--field-sm);
+}
+.dpd-criteria input {
+  width: 100%;
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.dpd-run {
+  display: flex;
+  gap: var(--space-2);
+}
+.dpd-run .button {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 12px;
+  font-size: var(--text-sm);
+}
+.dpd-problems {
+  margin: var(--space-2) 0 0;
+  padding-left: 18px;
+  color: var(--text-danger);
+  font-size: var(--text-sm);
+}
+.dpd-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 .dpd-body {
   min-width: 0;
-  padding: 0 20px 20px;
+  padding: 0 var(--space-6) var(--space-6);
 }
 /* The summary table fits its card; on a phone it scrolls on its own rather than the page. */
 .dpd-fit {
   overflow-x: auto;
 }
-.dpd-results[aria-busy="true"] .dpd-scroll,
+.dpd-results[aria-busy="true"] .data-table,
 .dpd-results[aria-busy="true"] .dpd-chart,
 .dpd-results[aria-busy="true"] .dpd-donut,
 .dpd-results[aria-busy="true"] .dpd-facts {
@@ -135,123 +100,43 @@
 }
 .dpd-notice {
   margin-top: 0;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-2);
 }
-/* The detailed table (human, 2026-10-16: compact): short rows, its header kept in view, and
-   its own scrollbars, down for a long report and across when the columns outgrow the panel. */
-.dpd-scroll {
-  max-height: 420px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-.dpd-table,
-.dpd-analysis {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-  line-height: 1.35;
-}
+/* The detailed table is the shared Table; it only keeps its columns readable and the
+   customer name on one line, cut short with its full name on hover. */
 .dpd-table {
   min-width: 780px;
 }
-.dpd-table th,
-.dpd-analysis th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 6px 8px;
-  background: var(--sunk);
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  text-align: left;
-  white-space: nowrap;
-  box-shadow: inset 0 -1px 0 var(--line);
+.dpd-table td:nth-child(2) {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.dpd-analysis th {
-  position: static;
-  box-shadow: none;
-}
-.dpd-table td,
-.dpd-analysis td {
-  padding: 4px 8px;
-  border-top: 1px solid var(--line);
-  white-space: nowrap;
-}
-.dpd-table tbody tr:first-child td {
-  border-top: 0;
-}
-.dpd-table tbody tr:hover td {
-  background: var(--hover);
-}
-.dpd-table th {
-  vertical-align: bottom;
-}
-/* Sortable headers (the reference's three-way sort) and the hotspots in the rows. */
-.dpd-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-.dpd-sort:hover {
-  color: var(--blue);
-}
-.num > .dpd-sort {
-  flex-direction: row;
-  justify-content: flex-end;
-  width: 100%;
-}
-.dpd-sort-arrow {
-  min-width: 8px;
-  font-size: 9px;
-  color: var(--blue);
-}
+/* The reference's hotspots: a link-styled number that opens what LAS holds. */
 .dpd-hotspot {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--blue);
+  color: var(--primary-blue);
   font: inherit;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
-.dpd-hotspot:hover {
-  color: var(--navy);
-}
-/* Above the table: the record count, and the chart filter in force with its clear button. */
-.dpd-tablebar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.dpd-count,
+/* The chart filter in force, in the table's toolbar, with its clear button. */
 .dpd-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 11px;
+  height: var(--control-height-sm);
+  padding: 0 10px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: var(--radius-sm);
+  color: var(--primary-blue);
+  font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--muted);
-  background: var(--sunk);
-}
-.dpd-chip {
-  color: var(--blue);
-  background: var(--hover);
 }
 .dpd-chip button {
   display: inline-flex;
@@ -263,109 +148,76 @@
   cursor: pointer;
 }
 .dpd-chip button:hover {
-  background: var(--line);
+  background: var(--border);
 }
-/* "No Report Generated", "No Data Found": the reference's empty states. */
-.dpd-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 36px 20px;
-  text-align: center;
+/* The Classification Summary: a plain compact table; its total row is uniform.css's. */
+.dpd-analysis {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
 }
-.dpd-empty-state strong {
-  font-size: 12.5px;
-  color: var(--navy);
+.dpd-analysis th {
+  padding: 6px 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
 }
-.dpd-empty-state span {
-  max-width: 520px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
+.dpd-analysis td {
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
 }
-/* The customer name: one line, cut short with its full name on hover. */
-.dpd-table td:nth-child(2) {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dpd-table .num,
 .dpd-analysis .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.dpd-analysis tfoot th {
-  border-top: 2px solid var(--line);
-  color: inherit;
-  background: none;
-}
 .dpd-analysis small {
   display: block;
   margin-top: 2px;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
-.dpd-class {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-  background: var(--sunk);
-  color: var(--blue);
-}
-.dpd-class.green {
-  background: var(--green-soft);
-  color: var(--green-ink);
-}
-.dpd-class.amber {
-  background: var(--status-warning-soft);
-  color: var(--text-primary);
-}
-.dpd-class.red {
-  background: var(--status-error-soft);
-  color: var(--text-primary);
-}
-/* The KPI cards (Report Summary): one compact row of tiles at the top, wrapping on a
-   narrow screen. */
+/* The KPI cards (Report Summary): one compact row of tiles, wrapping on a narrow screen;
+   label on top, figure at the foot, so the figures line up when a label takes two lines. */
 .dpd-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-  gap: 10px;
+  gap: var(--space-2);
   margin: 0;
 }
-/* Label on top, figure at the foot, so the figures line up when a label takes two lines. */
 .dpd-facts > div {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
   container-type: inline-size;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--blue);
-  border-radius: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary-blue);
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 .dpd-facts dt {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   line-height: 1.35;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 .dpd-facts dd {
   margin: 3px 0 0;
   /* Sized to its card, so a figure in the hundreds of crores fits seven cards to a row. */
-  font-size: min(17px, 10cqi);
+  font-size: min(16px, 10cqi);
   font-weight: 700;
-  color: var(--navy);
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .dpd-note {
-  margin-top: 10px;
+  margin: var(--space-2) 0 0;
 }
 
 /* Analysis charts (pages/reports/DpdCharts.jsx). Series colours validated for contrast and

@@ -371,7 +371,8 @@ test("React screens render and application form persists through the API boundar
     [...row.querySelectorAll(".field > span")].map((x) => x.textContent.replace(" *", "")),
     ["Sanction Amount (₹)", "Start date", "End date", "Penal interest (%)"],
   );
-  assert.match(row.style.gridTemplateColumns, /132px 132px/);
+  // Each at its size on the shared scale (utils/fieldSize.js): the dates narrow.
+  assert.deepEqual([...row.querySelectorAll(".field")].map((f) => f.dataset.size), ["md", "sm", "sm", "xs"]);
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
@@ -413,8 +414,9 @@ test("React screens render and application form persists through the API boundar
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
   // The sanction form offers only Equity (23C) and Mutual Fund (23B), whatever else SAP lists.
-  assert.deepEqual(await options("Collateral type", 1), ["Equity", "Mutual Fund"]);
-  await pick("Collateral type", 1, "Mutual Fund");
+  // With the code and its description (2026-10-29).
+  assert.deepEqual(await options("Collateral type", 1), ["23C – Equity", "23B – Mutual Fund"]);
+  await pick("Collateral type", 1, "23B");
   // That type's securities in the collateral master: class – name – ISIN. 200302 has
   // no LTV, so it is listed but flagged if chosen.
   assert.deepEqual(await options("Security", 1), [
@@ -451,13 +453,13 @@ test("React screens render and application form persists through the API boundar
   // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
   await pause();
-  await pick("Collateral type", 2, "Mutual Fund");
+  await pick("Collateral type", 2, "23B");
   await pick("Security", 2, "200300");
   assert.equal(line("LTV %", 2).value, "50%");
   set(line("Collateral value", 2), "2T");
   await pause();
   // Another type empties the security and its LTV: the old one is not of that type.
-  await pick("Collateral type", 2, "Equity");
+  await pick("Collateral type", 2, "23C");
   assert.equal(line("Security", 2).textContent, "Select…");
   assert.equal(line("LTV %", 2).value, "");
   assert.equal(control("Max loan amount (₹)").value, "");
@@ -578,8 +580,9 @@ test("React screens render and application form persists through the API boundar
   // A few collateral lines: no search, export or pager inside the pop-up.
   assert.ok(!doc.querySelector("[role=dialog] .detail-section .table-tools"));
   // Each security with its SAP class and ISIN in their own columns, under the product type chosen.
-  assert.match(detail, /23BAcme Infra 9% NCD200301INE009A070211,000\.00/);
-  assert.match(detail, /23CSBI 7% NCD 2030300000INE062A08215/);
+  // The product type with its description (2026-10-29).
+  assert.match(detail, /23B – Mutual FundAcme Infra 9% NCD200301INE009A070211,000\.00/);
+  assert.match(detail, /23C – EquitySBI 7% NCD 2030300000INE062A08215/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,

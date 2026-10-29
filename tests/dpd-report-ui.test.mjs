@@ -223,22 +223,18 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   const a = await openApp((q) => reply(q));
   await a.until(() => a.input("Key Date"), "DPD screen");
 
-  // Basic (Key Date); Optional (Customer No. and Disbursement No., one box each, side by side);
-  // Run Options (Generate Report, Reset). No ranges, no amount conversion.
-  assert.deepEqual(
-    [...a.doc.querySelectorAll(".dpd-criteria legend")].map((l) => l.textContent),
-    ["Basic Selection", "Optional Selection", "Run Options"],
-  );
+  // One compact row, as the other pages' criteria: Key Date, Customer No. and Disbursement
+  // No. on the shared width scale, then Generate Report and Reset. No ranges, no amount conversion.
   assert.deepEqual(
     [...a.doc.querySelectorAll(".dpd-criteria .field > span")].map((s) => s.textContent),
     ["Key Date *", "Customer No.", "Disbursement No."],
   );
   assert.deepEqual(
-    [...a.doc.querySelectorAll(".dpd-pair .field > span")].map((s) => s.textContent),
-    ["Customer No.", "Disbursement No."],
+    [...a.doc.querySelectorAll(".dpd-criteria .field")].map((f) => f.dataset.size),
+    ["sm", "sm", "sm"],
   );
   assert.deepEqual(
-    [...a.doc.querySelectorAll(".dpd-run .dpd-actions button")].map((b) => b.textContent),
+    [...a.doc.querySelectorAll(".dpd-criteria .dpd-run button")].map((b) => b.textContent),
     ["Generate Report", "Reset"],
   );
   assert.doesNotMatch(a.doc.querySelector(".dpd").textContent, /Loan Account|From|Amount Conversion|Thousand|Lakhs|Crores/);
@@ -284,7 +280,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   reply = () => new Promise((r) => (release = () => r(json(200, REPORT))));
   a.button("Generate Report").click();
   await a.until(() => a.asked.length === 1 && /Reading the disbursements' dues from SAP/.test(a.body()), "loading");
-  assert.ok(a.doc.querySelector(".dpd-actions button[type=submit]").disabled);
+  assert.ok(a.doc.querySelector(".dpd-run button[type=submit]").disabled);
   a.doc.querySelector(".dpd-criteria").dispatchEvent(new a.dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await a.pause();
   assert.equal(a.asked.length, 1);
@@ -308,7 +304,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
     ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00"],
     ["700000122", "—", "70000011", "0", "Standard", "0.00", "0.00", "0.00"],
   ]);
-  assert.equal(a.doc.querySelector(".dpd-count").textContent, "3 records");
+  assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
   assert.match(a.body(), /Key Date 15-10-2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
   assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Test run successful: 3 records as of 15-10-2026\. Nothing was saved\./);
 
@@ -318,7 +314,8 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   a.button("Generate Report").click();
   await a.until(() => a.cells().length === 2, "one customer's disbursements");
   assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["0700001001", ""]);
-  assert.match(a.body(), /Customer No\. 0700001001 ·/);
+  // Shown as SAP's screens show it, without the leading zeros.
+  assert.match(a.body(), /Customer No\. 700001001 ·/);
   // Disbursement No. only.
   a.type("Customer No.", "");
   a.type("Disbursement No.", "0070000012");
@@ -326,11 +323,11 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   a.button("Generate Report").click();
   await a.until(() => a.cells().length === 1, "one disbursement");
   assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["", "0070000012"]);
-  assert.match(a.body(), /Disbursement No\. 0070000012 ·/);
+  assert.match(a.body(), /Disbursement No\. 70000012 ·/);
   // Both together.
   a.type("Customer No.", "700001001");
   a.button("Generate Report").click();
-  await a.until(() => /Customer No\. 700001001 · Disbursement No\. 0070000012 ·/.test(a.body()), "both");
+  await a.until(() => /Customer No\. 700001001 · Disbursement No\. 70000012 ·/.test(a.body()), "both");
   assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["700001001", "0070000012"]);
   a.type("Disbursement No.", "");
 
@@ -542,7 +539,7 @@ test("DPD / Ageing Report Analysis: a bucket or a customer filters the report ta
   byBucket.querySelectorAll(".dpd-group")[4].dispatchEvent(new a.dom.window.MouseEvent("click", { bubbles: true }));
   await a.until(() => a.cells().length === 1, "NPA only");
   assert.deepEqual(a.cells()[0].slice(2, 5), ["70000012", "107", "NPA"]);
-  assert.equal(a.doc.querySelector(".dpd-count").textContent, "1 of 3 records");
+  assert.equal(a.doc.querySelector(".table-count").textContent, "1 Records");
   assert.match(a.doc.querySelector(".dpd-chip").textContent, /Filtered: NPA/);
   assert.equal(byBucket.querySelectorAll(".dpd-group")[4].getAttribute("aria-pressed"), "true");
   const entry = (name) => [...donut.querySelectorAll(".dpd-donut-legend button")].find((b) => b.textContent.startsWith(name));
@@ -561,10 +558,10 @@ test("DPD / Ageing Report Analysis: a bucket or a customer filters the report ta
   // The same bucket again clears its filter; the chip clears them all.
   byBucket.querySelectorAll(".dpd-group")[4].dispatchEvent(new a.dom.window.MouseEvent("click", { bubbles: true }));
   await a.until(() => a.cells().length === 2, "customer only");
-  assert.equal(a.doc.querySelector(".dpd-count").textContent, "2 of 3 records");
+  assert.equal(a.doc.querySelector(".table-count").textContent, "2 Records");
   a.doc.querySelector('.dpd-chip button[aria-label="Clear the chart filter"]').click();
   await a.until(() => a.cells().length === 3 && !a.doc.querySelector(".dpd-chip"), "cleared");
-  assert.equal(a.doc.querySelector(".dpd-count").textContent, "3 records");
+  assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
   // The summary cards are the report's, whatever the table shows.
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements3/);
   a.dom.window.close();
@@ -671,7 +668,7 @@ test("DPD / Ageing Report Update (checker): the same selection read again, the r
   const update = a.button("Update");
   assert.ok(update, "Update in the Report Summary header, at the top");
   assert.equal(update.closest(".panel-head")?.querySelector("h3").textContent, "Report Summary");
-  assert.ok(!update.closest(".dpd-actions"), "apart from Generate Report and Reset");
+  assert.ok(!update.closest(".dpd-run"), "apart from Generate Report and Reset");
 
   // The selection is edited but not generated: Update still refreshes the report on screen.
   a.type("Customer No.", "700000122");
@@ -685,7 +682,7 @@ test("DPD / Ageing Report Update (checker): the same selection read again, the r
   // Meanwhile: the old report stays, both buttons are busy, nothing more is sent.
   assert.equal(a.cells().length, 3);
   assert.ok(a.button("Updating…").disabled);
-  assert.ok(a.doc.querySelector(".dpd-actions button[type=submit]").disabled);
+  assert.ok(a.doc.querySelector(".dpd-run button[type=submit]").disabled);
   a.button("Updating…").click();
   a.doc.querySelector(".dpd-criteria").dispatchEvent(new a.dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await a.pause();

@@ -9,6 +9,8 @@
  * box and no decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
  */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Badge } from "../../components/Badge.jsx";
+import { alphaOut } from "../../utils/sapNumber.js";
 import { Button } from "../../components/Button.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -21,7 +23,8 @@ import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
 import { flagFieldSoon } from "../../utils/fieldFocus.js";
 
 const DASH = "–";
-const shown = (v) => (v === undefined || v === null || v === "" ? DASH : v);
+// A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
+const shown = (v) => (v === undefined || v === null || v === "" ? DASH : alphaOut(v));
 /* "2026-10-06" → "06 Oct 2026". */
 const dmy = (iso) => {
   const t = Date.parse(String(iso || "").slice(0, 10) + "T00:00:00Z");
@@ -68,6 +71,11 @@ const useRemarks = (st) => {
   return st;
 };
 
+/* The same parts as every detail view (modals/details/detailsGrid.jsx: a titled
+   .detail-section holding a .details-grid of label / value pairs), so the checker's
+   drawdown reads like the customer and sanction records (human, 2026-10-29). Unlike those,
+   a missing value shows "–" rather than leaving its label out: the checker sees what the
+   drawdown does not have yet (no Drawdown No before approval). */
 const Item = ({ label, children }) => (
   <div>
     <dt>{label}</dt>
@@ -75,9 +83,9 @@ const Item = ({ label, children }) => (
   </div>
 );
 const Card = ({ title, children }) => (
-  <section className="dd-card">
+  <section className="detail-section">
     <h3>{title}</h3>
-    <dl className="dd-grid">{children}</dl>
+    <dl className="details-grid">{children}</dl>
   </section>
 );
 
@@ -99,60 +107,63 @@ function DrawdownApprovalBody({ d, canDecide }) {
   const pending = canDecide && d.status === "Pending" && d.requestId;
   return (
     <div className="dd-approval">
+      {/* What the checker decides on, first and at a glance (human, 2026-10-29: no blank
+          space): the amount, who draws it and what the facility still has. */}
       <dl className="dd-strip">
-        <Item label="Maker / Created by">{shown(d.maker)}</Item>
-        <Item label="Submitted on">{dmy(d.createdOn)}</Item>
-        <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
-        <Item label="LAS request">{shown(d.requestId)}</Item>
-        {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
-        <Item label="Drawdown No">{shown(d.transactionNo)}</Item>
-        {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
-      </dl>
-
-      <section className="dd-card">
-        <h3>Facility Summary</h3>
-        <dl className="dd-grid">
-          <Item label="Facility No">{shown(d.sanctionNo)}</Item>
-          {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
-          <Item label="BP – BP Name">{bp}</Item>
-          <Item label="Currency">{d.currency ? <span className="ld-pill blue">{d.currency}</span> : DASH}</Item>
-          <Item label="Limit">{money(f.limit, d.currency)}</Item>
-          <Item label="Utilised">{money(f.utilised, d.currency)}</Item>
-          <Item label="Available">{money(f.available, d.currency)}</Item>
-          <Item label="Facility Start">{dmy(f.startDate)}</Item>
-          <Item label="Facility End">{dmy(f.endDate)}</Item>
-        </dl>
-      </section>
-
-      <Card title="Transaction Details">
-        <Item label="Company Code">
-          <CompanyCode code={d.companyCode} fallback={DASH} />
-        </Item>
-        <Item label="Business Partner">{bp}</Item>
-        <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
-      </Card>
-      <Card title="Amount and Term">
-        <Item label="Start Date">{dmy(d.startDate)}</Item>
-        <Item label="End Date">{dmy(d.endDate)}</Item>
         <Item label="Drawdown Amount">{money(d.amount, d.currency)}</Item>
         <Item label="Currency">{shown(d.currency)}</Item>
-      </Card>
-      <Card title="Interest Details">
-        <Item label="Interest Category">{shown(d.interestCategory)}</Item>
-        <Item label="Month End">{shown(d.monthEnd)}</Item>
-        <Item label="Interest Rate">{d.rate == null ? DASH : `${d.rate}%`}</Item>
-        <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
-        <Item label="Interest Frequency">{shown(d.frequency)}</Item>
-      </Card>
+        <Item label="Business Partner">{bp}</Item>
+        <Item label="Available">{money(f.available, d.currency)}</Item>
+      </dl>
+      <div className="dd-cols">
+        <div className="dd-col">
+          <Card title="Drawdown">
+            <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
+            {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
+            <Item label="Drawdown No">{shown(d.transactionNo)}</Item>
+            <Item label="LAS request">{shown(d.requestId)}</Item>
+            <Item label="Maker / Created by">{shown(d.maker)}</Item>
+            <Item label="Submitted on">{dmy(d.createdOn)}</Item>
+            {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
+          </Card>
+          <Card title="Facility Summary">
+            <Item label="Facility No">{shown(d.sanctionNo)}</Item>
+            {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
+            <Item label="Limit">{money(f.limit, d.currency)}</Item>
+            <Item label="Utilised">{money(f.utilised, d.currency)}</Item>
+            <Item label="Facility Start">{dmy(f.startDate)}</Item>
+            <Item label="Facility End">{dmy(f.endDate)}</Item>
+          </Card>
+        </div>
+        <div className="dd-col">
+          <Card title="Terms">
+            <Item label="Company Code">
+              <CompanyCode code={d.companyCode} fallback={DASH} />
+            </Item>
+            <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
+            <Item label="Start Date">{dmy(d.startDate)}</Item>
+            <Item label="End Date">{dmy(d.endDate)}</Item>
+          </Card>
+          <Card title="Interest Details">
+            <Item label="Interest Category">{shown(d.interestCategory)}</Item>
+            <Item label="Interest Rate">{d.rate == null ? DASH : `${d.rate}%`}</Item>
+            <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
+            <Item label="Interest Frequency">{shown(d.frequency)}</Item>
+            <Item label="Month End">{shown(d.monthEnd)}</Item>
+          </Card>
+        </div>
+      </div>
       {d.fees?.length > 0 && (
-        <section className="dd-card">
+        <section className="detail-section">
           <h3>Fees &amp; Charges</h3>
-          <FeeSummary fees={d.fees} />
+          <div className="detail-section-body">
+            <FeeSummary fees={d.fees} />
+          </div>
         </section>
       )}
 
       {pending ? (
-        <label className={"dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`}>
+        <label className={"field dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`} data-size="full">
           <span>Checker Remarks</span>
           <textarea
             rows="3"
@@ -170,9 +181,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
       ) : canDecide && !d.requestId ? (
         <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
       ) : (
-        <dl className="dd-strip">
+        <Card title="Decision">
           <Item label="Checker Remarks">{shown(d.reason)}</Item>
-        </dl>
+        </Card>
       )}
     </div>
   );
@@ -217,7 +228,7 @@ function DrawdownDecision({ d }) {
         {decision === "Approve" ? "Approving…" : decision === "Reject" ? "Rejecting…" : "Pushing back…"}
       </>
     ) : (
-      decision === "Pushback" ? "Push Back" : decision
+      decision
     );
   return (
     <>
@@ -241,7 +252,7 @@ export function drawdownApprovalDetail(workspace, d) {
     title: workspace.checker ? "Drawdown Approval" : "Drawdown",
     sub: (
       <span className="dd-head">
-        {d.srNo ? `Drawdown Request ID ${d.srNo}` : d.requestId} <span className={"ld-pill " + tone}>{text}</span>
+        {d.srNo ? `Drawdown Request ID ${alphaOut(d.srNo)}` : d.requestId} <Badge tone={tone}>{text}</Badge>
       </span>
     ),
     body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,

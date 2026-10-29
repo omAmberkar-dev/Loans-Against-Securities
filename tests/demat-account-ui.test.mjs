@@ -177,7 +177,7 @@ async function open(props = {}) {
     [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent === text).click();
     await until(() => !doc.querySelector(".combo-panel"), `${name} picked`);
   };
-  const panel = (title) => [...doc.querySelectorAll(".vr-section, .cq-section")].find((s) => s.querySelector("h2, h3, h4")?.textContent.trim() === title);
+  const panel = (title) => [...doc.querySelectorAll(".vr-section, .detail-section")].find((s) => s.querySelector("h2, h3, h4")?.textContent.trim() === title);
   return { dom, doc, submits, demats, uploads, until, pause, field, type, button, error, label, options, pick, panel };
 }
 
@@ -326,13 +326,12 @@ test("the checker's customer record shows the Demat Account Details beside the b
     history: [],
   };
   const a = await open({ dialog: request });
-  await a.until(() => a.button("Compliance & Banking"), "dialog");
-  a.button("Compliance & Banking").click();
+  // The shared dialog's sections, one under another (2026-10-29): the demat group after banking.
   await a.until(() => a.panel("Demat Account Details"), "demat group");
-  const titles = [...a.doc.querySelectorAll(".cq-section h4")].map((h) => h.textContent.trim());
-  assert.deepEqual(titles, ["Registration & Compliance", "Banking Details", "Demat Account Details"]);
+  const titles = [...a.doc.querySelectorAll(".record-body .detail-section > h3")].map((h) => h.textContent.trim());
+  assert.deepEqual(titles.slice(titles.indexOf("Registration & Compliance"), titles.indexOf("Demat Account Details") + 1), ["Registration & Compliance", "Banking Details", "Demat Account Details"]);
   assert.deepEqual(
-    [...a.panel("Demat Account Details").querySelectorAll(".cq-field")].map((f) => [f.querySelector("span").textContent, f.querySelector("b").textContent]),
+    [...a.panel("Demat Account Details").querySelectorAll(".details-grid > div")].map((f) => [f.querySelector("dt").textContent, f.querySelector("dd").textContent]),
     [["Demat ID", "12345678"], ["DP ID", "IN300214"], ["BO ID", "IN30021412345678"], ["Depository", "NSDL"]],
   );
   a.dom.window.close();

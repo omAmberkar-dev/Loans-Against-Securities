@@ -1,3 +1,4 @@
+import { alphaOut } from "../utils/sapNumber.js";
 import React from "react";
 
 /*
@@ -12,6 +13,6 @@ export const NO_FACILITY = "No facility no.";
 export const facilityNoCol = (label = "Facility No") => ({
   key: "facilityNo",
   label,
-  render: (r) => <b>{r.facilityNo || NO_FACILITY}</b>,
+  render: (r) => <b>{alphaOut(r.facilityNo) || NO_FACILITY}</b>,
   export: (r) => r.facilityNo || "",
 });

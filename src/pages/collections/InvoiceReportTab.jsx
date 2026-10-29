@@ -344,6 +344,7 @@ export function InvoiceReportTab() {
             <Button
               type="button"
               secondary
+              small
               onClick={reload}
               disabled={!selection || report.loading}
             >
@@ -360,9 +361,12 @@ export function InvoiceReportTab() {
           </div>
         }
       >
+        {/* One compact row in the app's sizes (human, 2026-10-29: "the dropdown boxes and all
+            are huge"): 28px controls, each as wide as what it holds on the shared width scale
+            (data-size: sm a date, md a pick list, lg a customer's name); collections.css. */}
         {open && (
-          <div className="rc-criteria">
-            <label className="field">
+          <div className="rc-criteria inv-criteria">
+            <label className="field" data-size="md">
               <span>
                 Company Code<em> *</em>
               </span>
@@ -383,7 +387,7 @@ export function InvoiceReportTab() {
                 }
               />
             </label>
-            <label className="field">
+            <label className="field" data-size="sm">
               <span>
                 Due Date From<em> *</em>
               </span>
@@ -396,7 +400,7 @@ export function InvoiceReportTab() {
                 aria-invalid={!!badRange}
               />
             </label>
-            <label className="field">
+            <label className="field" data-size="sm">
               <span>
                 Due Date To<em> *</em>
               </span>
@@ -409,7 +413,7 @@ export function InvoiceReportTab() {
                 aria-invalid={!!badRange}
               />
             </label>
-            <label className="field">
+            <label className="field" data-size="lg">
               <span>Customer</span>
               <Combo
                 label="Customer"
@@ -430,6 +434,7 @@ export function InvoiceReportTab() {
               <Button
                 type="button"
                 secondary
+                small
                 onClick={() => setF(EMPTY)}
                 disabled={JSON.stringify(f) === JSON.stringify(EMPTY)}
               >
@@ -518,116 +523,137 @@ export function InvoiceReportTab() {
             ? "Dues and fees of LAS's disbursements falling due in the range that SAP has not posted yet, by customer and due month. Post to Finance runs TBB1 for each deal"
             : "Dues and fees SAP shows posted (TBB1 done), with the FI document SAP made for each"
         }
-        action={
-          <div className="ra-actions">
-            {tab === "tobe" && (
+      >
+        {(() => {
+          // One toolbar row, as on every table: search and filters, the count, the
+          // layout controls (with the table) and the actions last.
+          const tools = (
+            <>
+              <div className="search">
+                <Search size={15} />
+                <input
+                  aria-label="Search invoice report"
+                  placeholder="Search by customer, sanction, disbursement, flow type…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <select
+                aria-label="Dues or fees"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+              >
+                {KINDS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              {tab === "tobe" && selected.size > 0 && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setSelected(new Set())}
+                >
+                  Clear selection
+                </button>
+              )}
+              <span className="table-count">
+                {plural(invoiceCount(active), "invoice")}
+              </span>
+            </>
+          );
+          const toolsEnd = (
+            <>
               <Button
                 type="button"
-                disabled={!picked.length || !!posting}
-                onClick={() => setPosting(postingBatches(picked))}
+                secondary
+                small
+                onClick={exportRows}
+                disabled={!active.length}
               >
-                Post to Finance{picked.length ? ` (${picked.length})` : ""}
+                Export
               </Button>
-            )}
-          </div>
-        }
-      >
-        <div className="data-table inv-data">
-          <div className="table-tools">
-            <div className="search">
-              <Search size={15} />
-              <input
-                aria-label="Search invoice report"
-                placeholder="Search by customer, sanction, disbursement, flow type…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+              {tab === "tobe" && (
+                <Button
+                  type="button"
+                  small
+                  disabled={!picked.length || !!posting}
+                  onClick={() => setPosting(postingBatches(picked))}
+                >
+                  Post to Finance{picked.length ? ` (${picked.length})` : ""}
+                </Button>
+              )}
+            </>
+          );
+          const notes = (
+            <>
+              {/* Why a row cannot be picked: SAP blocks its flow for posting (human, 2026-10-15: every
+                  flow of LAS's unsettled deals reads block reason 3, not released). */}
+              {tab === "tobe" && blockedCount > 0 && (
+                <p className="rc-err rc-criteria-note" role="note">
+                  {plural(blockedCount, "flow")} of {toBe.length} cannot be
+                  selected: SAP blocks {blockedCount === 1 ? "it" : "them"} for
+                  posting (block reason {blockReasons}, not released for posting).
+                  SAP releases a deal's flows once the deal is settled: drawdowns
+                  approved from now on are settled at approval; deals approved
+                  before need settling in SAP.
+                </p>
+              )}
+              {pdfError && (
+                <p className="rc-err rc-criteria-note" role="alert">
+                  The invoice PDF could not be made: {pdfError}
+                </p>
+              )}
+            </>
+          );
+          if (report.rows && active.length)
+            return (
+              <InvoiceTable
+                key={tab}
+                tools={tools}
+                toolsEnd={toolsEnd}
+                notes={notes}
+                exportRef={exportRef}
+                rows={active}
+                invoiced={tab === "invoiced"}
+                showGst={showGst}
+                money={money}
+                head={head}
+                page={pages[tab]}
+                setPage={page(tab)}
+                selected={selected}
+                onToggle={toggle}
+                onView={(rows) =>
+                  setDetail({ rows, invoiced: tab === "invoiced" })
+                }
+                onRef={(kind, row) => setRef({ kind, row })}
+                onPdf={showPdf}
               />
+            );
+          return (
+            <div className="data-table compact inv-data">
+              <div className="table-tools">
+                {tools}
+                {toolsEnd}
+              </div>
+              {notes}
+              <p className="panel-note rc-empty-note">
+                {!report.rows
+                  ? report.loading
+                    ? "Reading the report from SAP…"
+                    : badRange
+                      ? "Correct the due dates to read the report."
+                      : "Choose a Company Code and a Due Date range above; the report loads automatically."
+                  : all.length === 0
+                    ? "LAS's disbursements have no dues or fees in SAP falling due in this range."
+                    : tab === "tobe"
+                      ? "Nothing left to invoice for these criteria. The Invoiced tab has what SAP has posted."
+                      : "Nothing invoiced yet for these criteria."}
+              </p>
             </div>
-            <select
-              aria-label="Dues or fees"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              {KINDS.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            {tab === "tobe" && selected.size > 0 && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setSelected(new Set())}
-              >
-                Clear selection
-              </button>
-            )}
-            <span className="table-count">
-              {plural(invoiceCount(active), "invoice")}
-            </span>
-            <Button
-              type="button"
-              secondary
-              onClick={exportRows}
-              disabled={!active.length}
-            >
-              Export
-            </Button>
-          </div>
-          {/* Why a row cannot be picked: SAP blocks its flow for posting (human, 2026-10-15: every
-              flow of LAS's unsettled deals reads block reason 3, not released). */}
-          {tab === "tobe" && blockedCount > 0 && (
-            <p className="rc-err rc-criteria-note" role="note">
-              {plural(blockedCount, "flow")} of {toBe.length} cannot be
-              selected: SAP blocks {blockedCount === 1 ? "it" : "them"} for
-              posting (block reason {blockReasons}, not released for posting).
-              SAP releases a deal's flows once the deal is settled: drawdowns
-              approved from now on are settled at approval; deals approved
-              before need settling in SAP.
-            </p>
-          )}
-          {pdfError && (
-            <p className="rc-err rc-criteria-note" role="alert">
-              The invoice PDF could not be made: {pdfError}
-            </p>
-          )}
-          {!report.rows ? (
-            <p className="panel-note rc-empty-note">
-              {report.loading
-                ? "Reading the report from SAP…"
-                : badRange
-                  ? "Correct the due dates to read the report."
-                  : "Choose a Company Code and a Due Date range above; the report loads automatically."}
-            </p>
-          ) : active.length === 0 ? (
-            <p className="panel-note rc-empty-note">
-              {all.length === 0
-                ? "LAS's disbursements have no dues or fees in SAP falling due in this range."
-                : tab === "tobe"
-                  ? "Nothing left to invoice for these criteria. The Invoiced tab has what SAP has posted."
-                  : "Nothing invoiced yet for these criteria."}
-            </p>
-          ) : (
-            <InvoiceTable
-              exportRef={exportRef}
-              rows={active}
-              invoiced={tab === "invoiced"}
-              showGst={showGst}
-              money={money}
-              head={head}
-              page={pages[tab]}
-              setPage={page(tab)}
-              selected={selected}
-              onToggle={toggle}
-              onView={(rows) =>
-                setDetail({ rows, invoiced: tab === "invoiced" })
-              }
-              onRef={(kind, row) => setRef({ kind, row })}
-              onPdf={showPdf}
-            />
-          )}
-        </div>
+          );
+        })()}
         {tab === "invoiced" && report.documentsError && (
           <p className="rc-err rc-criteria-note" role="alert">
             The FI documents could not be read from SAP: {report.documentsError}
@@ -713,6 +739,9 @@ const RefLink = ({ value, label, onOpen }) =>
   );
 
 function InvoiceTable({
+  tools,
+  toolsEnd,
+  notes,
   rows,
   invoiced,
   showGst,
@@ -765,13 +794,6 @@ function InvoiceTable({
   const pageChecked =
     onPage.length > 0 && onPage.every((r) => selected.has(r.id));
   useEffect(() => setPage(0), [JSON.stringify(control.layout)]);
-  const footerColumns = [
-    ...(!invoiced ? [null] : []),
-    null,
-    ...cols.map((c) =>
-      additive(c) ? allCols.find((x) => x.key === c.key) : null,
-    ),
-  ];
   const exportLayout = () => {
     const records = list.map((r) =>
       Object.fromEntries(
@@ -863,12 +885,21 @@ function InvoiceTable({
   return (
     <div
       className={
-        control.layout.density === "comfortable"
-          ? "layout-comfortable"
-          : undefined
+        "data-table compact inv-data" +
+        (control.layout.density === "comfortable" ? " layout-comfortable" : "")
       }
     >
-      <LayoutToolbar control={control} grouping={false} units={false} />
+      <div className="table-tools">
+        {tools}
+        <LayoutToolbar
+          control={control}
+          grouping={false}
+          units={false}
+          inline
+        />
+        {toolsEnd}
+      </div>
+      {notes}
       <div className="table-wrap">
         <table className="inv-table">
           <thead>
@@ -980,8 +1011,7 @@ function InvoiceTable({
                   ))}
                   {g.rows.length > 1 && (
                     <tr className="inv-subtotal">
-                      {!invoiced && <td />}
-                      <td>
+                      <td colSpan={invoiced ? 1 : 2}>
                         {r0.customerName || r0.customer} (
                         {monthLabel(r0.dueDate)}) ·{" "}
                         {plural(g.rows.length, "flow")}
@@ -1005,11 +1035,28 @@ function InvoiceTable({
               );
             })}
           </tbody>
-          <TableTotals
-            columns={footerColumns}
-            rows={rows}
-            label="Filtered total"
-          />
+          {/* The filtered total on the total colour, its label across the checkbox and
+              Action columns so each figure sits under its own heading. */}
+          <tfoot>
+            <tr className="total-row">
+              <td colSpan={invoiced ? 1 : 2} className="inv-total-label">
+                Filtered total
+              </td>
+              {cols.map((c) => (
+                <td
+                  key={c.key}
+                  className={additive(c) ? "numeric r num" : undefined}
+                >
+                  {additive(c)
+                    ? totalText(
+                        allCols.find((x) => x.key === c.key),
+                        rows,
+                      )
+                    : ""}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
         </table>
       </div>
       <footer className="table-footer">

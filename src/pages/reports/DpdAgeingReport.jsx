@@ -44,12 +44,15 @@
 import React, { useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { getDpdReport } from "../../api/endpoints.js";
+import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
+import { EmptyState } from "../../components/EmptyState.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Table } from "../../components/Table.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
+import { alphaOut } from "../../utils/sapNumber.js";
 import {
   AgeingDonut,
   BucketChart,
@@ -90,7 +93,7 @@ const tone = (c) =>
       ? "amber"
       : /NPA|Sub|Doubt|Loss/i.test(c)
         ? "red"
-        : "blue";
+        : "grey";
 /* How a currency is named in headers: ₹ for INR, otherwise its code. */
 const symbol = (c) => (c === "INR" ? "₹" : c);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -252,8 +255,9 @@ export function DpdAgeingReport() {
   const scope =
     run.query &&
     [
-      run.query.customer && `Customer No. ${run.query.customer}`,
-      run.query.disbursement && `Disbursement No. ${run.query.disbursement}`,
+      run.query.customer && `Customer No. ${alphaOut(run.query.customer)}`,
+      run.query.disbursement &&
+        `Disbursement No. ${alphaOut(run.query.disbursement)}`,
     ].filter(Boolean);
   const filtered = r
     ? r.rows.filter(
@@ -266,7 +270,7 @@ export function DpdAgeingReport() {
     pick.classification,
     pick.customer &&
       (r?.rows.find((row) => row.customerNo === pick.customer)?.customerName ||
-        `Customer No. ${pick.customer}`),
+        `Customer No. ${alphaOut(pick.customer)}`),
   ].filter(Boolean);
   // Until there is a report, one panel under the selection says why there is none.
   const waiting = run.loading ? (
@@ -280,10 +284,9 @@ export function DpdAgeingReport() {
       </p>
     </div>
   ) : (
-    <div className="dpd-body dpd-empty-state">
-      <strong>No Report Generated</strong>
-      <span>Select the Key Date above, then Generate Report.</span>
-    </div>
+    <EmptyState compact title="No Report Generated">
+      Select the Key Date above, then Generate Report.
+    </EmptyState>
   );
 
   return (
@@ -294,84 +297,76 @@ export function DpdAgeingReport() {
           subtitle="Days past due and asset classification of every disbursement as of the key date"
         >
           <div className="dpd-body">
+            {/* One compact row in the app's sizes, as the Invoice Report's criteria: 28px
+                controls, each field on the shared width scale (data-size), the run actions
+                at the end of the row (human, 2026-10-29: uniformity). */}
             <form
               className="dpd-criteria"
               onSubmit={generate}
               aria-label="DPD report selection"
               noValidate
             >
-              <fieldset className="dpd-basic">
-                <legend>Basic Selection</legend>
-                <label className="field">
-                  <span>
-                    Key Date<em> *</em>
-                  </span>
-                  <input
-                    type="date"
-                    aria-label="Key Date"
-                    max={today()}
-                    value={f.keyDate}
-                    onChange={set("keyDate")}
-                    aria-invalid={
-                      problems.some((p) => /^Key Date/.test(p)) || undefined
-                    }
-                  />
-                </label>
-              </fieldset>
-              <fieldset className="dpd-optional">
-                <legend>Optional Selection</legend>
-                <div className="dpd-pair">
-                  <label className="field">
-                    <span>Customer No.</span>
-                    <input
-                      aria-label="Customer No."
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={10}
-                      placeholder="All customers"
-                      value={f.customer}
-                      onChange={set("customer")}
-                      aria-invalid={
-                        problems.some((p) => /^Customer No\./.test(p)) ||
-                        undefined
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Disbursement No.</span>
-                    <input
-                      aria-label="Disbursement No."
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={13}
-                      placeholder="All disbursements"
-                      value={f.disbursement}
-                      onChange={set("disbursement")}
-                      aria-invalid={
-                        problems.some((p) => /^Disbursement No\./.test(p)) ||
-                        undefined
-                      }
-                    />
-                  </label>
-                </div>
-              </fieldset>
-              <fieldset className="dpd-run">
-                <legend>Run Options</legend>
-                <div className="dpd-actions">
-                  <Button type="submit" disabled={run.loading || updating}>
-                    {run.loading ? (
-                      <>
-                        <Loader label="Generating" /> Generating…
-                      </>
-                    ) : (
-                      "Generate Report"
-                    )}
-                  </Button>
-                  <Button type="button" secondary onClick={reset}>
-                    Reset
-                  </Button>
-                </div>
-              </fieldset>
+              <label className="field" data-size="sm">
+                <span>
+                  Key Date<em> *</em>
+                </span>
+                <input
+                  type="date"
+                  aria-label="Key Date"
+                  max={today()}
+                  value={f.keyDate}
+                  onChange={set("keyDate")}
+                  aria-invalid={
+                    problems.some((p) => /^Key Date/.test(p)) || undefined
+                  }
+                />
+              </label>
+              <label className="field" data-size="sm">
+                <span>Customer No.</span>
+                <input
+                  aria-label="Customer No."
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={10}
+                  placeholder="All customers"
+                  value={f.customer}
+                  onChange={set("customer")}
+                  aria-invalid={
+                    problems.some((p) => /^Customer No\./.test(p)) ||
+                    undefined
+                  }
+                />
+              </label>
+              <label className="field" data-size="sm">
+                <span>Disbursement No.</span>
+                <input
+                  aria-label="Disbursement No."
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={13}
+                  placeholder="All disbursements"
+                  value={f.disbursement}
+                  onChange={set("disbursement")}
+                  aria-invalid={
+                    problems.some((p) => /^Disbursement No\./.test(p)) ||
+                    undefined
+                  }
+                />
+              </label>
+              <div className="dpd-run">
+                <Button type="submit" small disabled={run.loading || updating}>
+                  {run.loading ? (
+                    <>
+                      <Loader label="Generating" /> Generating…
+                    </>
+                  ) : (
+                    "Generate Report"
+                  )}
+                </Button>
+                <Button type="button" secondary small onClick={reset}>
+                  Reset
+                </Button>
+              </div>
             </form>
             {problems.length > 0 && (
               <ul className="dpd-problems" role="alert">
@@ -398,7 +393,9 @@ export function DpdAgeingReport() {
                 checker && (
                   <Button
                     type="button"
-                    className="button secondary small dpd-update"
+                    secondary
+                    small
+                    className="dpd-update"
                     onClick={update}
                     disabled={updating}
                     tip="Read this report again from SAP, with the same selection"
@@ -464,27 +461,6 @@ export function DpdAgeingReport() {
               <div className="dpd-body">
                 {r.rows.length ? (
                   <>
-                    <div className="dpd-tablebar">
-                      <span className="dpd-count">
-                        {picked.length
-                          ? `${filtered.length} of ${plural(r.rows.length, "record")}`
-                          : plural(r.rows.length, "record")}
-                      </span>
-                      {picked.length > 0 && (
-                        <span className="dpd-chip">
-                          Filtered: {picked.join(", ")}
-                          <button
-                            type="button"
-                            aria-label="Clear the chart filter"
-                            onClick={() =>
-                              setPick({ classification: "", customer: "" })
-                            }
-                          >
-                            <X size={12} aria-hidden="true" />
-                          </button>
-                        </span>
-                      )}
-                    </div>
                     <Table
                       name="DPD report"
                       layoutId="dpd-ageing"
@@ -492,6 +468,23 @@ export function DpdAgeingReport() {
                       rows={filtered}
                       tableClassName="dpd-table"
                       initialPageSize={20}
+                      emptyMessage="No disbursements match the chart filter."
+                      toolsFilters={
+                        picked.length > 0 && (
+                          <span className="dpd-chip">
+                            Filtered: {picked.join(", ")}
+                            <button
+                              type="button"
+                              aria-label="Clear the chart filter"
+                              onClick={() =>
+                                setPick({ classification: "", customer: "" })
+                              }
+                            >
+                              <X size={12} aria-hidden="true" />
+                            </button>
+                          </span>
+                        )
+                      }
                       cols={[
                         {
                           key: "customerNo",
@@ -511,7 +504,7 @@ export function DpdAgeingReport() {
                                   })
                                 }
                               >
-                                {row.customerNo}
+                                {alphaOut(row.customerNo)}
                               </button>
                             ) : (
                               row.customerNo
@@ -538,7 +531,7 @@ export function DpdAgeingReport() {
                                   setModal({ type: "request", id: drawdown.id })
                                 }
                               >
-                                {row.disbursementNo}
+                                {alphaOut(row.disbursementNo)}
                               </button>
                             ) : (
                               row.disbursementNo
@@ -556,9 +549,9 @@ export function DpdAgeingReport() {
                           label: "Asset Classification",
                           export: classOf,
                           render: (row) => (
-                            <span className={"dpd-class " + tone(classOf(row))}>
+                            <Badge tone={tone(classOf(row))}>
                               {classOf(row)}
-                            </span>
+                            </Badge>
                           ),
                         },
                         ...(mixed
@@ -586,11 +579,10 @@ export function DpdAgeingReport() {
                     />
                   </>
                 ) : (
-                  <div className="dpd-empty-state" role="status">
-                    <strong>No Data Found</strong>
-                    <span>
+                  <div role="status">
+                    <EmptyState compact title="No Data Found">
                       No disbursements match the selection on this key date.
-                    </span>
+                    </EmptyState>
                   </div>
                 )}
                 <p className="panel-note dpd-note">
@@ -668,14 +660,13 @@ export function DpdAgeingReport() {
                             {r.analysis.byClass.map((c) => (
                               <tr key={c.classification || UNCLASSIFIED}>
                                 <td>
-                                  <span
-                                    className={
-                                      "dpd-class " +
-                                      tone(c.classification || UNCLASSIFIED)
-                                    }
+                                  <Badge
+                                    tone={tone(
+                                      c.classification || UNCLASSIFIED,
+                                    )}
                                   >
                                     {c.classification || UNCLASSIFIED}
-                                  </span>
+                                  </Badge>
                                   <small>DPD {c.range}</small>
                                 </td>
                                 <td className="num">{c.accounts}</td>

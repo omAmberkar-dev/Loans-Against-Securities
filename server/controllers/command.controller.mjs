@@ -137,14 +137,14 @@ export async function runCommand({ req, res, user: u }) {
       await syncApplicationSanction(p, service);
     } catch (e) {
       console.error(`SAP_LAS_SANCTION_SYNC_FAILED ${b.action} application=${payload.id}: ${e.message}`);
-      throw new DomainError(`SAP did not take the ${DECIDED[b.action]} (Sanction Request No. ${p?.sapSrNo}): ${e.message}`, e.status || 502);
+      throw new DomainError(`SAP did not take the ${DECIDED[b.action]} (Request Id ${p?.sapSrNo}): ${e.message}`, e.status || 502);
     }
     if (b.action === "proposalEdit")
       return sendJson(res, 200, {
         ok: true,
         ...result,
         srNo: p.sapSrNo,
-        message: `Application updated successfully. SAP Sanction Request No.: ${p.sapSrNo}. It is still waiting for the checker's approval.`,
+        message: `Successfully updated — Request Id ${p.sapSrNo}`,
       });
     if (b.action !== "proposalResubmit") {
       const kept = remarksPropertyOf(service)
@@ -155,8 +155,8 @@ export async function runCommand({ req, res, user: u }) {
         ...result,
         message:
           b.action === "proposalReject"
-            ? `Application rejected. SAP holds it as rejected (Status 03, Sanction Request No. ${p.sapSrNo}). ${kept}`
-            : `Application returned to the maker. SAP holds it as returned (Status 04, Sanction Request No. ${p.sapSrNo}). ${kept}`,
+            ? `Application rejected. SAP holds it as rejected (Status 03, Request Id ${p.sapSrNo}). ${kept}`
+            : `Application returned to the maker. SAP holds it as returned (Status 04, Request Id ${p.sapSrNo}). ${kept}`,
       });
     }
   }
@@ -180,7 +180,9 @@ export async function runCommand({ req, res, user: u }) {
       // The collateral lines not stamped with the Sanction No (facility.mjs stage 4): said, not failed.
       ...(pre.collateralWarning && { warning: pre.collateralWarning }),
       email: { ...email, note: mailNote(email, "Sanction Memo") },
-      message: `Sanction approved successfully. SAP Sanction No.: ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
+      // Only the outcome and SAP's number (human, 2026-10-29); anything that went wrong
+      // beside it is `warning` or the email's note, shown in red by the screen.
+      message: `Successfully approved — Sanction No. ${pre.facility.number}`,
     });
   }
   /* An application saved or deleted names its SAP row. */
@@ -192,7 +194,7 @@ export async function runCommand({ req, res, user: u }) {
       message:
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
-          : `Sanction created successfully. SAP Sanction Request No.: ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}). It is waiting for the checker's approval.`,
+          : `Successfully created — Request Id ${pre.lasSanction.srNo}`,
     });
   /* A drawdown approved names its TRM deal. */
   if (pre?.instrument) {
@@ -208,18 +210,22 @@ export async function runCommand({ req, res, user: u }) {
       ...result,
       transactionNo: pre.instrument.number,
       email: { ...email, note: mailNote(email, "Drawdown Memo") },
-      message:
-        `Drawdown approved successfully. SAP Drawdown No.: ${pre.instrument.number} (Interest Rate Instrument, company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest. ` +
-        (pre.instrument.settled
-          ? `Deal settled. ${disbursedText(pre.instrument)}`
-          : `Not settled in SAP: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled; LAS settles and disburses it automatically once SAP allows.`),
+      message: `Successfully approved — Drawdown No. ${pre.instrument.number}`,
+      // The deal's settlement and disbursement: a failure is a warning (red); the rest a note.
+      ...(!pre.instrument.settled
+        ? {
+            warning: `Drawdown ${pre.instrument.number} is approved, but SAP did not settle it: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled; LAS settles and disburses it automatically once SAP allows.`,
+          }
+        : pre.instrument.disburseError
+          ? { warning: `Drawdown ${pre.instrument.number} is approved and settled. ${disbursedText(pre.instrument)}` }
+          : { note: `Deal settled. ${disbursedText(pre.instrument)}`.trim() }),
     });
   }
   if (pre?.lasDrawdownStatus)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      message: `Drawdown ${pre.lasDrawdownStatus.srNo} approved${pre.lasDrawdownStatus.status ? `; SAP status ${pre.lasDrawdownStatus.status}` : ""}.`,
+      message: `Successfully approved — Drawdown Request No. ${pre.lasDrawdownStatus.srNo}`,
     });
   /* A drawdown request names SAP's number for it. */
   if (pre?.lasDrawdown)
@@ -227,7 +233,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       srNo: pre.lasDrawdown.srNo,
-      message: `Drawdown created successfully. SAP Drawdown Request No.: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}). It is waiting for the checker's approval.`,
+      message: `Successfully created — Drawdown Request No. ${pre.lasDrawdown.srNo}`,
     });
   /* Receipts name the numbers SAP gave them (ZFS_LAS03). */
   if (pre?.receipts)

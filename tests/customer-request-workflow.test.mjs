@@ -189,14 +189,14 @@ test("the checker's record offers Approve, Reject and Return for Correction; Rej
   const app = await openApp(t, state, checker);
   await app.until(() => app.doc.querySelector(".cq-identity"), "the queue");
   app.doc.querySelector(".cq-identity").click();
-  await app.until(() => app.doc.querySelector(".cq-dialog-foot"), "the record");
-  const foot = app.doc.querySelector(".cq-dialog-foot").textContent;
+  await app.until(() => app.doc.querySelector(".record-foot"), "the record");
+  const foot = app.doc.querySelector(".record-foot").textContent;
   assert.match(foot, /Reject/);
-  assert.match(foot, /Return for Correction/);
-  assert.match(foot, /Approve Customer/);
+  // Close, then Reject · Pushback · Approve, as every checker screen (2026-10-29).
+  assert.match(foot, /^Close.*Reject.*Pushback.*Approve$/);
 
   // Reject Registration: the customer, the warning, a reason box, Cancel and a disabled Reject.
-  app.byText(".cq-dialog-foot button", "Reject").click();
+  app.byText(".record-foot button", "Reject").click();
   await app.until(() => app.doc.querySelector(".cq-modal"), "the Reject pop-up");
   const modal = app.doc.querySelector(".cq-modal");
   assert.equal(modal.querySelector("h3").textContent, "Reject Registration");
@@ -214,7 +214,7 @@ test("the checker's record offers Approve, Reject and Return for Correction; Rej
   assert.equal(state.customerRequests[0].status, "Pending");
   assert.deepEqual(app.sent, []);
 
-  app.byText(".cq-dialog-foot button", "Reject").click();
+  app.byText(".record-foot button", "Reject").click();
   await app.until(() => app.doc.querySelector(".cq-modal"), "the Reject pop-up again");
   app.type(app.doc.querySelector(".cq-modal textarea"), "Registration documents are missing.");
   await app.until(() => !confirm().disabled, "Reject enabled");
@@ -222,7 +222,7 @@ test("the checker's record offers Approve, Reject and Return for Correction; Rej
   await app.until(() => state.customerRequests[0].status === "Rejected", "rejection saved");
   assert.deepEqual(app.sent, [{ action: "customerRequestReject", payload: { id, reason: "Registration documents are missing." } }]);
   assert.equal(state.customerRequests[0].rejectionReason, "Registration documents are missing.");
-  await app.until(() => !app.doc.querySelector(".cq-modal") && !app.doc.querySelector(".cq-dialog"), "pop-ups closed");
+  await app.until(() => !app.doc.querySelector(".cq-modal") && !app.doc.querySelector(".record-body"), "pop-ups closed");
   assert.match(app.doc.querySelector(".cq-status-tabs").textContent, /Rejected \(1\)/);
 });
 
@@ -232,13 +232,13 @@ test("Return for Correction: remarks required, the review shows what will be sen
   const checkerApp = await openApp(t, state, checker);
   await checkerApp.until(() => checkerApp.doc.querySelector(".cq-identity"), "the queue");
   checkerApp.doc.querySelector(".cq-identity").click();
-  await checkerApp.until(() => checkerApp.byText(".cq-dialog-foot button", "Return for Correction"), "the record");
-  checkerApp.byText(".cq-dialog-foot button", "Return for Correction").click();
+  await checkerApp.until(() => checkerApp.byText(".record-foot button", "Pushback"), "the record");
+  checkerApp.byText(".record-foot button", "Pushback").click();
   await checkerApp.until(() => checkerApp.doc.querySelector(".cq-modal"), "the Return pop-up");
   const modal = checkerApp.doc.querySelector(".cq-modal");
-  assert.match(modal.querySelector("h3").textContent, /Return for Correction/);
+  assert.match(modal.querySelector("h3").textContent, /Pushback/);
   assert.match(modal.textContent, /Acme Industries Private Limited/);
-  const submit = () => checkerApp.byText(".cq-modal-foot button", "Return for Correction");
+  const submit = () => checkerApp.byText(".cq-modal-foot button", "Pushback");
   assert.ok(submit().disabled, "disabled until there are remarks");
   [...modal.querySelectorAll(".cq-modal-areas label")].find((l) => l.textContent.includes("Address details")).querySelector("input").click();
   checkerApp.type(modal.querySelector("textarea"), "The PIN code does not match the city.");
@@ -258,12 +258,12 @@ test("Return for Correction: remarks required, the review shows what will be sen
   await makerApp.until(() => makerApp.doc.querySelector(".cq-identity"), "the maker's queue");
   assert.match(makerApp.doc.querySelector(".cq-table tbody tr").textContent, /Returned/);
   makerApp.doc.querySelector(".cq-identity").click();
-  await makerApp.until(() => makerApp.doc.querySelector(".cq-banner-note"), "the returned note");
-  const note = makerApp.doc.querySelector(".cq-banner-note").textContent;
-  assert.match(note, /Returned for Correction/);
+  await makerApp.until(() => makerApp.doc.querySelector(".record-note"), "the returned note");
+  const note = makerApp.doc.querySelector(".record-note").textContent;
+  assert.match(note, /Returned for correction/);
   assert.match(note, /The PIN code does not match the city\./);
-  assert.ok(!makerApp.byText(".cq-dialog-foot button", "Approve"), "no checker actions for the maker");
-  makerApp.byText(".cq-banner-note button", "Edit & Reapply").click();
+  assert.ok(!makerApp.byText(".record-foot button", "Approve"), "no checker actions for the maker");
+  makerApp.byText(".record-note button", "Edit & Reapply").click();
   await makerApp.until(() => makerApp.doc.querySelector('[aria-label="Correct customer request"]'), "the correction form");
   assert.equal(makerApp.doc.querySelector("#vendorEmail").value, "ops@acme.example");
   assert.match(makerApp.doc.body.textContent, /The PIN code does not match the city\./);
@@ -285,9 +285,9 @@ test("the maker sees a SAP-reversed request in Reversed and can edit it before r
   // The status column reads "Correction Required" for SAP's Reversed (lasStatus.js statusText).
   assert.match(app.doc.querySelector(".cq-table tbody tr").textContent, /Correction Required/);
   app.doc.querySelector(".cq-identity").click();
-  await app.until(() => app.byText(".cq-banner-note button", "Edit & Reapply"), "the reapply action");
-  assert.match(app.doc.querySelector(".cq-banner-note").textContent, /PIN code does not match/);
-  app.byText(".cq-banner-note button", "Edit & Reapply").click();
+  await app.until(() => app.byText(".record-note button", "Edit & Reapply"), "the reapply action");
+  assert.match(app.doc.querySelector(".record-note").textContent, /PIN code does not match/);
+  app.byText(".record-note button", "Edit & Reapply").click();
   await app.until(() => app.doc.querySelector('[aria-label="Correct customer request"]'), "editable customer request");
   assert.equal(app.doc.querySelector("#vendorEmail").value, "ops@acme.example");
   assert.equal(app.doc.querySelector("#vendorPhone").value, "9876543210");
@@ -311,10 +311,10 @@ test("with SAP as the store the queue offers Approve only, and a SAP failure sho
   assert.deepEqual([...app.doc.querySelectorAll(".cq-status-tabs button")].map((b) => b.textContent), ["Pending (1)", "Approved (0)", "All (1)"]);
   assert.ok(!app.byText(".cq-toolbar-end button", "Reject"), "no Reject while SAP has no status fields");
   app.doc.querySelector(".cq-identity").click();
-  await app.until(() => app.doc.querySelector(".cq-dialog-foot"), "the record");
-  const foot = app.doc.querySelector(".cq-dialog-foot").textContent;
-  assert.match(foot, /Approve Customer/);
-  assert.doesNotMatch(foot, /Reject|Return for Correction/);
+  await app.until(() => app.doc.querySelector(".record-foot"), "the record");
+  const foot = app.doc.querySelector(".record-foot").textContent;
+  assert.match(foot, /Approve/);
+  assert.doesNotMatch(foot, /Reject|Pushback/);
 
   const down = await openApp(t, state, checker, { customerRequests: [], customerStore: { ...sap.customerStore, error: "SAP could not be reached to read the customer requests." } });
   await down.until(() => down.doc.querySelector(".cq-banner"), "the error");

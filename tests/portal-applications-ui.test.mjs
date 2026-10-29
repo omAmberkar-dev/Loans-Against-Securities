@@ -71,7 +71,8 @@ async function openApp(role, { actionAnswer } = {}) {
   button("Portal applications").click();
   await until(() => doc.querySelector('[aria-label="Open Osprey Security Solutions"]'), "the application row");
   doc.querySelector('[aria-label="Open Osprey Security Solutions"]').click();
-  await until(() => dialog()?.textContent.includes("Portal Application") && button("Compliance & Banking", dialog()), "the application dialog");
+  // The shared dialog: every section one under another, no tabs (2026-10-29).
+  await until(() => dialog()?.textContent.includes("Portal Application") && /Demat Account Details/.test(dialog().textContent), "the application dialog");
   return { dom, doc, calls, until, button, dialog };
 }
 
@@ -79,7 +80,6 @@ test("the maker reviews a portal application and submits it for approval", async
   const ui = await openApp("maker");
   t.after(() => ui.dom.window.close());
   assert.equal(ui.calls[0].url, "/api/portal/applications?queue=all");
-  ui.button("Compliance & Banking", ui.dialog()).click();
   await ui.until(() => /Demat Account Details/.test(ui.dialog().textContent), "the Demat section");
   assert.match(ui.dialog().textContent, /IN30012345678901/);
   ui.button("Submit for Approval", ui.dialog()).click();
@@ -121,7 +121,8 @@ test("the checker sees queue=checker and can return an application to the maker"
   t.after(() => ui.dom.window.close());
   assert.equal(ui.calls[0].url, "/api/portal/applications?queue=all");
   assert.ok(ui.button("Approve", ui.dialog()));
-  ui.button("Return", ui.dialog()).click();
+  // The checker's return is labelled Pushback, as on every checker screen.
+  ui.button("Pushback", ui.dialog()).click();
   await ui.until(() => /Return to/.test(ui.dialog().textContent), "the return pop-up");
   [...ui.dialog().querySelectorAll("label")].find((l) => l.textContent.includes("LAS maker")).querySelector("input").click();
   await ui.until(() => ui.button("Return to Maker", ui.dialog()), "Return to Maker");

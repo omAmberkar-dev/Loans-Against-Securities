@@ -160,8 +160,8 @@ test("a returned request's saved documents load into step 3; replace and remove 
 
 const REQUEST = { id: "CR00000009", name: "Acme Industries", status: "Pending", phone: "", values: {}, documents: {}, history: [] };
 const tab = async (a) => {
-  await a.until(() => a.button(a.doc, "Supporting Documents"), "the dialog");
-  a.button(a.doc, "Supporting Documents").click();
+  // The documents are a section of the record, not a tab (2026-10-29).
+  await a.until(() => /Supporting Documents/.test(a.doc.body.textContent), "the dialog");
   await a.until(() => a.doc.querySelector(".cq-doc"), "the documents");
 };
 

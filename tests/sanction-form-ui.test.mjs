@@ -104,61 +104,90 @@ test("the Sanction Amount follows the total until the user types one; cleared, i
   await f.until(() => f.input("requested").value === "12,00,000", "follows again once cleared");
 });
 
-test("maker: a pending application has Edit and no Approve; the save names SAP's number as sent", async (t) => {
+test("maker: Edit opens the whole saved application, saves to the same record, and the notice names its Request Id", async (t) => {
   const { dom, doc, until, type } = page("http://localhost/#proposals");
   t.after(() => dom.window.close());
   const state = seed();
   const user = { username: "maker", role: "maker" };
   const p = state.proposals.find((x) => x.id === "P2026-006");
   assert.equal(p.stage, 10);
-  // SAP's serial number, leading zeros and all.
-  Object.assign(p, { sapSrNo: "0000100047", companyCode: "9990" });
+  // As SAP holds it: its serial number with ALPHA zeros, one collateral line and one fee.
+  const master = [
+    { id: "Stock/400106", entitySet: "Stock", securityClass: "400106", productType: "23C", longName: "LAS Test Equity", isin: "INE040A01034", ltvPercent: 50, lendable: true },
+  ];
+  Object.assign(p, {
+    sapSrNo: "0000100047",
+    companyCode: "9990",
+    partner: "0700000461",
+    partnerDesc: "UTI Mutual Fund House",
+    penalCharges: 2,
+    collateralLines: [{ productType: "23C", entitySet: "Stock", securityClass: "400106", quantity: 100, unitValue: 1000, value: 100000, ltvPercent: 50, maxLoanAmount: 50000 }],
+    collateralValue: 100000,
+    maxLoanAmount: 50000,
+    requested: 40000,
+    sanction: 40000,
+    fees: [{ srNo: "0000100047", belongsTo: "SANCTION", flowType: "1901", amount: 2500, date: "2026-11-01", posted: false }],
+  });
   const requests = [];
   dom.window.fetch = async (url, init) => {
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user });
     if (url === "/api/state") return ok(snapshot(state));
+    if (url === "/api/sap/sanction-collateral-types")
+      return ok({ records: [{ code: "23C", name: "Collateral: Equity", category: "10" }, { code: "23B", name: "Collateral: Mutual Funds", category: "20" }] });
+    if (url === "/api/sap/collateral-master") return ok({ records: master });
+    if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
       requests.push(b);
-      command(state, user, b.action, b.payload);
-      return ok({
-        ok: true,
-        id: p.id,
-        srNo: p.sapSrNo,
-        message: `Application updated successfully. SAP Sanction Request No.: ${p.sapSrNo}. It is still waiting for the checker's approval.`,
-      });
+      // As the server runs it: the collateral master confirmed against SAP first.
+      command(state, user, b.action, b.payload, { collateralMaster: master });
+      return ok({ ok: true, id: p.id, srNo: p.sapSrNo, message: `Successfully updated — Request Id ${p.sapSrNo}` });
     }
     return ok({ records: [] });
   };
   dom.window.eval(await bundle({ entryPoints: ["src/main.jsx"] }));
   const dialogs = () => [...doc.querySelectorAll("[role=dialog]")];
   const button = (root, text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
-  const link = () => [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === p.sapSrNo);
+  // Shown as SAP's own screens show it: no ALPHA zeros.
+  const link = () => [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === "100047");
   await until(link, "applications list");
   link().click();
   await until(() => dialogs().length === 1, "review dialog");
   const review = dialogs()[0];
+  assert.match(review.textContent, /Application 100047/);
   assert.ok(!button(review, "Approve"), "no Approve for the maker, not even disabled");
-  const edit = button(review, "Edit");
-  assert.ok(edit, "Edit on a pending application");
-  edit.click();
-  await until(() => dialogs().some((d) => /Edit application 0000100047/.test(d.textContent)), "edit form");
+  assert.ok(!button(review, "Add collateral"), "no Add collateral beside Edit");
+  // The collateral's product type with its description.
+  assert.match(review.textContent, /23C – Equity/);
+  button(review, "Edit").click();
+  await until(() => dialogs().some((d) => /Edit application 100047/.test(d.textContent)), "edit form");
   const form = dialogs().find((d) => /Edit application/.test(d.textContent));
-  const amount = form.querySelector('[data-field="requested"] input');
-  // Opened with the saved values.
-  assert.equal(amount.value, p.requested.toLocaleString("en-IN"));
-  type(amount, "90000");
+  // The whole form, filled in as saved: the key fields read-only, the rest editable.
+  const field = (name) => form.querySelector(`[data-field="${name}"]`);
+  assert.equal(field("companyCode").querySelector("input").value, "9990");
+  assert.ok(field("companyCode").querySelector("input").readOnly);
+  assert.equal(field("partner").querySelector("input").value, "700000461 – UTI Mutual Fund House");
+  assert.equal(field("requested").querySelector("input").value, "40,000");
+  await until(() => form.querySelector('[aria-label="Quantity, line 1"]')?.value === "100", "collateral line filled in");
+  // The max loan, once the collateral master has loaded: 100 × 1,000 × 50%.
+  await until(() => field("maxLoanAmount").querySelector("input").value === "₹50,000", "max loan worked out");
+  const amount = field("requested").querySelector("input");
+  type(amount, "45000");
   button(form, "Save changes").click();
   await until(() => requests.length === 1, "edit sent");
-  assert.equal(requests[0].action, "proposalEdit");
-  assert.equal(requests[0].payload.id, p.id);
-  assert.equal(requests[0].payload.requested, 90000);
-  // The notice: SAP's number exactly as SAP sent it, set apart.
+  const { action, payload } = requests[0];
+  assert.equal(action, "proposalEdit");
+  assert.equal(payload.id, p.id);
+  assert.equal(payload.requested, 45000);
+  assert.deepEqual(payload.collateralLines, [{ productType: "23C", entitySet: "Stock", securityClass: "400106", quantity: 100, collateralValue: 1000, ltvPercent: 50 }]);
+  assert.deepEqual(payload.fees, [{ flowType: "1901", amount: 2500, date: "2026-11-01" }]);
+  assert.equal(payload.companyCode, undefined, "the company code is not sent: it cannot change");
+  // The compact notice: the outcome and the Request Id, without ALPHA zeros.
   await until(() => doc.querySelector(".toast-number"), "success notice");
-  assert.equal(doc.querySelector(".toast-number").textContent, "0000100047");
-  assert.match(doc.querySelector(".toast").textContent, /Application updated successfully/);
+  assert.equal(doc.querySelector(".toast-number").textContent, "100047");
+  assert.match(doc.querySelector(".toast").textContent, /^Successfully updated — Request Id 100047$/);
   // The same application, edited in place.
   assert.equal(state.proposals.filter((x) => x.id === p.id).length, 1);
-  assert.equal(p.requested, 90000);
+  assert.equal(p.requested, 45000);
 });

@@ -77,6 +77,54 @@ export async function createFeeRow(service, row) {
   );
 }
 
+/*
+ * The maker's edit of a pending sanction or drawdown (human, 2026-10-29): its one T005 row
+ * brought to the fee the edit saved. A fee added is POSTed, one changed is PATCHed (If-Match
+ * its ETag), one removed is DELETEd; an unchanged fee is not sent. A fee already posted to a
+ * deal (TransactionNo) is never changed here. Returns what was done ("" when nothing).
+ */
+export async function updateFeeRow(service, { srNo, belongsTo, sanctionNo = "", before, after, user }) {
+  const path = feeRowPath(srNo);
+  const refused = (what, res) =>
+    new DomainError(
+      res.status === 502
+        ? `SAP could not be reached, so the Fee/Charge was not ${what}. ${odataErrorMessage(res.body)}`
+        : `SAP did not ${what === "saved" ? "save" : what === "removed" ? "remove" : "change"} the Fee/Charge (ZFS_LAS_WEB_T005): ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      res.status === 502 ? 503 : 502,
+    );
+  if (before?.posted) throw new DomainError(`Fee/Charge ${srNo} is already posted to its deal, so it cannot be changed.`);
+  if (!before && !after) return "";
+  if (!before) {
+    await createFeeRow(service, buildFeeRow({ srNo, belongsTo, sanctionNo, fee: after, user }));
+    return "fee added";
+  }
+  const read = await sapRequest(service, "GET", path);
+  if (read.status === 404) {
+    if (!after) return "";
+    await createFeeRow(service, buildFeeRow({ srNo, belongsTo, sanctionNo, fee: after, user }));
+    return "fee added";
+  }
+  if (read.status !== 200) throw refused(after ? "changed" : "removed", read);
+  const etag = { "if-match": read.body?.["@odata.etag"] || "*" };
+  if (!after) {
+    const res = await sapRequest(service, "DELETE", path, "", undefined, etag);
+    if (res.status !== 204 && res.status !== 200) throw refused("removed", res);
+    return "fee removed";
+  }
+  if (text(before.flowType) === text(after.flowType) && Number(before.amount) === Number(after.amount) && before.date === after.date) return "";
+  const stamp = utcStamp();
+  const res = await sapRequest(
+    service,
+    "PATCH",
+    path,
+    "",
+    { FlowType: text(after.flowType), Amount: Number(after.amount), FeesDate: after.date, ChangedBy: sapUser(user), ChangedDate: stamp.date, ChangedTime: stamp.time },
+    etag,
+  );
+  if (res.status < 200 || res.status > 299) throw refused("changed", res);
+  return "fee changed";
+}
+
 /* Every row, in SAP's shape. */
 export const readFeeRows = (service) => readAll(service, FEE_SET, "", "fee list");
 

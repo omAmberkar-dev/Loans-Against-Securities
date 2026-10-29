@@ -13,7 +13,7 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./dra
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
-import { FeeCharges, FeeSummary, feeProblem, serializeFees } from "../../forms/FeeCharges.jsx";
+import { FeeCharges, FeeSummary, feeProblem, initialFees, serializeFees } from "../../forms/FeeCharges.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
@@ -43,7 +43,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
     }));
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
-  const [fees, setFees] = useState(request?.fees || []);
+  // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
+  const [fees, setFees] = useState(() => (request ? request.fees || [] : initialFees()));
   const TABS = request ? ["Basic Details"] : ["Basic Details", "Fees & Charges"];
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
@@ -182,8 +183,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <section className="ld-section">
           <h3>Transaction Details</h3>
           <div className="ld-grid four">
-            <Field label="Co. Code" value={facility.coCode} readOnly />
-            <Field label="Product Type" required>
+            <Field size="sm" label="Co. Code" value={facility.coCode} readOnly />
+            <Field size="md" label="Product Type" required>
               <Combo
                 label="Product Type"
                 options={types.list.map((p) => ({ value: p.value, label: DRAWDOWN_PRODUCT_TYPE.label }))}
@@ -209,23 +210,23 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                 err("productType")
               )}
             </Field>
-            <Field label="Business Partner" className="ld-wide" value={`${facility.bp} - ${facility.bpName}`} readOnly />
-            <Field label="Facility No" value={facility.facilityNo} readOnly />
+            <Field size="lg" label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
+            <Field size="sm" label="Facility No" value={facility.facilityNo} readOnly />
           </div>
           </section>
 
           <section className="ld-section">
           <h3>Amount and Term</h3>
           <div className="ld-grid four">
-            <Field label="Start Date" required>
+            <Field size="sm" label="Start Date" required>
               <input type="date" value={form.startDate} onChange={set("startDate")} />
               {err("startDate")}
             </Field>
-            <Field label="End Date" required>
+            <Field size="sm" label="End Date" required>
               <input type="date" value={form.endDate} onChange={set("endDate")} />
               {err("endDate")}
             </Field>
-            <Field label="Drawdown Amount" required>
+            <Field size="md" label="Drawdown Amount" required>
               <input
                 className="amount"
                 inputMode="decimal"
@@ -246,30 +247,30 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               {amountLeft && amount.error ? <small className="ld-err">{amount.error}</small> : err("amount")}
               {!errors.amount && overAvailable && <small className="ld-warn">Amount exceeds the facility's available amount.</small>}
             </Field>
-            <Field label="Currency" value={facility.currency} readOnly />
+            <Field size="xs" label="Currency" value={facility.currency} readOnly />
           </div>
           </section>
 
           <section className="ld-section">
           <h3>Interest Details</h3>
           <div className="ld-grid four">
-            <Field label="Interest Category" required>
+            <Field size="sm" label="Interest Category" required>
               <Combo label="Interest Category" options={INTEREST_CATEGORIES} value={form.interestCategory} onChange={pick("interestCategory")} />
               {err("interestCategory")}
             </Field>
-            <Field label="Interest Rate (%)" required>
+            <Field size="xs" label="Interest Rate (%)" required>
               <input className="amount" inputMode="decimal" placeholder="e.g. 8.50" value={form.rate} onChange={set("rate")} />
               {err("rate")}
             </Field>
-            <Field label="Interest Frequency" required>
+            <Field size="sm" label="Interest Frequency" required>
               <Combo label="Interest Frequency" options={FREQUENCIES} value={form.frequency} onChange={pick("frequency")} />
               {err("frequency")}
             </Field>
-            <Field label="Interest Calculation Method" required>
+            <Field size="md" label="Interest Calculation Method" required>
               <Combo label="Interest Calculation Method" options={CALC_METHODS} value={form.calcMethod} onChange={pick("calcMethod")} />
               {err("calcMethod")}
             </Field>
-            <label className="ld-check">
+            <label className="ld-check" data-size="xs">
               <input type="checkbox" checked={form.monthEnd} onChange={(e) => setForm((f) => ({ ...f, monthEnd: e.target.checked }))} />
               Month End
             </label>
