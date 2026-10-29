@@ -202,16 +202,16 @@ export function workflowForms(workspace) {
         }),
         /* Totals of the lines: the max loan (sent, and re-checked by the server), the
            quantity and the number of lines (shown only). The server still works out the
-           collateral value and blended LTV from the lines; the form no longer shows them. */
+           collateral value and blended LTV from the lines; the form no longer shows them.
+           On the plain field surface, as the fields beside them, and without a "₹" before
+           the figure: the label names the currency (human, 2026-10-29). */
         nf("maxLoanAmount", "Max loan amount (₹)", {
           tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
-          format: (n) => indian(n, true),
-          total: true,
+          format: (n) => indian(n),
         }),
         nf("totalQuantity", "Total quantity", {
           tip: "The total of the collateral lines' quantities",
-          total: true,
           compute: (v) => quantityTotal(v.collateralLines),
           format: (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 }),
           submit: false,
@@ -421,7 +421,7 @@ export function workflowForms(workspace) {
           check: (v) => {
             const p = sanction(v.proposalId);
             return p?.startDate && v.startDate && v.startDate < p.startDate
-              ? `Cannot be before the sanction starts (${p.startDate.split("-").reverse().join("-")}).`
+              ? `Cannot be before the sanction starts (${p.startDate.split("-").reverse().join("/")}).`
               : undefined;
           },
         }),
@@ -431,7 +431,7 @@ export function workflowForms(workspace) {
             const p = sanction(v.proposalId);
             if (v.startDate && v.endDate && v.endDate < v.startDate) return "Cannot be before the start date.";
             return p?.endDate && v.endDate && v.endDate > p.endDate
-              ? `Cannot be after the sanction ends (${p.endDate.split("-").reverse().join("-")}).`
+              ? `Cannot be after the sanction ends (${p.endDate.split("-").reverse().join("/")}).`
               : undefined;
           },
         }),

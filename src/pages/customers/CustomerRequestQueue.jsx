@@ -57,7 +57,7 @@ const ROWS = [10, 25, 50, 100];
 const COLUMNS = [
   { key: "name", label: "Customer Legal Name", width: "17%" },
   { key: "id", label: "SAP Request No.", width: "9%" },
-  { key: "sapCustomerText", label: "SAP Customer No.", width: "9%" },
+  { key: "sapCustomerText", label: "Customer RAQ No.", width: "9%" },
   { key: "type", label: "Customer Type", width: "8%" },
   { key: "registrationNumber", label: "Registration No", width: "9%" },
   { key: "gstin", label: "GSTIN", width: "10%" },

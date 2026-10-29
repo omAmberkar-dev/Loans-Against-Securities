@@ -11,6 +11,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
+import { date } from "../../utils/format.js";
 import { Button } from "../../components/Button.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -25,13 +26,8 @@ import { flagFieldSoon } from "../../utils/fieldFocus.js";
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
 const shown = (v) => (v === undefined || v === null || v === "" ? DASH : alphaOut(v));
-/* "2026-10-06" → "06 Oct 2026". */
-const dmy = (iso) => {
-  const t = Date.parse(String(iso || "").slice(0, 10) + "T00:00:00Z");
-  return Number.isNaN(t)
-    ? DASH
-    : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(t);
-};
+/* "2026-10-06" → "06/10/2026" (utils/format.js), "–" when there is none. */
+const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? date(String(iso).slice(0, 10)) : DASH);
 const money = (n, currency) => (n == null || Number.isNaN(Number(n)) ? DASH : fmtAmount(n, currency || "INR"));
 const STATUS = {
   Pending: ["PENDING APPROVAL", "amber"],

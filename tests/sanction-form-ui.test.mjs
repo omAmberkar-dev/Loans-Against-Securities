@@ -171,7 +171,10 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
   assert.equal(field("requested").querySelector("input").value, "40,000");
   await until(() => form.querySelector('[aria-label="Quantity, line 1"]')?.value === "100", "collateral line filled in");
   // The max loan, once the collateral master has loaded: 100 × 1,000 × 50%.
-  await until(() => field("maxLoanAmount").querySelector("input").value === "₹50,000", "max loan worked out");
+  await until(() => field("maxLoanAmount").querySelector("input").value === "50,000", "max loan worked out");
+  // On the plain surface, without a "₹" before it: the label names the currency.
+  assert.ok(!field("maxLoanAmount").classList.contains("is-total"));
+  assert.ok(!field("totalQuantity").classList.contains("is-total"));
   const amount = field("requested").querySelector("input");
   type(amount, "45000");
   button(form, "Save changes").click();

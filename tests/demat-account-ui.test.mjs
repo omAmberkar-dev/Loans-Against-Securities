@@ -255,6 +255,16 @@ test("step 1 has a Demat Account Details section just after the customer informa
   assert.equal(a.panel("Demat Account Details"), undefined, "not on the Bank step");
   assert.equal(a.field("dpId"), null);
   for (const name of ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"]) a.type(name, VALID[name]);
+  // The account number is typed again, masked; a different one holds the step back.
+  assert.equal(a.field("accountNumber").type, "text");
+  assert.equal(a.field("confirmAccountNumber").type, "password");
+  a.type("confirmAccountNumber", "123456789013");
+  a.button("Review request").click();
+  await a.until(() => /The account numbers do not match/.test(a.doc.querySelector('[data-field="confirmAccountNumber"]').textContent), "mismatch refused");
+  assert.ok(a.field("accountHolderName"), "still on the Bank step");
+  assert.doesNotMatch(a.doc.querySelector('[data-field="confirmAccountNumber"]').textContent, /12345678901/, "the message never repeats the number");
+  a.type("confirmAccountNumber", VALID.accountNumber);
+  await a.until(() => !/do not match/.test(a.doc.querySelector('[data-field="confirmAccountNumber"]').textContent), "match accepted");
   a.button("Back").click();
   await a.until(() => a.field("registeredAddress1"), "step 2 again");
   a.button("Back").click();
@@ -298,6 +308,9 @@ test("step 1 has a Demat Account Details section just after the customer informa
     ["12345678", "IN300214", "IN30021412345678", "NSDL"],
   );
   assert.doesNotThrow(() => assertValidRequest(a.submits[0]), "the server takes what the screen sends");
+  // One account number is sent; the confirmation never leaves the screen.
+  assert.equal(values.accountNumber, VALID.accountNumber);
+  assert.ok(!("confirmAccountNumber" in values), "the confirmation is not sent");
   assert.equal(a.submits[0].documents, undefined, "no file goes with the request itself");
   // Once SAP has the request's id, the file is uploaded for it, and the confirmation says so.
   await a.until(() => a.uploads.length === 1, "the document uploaded");

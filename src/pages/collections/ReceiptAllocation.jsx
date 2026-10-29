@@ -1489,6 +1489,7 @@ function ResultModal({ run, onClose }) {
 export function AllocationDetailModal({ detail, onClose }) {
   return (
     <Modal
+      wide="preview"
       title="Allocation Detail"
       subtitle={`Receipt ${detail.receiptNo}`}
       onClose={onClose}

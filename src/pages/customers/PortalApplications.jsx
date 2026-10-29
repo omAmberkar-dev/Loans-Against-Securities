@@ -10,6 +10,7 @@
  * name opens the application (PortalApplicationDialog.jsx).
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { localDate } from "../../utils/format.js";
 import { AlertCircle, RefreshCw, Search } from "lucide-react";
 import { Illustration } from "../../components/Illustration.jsx";
 import { getPortalApplications } from "../../api/endpoints.js";
@@ -45,11 +46,7 @@ const SEARCH_KEYS = ["id", "legal_name", "pan", "gstin", "email"];
 const day = (v) => {
   const d = new Date(String(v || "").replace(" ", "T"));
   return v && !Number.isNaN(d.getTime())
-    ? d.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
+    ? localDate(d)
     : v || "";
 };
 const EMPTY = {

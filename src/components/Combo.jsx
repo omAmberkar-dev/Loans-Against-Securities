@@ -40,15 +40,22 @@ export function Combo({
       )
     : options;
 
-  /* Under the field, as wide as it, never taller than the room below it. */
+  /* Under the field, as wide as it (at least the panel's 220px), never taller than the room
+     below it, and kept inside the dialog it opens in (or the window): a field near the
+     dialog's right edge opens its list leftwards rather than past the edge (human, 2026-10-29). */
   const measure = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (!r) return;
     const room = window.innerHeight - r.bottom - 12;
+    const box = trigger.current.closest(".modal")?.getBoundingClientRect() || { left: 0, right: window.innerWidth };
+    const edge = 8,
+      inner = Math.max(0, box.right - box.left - 2 * edge),
+      width = Math.min(Math.max(r.width, 220), inner || r.width),
+      left = Math.max(box.left + edge, Math.min(r.left, box.right - edge - width));
     setPlace({
-      left: r.left,
+      left,
       top: r.bottom + 4,
-      width: r.width,
+      width,
       maxHeight: Math.max(150, Math.min(300, room)),
     });
   };

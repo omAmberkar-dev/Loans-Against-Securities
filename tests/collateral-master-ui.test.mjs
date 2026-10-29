@@ -135,7 +135,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   hotspot.click();
   await until(() => dialog()?.textContent.includes("Security class 300000"), "details dialog");
   const detail = dialog().textContent;
-  for (const shown of ["SBI Overnight Fund", "23B – Mutual Fund", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
+  for (const shown of ["SBI Overnight Fund", "23B – Mutual Fund", "Investment certificate", "700000456 – ABC PVT.LTD", "20/04/2026", "10,00,000.00 INR"])
     assert.ok(detail.includes(shown), shown);
   // No ISIN or LTV kept yet: "Not set", never an assumed value.
   assert.match(detail, /ISINNot setLTV \(%\)Not set/);
@@ -158,9 +158,10 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   assert.ok(dialog().textContent.includes("New collateral"));
   assert.deepEqual(
     [...dialog().querySelectorAll(".field > span")].map((s) => s.textContent.replace(" *", "")),
-    ["Product type", "ISIN", "Nominal value (₹)", "Long name", "Issuer", "Issue start", "LTV (%)"],
+    ["Product type", "ISIN", "Nominal value (₹)", "Issuer", "Issue start", "Long name", "LTV (%)"],
   );
-  // Three to a row: the long name takes two columns beside the issuer, at SAP's length.
+  // Three to a row: the issuer above the long name, each across two columns; the long name at SAP's length.
+  assert.ok(combo("Issuer").closest(".field").classList.contains("span-2"));
   assert.ok(field("Long name").closest(".field").classList.contains("span-2"));
   assert.equal(field("Long name").maxLength, 60);
 

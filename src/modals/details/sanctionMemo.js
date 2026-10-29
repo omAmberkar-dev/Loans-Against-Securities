@@ -15,14 +15,11 @@ import { clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
 const L = 30,
   R = 565,
   VALUE = L + 170;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const iso = /^(\d{4})-(\d{2})-(\d{2})/;
-/* "2026-10-15" → "15-10-2026" (the header's date), "2026-04-01" → "1-Apr-2026" (the terms). */
-export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3-$2-$1").slice(0, 10) : "");
-export const dMonY = (v) => {
-  const m = iso.exec(v || "");
-  return m ? `${Number(m[3])}-${MONTHS[Number(m[2]) - 1]}-${m[1]}` : "";
-};
+/* "2026-10-15" → "15/10/2026": the header's date and the terms' dates alike (human,
+   2026-10-29: DD/MM/YYYY across the application, its memos included). */
+export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3/$2/$1").slice(0, 10) : "");
+export const dMonY = dmy;
 export const amount = (v) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
 
 export const RECOMMENDATION =

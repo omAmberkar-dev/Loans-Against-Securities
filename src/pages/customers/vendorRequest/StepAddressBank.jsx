@@ -4,7 +4,7 @@
  * customer information: StepVendor.jsx.)
  */
 import React, { useRef, useState } from "react";
-import { AlertCircle, Eye, EyeOff, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
+import { AlertCircle, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
 import {
   DOCUMENT_ACCEPT,
   COUNTRIES,
@@ -64,36 +64,37 @@ export function AddressDetails({ form, ids }) {
 }
 
 function BankDetails({ form }) {
-  const [showAccount, setShowAccount] = useState(false);
   return (
     <Section title="Bank details" subtitle="The customer’s bank account, sent to the checker with this request.">
       <p className="vr-note">
         <ShieldAlert size={16} />
-        The account number is masked wherever this request is reviewed.
+        Enter the account number, then confirm it. It is masked wherever this request is reviewed.
       </p>
       <TextField form={form} name="accountHolderName" label="Account holder name" example="Acme Industries Private Limited" autoComplete="off" required />
       <TextField form={form} name="bankName" label="Bank name" example="HDFC Bank" autoComplete="off" required />
       <TextField form={form} name="branchName" label="Branch name" example="Andheri East, Mumbai" required />
+      {/* Typed twice (human, 2026-10-29): readable the first time, masked the second, and the
+          request cannot go until they match (accountConfirm.js). Only the first is sent. */}
       <TextField
         form={form}
         name="accountNumber"
         label="Account number"
         example="123456789012"
-        type={showAccount ? "text" : "password"}
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        required
+      />
+      <TextField
+        form={form}
+        name="confirmAccountNumber"
+        label="Confirm account number"
+        type="password"
         inputMode="numeric"
         autoComplete="new-password"
+        spellCheck={false}
         required
-        action={
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setShowAccount((v) => !v)}
-            aria-label={showAccount ? "Hide account number" : "Show account number"}
-            data-tip={showAccount ? "Hide account number" : "Show account number"}
-          >
-            {showAccount ? <EyeOff size={17} /> : <Eye size={17} />}
-          </button>
-        }
+        hint="Re-enter the account number"
       />
       <TextField form={form} name="ifsc" label="IFSC code" required hint="11 characters" example="HDFC0001234" />
     </Section>

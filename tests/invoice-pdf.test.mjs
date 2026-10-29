@@ -27,7 +27,7 @@ test("the amount in words, Indian grouping, as the sample", () => {
   assert.equal(amountInWords(12345678.5), "One Crore Twenty Three Lakh Forty Five Thousand Six Hundred Seventy Eight Rupees Fifty Paise");
   assert.equal(amountInWords(100000), "One Lakh Rupees");
   assert.equal(amountInWords(0), "Zero Rupees");
-  assert.equal(longDate("2026-10-15"), "15-Oct-2026");
+  assert.equal(longDate("2026-10-15"), "15/10/2026");
 });
 
 test("the PDF: a valid file with the sample's sections, values and total", () => {
@@ -41,9 +41,9 @@ test("the PDF: a valid file with the sample's sections, values and total", () =>
   const offsets = [...t.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
   offsets.forEach((o, i) => assert.equal(t.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
   const s = shown(pdf);
-  for (const v of ["15-Oct-2026", "Template", "ABFL Pvt Ltd", "Invoice Report", "1. Customer Overview", "700000552", "26EHJSL5228D1ZY", "FY:26-27/10000003", "Andheri", "Mumbai, Maharashtra - 400093"])
+  for (const v of ["15/10/2026", "Template", "ABFL Pvt Ltd", "Invoice Report", "1. Customer Overview", "700000552", "26EHJSL5228D1ZY", "FY:26-27/10000003", "Andheri", "Mumbai, Maharashtra - 400093"])
     assert.ok(s.includes(v), v);
-  for (const v of ["2. Details of Current Dues", "Sr No.", "Sanction No.", "Disb. No", "Payment Head", "Due Date", "Net Invoice Amount", "Int. Rate %", "100427", "160490", "12-02-2026", "Total  ="])
+  for (const v of ["2. Details of Current Dues", "Sr No.", "Sanction No.", "Disb. No", "Payment Head", "Due Date", "Net Invoice Amount", "Int. Rate %", "100427", "160490", "12/02/2026", "Total  ="])
     assert.ok(s.includes(v), v);
   // The invoice amount and the total, twice each as the sample; the amount in words.
   assert.equal(s.filter((v) => v === "18,684.93").length, 3);
@@ -60,7 +60,7 @@ test("the PDF: the sample's page, and each text where the sample has it", () => 
   // Measured off Invoice_FY_2026-_10000003.pdf's page content (F1 Helvetica, F2 Helvetica-Bold).
   for (const [v, font, size, x, y] of [
     ["Date :", "F1", 9, 47.84, 762.67],
-    ["15-Oct-2026", "F2", 9, 76.8, 762.67],
+    ["15/10/2026", "F2", 9, 76.8, 762.67],
     ["Template", "F2", 11, 277.36, 755.58],
     ["ABFL Pvt Ltd", "F2", 11, 266.67, 737.58],
     ["Invoice Report", "F2", 12, 264.32, 718.8],
@@ -87,7 +87,7 @@ test("the PDF: the sample's page, and each text where the sample has it", () => 
     ["1", "F1", 10, 57.43, 480.13],
     ["100427", "F1", 10, 93.53, 480.13],
     ["160490", "F1", 10, 154.86, 480.13],
-    ["12-02-2026", "F1", 10, 340.08, 480.13],
+    ["12/02/2026", "F1", 10, 340.64, 480.13],
     ["Total  =", "F2", 10, 348.01, 452.71],
     ["Net Amount Due:", "F1", 10, 46.04, 425.01],
     // The sample's field starts at 122.74 with a space.

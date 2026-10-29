@@ -5,7 +5,7 @@ import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
-import { date, money, num } from "../../utils/format.js";
+import { date, num } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
@@ -229,15 +229,16 @@ export function proposalDetail(workspace) {
             plain
           />
           {details([
-            ["Total collateral value (₹)", p.collateralValue != null && money(p.collateralValue), "is-total"],
-            ["Max loan amount (₹)", p.maxLoanAmount != null && money(p.maxLoanAmount), "is-total"],
+            // The label names the currency: the figure has no "₹" of its own (human, 2026-10-29).
+            ["Total collateral value (₹)", p.collateralValue != null && num(p.collateralValue)],
+            ["Max loan amount (₹)", p.maxLoanAmount != null && num(p.maxLoanAmount)],
           ])}
         </>,
       )}
       {details(
         [
-          ["Requested amount (₹)", money(p.requested)],
-          ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && money(p.sanction)],
+          ["Requested amount (₹)", num(p.requested)],
+          ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && num(p.sanction)],
           ["Start date", p.startDate && date(p.startDate)],
           ["End date", p.endDate && date(p.endDate)],
           ["Penal interest (%)", p.penalCharges != null && p.penalCharges + "%"],

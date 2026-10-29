@@ -1,5 +1,5 @@
 /*
- * Display formatting: Indian-grouped rupees and numbers, and DD-MM-YYYY dates.
+ * Display formatting: Indian-grouped rupees and numbers, and DD/MM/YYYY dates.
  * Dates are stored and compared as ISO; only what the operator reads is reformatted.
  */
 export const money = (n) =>
@@ -30,7 +30,8 @@ export const compact = (n) =>
       : money(n);
 export const day = () => new Date().toISOString().slice(0, 10);
 /*
- * Dates are DISPLAYED as DD-MM-YYYY and stored, sent and compared as ISO YYYY-MM-DD.
+ * Dates are DISPLAYED as DD/MM/YYYY (human, 2026-10-29: one format across the application)
+ * and stored, sent and compared as ISO YYYY-MM-DD.
  * That split is deliberate, not an oversight: the server's services compare dates as plain
  * strings — `c.expiry >= today()`, the accrual cursor, the margin cure deadline — which
  * only orders correctly while the stored value is ISO. Formatting on the way out is the
@@ -41,7 +42,7 @@ export const day = () => new Date().toISOString().slice(0, 10);
  */
 export const date = (v) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof v === "string" ? v : "");
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : v || "—";
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : v || "—";
 };
 /* The same value with the clock kept, for the audit trail. The server records the
    instant in UTC ("…Z"); it is shown on the viewer's clock, not 5½ hours behind. */
@@ -52,5 +53,21 @@ export const dateTime = (v) => {
   const at = new Date(v);
   if (Number.isNaN(at.getTime())) return `${date(d)} ${rest.slice(0, 5)}`;
   const two = (n) => String(n).padStart(2, "0");
-  return `${two(at.getDate())}-${two(at.getMonth() + 1)}-${at.getFullYear()} ${two(at.getHours())}:${two(at.getMinutes())}`;
+  return `${two(at.getDate())}/${two(at.getMonth() + 1)}/${at.getFullYear()} ${two(at.getHours())}:${two(at.getMinutes())}`;
 };
+/* A JavaScript Date (now, a browser stamp) as the viewer's local DD/MM/YYYY, with the clock
+   when `time` is set: for values that are instants, not ISO text. */
+export const localDate = (d, time = false) => {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return "—";
+  const two = (n) => String(n).padStart(2, "0");
+  const day = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+  return time ? `${day} ${two(d.getHours())}:${two(d.getMinutes())}` : day;
+};
+/* Any displayed value: an ISO date ("2026-10-29") or an ISO timestamp as DD/MM/YYYY (with its
+   time), everything else as it is. The shared table and detail views pass every cell
+   through it, so SAP's dates read the same wherever they are shown. A date-only value is
+   reformatted as text, never through Date, so it cannot shift a day with the time zone. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/,
+  ISO_STAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+export const dateText = (v) =>
+  typeof v !== "string" ? v : ISO_DATE.test(v.trim()) ? date(v.trim()) : ISO_STAMP.test(v) ? dateTime(v.replace(" ", "T")) : v;

@@ -61,7 +61,7 @@ test("the memo's values: customer, sanction (pending or SAP's number), product, 
   assert.equal(sanctionDetails(m), "Pending approval (Request Id 10000059)");
   assert.equal(sanctionDetails({ ...m, sanctionNo: "100440" }), "100440 - Grand Meridian International Capital");
   assert.deepEqual([memoFileName(m), memoFileName({ ...m, sanctionNo: "100440" })], ["Sanction_Memo_Request_10000059.pdf", "Sanction_Memo_100440.pdf"]);
-  assert.deepEqual([dmy("2026-10-15"), dMonY("2026-04-01"), dMonY("2027-03-31")], ["15-10-2026", "1-Apr-2026", "31-Mar-2027"]);
+  assert.deepEqual([dmy("2026-10-15"), dMonY("2026-04-01"), dMonY("2027-03-31")], ["15/10/2026", "01/04/2026", "31/03/2027"]);
   // No SAP name for the product type: its code alone.
   assert.equal(memoOf(APP).productType, "LAS");
 });
@@ -78,7 +78,7 @@ test("the memo PDF: the sample's sections, rows and wording", () => {
     "Template",
     "Grand Meridian International Capital",
     "Sanction Memo",
-    "15-10-2026",
+    "15/10/2026",
     "1. Sanction Overview",
     "Customer Details",
     "700000607 - Grand Meridian International Capital",
@@ -94,9 +94,9 @@ test("the memo PDF: the sample's sections, rows and wording", () => {
     "Currency",
     "INR",
     "Sanction Start Date",
-    "1-Apr-2026",
+    "01/04/2026",
     "Sanction End Date",
-    "31-Mar-2027",
+    "31/03/2027",
     "Additional Interest Rate",
     "2%",
     "3. Recommendations",

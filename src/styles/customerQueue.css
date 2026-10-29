@@ -273,11 +273,14 @@
 /* Table */
 .cq-table-wrap {
   max-height: 640px;
-  overflow-x: hidden;
+  overflow-x: auto;
   overflow-y: auto;
 }
+/* One line per cell, clipped with "…" and the full value in its title (human, 2026-10-29);
+   below a readable width the table scrolls sideways rather than squeezing its columns. */
 .cq-table {
   width: 100%;
+  min-width: 1100px;
   table-layout: fixed;
   border-collapse: collapse;
 }

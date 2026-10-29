@@ -5,7 +5,8 @@
  * Continue checks all of its fields at once.
  */
 import { useMemo, useReducer, useRef } from "react";
-import { emptyRequest, validateVendorRequest } from "../../../../server/services/vendor-request-rules.mjs";
+import { emptyRequest } from "../../../../server/services/vendor-request-rules.mjs";
+import { CONFIRM_FIELD, validateOnScreen } from "./accountConfirm.js";
 import { flagField } from "../../../utils/fieldFocus.js";
 
 /* Moves keyboard focus to a field's control (a text input or a pick list's button). */
@@ -13,7 +14,9 @@ const focusField = (name) => flagField(name);
 
 /* `initial` starts the form from a saved request's values (the maker correcting a returned one). */
 export function useVendorForm(initial) {
-  const start = () => ({ ...emptyRequest(), ...initial });
+  /* A saved request's account number counts as confirmed already; changing it asks for the
+     confirmation again (accountConfirm.js). */
+  const start = () => ({ ...emptyRequest(), [CONFIRM_FIELD]: "", ...initial, ...(initial && { [CONFIRM_FIELD]: initial.accountNumber || "" }) });
   // The source of truth is a ref, so an action can read what the one before it just set.
   const state = useRef({ values: start(), errors: {}, touched: {} });
   const [, render] = useReducer((n) => n + 1, 0);
@@ -26,7 +29,7 @@ export function useVendorForm(initial) {
     /* The errors of `names` against the current values: a failing field gets its message, a
        passing one loses its error. */
     const check = (names, values = state.current.values, errors = state.current.errors) => {
-      const found = validateVendorRequest(values);
+      const found = validateOnScreen(values);
       const next = { ...errors };
       for (const n of names) {
         if (found[n]) next[n] = found[n];

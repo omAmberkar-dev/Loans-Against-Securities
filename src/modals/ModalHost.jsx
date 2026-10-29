@@ -91,8 +91,9 @@ export function ModalHost() {
     <Modal
       title={title}
       subtitle={sub}
-      // A record under review (an application, a drawdown) opens at the review width.
-      wide={modal.type === "proposal" || modal.type === "request" ? "review" : modal.type === "receiptAllocation" ? "full" : undefined}
+      // A record's preview (an application, a drawdown, a receipt…) opens at the shared preview
+      // width (human, 2026-10-29); a notification stays small; an allocation takes every inch.
+      wide={modal.type === "receiptAllocation" ? "full" : modal.type === "notification" ? undefined : "preview"}
       onClose={close}
     >
       <div className="modal-body">

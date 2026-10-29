@@ -130,6 +130,7 @@ export function InvoiceRefModal({ open, rows, onClose }) {
   const info = sanction ? sanctionInfo(data, open.row, rows) : disbursementInfo(data, open.row, rows);
   return (
     <Modal
+      wide="preview"
       title={sanction ? `Sanction ${info.sanctionNo}` : `Disbursement ${info.deal}`}
       subtitle={join(info.customer, info.customerName)}
       onClose={onClose}

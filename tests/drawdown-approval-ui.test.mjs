@@ -26,8 +26,8 @@ const appBundle = () =>
     logLevel: "silent",
   }).then((r) => r.outputFiles[0].text);
 
-const dmy = (iso) =>
-  new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(Date.parse(iso + "T00:00:00Z"));
+// DD/MM/YYYY, as every date in the application is shown (human, 2026-10-29).
+const dmy = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
 
 test("checker's drawdown approval: read-only cards, remarks to reject, the same requestDecide", async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -145,7 +145,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // The maker's Fee/Charge, shown to the checker: code and SAP's name, amount, date, not yet posted.
   const fees = () => [...dialog().querySelectorAll('table[aria-label="Fees and charges"] tbody tr')].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   await until(() => fees()[0]?.[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", p.startDate.split("-").reverse().join("-"), "Posted on approval"]]);
+  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", p.startDate.split("-").reverse().join("/"), "Posted on approval"]]);
   button("Approve").click();
   await until(() => !dialog(), "closed after approve");
   assert.deepEqual(sent[1], { action: "requestDecide", payload: { id: toApprove, decision: "Approve", reason: "" } });

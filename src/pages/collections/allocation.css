@@ -329,14 +329,18 @@
   :is(.table-wrap, .ra-scroll, .cq-table-wrap, .td-table-wrap, .ftr-table-wrap)
   table {
   width: 100%;
-  min-width: 0;
-  white-space: normal;
 }
 
+/* One line per cell (human, 2026-10-29): dates, numbers, IDs, amounts and statuses never
+   break onto a second line; a table wider than its panel scrolls sideways in its wrapper
+   rather than squeezing its columns. Only a column marked to wrap (Table `wrap`, td.wrap)
+   takes more lines. A long text value is clipped with "…" and its full text on hover
+   (components/Table.jsx .cell-clip). Headers may still take two lines. */
 :root :is(.table-wrap, .ra-scroll, .cq-table-wrap) :is(th, td) {
-  white-space: normal;
-  overflow-wrap: anywhere;
   padding: 8px 9px;
+}
+:root :is(.table-wrap, .ra-scroll, .cq-table-wrap) td:not(.wrap) {
+  white-space: nowrap;
 }
 
 :root :is(.table-wrap, .ra-scroll) th button {
@@ -370,7 +374,10 @@
   :is(.table-wrap, .td-scroll, .ra-scroll, .doc-lines, .vr-doc-table-wrap) {
   min-width: 0;
   max-width: 100%;
-  overflow: visible;
+  /* A wide table scrolls sideways inside the dialog, never past its edge (pick lists open
+     in document.body, so nothing is clipped by this). */
+  overflow-x: auto;
+  max-height: none;
 }
 
 :root .modal .ra-section-head {

@@ -8,6 +8,7 @@
  * item's description is its tooltip); a phone hides it behind the menu button.
  */
 import React from "react";
+import { localDate } from "../utils/format.js";
 import { Clock } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Illustration } from "../components/Illustration.jsx";
@@ -69,11 +70,7 @@ export function AppShell({ children }) {
                   // No New application here (human, 2026-10-27): it is on Applications & sanctions.
                   <span className="date-chip">
                     <Clock size={14} aria-hidden="true" />
-                    {new Date().toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })}
+                    {localDate(new Date())}
                   </span>
                 ) : (
                   <Badge>{user.role + " workspace"}</Badge>

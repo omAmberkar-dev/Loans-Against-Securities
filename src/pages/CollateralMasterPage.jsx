@@ -32,9 +32,10 @@ import { date, num } from "../utils/format.js";
    for: the server takes it from the long name, as the DS4 classes carry it. */
 const LONG_NAME_MAX = 60;
 
-/* The form's fields, three to a row: product type, ISIN, nominal value; the long name
-   across two columns beside the issuer; issue start and LTV. Editing fixes the product
-   type: SAP does not allow it to change. */
+/* The form's fields, three to a row: product type, ISIN, nominal value; the issuer across
+   two columns beside the issue start; the long name, under the issuer (human, 2026-10-29),
+   across two columns beside the LTV. Editing fixes the product type: SAP does not allow it
+   to change. */
 /* `records`: the security classes SAP listed for this page, for the duplicate ISIN check;
    the class being edited is not a duplicate of itself. */
 function collateralFields(editing, records = []) {
@@ -82,13 +83,10 @@ function collateralFields(editing, records = []) {
       minMessage: "Must be more than zero.",
       placeholder: "e.g. 10,00,000 or 10L",
     }),
-    nf("longName", "Long name", {
-      span: 2,
-      maxLength: LONG_NAME_MAX,
-      hint: `Up to ${LONG_NAME_MAX} characters, SAP's limit.`,
-    }),
     // SAP's business partners, as on the loan application: the BP number is submitted.
     nf("issuer", "Issuer", {
+      // Two columns wide, so the business partners' names read in full in its list.
+      span: 2,
       tip: "The SAP business partner that issued the security",
       load: () =>
         getBusinessPartners().then((r) =>
@@ -105,6 +103,11 @@ function collateralFields(editing, records = []) {
     nf("issueStart", "Issue start", {
       type: "date",
       tip: "The date the security was issued",
+    }),
+    nf("longName", "Long name", {
+      span: 2,
+      maxLength: LONG_NAME_MAX,
+      hint: `Up to ${LONG_NAME_MAX} characters, SAP's limit.`,
     }),
     nf("ltvPercent", "LTV (%)", {
       type: "percent",
@@ -300,6 +303,7 @@ export function CollateralMasterPage() {
 function CollateralDetail({ record: r, productType, onClose }) {
   return (
     <Modal
+      wide="preview"
       title={`Security class ${r.securityClass}`}
       subtitle={r.longName || r.shortName}
       onClose={onClose}

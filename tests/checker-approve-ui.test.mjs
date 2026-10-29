@@ -93,11 +93,11 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const review = dialogs()[0];
   assert.match(review.textContent, /Pending sanction approval/);
   // A little narrower than a detail view: the review width.
-  assert.ok(review.classList.contains("wide") && review.classList.contains("review"));
+  assert.ok(review.classList.contains("wide") && review.classList.contains("preview"));
   // The maker's Fee/Charge, shown to the checker before approving.
   const feeRow = () => [...review.querySelectorAll('table[aria-label="Fees and charges"] tbody tr td')].map((td) => td.textContent);
   await until(() => feeRow()[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14-10-2026", "Posted on approval"]);
+  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14/10/2026", "Posted on approval"]);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
   // The third decision reads Pushback (it still returns the application to the maker).

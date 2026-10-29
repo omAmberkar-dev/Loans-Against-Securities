@@ -336,5 +336,5 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
 /* "2026-10-14" → "14-10-2026". */
 const shownDate = (iso) =>
   /^\d{4}-\d{2}-\d{2}/.test(iso || "")
-    ? iso.slice(0, 10).split("-").reverse().join("-")
+    ? iso.slice(0, 10).split("-").reverse().join("/")
     : iso || "—";

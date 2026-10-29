@@ -21,3 +21,14 @@ export function StatusBadge({ value }) {
   if (!value) return null;
   return <Badge tone={BADGE_TONE[statusTone(value)]}>{value}</Badge>;
 }
+
+/* One of a record's numbers in its pop-up's top bar (human, 2026-10-29): the label quiet, the
+   number bold on its own chip, so it stands out from the text beside it. */
+export function RecordId({ label, value }) {
+  return (
+    <span className="record-id">
+      <span className="record-id-label">{label}</span>
+      <b className="record-id-value">{value}</b>
+    </span>
+  );
+}

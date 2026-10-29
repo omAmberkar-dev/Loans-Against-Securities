@@ -1,4 +1,5 @@
 import { alphaOut } from "../utils/sapNumber.js";
+import { dateText } from "../utils/format.js";
 import React, { useEffect, useState } from "react";
 import {
   ArrowDown,
@@ -10,6 +11,8 @@ import {
   Search,
 } from "lucide-react";
 import { csv } from "../utils/export.js";
+/* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD/MM/YYYY. */
+const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
 import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";
 import {
@@ -42,6 +45,18 @@ const hasData = (c, rows) =>
   !rows.length ||
   (c.render && !rows.some((r) => Object.hasOwn(r, c.key))) ||
   rows.some((r) => !blank(columnValue(c, r)));
+/* A long text value on one line (human, 2026-10-29): clipped with "…" past --cell-clip, its
+   full text on hover (title) and still in the page for screen readers; the row's preview
+   shows it whole. Numbers, dates, IDs and statuses are short and never clipped. */
+const LONG_TEXT = 48;
+const clipped = (v) =>
+  typeof v === "string" && v.length > LONG_TEXT ? (
+    <span className="cell-clip" title={v}>
+      {v}
+    </span>
+  ) : (
+    v
+  );
 const whole = (v) =>
   typeof v === "number" ||
   (typeof v === "string" && (v.length <= 20 || !/\s/.test(v)));
@@ -173,8 +188,8 @@ export function Table({
           Number.isFinite(Number(raw))
             ? amountText(source, raw, layout.unit)
             : c.render
-              ? alphaOut(c.render(r))
-              : alphaOut(r[c.key]);
+              ? shownValue(c.render(r))
+              : shownValue(r[c.key]);
         return (
           <td
             key={c.key}
@@ -198,8 +213,10 @@ export function Table({
               >
                 {value}
               </button>
-            ) : (
+            ) : c.wrap ? (
               value
+            ) : (
+              clipped(value)
             )}
           </td>
         );

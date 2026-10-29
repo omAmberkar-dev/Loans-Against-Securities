@@ -210,7 +210,7 @@ test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI card
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
   release();
   await a.until(() => a.table(), "report table");
-  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 15-10-2026)"]);
+  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 15/10/2026)"]);
   assert.ok(a.doc.querySelectorAll(".dpd > .dpd-results")[0].querySelector(".dpd-facts"), "the KPI cards first");
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements3/);
   // No all-time insights panel: LAS cannot read them, so it takes no space (human, 2026-10-28).
@@ -305,8 +305,8 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
     ["700000122", "—", "70000011", "0", "Standard", "0.00", "0.00", "0.00"],
   ]);
   assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
-  assert.match(a.body(), /Key Date 15-10-2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
-  assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Test run successful: 3 records as of 15-10-2026\. Nothing was saved\./);
+  assert.match(a.body(), /Key Date 15\/10\/2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
+  assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Test run successful: 3 records as of 15\/10\/2026\. Nothing was saved\./);
 
   // Customer No. only, with its leading zeros, sent as typed.
   a.type("Customer No.", "0700001001");
@@ -418,7 +418,7 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
   const sections = [...a.doc.querySelectorAll(".dpd > .dpd-results")];
   assert.deepEqual(
     sections.map((s) => s.querySelector(".panel-head h3").textContent),
-    ["Report Summary", "Generated Report", "Analysis (As of 15-10-2026)"],
+    ["Report Summary", "Generated Report", "Analysis (As of 15/10/2026)"],
   );
   // The KPI cards: the server's totals, in one row at the top.
   assert.deepEqual(

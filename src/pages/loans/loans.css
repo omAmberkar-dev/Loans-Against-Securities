@@ -312,9 +312,14 @@
    card under a small heading, as the shared detail sections are. */
 .modal:has(.ld-modal),
 .modal:has(.dd-approval) {
-  /* The widest these two open (styles/uniform.css sizes every dialog to its content). */
-  --modal-max: 900px;
+  /* The form's width is set below; the approval opens at the preview width (uniform.css). */
   overflow: hidden;
+}
+/* The maker's drawdown form as wide as the sanction form (human, 2026-10-29): the same width,
+   never wider than the window (the overlay keeps its 16px margin); the approval stays compact. */
+.modal:has(.ld-modal) {
+  --modal-max: var(--form-wide);
+  width: min(var(--form-wide), 100%);
 }
 .modal > form.ld-modal {
   display: flex;

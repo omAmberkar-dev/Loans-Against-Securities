@@ -4,6 +4,7 @@
  * the end before they can be accepted) and the confirmation shown once a request is sent.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { localDate } from "../../../utils/format.js";
 import { ArrowLeft, Check, Edit3, LockKeyhole, Send } from "lucide-react";
 import { Illustration } from "../../../components/Illustration.jsx";
 import { Button } from "../../../components/Button.jsx";
@@ -230,13 +231,13 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
    then { done, failed }; `onRetry` sends what failed again. Null when there were none. */
 export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew, onClose }) {
   const again = Boolean(result.resubmitted);
-  const submitted = new Date(result.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const submitted = localDate(new Date(result.submittedAt));
   const details = [
     ["Customer name", maskedName ?? result.vendorName],
     ["Submission date", submitted],
     ["Status", result.status || "Pending"],
     // Assigned by SAP only when the checker approves: never shown before it exists.
-    ["SAP Customer No.", "Pending checker approval"],
+    ["Customer RAQ No.", "Pending checker approval"],
   ];
   return (
     <Panel title={again ? "Request resubmitted" : "Request sent"} subtitle={again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."} className="vr-section">

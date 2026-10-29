@@ -224,7 +224,7 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   assert.deepEqual(c.asked, [{ companyCode: "9990", dueFrom: "2026-10-01", dueTo: "2026-12-31" }]);
 
   // To Be Invoiced: one group per customer and due month, a subtotal under a group of several.
-  assert.deepEqual(c.shown(), ["70000010/1200/14-11-2026", "70000014/1200/14-11-2026", "70000014/1901/20-11-2026", "= UTI Mutual Fund House (Nov 2026) · 3 flows", "70000020/1200/14-11-2026", "70000010/1200/14-12-2026", "70000021/1200/20-12-2026"]);
+  assert.deepEqual(c.shown(), ["70000010/1200/14/11/2026", "70000014/1200/14/11/2026", "70000014/1901/20/11/2026", "= UTI Mutual Fund House (Nov 2026) · 3 flows", "70000020/1200/14/11/2026", "70000010/1200/14/12/2026", "70000021/1200/20/12/2026"]);
   assert.deepEqual(c.heads().slice(0, 10), ["", "Action", "Customer No", "Customer Name", "Sanction No", "Disb No", "Product Type", "Flow Type", "Due Date", "Due Amt (₹)"]);
   assert.deepEqual(c.heads().slice(10), ["CGST (₹)", "SGST (₹)", "IGST (₹)", "Interest Rate", "Int Calc Method", "Currency", "Status"]);
   // Invoices as the prototype mints them: UTI's Nov dues, its fee, Bharat Nov, UTI Dec, Bharat Dec.
@@ -232,7 +232,7 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   assert.deepEqual(c.kpis(), ["5", "0.00 Cr", "6"]);
   const first = [...c.table().querySelectorAll("tbody tr")][0];
   const cells = [...first.querySelectorAll("td")].map((td) => td.textContent);
-  assert.deepEqual(cells.slice(2, 9), ["700000461", "UTI Mutual Fund House", "100049", "70000010", "23A", "1200Loan: Interest Due", "14-11-2026"]);
+  assert.deepEqual(cells.slice(2, 9), ["700000461", "UTI Mutual Fund House", "100049", "70000010", "23A", "1200Loan: Interest Due", "14/11/2026"]);
   assert.deepEqual(cells.slice(9), ["12.74", "0.00", "0.00", "0.00", "3.00%", "ACT/365", "INR", "Not invoiced"]);
   // A blocked flow says so and cannot be picked.
   const blocked = [...c.table().querySelectorAll("tbody tr")].at(-1);
@@ -244,16 +244,16 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   await c.until(() => !c.shown().some((x) => x.includes("1901")), "dues only");
   assert.ok(!c.heads().includes("CGST (₹)"));
   c.input('select[aria-label="Dues or fees"]', "FEES", "change");
-  await c.until(() => c.shown().join() === "70000014/1901/20-11-2026", "fees only");
+  await c.until(() => c.shown().join() === "70000014/1901/20/11/2026", "fees only");
   assert.deepEqual(c.tabCounts(), ["To Be Invoiced 1", "Invoiced 0"]);
   c.input('select[aria-label="Dues or fees"]', "ALL", "change");
 
   // Customer and search filter the rows read; SAP is not asked again.
   await c.choose("Customer", "700000462");
-  await c.until(() => c.shown().join() === "70000020/1200/14-11-2026,70000021/1200/20-12-2026", "one customer");
+  await c.until(() => c.shown().join() === "70000020/1200/14/11/2026,70000021/1200/20/12/2026", "one customer");
   await c.choose("Customer", "");
   c.input('input[aria-label="Search invoice report"]', "processing");
-  await c.until(() => c.shown().join() === "70000014/1901/20-11-2026", "search");
+  await c.until(() => c.shown().join() === "70000014/1901/20/11/2026", "search");
   c.input('input[aria-label="Search invoice report"]', "");
   await c.until(() => c.shown().length === 7, "search cleared");
   assert.equal(c.asked.length, 1);
@@ -277,7 +277,7 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
 
   // Invoiced: the flows SAP shows posted, with their FI document.
   c.button("Invoiced 1").click();
-  await c.until(() => c.shown().join() === "70000010/1200/14-10-2026", "invoiced tab");
+  await c.until(() => c.shown().join() === "70000010/1200/14/10/2026", "invoiced tab");
   assert.ok(c.heads().includes("FI Document") && !c.heads().includes(""));
   assert.match(c.table().textContent, /600000041\/2027/);
   assert.match(c.table().textContent, /Invoiced/);
@@ -336,7 +336,7 @@ test("Post to Finance: a SAP test run per deal first, the other flows TBB1 may p
   const text = c.dialog().textContent;
   assert.match(text, /TBB1 for 2 disbursements · 1 customer/);
   assert.match(text, /SAP test run: 0 FI documents/);
-  assert.match(text, /SAP may also post:1106 – Loan Given: Disbursement due 14-10-2026, 5,000\.00 \(money paid out, the disbursement\)/);
+  assert.match(text, /SAP may also post:1106 – Loan Given: Disbursement due 14\/10\/2026, 5,000\.00 \(money paid out, the disbursement\)/);
   // Amount with GST: 12.74 + 84.93 + 1,000 + 180.
   const confirm = c.buttonLike(/^Post 3 flows · ₹ 1,277\.67$/, c.dialog());
   assert.ok(confirm && !confirm.disabled);
@@ -358,7 +358,7 @@ test("Post to Finance: a SAP test run per deal first, the other flows TBB1 may p
   assert.match(result, /Posting period 08 2027 is not open/);
   await c.until(() => c.asked.length === 2, "report read again");
   c.button("Go to Invoiced", c.dialog()).click();
-  await c.until(() => !c.dialog() && c.shown().includes("70000010/1200/14-11-2026"), "invoiced after posting");
+  await c.until(() => !c.dialog() && c.shown().includes("70000010/1200/14/11/2026"), "invoiced after posting");
   assert.match(c.table().textContent, /600000050\/2027/);
   c.dom.window.close();
 });

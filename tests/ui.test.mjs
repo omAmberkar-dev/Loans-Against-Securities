@@ -439,17 +439,17 @@ test("React screens render and application form persists through the API boundar
   // Total value = quantity × collateral value: 1,000 × 10,100.
   assert.equal(line("Total value", 1).textContent, "1,01,00,000");
   // Max loan = total value × LTV: 1,01,00,000 × 50%.
-  assert.equal(control("Max loan amount (₹)").value, "₹50,50,000");
+  assert.equal(control("Max loan amount (₹)").value, "50,50,000");
   // Another security brings its LTV, and the max loan follows; the value stays.
   await pick("Security", 1, "200301");
   assert.equal(line("LTV %", 1).value, "70%");
   assert.equal(line("Collateral value", 1).value, "10,100");
-  assert.equal(control("Max loan amount (₹)").value, "₹70,70,000");
+  assert.equal(control("Max loan amount (₹)").value, "70,70,000");
   // A new value keeps the security and its LTV.
   set(line("Collateral value", 1), "10T");
   await pause();
   assert.equal(line("LTV %", 1).value, "70%");
-  assert.equal(control("Max loan amount (₹)").value, "₹70,00,000");
+  assert.equal(control("Max loan amount (₹)").value, "70,00,000");
   // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
   await pause();
@@ -484,7 +484,7 @@ test("React screens render and application form persists through the API boundar
   await pause();
   assert.ok(!line("Collateral type", 3));
   // The max loan is 1,000 × 10,000 × 70% + 250.5 × 2,000 × 80%; 1,250.5 units.
-  assert.equal(control("Max loan amount (₹)").value, "₹74,00,800");
+  assert.equal(control("Max loan amount (₹)").value, "74,00,800");
   assert.equal(control("Total quantity").value, "1,250.5");
   assert.equal(control("No. of collaterals").value, "2");
   for (const label of ["Max loan amount (₹)", "Total quantity", "No. of collaterals"])

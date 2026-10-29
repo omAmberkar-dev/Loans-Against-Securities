@@ -19,13 +19,14 @@ import { actOnPortalApplication, createPortalSapCustomer, getPortalApplication, 
 import { Loader } from "../../components/Loader.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
 import { PortalRejectDialog, PortalReturnDialog } from "./PortalActionDialogs.jsx";
-import { StatusBadge } from "./cqShared.jsx";
+import { RecordId, StatusBadge } from "./cqShared.jsx";
+import { localDate } from "../../utils/format.js";
 
 const maskAccount = (n = "") => (n ? `•••• •••• ${String(n).slice(-4)}` : "");
 const stamp = (v) => {
   const d = new Date(String(v || "").replace(" ", "T"));
   return v && !Number.isNaN(d.getTime())
-    ? d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    ? localDate(d, true)
     : v || "";
 };
 const size = (bytes) => (bytes == null ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -206,13 +207,14 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
       subtitle={
         app && (
           <span className="record-sub">
-            Portal Application #{app.id}
-            {app.submission_round > 1 ? ` · Round ${app.submission_round}` : ""}
-            {sap ? ` · SAP Customer No. ${alphaOut(sap)}` : ""} <StatusBadge value={portalStatus(app.status)} />
+            <RecordId label="Portal Application" value={`#${app.id}`} />
+            {app.submission_round > 1 && <RecordId label="Round" value={app.submission_round} />}
+            {sap && <RecordId label="Customer RAQ No." value={alphaOut(sap)} />}
+            <StatusBadge value={portalStatus(app.status)} />
           </span>
         )
       }
-      wide="review"
+      wide="preview"
       onClose={() => !covered && onClose()}
     >
       <div className="modal-body record-body">

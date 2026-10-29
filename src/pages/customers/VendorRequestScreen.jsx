@@ -18,7 +18,6 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import {
   FORM_STEPS,
-  STEP_FIELDS,
   isValidPhone,
   validateVendorRequest,
 } from "../../../server/services/vendor-request-rules.mjs";
@@ -35,6 +34,7 @@ import {
 import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
+import { SCREEN_STEP_FIELDS as STEP_FIELDS, validateOnScreen, withoutConfirmation } from "./vendorRequest/accountConfirm.js";
 import { applyDocumentChanges, pendingChanges, useDocumentDraft } from "./CustomerDocuments.jsx";
 import { flagField } from "../../utils/fieldFocus.js";
 
@@ -104,7 +104,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       return goTo(1);
     }
     // Everything is checked once more, so a step reached by Edit cannot slip through.
-    const problems = validateVendorRequest(values);
+    // The shared rules and the account number's confirmation.
+    const problems = validateOnScreen(values);
     const bad = STEP_FIELDS.findIndex((names) =>
       names.some((n) => problems[n]),
     );
@@ -127,7 +128,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     let sent;
     try {
       sent = await submitVendorRequest({
-        values,
+        // The confirmation is checked above and never sent: SAP keeps the one account number.
+        values: withoutConfirmation(values),
         verificationId: verification.verificationId,
         ...(editing && { requestId: request.id }),
       });

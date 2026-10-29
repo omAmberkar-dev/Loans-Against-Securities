@@ -20,6 +20,11 @@
   --field-md: 200px;
   --field-lg: 280px;
   --field-xl: 400px;
+  /* The sanction form's width: it opens as wide as its collateral table (1140px) with the
+     dialog's padding. The drawdown form takes the same (human, 2026-10-29). */
+  --form-wide: 1170px;
+  /* The width a record's preview opens at (Modal wide="preview"). */
+  --preview-wide: 1120px;
   /* 4 — the red every error and warning is written in (≥ 4.5:1 on white and on the soft red) */
   --text-danger: #b42318;
   /* 5 — the total row */
@@ -123,6 +128,17 @@
 }
 .modal.wide.review {
   --modal-max: 980px;
+}
+/* A record's preview (Modal wide="preview": applications, drawdowns, customers, receipts,
+   collateral…), human 2026-10-29: one width that uses the screen, not the narrowest its
+   content allows; never wider than the window (the overlay's 16px margin), the body
+   scrolling inside. Long values wrap within their cell rather than widen the dialog. */
+.modal.wide.preview {
+  --modal-max: var(--preview-wide);
+  width: min(var(--modal-max), 100%);
+}
+.modal.wide.preview dd {
+  overflow-wrap: anywhere;
 }
 .modal.wide.full {
   --modal-max: 1260px;
@@ -486,16 +502,36 @@ code {
 }
 
 /* ── Record pop-ups (customer request, portal application) ──────────────
-   The shared dialog at a record's width: three label / value columns, not the full
-   detail width, so a customer's details read without empty space beside them. */
-.modal:has(.record-body) {
-  --modal-max: 840px;
-}
+   The shared dialog at the preview width (Modal wide="preview"), its details in three
+   label / value columns. */
 .record-sub {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* A record's numbers in the top bar (customer request, portal application): the number bold
+   on a chip in the theme's own soft primary, legible in light and dark and wrapping on phones. */
+.record-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  line-height: 1.6;
+}
+.record-id-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.record-id-value {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .record-note {
   display: flex;
@@ -549,4 +585,16 @@ code {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ── Table cells on one line (human, 2026-10-29) ──────────────────────────
+   A long text value (components/Table.jsx) is clipped with "…" and keeps its full text in
+   its title; the column holds a readable width, and the table scrolls sideways instead. */
+.cell-clip {
+  display: inline-block;
+  max-width: var(--cell-clip, 320px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }

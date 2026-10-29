@@ -61,8 +61,9 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
       <div
         ref={ref}
         // wide: true for a detail view; "review" a little narrower (the application under
-        // review); "full" for a form whose table needs every inch.
-        className={"modal " + (wide ? "wide " : "") + (wide === "full" ? "full" : wide === "review" ? "review" : "")}
+        // review); "preview" a record's preview at the shared preview width (human,
+        // 2026-10-29); "full" for a form whose table needs every inch.
+        className={"modal " + (wide ? "wide " : "") + (wide === "full" ? "full" : wide === "review" ? "review" : wide === "preview" ? "preview" : "")}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -13,14 +13,15 @@ import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { details, section } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
+import { localDate } from "../../utils/format.js";
 import { RequestDocuments } from "./CustomerDocuments.jsx";
-import { StatusBadge } from "./cqShared.jsx";
+import { RecordId, StatusBadge } from "./cqShared.jsx";
 
 const maskAccount = (n = "") => (n ? `•••• •••• ${n.slice(-4)}` : "");
 const stamp = (v) => {
   const d = new Date(String(v).replace(" ", "T"));
   return v && !Number.isNaN(d.getTime())
-    ? d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    ? localDate(d, true)
     : v || "";
 };
 
@@ -89,7 +90,7 @@ function tabs(r) {
           title: "System & Audit",
           fields: [
             ["SAP Request No.", r.id],
-            ["SAP Customer No.", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
+            ["Customer RAQ No.", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
             ["SAP Status", r.sapStatus],
             ["Year Established", v.yearEstablished],
             ["Relationship Manager", v.assignedRm],
@@ -114,18 +115,21 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
       title={request.name}
       subtitle={
         <span className="record-sub">
-          Customer Record · SAP Request No. {alphaOut(request.id)}
-          {request.sapCustomer ? ` · SAP Customer No. ${alphaOut(request.sapCustomer)}` : ""} <StatusBadge value={request.status} />
+          Customer Record
+          {/* The record's numbers, set apart from the text around them (human, 2026-10-29). */}
+          <RecordId label="SAP Request No." value={alphaOut(request.id)} />
+          {request.sapCustomer && <RecordId label="Customer RAQ No." value={alphaOut(request.sapCustomer)} />}
+          <StatusBadge value={request.status} />
         </span>
       }
-      wide="review"
+      wide="preview"
       onClose={onClose}
     >
       <div className="modal-body record-body">
         {request.status === "Returned" && (
           <div className="notice amber record-note" role="note">
             <span>
-              <b>Returned for correction</b> by {request.returnedBy} · {request.returnedAt}. Remarks: {request.returnRemarks || "none recorded"}
+              <b>Returned for correction</b> by {request.returnedBy} · {stamp(request.returnedAt)}. Remarks: {request.returnRemarks || "none recorded"}
               {request.returnItems?.length > 0 && <> ({request.returnItems.join(", ")})</>}
             </span>
             {canEdit && (
@@ -137,7 +141,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
         )}
         {request.status === "Rejected" && (
           <div className="error record-note" role="note">
-            <b>Rejected</b> by {request.rejectedBy} · {request.rejectedAt}. Remarks: {request.rejectionReason || "none recorded"}
+            <b>Rejected</b> by {request.rejectedBy} · {stamp(request.rejectedAt)}. Remarks: {request.rejectionReason || "none recorded"}
           </div>
         )}
         {request.status === "Reversed" && !request.sapCustomer && (

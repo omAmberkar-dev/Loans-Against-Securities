@@ -88,7 +88,7 @@ test("the Prepayment Date cannot be before the last due receipts paid; Total dri
   const ctx = { disbursement: { ...D, lastAllocated: "2026-11-01" }, flows: twelve, receipts: [receipt("C1", "2026-09-01", 50000)], keyDate: "2026-10-15" };
   const w = workOut({ prepaymentType: "03", method: "2", driver: "total", total: 1018000, charges: 15254 }, ctx);
   assert.equal(w.prepay, 1018000 - 15254 - 2746);
-  assert.match(w.warning, /already allocated to dues up to 01-11-2026/);
+  assert.match(w.warning, /already allocated to dues up to 01\/11\/2026/);
   assert.ok(w.problems.some((p) => /already allocated/.test(p)));
 });
 
@@ -227,7 +227,7 @@ test("the maker's Confirm saves the request in T014 as pending: nothing is poste
     await assert.rejects(prepareCommand(s, checker, "prepaymentSubmit", order, cfg), /Your role cannot perform this action/);
     await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 3000, total: 3000 }, cfg), /exceeds Available Excess Amount/);
     // Receipts paid the interest due of 01-10-2026: an earlier Prepayment Date is refused.
-    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentDate: "2026-09-30" }, cfg), /already allocated to dues up to 01-10-2026/);
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentDate: "2026-09-30" }, cfg), /already allocated to dues up to 01\/10\/2026/);
     // Amounts the screen worked out differently are refused, not silently changed.
     await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...order, total: 10001 }, cfg), (e) => e.status === 409);
     assert.equal(fake.state.writes, 0, "nothing written while the prepayment is wrong");
