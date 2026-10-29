@@ -107,6 +107,7 @@ async function open(props = {}) {
   });
   const submits = [];
   const demats = [];
+  const uploads = [];
   dom.window.fetch = async (url, init) => {
     const ok = (data, status = 200) => ({ ok: status < 400, status, headers: new dom.window.Headers(), json: async () => data });
     const body = init?.body ? JSON.parse(init.body) : {};
@@ -133,6 +134,12 @@ async function open(props = {}) {
       return ok({ requestId: "CR00000001", vendorName: body.values.vendorLegalName, submittedAt: new Date().toISOString(), status: "Pending" }, 201);
     }
     if (url.includes("/pincode")) return ok({ found: false });
+    // SAP's customer document types (one is enough here) and the upload after Send request.
+    if (url === "/api/customer-documents/types") return ok({ category: "C67", types: [{ code: "D01", label: "PAN card", hint: "", required: true, max: 1 }] });
+    if (url === "/api/customer-documents/upload") {
+      uploads.push(body);
+      return ok({ ok: true, record: { requestId: body.requestId, docNumber: "10000004100", docVersion: "00", docType: body.docType, fileName: body.fileName, size: body.size } }, 201);
+    }
     return ok({});
   };
   dom.window.TEST_PROPS = props;
@@ -171,7 +178,7 @@ async function open(props = {}) {
     await until(() => !doc.querySelector(".combo-panel"), `${name} picked`);
   };
   const panel = (title) => [...doc.querySelectorAll(".vr-section, .cq-section")].find((s) => s.querySelector("h2, h3, h4")?.textContent.trim() === title);
-  return { dom, doc, submits, demats, until, pause, field, type, button, error, label, options, pick, panel };
+  return { dom, doc, submits, demats, uploads, until, pause, field, type, button, error, label, options, pick, panel };
 }
 
 /* Email verified, phone in: the customer information and the demat details open. */
@@ -258,6 +265,12 @@ test("step 1 has a Demat Account Details section just after the customer informa
   await a.until(() => a.field("registeredAddress1"), "step 2, third time");
   a.button("Continue").click();
   await a.until(() => a.field("accountHolderName"), "step 3 again");
+  // A supporting document, on SAP's PAN card slot: it stays in the browser until the request is saved.
+  await a.until(() => a.doc.querySelector('.vr-doc[data-type="D01"] input[type=file]'), "the PAN card slot");
+  const fileInput = a.doc.querySelector('.vr-doc[data-type="D01"] input[type=file]');
+  Object.defineProperty(fileInput, "files", { value: [new a.dom.window.File(["%PDF-1.4 pan"], "pan.pdf", { type: "application/pdf" })], configurable: true });
+  fileInput.dispatchEvent(new a.dom.window.Event("change", { bubbles: true }));
+  await a.until(() => /pan\.pdf/.test(a.doc.querySelector('.vr-doc[data-type="D01"]').textContent), "the file picked");
 
   // The review shows them as a section of their own, after the customer information; its Edit goes to step 1.
   a.button("Review request").click();
@@ -285,6 +298,11 @@ test("step 1 has a Demat Account Details section just after the customer informa
     ["12345678", "IN300214", "IN30021412345678", "NSDL"],
   );
   assert.doesNotThrow(() => assertValidRequest(a.submits[0]), "the server takes what the screen sends");
+  assert.equal(a.submits[0].documents, undefined, "no file goes with the request itself");
+  // Once SAP has the request's id, the file is uploaded for it, and the confirmation says so.
+  await a.until(() => a.uploads.length === 1, "the document uploaded");
+  assert.deepEqual([a.uploads[0].requestId, a.uploads[0].docType, a.uploads[0].fileName], ["CR00000001", "D01", "pan.pdf"]);
+  await a.until(() => /1 document change was saved in SAP/.test(a.doc.body.textContent), "the upload reported");
   a.dom.window.close();
 });
 

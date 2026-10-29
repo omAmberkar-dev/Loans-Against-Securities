@@ -30,7 +30,7 @@ export const getDrawdownProductTypes = () => request("/sap/drawdown-product-type
 export const getDrawdowns = () => request("/sap/drawdowns");
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
-// Request customer account (Customer onboarding → New customer); nothing it sends is stored.
+// Request customer account (Customer onboarding → New customer); Send request saves it in SAP.
 const VENDOR = "/vendor-request";
 export const sendEmailVerification = (email) =>
   request(`${VENDOR}/email-verification/send`, { email });
@@ -43,9 +43,20 @@ export const verifyIdentity = (type, value) =>
   request("/verification", { type, value });
 export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
+// A customer request's supporting documents: SAP's document types (DMS category C67), the
+// request's files (SAP DMS, linked in ZFS_LAS_WEB_T017), and a maker's upload / replace /
+// remove, one file per call ({ requestId, docType | docNumber, fileName, size, content }).
+const DOCS = "/customer-documents";
+export const getCustomerDocumentTypes = () => request(`${DOCS}/types`);
+export const getCustomerDocuments = (requestId) => request(`${DOCS}?${new URLSearchParams({ requestId })}`, undefined, { fresh: true });
+export const uploadCustomerDocument = (payload) => request(`${DOCS}/upload`, payload);
+export const replaceCustomerDocument = (payload) => request(`${DOCS}/replace`, payload);
+export const removeCustomerDocument = (requestId, docNumber) => request(`${DOCS}/remove`, { requestId, docNumber });
+/* The file as a Blob; disposition "inline" (View) or "attachment" (Download). */
+export const getCustomerDocumentFile = (requestId, docNumber, disposition) =>
+  requestFile(`${DOCS}/content?${new URLSearchParams({ requestId, docNumber, disposition })}`);
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
-export const getAllocationBook = (companyCode, keyDate) =>
-  request(`/sap/allocation-book?${new URLSearchParams({ companyCode, keyDate })}`);
+export const getAllocationBook = (companyCode) => request(`/sap/allocation-book?${new URLSearchParams({ companyCode })}`);
 // The Invoicing screen: the Invoice Report of a company code and due date range, and Post
 // to Finance (TBB1) for one deal up to a due date, a test run unless testRun is false.
 export const getInvoiceReport = ({ companyCode, dueFrom, dueTo }, options) =>

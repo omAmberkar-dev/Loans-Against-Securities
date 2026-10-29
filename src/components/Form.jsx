@@ -144,6 +144,8 @@ export function Form({
   onClose,
   submit = "Save",
   columns,
+  // What a save waits on, shown beside the buttons with the seconds so far ("Waiting for SAP").
+  waiting,
 }) {
   const [values, setValues] = useState(() =>
       Object.fromEntries(
@@ -211,6 +213,15 @@ export function Form({
     : null;
   const [tab, setTab] = useState(BASIC_TAB);
   useEffect(() => setProblem(null), [values]);
+  /* Seconds the save has waited. SAP can take minutes (a new security class: up to 2 min,
+     then about 1 min of checking whether it saved it anyway), so the wait is told, not hidden. */
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (!busy) return setWaited(0);
+    const started = Date.now(),
+      tick = setInterval(() => setWaited(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(tick);
+  }, [busy]);
   // Takes the user to a field: its tab, then the field itself, scrolled to and flashed.
   const goTo = (name) => {
     const f = fields.find((x) => x.name === name);
@@ -456,6 +467,11 @@ export function Form({
         )}
       </div>
       <footer className="modal-foot">
+        {busy && waiting && (
+          <span className="form-waiting" role="status">
+            {waiting}…{waited >= 5 && ` ${waited} s.`} Keep this open: the answer shows here.
+          </span>
+        )}
         <Button secondary type="button" onClick={onClose}>
           Cancel
         </Button>

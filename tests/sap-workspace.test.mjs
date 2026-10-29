@@ -121,3 +121,19 @@ test("a drawdown's SAP Status (2026-10-19): 03 reads as Rejected with its Remark
   // 04, Reversed, as every LAS table codes it (src/utils/lasStatus.js).
   assert.equal(drawdownFromSap({ ...row, Status: "04" }, []).status, "Reversed");
 });
+
+test("a receipt's allocation is its own lines in SAP's history (T013), joined to its due (T008)", () => {
+  // Two receipts each paid 100 of the same 1,000 processing fee; T008 names only the latest.
+  const receipt = (srNo) => ({ CompanyCode: "9990", CustomerNo: "700000461", ProductType: "LAS", SanctionNo: "100053", CollateralID: "", DisbursementNo: "70000014", ZrecDate: "2026-10-15", SrNo: srNo, UtrType: "R", UtrNo: `UTR${srNo}`, Zpurpose: "08", Amount: 100, Currency: "INR", Zstatus: "02", ZaFull: true, CreatedBy: "MAKER", CreatedDate: "2026-10-15", CreatedTime: "09:00:00" });
+  const fee = { Zbukrs: "9990", Zcustomer: "0700000461", ZdisburseRfha: "70000014", ZpayDate: "2026-10-14", ZtransFlow: "0001", Zflow: "1901", ZflowDesc: "Loan: Processing Fees", Zamt: 1000, ZaAmt: 200, ZrecNo: "10000012", ZallocDate: "2026-10-15", ChangedBy: "FS_DEV3" };
+  const line = (srNo, allocationNo) => ({ Zbukrs: "9990", Gsart: "23A", ZsancNo: "100053", ZdisbNo: "70000014", ZpayDate: "2026-10-14", Zflow: "1901", ReceiptID: srNo, ZallcNo: allocationNo, ZallcDate: "2026-10-15", ZaAmt: 100, Currency: "INR", ZdocNo: "", CreatedBy: "FS_DEV3", CreatedDate: "2026-10-15" });
+  const rows = { receipts: [receipt("10000010"), receipt("10000012")], allocations: [fee] };
+  const s = workspaceFromSap({ ...rows, history: [line("10000010", "1000000000"), line("10000012", "1000000001")] });
+  const of = (srNo) => s.receipts.find((r) => r.srNo === srNo).allocationHistory.map((h) => [h.allocationNo, h.disbursementNo, h.flowType, h.flowName, h.amount, h.dueAmount, h.dueBalance]);
+  assert.deepEqual(of("10000010"), [["1000000000", "70000014", "1901", "Loan: Processing Fees", 100, 1000, 800]]);
+  assert.deepEqual(of("10000012"), [["1000000001", "70000014", "1901", "Loan: Processing Fees", 100, 1000, 800]]);
+  // T008 alone would credit the fee's running total (200) to the latest receipt only.
+  assert.deepEqual(s.receipts.find((r) => r.srNo === "10000012").allocations.map((a) => a.amount), [200]);
+  // History not read: no receipt claims to have none.
+  assert.equal(workspaceFromSap(rows).receipts[0].allocationHistory, null);
+});

@@ -127,8 +127,9 @@ const failed = (headline, e, code = 502) =>
  * The facility the deal draws must be settled (human, 2026-10-27): SAP refuses a deal linked
  * to a facility still a contract (ActivityCategory "10") with "Facility … is in status
  * Contract … No payment details entered for transaction … Date . . contains invalid
- * characters", after the facility's own messages. ZFS_SD_TRMFAC has no Settle action, so LAS
- * cannot settle it: the facility is read first (Facility, service "trmFac") and a contract is
+ * characters", after the facility's own messages. Since 2026-10-28 the sanction's Approve
+ * settles its facility (facility.mjs, action Settle), so this only still catches a facility
+ * approved before then: it is read first (Facility, service "trmFac") and a contract is
  * refused in words before anything is created.
  */
 export const FACILITY_CONTRACT = "10";

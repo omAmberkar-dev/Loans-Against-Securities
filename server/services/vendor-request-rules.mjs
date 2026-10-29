@@ -72,15 +72,8 @@ const DEMAT_RULES = {
   boId: [/^[A-Z0-9]{16}$/, "Enter a valid BO ID: 16 letters or digits"],
 };
 
-/* Supporting documents: every one optional. `max` is how many files a slot takes. */
-export const DOCUMENT_TYPES = [
-  { key: "pan", label: "PAN card", max: 1 },
-  { key: "aadhaar", label: "Aadhaar card", max: 1 },
-  { key: "gstin", label: "GST registration certificate", max: 1 },
-  { key: "bank", label: "Bank account proof", hint: "Cancelled cheque or bank statement", max: 1 },
-  { key: "cin", label: "CIN / certificate of incorporation", max: 1 },
-  { key: "other", label: "Other supporting documents", hint: "Up to 3 files", max: 3 },
-];
+/* Supporting documents: the types are SAP's (DMS category C67, server/services/customer-document-rules.mjs),
+   every one optional; these are the rules for one file. */
 export const DOCUMENT_ACCEPT = ".pdf,.jpg,.jpeg,.png";
 export const DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
 const DOCUMENT_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];

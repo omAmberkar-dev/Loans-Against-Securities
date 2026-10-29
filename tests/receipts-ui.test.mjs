@@ -5,7 +5,7 @@ import { build } from "esbuild";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { command, snapshot, today } from "../server/services/index.mjs";
 import { num } from "../src/utils/format.js";
-import { runWaterfall } from "../server/services/allocation-waterfall.mjs";
+import { queueFor } from "../server/services/allocation-queue.mjs";
 
 /*
  * The receipt workflow on Collections & invoicing and the checker's Allocations page,
@@ -45,45 +45,51 @@ const sanction = {
 };
 // Set to make GET /api/state fail: the checker's Allocations error state.
 let stateFails = false;
-/* SAP's open dues (T008) up to a key date for the checker's allocation: deal 70000008's
-   interest and final repayment, due 30-11-2026. An allocation run changes them, and the
-   receipts, as SAP would: with the waterfall itself. */
+/* SAP's open dues (T008) for the checker's allocation: deal 70000008's interest (priority 2) and
+   final repayment (priority 4), due 31-01-2026, before any receipt date. SAP's action, as the
+   fake plays it, pays them in queue order. */
 const book = [
-  { id: "F2", companyCode: "1000", sanctionNo: "100352", disbursementNo: "70000008", customer: "700000121", customerName: "Acme Infra Limited", flowType: "1200", flowName: "Interest Due", sequence: "2", payDate: "2026-11-30", dueDate: "2026-11-30", amount: 1000, allocated: 0, remaining: 1000, priority: 1 },
-  { id: "F3", companyCode: "1000", sanctionNo: "100352", disbursementNo: "70000008", customer: "700000121", customerName: "Acme Infra Limited", flowType: "1120", flowName: "Final Repayment", sequence: "3", payDate: "2026-11-30", dueDate: "2026-11-30", amount: 5000, allocated: 0, remaining: 5000, priority: 2 },
+  { id: "F2", companyCode: "1000", sanctionNo: "100352", disbursementNo: "70000008", disbursementDate: "2026-01-01", customer: "700000121", customerName: "Acme Infra Limited", flowType: "1200", flowName: "Interest Due", sequence: "2", payDate: "2026-01-31", dueDate: "2026-01-31", amount: 1000, allocated: 0, remaining: 1000, priority: 2 },
+  { id: "F3", companyCode: "1000", sanctionNo: "100352", disbursementNo: "70000008", disbursementDate: "2026-01-01", customer: "700000121", customerName: "Acme Infra Limited", flowType: "1120", flowName: "Final Repayment", sequence: "3", payDate: "2026-01-31", dueDate: "2026-01-31", amount: 5000, allocated: 0, remaining: 5000, priority: 4 },
 ];
 const bookCalls = [];
-// Set to make SAP refuse the next allocation, as DS4 does today.
+// Set to make SAP refuse the next allocation.
 let sapFails = false;
 const p100 = (v) => Math.round(Number(v || 0) * 100);
+let allocationNo = 1000000000;
 function allocateInSap(user, b) {
-  if (sapFails) throw new Error("Nothing was allocated. Sanction 100352: Due 2026-11-30 (1200) of disbursement 70000008: SAP did not save the allocation: Unspecified provider error");
-  const flows = book.filter((f) => f.dueDate <= b.keyDate && f.remaining > 0).map((f) => ({ ...f, amount: p100(f.amount), allocated: p100(f.allocated) }));
-  const receipts = state.receipts
-    .filter((r) => r.status === "Approved" && (r.remaining ?? r.amount) > 0)
-    .map((r) => ({ id: r.id, srNo: r.srNo, companyCode: r.companyCode, sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, customer: String(r.customerCode).replace(/^0+/, ""), date: r.date, remaining: p100(r.remaining ?? r.amount) }));
-  const runs = runWaterfall({ groups: b.groups.map((g) => ({ companyCode: b.companyCode, ...g })), keyDate: b.keyDate, flows, receipts, gst: {} }).filter((r) => r.rows.length);
-  if (!runs.length) throw new Error("There is nothing to allocate for the selected receipts as of the key date.");
-  const results = runs.map((run) => {
-    for (const row of run.rows) {
-      const f = book.find((x) => x.id === row.flowId);
-      f.allocated = (p100(f.allocated) + row.allocation) / 100;
+  if (sapFails) throw new Error("Nothing was allocated. Receipt 10000001: Dues of receipt 10000001 were changed or locked by another user; try again");
+  const results = b.receiptIds.map((id) => {
+    const r = state.receipts.find((x) => x.id === id);
+    const number = String(allocationNo++);
+    let left = p100(r.remaining ?? r.amount);
+    const received = left;
+    const queue = queueFor({ companyCode: r.companyCode, sanctionNo: r.sanctionNo, customer: String(r.customerCode).replace(/^0+/, ""), date: r.date }, book);
+    const dues = [];
+    for (const f of queue) {
+      if (left <= 0) break;
+      const piece = Math.min(p100(f.remaining), left);
+      left -= piece;
+      f.allocated = (p100(f.allocated) + piece) / 100;
       f.remaining = (p100(f.amount) - p100(f.allocated)) / 100;
-      for (const piece of row.pieces) {
-        const r = state.receipts.find((x) => x.id === piece.receiptId);
-        r.remaining = (p100(r.remaining ?? r.amount) - piece.amount) / 100;
-        r.unallocated = r.remaining;
-        // T008 names the latest receipt that paid the flow, with the flow's total so far.
-        r.allocations = [
-          ...(r.allocations || []).filter((a) => a.flowType !== f.flowType),
-          { type: f.flowName, flowType: f.flowType, flowName: f.flowName, reference: `70000008 / ${f.sequence}`, companyCode: "1000", customer: "700000121", sanctionNo: "100352", disbursementNo: "70000008", payDate: f.payDate, dueDate: f.dueDate, flowAmount: f.amount, amount: f.allocated, remaining: f.remaining, date: today(), by: user.username, on: today() },
-        ];
-        if (!r.remaining) Object.assign(r, { status: "Allocated", allocatedBy: user.username, allocatedOn: today() });
-      }
+      dues.push({ id: f.id, sanctionNo: f.sanctionNo, disbursementNo: f.disbursementNo, flowType: f.flowType, flowName: f.flowName, payDate: f.payDate, dueAmount: f.amount, allocation: piece / 100, balance: f.remaining, full: f.remaining <= 0 });
+      // T013: what this receipt paid this due, under its Allocation No.
+      r.allocationHistory = [
+        ...(r.allocationHistory || []),
+        { companyCode: "1000", receiptNo: r.srNo, allocationNo: number, date: today(), sanctionNo: "100352", disbursementNo: "70000008", payDate: f.payDate, flowType: f.flowType, flowName: f.flowName, amount: piece / 100, currency: "INR", documentNo: "", by: user.username, on: today(), dueAmount: f.amount, dueBalance: f.remaining },
+      ];
+      // T008 names the latest receipt that paid the flow, with the flow's total so far.
+      r.allocations = [
+        ...(r.allocations || []).filter((a) => a.flowType !== f.flowType),
+        { type: f.flowName, flowType: f.flowType, flowName: f.flowName, reference: `70000008 / ${f.sequence}`, companyCode: "1000", customer: "700000121", sanctionNo: "100352", disbursementNo: "70000008", payDate: f.payDate, dueDate: f.dueDate, flowAmount: f.amount, amount: f.allocated, remaining: f.remaining, date: today(), by: user.username, on: today() },
+      ];
     }
-    return { key: run.key, companyCode: b.companyCode, sanctionNo: "100352", disbursementNo: "70000008", customer: "700000121", status: "S", message: "", received: run.received / 100, allocated: run.allocated / 100, unallocated: run.unallocated / 100, dues: run.rows.length, posted: run.rows.length, full: run.rows.filter((r) => r.balance <= 0).length, balance: run.rows.reduce((a, r) => a + r.balance, 0) / 100 };
+    r.remaining = left / 100;
+    r.unallocated = r.remaining;
+    if (!left) Object.assign(r, { status: "Allocated", allocatedBy: user.username, allocatedOn: today() });
+    return { status: "S", srNo: r.srNo, companyCode: r.companyCode, basis: "sanction", sanctionNo: "100352", customer: "700000121", allocationNo: number, received: received / 100, allocated: (received - left) / 100, remaining: left / 100, full: !left, dues };
   });
-  return { allocationRun: { companyCode: b.companyCode, keyDate: b.keyDate, results }, message: "Allocation posted." };
+  return { allocationRun: { results }, message: "Allocation posted." };
 }
 const drawdown = { id: "DRW-1", companyCode: "1000", srNo: "10000035", businessPartner: "0700000121", sanctionNo: "100352", status: "Approved", proposalId: "P2026-001", amount: 1000000 };
 
@@ -115,7 +121,7 @@ async function openApp(user) {
     if (url.startsWith("/api/sap/allocation-book?")) {
       const q = new URLSearchParams(url.split("?")[1]);
       bookCalls.push([...q]);
-      return ok({ flows: book.filter((f) => f.companyCode === q.get("companyCode") && f.dueDate <= q.get("keyDate") && f.remaining > 0).map((f) => ({ ...f })), gst: {} });
+      return ok({ flows: book.filter((f) => f.companyCode === q.get("companyCode") && f.remaining > 0).map((f) => ({ ...f })) });
     }
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
@@ -336,7 +342,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   const raTabs = () => [...c.doc.querySelectorAll(".ra-tabs-row .tabs button")];
   await c.until(() => raTabs().length === 2 && c.select("Company Code"), "allocation screen");
   assert.deepEqual(raTabs().map((b) => b.textContent), ["To Be Allocated 0", "Allocated 0"]);
-  assert.equal(c.input("Key Date").value, today());
+  assert.ok(!c.doc.querySelector('[aria-label="Key Date"]'));
   assert.deepEqual(["Customer", "Sanction Number", "Disbursement No"].map((l) => c.select(l).value), ["", "", ""]);
   assert.ok(c.select("Disbursement No").disabled);
   await c.until(() => /Nothing left to allocate for these criteria/.test(c.doc.body.textContent), "nothing to allocate");
@@ -398,27 +404,55 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.until(() => raTabs().length === 2 && c.select("Company Code")?.value === "1000", "company code from the receipts");
   await c.until(() => raTabs()[0].textContent === "To Be Allocated 1", "one to be allocated");
   assert.match(c.doc.querySelector(".ra-kpis").textContent, /Total Receipts1/);
-  // Nothing falls due by today: the receipt cannot be picked yet, and says why.
+  // The header totals follow the Amt toggle: rupees, then crores.
+  assert.match(c.doc.querySelector(".ra-kpis").textContent, new RegExp(`Total Received Amount₹${num(receiptAmount).replace(/[.]/g, "\\.")}`));
+  c.doc.querySelector('.ra-unit').querySelectorAll("button")[1].click();
+  await c.until(() => /Total Received Amount0\.00 Cr/.test(c.doc.querySelector(".ra-kpis").textContent), "header in crores");
+  c.doc.querySelector('.ra-unit').querySelectorAll("button")[0].click();
+  await c.until(() => /Total Received Amount₹/.test(c.doc.querySelector(".ra-kpis").textContent), "header in rupees");
+  // The dues fell due before the receipt's date: it can be allocated at once.
   const rowAllocate = () => c.doc.querySelector(".rc-row-action");
-  await c.until(() => /No dues till Key Date/.test(c.doc.body.textContent) && rowAllocate()?.disabled, "blocked until a due falls");
-  // Key Date 30-11-2026: the dues up to it are read from SAP and the receipt can be allocated.
-  c.type("Key Date", "2026-11-30");
   await c.until(() => rowAllocate() && !rowAllocate().disabled, "eligible");
-  assert.deepEqual(Object.fromEntries(bookCalls.at(-1)), { companyCode: "1000", keyDate: "2026-11-30" });
-  // Allocate previews the waterfall: interest first, then the final repayment; Cancel saves nothing.
+  assert.deepEqual(Object.fromEntries(bookCalls.at(-1)), { companyCode: "1000" });
+  // Allocate previews the allocation as the workbook lays it out, for the checker to review:
+  // interest (priority 2) before the final repayment (4); Cancel saves nothing.
   rowAllocate().click();
   const dialog = () => c.doc.querySelector("[role=dialog]");
   await c.until(() => /Confirm Receipt Allocation/.test(dialog()?.textContent || ""), "confirm");
-  const previewRows = () => [...dialog().querySelectorAll(".ra-group tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  assert.equal(c.doc.querySelector(".simulation.live"), null, "the removed SAP notice stays out of the page");
+  assert.match(dialog().querySelector(".ra-context").textContent, /Company Code\s*1000/);
+  assert.deepEqual([...dialog().querySelectorAll(".ra-section-head h4")].map((el) => el.textContent), ["Receipt summary", "FIFO allocation of dues", "Disbursement summary"]);
+  dialog().querySelector('[aria-label="View data for Receipt Amount"]').click();
+  await c.until(() => c.doc.querySelectorAll('[role="dialog"]').length === 2, "receipt KPI drill-down");
+  const drill = [...c.doc.querySelectorAll('[role="dialog"]')].at(-1);
+  assert.equal(drill.getAttribute("aria-label"), "Receipt Amount");
+  assert.match(drill.querySelector("tbody").textContent, new RegExp(receiptId));
+  c.doc.dispatchEvent(new c.dom.window.KeyboardEvent("keydown", {key:"Escape",bubbles:true}));
+  await c.until(() => c.doc.querySelectorAll('[role="dialog"]').length === 1, "return to allocation review");
+  assert.equal(dialog().getAttribute("aria-label"), "Confirm Receipt Allocation");
+  const cellsOf = (sel) => [...dialog().querySelectorAll(`${sel} tbody tr`)].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  const totalOf = (sel) => [...dialog().querySelectorAll(`${sel} tfoot td`)].map((td) => td.textContent).filter(Boolean);
+  // Sanction-wise: FIFO Seq, Disb No, Flow Type, Flow Date, Priority, Due, Dues Ahead, Allocated,
+  // Outstanding After, Flow Status (the sanction is in the header).
   assert.deepEqual(
-    // Sanction, Disb, Flow, Allocation, Status (Previously allocated sits before Allocation).
-    previewRows().map((r) => [r[0], r[1], r[3], r[6], r[8]]),
+    cellsOf(".ra-queue").map((r) => [r[0], r[1], r[2], r[4], r[5], r[6], r[7], r[8], r[9]]),
     [
-      ["100352", "70000008", "Interest Due", num(allocF2), allocF2 === 1000 ? "Full" : "Partial"],
-      ...(allocF3 > 0 ? [["100352", "70000008", "Final Repayment", num(allocF3), allocF3 === 5000 ? "Full" : "Partial"]] : []),
+      ["1", "70000008", "1200 - Interest Due", "2", num(1000), num(0), num(allocF2), num(1000 - allocF2), allocF2 === 1000 ? "Fully Paid" : "Partially Paid"],
+      ["2", "70000008", "1120 - Final Repayment", "4", num(5000), num(1000), num(allocF3), num(5000 - allocF3), allocF3 === 5000 ? "Fully Paid" : allocF3 > 0 ? "Partially Paid" : "Not Paid"],
     ],
   );
-  assert.match(dialog().querySelector(".ra-cards").textContent, new RegExp(`Allocation Amount${num(allocF2 + allocF3).replace(/[.]/g, "\\.")}`));
+  assert.deepEqual(totalOf(".ra-queue"), [num(6000), num(allocF2 + allocF3), num(6000 - allocF2 - allocF3)]);
+  // The receipt's summary: Upload Basis, Eligible Dues, Allocated, Remaining, Status.
+  const [sum] = cellsOf(".ra-summary");
+  assert.deepEqual([sum[3], sum[4], sum[5], sum[6], sum[7]], ["Sanction Wise", num(receiptAmount), num(6000), num(allocF2 + allocF3), num(receiptAmount - allocF2 - allocF3)]);
+  assert.match(sum[8], /Fully Allocated|Partially Allocated/);
+  // The disbursement-wise result.
+  assert.deepEqual(
+    cellsOf(".ra-disb").map((r) => [r[1], r[3], r[4], r[5]]),
+    [["70000008", num(6000), num(allocF2 + allocF3), num(6000 - allocF2 - allocF3)]],
+  );
+  assert.match(dialog().querySelector(".ra-cards").textContent, new RegExp(`Allocated Amount${num(allocF2 + allocF3).replace(/[.]/g, "\\.")}`));
+  assert.match(dialog().textContent, /Sanction 100352 · 700000121 - Acme Infra Limited/);
   c.button("Cancel").click();
   await c.until(() => !dialog() && /Allocation cancelled — no changes were saved/.test(c.doc.body.textContent), "cancelled");
   assert.equal(c.commands.length, 1); // the approval only
@@ -430,18 +464,22 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   // SAP refusing: its error in the dialog, nothing posted.
   sapFails = true;
   c.button("Confirm Allocation").click();
-  await c.until(() => /Unspecified provider error/.test(dialog()?.textContent || ""), "SAP's error shown");
+  await c.until(() => /changed or locked by another user/.test(dialog()?.textContent || ""), "SAP's error shown");
   sapFails = false;
   assert.equal(state.receipts.find((r) => r.id === receiptId).status, "Approved");
-  // Confirm, twice quickly: posted once, and the result says what.
+  // Confirm, twice quickly: posted once, and the result shows SAP's Allocation No. and split.
   const confirmButton = c.button("Confirm Allocation");
   confirmButton.click();
   confirmButton.click();
   await c.until(() => /Allocation Posted/.test(dialog()?.textContent || ""), "posted");
   const posts = c.commands.filter((x) => x.action === "allocationPost");
   assert.equal(posts.length, 2); // SAP's refusal, then the post
-  assert.deepEqual(posts[1].payload, { companyCode: "1000", keyDate: "2026-11-30", groups: [{ sanctionNo: "100352", disbursementNo: "70000008" }] });
-  assert.match(dialog().textContent, /1 of 1 run posted/);
+  // The allocation date defaults to today on the user's clock (L-782).
+  const clock = new Date();
+  const allocationDate = new Date(clock.getTime() - clock.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  assert.deepEqual(posts[1].payload, { receiptIds: [receiptId], allocationDate });
+  assert.match(dialog().textContent, /1 of 1 receipt allocated/);
+  assert.match(dialog().textContent, /Allocation No\. 100000000\d/);
   assert.match(dialog().querySelector(".ra-cards").textContent, new RegExp(`Allocation Amount${num(allocF2 + allocF3).replace(/[.]/g, "\\.")}`));
   c.button("Done").click();
   await c.until(() => !dialog(), "result closed");
@@ -457,6 +495,21 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   const allocatedByCol = [...m2.doc.querySelectorAll(".panel table th")].findIndex((th) => th.textContent.trim() === "Allocated by");
   assert.ok(allocatedByCol >= 0, "Allocated by column");
   assert.equal(m2.doc.querySelector(".panel table tbody tr").children[allocatedByCol].textContent, "checker");
+  // Its amount links to what it paid, due by due (SAP's allocation history).
+  const amountLink = () => [...m2.doc.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes(receiptId))?.querySelector(".rc-amount-link");
+  assert.ok(amountLink(), "the amount is a link once allocated");
+  amountLink().click();
+  const allocationDialog = () => m2.doc.querySelector("[role=dialog]");
+  await m2.until(() => /· Allocation/.test(allocationDialog()?.textContent || ""), "allocation dialog");
+  const historyLines = [...allocationDialog().querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  assert.deepEqual(
+    historyLines.map((l) => [l[2], l[3], l[6]]),
+    [["70000008", "1200 - Interest Due", num(allocF2)], ...(allocF3 > 0 ? [["70000008", "1120 - Final Repayment", num(allocF3)]] : [])],
+  );
+  assert.match(allocationDialog().textContent, /Allocation No\.100000000\d/);
+  assert.equal(m2.commands.length, 0);
+  allocationDialog().querySelector('button[aria-label="Close dialog"]').click();
+  await m2.until(() => !allocationDialog(), "allocation dialog closed");
   // The maker's tab is its one list, as before: none of the checker's allocation view.
   assert.equal(m2.doc.querySelectorAll(".rc-workflow .panel").length, 1);
   assert.doesNotMatch(m2.doc.body.textContent, /Selection Criteria|To Be Allocated/);
@@ -482,12 +535,14 @@ test("the maker creates and submits two receipts; the checker approves and alloc
       ...(allocF3 > 0 ? [["700000121", "Acme Infra Limited", "100352", "70000008", "1120 - Final Repayment", receiptId, num(allocF3), "checker"]] : []),
     ],
   );
-  // The receipt's own history, and one allocation's detail.
+  // What the receipt itself paid (SAP's allocation history), and one allocation's detail.
   [...allocatedPanel().querySelectorAll("tbody button.text-button")].find((x) => x.textContent === receiptId).click();
-  await c.until(() => /Allocation History for Receipt/.test(dialog()?.textContent || ""), "history");
-  assert.match(dialog().textContent, new RegExp(`${lines} allocation\\(s\\)`));
+  await c.until(() => /· Allocation/.test(dialog()?.textContent || ""), "receipt allocation");
+  assert.equal(dialog().querySelectorAll("tbody tr").length, lines);
   c.doc.querySelector('button[aria-label="Close dialog"]').click();
   await c.until(() => !dialog(), "history closed");
+  // This app has no SAP transaction display, so the drawdown number is text (no .drawdown-link).
+  assert.equal(allocatedPanel().querySelectorAll("tbody .drawdown-link").length, 0);
   allocatedPanel().querySelector(".table-link").click();
   await c.until(() => /Allocation Detail/.test(dialog()?.textContent || ""), "detail");
   assert.match(dialog().textContent, /Flow Type1200 - Interest Due/);

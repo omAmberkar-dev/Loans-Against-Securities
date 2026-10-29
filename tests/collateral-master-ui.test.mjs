@@ -212,6 +212,8 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await pause();
   assert.equal(commands.length, 1, "one create request for two submits");
   assert.equal(form.querySelector("button:not([type=button])").textContent, "Saving…");
+  // While SAP has not answered, the footer says what the dialog is waiting for.
+  assert.match(form.querySelector(".modal-foot [role=status]").textContent, /Waiting for SAP/);
   assert.deepEqual(commands[0], {
     action: "collateralMasterCreate",
     payload: { productType: "23C", nominalValue: 25000000, longName: "Prime Industries 8.5% NCD 2029", issuer: "0700000046", issueStart: "2026-10-01", isin: "INE002A01018", ltvPercent: 50 },

@@ -5,7 +5,7 @@
  * waiver, refund…) are LAS's own, as before. Re-read whenever the workspace changes, so
  * a decision shows at once.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Badge } from "../../components/Badge.jsx";
 import { Loader } from "../../components/Loader.jsx";
@@ -16,9 +16,13 @@ import { unpadded } from "../../forms/workflowForms.js";
 import { date, num } from "../../utils/format.js";
 import { facilityNoCol } from "../../tables/facilityNo.jsx";
 
-/* The drawdowns from the API: { loading } → { records } or { records: [], error }. */
+/* The drawdowns from the API: { loading } → { records } or { records: [], error }.
+   Keyed on the workspace's content, not its object: the 10-second poll hands over a new
+   object each time, and re-reading SAP's drawdowns (a whole workspace load and a facility
+   read) when nothing changed only slowed every other SAP call. */
 export function useApiDrawdowns(data, enabled) {
   const [state, setState] = useState({ loading: true, records: [], error: "" });
+  const content = useMemo(() => JSON.stringify(data ?? null), [data]);
   useEffect(() => {
     if (!enabled) return;
     let open = true;
@@ -29,7 +33,7 @@ export function useApiDrawdowns(data, enabled) {
     return () => {
       open = false;
     };
-  }, [data, enabled]);
+  }, [content, enabled]);
   return state;
 }
 

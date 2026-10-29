@@ -2,25 +2,36 @@
  * Receipt Allocation: the checker's Allocations page, after the SAP prototype the human
  * gave on 2026-10-14 ("Reciept Allocaiton HTML" and its ABAP ZFS_LMSDEMO_R007).
  *
- *   Selection Criteria  Company Code* and Key Date* (today by default); Customer, then
+ *   Selection Criteria  Company Code* and Allocation Date* (today by default; a later date
+ *                allocates future dues, L-782/L-786); Customer, then
  *                Sanction No., then Disbursement No., each narrowing the next. Every change
  *                applies at once to both tabs and to the header totals.
- *   To Be Allocated  approved receipts with something left (T007), not cancelled or
- *                written off. A receipt received after the key date, or with no due of its
- *                own scope by then, cannot be picked (it says why). Allocate (one receipt)
- *                or Allocate selected (several) previews the waterfall and asks to confirm.
+ *   To Be Allocated  approved receipts dated on or before the allocation date with something
+ *                left (T007), not cancelled or written off. A receipt with no open due of its
+ *                own scope on or before the allocation date cannot be picked (it says why);
+ *                its balance stays on it (ZbAmt) for a later date. Allocate (one receipt)
+ *                or Allocate selected (several) shows SAP's queue and asks to confirm.
  *   Allocated    the T008 flows receipts have paid: each flow's total so far and the latest
  *                receipt that paid it (SAP has no allocation register, so earlier receipts
  *                of a flow are not listed).
  *
- * The waterfall (server/services/allocation-waterfall.mjs) runs here on the open dues of
- * the company code up to the key date (GET /api/sap/allocation-book) for the preview;
- * Confirm sends only the runs and the key date (allocationPost, checker-only), and the
- * server works the waterfall out again on SAP's latest data before it posts.
+ * SAP allocates (L-775): Confirm sends the receipts (allocationPost, checker-only) and SAP's
+ * action `allocate` pays each receipt's open dues on or before the allocation date, FIFO with the
+ * T012 priority as tie-break. Before, the dialog previews that allocation as the workbook "D3 _ LAS
+ * Collection Allocation" lays it out (human, 2026-10-15): per receipt its summary, the FIFO queue
+ * of dues with what each gets and what stays outstanding, and the disbursement-wise result
+ * (previewAllocation, allocation-queue.mjs, over GET /api/sap/allocation-book); the checker
+ * reviews it and confirms. After, SAP's own split.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
-import { TableTotals } from "../../components/TableTotals.jsx";
+import {
+  CalendarDays,
+  Building2,
+  ReceiptText,
+  CheckCircle2,
+  Info,
+} from "lucide-react";
 import { getAllocationBook, getCompanyCodes } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
@@ -28,34 +39,67 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
+import { KpiButton } from "../../components/KpiButton.jsx";
+import { DisplayValue } from "../../components/DisplayValue.jsx";
+import { displayIdentifier } from "../../utils/display.js";
+import { receiptKpiCols, kpiAmount, kpiDate } from "../../tables/kpi.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
 import {
   blockReason,
-  groupsFor,
+  eligibleDues,
   paise,
-  runWaterfall,
-} from "../../../server/services/allocation-waterfall.mjs";
+  previewAllocation,
+} from "../../../server/services/allocation-queue.mjs";
 import { useFresh } from "./CheckerAllocationsTab.jsx";
 import { RECEIPT_STATUS, purposeLabel } from "./receiptCodes.js";
+import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
 import "./collections.css";
+import "./allocation.css";
+
+/* The disbursement's TRM deal number. LAS Application links it to its transaction display;
+   this app has none, so it is shown as text. */
+const DrawdownLink = ({ number }) => (number ? displayIdentifier(number) : "—");
+
+/* A native table's totals row: the first column is the label cell (spanning `colSpan`), then
+   each `total` column's sum over every row, in rupees; the rest stay blank. */
+function TotalsRow({ cols, rows, label = "Total" }) {
+  const sum = (key) => Math.round(rows.reduce((a, r) => a + Math.round((Number(r[key]) || 0) * 100), 0)) / 100;
+  return (
+    <tfoot>
+      <tr>
+        {cols.map((c, i) =>
+          i === 0 ? (
+            <th key={c.key} scope="row" colSpan={c.colSpan}>
+              {label}
+            </th>
+          ) : (
+            <td key={c.key} colSpan={c.colSpan} className={c.total ? "numeric" : undefined}>
+              {c.total ? num(sum(c.key)) : ""}
+            </td>
+          ),
+        )}
+      </tr>
+    </tfoot>
+  );
+}
 
 const un = (n) =>
   String(n ?? "")
     .trim()
     .replace(/^0+(?=\d)/, "");
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
-const today = () => new Date().toISOString().slice(0, 10);
 const rupees = (p) => p / 100;
-const EMPTY = {
-  companyCode: "",
-  keyDate: "",
-  customer: "",
-  sanction: "",
-  disbursement: "",
-};
+const EMPTY = { companyCode: "", customer: "", sanction: "", disbursement: "" };
 /* What remains of a receipt (SAP's ZbAmt once allocation began). */
 const leftOf = (r) => r.remaining ?? r.amount;
+/* Today on the user's clock (the allocation date's default). */
+const localToday = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+};
 const allocatable = (r) =>
   r.status === RECEIPT_STATUS.approved &&
   !r.cancelled &&
@@ -65,24 +109,26 @@ const allocatable = (r) =>
 export function ReceiptAllocation() {
   const { act, busy, data, setModal, setNotice } = useWorkspace();
   const { gate, refreshButton } = useFresh("Receipt allocation", "receipts");
-  const [f, setF] = useState({ ...EMPTY, keyDate: today() });
+  const [f, setF] = useState({ ...EMPTY });
+  const [asOf, setAsOf] = useState(localToday);
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState("pending");
   const [crores, setCrores] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [companies, setCompanies] = useState([]);
-  const [book, setBook] = useState({ flows: [], gst: {}, loading: false });
+  const [book, setBook] = useState({ flows: [], loading: false });
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [history, setHistory] = useState("");
   const [posting, setPosting] = useState({ busy: false, error: "" });
   // A posting at SAP now: a second click before the dialog re-renders sends nothing.
   const sending = useRef(false);
 
   const money = (v) => (crores ? (Number(v || 0) / 1e7).toFixed(2) : num(v));
   const head = (label) => (crores ? `${label} (Cr)` : `${label} (₹)`);
-  const cr = (v) => `${(Number(v || 0) / 1e7).toFixed(2)} Cr`;
+  // The header totals, in the unit the Amt toggle picks.
+  const total = (v) =>
+    crores ? `${(Number(v || 0) / 1e7).toFixed(2)} Cr` : `₹${num(v)}`;
 
   /* Every approved receipt LAS can see, with its customer, as the screens show it. */
   const receipts = useMemo(
@@ -174,58 +220,39 @@ export function ReceiptAllocation() {
       );
     }
   }, [receipts.length]);
-  // The open dues up to the key date, whenever either changes.
-  async function loadBook(companyCode = f.companyCode, keyDate = f.keyDate) {
-    if (!companyCode || !keyDate)
-      return setBook({ flows: [], gst: {}, loading: false });
+  // The company code's open dues, whenever it changes.
+  async function loadBook(companyCode = f.companyCode) {
+    if (!companyCode) return setBook({ flows: [], loading: false });
     setBook((b) => ({ ...b, loading: true, error: "" }));
     try {
-      const r = await getAllocationBook(companyCode, keyDate);
-      setBook({
-        flows: r.flows || [],
-        gst: r.gst || {},
-        loading: false,
-        for: `${companyCode}|${keyDate}`,
-      });
+      const r = await getAllocationBook(companyCode);
+      setBook({ flows: r.flows || [], loading: false, for: companyCode });
     } catch (e) {
-      setBook({ flows: [], gst: {}, loading: false, error: e.message });
+      setBook({ flows: [], loading: false, error: e.message });
     }
   }
   useEffect(() => {
     loadBook();
-  }, [f.companyCode, f.keyDate]);
+  }, [f.companyCode]);
 
   if (gate) return gate;
 
-  const flows = book.flows.map((x) => ({
-    ...x,
-    amount: paise(x.amount),
-    allocated: paise(x.allocated),
-  }));
-  const bookReady =
-    !book.loading &&
-    !book.error &&
-    book.for === `${f.companyCode}|${f.keyDate}`;
+  const flows = book.flows;
+  const bookReady = !book.loading && !book.error && book.for === f.companyCode;
   const inCriteria = (x) =>
     (!f.companyCode || x.companyCode === f.companyCode) &&
     (!f.customer || un(x.custNo) === f.customer) &&
     (!f.sanction || un(x.sanctionNo) === f.sanction) &&
     (!f.disbursement || un(x.disbursementNo) === f.disbursement);
   const why = (r) =>
-    bookReady
-      ? blockReason(
-          waterfallReceipt(r),
-          f.keyDate,
-          flows,
-          sanctionsOf(r.companyCode, r.custNo),
-        )
-      : "";
+    bookReady ? blockReason(queueReceipt(r), flows, asOf) : "";
   const pending = receipts
     .filter(
       (r) =>
         r.status === RECEIPT_STATUS.approved &&
         paise(r.remaining) > 0 &&
-        inCriteria(r),
+        inCriteria(r) &&
+        String(r.date) <= asOf,
     )
     .map((r) => {
       const blocked = why(r);
@@ -304,74 +331,59 @@ export function ReceiptAllocation() {
     });
   };
 
-  /* A receipt as the waterfall takes it (paise). */
-  function waterfallReceipt(r) {
+  /* A receipt as the queue takes it. */
+  function queueReceipt(r) {
     return {
-      id: r.id,
-      srNo: r.srNo,
       companyCode: r.companyCode,
       sanctionNo: r.sanctionNo,
-      disbursementNo: r.disbursementNo,
       customer: r.custNo,
       date: r.date,
-      remaining: paise(r.remaining),
     };
   }
-  /* The preview of the runs the given receipts make, or a reason there is none. */
+  /* The receipts' allocation as SAP will post it, oldest receipt first (SAP's order), each against
+     what the ones before it leave open; or a reason there is none. */
   function previewFor(chosen, single) {
-    if (!f.keyDate) return setNotice("Select a key date.");
     if (!bookReady)
       return setNotice(
         book.error
           ? `The dues could not be loaded: ${book.error}`
           : "The dues are still loading. Try again in a moment.",
       );
-    const groups = groupsFor(chosen.map(waterfallReceipt), (cc, customer) =>
-      sanctionsOf(cc, customer),
-    );
-    if (groups.some((g) => g.customer && !g.sanctions.length))
-      return setNotice(
-        "No sanctions found for this customer under the selected company code.",
+    const ordered = chosen
+      .slice()
+      .sort(
+        (a, b) =>
+          String(a.date).localeCompare(String(b.date)) ||
+          String(a.srNo).localeCompare(String(b.srNo)),
       );
-    const pool = receipts
-      .filter(
-        (r) => r.status === RECEIPT_STATUS.approved && paise(r.remaining) > 0,
-      )
-      .map(waterfallReceipt);
-    const runs = runWaterfall({
-      groups,
-      keyDate: f.keyDate,
+    const plans = previewAllocation(
+      ordered.map((r) => ({ ...queueReceipt(r), amount: r.remaining })),
       flows,
-      receipts: pool,
-      gst: book.gst,
-    }).filter((r) => r.rows.length);
-    if (!runs.length)
+      asOf,
+    );
+    const items = ordered
+      .map((r, i) => ({ receipt: r, ...plans[i] }))
+      .filter((x) => x.dues.length);
+    if (!items.length)
       return setNotice(
         single
-          ? "No dues to be allocated as of the key date. The receipt still has its remaining amount."
-          : "No unpaid dues found on or before the key date for the selected receipts.",
+          ? `No open dues on or before ${date(asOf)}. The receipt keeps its remaining amount.`
+          : `No open dues on or before ${date(asOf)} for the selected receipts.`,
       );
     setPosting({ busy: false, error: "" });
-    setPreview({
-      keyDate: f.keyDate,
-      companyCode: f.companyCode,
-      groups,
-      runs,
-    });
+    setPreview({ companyCode: f.companyCode, asOf, items });
   }
   async function confirm() {
     if (sending.current) return;
     sending.current = true;
     setPosting({ busy: true, error: "" });
     try {
-      const groups = preview.runs.map(({ group: g }) =>
-        g.sanctionNo
-          ? { sanctionNo: g.sanctionNo, disbursementNo: g.disbursementNo || "" }
-          : { customer: g.customer },
-      );
       const r = await act(
         "allocationPost",
-        { companyCode: preview.companyCode, keyDate: preview.keyDate, groups },
+        {
+          receiptIds: preview.items.map((x) => x.receipt.id),
+          allocationDate: preview.asOf,
+        },
         false,
       );
       setPreview(null);
@@ -397,23 +409,46 @@ export function ReceiptAllocation() {
       on ? n.add(id) : n.delete(id);
       return n;
     });
-  const histRows = register.filter((a) => a.receiptId === history);
 
   return (
     <div className="ra-page">
       <div className="ra-kpis" aria-label="Totals">
-        <div>
+        <KpiButton
+          title="Total Receipts"
+          value={kpi.count}
+          drill={{
+            rows: scoped,
+            cols: receiptKpiCols,
+            onRow: (r) => setModal({ type: "receipt", id: r.id }),
+          }}
+        >
           <span>Total Receipts</span>
           <b>{kpi.count || "—"}</b>
-        </div>
-        <div>
+        </KpiButton>
+        <KpiButton
+          title="Total Received Amount"
+          value={total(kpi.total)}
+          drill={{
+            rows: scoped,
+            cols: receiptKpiCols,
+            onRow: (r) => setModal({ type: "receipt", id: r.id }),
+          }}
+        >
           <span>Total Received Amount</span>
-          <b>{kpi.count ? cr(kpi.total) : "—"}</b>
-        </div>
-        <div>
+          <b>{kpi.count ? total(kpi.total) : "—"}</b>
+        </KpiButton>
+        <KpiButton
+          title="Unallocated Amount"
+          value={total(kpi.unallocated)}
+          drill={{
+            rows: scoped.filter((r) => r.remaining > 0),
+            cols: receiptKpiCols,
+            onRow: (r) => setModal({ type: "receipt", id: r.id }),
+          }}
+        >
           <span>Unallocated Amount</span>
-          <b>{kpi.count ? cr(kpi.unallocated) : "—"}</b>
-        </div>
+          <b>{kpi.count ? total(kpi.unallocated) : "—"}</b>
+        </KpiButton>
       </div>
 
       <Panel
@@ -454,14 +489,16 @@ export function ReceiptAllocation() {
             </label>
             <label className="field">
               <span>
-                Key Date<em> *</em>
+                Allocation Date<em> *</em>
               </span>
               <input
                 type="date"
-                aria-label="Key Date"
-                value={f.keyDate}
-                onChange={set("keyDate")}
-                aria-invalid={!f.keyDate}
+                aria-label="Allocation Date"
+                value={asOf}
+                onChange={(e) => (
+                  setSelected(new Set()),
+                  setAsOf(e.target.value || localToday())
+                )}
               />
             </label>
             <label className="field">
@@ -511,12 +548,22 @@ export function ReceiptAllocation() {
                   </option>
                 ))}
               </select>
+              {f.disbursement && (
+                <DrawdownLink
+                  number={f.disbursement}
+                  companyCode={f.companyCode}
+                />
+              )}
             </label>
             <div className="rc-criteria-actions">
               <Button
                 type="button"
                 secondary
-                onClick={() => (setF({ ...EMPTY }), setSelected(new Set()))}
+                onClick={() => (
+                  setF({ ...EMPTY }),
+                  setAsOf(localToday()),
+                  setSelected(new Set())
+                )}
               >
                 Clear Data
               </Button>
@@ -525,8 +572,7 @@ export function ReceiptAllocation() {
         )}
         {book.loading && (
           <p className="panel-note rc-criteria-note">
-            <Loader label="Loading dues" /> Loading the dues up to the key date
-            from SAP…
+            <Loader label="Loading dues" /> Loading the open dues from SAP…
           </p>
         )}
         {book.error && (
@@ -585,7 +631,7 @@ export function ReceiptAllocation() {
         <Panel
           className="rc-card"
           title="To Be Allocated"
-          subtitle="Approved receipts with funds available to settle dues up to the key date, oldest first"
+          subtitle="Approved receipts with an amount left. Allocate shows the dues SAP will pay, oldest first; you confirm before anything is posted"
           action={
             <div className="ra-actions">
               <Button
@@ -666,7 +712,12 @@ export function ReceiptAllocation() {
               {
                 key: "disbursementNo",
                 label: "Disb No",
-                render: (r) => dash(r.disbursementNo),
+                render: (r) => (
+                  <DrawdownLink
+                    number={r.disbursementNo}
+                    companyCode={r.companyCode}
+                  />
+                ),
               },
               { key: "receiptNo", label: "Receipt ID", link: true },
               {
@@ -685,13 +736,19 @@ export function ReceiptAllocation() {
                 key: "amount",
                 label: head("Receipt Amt"),
                 numeric: true,
-                render: (r) => money(r.amount),
+                formatTotal: money,
+                render: (r) => (
+                  <ReceiptAmountLink receipt={r}>
+                    {money(r.amount)}
+                  </ReceiptAmountLink>
+                ),
                 export: (r) => r.amount,
               },
               {
                 key: "allocated",
                 label: head("Allocated Amt"),
                 numeric: true,
+                formatTotal: money,
                 render: (r) => money(r.allocated),
                 export: (r) => r.allocated,
               },
@@ -699,6 +756,7 @@ export function ReceiptAllocation() {
                 key: "remaining",
                 label: head("Remaining Amt"),
                 numeric: true,
+                formatTotal: money,
                 render: (r) => money(r.remaining),
                 export: (r) => r.remaining,
               },
@@ -729,7 +787,7 @@ export function ReceiptAllocation() {
         <Panel
           className="rc-card"
           title="Allocated"
-          subtitle="Dues settled from receipts, with the amount allocated and the latest receipt applied"
+          subtitle="Dues paid from receipts, as SAP's T008 holds them: each due's total allocated and the latest receipt that paid it"
         >
           <Table
             cols={[
@@ -747,7 +805,12 @@ export function ReceiptAllocation() {
               {
                 key: "disbursementNo",
                 label: "Disb No",
-                render: (r) => dash(r.disbursementNo),
+                render: (r) => (
+                  <DrawdownLink
+                    number={r.disbursementNo}
+                    companyCode={r.companyCode}
+                  />
+                ),
               },
               { key: "flowText", label: "Flow Type", link: true },
               {
@@ -763,7 +826,9 @@ export function ReceiptAllocation() {
                   <button
                     type="button"
                     className="text-button"
-                    onClick={() => setHistory(r.receiptId)}
+                    onClick={() =>
+                      setModal({ type: "receiptAllocation", id: r.receiptId })
+                    }
                   >
                     {r.receiptNo}
                   </button>
@@ -780,6 +845,7 @@ export function ReceiptAllocation() {
                 key: "allocated",
                 label: head("Allocated Amount"),
                 numeric: true,
+                formatTotal: money,
                 render: (r) => money(r.allocated),
                 export: (r) => r.allocated,
               },
@@ -804,8 +870,9 @@ export function ReceiptAllocation() {
               No allocations posted yet for these criteria.
             </p>
           ) : (
-            <p className="panel-note">
-              <b>Filtered:</b> {allocatedRows.length} records &nbsp;|&nbsp;{" "}
+            <p className="ra-footnote">
+              <b>Filtered:</b> {allocatedRows.length} record
+              {allocatedRows.length === 1 ? "" : "s"} &nbsp;|&nbsp;{" "}
               <b>Total Allocated:</b>{" "}
               {money(allocatedRows.reduce((a, r) => a + r.allocated, 0))}
             </p>
@@ -816,249 +883,149 @@ export function ReceiptAllocation() {
       {preview && (
         <ConfirmModal
           preview={preview}
-          customers={receipts}
           posting={posting}
           onCancel={cancel}
           onConfirm={confirm}
         />
       )}
-      {result && (
-        <ResultModal
-          run={result}
-          customers={receipts}
-          onClose={() => setResult(null)}
-        />
-      )}
+      {result && <ResultModal run={result} onClose={() => setResult(null)} />}
       {detail && (
-        <Modal
-          title="Allocation Detail"
-          subtitle={`Receipt ${detail.receiptNo}`}
+        <AllocationDetailModal
+          detail={detail}
           onClose={() => setDetail(null)}
-        >
-          <dl className="ra-detail">
-            {[
-              ["Company Code", detail.companyCode],
-              [
-                "Customer",
-                `${detail.custNo}${detail.custName ? ` - ${detail.custName}` : ""}`,
-              ],
-              ["Sanction Number", dash(detail.sanctionNo)],
-              ["Disbursement No", dash(detail.disbursementNo)],
-              ["Flow Type", detail.flowText],
-              ["Pay Date", date(detail.payDate)],
-              ["Receipt ID", detail.receiptNo],
-              [
-                "Allocation Date",
-                detail.allocDate ? date(detail.allocDate) : "—",
-              ],
-              ["Allocated Amount (₹)", num(detail.allocated)],
-              ["Due Amount (₹)", num(detail.flowAmount)],
-              ["Due Remaining (₹)", num(detail.flowRemaining)],
-              ["Entered By", dash(detail.enteredBy)],
-              ["Entered On", detail.enteredOn ? date(detail.enteredOn) : "—"],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </Modal>
-      )}
-      {history && (
-        <Modal
-          title="Allocation History for Receipt"
-          subtitle={`Receipt ${histRows[0]?.receiptNo || history} - ${histRows.length} allocation(s)`}
-          onClose={() => setHistory("")}
-        >
-          <div className="ra-modal-body">
-            <table className="ra-t">
-              <thead>
-                <tr>
-                  <th>Sanction No</th>
-                  <th>Disb No</th>
-                  <th>Flow Type</th>
-                  <th>Allocation Date</th>
-                  <th className="r">Allocated Amt (₹)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {histRows.length ? (
-                  histRows.map((a) => (
-                    <tr key={a.id}>
-                      <td>{dash(a.sanctionNo)}</td>
-                      <td>{dash(a.disbursementNo)}</td>
-                      <td>{a.flowText}</td>
-                      <td>{a.allocDate ? date(a.allocDate) : "—"}</td>
-                      <td className="r">{num(a.allocated)}</td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={5}>No allocations found for this receipt.</td>
-                  </tr>
-                )}
-              </tbody>
-              <TableTotals
-                rows={histRows}
-                columns={[null, null, null, null, { key: "allocated" }]}
-              />
-            </table>
-          </div>
-        </Modal>
+        />
       )}
     </div>
   );
 }
 
-/* A customer's name, from the receipts LAS holds. */
-const nameOf = (customers, custNo) =>
-  customers.find((r) => r.custNo === un(custNo))?.custName || "";
-
-function Cards({ items }) {
+function Cards({ items, disabled = false }) {
   return (
     <div className="ra-cards">
-      {items.map(([label, value, sub, tone]) => (
-        <div key={label} className={"ra-card" + (tone ? " " + tone : "")}>
+      {items.map(([label, value, sub, tone, drill]) => (
+        <KpiButton
+          key={label}
+          title={label}
+          value={value}
+          drill={drill}
+          disabled={disabled}
+          className={"ra-card" + (tone ? " " + tone : "")}
+        >
           <span>{label}</span>
           <b>{value}</b>
           <small>{sub}</small>
-        </div>
+        </KpiButton>
       ))}
     </div>
   );
 }
 
-/* Confirm Receipt Allocation: the runs' dues, by customer (the prototype's renderSimTable). */
-function ConfirmModal({ preview, customers, posting, onCancel, onConfirm }) {
-  const rows = preview.runs.flatMap((run) =>
-    run.rows.map((r) => ({ ...r, run: run.key })),
+function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
+  const sum = (k) => rupees(preview.items.reduce((a, x) => a + paise(x[k]), 0));
+  const count = preview.items.length,
+    s = count === 1 ? "" : "s";
+  const receiptRows = preview.items.map((p) => ({
+    ...p.receipt,
+    amount: p.amount,
+    allocated: p.allocated,
+    remaining: p.remaining,
+  }));
+  const dues = preview.items.flatMap((p) =>
+    p.dues.map((d) => ({
+      ...d,
+      id: `${p.receipt.id}#${d.id}`,
+      receiptNo: p.receipt.receiptNo,
+    })),
   );
-  const received = preview.runs.reduce((a, r) => a + r.received, 0);
-  const allocated = preview.runs.reduce((a, r) => a + r.allocated, 0);
-  const balance = rows.reduce((a, r) => a + r.balance, 0);
-  const byCustomer = new Map();
-  for (const run of preview.runs) {
-    const c = un(run.rows[0]?.customer || run.group.customer);
-    if (!byCustomer.has(c)) byCustomer.set(c, { runs: [], rows: [] });
-    byCustomer.get(c).runs.push(run);
-    byCustomer.get(c).rows.push(...run.rows);
-  }
-  const sanctions = new Set(rows.map((r) => un(r.sanctionNo)));
-  const multi = byCustomer.size > 1;
+  const firstDues = new Map();
+  for (const plan of preview.items)
+    for (const due of plan.dues)
+      if (!firstDues.has(due.id)) firstDues.set(due.id, due);
+  const eligible = [...firstDues.values()];
+  const receiptDrill = (rows) => ({
+    rows,
+    cols: [...receiptKpiCols, kpiAmount("allocated", "Allocated Amount")],
+  });
   return (
     <Modal
       title="Confirm Receipt Allocation"
-      subtitle={`Key Date ${date(preview.keyDate)}`}
+      subtitle="Review each receipt, its allocation order and the remaining dues before confirming."
       onClose={onCancel}
       wide="full"
+      className="ra-review"
+      closeDisabled={posting.busy}
     >
+      <div className="ra-context" aria-label="Allocation session">
+        <span>
+          <Building2 size={14} /> Company Code <b>{preview.companyCode}</b>
+        </span>
+        <span>
+          <CalendarDays size={14} /> Allocation Date <b>{date(preview.asOf)}</b>
+        </span>
+        <span>
+          <ReceiptText size={14} />
+          <b>{count}</b> receipt{s} selected
+        </span>
+        <span className="ra-currency">All amounts in INR (₹)</span>
+      </div>
       <div className="ra-modal-body">
         <Cards
+          disabled={posting.busy}
           items={[
             [
-              "Received Amount",
-              num(rupees(received)),
-              `${byCustomer.size} customer${byCustomer.size === 1 ? "" : "s"}${sanctions.size > 1 ? ` · ${sanctions.size} sanctions` : ""}`,
-            ],
-            [
-              "Allocation Amount",
-              num(rupees(allocated)),
-              `to ${rows.length} due${rows.length === 1 ? "" : "s"}`,
+              "Receipt Amount",
+              num(sum("amount")),
+              `Available across ${count} receipt${s}`,
               "blue",
+              receiptDrill(receiptRows),
             ],
             [
-              "Unallocated Amount",
-              num(rupees(Math.max(0, received - allocated))),
-              "Remaining Amount",
+              "Eligible Dues",
+              num(eligibleDues(preview.items)),
+              `Due on or before ${date(preview.asOf)}`,
+              "",
+              { rows: eligible, cols: dueKpiCols },
+            ],
+            [
+              "Allocated Amount",
+              num(sum("allocated")),
+              "Applied to eligible dues",
               "green",
+              {
+                rows: dues.filter((d) => d.allocated > 0),
+                cols: [
+                  { key: "receiptNo", label: "Receipt No" },
+                  ...dueKpiCols,
+                  kpiAmount("allocated", "Allocated Amount"),
+                ],
+              },
             ],
             [
-              "Balance Amount",
-              num(rupees(balance)),
-              "outstanding after allocation",
+              "Remaining Amount",
+              num(sum("remaining")),
+              "Retained on the receipts",
+              "",
+              receiptDrill(receiptRows.filter((r) => r.remaining > 0)),
             ],
           ]}
         />
-        {[...byCustomer.entries()].map(([c, g]) => {
-          const gReceived = g.runs.reduce((a, r) => a + r.received, 0),
-            gAllocated = g.runs.reduce((a, r) => a + r.allocated, 0);
-          return (
-            <section key={c} className="ra-group" aria-label={`Customer ${c}`}>
-              <header>
-                <b>
-                  <span>{c}</span> {nameOf(customers, c) || "—"}
-                </b>
-                {multi && (
-                  <span className="ra-group-meta">
-                    Received <b>{num(rupees(gReceived))}</b> · Allocation{" "}
-                    <b>{num(rupees(gAllocated))}</b> · Unallocated{" "}
-                    <b>{num(rupees(Math.max(0, gReceived - gAllocated)))}</b>
-                  </span>
-                )}
-              </header>
-              <table className="ra-t">
-                <thead>
-                  <tr>
-                    <th>Sanction No</th>
-                    <th>Disb No</th>
-                    <th>Due Date</th>
-                    <th>Flow</th>
-                    <th className="r">Due Amount</th>
-                    <th className="r">Previously allocated</th>
-                    <th className="r">Allocation</th>
-                    <th className="r">Balance Amount</th>
-                    <th className="r">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.rows.map((r) => (
-                    <tr key={r.run + r.flowId}>
-                      <td>{dash(un(r.sanctionNo))}</td>
-                      <td>{dash(un(r.disbursementNo))}</td>
-                      <td>{date(r.dueDate)}</td>
-                      <td>{r.flowName || r.flowType}</td>
-                      <td className="r">{num(rupees(r.dueAmount))}</td>
-                      <td className="r">
-                        {num(rupees(r.priorAllocated || 0))}
-                      </td>
-                      <td className="r ra-alloc">
-                        {num(rupees(r.allocation))}
-                      </td>
-                      <td className="r">{num(rupees(r.balance))}</td>
-                      <td className="r">
-                        <span
-                          className={
-                            "ra-pill " + (r.balance <= 0 ? "full" : "part")
-                          }
-                        >
-                          {r.balance <= 0 ? "Full" : "Partial"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <TableTotals
-                  rows={g.rows}
-                  columns={[
-                    null,
-                    null,
-                    null,
-                    null,
-                    { key: "dueAmount", export: (r) => rupees(r.dueAmount) },
-                    {
-                      key: "priorAllocated",
-                      export: (r) => rupees(r.priorAllocated || 0),
-                    },
-                    { key: "allocation", export: (r) => rupees(r.allocation) },
-                    { key: "balance", export: (r) => rupees(r.balance) },
-                    null,
-                  ]}
-                />
-              </table>
-            </section>
-          );
-        })}
+        <div className="ra-review-hint">
+          <Info size={14} />
+          <span>
+            Review the sections below for each receipt. The allocation follows
+            the FIFO order and priority shown.
+          </span>
+        </div>
+        {preview.items.map((plan, index) => (
+          <ReceiptPlan
+            key={plan.receipt.id}
+            plan={plan}
+            companyCode={preview.companyCode}
+            asOf={preview.asOf}
+            index={index}
+            count={count}
+          />
+        ))}
         {posting.error && (
           <p className="rc-err" role="alert">
             {posting.error}
@@ -1067,8 +1034,12 @@ function ConfirmModal({ preview, customers, posting, onCancel, onConfirm }) {
       </div>
       <footer className="modal-foot ra-foot">
         <small>
-          SAP's latest balances are checked again when you confirm; each due is
-          posted on its own.
+          <CheckCircle2 size={16} />
+          <span>
+            {count} receipt{s} · ₹{num(sum("allocated"))} to allocate
+            <br />
+            Confirm to post this allocation to SAP.
+          </span>
         </small>
         <div>
           <Button
@@ -1079,7 +1050,7 @@ function ConfirmModal({ preview, customers, posting, onCancel, onConfirm }) {
           >
             Cancel
           </Button>
-          <Button type="button" onClick={onConfirm} loading={posting.busy}>
+          <Button type="button" onClick={onConfirm} disabled={posting.busy}>
             {posting.busy ? "Posting allocation…" : "Confirm Allocation"}
           </Button>
         </div>
@@ -1088,19 +1059,308 @@ function ConfirmModal({ preview, customers, posting, onCancel, onConfirm }) {
   );
 }
 
-/* Allocation Posted: one row per run that posted, a note per run that did not (the
-   prototype's renderBulkSuccessModal). */
-function ResultModal({ run, customers, onClose }) {
+const PILL = {
+  "Fully Paid": "full",
+  "Dues Cleared": "full",
+  "Fully Allocated": "full",
+  "Partially Paid": "part",
+  "Partially Cleared": "part",
+  "Partially Allocated": "part",
+};
+const dueKpiCols = [
+  { key: "disbursementNo", label: "Disbursement No" },
+  { key: "flowType", label: "Flow Type" },
+  { key: "flowName", label: "Flow" },
+  kpiDate("payDate", "Due Date"),
+  kpiAmount("due", "Eligible Dues"),
+];
+const Pill = ({ status }) => (
+  <span className={"ra-pill " + (PILL[status] || "")}>{status}</span>
+);
+
+function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
+  const r = plan.receipt,
+    sanctionWise = plan.basis === "sanction";
+  return (
+    <section className="ra-group" aria-label={`Receipt ${r.receiptNo}`}>
+      <header className="ra-receipt-head">
+        <div className="ra-receipt-title">
+          <i>
+            <ReceiptText size={18} />
+          </i>
+          <div>
+            <small>
+              Receipt {index + 1} of {count}
+            </small>
+            <h3>Receipt {displayIdentifier(r.receiptNo)}</h3>
+            <p>
+              {sanctionWise ? `Sanction ${r.sanctionNo} · ` : "Customer "}
+              {r.custNo}
+              {r.custName ? ` - ${r.custName}` : ""}
+            </p>
+          </div>
+        </div>
+        <Pill status={plan.status} />
+      </header>
+      <ReviewSection
+        number="01"
+        title="Receipt summary"
+        description="Receipt details and the amount available for this allocation."
+      />
+      <div className="ra-scroll">
+        <table className="ra-t ra-summary" aria-label="Receipt summary">
+          <thead>
+            <tr>
+              <th>Receipt Date</th>
+              <th>UTR No</th>
+              <th>Purpose</th>
+              <th>Upload Basis</th>
+              <th className="r">Receipt Amt (₹)</th>
+              <th className="r">Eligible Dues (₹)</th>
+              <th className="r">Allocated Amt (₹)</th>
+              <th className="r">Remaining Amt (₹)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <DisplayValue>{date(r.date)}</DisplayValue>
+              </td>
+              <td>
+                <DisplayValue>{dash(r.utrNo)}</DisplayValue>
+              </td>
+              <td>
+                <DisplayValue>{dash(r.purposeText)}</DisplayValue>
+              </td>
+              <td>
+                <DisplayValue>
+                  {sanctionWise
+                    ? "Sanction Wise"
+                    : "Customer Wise (all sanctions)"}
+                </DisplayValue>
+              </td>
+              <td
+                className="r"
+                title={
+                  r.allocated > 0
+                    ? `${num(plan.amount)} left of ${num(r.amount)}`
+                    : undefined
+                }
+              >
+                {num(plan.amount)}
+              </td>
+              <td className="r">
+                <DisplayValue>{num(plan.eligible)}</DisplayValue>
+              </td>
+              <td className="r ra-alloc">
+                <DisplayValue>{num(plan.allocated)}</DisplayValue>
+              </td>
+              <td className="r">
+                <DisplayValue>{num(plan.remaining)}</DisplayValue>
+              </td>
+              <td>
+                <Pill status={plan.status} />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ReviewSection
+        number="02"
+        title="FIFO allocation of dues"
+        description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.`}
+      />
+      <div className="ra-scroll">
+        <table className="ra-t ra-queue" aria-label="FIFO allocation of dues">
+          <thead>
+            <tr>
+              <th>FIFO Seq</th>
+              {!sanctionWise && <th>Sanction No</th>}
+              <th>Disb No</th>
+              {!sanctionWise && <th>Disb Date</th>}
+              <th>Flow Type</th>
+              <th>Flow Date</th>
+              <th>Priority</th>
+              <th className="r">Due Amt (₹)</th>
+              <th className="r">Dues Ahead in Queue (₹)</th>
+              <th className="r">Allocated Amt (₹)</th>
+              <th className="r">Outstanding After (₹)</th>
+              <th>Flow Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.dues.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  <DisplayValue>{d.seq}</DisplayValue>
+                </td>
+                {!sanctionWise && (
+                  <td>
+                    <DisplayValue>{dash(d.sanctionNo)}</DisplayValue>
+                  </td>
+                )}
+                <td>
+                  <DrawdownLink
+                    number={d.disbursementNo}
+                    companyCode={companyCode}
+                  />
+                </td>
+                {!sanctionWise && (
+                  <td>
+                    <DisplayValue>
+                      {d.disbursementDate ? date(d.disbursementDate) : "—"}
+                    </DisplayValue>
+                  </td>
+                )}
+                <td>
+                  <DisplayValue>
+                    {d.flowName ? `${d.flowType} - ${d.flowName}` : d.flowType}
+                  </DisplayValue>
+                </td>
+                <td>
+                  <DisplayValue>{date(d.payDate)}</DisplayValue>
+                </td>
+                <td>
+                  <DisplayValue>{d.priority}</DisplayValue>
+                </td>
+                <td className="r">
+                  <DisplayValue>{num(d.due)}</DisplayValue>
+                </td>
+                <td className="r ra-muted">
+                  <DisplayValue>{num(d.ahead)}</DisplayValue>
+                </td>
+                <td className="r ra-alloc">
+                  <DisplayValue>{num(d.allocated)}</DisplayValue>
+                </td>
+                <td className="r">
+                  <DisplayValue>{num(d.after)}</DisplayValue>
+                </td>
+                <td>
+                  <Pill status={d.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <TotalsRow
+            cols={[
+              { key: "label", colSpan: sanctionWise ? 5 : 7 },
+              { key: "due", total: true },
+              { key: "ahead", total: false },
+              { key: "allocated", total: true },
+              { key: "after", total: true },
+              { key: "status" },
+            ]}
+            rows={plan.dues}
+          />
+        </table>
+      </div>
+      <ReviewSection
+        number="03"
+        title="Disbursement summary"
+        description="Allocation and outstanding dues for each disbursement after this receipt is applied."
+      />
+      <div className="ra-scroll">
+        <table className="ra-t ra-disb" aria-label="Disbursement-wise result">
+          <thead>
+            <tr>
+              <th>Sanction No</th>
+              <th>Disb No</th>
+              <th>Disb Date</th>
+              <th className="r">Disb Dues (₹)</th>
+              <th className="r">Allocated Amt (₹)</th>
+              <th className="r">Dues O/S After (₹)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.disbursements.map((x) => (
+              <tr key={x.disbursementNo}>
+                <td>
+                  <DisplayValue>{dash(x.sanctionNo)}</DisplayValue>
+                </td>
+                <td>
+                  <DrawdownLink
+                    number={x.disbursementNo}
+                    companyCode={companyCode}
+                  />
+                </td>
+                <td>
+                  <DisplayValue>
+                    {x.disbursementDate ? date(x.disbursementDate) : "—"}
+                  </DisplayValue>
+                </td>
+                <td className="r">
+                  <DisplayValue>{num(x.dues)}</DisplayValue>
+                </td>
+                <td className="r ra-alloc">
+                  <DisplayValue>{num(x.allocated)}</DisplayValue>
+                </td>
+                <td className="r">
+                  <DisplayValue>{num(x.after)}</DisplayValue>
+                </td>
+                <td>
+                  <Pill status={x.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <TotalsRow
+            cols={[
+              { key: "label", colSpan: 3 },
+              { key: "dues", total: true },
+              { key: "allocated", total: true },
+              { key: "after", total: true },
+              { key: "status" },
+            ]}
+            rows={plan.disbursements}
+          />
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ReviewSection({ number, title, description }) {
+  return (
+    <div className="ra-section-head">
+      <span>{number}</span>
+      <div>
+        <h4>{title}</h4>
+        <p>{description}</p>
+      </div>
+    </div>
+  );
+}
+
+function ResultModal({ run, onClose }) {
   const ok = run.results.filter((r) => r.status === "S"),
     bad = run.results.filter((r) => r.status !== "S");
   const allocated = ok.reduce((a, r) => a + r.allocated, 0),
-    unallocated = ok.reduce((a, r) => a + r.unallocated, 0),
-    balance = ok.reduce((a, r) => a + r.balance, 0),
-    dues = ok.reduce((a, r) => a + r.posted, 0);
+    remaining = ok.reduce((a, r) => a + r.remaining, 0),
+    dues = ok.reduce((a, r) => a + r.dues.length, 0);
+  const receipts = ok.map((r) => ({
+    ...r,
+    id: r.srNo,
+    receiptNo: r.srNo,
+    amount: r.received,
+  }));
+  const lines = ok.flatMap((r) =>
+    r.dues.map((d) => ({ ...d, id: `${r.srNo}#${d.id}`, receiptNo: r.srNo })),
+  );
+  const receiptDrill = (rows) => ({
+    rows,
+    cols: [
+      { key: "receiptNo", label: "Receipt No" },
+      { key: "allocationNo", label: "Allocation No" },
+      kpiAmount("allocated", "Allocated Amount"),
+      kpiAmount("remaining", "Remaining Amount"),
+    ],
+  });
   return (
     <Modal
       title="Allocation Posted"
-      subtitle={`${ok.length} of ${run.results.length} run${run.results.length === 1 ? "" : "s"} posted · Key Date ${date(run.keyDate)}`}
+      subtitle={`${ok.length} of ${run.results.length} receipt${run.results.length === 1 ? "" : "s"} allocated`}
       onClose={onClose}
       wide="full"
     >
@@ -1110,85 +1370,122 @@ function ResultModal({ run, customers, onClose }) {
             [
               "Allocation Amount",
               num(allocated),
-              `posted to ${dues} due${dues === 1 ? "" : "s"}`,
+              `to ${dues} due${dues === 1 ? "" : "s"}`,
               "blue",
+              {
+                rows: lines,
+                cols: [
+                  { key: "receiptNo", label: "Receipt No" },
+                  { key: "disbursementNo", label: "Disbursement No" },
+                  kpiDate("payDate", "Due Date"),
+                  kpiAmount("allocation", "Allocated Amount"),
+                  kpiAmount("balance", "Balance"),
+                ],
+              },
             ],
             [
-              "Unallocated Amount",
-              num(unallocated),
               "Remaining Amount",
+              num(remaining),
+              "kept on the receipts",
               "green",
+              receiptDrill(receipts.filter((r) => r.remaining > 0)),
             ],
-            ["Balance Amount", num(balance), "outstanding after allocation"],
-            ["Posted", `${ok.length} of ${run.results.length}`, "runs"],
+            [
+              "Allocated",
+              `${ok.length} of ${run.results.length}`,
+              "receipts",
+              "",
+              receiptDrill(receipts),
+            ],
           ]}
         />
-        {ok.length > 0 && (
-          <table className="ra-t">
-            <thead>
-              <tr>
-                <th>Customer</th>
-                <th>Sanction No</th>
-                <th>Disb No</th>
-                <th>Allocation ID</th>
-                <th className="r">Allocation Amount</th>
-                <th className="r">Unallocated Amount</th>
-                <th>Dues Settled</th>
-                <th>Not posted</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ok.map((r) => (
-                <tr key={r.key}>
-                  <td>
-                    <b>{un(r.customer) || "—"}</b>{" "}
-                    <span className="ra-muted">
-                      {nameOf(customers, r.customer)}
-                    </span>
-                  </td>
-                  <td>{dash(r.sanctionNo)}</td>
-                  <td>{dash(r.disbursementNo)}</td>
-                  <td title="SAP has no allocation number range yet">—</td>
-                  <td className="r ra-alloc">{num(r.allocated)}</td>
-                  <td className="r">{num(r.unallocated)}</td>
-                  <td>
-                    {r.posted} due{r.posted === 1 ? "" : "s"}
-                    {r.full > 0 && (
-                      <span className="ra-chip">{r.full} Full</span>
-                    )}
-                    {r.posted - r.full > 0 && (
-                      <span className="ra-chip">
-                        {r.posted - r.full} Partial
-                      </span>
-                    )}
-                  </td>
-                  <td>{r.message || "—"}</td>
+        {ok.map((r) => (
+          <section
+            key={r.srNo}
+            className="ra-group"
+            aria-label={`Receipt ${r.srNo}`}
+          >
+            <header>
+              <b>
+                <span>Receipt {displayIdentifier(r.srNo)}</span> Allocation No.{" "}
+                {displayIdentifier(r.allocationNo)}
+              </b>
+              <span className="ra-group-meta">
+                {r.basis === "sanction"
+                  ? `Sanction ${r.sanctionNo}`
+                  : `Customer ${r.customer}`}{" "}
+                · Allocated <b>{num(r.allocated)}</b> · Remaining{" "}
+                <b>{num(r.remaining)}</b> ·{" "}
+                {r.full ? "Fully Allocated" : "Partially Allocated"}
+              </span>
+            </header>
+            {r.message && <small className="ra-small">{r.message}</small>}
+            <table className="ra-t">
+              <thead>
+                <tr>
+                  <th>Sanction No</th>
+                  <th>Disb No</th>
+                  <th>Due Date</th>
+                  <th>Flow</th>
+                  <th className="r">Due Amount</th>
+                  <th className="r">Allocation</th>
+                  <th className="r">Balance Amount</th>
+                  <th className="r">Status</th>
                 </tr>
-              ))}
-            </tbody>
-            <TableTotals
-              rows={ok}
-              columns={[
-                null,
-                null,
-                null,
-                null,
-                { key: "allocated" },
-                { key: "unallocated" },
-                null,
-                null,
-              ]}
-            />
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {r.dues.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <DisplayValue>{dash(d.sanctionNo)}</DisplayValue>
+                    </td>
+                    <td>
+                      <DisplayValue>
+                        <DrawdownLink
+                          number={d.disbursementNo}
+                          companyCode={r.companyCode}
+                        />
+                      </DisplayValue>
+                    </td>
+                    <td>
+                      <DisplayValue>{date(d.payDate)}</DisplayValue>
+                    </td>
+                    <td>
+                      <DisplayValue>{d.flowName || d.flowType}</DisplayValue>
+                    </td>
+                    <td className="r">
+                      <DisplayValue>{num(d.dueAmount)}</DisplayValue>
+                    </td>
+                    <td className="r ra-alloc">
+                      <DisplayValue>{num(d.allocation)}</DisplayValue>
+                    </td>
+                    <td className="r">
+                      <DisplayValue>{num(d.balance)}</DisplayValue>
+                    </td>
+                    <td className="r">
+                      <span className={"ra-pill " + (d.full ? "full" : "part")}>
+                        {d.full ? "Full" : "Partial"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <TotalsRow
+                cols={[
+                  { key: "label", colSpan: 4 },
+                  { key: "dueAmount", total: true },
+                  { key: "allocation", total: true },
+                  { key: "balance", total: true },
+                  { key: "status" },
+                ]}
+                rows={r.dues}
+              />
+            </table>
+          </section>
+        ))}
         {bad.map((r) => (
-          <div key={r.key} className="ra-notposted" role="alert">
-            <span>
-              {r.sanctionNo
-                ? `Sanction ${r.sanctionNo}`
-                : `Customer ${un(r.customer)}`}{" "}
-              — not posted
-            </span>
+          <div key={r.srNo} className="ra-notposted" role="alert">
+            <span>Receipt {r.srNo} — not allocated</span>
             <span>{r.message}</span>
           </div>
         ))}
@@ -1198,6 +1495,50 @@ function ResultModal({ run, customers, onClose }) {
           Done
         </Button>
       </footer>
+    </Modal>
+  );
+}
+
+export function AllocationDetailModal({ detail, onClose }) {
+  return (
+    <Modal
+      title="Allocation Detail"
+      subtitle={`Receipt ${detail.receiptNo}`}
+      onClose={onClose}
+    >
+      <dl className="ra-detail">
+        {[
+          ["Company Code", detail.companyCode],
+          [
+            "Customer",
+            `${detail.custNo}${detail.custName ? ` - ${detail.custName}` : ""}`,
+          ],
+          ["Sanction Number", dash(detail.sanctionNo)],
+          [
+            "Disbursement No",
+            <DrawdownLink
+              number={detail.disbursementNo}
+              companyCode={detail.companyCode}
+            />,
+          ],
+          ["Flow Type", detail.flowText],
+          ["Pay Date", date(detail.payDate)],
+          ["Receipt ID", detail.receiptNo],
+          ["Allocation Date", detail.allocDate ? date(detail.allocDate) : "—"],
+          ["Allocated Amount (₹)", num(detail.allocated)],
+          ["Due Amount (₹)", num(detail.flowAmount)],
+          ["Due Remaining (₹)", num(detail.flowRemaining)],
+          ["Entered By", dash(detail.enteredBy)],
+          ["Entered On", detail.enteredOn ? date(detail.enteredOn) : "—"],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>
+              <DisplayValue>{v}</DisplayValue>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </Modal>
   );
 }

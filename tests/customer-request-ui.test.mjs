@@ -159,7 +159,7 @@ const checker = { username: "checker", role: "checker" };
 test("Send request saves a Pending request; only a different checker can approve it", () => {
   const s = seed();
   const customers = s.customers.length;
-  const { id } = command(s, maker, "customerRequestSubmit", { values: goodValues(), documents: { pan: [{ name: "pan.pdf", size: 1000 }] } });
+  const { id } = command(s, maker, "customerRequestSubmit", { values: goodValues(), documents: { D01: [{ name: "pan.pdf", size: 1000 }] } });
   const r = s.customerRequests.find((x) => x.id === id);
   assert.equal(r.status, "Pending");
   assert.equal(r.createdBy, "maker");

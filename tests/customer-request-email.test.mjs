@@ -67,7 +67,7 @@ async function setup(t, { emailAnswer, sapOptions = {} }) {
     services,
     JSON.stringify({
       auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { bp: entry(sap.base), bankMaster: entry(sap.base), lasWeb: entry(lasWeb.base) },
+      services: { bp: entry(sap.base), bankMaster: entry(sap.base), bpSiAuth: entry(sap.base), lasWeb: entry(lasWeb.base) },
     }),
   );
   const fields = path.join(dir, "fields.json");

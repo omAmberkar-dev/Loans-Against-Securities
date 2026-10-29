@@ -7,12 +7,12 @@ import React, { useRef, useState } from "react";
 import { AlertCircle, Eye, EyeOff, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
 import {
   DOCUMENT_ACCEPT,
-  DOCUMENT_TYPES,
   COUNTRIES,
   INDIAN_STATES,
   documentProblem,
 } from "../../../../server/services/vendor-request-rules.mjs";
 import { AutocompleteField, SelectField, Section, TextField } from "./controls.jsx";
+import { newKey, shownEntries } from "../CustomerDocuments.jsx";
 import { formatFileSize } from "./formatters.js";
 import { pincodeStatusHint, usePincodeAutofill } from "./usePincodeAutofill.js";
 
@@ -101,28 +101,43 @@ function BankDetails({ form }) {
 }
 
 
-function DocumentSlot({ type, files, onChange }) {
+/* One SAP document type's files (`entries`, see CustomerDocuments.jsx). A one-file type swaps its
+   file for a new one (a document already in SAP gets a new version); "Other supporting documents"
+   adds until it holds its `max`. A document in SAP that is removed shows until the request is
+   sent, with Undo. */
+function DocumentSlot({ type, entries, onChange }) {
   const input = useRef(null);
+  const replacing = useRef(null);
   const [drag, setDrag] = useState(false);
   const [problem, setProblem] = useState("");
-  const full = files.length >= type.max;
+  const shown = shownEntries(entries);
+  const removed = entries.filter((e) => e.remove);
+  const full = shown.length >= type.max;
+  const set = (key, entry) => onChange(type.code, entries.map((e) => (e.key === key ? entry : e)));
+  const withFile = (e, file) => (e.saved ? { key: e.key, saved: e.saved, file } : { key: e.key, file });
 
   const add = (list) => {
     const incoming = Array.from(list || []);
     if (!incoming.length) return;
     const bad = incoming.map(documentProblem).find(Boolean);
     if (bad) return setProblem(bad);
-    // A single-file slot swaps its file for the new one; a multi-file slot adds until it is full.
-    const next = type.max === 1 ? incoming.slice(0, 1) : [...files, ...incoming];
-    if (next.length > type.max) return setProblem(`You can attach up to ${type.max} files here.`);
     setProblem("");
-    onChange(type.key, next);
+    const target = replacing.current;
+    replacing.current = null;
+    if (target) return set(target, withFile(entries.find((e) => e.key === target), incoming[0]));
+    if (type.max === 1) {
+      // The one file there (or the one in SAP marked for removal) is replaced.
+      const current = shown[0] || removed.find((e) => e.saved);
+      return current ? set(current.key, withFile(current, incoming[0])) : onChange(type.code, [...entries, { key: newKey(), file: incoming[0] }]);
+    }
+    if (shown.length + incoming.length > type.max) return setProblem(`You can attach up to ${type.max} files here.`);
+    onChange(type.code, [...entries, ...incoming.map((file) => ({ key: newKey(), file }))]);
   };
 
   return (
-    <div className="vr-doc">
+    <div className="vr-doc" data-type={type.code}>
       <b>{type.label}</b>
-      {type.hint && <small>{type.hint}</small>}
+      {(type.hint || type.max > 1) && <small>{[type.hint, type.max > 1 && `Up to ${type.max} files`].filter(Boolean).join(" · ")}</small>}
       <input
         ref={input}
         type="file"
@@ -135,23 +150,51 @@ function DocumentSlot({ type, files, onChange }) {
           e.target.value = "";
         }}
       />
-      {files.length > 0 && (
+      {entries.length > 0 && (
         <ul>
-          {files.map((file, i) => (
-            <li key={`${file.name}-${file.size}-${file.lastModified}`}>
+          {shown.map((e) => {
+            const name = e.file?.name || e.saved.fileName;
+            return (
+              <li key={e.key}>
+                <FileText size={15} />
+                <span title={name}>{name}</span>
+                <small>{formatFileSize(e.file?.size ?? e.saved.size)}</small>
+                {e.saved && <em className="vr-doc-tag">{e.file ? `Replaces ${e.saved.fileName}` : "In SAP"}</em>}
+                {e.saved && type.max > 1 && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Replace ${name}`}
+                    onClick={() => {
+                      replacing.current = e.key;
+                      input.current?.click();
+                    }}
+                  >
+                    <UploadCloud size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove ${name}`}
+                  onClick={() => {
+                    setProblem("");
+                    if (e.saved) set(e.key, { key: e.key, saved: e.saved, remove: true });
+                    else onChange(type.code, entries.filter((x) => x.key !== e.key));
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </li>
+            );
+          })}
+          {removed.map((e) => (
+            <li key={e.key} className="removed">
               <FileText size={15} />
-              <span title={file.name}>{file.name}</span>
-              <small>{formatFileSize(file.size)}</small>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={`Remove ${file.name}`}
-                onClick={() => {
-                  setProblem("");
-                  onChange(type.key, files.filter((_, n) => n !== i));
-                }}
-              >
-                <X size={14} />
+              <span title={e.saved.fileName}>{e.saved.fileName}</span>
+              <em className="vr-doc-tag">Removed when sent</em>
+              <button type="button" className="button secondary small" onClick={() => set(e.key, { key: e.key, saved: e.saved })}>
+                Undo
               </button>
             </li>
           ))}
@@ -172,10 +215,10 @@ function DocumentSlot({ type, files, onChange }) {
             setDrag(false);
             add(e.dataTransfer.files);
           }}
-          aria-label={`${files.length === 0 ? "Upload" : type.max === 1 ? "Replace" : "Add another file to"} ${type.label}`}
+          aria-label={`${shown.length === 0 ? "Upload" : type.max === 1 ? "Replace" : "Add another file to"} ${type.label}`}
         >
           <UploadCloud size={16} />
-          {files.length === 0 ? "Click or drag a file" : type.max === 1 ? "Replace file" : "Add another file"}
+          {shown.length === 0 ? "Click or drag a file" : type.max === 1 ? "Replace file" : "Add another file"}
         </button>
       )}
       {problem && (
@@ -187,30 +230,43 @@ function DocumentSlot({ type, files, onChange }) {
   );
 }
 
-/* Optional supporting documents. `documents` is { [typeKey]: File[] } and lives in the screen,
-   so it survives moving between steps. The files stay in the browser: only their names are
-   sent when the request is submitted. */
-function SupportingDocuments({ documents, onChange }) {
+/* Optional supporting documents, one slot per SAP document type (DMS category C67). `docs` is the
+   screen's useDocumentDraft: the files stay in the browser and go to SAP DMS once Send request
+   has the request's id. A type list SAP did not give never holds the request back. */
+function SupportingDocuments({ docs }) {
   return (
     <Section
       title="Upload supporting documents"
-      subtitle="Attach documents that support the details above. All are optional. PDF, JPG or PNG, up to 5 MB each."
+      subtitle="Attach documents that support the details above. All are optional. PDF, JPG or PNG, up to 5 MB each. They are uploaded to SAP when you send the request."
       columns={false}
     >
-      <div className="vr-docs">
-        {DOCUMENT_TYPES.map((type) => (
-          <DocumentSlot key={type.key} type={type} files={documents[type.key] || []} onChange={onChange} />
-        ))}
-      </div>
+      {docs.error ? (
+        <div role="alert" className="error">
+          <AlertCircle size={15} /> The document types could not be loaded from SAP: {docs.error}{" "}
+          <button type="button" className="button secondary small" onClick={docs.retry}>
+            Retry
+          </button>
+        </div>
+      ) : !docs.types ? (
+        <p className="vr-note">Loading the document types from SAP…</p>
+      ) : !docs.types.length ? (
+        <p className="vr-note">SAP lists no customer document types, so no documents can be attached.</p>
+      ) : (
+        <div className="vr-docs">
+          {docs.types.map((type) => (
+            <DocumentSlot key={type.code} type={type} entries={docs.documents[type.code] || []} onChange={docs.setEntries} />
+          ))}
+        </div>
+      )}
     </Section>
   );
 }
 
-export function BankStep({ form, documents, onDocumentsChange }) {
+export function BankStep({ form, docs }) {
   return (
     <>
       <BankDetails form={form} />
-      <SupportingDocuments documents={documents} onChange={onDocumentsChange} />
+      <SupportingDocuments docs={docs} />
     </>
   );
 }

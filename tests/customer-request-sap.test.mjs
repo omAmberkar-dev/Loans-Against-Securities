@@ -56,6 +56,7 @@ function fakeSapConfig(fake) {
       services: {
         bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base },
         bankMaster: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base },
+        bpSiAuth: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base },
       },
     }),
   );
@@ -138,6 +139,30 @@ test("a retry after SAP succeeded but the save failed finds the partner by the r
     const { pre } = await approve(s, id, config); // the retry
     assert.equal(fake.state.posts.length, 1, "no second partner");
     assert.equal(pre.adopted, true);
+    assert.equal(request.status, "Approved");
+  }));
+
+test("the new partner is authorized for Securities and Money Market in company code 9990", async (t) =>
+  live(t, {}, async (fake, config) => {
+    const { s, id, request } = pendingRequest();
+    await approve(s, id, config);
+    assert.deepEqual(fake.state.siAuth, [
+      { BusinessPartner: "300000001", CompanyCode: "9990", ContractType: "2" },
+      { BusinessPartner: "300000001", CompanyCode: "9990", ContractType: "5" },
+    ]);
+    assert.equal(request.status, "Approved");
+  }));
+
+test("an SI authorization SAP refuses leaves the request Pending; Approve again reuses the partner and completes it", async (t) =>
+  live(t, { siFail: { status: 400, body: { error: { code: "ZFS_TRM_MSG/085", message: "Business partner 300000001 does not exist" } } } }, async (fake, config) => {
+    const { s, id, request } = pendingRequest();
+    await assert.rejects(() => approve(s, id, config), /did not authorize it for Securities in company code 9990.*does not exist/);
+    assert.equal(request.status, "Pending");
+    delete fake.state.siFail;
+    const { pre } = await approve(s, id, config);
+    assert.equal(fake.state.posts.length, 1, "no second partner");
+    assert.equal(pre.adopted, true);
+    assert.deepEqual(fake.state.siAuth.slice(-2).map((p) => p.ContractType), ["2", "5"]);
     assert.equal(request.status, "Approved");
   }));
 

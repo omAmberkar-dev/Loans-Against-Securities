@@ -4,8 +4,8 @@
  */
 import { DomainError } from "./errors.mjs";
 import { id } from "./validation.mjs";
+import { maxFiles } from "./customer-document-rules.mjs";
 import {
-  DOCUMENT_TYPES,
   MSME_STATUSES,
   RELATIONSHIP_MANAGERS,
   VENDOR_TYPES,
@@ -31,19 +31,20 @@ export function emailVerificationProblem(answer, email) {
   return null;
 }
 
-/* The attached documents are only named (the files themselves are never sent): each type must
-   be one of the screen's slots, within its file count, and each file one the screen would take. */
+/* The submit body may still name attached files ({ [SAP document type]: [{ name, size }] }); the
+   files themselves go to SAP DMS on their own once the request is saved
+   (controllers/customer-document.controller.mjs). Each type must look like one of SAP's codes
+   (e.g. D01), within its file count, and each file one the screen would take. */
 function assertValidDocuments(documents) {
   if (documents == null) return;
   if (typeof documents !== "object" || Array.isArray(documents)) throw new DomainError("Invalid documents.");
-  for (const [key, files] of Object.entries(documents)) {
-    const type = DOCUMENT_TYPES.find((t) => t.key === key);
-    if (!type) throw new DomainError(`Unknown document type: ${key}.`);
-    if (!Array.isArray(files) || files.length > type.max)
-      throw new DomainError(`${type.label}: attach at most ${type.max} file(s).`);
+  for (const [code, files] of Object.entries(documents)) {
+    if (!/^[A-Z0-9]{3}$/.test(code)) throw new DomainError(`Unknown document type: ${code}.`);
+    if (!Array.isArray(files) || files.length > maxFiles(code))
+      throw new DomainError(`Document type ${code}: attach at most ${maxFiles(code)} file(s).`);
     for (const file of files) {
       const problem = documentProblem(file ?? {});
-      if (problem) throw new DomainError(`${type.label}: ${problem}`);
+      if (problem) throw new DomainError(`Document type ${code}: ${problem}`);
     }
   }
 }

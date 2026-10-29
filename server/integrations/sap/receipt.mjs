@@ -48,6 +48,10 @@ import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, RETURNED_STATUS, sapSt
 import { readAll } from "./security-class.mjs";
 
 export const LAS_RECEIPT_SET = "LasWebReceipt";
+/* SAP's bound action that allocates the receipt to its dues (ZBP_FS_LAS_WEB_T007, L-775),
+   as of its AllocationDate: it writes T008, T007 and the history T013 in one LUW and answers
+   the receipt with ZallcNo / ZbAmt / ZaFull (allocation.mjs allocateReceipts). */
+export const ALLOCATE_ACTION = "com.sap.gateway.srvd_a2x.zapi_fs_las_web_t007_o4.v0001.allocate";
 /* SAP's receipt status → LAS's. Looked up when called: loan-sanction.mjs is part of an
    import cycle, so its codes are not initialised yet when this module loads. */
 const statusOf = (code) =>

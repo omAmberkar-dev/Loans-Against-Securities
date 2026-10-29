@@ -8,6 +8,7 @@ import {
   DEMAT_LIMITS,
   LIMITS,
   createRequest,
+  emailTaken,
   filterFor,
   getRequest,
   limitsFromMetadata,
@@ -265,8 +266,30 @@ test("the same PAN again is refused before anything is written", async (t) => {
   await createRequest(fake.service, values(), "maker");
   await assert.rejects(() => createRequest(fake.service, values(), "maker"), /already exists in SAP \(CR/);
   assert.equal(fake.state.posts.length, 1);
-  assert.ok(await createRequest(fake.service, values({ pan: "ZYXWV9876Q" }), "maker"));
+  assert.ok(await createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: "accounts@zyxwv.example" }), "maker"));
   assert.equal(fake.state.posts.length, 2);
+});
+
+test("the same email again is refused before anything is written, case and spaces aside", async (t) => {
+  const fake = await lasWeb(t);
+  const first = await createRequest(fake.service, values(), "maker");
+  await assert.rejects(
+    () => createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: " OPS@acme.EXAMPLE " }), "maker"),
+    (e) => e.status === 400 && e.field === "vendorEmail" && e.message.includes(`email address already exists in SAP (${first.id})`),
+  );
+  assert.equal(fake.state.posts.length, 1);
+  assert.ok(await createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: "accounts@zyxwv.example" }), "maker"));
+  assert.equal(fake.state.posts.length, 2);
+});
+
+test("a rejected or reversed request does not hold its email: a fresh request may use it", async (t) => {
+  const fake = await lasWeb(t);
+  const first = await createRequest(fake.service, values(), "maker");
+  await setStatus(fake.service, first.id, { etag: first.etag, status: "Rejected", changedBy: "checker" });
+  const second = await createRequest(fake.service, values({ pan: "ZYXWV9876Q" }), "maker");
+  assert.equal(second.status, "Pending");
+  assert.equal(await emailTaken(fake.service, "ops@acme.example"), second.id);
+  assert.equal(await emailTaken(fake.service, "ops@acme.example", second.id), "", "the request itself does not count");
 });
 
 test("SAP refusing create says why, and nothing is kept: no false success", async (t) => {
@@ -279,7 +302,7 @@ test("SAP refusing create says why, and nothing is kept: no false success", asyn
   await createRequest(expired.service, values(), "maker");
   expired.state.token = "rotated-by-sap"; // the session token LAS holds is now stale
   // SAP answers 403; the shared client fetches a new token and retries once, so the write still lands.
-  assert.ok(await createRequest(expired.service, values({ pan: "ZYXWV9876Q" }), "maker"));
+  assert.ok(await createRequest(expired.service, values({ pan: "ZYXWV9876Q", vendorEmail: "accounts@zyxwv.example" }), "maker"));
   assert.equal(expired.state.rows.length, 2);
 });
 
@@ -303,7 +326,7 @@ test("an outage is an error with a reason; the request is not saved anywhere", a
 test("rows come back newest first, counted, paged and filtered by SAP", async (t) => {
   const fake = await lasWeb(t);
   const a = await createRequest(fake.service, values({ pan: "AAAAA1111A" }), "maker");
-  const b = await createRequest(fake.service, values({ pan: "BBBBB2222B", vendorLegalName: "Zenith Traders" }), "maker");
+  const b = await createRequest(fake.service, values({ pan: "BBBBB2222B", vendorLegalName: "Zenith Traders", vendorEmail: "ops@zenith.example" }), "maker");
   const page = await listRequests(fake.service, { top: 1 });
   assert.equal(page.count, 2);
   assert.equal(page.rows.length, 1);
@@ -313,6 +336,7 @@ test("rows come back newest first, counted, paged and filtered by SAP", async (t
   assert.equal(filterFor({ status: "Pending", search: "zen" }), "BusinessPartner eq '' and (status eq '01' or status eq '') and (contains(ClientName,'ZEN') or contains(Pan,'ZEN') or contains(Gstin,'ZEN') or contains(Email,'ZEN') or contains(MobileNo,'ZEN') or contains(City,'ZEN'))");
   assert.equal(filterFor({ status: "Reversed" }), "status eq '04'");
   assert.equal(filterFor({ pan: "abcde1234f", open: true }), "status ne '03' and status ne '04' and Pan eq 'ABCDE1234F'");
+  assert.equal(filterFor({ email: " Ops@Acme.Example ", open: true }), "status ne '03' and status ne '04' and Email eq 'ops@acme.example'");
 });
 
 test("approval is the business partner number on the row: PATCH with the ETag, then read back", async (t) => {

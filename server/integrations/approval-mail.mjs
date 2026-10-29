@@ -115,8 +115,9 @@ const logo = { filename: "las-logo.png", content: LOGO, contentType: "image/png"
 /* The sanction approved: its Sanction Memo with SAP's Sanction No. `p` is the application. */
 export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, { bp, master }) {
   const today = localStamp().date;
-  const to = await recipient(bp, p.partner);
-  const memo = memoOf({ ...p, sanctionNo }, { productName, productTypeName: await productTypeName(master, p.loanType), today });
+  // Two independent SAP reads, side by side: the checker's Approve waits for this email.
+  const [to, typeName] = await Promise.all([recipient(bp, p.partner), productTypeName(master, p.loanType)]);
+  const memo = memoOf({ ...p, sanctionNo }, { productName, productTypeName: typeName, today });
   const { html, text } = approvalEmail({
     title: `Your loan sanction ${sanctionNo} is approved`,
     customerName: p.partnerDesc || to.name,
@@ -145,9 +146,10 @@ export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, 
 /* The drawdown approved: its Drawdown Memo with SAP's deal number. `r` is the request, `p` its application. */
 export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
   const today = localStamp().date;
-  const to = await recipient(bp, p?.partner);
   const d = drawdownOfRequest({ ...r, status: "Approved", sapInstrument: { ...(r.sapInstrument || {}), number: dealNo } }, p);
-  const memo = drawdownMemoOf(d, { productTypeName: await productTypeName(master, d.productType), today });
+  // Two independent SAP reads, side by side: the checker's Approve waits for this email.
+  const [to, typeName] = await Promise.all([recipient(bp, p?.partner), productTypeName(master, d.productType)]);
+  const memo = drawdownMemoOf(d, { productTypeName: typeName, today });
   const { html, text } = approvalEmail({
     title: `Your drawdown ${dealNo} is approved`,
     customerName: p?.partnerDesc || to.name,

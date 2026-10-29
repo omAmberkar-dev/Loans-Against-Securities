@@ -19,6 +19,7 @@ import { marginDetail } from "./details/margin.jsx";
 import { notificationDetail } from "./details/notification.jsx";
 import { proposalDetail } from "./details/proposal.jsx";
 import { receiptDetail } from "./details/receipt.jsx";
+import { receiptAllocationDetail } from "./details/receiptAllocation.jsx";
 import { requestDetail } from "./details/request.jsx";
 import { saleDetail } from "./details/sale.jsx";
 import { securityDetail } from "./details/security.jsx";
@@ -31,6 +32,7 @@ const DETAILS = {
   collateral: collateralDetail,
   request: requestDetail,
   receipt: receiptDetail,
+  receiptAllocation: receiptAllocationDetail,
   invoice: invoiceDetail,
   margin: marginDetail,
   sale: saleDetail,
@@ -68,6 +70,8 @@ export function ModalHost() {
           initial={modal.initial}
           columns={modal.columns}
           submit={modal.submit}
+          // Every form's action is SAP's (LAS keeps no data of its own).
+          waiting="Waiting for SAP"
           onClose={close}
           onSubmit={(v) =>
             act(modal.action, { ...v, ...modal.extra }).then((r) =>
@@ -87,7 +91,7 @@ export function ModalHost() {
     <Modal
       title={title}
       subtitle={sub}
-      wide={modal.type === "proposal" && "review"}
+      wide={modal.type === "proposal" ? "review" : modal.type === "receiptAllocation" ? "full" : undefined}
       onClose={close}
     >
       <div className="modal-body">
