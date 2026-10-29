@@ -756,6 +756,27 @@
 .inv-data td {
   vertical-align: middle;
 }
+/* Action: one width and the same View / PDF pair on To Be Invoiced and Invoiced. */
+.inv-data th.inv-act,
+.inv-data td.inv-act {
+  width: 116px;
+  white-space: nowrap;
+}
+.inv-act-buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+.inv-data .rc-row-action {
+  min-width: 48px;
+  padding: 3px 10px;
+}
+.rc-row-action:disabled,
+.rc-row-action:disabled:hover {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+}
 .inv-data th.inv-chk,
 .inv-data td.inv-chk {
   width: 36px;

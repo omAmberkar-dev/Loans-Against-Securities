@@ -920,7 +920,7 @@ function InvoiceTable({
                   />
                 </th>
               )}
-              <th>Action</th>
+              <th className="inv-act">Action</th>
               {cols.map((c) => (
                 <th
                   key={c.key}
@@ -974,9 +974,11 @@ function InvoiceTable({
                           )}
                         </td>
                       )}
-                      <td>
+                      {/* The same two actions on both tabs (human, 2026-10-29): the PDF needs SAP's
+                          invoice number, so before posting it is shown, but off. */}
+                      <td className="inv-act">
                         {i === 0 && (
-                          <>
+                          <span className="inv-act-buttons">
                             <button
                               type="button"
                               className="rc-row-action"
@@ -984,17 +986,17 @@ function InvoiceTable({
                             >
                               View
                             </button>
-                            {invoiced && (
-                              <button
-                                type="button"
-                                className="rc-row-action"
-                                aria-label={`Invoice PDF ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
-                                onClick={() => onPdf(g.rows)}
-                              >
-                                PDF
-                              </button>
-                            )}
-                          </>
+                            <button
+                              type="button"
+                              className="rc-row-action"
+                              aria-label={`Invoice PDF ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
+                              disabled={!invoiced}
+                              title={invoiced ? undefined : "The invoice PDF is available once it is posted to Finance"}
+                              onClick={() => onPdf(g.rows)}
+                            >
+                              PDF
+                            </button>
+                          </span>
                         )}
                       </td>
                       {cols.map((c) => (
