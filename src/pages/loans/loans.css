@@ -319,12 +319,7 @@
   /* The form's width is set below; the approval opens at the preview width (uniform.css). */
   overflow: hidden;
 }
-/* The maker's drawdown form as wide as the sanction form (human, 2026-10-29): the same width,
-   never wider than the window (the overlay keeps its 16px margin); the approval stays compact. */
-.modal:has(.ld-modal) {
-  --modal-max: var(--form-wide);
-  width: min(var(--form-wide), 100%);
-}
+/* The maker's drawdown form is as wide as the sanction form: Modal wide="form" (uniform.css). */
 .modal > form.ld-modal {
   display: flex;
   flex-direction: column;

@@ -135,6 +135,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // Two tabs, Basic Details open first.
   const tabs = () => [...dialog().querySelectorAll('[role="tab"]')];
   assert.deepEqual(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"]]);
+  // At the sanction form's width, as every data-entry form (Modal wide="form").
+  assert.ok(dialog().classList.contains("wide") && dialog().classList.contains("form"));
   for (const gone of ["Repayment Structure", "Repayment Method"])
     assert.ok(!text.includes(gone), `${gone} is gone`);
   // Month End is back (LasDrawdown has it): the one tick box.

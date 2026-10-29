@@ -499,6 +499,17 @@ export function workflowForms(workspace) {
           format: (n) => indian(n, true),
           submit: false,
         }),
+        // Fee/Charges, on their own tab as on the sanction form (human, 2026-10-29): posted on
+        // the drawdown's TRM deal when the checker's Approve creates it (server: drawdownRequest
+        // saves them in T005 under the Drawdown Request ID).
+        nf("fees", "Fees & Charges", {
+          tab: "Fees & Charges",
+          component: FeeCharges,
+          props: { highlightTotals: true },
+          default: initialFees(),
+          serialize: serializeFees,
+          check: (v) => feeProblem(v.fees),
+        }),
       ],
       initial,
       {},

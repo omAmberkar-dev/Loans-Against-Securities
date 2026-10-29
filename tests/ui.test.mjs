@@ -373,8 +373,8 @@ test("React screens render and application form persists through the API boundar
   );
   // Each at its size on the shared scale (utils/fieldSize.js): the dates narrow.
   assert.deepEqual([...row.querySelectorAll(".field")].map((f) => f.dataset.size), ["md", "sm", "sm", "xs"]);
-  // The form is widened so every collateral column fits.
-  assert.ok(form.closest(".modal").classList.contains("full"));
+  // At the sanction form's width, the one every data-entry form shares (wide="form").
+  assert.ok(form.closest(".modal").classList.contains("form"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
   assert.equal(trigger("Company code").textContent, "Select…");
   assert.equal((await openList("Company code"))[1].textContent, "2000 – NIIF Infra");

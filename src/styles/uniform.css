@@ -682,3 +682,17 @@ code {
     display: none;
   }
 }
+
+/* ── Forms at the sanction form's width (human, 2026-10-29) ────────────────
+   Every data-entry form (Modal wide="form": the sanction form, both drawdown forms, customer
+   onboarding…) opens at one width, the sanction form's, never wider than the window; the
+   collateral creation form and short reason forms keep their own sizes. On the Fees &
+   Charges tab the dialog narrows to that table, and widens again on Basic Details. */
+.modal.wide.form {
+  --modal-max: var(--form-wide);
+  width: min(var(--form-wide), 100%);
+}
+.modal.wide.form:has([role="tabpanel"][aria-label="Fees & Charges"]:not([hidden])) {
+  --modal-max: 780px;
+  width: min(780px, 100%);
+}

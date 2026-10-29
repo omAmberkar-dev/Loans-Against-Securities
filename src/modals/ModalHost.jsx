@@ -41,6 +41,18 @@ const DETAILS = {
   notification: notificationDetail,
 };
 
+/* A form's dialog size: the sanction form's width for a data-entry form; the collateral
+   master's create and edit keep theirs; a short form (one or two inputs: a reason, a
+   remark) stays small. */
+const formSize = (modal) => {
+  if (/^collateralMaster/.test(modal.action)) return modal.fields.some((f) => f.wide) && "full";
+  const inputs = modal.fields.filter((f) => f.type !== "heading").length;
+  return modal.fields.some((f) => f.wide) || inputs > 3 ? "form" : undefined;
+};
+
+/* Previews that keep the small size (human, 2026-10-29): a notification, and a collateral's. */
+const SMALL = new Set(["notification", "collateral", "security"]);
+
 /* The picture beside each preview's heading (human, 2026-10-29). */
 const PREVIEW_ART = {
   customer: "customers",
@@ -76,8 +88,9 @@ export function ModalHost() {
     return (
       <Modal
         title={modal.title}
-        // A field that needs the room (the collateral lines) widens the whole form.
-        wide={modal.fields.some((f) => f.wide) && "full"}
+        // Every data-entry form at the sanction form's width (human, 2026-10-29), but for the
+        // collateral creation form (its own size) and a short one (a reason, a remark).
+        wide={formSize(modal)}
         // The sanction form's heading carries its picture, as the previews' do.
         art={/^proposal/.test(modal.action) ? "approval" : undefined}
         onClose={close}
@@ -110,7 +123,7 @@ export function ModalHost() {
       subtitle={sub}
       // A record's preview (an application, a drawdown, a receipt…) opens at the shared preview
       // width (human, 2026-10-29); a notification stays small; an allocation takes every inch.
-      wide={modal.type === "receiptAllocation" ? "full" : modal.type === "notification" ? undefined : "preview"}
+      wide={modal.type === "receiptAllocation" ? "full" : SMALL.has(modal.type) ? undefined : "preview"}
       art={PREVIEW_ART[modal.type]}
       onClose={close}
     >

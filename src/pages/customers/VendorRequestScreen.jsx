@@ -234,7 +234,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       <Modal
         title={editing ? "Correct customer request" : "Request customer account"}
         subtitle={`${editing ? request.id + " · " : ""}${FORM_STEPS[step - 1].longTitle} · Fields marked with an asterisk are required.`}
-        wide
+        wide="form"
         art="onboarding"
         onClose={() => setCancelOpen(true)}
       >

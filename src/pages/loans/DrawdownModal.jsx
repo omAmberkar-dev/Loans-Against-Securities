@@ -45,7 +45,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
   // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
   const [fees, setFees] = useState(() => (request ? request.fees || [] : initialFees()));
-  const TABS = request ? ["Basic Details"] : ["Basic Details", "Fees & Charges"];
+  // Both tabs always (human, 2026-10-29: the Fees & Charges tab in drawdown creation, as on the
+  // sanction form); a correction shows its saved fees there, read-only (a resubmission keeps them).
+  const TABS = ["Basic Details", "Fees & Charges"];
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
@@ -141,7 +143,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
 
   return (
-    <Modal art="drawdown" title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
+    <Modal wide="form" art="drawdown" title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
           <div className="ld-facility">
@@ -278,17 +280,18 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           </section>
           </div>
 
-          {!request && (
-            // The same Fees & Charges as the sanction form's tab (human, 2026-10-29): one blank
-            // row to start, + Row, the totals on the total colour.
-            <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
-              <section className="ld-section">
-                <h3>Fees &amp; Charges</h3>
+          {/* The same Fees & Charges as the sanction form's tab: one blank row to start, + Row,
+              the totals on the total colour; a correction's saved fees, read-only. */}
+          <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
+            <section className="ld-section">
+              <h3>Fees &amp; Charges</h3>
+              {request ? (
+                <FeeSummary fees={fees} highlightTotals />
+              ) : (
                 <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals />
-              </section>
-            </div>
-          )}
-          {request && fees.length > 0 && <FeeSummary fees={fees} highlightTotals />}
+              )}
+            </section>
+          </div>
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>
               {failure}

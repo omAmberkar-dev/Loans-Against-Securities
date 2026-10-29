@@ -303,14 +303,13 @@ export function CollateralMasterPage() {
 function CollateralDetail({ record: r, productType, onClose }) {
   return (
     <Modal
-      wide="preview"
       art="collateral"
       title={`Security class ${r.securityClass}`}
       // The long name only: SAP's 15-character short name is not shown (human, 2026-10-29).
       subtitle={r.longName}
       onClose={onClose}
     >
-      <div className="modal-body record-body">
+      <div className="modal-body">
         {details(
           [
             ["Security class", r.securityClass],

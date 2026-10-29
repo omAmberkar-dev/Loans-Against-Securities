@@ -194,3 +194,4 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
   assert.equal(state.proposals.filter((x) => x.id === p.id).length, 1);
   assert.equal(p.requested, 45000);
 });
+
