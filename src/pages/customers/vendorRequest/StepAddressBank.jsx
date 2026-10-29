@@ -4,7 +4,7 @@
  * customer information: StepVendor.jsx.)
  */
 import React, { useRef, useState } from "react";
-import { AlertCircle, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, FileText, ShieldAlert, UploadCloud, X } from "lucide-react";
 import {
   DOCUMENT_ACCEPT,
   COUNTRIES,
@@ -64,23 +64,29 @@ export function AddressDetails({ form, ids }) {
 }
 
 function BankDetails({ form }) {
+  const [showConfirm, setShowConfirm] = useState(false);
   return (
     <Section title="Bank details" subtitle="The customer’s bank account, sent to the checker with this request.">
       <p className="vr-note">
         <ShieldAlert size={16} />
         Enter the account number, then confirm it. It is masked wherever this request is reviewed.
       </p>
+      {/* Two rows of three (human, 2026-10-29): the holder, the bank and its IFSC; then the
+          branch and the account number twice. */}
       <TextField form={form} name="accountHolderName" label="Account holder name" example="Acme Industries Private Limited" autoComplete="off" required />
       <TextField form={form} name="bankName" label="Bank name" example="HDFC Bank" autoComplete="off" required />
+      <TextField form={form} name="ifsc" label="IFSC code" required hint="11 characters" example="HDFC0001234" maxLength={11} />
       <TextField form={form} name="branchName" label="Branch name" example="Andheri East, Mumbai" required />
-      {/* Typed twice (human, 2026-10-29): readable the first time, masked the second, and the
-          request cannot go until they match (accountConfirm.js). Only the first is sent. */}
+      {/* Typed twice: readable the first time, masked the second (with an eye to check it), and
+          the request cannot go until they match (accountConfirm.js). Only the first is sent.
+          At most 17 digits (human, 2026-10-29). */}
       <TextField
         form={form}
         name="accountNumber"
         label="Account number"
         example="123456789012"
         inputMode="numeric"
+        maxLength={17}
         autoComplete="off"
         spellCheck={false}
         required
@@ -89,14 +95,26 @@ function BankDetails({ form }) {
         form={form}
         name="confirmAccountNumber"
         label="Confirm account number"
-        type="password"
+        type={showConfirm ? "text" : "password"}
         inputMode="numeric"
+        maxLength={17}
         autoComplete="new-password"
         spellCheck={false}
         required
         hint="Re-enter the account number"
+        action={
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setShowConfirm((v) => !v)}
+            aria-label={showConfirm ? "Hide the confirmed account number" : "Show the confirmed account number"}
+            aria-pressed={showConfirm}
+            data-tip={showConfirm ? "Hide" : "Show"}
+          >
+            {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
+          </button>
+        }
       />
-      <TextField form={form} name="ifsc" label="IFSC code" required hint="11 characters" example="HDFC0001234" />
     </Section>
   );
 }

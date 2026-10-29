@@ -255,9 +255,21 @@ test("step 1 has a Demat Account Details section just after the customer informa
   assert.equal(a.panel("Demat Account Details"), undefined, "not on the Bank step");
   assert.equal(a.field("dpId"), null);
   for (const name of ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"]) a.type(name, VALID[name]);
+  // Two rows of three: holder, bank, IFSC; then branch, account number, its confirmation.
+  assert.deepEqual(
+    [...a.doc.querySelectorAll('.vr-section [data-field]')].map((f) => f.dataset.field).filter((n) => ["accountHolderName", "bankName", "ifsc", "branchName", "accountNumber", "confirmAccountNumber"].includes(n)),
+    ["accountHolderName", "bankName", "ifsc", "branchName", "accountNumber", "confirmAccountNumber"],
+  );
+  assert.deepEqual([a.field("accountNumber").maxLength, a.field("confirmAccountNumber").maxLength, a.field("ifsc").maxLength], [17, 17, 11]);
   // The account number is typed again, masked; a different one holds the step back.
   assert.equal(a.field("accountNumber").type, "text");
   assert.equal(a.field("confirmAccountNumber").type, "password");
+  // The eye beside the confirmation shows it, and hides it again.
+  const eye = a.doc.querySelector('[data-field="confirmAccountNumber"] .icon-button');
+  eye.click();
+  await a.until(() => a.field("confirmAccountNumber").type === "text", "confirmation shown");
+  eye.click();
+  await a.until(() => a.field("confirmAccountNumber").type === "password", "confirmation hidden");
   a.type("confirmAccountNumber", "123456789013");
   a.button("Review request").click();
   await a.until(() => /The account numbers do not match/.test(a.doc.querySelector('[data-field="confirmAccountNumber"]').textContent), "mismatch refused");

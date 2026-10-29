@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { Illustration } from "./Illustration.jsx";
 import { X } from "lucide-react";
 /* Open dialogs, innermost last. A dialog opened over another (an error over the
    application under review) is the only one that answers Esc and keeps Tab. */
@@ -13,7 +14,7 @@ const open = [];
  */
 /* `band`: the blue header band (white type), for the workflow dialogs — an application,
    a customer, a form. The small outcome and confirmation dialogs pass band={false}. */
-export function Modal({ title, subtitle, onClose, children, wide = false, band = true }) {
+export function Modal({ title, subtitle, onClose, children, wide = false, band = true, art }) {
   const ref = useRef();
   useEffect(() => {
     const old = document.activeElement;
@@ -68,8 +69,10 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
         aria-modal="true"
         aria-label={title}
       >
-        <header className={"modal-head" + (band ? " band" : "")}>
-          <div>
+        <header className={"modal-head" + (band ? " band" : "") + (art ? " has-art" : "")}>
+          {/* `art`: a small picture beside the heading (human, 2026-10-29), decorative. */}
+          {art && <Illustration name={art} size={56} className="modal-art" />}
+          <div className="modal-titles">
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>

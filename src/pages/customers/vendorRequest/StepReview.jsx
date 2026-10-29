@@ -237,13 +237,13 @@ export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew,
     ["Submission date", submitted],
     ["Status", result.status || "Pending"],
     // Assigned by SAP only when the checker approves: never shown before it exists.
-    ["Customer RAQ No.", "Pending checker approval"],
+    ["Customer Id", "Pending checker approval"],
   ];
   return (
     <Panel title={again ? "Request resubmitted" : "Request sent"} subtitle={again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."} className="vr-section">
       <div className="vr-body vr-success">
         <Illustration name="success" size={120} label="Customer request saved in SAP" />
-        <p className="vr-success-label">SAP Request No.</p>
+        <p className="vr-success-label">Customer RAQ No.</p>
         <p className="vr-success-id">{result.requestId}</p>
         <dl className="vr-review">
           {details.map(([label, value]) => (

@@ -238,7 +238,7 @@ test("approval creates the business partner, writes its number onto the row, the
   const done = await approve(checker);
   assert.equal(done.r.status, 200, JSON.stringify(done.json));
   assert.equal(done.json.sapCustomer, "300000001");
-  assert.equal(done.json.message, "Successfully created — Customer No. 300000001");
+  assert.equal(done.json.message, "Successfully created — Customer Id 300000001");
   assert.equal(done.json.warning, undefined, "both emails went");
   assert.equal(app.sap.state.posts.length, 1, "one customer business partner");
   assert.equal(app.sap.state.posts[0].BusinessPartnerIDByExtSystem, id, "the request id is the partner's idempotency key");

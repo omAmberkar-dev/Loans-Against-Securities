@@ -41,6 +41,21 @@ const DETAILS = {
   notification: notificationDetail,
 };
 
+/* The picture beside each preview's heading (human, 2026-10-29). */
+const PREVIEW_ART = {
+  customer: "customers",
+  facility: "bank",
+  proposal: "approval",
+  collateral: "collateral",
+  request: "drawdown",
+  receipt: "wallet",
+  invoice: "analytics",
+  margin: "analytics",
+  sale: "wallet",
+  journal: "bank",
+  security: "collateral",
+};
+
 export function ModalHost() {
   const workspace = useWorkspace();
   const { modal, setModal, error, setError, act } = workspace;
@@ -63,6 +78,8 @@ export function ModalHost() {
         title={modal.title}
         // A field that needs the room (the collateral lines) widens the whole form.
         wide={modal.fields.some((f) => f.wide) && "full"}
+        // The sanction form's heading carries its picture, as the previews' do.
+        art={/^proposal/.test(modal.action) ? "approval" : undefined}
         onClose={close}
       >
         <Form
@@ -94,6 +111,7 @@ export function ModalHost() {
       // A record's preview (an application, a drawdown, a receipt…) opens at the shared preview
       // width (human, 2026-10-29); a notification stays small; an allocation takes every inch.
       wide={modal.type === "receiptAllocation" ? "full" : modal.type === "notification" ? undefined : "preview"}
+      art={PREVIEW_ART[modal.type]}
       onClose={close}
     >
       <div className="modal-body">

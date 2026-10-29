@@ -124,7 +124,7 @@ export async function submitVendorRequest({ req, res, user }) {
     }
     return sendJson(res, 200, {
       requestId,
-      message: `Successfully resubmitted — Customer Request No. ${requestId}`,
+      message: `Successfully resubmitted — Customer RAQ No. ${requestId}`,
       vendorName: request.name,
       submittedAt: new Date().toISOString(),
       status: "Pending",
@@ -174,7 +174,7 @@ export async function submitVendorRequest({ req, res, user }) {
     requestId: id,
     // SAP's number for the request (RequestID, numbered by SAP on create); the SAP customer
     // number comes only with the checker's approval.
-    message: `Successfully created — Customer Request No. ${id}`,
+    message: `Successfully created — Customer RAQ No. ${id}`,
     vendorName: customerName,
     submittedAt: new Date().toISOString(),
     status: "Pending",

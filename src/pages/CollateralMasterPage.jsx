@@ -304,18 +304,19 @@ function CollateralDetail({ record: r, productType, onClose }) {
   return (
     <Modal
       wide="preview"
+      art="collateral"
       title={`Security class ${r.securityClass}`}
-      subtitle={r.longName || r.shortName}
+      // The long name only: SAP's 15-character short name is not shown (human, 2026-10-29).
+      subtitle={r.longName}
       onClose={onClose}
     >
-      <div className="modal-body">
+      <div className="modal-body record-body">
         {details(
           [
             ["Security class", r.securityClass],
             ["Product type", productTypeText(r.productType, productType?.label.split(" – ").slice(1).join(" – "))],
             ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
             ["Long name", r.longName],
-            ["Short name", r.shortName],
             ["Issuer", r.issuerName ? `${unpadded(r.issuer)} – ${r.issuerName}` : unpadded(r.issuer)],
             ["Issue start", r.issueStart && date(r.issueStart)],
             ["Nominal value", r.nominalValue != null && `${num(r.nominalValue)} ${r.currency || ""}`.trim()],

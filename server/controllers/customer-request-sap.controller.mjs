@@ -116,7 +116,7 @@ async function approve({ req, res, user, id }) {
     ok: true,
     id,
     sapCustomer: approved.sapCustomer,
-    message: `Successfully created — Customer No. ${approved.sapCustomer}`,
+    message: `Successfully created — Customer Id ${approved.sapCustomer}`,
     // The customer exists in SAP either way; a failed email is said beside it, in red.
     ...(failures.length && { warning: `Customer ${approved.sapCustomer} is created, but an email notification failed: ${failures.join(" ")}` }),
   });

@@ -42,7 +42,7 @@
 }
 
 .ra-scroll .ra-t th {
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .rc-amount-link {
@@ -335,7 +335,7 @@
    break onto a second line; a table wider than its panel scrolls sideways in its wrapper
    rather than squeezing its columns. Only a column marked to wrap (Table `wrap`, td.wrap)
    takes more lines. A long text value is clipped with "…" and its full text on hover
-   (components/Table.jsx .cell-clip). Headers may still take two lines. */
+   (components/Table.jsx .cell-clip). Headers stay on one line too. */
 :root :is(.table-wrap, .ra-scroll, .cq-table-wrap) :is(th, td) {
   padding: 8px 9px;
 }
@@ -344,7 +344,7 @@
 }
 
 :root :is(.table-wrap, .ra-scroll) th button {
-  white-space: normal;
+  white-space: nowrap;
   line-height: 1.4;
   gap: 4px;
 }
@@ -355,7 +355,7 @@
 }
 
 :root .ra-scroll .ra-t th {
-  white-space: normal;
+  white-space: nowrap;
 }
 
 @media (max-width: 600px) {

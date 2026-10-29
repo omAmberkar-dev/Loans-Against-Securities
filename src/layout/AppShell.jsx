@@ -22,12 +22,25 @@ import { DESC, NAV } from "./navigation.js";
 import { Sidebar } from "./Sidebar.jsx";
 
 /* The picture beside a page title, on the main workflow pages only. */
+/* A picture beside every page's heading (human, 2026-10-29: illustrations in the heading
+   sections), each from the shared set (components/Illustration.jsx). */
 const PAGE_ART = {
+  lifecycle: "processing",
   customers: "onboarding",
+  collateralmaster: "collateral",
   proposals: "approval",
   collateral: "collateral",
   loans: "drawdown",
+  collections: "wallet",
+  allocations: "wallet",
+  invoicing: "analytics",
+  prepayment: "wallet",
+  prepaymentapproval: "approval",
+  risk: "analytics",
+  masterdata: "search",
+  accounting: "bank",
   reports: "analytics",
+  settings: "processing",
 };
 
 export function AppShell({ children }) {

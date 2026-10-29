@@ -209,12 +209,13 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           <span className="record-sub">
             <RecordId label="Portal Application" value={`#${app.id}`} />
             {app.submission_round > 1 && <RecordId label="Round" value={app.submission_round} />}
-            {sap && <RecordId label="Customer RAQ No." value={alphaOut(sap)} />}
+            {sap && <RecordId label="Customer Id" value={alphaOut(sap)} />}
             <StatusBadge value={portalStatus(app.status)} />
           </span>
         )
       }
       wide="preview"
+      art="onboarding"
       onClose={() => !covered && onClose()}
     >
       <div className="modal-body record-body">

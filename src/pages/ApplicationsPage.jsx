@@ -240,6 +240,7 @@ function SanctionDetail({ s, onClose }) {
   return (
     <Modal
       wide="preview"
+      art="approval"
       title={s.SanctionNumber ? "Facility " + s.SanctionNumber : "Application " + (s.SrNo || s.ApplicationId || "")}
       subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}

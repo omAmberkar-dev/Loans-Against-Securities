@@ -235,6 +235,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         title={editing ? "Correct customer request" : "Request customer account"}
         subtitle={`${editing ? request.id + " · " : ""}${FORM_STEPS[step - 1].longTitle} · Fields marked with an asterisk are required.`}
         wide
+        art="onboarding"
         onClose={() => setCancelOpen(true)}
       >
         <form className="vr-screen" onSubmit={submit} noValidate>

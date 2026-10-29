@@ -51,13 +51,14 @@ import { sortRows } from "../../tables/layout.js";
 const ROWS = [10, 25, 50, 100];
 
 /* The table's columns (the vendor screen's glance columns, with the customer's own fields). */
-/* SAP Request No.: the request's RequestID, numbered by SAP when the row is saved. SAP
-   Customer No.: the business partner SAP created at the checker's approval, never shown
-   before it exists (sapCustomerText). Neither is the registration number. */
+/* Customer RAQ No. (the 1000… series): the request's RequestID, numbered by SAP when the row
+   is saved. Customer Id (the 7000… series): the business partner SAP created at the checker's
+   approval, never shown before it exists (sapCustomerText). Names as the business uses them
+   (human, 2026-10-29); neither is the registration number. */
 const COLUMNS = [
   { key: "name", label: "Customer Legal Name", width: "17%" },
-  { key: "id", label: "SAP Request No.", width: "9%" },
-  { key: "sapCustomerText", label: "Customer RAQ No.", width: "9%" },
+  { key: "id", label: "Customer RAQ No.", width: "9%" },
+  { key: "sapCustomerText", label: "Customer Id", width: "9%" },
   { key: "type", label: "Customer Type", width: "8%" },
   { key: "registrationNumber", label: "Registration No", width: "9%" },
   { key: "gstin", label: "GSTIN", width: "10%" },

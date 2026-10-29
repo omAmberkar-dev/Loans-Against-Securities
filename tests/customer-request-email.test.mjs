@@ -185,7 +185,7 @@ test("a failed email is reported beside the saved request, never as a failed req
   const approved = await checker("/api/command", { action: "customerRequestApprove", payload: { id: json.requestId } });
   // The approval stands; both emails were tried and their failures are said, not hidden.
   assert.equal(approved.r.status, 200);
-  assert.equal(approved.json.message, "Successfully created — Customer No. 300000001");
+  assert.equal(approved.json.message, "Successfully created — Customer Id 300000001");
   assert.match(approved.json.warning, /Customer 300000001 is created, but an email notification failed/);
   assert.match(approved.json.warning, /vendor_registration_submitted/);
   assert.match(approved.json.warning, /vendor_account_activated/);
@@ -210,7 +210,7 @@ test("live SAP: no approval email while SAP refuses; after SAP creates the partn
   fake.state.failWith = null;
   const ok = await approve();
   assert.equal(ok.r.status, 200);
-  assert.equal(ok.json.message, "Successfully created — Customer No. 300000001");
+  assert.equal(ok.json.message, "Successfully created — Customer Id 300000001");
   assert.equal(ok.json.sapCustomer, "300000001");
   assert.equal(fake.state.posts.length, 1);
   assert.equal(app.emails.length, 3);

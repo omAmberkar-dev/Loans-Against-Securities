@@ -217,8 +217,8 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
               key: "action",
               label: "Action",
               render: (r) => (
-                <button className="button ld-add" onClick={() => onDrawdown(r)}>
-                  <Plus size={14} />
+                <button className="button small ld-add" onClick={() => onDrawdown(r)}>
+                  <Plus size={12} />
                   Drawdown
                 </button>
               ),

@@ -141,7 +141,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
 
   return (
-    <Modal title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
+    <Modal art="drawdown" title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
           <div className="ld-facility">
@@ -279,11 +279,16 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           </div>
 
           {!request && (
+            // The same Fees & Charges as the sanction form's tab (human, 2026-10-29): one blank
+            // row to start, + Row, the totals on the total colour.
             <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
-              <FeeCharges value={fees} onChange={setFees} error={errors.fees} />
+              <section className="ld-section">
+                <h3>Fees &amp; Charges</h3>
+                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals />
+              </section>
             </div>
           )}
-          {request && fees.length > 0 && <FeeSummary fees={fees} />}
+          {request && fees.length > 0 && <FeeSummary fees={fees} highlightTotals />}
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>
               {failure}

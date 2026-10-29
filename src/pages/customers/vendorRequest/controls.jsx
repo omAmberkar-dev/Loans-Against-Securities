@@ -34,7 +34,7 @@ const SIZE = {
   registeredAddress1: "xl", registeredPostalCode: "sm", registeredCity: "md", registeredState: "lg",
   registeredCountry: "lg",
   // Bank
-  accountHolderName: "lg", bankName: "lg", branchName: "lg", accountNumber: "md", confirmAccountNumber: "md", ifsc: "sm",
+  accountHolderName: "lg", bankName: "lg", branchName: "lg", accountNumber: "sm", confirmAccountNumber: "sm", ifsc: "sm",
 };
 export function Fld({ name, label, required, hint, error, span, group, action, children }) {
   const Tag = group ? "div" : "label";

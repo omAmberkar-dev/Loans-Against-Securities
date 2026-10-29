@@ -89,8 +89,8 @@ function tabs(r) {
         {
           title: "System & Audit",
           fields: [
-            ["SAP Request No.", r.id],
-            ["Customer RAQ No.", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
+            ["Customer RAQ No.", r.id],
+            ["Customer Id", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
             ["SAP Status", r.sapStatus],
             ["Year Established", v.yearEstablished],
             ["Relationship Manager", v.assignedRm],
@@ -117,12 +117,13 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
         <span className="record-sub">
           Customer Record
           {/* The record's numbers, set apart from the text around them (human, 2026-10-29). */}
-          <RecordId label="SAP Request No." value={alphaOut(request.id)} />
-          {request.sapCustomer && <RecordId label="Customer RAQ No." value={alphaOut(request.sapCustomer)} />}
+          <RecordId label="Customer RAQ No." value={alphaOut(request.id)} />
+          {request.sapCustomer && <RecordId label="Customer Id" value={alphaOut(request.sapCustomer)} />}
           <StatusBadge value={request.status} />
         </span>
       }
       wide="preview"
+      art="onboarding"
       onClose={onClose}
     >
       <div className="modal-body record-body">

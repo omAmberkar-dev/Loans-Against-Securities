@@ -116,9 +116,13 @@
   background: var(--red-soft);
   color: var(--red-ink);
 }
-.ld-add {
-  padding: 4px 10px;
-  font-size: 12px;
+/* "+ Drawdown" in a table row (human, 2026-10-29): a compact chip, no taller than the row's text. */
+.button.small.ld-add {
+  gap: 3px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 .ld-foot {
@@ -386,4 +390,20 @@
   .ld-grid.four .ld-wide {
     grid-column: auto;
   }
+}
+
+/* The drawdown form at the sanction form's width with no white space (human, 2026-10-29):
+   each section's fields share its row evenly (as many as fit at 170px), every field filling
+   its column, so Transaction Details, Amount and Term and Interest Details each read as one
+   full line. */
+.ld-modal .ld-grid.four {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+.ld-modal .ld-grid.four > .field,
+.ld-modal .ld-grid.four > .ld-check {
+  width: auto;
+  min-width: 0;
+  max-width: none;
 }

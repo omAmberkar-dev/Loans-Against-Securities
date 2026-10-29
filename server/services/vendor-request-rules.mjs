@@ -131,7 +131,7 @@ export function validateVendorRequest(values) {
   need("accountHolderName", "Account holder name");
   need("bankName", "Bank name");
   need("branchName", "Branch name");
-  if (need("accountNumber", "Account number")) format("accountNumber", /^\d{6,34}$/.test(text("accountNumber")), "Enter a valid 6–34 digit account number");
+  if (need("accountNumber", "Account number")) format("accountNumber", /^\d{6,17}$/.test(text("accountNumber")), "Enter a valid 6–17 digit account number");
   need("ifsc", "IFSC code");
 
   if (text("msmeStatus") === "Registered" && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";

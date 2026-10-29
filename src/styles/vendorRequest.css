@@ -559,3 +559,83 @@
   color: var(--blue);
 }
 
+
+/* ── Three columns (human, 2026-10-29) ────────────────────────────────────
+   The onboarding dialog as wide as the sanction form, every section three even columns, so
+   rows line up down the form. A field fills its column; an input that holds a short value
+   (IFSC, PAN, PIN, an account number of at most 17 digits, a year, a currency) keeps its own
+   width inside it instead of stretching. Anything that is not a field (a note, a message)
+   takes the whole row. Two columns on a tablet, one on a phone. */
+.modal:has(.vr-screen) {
+  --modal-max: var(--form-wide);
+  width: min(var(--form-wide), 100%);
+}
+.vr-screen .form-grid.cols-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  align-items: start;
+}
+.vr-screen .form-grid.cols-3 > .field,
+.vr-screen .form-grid.cols-3 > .field.vr-has-action {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+.vr-screen .form-grid.cols-3 > .field.span-2 {
+  grid-column: span 2;
+}
+.vr-screen .form-grid.cols-3 > :not(.field) {
+  grid-column: 1 / -1;
+}
+.vr-screen .form-grid.cols-3 > .field > :is(input, select, button, div) {
+  max-width: var(--vr-max, 100%);
+}
+.vr-screen .field:is([data-field="ifsc"], [data-field="pan"]) {
+  --vr-max: 150px;
+}
+.vr-screen .field:is([data-field="registeredPostalCode"], [data-field="yearEstablished"], [data-field="currency"]) {
+  --vr-max: 130px;
+}
+/* 17 digits, and the eye beside the confirmation. */
+.vr-screen .field[data-field="accountNumber"] {
+  --vr-max: 190px;
+}
+.vr-screen .field[data-field="confirmAccountNumber"] {
+  --vr-max: 226px;
+}
+@media (max-width: 900px) {
+  .vr-screen .form-grid.cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .vr-screen .form-grid.cols-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vr-screen .form-grid.cols-3 > .field.span-2 {
+    grid-column: auto;
+  }
+}
+
+/* Supporting documents, compact (human, 2026-10-29): four to a row, a slim drop zone. */
+.vr-docs {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.vr-doc {
+  gap: 4px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+}
+.vr-doc small {
+  font-size: 10.5px;
+}
+.vr-doc li {
+  padding: 2px 0;
+}
+.vr-drop {
+  min-height: 28px;
+  font-size: 11.5px;
+}

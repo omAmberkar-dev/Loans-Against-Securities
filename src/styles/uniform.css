@@ -23,8 +23,9 @@
   /* The sanction form's width: it opens as wide as its collateral table (1140px) with the
      dialog's padding. The drawdown form takes the same (human, 2026-10-29). */
   --form-wide: 1170px;
-  /* The width a record's preview opens at (Modal wide="preview"). */
-  --preview-wide: 1120px;
+  /* The width a record's preview opens at (Modal wide="preview"): the sanction form's
+     (human, 2026-10-29: every preview as wide as the sanction creation form). */
+  --preview-wide: var(--form-wide);
   /* 4 — the red every error and warning is written in (≥ 4.5:1 on white and on the soft red) */
   --text-danger: #b42318;
   /* 5 — the total row */
@@ -597,4 +598,87 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+
+/* ── Previews: sections side by side, a shade darker (human, 2026-10-29) ───────────
+   A preview keeps its width and fills it: the record pop-ups (customer request, portal
+   application) set their sections two to a row, each card as tall as its neighbour, and a
+   card's fields share its width (auto-fit), so a two-field section leaves no empty column.
+   Documents, history and notes take the whole row. Every preview's sections sit on a
+   slightly darker card than the dialog, with a firmer border, so each group stands apart
+   from the background in light and dark alike. */
+.record-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: stretch;
+}
+.record-body > * {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.record-body > .detail-section:not(:has(.detail-section-body)) {
+  grid-column: auto;
+  display: flex;
+  flex-direction: column;
+}
+.modal .record-body .details-grid {
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+@media (max-width: 760px) {
+  .record-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.modal.wide.preview .modal-body {
+  background: var(--surface-subtle);
+}
+.modal.wide.preview .detail-section {
+  padding: 6px 8px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-head);
+}
+.modal.wide.preview .detail-section > h3 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+}
+.modal.wide.preview .detail-section .details-grid,
+.modal.wide.preview .detail-section .detail-section-body {
+  margin: 0;
+  border-color: var(--border);
+  background: var(--surface);
+}
+/* A preview's fields share the row (human, 2026-10-29): as many to a line as fit at 150px,
+   stretched to fill it, so the loan terms (requested amount, dates, penal interest) read on
+   one line and a short section leaves no empty columns. */
+.modal.wide.preview .details-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+/* Every table's headings and data on one line (human, 2026-10-29): a table wider than its
+   panel scrolls sideways in its wrapper. Only a column marked to wrap (td.wrap) takes more
+   lines. */
+:where(table) :is(th, th button, td:not(.wrap)) {
+  white-space: nowrap;
+}
+
+/* A dialog heading's picture (Modal `art`): small, beside the title, never squeezing it; left
+   out on a phone, where the title needs the room. */
+.modal-head.has-art {
+  align-items: center;
+}
+.modal-head .modal-art {
+  flex: none;
+  margin: -6px 0;
+}
+.modal-head .modal-titles {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .modal-head .modal-art {
+    display: none;
+  }
 }
