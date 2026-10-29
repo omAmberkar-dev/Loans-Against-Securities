@@ -22,6 +22,7 @@
  *                Posting Overview, where Confirm sends it
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
 import { TableTotals } from "../../components/TableTotals.jsx";
 import {
   getCompanyCodes,
@@ -120,7 +121,7 @@ export const EMPTY_BOOK = {
   pending: [],
 };
 /* The Co. Code selected when the screen opens (human, 2026-10-15). */
-const DEFAULT_COMPANY = "9990";
+const DEFAULT_COMPANY = DEFAULT_COMPANY_CODE;
 
 export function Prepayment() {
   const { maker } = useWorkspace();
@@ -350,7 +351,7 @@ export function Prepayment() {
     }));
 
   return (
-    <div className="ra-page">
+    <div className="ra-page pp-page">
       <div className="ra-kpis" aria-label="Totals">
         <div>
           <span>Principal Outstanding</span>
@@ -1097,7 +1098,7 @@ export function RequestReview({
   if (!d)
     return (
       <Modal title={`Prepayment ${r.prepaymentNo}`} onClose={onClose}>
-        <div className="ra-modal-body">
+        <div className="ra-modal-body pp-dialog">
           <p className="rc-err">
             Disbursement {r.disbursementNo} is not an approved disbursement of
             company code {r.companyCode} in SAP, so this request cannot be
@@ -1532,7 +1533,7 @@ export function PrepaymentForm({
           </button>
         ))}
       </div>
-      <div className="ra-modal-body">
+      <div className="ra-modal-body pp-dialog">
         {mtab === "details" && (
           <>
             {checks.length > 0 && (

@@ -16,6 +16,7 @@ import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, serializeFees } from "./FeeCharges.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
+import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
@@ -111,6 +112,7 @@ export function workflowForms(workspace) {
         // SAP's company codes; the code is submitted, its name shown beside it.
         nf("companyCode", "Company code", {
           tip: "The SAP company code the facility is booked in",
+          default: DEFAULT_COMPANY_CODE,
           load: () =>
             getCompanyCodes().then((r) =>
               r.records.map((c) => ({
@@ -161,9 +163,11 @@ export function workflowForms(workspace) {
           tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n, true),
+          total: true,
         }),
         nf("totalQuantity", "Total quantity", {
           tip: "The total of the collateral lines' quantities",
+          total: true,
           compute: (v) => quantityTotal(v.collateralLines),
           format: (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 }),
           submit: false,
@@ -175,20 +179,28 @@ export function workflowForms(workspace) {
           submit: false,
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
+        /* The amount, the dates and the penal interest on one line, the dates narrow
+           (human, 2026-10-28). The amount opens as the max loan total and keeps to it
+           until the maker types another (Form.jsx follow); the cap below still applies. */
         nf("requested", "Sanction Amount (₹)", {
           type: "amount",
           min: 1,
           minMessage: "Must be at least ₹1.",
           placeholder: "e.g. 20,00,000 or 20L",
+          tip: "Filled with the max loan amount. Type a lower amount to change it; clear it to use the max loan amount again.",
+          follow: (v) => v.maxLoanAmount,
+          row: "terms",
           // Never more than the collateral allows (the server checks the same).
           check: (v) =>
             v.maxLoanAmount != null && v.requested > v.maxLoanAmount
               ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
               : "",
         }),
-        nf("startDate", "Start date", { type: "date", default: day() }),
+        nf("startDate", "Start date", { type: "date", default: day(), row: "terms", width: "132px" }),
         nf("endDate", "End date", {
           type: "date",
+          row: "terms",
+          width: "132px",
           check: (v) =>
             v.startDate && v.endDate && v.endDate < v.startDate
               ? "Cannot be before the start date."
@@ -198,6 +210,7 @@ export function workflowForms(workspace) {
         nf("penalCharges", "Penal interest (%)", {
           tip: "Extra interest charged on overdue amounts, up to 50%",
           type: "percent",
+          row: "terms",
           placeholder: "e.g. 2%",
           check: (v) =>
             v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
@@ -207,6 +220,7 @@ export function workflowForms(workspace) {
         nf("fees", "Fees & Charges", {
           tab: "Fees & Charges",
           component: FeeCharges,
+          props: { highlightTotals: true },
           default: [],
           serialize: serializeFees,
           check: (v) => feeProblem(v.fees),
@@ -306,7 +320,11 @@ export function workflowForms(workspace) {
           proposalId: picked.id,
           ...termsFrom(picked),
         }
-      : { startDate: day() };
+      : {
+          startDate: day(),
+          // 9990 when a drawable sanction is booked there; the rest is picked under it.
+          companyCode: drawableSanctions.some((p) => codeOf(p) === DEFAULT_COMPANY_CODE) ? DEFAULT_COMPANY_CODE : "",
+        };
     const linesOf = (v) =>
       (sanction(v.proposalId)?.collateralLines || []).map((l) => drawdownLine(l, new Map()));
     return form(

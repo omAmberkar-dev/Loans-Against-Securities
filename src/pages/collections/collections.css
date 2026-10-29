@@ -83,18 +83,19 @@
 
 /* Create Receipts: the company code once, the actions beside it, then the row grid. */
 .rc-entry {
-  padding: 0 20px 18px;
+  padding: 0 14px 10px;
+  font-size: 11px;
 }
 .rc-entry-top {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 2px 0 16px;
+  padding: 2px 0 8px;
 }
 .rc-company {
-  width: 320px;
+  width: 260px;
   max-width: 100%;
 }
 .rc-company em {
@@ -103,15 +104,26 @@
 }
 .rc-entry-actions {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   flex-wrap: wrap;
 }
+/* Receipt creation in the app's compact size (human, 2026-10-28): 28px controls, 11px type. */
 .rc-entry .combo-trigger,
 .rc-entry input:not([type="checkbox"]) {
-  height: 38px;
-  min-height: 38px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.rc-entry .field > span {
+  font-size: 11px;
+}
+.rc-entry :is(.button, .button.small) {
+  min-height: 28px;
+  height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
+  font-size: 11px;
 }
 .rc-entry .combo-trigger:disabled {
   background: var(--sunk);
@@ -137,16 +149,17 @@
 /* Fixed column widths that fit a laptop's card (about 1,270px); wider screens share the rest. */
 .rc-rows {
   width: 100%;
-  min-width: 1260px;
+  min-width: 1080px;
   table-layout: fixed;
+  font-size: 11px;
   border-collapse: collapse;
 }
 .rc-rows th {
-  padding: 10px 8px;
+  padding: 6px;
   background: var(--sunk);
   border-bottom: 1px solid var(--line);
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -155,7 +168,7 @@
   font-style: normal;
 }
 .rc-rows td {
-  padding: 8px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
@@ -169,45 +182,45 @@
   background: var(--sunk);
 }
 .rc-rows .rc-tick {
-  width: 42px;
+  width: 32px;
   text-align: center;
   vertical-align: middle;
 }
 .rc-rows td.rc-tick {
-  padding-top: 18px;
+  padding-top: 10px;
   vertical-align: top;
 }
 .rc-rows .rc-c-customer {
-  width: 200px;
-}
-.rc-rows .rc-c-sanction {
-  width: 180px;
-}
-.rc-rows .rc-c-disb {
   width: 170px;
 }
-.rc-rows .rc-c-purpose {
-  width: 145px;
-}
-.rc-rows .rc-c-utrtype {
-  width: 115px;
-}
-.rc-rows .rc-c-utr {
+.rc-rows .rc-c-sanction {
   width: 150px;
 }
+.rc-rows .rc-c-disb {
+  width: 145px;
+}
+.rc-rows .rc-c-purpose {
+  width: 125px;
+}
+.rc-rows .rc-c-utrtype {
+  width: 100px;
+}
+.rc-rows .rc-c-utr {
+  width: 130px;
+}
 .rc-rows .rc-c-date {
-  width: 140px;
+  width: 120px;
 }
 .rc-rows .rc-c-amount {
-  width: 125px;
+  width: 110px;
 }
 .rc-rows .combo-trigger {
   width: 100%;
 }
 .rc-rows td small {
   display: block;
-  margin: 4px 0 0;
-  font-size: 11px;
+  margin: 2px 0 0;
+  font-size: 10.5px;
 }
 .rc-rows td small::before {
   content: none;
@@ -226,12 +239,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding-top: 16px;
+  padding-top: 8px;
 }
 .rc-entry-foot small {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .rc-busy {
@@ -1110,4 +1123,87 @@
   .pp-kv {
     grid-template-columns: 1fr;
   }
+}
+
+/* Prepayment in the app's compact size (human, 2026-10-28): the page (.pp-page, Create and
+   Approval) and its dialogs (.pp-dialog) at 11px type, 28px controls and tighter spacing,
+   as Receipt creation (.rc-entry). */
+:is(.pp-page, .pp-dialog) {
+  font-size: 11px;
+}
+:is(.pp-page, .pp-dialog) :is(input:not([type="checkbox"]):not([type="radio"]), select, .combo-trigger) {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+:is(.pp-page, .pp-dialog) textarea {
+  padding: 5px 7px;
+  font-size: 11px;
+}
+:is(.pp-page, .pp-dialog) .field > span {
+  font-size: 11px;
+}
+:is(.pp-page, .pp-dialog) :is(.button, .button.small) {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+.pp-page .ra-kpis {
+  margin-bottom: 8px;
+}
+.pp-page .ra-kpis > div {
+  padding: 6px 12px;
+}
+.pp-page .ra-kpis span {
+  font-size: 10px;
+}
+.pp-page .ra-kpis b {
+  font-size: 12px;
+}
+.pp-page .ra-tabs-row {
+  margin-bottom: 8px;
+}
+:is(.pp-page, .pp-dialog) .ra-t {
+  font-size: 11px;
+}
+:is(.pp-page, .pp-dialog) .ra-t th {
+  padding: 5px 7px;
+  font-size: 10px;
+}
+:is(.pp-page, .pp-dialog) .ra-t td {
+  padding: 4px 7px;
+}
+.pp-dialog {
+  padding: 4px 14px 10px;
+}
+.pp-dialog .pp-tabs {
+  padding: 0 14px;
+}
+.pp-dialog .pp-tabs button,
+.modal .pp-tabs button {
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+.pp-dialog .pp-section {
+  margin: 8px 0 5px;
+  font-size: 10px;
+}
+.pp-dialog .pp-grid,
+.pp-dialog .pp-kv {
+  gap: 6px 10px;
+}
+.pp-dialog .pp-kv dd {
+  font-size: 12px;
+}
+:is(.pp-page, .pp-dialog) :is(.pp-warn, .pp-hint, .pp-note) {
+  margin-top: 6px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.pp-page .pa-filters {
+  padding: 6px 14px;
+  gap: 6px;
 }

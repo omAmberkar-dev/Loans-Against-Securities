@@ -24,6 +24,8 @@ export const permissions = {
   proposalReject: ["checker", "admin"],
   proposalReverse: ["checker", "admin"],
   proposalResubmit: ["maker", "admin"],
+  // The maker's correction of an application still pending approval (applications.mjs).
+  proposalEdit: ["maker", "admin"],
   proposalDelete: ["maker", "admin"],
   limitRequest: ["maker", "admin"],
   collateralAdd: ["maker", "admin"],

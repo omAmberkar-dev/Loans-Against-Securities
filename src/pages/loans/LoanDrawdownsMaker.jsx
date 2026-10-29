@@ -6,7 +6,6 @@
  * each Drawdown Request ID opens that drawdown's detail.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { Tabs, inStatusTab } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -19,12 +18,11 @@ import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
-  const { data, reload, setModal } = useWorkspace();
+  const { data, reload, setModal, setNotice } = useWorkspace();
   const [view, setView] = useState("workbench"),
     [facilities, setFacilities] = useState(null),
     [error, setError] = useState(""),
-    [target, setTarget] = useState(null),
-    [notice, setNotice] = useState("");
+    [target, setTarget] = useState(null);
   const drawdowns = useApiDrawdowns(data, true);
   useEffect(() => {
     let current = true;
@@ -56,8 +54,12 @@ export function LoanDrawdownsMaker() {
   async function create(facility, form, request) {
     const record = request ? await resubmitDrawdown(request, form) : await createDrawdown(facility, form);
     setTarget(null);
+    /* The shared success notice, only once SAP has saved the request: the server's message
+       names SAP's Drawdown Request No. as SAP gave it (command.controller.mjs). */
     setNotice(
-      `${record.message || `Drawdown request ${record.requestId} ${request ? "resubmitted" : "created"}.`} Facility ${facility.facilityNo || facility.id}: sent to the checker for approval.`,
+      record.message
+        ? `${record.message} Facility ${facility.facilityNo || facility.id}.`
+        : `Drawdown request ${request ? "resubmitted" : "created"} successfully and sent to the checker for approval. Facility ${facility.facilityNo || facility.id}.`,
     );
     await reload();
   }
@@ -116,15 +118,6 @@ export function LoanDrawdownsMaker() {
         active={view}
         onSelect={setView}
       />
-      {notice && (
-        <div className="notice info ld-notice" role="status">
-          <CheckCircle2 size={18} />
-          <span>{notice}</span>
-          <button className="text-button" onClick={() => setNotice("")}>
-            Dismiss
-          </button>
-        </div>
-      )}
       <div hidden={view !== "workbench"}>
         {error ? (
           <div className="error" role="alert">

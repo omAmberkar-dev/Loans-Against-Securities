@@ -103,6 +103,29 @@ function customerForPartner(s, u, bp) {
   audit(s, u, "customerLinkedFromSap", c.id, `Business partner ${bp.partner}`);
   return c;
 } 
+/* The loan terms a maker may correct before approval (proposalResubmit, proposalEdit): the
+   sanction amount (still capped by the max loan), the dates and the penal interest, each only
+   when sent. The customer, company code and collateral lines are SAP's keys and rows. */
+function applyTermEdits(p, b) {
+  if (!blank(b.requested)) {
+    p.requested = number(b.requested, 1);
+    p.sanction = p.requested;
+    check(
+      p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
+      `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
+    );
+  }
+  const startDate = blank(b.startDate) ? p.startDate : date(b.startDate),
+    endDate = blank(b.endDate) ? p.endDate : date(b.endDate);
+  check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
+  if (startDate !== p.startDate || endDate !== p.endDate) {
+    p.startDate = startDate;
+    p.endDate = endDate;
+    if (startDate && endDate) p.tenure = termMonths(startDate, endDate);
+  }
+  if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, 50);
+}
+
 export const applicationCommands = {
   proposalCreate(s, u, b, { pre } = {}) {
     let entity;
@@ -441,26 +464,24 @@ export const applicationCommands = {
   proposalResubmit(s, u, b) {
     const p = find(s.proposals, b.id);
     check(p.returned, "Only an application returned by the checker can be resubmitted.");
-    if (!blank(b.requested)) {
-      p.requested = number(b.requested, 1);
-      p.sanction = p.requested;
-      check(
-        p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
-        `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
-      );
-    }
-    const startDate = blank(b.startDate) ? p.startDate : date(b.startDate),
-      endDate = blank(b.endDate) ? p.endDate : date(b.endDate);
-    check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
-    if (startDate !== p.startDate || endDate !== p.endDate) {
-      p.startDate = startDate;
-      p.endDate = endDate;
-      if (startDate && endDate) p.tenure = termMonths(startDate, endDate);
-    }
-    if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, 50);
+    applyTermEdits(p, b);
     p.returned = false;
     p.resubmittedBy = u.username;
     p.resubmittedOn = today();
+  },
+  /* The maker corrects an application still waiting for the checker (human, 2026-10-28): the
+     same fields as a resubmission, on the same SAP row (no new application). Only before the
+     checker decides: an approved, rejected or returned one is not edited here, and a returned
+     one goes through Edit & Resubmit. The post-commit sync writes the row, still Status 01. */
+  proposalEdit(s, u, b) {
+    const p = find(s.proposals, b.id);
+    check(
+      [10, 20, 30].includes(p.stage) && !p.returned && !p.approvedBy && !p.sanctionNo,
+      "Only an application waiting for the checker's approval can be edited.",
+    );
+    applyTermEdits(p, b);
+    p.editedBy = u.username;
+    p.editedOn = today();
   },
   limitRequest(s, u, b) {
     let entity;

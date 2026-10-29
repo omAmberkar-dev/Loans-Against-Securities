@@ -36,7 +36,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   const user = { username: "maker", role: "maker" };
   // SAP's security classes, as GET /api/sap/collateral-master shapes them.
   const sap = [
-    { id: "InvestmentCertificate/300000", entitySet: "InvestmentCertificate", entityLabel: "Investment certificate", securityClass: "300000", productType: "26B", shortName: "SBI Overnight F", longName: "SBI Overnight Fund", issuer: "0700000456", issuerName: "ABC PVT.LTD", issueStart: "2026-04-20", nominalValue: 1000000, currency: "INR", status: "1", isin: "", ltvPercent: null },
+    { id: "InvestmentCertificate/300000", entitySet: "InvestmentCertificate", entityLabel: "Investment certificate", securityClass: "300000", productType: "23B", shortName: "SBI Overnight F", longName: "SBI Overnight Fund", issuer: "0700000456", issuerName: "ABC PVT.LTD", issueStart: "2026-04-20", nominalValue: 1000000, currency: "INR", status: "1", isin: "", ltvPercent: null },
   ];
   const commands = [];
   let release;
@@ -46,7 +46,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
       if (url === "/api/me") data = { user };
       else if (url === "/api/state") data = snapshot(state);
       else if (url === "/api/sap/product-types")
-        data = { records: [{ code: "22B", name: "Loan: Debentures", entitySet: "Bond", entityLabel: "Bond" }, { code: "26B", name: "Inv: Mutual Funds", entitySet: "InvestmentCertificate", entityLabel: "Investment certificate" }] };
+        data = { records: [{ code: "23C", name: "Collateral: Equity", label: "Equity", creatable: true, entitySet: "Stock", entityLabel: "Stock" }, { code: "23B", name: "Collateral: Mutual Funds", label: "Mutual Fund", creatable: true, entitySet: "InvestmentCertificate", entityLabel: "Investment certificate" }] };
       else if (url === "/api/sap/business-partners")
         data = { records: [{ partner: "0700000046", name: "Motherson Group LTD", category: "2", customerType: "Organization" }] };
       else if (url === "/api/sap/collateral-master") data = { records: structuredClone(sap) };
@@ -57,7 +57,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
         if (b.action === "collateralMasterCreate") await new Promise((r) => (release = r));
         const record =
           b.action === "collateralMasterCreate"
-            ? { entitySet: "Bond", securityClass: "200300" }
+            ? { entitySet: "Stock", securityClass: "200300" }
             : { entitySet: b.payload.entitySet, securityClass: b.payload.securityClass };
         const next = structuredClone(state);
         const r = command(next, user, b.action, b.payload, { record, limits: ENTITY_LIMITS[record.entitySet] });
@@ -65,12 +65,12 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
         const own = state.collateralMaster?.find((x) => x.id === r.id);
         if (b.action === "collateralMasterDelete") sap.splice(sap.findIndex((x) => x.id === r.id), 1);
         else {
-          const row = { id: r.id, entitySet: record.entitySet, entityLabel: "Bond", securityClass: record.securityClass, productType: b.payload.productType, shortName: b.payload.longName.slice(0, 15), longName: b.payload.longName, issuer: b.payload.issuer, issuerName: "Motherson Group LTD", issueStart: b.payload.issueStart, nominalValue: b.payload.nominalValue, currency: "INR", status: "0", isin: own.isin, ltvPercent: own.ltvPercent };
+          const row = { id: r.id, entitySet: record.entitySet, entityLabel: "Stock", securityClass: record.securityClass, productType: b.payload.productType, shortName: b.payload.longName.slice(0, 15), longName: b.payload.longName, issuer: b.payload.issuer, issuerName: "Motherson Group LTD", issueStart: b.payload.issueStart, nominalValue: b.payload.nominalValue, currency: "INR", status: "0", isin: own.isin, ltvPercent: own.ltvPercent };
           const i = sap.findIndex((x) => x.id === r.id);
           if (i >= 0) sap[i] = row;
           else sap.push(row);
         }
-        data = { ok: true, ...r, securityClass: record.securityClass, message: `Collateral created in SAP: security class ${record.securityClass} (Bond, 22B).` };
+        data = { ok: true, ...r, securityClass: record.securityClass, message: `Collateral created in SAP: security class ${record.securityClass} (Stock, 23C).` };
       } else throw new Error("Unknown API path " + url);
       return { ok: true, json: async () => data };
     } catch (e) {
@@ -135,7 +135,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   hotspot.click();
   await until(() => dialog()?.textContent.includes("Security class 300000"), "details dialog");
   const detail = dialog().textContent;
-  for (const shown of ["SBI Overnight Fund", "26B – Inv: Mutual Funds", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
+  for (const shown of ["SBI Overnight Fund", "23B – Mutual Fund", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
     assert.ok(detail.includes(shown), shown);
   // No ISIN or LTV kept yet: "Not set", never an assumed value.
   assert.match(detail, /ISINNot setLTV \(%\)Not set/);
@@ -179,7 +179,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   submitDialog();
   await pause();
   assert.match(dialog().querySelector(".error").textContent, /Product type: Select one/);
-  await pick("Product type", "22B");
+  await pick("Product type", "23C");
   setValue(field("Nominal value (₹)"), "2.5Cr");
   setValue(field("Long name"), "Prime Industries 8.5% NCD 2029");
   await pick("Issuer", "700000046");
@@ -203,7 +203,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   assert.equal(field("ISIN").closest(".field").querySelector(".warn-text"), null);
   await pause();
   // The product type shows with SAP's name.
-  assert.equal(combo("Product type").textContent, "22B – Loan: Debentures");
+  assert.equal(combo("Product type").textContent, "23C – Equity");
   assert.equal(combo("Issuer").textContent, "700000046 – Motherson Group LTD");
   const form = dialog().querySelector("form");
   submitDialog();
@@ -214,7 +214,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   assert.equal(form.querySelector("button:not([type=button])").textContent, "Saving…");
   assert.deepEqual(commands[0], {
     action: "collateralMasterCreate",
-    payload: { productType: "22B", nominalValue: 25000000, longName: "Prime Industries 8.5% NCD 2029", issuer: "0700000046", issueStart: "2026-10-01", isin: "INE002A01018", ltvPercent: 50 },
+    payload: { productType: "23C", nominalValue: 25000000, longName: "Prime Industries 8.5% NCD 2029", issuer: "0700000046", issueStart: "2026-10-01", isin: "INE002A01018", ltvPercent: 50 },
   });
   release();
   // SAP answered: the dialog closes, the toast names the class, and it is listed first.
@@ -234,7 +234,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await pause();
   assert.equal(list().querySelectorAll("tbody tr").length, 1);
   setValue(list().querySelector(".search input"), "");
-  setValue(list().querySelector("select[aria-label='Filter product types']"), "26B");
+  setValue(list().querySelector("select[aria-label='Filter product types']"), "23B");
   await pause();
   assert.deepEqual([...list().querySelectorAll("tbody tr")].map((r) => r.querySelector("b").textContent), ["300000"]);
   buttonNamed(list(), "Clear filters").click();
@@ -247,7 +247,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   rowButton("200300", "Edit").click();
   await until(() => dialog()?.textContent.includes("Edit security class 200300") && field("ISIN"), "edit dialog");
   assert.equal(field("Product type").readOnly, true);
-  assert.equal(field("Product type").value, "22B");
+  assert.equal(field("Product type").value, "23C");
   assert.equal(field("ISIN").value, "INE002A01018");
   setValue(field("LTV (%)"), "45");
   await pause();
@@ -256,7 +256,7 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await until(() => commands.length === 2, "update request");
   assert.equal(commands[1].action, "collateralMasterUpdate");
   assert.equal(commands[1].payload.securityClass, "200300");
-  assert.equal(commands[1].payload.entitySet, "Bond");
+  assert.equal(commands[1].payload.entitySet, "Stock");
   assert.equal(commands[1].payload.ltvPercent, 45);
   await until(() => !dialog(), "edit dialog closed");
 
@@ -265,6 +265,6 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await until(() => dialog(), "confirmation");
   [...dialog().querySelectorAll("button")].find((b) => b.textContent.includes("Delete collateral")).click();
   await until(() => commands.length === 3 && !tableText().includes("200300"), "deleted");
-  assert.deepEqual(commands[2], { action: "collateralMasterDelete", payload: { entitySet: "Bond", securityClass: "200300" } });
+  assert.deepEqual(commands[2], { action: "collateralMasterDelete", payload: { entitySet: "Stock", securityClass: "200300" } });
   dom.window.close();
 });

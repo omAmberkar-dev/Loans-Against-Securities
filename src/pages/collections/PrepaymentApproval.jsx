@@ -15,6 +15,7 @@
  *              and sets it 04 (back to the maker, who edits and resubmits it)
  */
 import React, { useEffect, useState } from "react";
+import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
 import { getCompanyCodes, getPrepaymentBook } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Loader } from "../../components/Loader.jsx";
@@ -28,7 +29,7 @@ import "./collections.css";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
-const DEFAULT_COMPANY = "9990";
+const DEFAULT_COMPANY = DEFAULT_COMPANY_CODE;
 const STATUS_OPTIONS = [
   ["ALL", "All Status"],
   ["01", "Pending"],
@@ -99,7 +100,7 @@ export function PrepaymentApproval() {
     }));
 
   return (
-    <div className="ra-page">
+    <div className="ra-page pp-page">
       {/* Each total is also a filter: a click lists those requests, a second click all of them. */}
       <div className="ra-kpis pa-kpis" role="group" aria-label="Totals - click to filter the list">
         {[

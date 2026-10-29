@@ -3,16 +3,18 @@ import { totalText } from "../tables/layout.js";
 
 // Native workflow grids retain their selection/editing rules and share amount totals.
 // Null entries reserve non-amount cells so totals stay under their matching headings.
+// `highlight`: the row on the total colour (#FFFFCC), for the sanction's totals.
 export function TableTotals({
   columns,
   rows,
   label = "Total",
   unit = "actual",
+  highlight = false,
 }) {
   const labelAt = columns.findIndex((c) => !c);
   return (
     <tfoot>
-      <tr>
+      <tr className={highlight ? "total-row" : undefined}>
         {columns.map((c, i) => (
           <td key={c?.key || i} className={c ? "numeric r num" : undefined}>
             {c ? totalText(c, rows, unit) : i === labelAt ? label : ""}

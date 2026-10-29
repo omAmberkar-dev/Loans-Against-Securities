@@ -211,14 +211,15 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   await c.nav("Invoicing");
   await c.until(() => /Choose a Company Code and a Due Date range above/.test(c.doc.body.textContent), "prompt");
 
-  // Dates alone ask nothing: the company code is required too.
-  c.date("Due date from", "2026-10-01");
-  c.date("Due date to", "2026-12-31");
+  // Company Code opens on 9990 (human, 2026-10-28): nothing is asked until the dates are set.
+  await c.until(() => /9990/.test(c.trigger("Company code").textContent), "9990 by default");
   await c.pause();
   assert.equal(c.asked.length, 0);
   assert.deepEqual(c.kpis(), ["—", "—", "—"]);
-  await c.until(() => !c.trigger("Company code").disabled, "company codes");
-  await c.choose("Company code", "9990");
+  c.date("Due date from", "2026-10-01");
+  await c.pause();
+  assert.equal(c.asked.length, 0, "one date is not a range");
+  c.date("Due date to", "2026-12-31");
   await c.until(() => c.shown().length > 0, "report read");
   assert.deepEqual(c.asked, [{ companyCode: "9990", dueFrom: "2026-10-01", dueTo: "2026-12-31" }]);
 

@@ -58,7 +58,8 @@ async function openApp(sendAnswer) {
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
     el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   };
-  const add = () => doc.querySelector(".cq-panel-head .cq-button");
+  // Add New Customer sits in the queue's one toolbar row (the compact layout, 2026-10-28).
+  const add = () => [...doc.querySelectorAll(".cq-toolbar-end .cq-button")].find((b) => /Add New Customer/.test(b.textContent));
   await until(add, "the + Customer button");
   add().click();
   await until(() => doc.querySelector("[role=dialog]"), "dialog");
@@ -74,7 +75,7 @@ test("+ Customer opens Request customer account as a dialog that speaks only of 
   assert.ok(dialog.querySelector(".modal-head .icon-button"), "a close button in the header");
   assert.doesNotMatch(dialog.textContent, /vendor|supplier/i);
   // The approval queue stays behind the dialog, and the dialog closes only after confirming.
-  assert.match(app.doc.body.textContent, /Approval Queue/);
+  assert.ok(app.doc.querySelector(".cq-toolbar-end"), "the queue stays behind the dialog");
   assert.ok(![...app.doc.querySelectorAll(".tabs button")].some((b) => /Customer directory/.test(b.textContent)), "no Customer directory tab");
   dialog.querySelector(".modal-head .icon-button").click();
   await app.until(() => app.dialog()?.getAttribute("aria-label") === "Discard this request?", "discard question");
@@ -220,7 +221,7 @@ test("the checker sees the Pending request in the Approval queue and approves it
   const button = (text) => [...doc.querySelectorAll("button")].find((b) => b.textContent.trim().includes(text));
   // A checker lands on the Customer Onboarding Approvals queue, on its Needs Review tab.
   await until(() => doc.querySelector(".cq-table tbody tr .cq-identity"), "the pending row");
-  assert.ok(!doc.querySelector(".cq-panel-head .cq-button:not([disabled])")?.textContent.includes("Customer"), "the checker has no + Customer");
+  assert.ok(![...doc.querySelectorAll(".cq-toolbar-end .cq-button")].some((b) => /Add New Customer/.test(b.textContent)), "the checker has no + Customer");
   // The checker's one heading: no eyebrow, no description, nothing repeating the title.
   assert.deepEqual([...doc.querySelectorAll("h1, h2")].map((h) => h.textContent), ["Customer Onboarding Approval"]);
   assert.equal(doc.querySelector(".page-heading .eyebrow"), null);

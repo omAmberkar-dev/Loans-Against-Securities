@@ -153,7 +153,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
     const checker = (await server.req("login", { username: "checker", password: "LasDemo!2026" })).cookie;
     const approved = await server.req("command", { action: "requestDecide", payload: { id: "1000/20000007", decision: "Approve" } }, checker);
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
-    assert.match(approved.data.message, /Drawdown approved\. Drawdown No 70000001/);
+    assert.match(approved.data.message, /Drawdown approved successfully\. SAP Drawdown No\.: 70000001/);
     const { email } = approved.data;
     // The email was triggered by the approval: to the customer's email in SAP, the team blind-copied.
     assert.deepEqual([email.sent, email.mode, email.to, email.attachment], [true, "json", "finance@acme.example", "Drawdown_Memo_70000001.pdf"]);

@@ -4,7 +4,8 @@ import React from "react";
  * Drawn in the application's palette — mostly blue on white, with a touch of yellow,
  * red, green and grey — and coloured entirely through the --illo-* and --status-*
  * tokens (see .illo in styles/components.css), so the dark theme repaints them.
- * Decorative: hidden from assistive technology; the words beside them carry meaning.
+ * Decorative unless given a `label`: hidden from assistive technology; the words beside
+ * them carry meaning.
  *
  * Shapes use classes:  s surface · p paper · l outline · lf placeholder line ·
  * b blue · bs soft blue · k ink · y yellow · r red · g green · n grey ·
@@ -180,6 +181,48 @@ const ART = {
       </g>
     </>
   ),
+  // An identity card with a verified tick beside a KYC page: customer onboarding.
+  onboarding: (
+    <>
+      <Ground />
+      <Doc x={104} y={16} w={66} h={92} />
+      <rect className="lf" x="116" y="80" width="34" height="4" rx="2" />
+      <rect className="s l" x="26" y="42" width="98" height="64" rx="8" />
+      <rect className="b" x="26" y="42" width="98" height="14" rx="8" />
+      <rect className="b" x="26" y="50" width="98" height="6" />
+      <circle className="bs" cx="50" cy="78" r="11" />
+      <path className="b" d="M38 98c3-8 7-11 12-11s9 3 12 11z" />
+      <rect className="lf" x="70" y="68" width="40" height="5" rx="2.5" />
+      <rect className="lf" x="70" y="79" width="30" height="4" rx="2" />
+      <rect className="lf" x="70" y="88" width="36" height="4" rx="2" />
+      <g className="stamp">
+        <circle className="g" cx="150" cy="100" r="15" />
+        <path d="M143 100l5 5 9-10" className="ws draw" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <circle className="y" cx="30" cy="28" r="4" />
+      <circle className="n" cx="182" cy="40" r="3" />
+    </>
+  ),
+  // Funds moving from a sanctioned limit to the borrower: drawdowns and disbursements.
+  drawdown: (
+    <>
+      <Ground />
+      <rect className="s l" x="22" y="34" width="66" height="78" rx="8" />
+      <rect className="bs" x="32" y="46" width="30" height="6" rx="3" />
+      <rect className="b" x="32" y="62" width="46" height="36" rx="4" />
+      <rect className="wf" x="38" y="70" width="22" height="4" rx="2" />
+      <rect className="wf" x="38" y="80" width="30" height="4" rx="2" />
+      <path className="trend" d="M96 72h30" fill="none" strokeWidth="3" strokeLinecap="round" />
+      <path className="trend" d="M118 63l10 9-10 9" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <rect className="b" x="134" y="48" width="48" height="58" rx="8" />
+      <g className="coins">
+        <circle className="y" cx="158" cy="70" r="11" />
+        <rect className="k" x="146" y="88" width="24" height="5" rx="2.5" />
+        <circle className="g" cx="110" cy="40" r="5" />
+      </g>
+      <circle className="n" cx="182" cy="30" r="3" />
+    </>
+  ),
   // A bank front: the sign-in and welcome illustration.
   bank: (
     <>
@@ -197,14 +240,16 @@ const ART = {
   ),
 };
 
-export function Illustration({ name = "empty", size = 160, className = "" }) {
+/* `label`: alternative text, for a picture that says something (a completed request);
+   without it the picture is decorative and hidden from assistive technology. */
+export function Illustration({ name = "empty", size = 160, className = "", label }) {
   return (
     <svg
       className={"illo " + className}
       viewBox="0 0 200 140"
       width={size}
       height={(size * 140) / 200}
-      aria-hidden="true"
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" })}
       focusable="false"
     >
       {ART[name] || ART.empty}

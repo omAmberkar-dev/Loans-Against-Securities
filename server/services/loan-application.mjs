@@ -24,6 +24,10 @@ export const lineValue = (quantity, collateralValue) =>
  * LTV ÷ 100.
  * `fail(message)` throws; it is the caller's validation error.
  */
+/* The collateral types a sanction's lines may be (human, 2026-10-28): 23C Equity and 23B
+   Mutual Fund only, as the form offers (src/forms/collateralMaster.js). */
+export const SANCTION_COLLATERAL_CODES = { "23C": "Equity", "23B": "Mutual Fund" };
+
 export function collateralLinesFromMaster(lines, records, fail) {
   if (!Array.isArray(lines) || !lines.length || lines.length > 50)
     fail("Add between one and fifty collateral lines.");
@@ -32,6 +36,8 @@ export function collateralLinesFromMaster(lines, records, fail) {
     const n = `Collateral line ${i + 1}: `;
     const productType = String(l?.productType ?? "").trim();
     if (!productType) fail(n + "select a collateral type.");
+    if (!SANCTION_COLLATERAL_CODES[productType])
+      fail(n + "the collateral type must be Equity (23C) or Mutual Fund (23B).");
     const id = `${l.entitySet}/${String(l.securityClass ?? "").trim()}`;
     const r = records.find((x) => x.id === id);
     if (!r) fail(n + "select a security from the collateral master.");

@@ -62,7 +62,7 @@ export function feeProblem(fees) {
   return "";
 }
 
-export function FeeCharges({ value: rows, onChange, error }) {
+export function FeeCharges({ value: rows, onChange, error, highlightTotals = false }) {
   /* Every change builds on the latest rows, not those of the last render: two quick clicks
      on Add Charges add two rows. */
   const latest = useRef(rows);
@@ -190,6 +190,7 @@ export function FeeCharges({ value: rows, onChange, error }) {
             )}
           </tbody>
           <TableTotals
+            highlight={highlightTotals}
             rows={rows}
             columns={[
               null,
@@ -261,7 +262,7 @@ export function FeeCharges({ value: rows, onChange, error }) {
  * approval pop-ups): flow type with SAP's description, amount, date, and whether the
  * checker's Approve has posted it yet (ZFS_LAS_WEB_T005 names the deal once it has).
  */
-export function FeeSummary({ fees, postedOn = "the deal" }) {
+export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = false }) {
   const [names, setNames] = useState(new Map());
   useEffect(() => {
     let open = true;
@@ -307,6 +308,7 @@ export function FeeSummary({ fees, postedOn = "the deal" }) {
           ))}
         </tbody>
         <TableTotals
+          highlight={highlightTotals}
           rows={fees}
           columns={[null, { key: "amount" }, null, null]}
         />

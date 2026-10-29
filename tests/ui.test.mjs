@@ -74,9 +74,9 @@ test("React screens render and application form persists through the API boundar
   });
   const SAP_COLLATERAL = [
     record("Stock", "100010", "01A", "Reliance Industries Ltd", "INE002A01018", 50),
-    record("Bond", "200300", "26B", "Prime Industries 8.5% NCD", "INE002A07018", 50),
-    record("Bond", "200301", "26B", "Acme Infra 9% NCD", "INE009A07021", 70),
-    record("Bond", "200302", "26B", "Unlisted Debenture", "", null),
+    record("Bond", "200300", "23B", "Prime Industries 8.5% NCD", "INE002A07018", 50),
+    record("Bond", "200301", "23B", "Acme Infra 9% NCD", "INE009A07021", 70),
+    record("Bond", "200302", "23B", "Unlisted Debenture", "", null),
     record("Bond", "300000", "23C", "SBI 7% NCD 2030", "INE062A08215", 80),
   ];
   state.collateralMaster = SAP_COLLATERAL.map(({ id, ltvPercent }) => ({ id, ltvPercent }));
@@ -90,7 +90,7 @@ test("React screens render and application form persists through the API boundar
       else if (url === "/api/sap/company-codes") data = { records: SAP_CODES };
       else if (url === "/api/sap/business-partners") data = { records: SAP_PARTNERS };
       else if (url === "/api/sap/product-types") data = { records: SAP_PRODUCT_TYPES };
-      // The application's collateral types: SAP categories 10 and 20; the form allows 23C, 23B and 26B.
+      // The application's collateral types: SAP categories 10 and 20; the form allows 23C and 23B only.
       else if (url === "/api/sap/sanction-collateral-types")
         data = {
           records: [
@@ -342,6 +342,9 @@ test("React screens render and application form persists through the API boundar
     if (el.tagName === "H3") sections[(current = el.textContent)] = [];
     else if (el.classList.contains("field"))
       sections[current].push(el.querySelector("span").textContent.replace(" *", ""));
+    // A line of fields sharing one row (the amount, the dates and the penal interest).
+    else if (el.classList.contains("form-row"))
+      for (const f of el.querySelectorAll(".field")) sections[current].push(f.querySelector("span").textContent.replace(" *", ""));
   assert.deepEqual(sections, {
     "Customer and application details": ["Company code", "Customer", "Customer type"],
     // Only the max loan, total quantity and line count: no summed value or LTV.
@@ -362,6 +365,13 @@ test("React screens render and application form persists through the API boundar
     ],
   );
   assert.equal(form.querySelectorAll(".field").length, 10);
+  // Start date, End date and Penal interest on the Sanction Amount's row, the dates narrow.
+  const row = form.querySelector(".form-row");
+  assert.deepEqual(
+    [...row.querySelectorAll(".field > span")].map((x) => x.textContent.replace(" *", "")),
+    ["Sanction Amount (₹)", "Start date", "End date", "Penal interest (%)"],
+  );
+  assert.match(row.style.gridTemplateColumns, /132px 132px/);
   // The form is widened so every collateral column fits.
   assert.ok(form.closest(".modal").classList.contains("full"));
   // No company code is assumed: it starts empty, and each shows with its SAP name.
@@ -402,9 +412,9 @@ test("React screens render and application form persists through the API boundar
   }
   await until(() => !line("Collateral type", 1).disabled);
   assert.ok(line("Security", 1).disabled);
-  // The sanction form includes its configured Equity and mutual-fund product types.
-  assert.deepEqual(await options("Collateral type", 1), ["Equity", "Mutual Fund", "MF's"]);
-  await pick("Collateral type", 1, "MF's");
+  // The sanction form offers only Equity (23C) and Mutual Fund (23B), whatever else SAP lists.
+  assert.deepEqual(await options("Collateral type", 1), ["Equity", "Mutual Fund"]);
+  await pick("Collateral type", 1, "Mutual Fund");
   // That type's securities in the collateral master: class – name – ISIN. 200302 has
   // no LTV, so it is listed but flagged if chosen.
   assert.deepEqual(await options("Security", 1), [
@@ -441,7 +451,7 @@ test("React screens render and application form persists through the API boundar
   // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
   await pause();
-  await pick("Collateral type", 2, "MF's");
+  await pick("Collateral type", 2, "Mutual Fund");
   await pick("Security", 2, "200300");
   assert.equal(line("LTV %", 2).value, "50%");
   set(line("Collateral value", 2), "2T");
@@ -490,8 +500,8 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.productId, undefined);
   // Each security by its SAP key, with the master's LTV and the plain value typed.
   assert.deepEqual(sent.collateralLines, [
-    // SAP's codes are what a line saves: MF's is 26B, Equity is 23C.
-    { productType: "26B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },
+    // SAP's codes are what a line saves: Mutual Fund is 23B, Equity is 23C.
+    { productType: "23B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },
     { productType: "23C", entitySet: "Bond", securityClass: "300000", quantity: 250.5, collateralValue: 2000, ltvPercent: 80 },
   ]);
   assert.equal(state.proposals[0].partner, "1000000042");
@@ -553,9 +563,9 @@ test("React screens render and application form persists through the API boundar
     .find((b) => b.querySelector("b")?.textContent === state.proposals[0].id)
     .click();
   await until(() => doc.querySelector("[role=dialog]"));
-  // The maker sees the checker's Approve, disabled; no Reject or Return.
-  const makerApprove = [...doc.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Approve");
-  assert.ok(makerApprove?.disabled, "Approve shown disabled to the maker");
+  // No Approve for the maker, not even disabled (2026-10-28), and no Reject or Return; Edit instead.
+  assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Approve"), "no Approve for the maker");
+  assert.ok([...doc.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Edit"), "Edit on the pending application");
   assert.ok(![...doc.querySelectorAll("[role=dialog] button")].some((b) => /^(Reject|Pushback)$/.test(b.textContent.trim())));
   // The detail shows only what the Maker entered, in titled sections, in the form's order
   // (collateral above the loan terms); fields with no value are left out.
@@ -568,7 +578,7 @@ test("React screens render and application form persists through the API boundar
   // A few collateral lines: no search, export or pager inside the pop-up.
   assert.ok(!doc.querySelector("[role=dialog] .detail-section .table-tools"));
   // Each security with its SAP class and ISIN in their own columns, under the product type chosen.
-  assert.match(detail, /26BAcme Infra 9% NCD200301INE009A070211,000\.00/);
+  assert.match(detail, /23BAcme Infra 9% NCD200301INE009A070211,000\.00/);
   assert.match(detail, /23CSBI 7% NCD 2030300000INE062A08215/);
   assert.doesNotMatch(
     detail,
@@ -583,9 +593,10 @@ test("React screens render and application form persists through the API boundar
   await until(() =>
     // Only approved sanctions: the five sample records. Applications not yet approved
     // (seed P2026-004/005/006 and the one just raised) stay on the Applications tab.
-    doc.querySelector(".table-count")?.textContent.includes("5 records"),
+    doc.querySelector(".table-count")?.textContent.includes("5 Records"),
   );
-  assert.match(doc.body.textContent, /Sample sanction records/);
+  // No source notice above the table (removed 2026-10-28: it took space and said nothing to act on).
+  assert.doesNotMatch(doc.body.textContent, /Sample sanction records/);
   [...doc.querySelectorAll(".table-link")]
     // A sample sanction.
     .find((b) => b.textContent.startsWith("SAN-2026-"))

@@ -23,6 +23,7 @@
  * is LAS's drawing of that form's layout (invoicePdf.js), shown in a viewer with Download.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { defaultCompanyCode } from "../../utils/companyCode.js";
 import { Search } from "lucide-react";
 import {
   getCompanyCodes,
@@ -113,7 +114,12 @@ export function InvoiceReportTab() {
     setCompanies({ loading: true });
     let live = true;
     getCompanyCodes().then(
-      (r) => live && setCompanies({ records: r.records || [] }),
+      (r) => {
+        if (!live) return;
+        setCompanies({ records: r.records || [] });
+        // The selection opens on 9990 when SAP lists it; the due dates are still the user's.
+        setF((x) => (x.companyCode ? x : { ...x, companyCode: defaultCompanyCode(r.records || []) }));
+      },
       (e) =>
         live &&
         setCompanies({

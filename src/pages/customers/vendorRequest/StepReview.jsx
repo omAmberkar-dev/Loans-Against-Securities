@@ -4,7 +4,8 @@
  * the end before they can be accepted) and the confirmation shown once a request is sent.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, Edit3, LockKeyhole, Send } from "lucide-react";
+import { ArrowLeft, Check, Edit3, LockKeyhole, Send } from "lucide-react";
+import { Illustration } from "../../../components/Illustration.jsx";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
@@ -220,12 +221,14 @@ export function SubmissionSuccess({ result, maskedName, onNew, onClose }) {
     ["Customer name", maskedName ?? result.vendorName],
     ["Submission date", submitted],
     ["Status", result.status || "Pending"],
+    // Assigned by SAP only when the checker approves: never shown before it exists.
+    ["SAP Customer No.", "Pending checker approval"],
   ];
   return (
     <Panel title={again ? "Request resubmitted" : "Request sent"} subtitle={again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."} className="vr-section">
       <div className="vr-body vr-success">
-        <CheckCircle2 size={40} />
-        <p className="vr-success-label">Request ID</p>
+        <Illustration name="success" size={120} label="Customer request saved in SAP" />
+        <p className="vr-success-label">SAP Request No.</p>
         <p className="vr-success-id">{result.requestId}</p>
         <dl className="vr-review">
           {details.map(([label, value]) => (

@@ -22,15 +22,15 @@ import { Sidebar } from "./Sidebar.jsx";
 
 /* The picture beside a page title, on the main workflow pages only. */
 const PAGE_ART = {
-  customers: "customers",
+  customers: "onboarding",
   proposals: "approval",
   collateral: "collateral",
-  loans: "wallet",
+  loans: "drawdown",
   reports: "analytics",
 };
 
 export function AppShell({ children }) {
-  const { checker, error, maker, notice, page, setError, user } = useWorkspace();
+  const { checker, error, maker, notice, page, setError, setNotice, user } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
   const overview = page === "overview";
   /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
@@ -98,7 +98,7 @@ export function AppShell({ children }) {
       </div>
       <ModalHost />
       <VpnStatus />
-      {notice && <Notification>{notice}</Notification>}
+      {notice && <Notification onClose={() => setNotice("")}>{notice}</Notification>}
     </div>
   );
 }

@@ -50,7 +50,8 @@ export function SettingsPage() {
                       },
                     ),
                     nf("marginBands", "Cure bands (severity%:days)", {
-                      hint: "Shortfall as a share of the maintenance value, smallest first. Example 2:7, 5:5, 10:3, 999:1.",
+                      hint: "Shortfall as a share of the maintenance value, smallest first.",
+                      placeholder: "e.g. 2:7, 5:5, 10:3, 999:1",
                     }),
                     nf("concentrationLimit", "Single security cap (%)", {
                       type: "number",

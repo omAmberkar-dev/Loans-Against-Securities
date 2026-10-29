@@ -80,7 +80,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     [left, setLeft] = useState({});
   const types = useList(
     sanctionCollateralTypeOptions,
-    "SAP returned none of Equity (23C), Mutual Fund (23B), or MF's (26B).",
+    "SAP returned neither Equity (23C) nor Mutual Fund (23B).",
   );
   // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
@@ -344,6 +344,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
             )}
           </tbody>
           <TableTotals
+            highlight
             rows={lines}
             columns={[
               null,

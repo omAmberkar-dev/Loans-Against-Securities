@@ -28,13 +28,16 @@ const PRODUCT_TYPES = {
       { ProductType: "22B", ProductTypeName: "Loan: Debentures", ProductCategory: "40", ContractType: "2" },
       { ProductType: "01A", ProductTypeName: "Stocks", ProductCategory: "10", ContractType: "2" },
       { ProductType: "26B", ProductTypeName: "Inv: Mutual Funds", ProductCategory: "20", ContractType: "2" },
+      { ProductType: "23B", ProductTypeName: "Collateral: Mutual Funds", ProductCategory: "20", ContractType: "2" },
+      { ProductType: "23C", ProductTypeName: "Collateral: Equity", ProductCategory: "10", ContractType: "2" },
       { ProductType: "51A", ProductTypeName: "Fixed-term deposit", ProductCategory: "550", ContractType: "5" },
     ],
   },
 };
-/* The form's collateral model, as the browser sends it (amount and percent normalised). */
+/* The form's collateral model, as the browser sends it (amount and percent normalised). A new
+   class is 23B (Mutual Fund, an investment certificate) or 23C (Equity) only (2026-10-28). */
 const collateral = (extra = {}) => ({
-  productType: "22B",
+  productType: "23B",
   nominalValue: 25000000,
   longName: "Prime Industries 8.5% NCD 2029",
   issuer: "0700000046",
@@ -106,7 +109,8 @@ async function run(s, action, b, cfg) {
 
 test("the collateral model maps onto the security class entity's own properties", () => {
   assert.equal(shortNameOf("Prime Industries 8.5% NCD 2029"), "Prime Industrie");
-  const v = { ...collateral(), isin: "INE002A01018" };
+  // The payload mapping only: which types may be created is checked before it (prepareCommand).
+  const v = { ...collateral({ productType: "22B" }), isin: "INE002A01018" };
   assert.deepEqual(buildSecurityClassPayload(v, { create: true }), {
     ProductType: "22B",
     IssueCurrency: "INR",
@@ -153,14 +157,16 @@ test("an ISIN's structure is enforced; its check digit only warns", () => {
   assert.equal(isinCheckDigitWarning("IN12345"), "", "a refused ISIN gets its refusal, not a caution");
 });
 
-test("product types are SAP's, limited to categories 20 and 40", async () => {
+test("product types are SAP's, categories 20 and 40 and 23C Equity; only 23B and 23C can be created", async () => {
   const fake = await startFakeSap({ sets: { ProductType: PRODUCT_TYPES } });
   try {
     assert.deepEqual(
-      (await readProductTypes(fake.service)).map((t) => [t.code, t.name, t.entitySet]),
+      (await readProductTypes(fake.service)).map((t) => [t.code, t.name, t.entitySet, t.label || "", !!t.creatable]),
       [
-        ["22B", "Loan: Debentures", "Bond"],
-        ["26B", "Inv: Mutual Funds", "InvestmentCertificate"],
+        ["22B", "Loan: Debentures", "Bond", "", false],
+        ["23B", "Collateral: Mutual Funds", "InvestmentCertificate", "Mutual Fund", true],
+        ["23C", "Collateral: Equity", "Stock", "Equity", true],
+        ["26B", "Inv: Mutual Funds", "InvestmentCertificate", "", false],
       ],
     );
   } finally {
@@ -174,14 +180,14 @@ test("create posts to the product type's entity set and keeps SAP's number", asy
     const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
     assert.deepEqual(
       fake.state.requests.map((r) => [r.method, r.path.split("/").pop()]),
-      [["POST", "Bond"]],
+      [["POST", "InvestmentCertificate"]],
     );
     assert.equal(fake.state.requests[0].payload.NominalValue, 25000000);
-    // A bond's ISIN and LTV go to SAP (ZFS_LAS_WEB_T002).
+    // The class's ISIN and LTV go to SAP (ZFS_LAS_WEB_T002).
     assert.deepEqual([fake.state.requests[0].payload.Isin, fake.state.requests[0].payload.Ltv], ["INE002A01018", 50]);
     assert.equal(pre.record.securityClass, "200300");
-    assert.ok(pre.message.includes("security class 200300 (22B Loan: Debentures)"), pre.message);
-    assert.equal(id, "Bond/200300");
+    assert.ok(pre.message.includes("security class 200300 (23B Collateral: Mutual Funds)"), pre.message);
+    assert.equal(id, "InvestmentCertificate/200300");
     const row = s.collateralMaster.find((x) => x.id === id);
     assert.equal(row.isin, "INE002A01018");
     assert.equal(row.ltvPercent, 50);
@@ -196,9 +202,11 @@ test("anything LAS or SAP's metadata would refuse never reaches SAP", async () =
       assert.rejects(prepareCommand(s, maker, "collateralMasterCreate", collateral(b), cfg), pattern);
     await refused({ productType: "ZZZ" }, /Select a product type/);
     await refused({ nominalValue: 0 }, /more than zero/);
-    // Stocks (category 10) are not offered.
+    // Stocks (category 10) are not offered, other than 23C.
     await refused({ productType: "01A" }, /Select a product type/);
-    // A bond holds NominalValue as Edm.Decimal(23,4).
+    // Listed, but not one a new class may be created with.
+    await refused({ productType: "22B" }, /only as 23B \(Mutual Fund\) or 23C \(Equity\)/);
+    // An investment certificate holds NominalValue as Edm.Decimal(15,6).
     await refused({ nominalValue: 1e20 }, /below/);
     await refused({ longName: "x".repeat(61) }, /at most 60 characters in SAP \(61 entered\)/);
     await refused({ issuer: "0799999999" }, /not in SAP's business partner list/);
@@ -233,7 +241,7 @@ test("a create SAP saves but answers too late for is reported as created, not fa
       const s = seed();
       const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
       assert.equal(fake.state.requests.length, 1, "posted once");
-      assert.equal(id, "Bond/200300");
+      assert.equal(id, "InvestmentCertificate/200300");
       assert.match(pre.message, /security class 200300 .*SAP was slow to answer, but it saved the class/);
       assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_CLASS_CREATED"));
     },
@@ -251,10 +259,10 @@ test("a create SAP saves but answers too late for is reported as created, not fa
 test("a retry finds the class SAP already saved and does not post it again", async () => {
   await live(async (fake, cfg) => {
     const s = seed();
-    held.push({ set: "Bond", ...bond("200310", { Isin: "INE002A01018", LongName: collateral().longName, ProductType: "22B" }) });
+    held.push({ set: "InvestmentCertificate", ...bond("200310", { Isin: "INE002A01018", LongName: collateral().longName, ProductCategory: "20", ProductType: "23B" }) });
     const { pre, id } = await run(s, "collateralMasterCreate", collateral(), cfg);
     assert.equal(fake.state.requests?.length ?? 0, 0, "nothing posted");
-    assert.equal(id, "Bond/200310");
+    assert.equal(id, "InvestmentCertificate/200310");
     assert.match(pre.message, /security class 200310 .*SAP had already saved it; it was not created twice/);
     // The same ISIN on a different security is refused, again without posting.
     const t = seed();
@@ -270,7 +278,8 @@ test("update patches the class by its key; the product type cannot change", asyn
   await live(async (fake, cfg) => {
     const s = seed();
     const key = { entitySet: "Bond", securityClass: "200300" };
-    await run(s, "collateralMasterUpdate", { ...collateral({ nominalValue: 30000000, ltvPercent: 45 }), ...key }, cfg);
+    // An existing class of a type no longer created (22B) is still changed as it is.
+    await run(s, "collateralMasterUpdate", { ...collateral({ productType: "22B", nominalValue: 30000000, ltvPercent: 45 }), ...key }, cfg);
     const [req] = fake.state.requests;
     assert.equal(req.method, "PATCH");
     assert.equal(decodeURIComponent(req.path.split("/").pop()), "Bond('200300')");
@@ -291,7 +300,7 @@ test("delete removes the class in SAP and LAS's ISIN and LTV with it", async () 
   await live(async (fake, cfg) => {
     const s = seed();
     await run(s, "collateralMasterCreate", collateral(), cfg);
-    await run(s, "collateralMasterDelete", { entitySet: "Bond", securityClass: "200300" }, cfg);
+    await run(s, "collateralMasterDelete", { entitySet: "InvestmentCertificate", securityClass: "200300" }, cfg);
     assert.deepEqual(fake.state.requests.map((r) => r.method), ["POST", "DELETE"]);
     assert.equal(s.collateralMaster.length, 0);
     assert.ok(s.audit.some((a) => a.action === "SAP_SECURITY_CLASS_DELETED"));

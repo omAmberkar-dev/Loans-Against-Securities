@@ -85,8 +85,8 @@ function tabs(r) {
         {
           title: "System & Audit",
           fields: [
-            ["Request ID", r.id],
-            ["SAP Customer", r.sapCustomer, "sapCustomer"],
+            ["SAP Request No.", r.id, "sapCustomer"],
+            ["SAP Customer No.", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
             ["SAP Status", r.sapStatus],
             ["Year Established", v.yearEstablished],
             ["Relationship Manager", v.assignedRm],
@@ -150,8 +150,8 @@ export function CustomerRequestDialog({ request, canAct, canEdit, pending, error
           </div>
           <div className="cq-dialog-chips">
             {rm && <span className="cq-chip">RM: {rm}</span>}
-            <span className="cq-chip">{request.id}</span>
-            {request.sapCustomer && <span className="cq-chip">SAP Customer {request.sapCustomer}</span>}
+            <span className="cq-chip">SAP Request No. {request.id}</span>
+            {request.sapCustomer && <span className="cq-chip">SAP Customer No. {request.sapCustomer}</span>}
             <StatusBadge value={request.status} bordered />
             <button type="button" className="cq-close" aria-label="Close" onClick={onClose}>
               <X size={18} />

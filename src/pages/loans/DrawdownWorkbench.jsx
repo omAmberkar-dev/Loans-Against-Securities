@@ -15,6 +15,7 @@ import {
 import { date } from "../../utils/format.js";
 import { NO_APPLICATION } from "../../modals/details/facility.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
+import { statusText } from "../../utils/lasStatus.js";
 import { CompanyCode } from "../../components/SapName.jsx";
 
 const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "red", ACTIVE: "green" };
@@ -207,7 +208,7 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
               label: "Status",
               render: (r) => (
                 <span className={"ld-pill " + pillTone[r.status]}>
-                  {r.status}
+                  {statusText(r.status)}
                 </span>
               ),
             },

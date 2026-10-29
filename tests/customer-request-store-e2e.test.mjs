@@ -205,7 +205,7 @@ test("approval creates the business partner, writes its number onto the row, the
   const done = await approve(checker);
   assert.equal(done.r.status, 200, JSON.stringify(done.json));
   assert.equal(done.json.sapCustomer, "300000001");
-  assert.match(done.json.message, /SAP customer 300000001.*emailed/);
+  assert.match(done.json.message, /SAP Customer No.: 300000001.*emailed/);
   assert.equal(app.sap.state.posts.length, 1, "one customer business partner");
   assert.equal(app.sap.state.posts[0].BusinessPartnerIDByExtSystem, id, "the request id is the partner's idempotency key");
   assert.equal(app.lasWeb.state.patches.length, 1);

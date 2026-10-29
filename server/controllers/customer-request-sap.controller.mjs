@@ -112,7 +112,7 @@ async function approve({ req, res, user, id }) {
     ok: true,
     id,
     sapCustomer: approved.sapCustomer,
-    message: `Customer request approved. SAP customer ${approved.sapCustomer}${
+    message: `Customer created successfully. SAP Customer No.: ${approved.sapCustomer}${
       failures.length ? `, but an email notification failed: ${failures.join(" ")}` : ". The customer and the maker have been emailed."
     }`,
   });

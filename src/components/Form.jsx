@@ -33,6 +33,15 @@ import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
  *    clears what was entered; one submit sends every tab.
  *  - tip: the field's tooltip. Computed, amount and percent fields have a default.
  *  - maxLength: the most characters a text input accepts (an SAP field's length).
+ *  - default on a load() list (a company code, say): picked when the form opens, and
+ *    cleared when the API's list does not hold it, so it is never sent unoffered.
+ *  - follow(values): an amount field filled from a figure the form works out (the
+ *    Sanction Amount from the max loan) and kept in step with it until the user types
+ *    their own; clearing the field follows the figure again. A value the form opened
+ *    with (an edit) is the user's own.
+ *  - row + width: consecutive fields with the same `row` share one line across the grid,
+ *    each `width` wide (a CSS length; the rest share what is left).
+ *  - total: a computed figure that totals other fields, shown on the total colour.
  *  - component: the field draws itself across the grid (a list of lines, say), given
  *    { value, onChange, error, values, ...props } (values: the whole form's, normalised);
  *    serialize(value) turns what it holds into what is submitted. Its check() message
@@ -46,10 +55,23 @@ const TIP = {
   amount: "Type an amount such as 20,00,000, 20L, 2.5Cr or 1 crore.",
   percent: "Type a percentage such as 50 or 50%.",
 };
+/* The field's tooltip; its hint joins it there rather than taking a line under the field
+   (human, 2026-10-28). */
 const tipOf = (f) =>
-  f.tip ||
-  (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]);
+  [f.tip || (f.compute ? "Filled in automatically. It cannot be edited." : TIP[f.type]), f.hint]
+    .filter(Boolean)
+    .join(" ") || undefined;
 const isInput = (f) => f.type !== "heading" && !f.compute;
+/* The list in display order: a field on its own, or the fields that share one `row`. */
+const chunks = (list) =>
+  list.reduce((out, f) => {
+    const last = out[out.length - 1];
+    if (f.row && Array.isArray(last) && last[0].row === f.row) last.push(f);
+    else out.push(f.row ? [f] : f);
+    return out;
+  }, []);
+/* What a followed figure reads as in its field. */
+const followText = (f, n) => (n == null ? "" : f.type === "amount" ? indian(n) : String(n));
 export const BASIC_TAB = "Basic Details";
 const tabOf = (f) => f.tab || BASIC_TAB;
 /* A pick list's options: a fixed list, or one worked out from the form's values. */
@@ -137,6 +159,12 @@ export function Form({
     ),
     // Fields the user has left once: their parse errors show from then on.
     [left, setLeft] = useState({}),
+    // follow() fields holding the user's own figure (or one the form opened with).
+    [typed, setTyped] = useState(() =>
+      Object.fromEntries(
+        fields.filter((f) => f.follow && String(initial[f.name] ?? "") !== "").map((f) => [f.name, true]),
+      ),
+    ),
     [tried, setTried] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -166,7 +194,13 @@ export function Form({
           }),
           (e) => ({ options: [], error: e.message }),
         )
-        .then((r) => open && setRemote((all) => ({ ...all, [f.name]: r })));
+        .then((r) => {
+          if (!open) return;
+          setRemote((all) => ({ ...all, [f.name]: r }));
+          // A default the API does not offer is not kept (9990 where SAP has no 9990).
+          if (f.default != null && !r.options.some((o) => String(o.value ?? o) === String(f.default)))
+            setValues((v) => (String(v[f.name]) === String(f.default) ? { ...v, [f.name]: "" } : v));
+        });
     return () => {
       open = false;
     };
@@ -185,6 +219,15 @@ export function Form({
   };
   const shownError = (f) => (problem?.name === f.name ? problem.message : tried ? errors[f.name] : "");
   const { out, errors } = normalise(fields, values);
+  // Each follow() field the user has not typed into, with the figure it should read.
+  const following = fields
+    .filter((f) => f.follow && !typed[f.name])
+    .map((f) => [f.name, followText(f, f.follow(out))]);
+  const followKey = JSON.stringify(following);
+  useEffect(() => {
+    const next = Object.fromEntries(following.filter(([name, text]) => values[name] !== text));
+    if (Object.keys(next).length) setValues((v) => ({ ...v, ...next }));
+  }, [followKey]);
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";
     else if (r.error) errors[name] = r.error;
@@ -221,6 +264,143 @@ export function Form({
       setBusy(false);
     }
   }
+  /* One field as the grid lays it out (or as a cell of a `row`). */
+  const renderField = (f) =>
+    f.component ? (
+      <div key={f.name} data-field={f.name} style={{ gridColumn: "1 / -1" }}>
+        <f.component
+          {...f.props}
+          value={values[f.name]}
+          values={out}
+          onChange={(v) => setValues({ ...values, [f.name]: v })}
+          error={shownError(f) || undefined}
+        />
+      </div>
+    ) : f.type === "heading" ? (
+      // A titled group of the fields after it (the reference UI's form section).
+      <FormSection key={f.name} title={f.label} />
+    ) : f.compute ? (
+      <ReadonlyField
+        key={f.name}
+        field={f.name}
+        label={f.label}
+        tip={tipOf(f)}
+        amount={!!f.format}
+        className={f.total ? "is-total" : ""}
+        value={
+          out[f.name] == null
+            ? ""
+            : f.format
+              ? f.format(out[f.name])
+              : out[f.name]
+        }
+      />
+    ) : (
+      <Field
+        key={f.name}
+        field={f.name}
+        label={f.label}
+        className={[f.span === 2 && "span-2", shownError(f) && "has-error"].filter(Boolean).join(" ")}
+        required={f.required !== false && f.type !== "checkbox"}
+        tip={tipOf(f)}
+      >
+        {f.options || f.load ? (
+          <Picker
+            f={f}
+            remote={remote[f.name]}
+            value={values[f.name]}
+            values={values}
+            onChange={(v) =>
+              setValues({ ...values, [f.name]: v, ...f.then?.(v, values) })
+            }
+          />
+        ) : f.type === "textarea" ? (
+          <textarea
+            rows="3"
+            placeholder={f.placeholder}
+            required={f.required !== false}
+            aria-invalid={tried && !!errors[f.name]}
+            value={values[f.name]}
+            onChange={(e) =>
+              setValues({ ...values, [f.name]: e.target.value })
+            }
+          />
+        ) : PARSE[f.type] ? (
+          <input
+            type="text"
+            inputMode="decimal"
+            className="amount"
+            placeholder={f.placeholder}
+            required={f.required !== false}
+            aria-invalid={values[f.name] !== "" && !!errors[f.name]}
+            value={values[f.name]}
+            onChange={(e) => {
+              setValues({ ...values, [f.name]: e.target.value });
+              // A typed figure is the user's; an emptied field follows the form's again.
+              if (f.follow) setTyped((t) => ({ ...t, [f.name]: e.target.value.trim() !== "" }));
+            }}
+            /* Leaving the field rewrites what was typed as the figure it
+               means: "10L" becomes "10,00,000", "50" becomes "50%". */
+            onBlur={() => {
+              setLeft({ ...left, [f.name]: true });
+              if (!errors[f.name] && out[f.name] != null)
+                setValues({
+                  ...values,
+                  [f.name]:
+                    f.type === "amount"
+                      ? indian(out[f.name])
+                      : out[f.name] + "%",
+                });
+            }}
+          />
+        ) : (
+          <input
+            type={f.type || "text"}
+            /* Figures are entered right-aligned, the way they are read back. */
+            className={f.type === "number" ? "amount" : undefined}
+            placeholder={f.placeholder}
+            maxLength={f.maxLength}
+            step={f.step || "any"}
+            min={f.min}
+            max={f.max}
+            required={f.required !== false && f.type !== "checkbox"}
+            checked={f.type === "checkbox" ? values[f.name] : undefined}
+            value={f.type !== "checkbox" ? values[f.name] : undefined}
+            onChange={(e) =>
+              setValues({
+                ...values,
+                [f.name]:
+                  f.type === "checkbox"
+                    ? e.target.checked
+                    : e.target.value,
+              })
+            }
+          />
+        )}{" "}
+        {problem?.name === f.name ? (
+          <small role="alert">
+            <em>{problem.message}</em>
+          </small>
+        ) : remote[f.name]?.error ? (
+          <small role="alert">
+            <em>{remote[f.name].error}</em>
+          </small>
+        ) : (PARSE[f.type] || f.check) &&
+        values[f.name] !== "" &&
+        errors[f.name] &&
+        (left[f.name] || f.check) ? (
+          <small role="alert">
+            <em>{errors[f.name]}</em>
+          </small>
+        ) : tried && errors[f.name] ? (
+          <small role="alert">
+            <em>{errors[f.name]}</em>
+          </small>
+        ) : (
+          f.warn && values[f.name] !== "" && f.warn(out) && <small className="warn-text">{f.warn(out)}</small>
+        )}
+      </Field>
+    );
   return (
     <form onSubmit={save} ref={formRef} noValidate>
       <div className="modal-body">
@@ -245,141 +425,17 @@ export function Form({
         {(groups || [[BASIC_TAB, fields]]).map(([name, list]) => {
           const grid = (
         <div key={name} className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
-          {list.map((f) =>
-            f.component ? (
-              <div key={f.name} data-field={f.name} style={{ gridColumn: "1 / -1" }}>
-                <f.component
-                  {...f.props}
-                  value={values[f.name]}
-                  values={out}
-                  onChange={(v) => setValues({ ...values, [f.name]: v })}
-                  error={shownError(f) || undefined}
-                />
-              </div>
-            ) : f.type === "heading" ? (
-              // A titled group of the fields after it (the reference UI's form section).
-              <FormSection key={f.name} title={f.label} />
-            ) : f.compute ? (
-              <ReadonlyField
-                key={f.name}
-                field={f.name}
-                label={f.label}
-                tip={tipOf(f)}
-                amount={!!f.format}
-                hint={f.hint}
-                value={
-                  out[f.name] == null
-                    ? ""
-                    : f.format
-                      ? f.format(out[f.name])
-                      : out[f.name]
-                }
-              />
-            ) : (
-              <Field
-                key={f.name}
-                field={f.name}
-                label={f.label}
-                className={[f.span === 2 && "span-2", shownError(f) && "has-error"].filter(Boolean).join(" ")}
-                required={f.required !== false && f.type !== "checkbox"}
-                tip={tipOf(f)}
+          {chunks(list).map((c) =>
+            Array.isArray(c) ? (
+              <div
+                key={c[0].row}
+                className="form-row"
+                style={{ gridTemplateColumns: c.map((f) => f.width || "minmax(0, 1fr)").join(" ") }}
               >
-                {f.options || f.load ? (
-                  <Picker
-                    f={f}
-                    remote={remote[f.name]}
-                    value={values[f.name]}
-                    values={values}
-                    onChange={(v) =>
-                      setValues({ ...values, [f.name]: v, ...f.then?.(v, values) })
-                    }
-                  />
-                ) : f.type === "textarea" ? (
-                  <textarea
-                    rows="3"
-                    placeholder={f.placeholder}
-                    required={f.required !== false}
-                    aria-invalid={tried && !!errors[f.name]}
-                    value={values[f.name]}
-                    onChange={(e) =>
-                      setValues({ ...values, [f.name]: e.target.value })
-                    }
-                  />
-                ) : PARSE[f.type] ? (
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className="amount"
-                    placeholder={f.placeholder}
-                    required={f.required !== false}
-                    aria-invalid={values[f.name] !== "" && !!errors[f.name]}
-                    value={values[f.name]}
-                    onChange={(e) =>
-                      setValues({ ...values, [f.name]: e.target.value })
-                    }
-                    /* Leaving the field rewrites what was typed as the figure it
-                       means: "10L" becomes "10,00,000", "50" becomes "50%". */
-                    onBlur={() => {
-                      setLeft({ ...left, [f.name]: true });
-                      if (!errors[f.name] && out[f.name] != null)
-                        setValues({
-                          ...values,
-                          [f.name]:
-                            f.type === "amount"
-                              ? indian(out[f.name])
-                              : out[f.name] + "%",
-                        });
-                    }}
-                  />
-                ) : (
-                  <input
-                    type={f.type || "text"}
-                    /* Figures are entered right-aligned, the way they are read back. */
-                    className={f.type === "number" ? "amount" : undefined}
-                    placeholder={f.placeholder}
-                    maxLength={f.maxLength}
-                    step={f.step || "any"}
-                    min={f.min}
-                    max={f.max}
-                    required={f.required !== false && f.type !== "checkbox"}
-                    checked={f.type === "checkbox" ? values[f.name] : undefined}
-                    value={f.type !== "checkbox" ? values[f.name] : undefined}
-                    onChange={(e) =>
-                      setValues({
-                        ...values,
-                        [f.name]:
-                          f.type === "checkbox"
-                            ? e.target.checked
-                            : e.target.value,
-                      })
-                    }
-                  />
-                )}{" "}
-                {problem?.name === f.name ? (
-                  <small role="alert">
-                    <em>{problem.message}</em>
-                  </small>
-                ) : remote[f.name]?.error ? (
-                  <small role="alert">
-                    <em>{remote[f.name].error}</em>
-                  </small>
-                ) : (PARSE[f.type] || f.check) &&
-                values[f.name] !== "" &&
-                errors[f.name] &&
-                (left[f.name] || f.check) ? (
-                  <small role="alert">
-                    <em>{errors[f.name]}</em>
-                  </small>
-                ) : tried && errors[f.name] ? (
-                  <small role="alert">
-                    <em>{errors[f.name]}</em>
-                  </small>
-                ) : f.warn && values[f.name] !== "" && f.warn(out) ? (
-                  <small className="warn-text">{f.warn(out)}</small>
-                ) : (
-                  f.hint && <small>{f.hint}</small>
-                )}
-              </Field>
+                {c.map(renderField)}
+              </div>
+            ) : (
+              renderField(c)
             ),
           )}
         </div>

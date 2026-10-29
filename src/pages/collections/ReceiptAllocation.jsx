@@ -19,6 +19,7 @@
  * server works the waterfall out again on SAP's latest data before it posts.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
 import { TableTotals } from "../../components/TableTotals.jsx";
 import { getAllocationBook, getCompanyCodes } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
@@ -163,7 +164,11 @@ export function ReceiptAllocation() {
   // The company code of the receipts awaiting allocation, when the screen opens.
   useEffect(() => {
     if (!f.companyCode && receipts.length) {
-      const first = receipts.find(allocatable) || receipts[0];
+      // 9990 when receipts there await allocation, else the first receipt's code.
+      const first =
+        receipts.find((r) => allocatable(r) && r.companyCode === DEFAULT_COMPANY_CODE) ||
+        receipts.find(allocatable) ||
+        receipts[0];
       setF((x) =>
         x.companyCode ? x : { ...x, companyCode: first.companyCode },
       );

@@ -342,7 +342,8 @@ test("Verify beside the Demat ID: the Demat ID is sent; its account fills the DP
   assert.deepEqual(a.demats, ["IN12345698171827"], "one request, with the Demat ID as typed, in capitals without spaces");
   assert.deepEqual(dematFields(a), ["IN12345698171827", "IN123456", "IN12345698171827"]);
   assert.match(a.panel("Demat Account Details").textContent, /NSDL/);
-  assert.match(a.panel("Demat Account Details").textContent, /Demat ID verified\. The DP ID, BO ID and depository are filled in\./);
+  // The outcome is the field's tooltip now (hints became tooltips, 2026-10-28).
+  assert.match(a.panel("Demat Account Details").innerHTML, /Demat ID verified\. The DP ID, BO ID and depository are filled in\./);
   // Changing the Demat ID undoes the check: Verify is offered again.
   a.type("dematId", "IN12345698171828");
   await a.until(() => a.button("Verify Demat ID"), "verify again");

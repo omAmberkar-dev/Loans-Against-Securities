@@ -84,7 +84,7 @@ async function sapOnlyApp(lasSanction = {}) {
       InvestmentCertificate: empty,
       Bond: () => ({
         status: 200,
-        body: { value: [{ SecurityClass: "200300", ProductCategory: "40", ProductType: "22B", ShortName: "Prime", LongName: "Prime 8.5% NCD", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 }] },
+        body: { value: [{ SecurityClass: "200300", ProductCategory: "40", ProductType: "23B", ShortName: "Prime", LongName: "Prime 8.5% NCD", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 }] },
       }),
       LasSanction: () => ({ status: 200, body: { value: db.row ? [db.row] : [] } }),
       LasDrawdown: empty,
@@ -146,7 +146,7 @@ const APPLICATION = {
   endDate: "2027-09-30",
   penalCharges: 2,
   loanType: "LAS",
-  collateralLines: [{ productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 10, collateralValue: 200000, ltvPercent: 50 }],
+  collateralLines: [{ productType: "23B", entitySet: "Bond", securityClass: "200300", quantity: 10, collateralValue: 200000, ltvPercent: 50 }],
 };
 
 test("an application lives in SAP only: created, read back by SAP's key, returned and resubmitted, deleted; what SAP cannot hold is refused", async () => {

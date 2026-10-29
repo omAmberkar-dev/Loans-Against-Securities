@@ -36,7 +36,7 @@ import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, request }) {
-  const { reload } = useWorkspace();
+  const { reload, setNotice } = useWorkspace();
   // `request`: a returned request being corrected. It keeps its id; the form starts from its values.
   const editing = Boolean(request);
   const form = useVendorForm(request?.values);
@@ -134,14 +134,15 @@ export function VendorRequestScreen({ onClose, request }) {
           files.map(({ name, size }) => ({ name, size })),
         ]),
       );
-      setResult(
-        await submitVendorRequest({
-          values,
-          documents: named,
-          verificationId: verification.verificationId,
-          ...(editing && { requestId: request.id }),
-        }),
-      );
+      const sent = await submitVendorRequest({
+        values,
+        documents: named,
+        verificationId: verification.verificationId,
+        ...(editing && { requestId: request.id }),
+      });
+      setResult(sent);
+      // Only once SAP has saved it: the message names SAP's number for the request.
+      if (sent.message) setNotice(sent.message);
     } catch (err) {
       setSubmitError(
         err.message || "The request could not be sent. Please try again.",

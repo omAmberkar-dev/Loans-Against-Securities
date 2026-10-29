@@ -8,3 +8,6 @@ export const LAS_STATUS = { pending: "01", approved: "02", rejected: "03", rever
 export const LAS_STATUS_LABELS = { "01": "Pending", "02": "Approved", "03": "Rejected", "04": "Reversed" };
 /* A code as it reads ("02" → "Approved"); an unknown code as it is. */
 export const lasStatusLabel = (code) => LAS_STATUS_LABELS[String(code ?? "").trim()] || String(code ?? "");
+/* How a status reads in a status pill or column (human, 2026-10-28): "Reversed" reads
+   "Correction Required" there; the status itself, its tabs, filters and exports keep "Reversed". */
+export const statusText = (status) => (status === "Reversed" ? "Correction Required" : status);

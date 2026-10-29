@@ -11,18 +11,24 @@ export const productTypeOptions = () =>
   getProductTypes().then((r) =>
     r.records.map((p) => ({
       value: p.code,
-      label: `${p.code} – ${p.name || p.entityLabel}`,
+      label: `${p.code} – ${p.label || p.name || p.entityLabel}`,
     })),
+  );
+/* The product types a new security class may take (human, 2026-10-28): only 23B Mutual
+   Fund and 23C Equity, and only as SAP returns them; the server refuses any other. */
+export const createProductTypeOptions = () =>
+  getProductTypes().then((r) =>
+    r.records.filter((p) => p.creatable).map((p) => ({ value: p.code, label: `${p.code} – ${p.label}` })),
   );
 
 /* The security classes, as the Collateral Master Maintenance table lists them. */
-/* The loan application's collateral types: SAP's 23C "Collateral: Equity" shown as
-   Equity, 23B "Collateral: Mutual Funds" shown as Mutual Fund, and 26B "Inv: Mutual Funds"
-   shown as MF's. Only those SAP returns are offered; the SAP code is what a line saves. */
+/* The loan application's collateral types (human, 2026-10-28): only SAP's 23C "Collateral:
+   Equity" shown as Equity and 23B "Collateral: Mutual Funds" shown as Mutual Fund, as on
+   Collateral Master. Only those SAP returns are offered; the SAP code is what a line saves,
+   and the server refuses any other (loan-application.mjs SANCTION_COLLATERAL_CODES). */
 export const SANCTION_COLLATERAL_TYPES = [
   { code: "23C", label: "Equity" },
   { code: "23B", label: "Mutual Fund" },
-  { code: "26B", label: "MF's" },
 ];
 export const sanctionCollateralTypeOptions = () =>
   getSanctionCollateralTypes().then((r) =>

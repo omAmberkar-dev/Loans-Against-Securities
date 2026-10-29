@@ -16,10 +16,10 @@ import { stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, money } from "../utils/format.js";
+import { SANCTION_COLLATERAL_TYPES } from "../forms/collateralMaster.js";
 import { topPortfolioExposures } from "../state/portfolioExposure.js";
 export function OverviewPage() {
   const {
-    colRows,
     customer,
     data,
     go,
@@ -30,15 +30,18 @@ export function OverviewPage() {
     setModal,
     total,
   } = useWorkspace();
-  const assets = ["Equity", "Debt MF", "Equity MF"];
   const exposures = topPortfolioExposures(data.proposals, data.valuations);
   const exposureMax = Math.max(1, ...exposures.map(({ valuation: v }) => Math.max(v.eligible || 0, v.outstanding || 0)));
-  const distribution = assets.map((type) => ({
-    type,
-    value: colRows
-      .filter((c) => c.type === type && c.status === "Pledged")
-      .reduce((a, c) => a + c.value, 0),
+  /* Collateral composition (human, 2026-10-28): the collateral lines of the sanctioned
+     facilities (SAP Status 02), by product type as the forms name them: 23C Equity and 23B
+     Mutual Fund (forms/collateralMaster.js SANCTION_COLLATERAL_TYPES). */
+  const sanctionedLines = data.proposals.filter((p) => p.agreement).flatMap((p) => p.collateralLines || []);
+  const distribution = SANCTION_COLLATERAL_TYPES.map(({ code, label }) => ({
+    type: `${label} (${code})`,
+    value: sanctionedLines.filter((l) => l.productType === code).reduce((a, l) => a + (l.value || 0), 0),
   }));
+  const collateralTotal = distribution.reduce((a, d) => a + d.value, 0);
+  const share = (n) => (collateralTotal ? (n / collateralTotal) * 100 : 0);
   return (
     <>
       <div className="stats">
@@ -191,18 +194,20 @@ export function OverviewPage() {
         </Panel>
         <Panel
           title="Collateral composition"
-          subtitle="Pledged market value by asset class"
+          subtitle="Collateral value of sanctioned facilities by product type"
         >
           <div className="composition">
             <div
               className="donut"
               style={{
-                background: `conic-gradient(var(--chart-1) 0 ${(distribution[0].value / (total("market") || 1)) * 100}%, var(--chart-2) 0 ${((distribution[0].value + distribution[1].value) / (total("market") || 1)) * 100}%, var(--chart-3) 0 100%)`,
+                background: collateralTotal
+                  ? `conic-gradient(var(--chart-1) 0 ${share(distribution[0].value)}%, var(--chart-2) 0 100%)`
+                  : "var(--divider)",
               }}
             >
               <div>
-                <b>{compact(total("market"))}</b>
-                <small>Market value</small>
+                <b>{compact(collateralTotal)}</b>
+                <small>Collateral value</small>
               </div>
             </div>
             <div>
@@ -210,7 +215,7 @@ export function OverviewPage() {
                 <p key={d.type}>
                   <i
                     style={{
-                      background: ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"][i],
+                      background: ["var(--chart-1)", "var(--chart-2)"][i],
                     }}
                   />
                   {d.type}

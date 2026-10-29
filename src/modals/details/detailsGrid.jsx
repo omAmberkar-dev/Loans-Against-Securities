@@ -7,15 +7,16 @@ const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" &&
  * Label/value pairs as a definition grid. Pairs with no value are left out, so a pop-up
  * lists what the record holds rather than a column of dashes. With a `title` the grid is
  * a titled section (a bordered card), so a pop-up reads as a few groups of related
- * fields; a section whose every value is empty is left out whole.
+ * fields; a section whose every value is empty is left out whole. A pair's optional third
+ * entry is its class ("is-total": a total, on the total colour).
  */
 export const details = (entries, title) => {
   const kept = entries.filter(([, v]) => shown(v));
   if (!kept.length) return null;
   const grid = (
     <dl className="details-grid">
-      {kept.map(([a, b]) => (
-        <div key={a}>
+      {kept.map(([a, b, className]) => (
+        <div key={a} className={className}>
           <dt>{a}</dt>
           <dd>{b}</dd>
         </div>

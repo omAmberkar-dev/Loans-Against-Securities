@@ -298,3 +298,102 @@
 .dd-remarks textarea {
   resize: vertical;
 }
+
+/* ── Drawdown pop-ups, maker and checker (human, 2026-10-28) ─────────────
+   One size for both: wide enough for four fields a row, never taller than the window,
+   the header and footer fixed while the body scrolls. Each group of fields is a white
+   card under a small heading, as the checker's read-only cards (.dd-card) are. */
+.modal:has(.ld-modal),
+.modal:has(.dd-approval) {
+  width: min(940px, calc(100vw - 32px));
+  max-height: min(90vh, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.modal > form.ld-modal {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ld-modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 12px 16px;
+}
+.modal:has(.dd-approval) > .modal-body {
+  padding: 12px 16px;
+}
+.ld-modal .ld-facility {
+  margin: 0;
+  padding: 10px 12px;
+}
+.ld-modal .ld-facility-top {
+  margin-bottom: 8px;
+}
+.ld-modal .ld-facts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.ld-modal .ld-facts div {
+  padding: 6px 10px;
+}
+.ld-modal .tabs {
+  margin: 0;
+}
+.ld-modal [role="tabpanel"]:not([hidden]) {
+  display: grid;
+  gap: 10px;
+}
+.ld-section,
+.dd-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 10px 12px;
+}
+.ld-section > h3,
+.dd-card h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--navy);
+}
+.ld-grid.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.ld-grid.four .ld-wide {
+  grid-column: span 2;
+}
+.ld-grid.four .ld-check {
+  padding-top: 20px;
+}
+.dd-approval {
+  gap: 10px;
+}
+.dd-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 14px;
+}
+.dd-strip {
+  padding: 8px 12px;
+  gap: 6px 24px;
+}
+@media (max-width: 860px) {
+  .ld-grid.four,
+  .ld-modal .ld-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .ld-grid.four,
+  .ld-modal .ld-facts {
+    grid-template-columns: 1fr;
+  }
+  .ld-grid.four .ld-wide {
+    grid-column: auto;
+  }
+}

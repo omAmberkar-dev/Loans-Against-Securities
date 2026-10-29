@@ -11,7 +11,7 @@
 .vr-screen .modal-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .vr-screen .modal-body > .error {
   margin: 0;
@@ -91,7 +91,7 @@
 }
 
 .vr-section .vr-body {
-  padding: 18px 20px 20px;
+  padding: 10px 14px 12px;
 }
 
 /* Fields */
@@ -505,8 +505,3 @@
   color: var(--blue);
 }
 
-/* Example text under a field */
-.field small.vr-example {
-  color: var(--muted);
-  font-style: italic;
-}

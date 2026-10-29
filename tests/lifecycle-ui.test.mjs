@@ -82,7 +82,7 @@ test("lifecycle filters current phases, restores the full register and opens a w
     assert.equal(doc.querySelectorAll(".lifecycle-phase-select").length, 4);
     const count = () =>
       doc.querySelector(".lifecycle .table-count").textContent;
-    assert.equal(count(), `${data.proposals.length} records`);
+    assert.equal(count(), `${data.proposals.length} Records`);
     const active = [...doc.querySelectorAll(".lifecycle-phase-select")].find(
       (button) => button.textContent.includes("Servicing & closure"),
     );
@@ -90,13 +90,13 @@ test("lifecycle filters current phases, restores the full register and opens a w
     await until(() => active.getAttribute("aria-pressed") === "true");
     assert.equal(
       count(),
-      `${data.proposals.filter((p) => [80, 90].includes(p.stage)).length} records`,
+      `${data.proposals.filter((p) => [80, 90].includes(p.stage)).length} Records`,
     );
     assert.equal(doc.querySelectorAll(".lifecycle td small").length, 0);
     [...doc.querySelectorAll(".lifecycle button")]
       .find((button) => button.textContent.trim().startsWith("All applications"))
       .click();
-    await until(() => count() === `${data.proposals.length} records`);
+    await until(() => count() === `${data.proposals.length} Records`);
     [...doc.querySelectorAll(".lifecycle-open")]
       .find((button) => button.textContent.includes("origination"))
       .click();

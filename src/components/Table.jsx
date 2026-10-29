@@ -24,11 +24,15 @@ import {
 } from "../tables/layout.js";
 
 const illustrationFor = (name) =>
-  /customer/i.test(name)
+  /customer|onboarding/i.test(name)
     ? "customers"
     : /collateral|pledge|securit/i.test(name)
       ? "collateral"
-      : "empty";
+      : /drawdown|disburse|loan/i.test(name)
+        ? "drawdown"
+        : /sanction|application|proposal|facilit/i.test(name)
+          ? "approval"
+          : "empty";
 const numeric = (c) => c.numeric ?? (isAmount(c) || /₹/.test(c.label));
 const blank = (v) => v == null || v === "" || v === "—" || v === "–";
 const hasData = (c, rows) =>

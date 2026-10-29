@@ -588,6 +588,36 @@ test("the maker corrects a reversed application as it is resubmitted: amount, da
   );
 });
 
+test("the maker edits a pending application in place; approved, rejected or returned ones are not edited", () => {
+  const s = seed();
+  const p = s.proposals.find((x) => x.id === "P2026-006");
+  const count = s.proposals.length;
+  const max = p.maxLoanAmount ?? Infinity;
+  // The checker cannot edit it; the maker cannot exceed the max loan or end before it starts.
+  assert.throws(() => command(s, checker, "proposalEdit", { id: p.id, requested: 1000 }), /role/);
+  if (Number.isFinite(max)) assert.throws(() => command(s, maker, "proposalEdit", { id: p.id, requested: max + 1 }), /max loan amount/);
+  assert.throws(() => command(s, maker, "proposalEdit", { id: p.id, startDate: "2026-12-01", endDate: "2026-11-01" }), /before the start date/);
+  const amount = Math.min(90000, max);
+  command(s, maker, "proposalEdit", { id: p.id, requested: amount, startDate: "2026-11-01", endDate: "2027-11-01", penalCharges: 2 });
+  // The same application, still pending, with the new terms: no second record.
+  assert.equal(s.proposals.length, count);
+  assert.deepEqual(
+    [p.stage, !!p.returned, p.requested, p.sanction, p.startDate, p.endDate, p.penalCharges, p.editedBy],
+    [10, false, amount, amount, "2026-11-01", "2027-11-01", 2, maker.username],
+  );
+  // Returned to the maker: Edit & Resubmit, not Edit.
+  command(s, checker, "proposalReverse", { id: p.id, reference: "Reduce the amount" });
+  assert.throws(() => command(s, maker, "proposalEdit", { id: p.id, requested: 1000 }), /waiting for the checker/);
+  command(s, maker, "proposalResubmit", { id: p.id });
+  // Approved: locked against the maker's edit.
+  command(s, checker, "proposalAdvance", { id: p.id, approve: true, reference: "ok" }, SAP_APPROVAL);
+  assert.throws(() => command(s, maker, "proposalEdit", { id: p.id, requested: 1000 }), /waiting for the checker/);
+  // Rejected: locked too.
+  const q = s.proposals.find((x) => x.id === "P2026-004");
+  command(s, checker, "proposalReject", { id: q.id, reference: "Collateral not acceptable" });
+  assert.throws(() => command(s, maker, "proposalEdit", { id: q.id, requested: 1000 }), /waiting for the checker/);
+});
+
 test("an application with collateral lines is approved against its max loan, not the pledge records", () => {
   const s = seed();
   const p = s.proposals.find((x) => x.id === "P2026-006");

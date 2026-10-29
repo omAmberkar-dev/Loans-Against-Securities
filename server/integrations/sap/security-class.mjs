@@ -80,6 +80,10 @@ export async function readAll(service, path, query, label) {
 export const COLLATERAL_CATEGORIES = ["10", "20", "40"];
 export const COLLATERAL_STOCK_TYPES = ["23C"];
 const collateralType = (p) => Number(p.category) !== 10 || COLLATERAL_STOCK_TYPES.includes(p.code);
+/* The only product types a NEW security class may be created with (human, 2026-10-28), and
+   how the form names them: SAP's code is what is sent. Existing classes of other types are
+   still listed, changed and deleted as they are. */
+export const COLLATERAL_CREATE_TYPES = { "23B": "Mutual Fund", "23C": "Equity" };
 
 /* The product types a security class can be created with: ZFS_SD_TRMMASTER's ProductType
    rows of COLLATERAL_CATEGORIES, filtered by SAP, each with the entity set that holds it. */
@@ -95,6 +99,7 @@ export async function readProductTypes(masterService, categories = COLLATERAL_CA
     })
     // SAP filters already; a row of another category is still never offered.
     .filter((p) => p && categories.includes(String(Number(p.category))) && keep(p))
+    .map((p) => (COLLATERAL_CREATE_TYPES[p.code] ? { ...p, label: COLLATERAL_CREATE_TYPES[p.code], creatable: true } : p))
     .sort((a, b) => a.code.localeCompare(b.code));
 }
 /* The categories the loan application's collateral types come from: 10 (stocks) and 20
@@ -325,6 +330,10 @@ export async function prepareCollateralMaster(s, u, action, b, service, bpServic
     return { record, message: `Security class ${record.securityClass} deleted in SAP.` };
   }
   const type = await productType(b.productType, masterService);
+  if (action === "collateralMasterCreate" && !type.creatable)
+    throw new DomainError(
+      `A security class can be created only as ${Object.entries(COLLATERAL_CREATE_TYPES).map(([c, l]) => `${c} (${l})`).join(" or ")}.`,
+    );
   const limits = ENTITY_LIMITS[type.entitySet];
   // The issuer must be one of SAP's business partners, as on the loan application.
   const issuer = String(b.issuer ?? "").trim();

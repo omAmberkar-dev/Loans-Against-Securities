@@ -1,7 +1,8 @@
 /*
  * The inputs of the Request customer account form, in LAS's own field styling (.field,
  * .form-grid.cols-3, Combo). Each takes `form` (useVendorForm) and the field's `name`, and
- * shows that field's error, or else its hint, underneath.
+ * shows that field's error underneath. Its example is the input's placeholder and its hint a
+ * tooltip, so neither takes a line of its own (human, 2026-10-28).
  */
 import React from "react";
 import { Combo } from "../../../components/Combo.jsx";
@@ -15,24 +16,19 @@ import { maskAadhaarInput } from "./formatters.js";
 
 /* `group`: the control is more than one (a code and a number), so it is not wrapped in a
    <label>, which would hand a click on the caption to the first of them. */
-export function Fld({ name, label, required, hint, example, error, span, group, children }) {
+export function Fld({ name, label, required, hint, error, span, group, children }) {
   const Tag = group ? "div" : "label";
   return (
-    <Tag className={"field" + (span === 2 ? " span-2" : "")} data-field={name}>
+    <Tag className={"field" + (span === 2 ? " span-2" : "")} data-field={name} data-tip={hint || undefined}>
       <span>
         {label}
         {required && <em> *</em>}
       </span>
       {children}
-      {error ? (
+      {error && (
         <small role="alert">
           <em>{error}</em>
         </small>
-      ) : (
-        <>
-          {hint && <small>{hint}</small>}
-          {example && <small className="vr-example">e.g. {example}</small>}
-        </>
       )}
     </Tag>
   );
@@ -45,7 +41,7 @@ export function TextField({ form, name, label, required, hint, example, span, lo
   const error = form.errors[name];
   const hidden = locked && display !== undefined;
   return (
-    <Fld name={name} label={label} required={required} hint={hint} example={example} error={error} span={span}>
+    <Fld name={name} label={label} required={required} hint={hint} error={error} span={span}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}
@@ -57,6 +53,7 @@ export function TextField({ form, name, label, required, hint, example, span, lo
           aria-readonly={locked || undefined}
           aria-invalid={Boolean(error)}
           aria-required={required}
+          placeholder={example ? `e.g. ${example}` : undefined}
           {...input}
         />
         {action}
@@ -66,10 +63,10 @@ export function TextField({ form, name, label, required, hint, example, span, lo
 }
 
 /* Twelve digits grouped as "1234 5678 9012". `action`: a button beside it (Verify). */
-export function AadhaarField({ form, name, label, hint, example, action }) {
+export function AadhaarField({ form, name, label, hint, action }) {
   const error = form.errors[name];
   return (
-    <Fld name={name} label={label} hint={hint} example={example} error={error}>
+    <Fld name={name} label={label} hint={hint} error={error}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}
@@ -130,7 +127,7 @@ export function AutocompleteField({ form, name, label, suggestions, required, hi
   };
 
   return (
-    <Fld name={name} label={label} required={required} hint={hint} example={example} error={error}>
+    <Fld name={name} label={label} required={required} hint={hint} error={error}>
       <div className="vr-suggest">
         <input
           id={name}
@@ -139,6 +136,7 @@ export function AutocompleteField({ form, name, label, suggestions, required, hi
           aria-controls={listId}
           aria-autocomplete="list"
           autoComplete="off"
+          placeholder={example ? `e.g. ${example}` : undefined}
           value={value}
           readOnly={locked}
           onChange={(e) => {
@@ -228,7 +226,7 @@ export function PhoneField({ form, name, codeName, label, required, hint, exampl
   };
 
   return (
-    <Fld name={name} label={label} required={required} hint={hint} example={example} error={error} group>
+    <Fld name={name} label={label} required={required} hint={hint} error={error} group>
       <div className="vr-phone">
         <div className="vr-phone-code">
           <Combo
@@ -247,6 +245,7 @@ export function PhoneField({ form, name, codeName, label, required, hint, exampl
           autoComplete="tel-national"
           className="vr-digits"
           aria-label={label}
+          placeholder={example ? `e.g. ${example}` : undefined}
           maxLength={max}
           value={form.values[name]}
           onChange={(e) => form.set(name, e.target.value.replace(/\D/g, "").slice(0, max))}

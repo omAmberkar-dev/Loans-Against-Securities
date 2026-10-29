@@ -47,6 +47,7 @@ import {
   reconcile,
   sanctionOptions,
 } from "./receiptOptions.js";
+import { defaultCompanyCode } from "../../utils/companyCode.js";
 import "./collections.css";
 
 /* A new row. UTR Type starts at RTGS, as in the reference screen; it can be changed. */
@@ -134,6 +135,11 @@ export function CreateReceiptTab() {
     () => companyOptions(lookups.companies),
     [lookups.companies],
   );
+  // A new batch opens on 9990 when SAP lists it; a receipt being corrected keeps its own.
+  useEffect(() => {
+    if (!companyCode && !editing && lookups.companies?.length)
+      pickCompany(defaultCompanyCode(lookups.companies));
+  }, [lookups.companies]);
   const customers = useMemo(
     () => customerOptions(pools.partners, pools.sanctions, companyCode),
     [pools, companyCode],

@@ -104,51 +104,68 @@ export function CheckerDecision({ p, onDone }) {
   );
 }
 
-/* The maker corrects an application the checker reversed (pushed back) and sends it back
-   for approval (human, 2026-10-27): its sanction amount, dates and penal interest, filled in
-   as saved. The customer, company code and collateral lines are SAP's keys and rows and stay
-   as they are (proposalResubmit); the max loan the collateral allows still caps the amount. */
-function EditResubmitButton({ p }) {
+/* The loan terms a maker may correct before approval, filled in as saved (human,
+   2026-10-27 / 2026-10-28): the sanction amount, the dates and the penal interest, on one
+   line as on New loan application. The customer, company code and collateral lines are
+   SAP's keys and rows and stay as they are; the max loan the collateral allows still caps
+   the amount. The form keeps what was typed when the save fails. */
+const termFields = (p) => [
+  nf("requested", "Sanction Amount (₹)", {
+    type: "amount",
+    min: 1,
+    minMessage: "Must be at least ₹1.",
+    placeholder: "e.g. 20,00,000 or 20L",
+    row: "terms",
+    check: (v) =>
+      p.maxLoanAmount != null && v.requested > p.maxLoanAmount
+        ? `Cannot exceed the max loan amount of ${indian(p.maxLoanAmount, true)}.`
+        : "",
+  }),
+  nf("startDate", "Start date", { type: "date", row: "terms", width: "132px" }),
+  nf("endDate", "End date", {
+    type: "date",
+    row: "terms",
+    width: "132px",
+    check: (v) => (v.startDate && v.endDate && v.endDate < v.startDate ? "Cannot be before the start date." : undefined),
+  }),
+  nf("penalCharges", "Penal interest (%)", {
+    type: "percent",
+    required: false,
+    placeholder: "e.g. 2%",
+    row: "terms",
+    check: (v) => (v.penalCharges > 50 ? "Cannot be more than 50%." : undefined),
+  }),
+];
+const savedTerms = (p) => ({
+  requested: indian(p.requested),
+  startDate: p.startDate || "",
+  endDate: p.endDate || "",
+  penalCharges: p.penalCharges == null ? "" : p.penalCharges + "%",
+});
+
+/* Edit & Resubmit: an application the checker pushed back goes back for approval
+   (proposalResubmit). Edit: one still pending is corrected in place, on the same SAP row,
+   and stays in the checker's queue (proposalEdit). */
+function EditTermsButton({ p, resubmit }) {
   const { form, setModal } = useWorkspace();
   const edit = () =>
     form(
-      "Edit & resubmit application",
-      "proposalResubmit",
-      [
-        nf("requested", "Sanction Amount (₹)", {
-          type: "amount",
-          min: 1,
-          minMessage: "Must be at least ₹1.",
-          placeholder: "e.g. 20,00,000 or 20L",
-          check: (v) =>
-            p.maxLoanAmount != null && v.requested > p.maxLoanAmount
-              ? `Cannot exceed the max loan amount of ${indian(p.maxLoanAmount, true)}.`
-              : "",
-        }),
-        nf("startDate", "Start date", { type: "date" }),
-        nf("endDate", "End date", {
-          type: "date",
-          check: (v) => (v.startDate && v.endDate && v.endDate < v.startDate ? "Cannot be before the start date." : undefined),
-        }),
-        nf("penalCharges", "Penal interest (%)", {
-          type: "percent",
-          required: false,
-          placeholder: "e.g. 2%",
-          check: (v) => (v.penalCharges > 50 ? "Cannot be more than 50%." : undefined),
-        }),
-      ],
-      {
-        requested: indian(p.requested),
-        startDate: p.startDate || "",
-        endDate: p.endDate || "",
-        penalCharges: p.penalCharges == null ? "" : p.penalCharges + "%",
-      },
+      resubmit ? "Edit & resubmit application" : `Edit application ${p.sapSrNo || p.id}`,
+      resubmit ? "proposalResubmit" : "proposalEdit",
+      termFields(p),
+      savedTerms(p),
       { id: p.id },
       () => setModal({ type: "proposal", id: p.id }),
       undefined,
-      "Resubmit for approval",
+      resubmit ? "Resubmit for approval" : "Save changes",
     );
-  return <Button onClick={edit}>Edit &amp; Resubmit</Button>;
+  return resubmit ? (
+    <Button onClick={edit}>Edit &amp; Resubmit</Button>
+  ) : (
+    <Button secondary onClick={edit} tip="Correct the amount, dates or penal interest before the checker decides">
+      Edit
+    </Button>
+  );
 }
 
 export function proposalDetail(workspace) {
@@ -261,8 +278,8 @@ export function proposalDetail(workspace) {
             plain
           />
           {details([
-            ["Total collateral value (₹)", p.collateralValue != null && money(p.collateralValue)],
-            ["Max loan amount (₹)", p.maxLoanAmount != null && money(p.maxLoanAmount)],
+            ["Total collateral value (₹)", p.collateralValue != null && money(p.collateralValue), "is-total"],
+            ["Max loan amount (₹)", p.maxLoanAmount != null && money(p.maxLoanAmount), "is-total"],
           ])}
         </>,
       )}
@@ -277,19 +294,16 @@ export function proposalDetail(workspace) {
         "Loan terms",
       )}
       {/* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */}
-      {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" />)}
+      {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" highlightTotals />)}
     </>
   );
   actions = (
     <>
       {checker && <CheckerDecision p={p} />}
-      {/* The maker sees the checker's Approve on a pending application, disabled. */}
-      {!checker && maker && pendingApproval(p) && (
-        <Button disabled tip="Only a checker can approve an application">
-          Approve
-        </Button>
-      )}
-      {maker && p.returned && <EditResubmitButton p={p} />}
+      {/* No Approve for the maker (human, 2026-10-28): the checker's alone, and the
+          server refuses it to a maker too (proposalAdvance). The maker may edit a pending one. */}
+      {maker && pendingApproval(p) && !p.approvedBy && <EditTermsButton p={p} />}
+      {maker && p.returned && <EditTermsButton p={p} resubmit />}
       {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
       {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>

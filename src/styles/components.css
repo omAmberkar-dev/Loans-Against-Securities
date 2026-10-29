@@ -1138,10 +1138,10 @@ tfoot td {
 
 /* ── Field / Form (components/Field.jsx, Form.jsx, FormSection.jsx) ──── */
 .form-grid {
-  --form-pad: var(--space-6);
+  --form-pad: 10px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px var(--space-5);
+  gap: 6px 10px;
   align-items: start;
 }
 /* A wide dialog's form takes three fields a row: a third fewer rows to scroll (human, 2026-10-28). */
@@ -1166,7 +1166,7 @@ tfoot td {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -1251,7 +1251,7 @@ tfoot td {
 /* In a dialog form, a section heading is a tinted header row across the surface. */
 .modal form .form-grid > .form-section {
   margin: 0 calc(var(--form-pad) * -1);
-  padding: 7px var(--form-pad);
+  padding: 5px var(--form-pad);
   border-top: 1px solid var(--divider);
   border-bottom: 1px solid var(--divider);
   background: var(--surface-head);
@@ -1262,7 +1262,7 @@ tfoot td {
   border-top: 0;
 }
 .modal form .form-grid > .form-section:not(:first-child) {
-  margin-top: var(--space-2);
+  margin-top: 4px;
 }
 
 /* ── Detail views (modals/details/*) ─────────────────────────────────── */
@@ -1709,6 +1709,41 @@ tfoot td {
     transform: translateY(8px);
   }
 }
+/* A compact toast (human, 2026-10-28): smaller icon and padding, the SAP number in figures. */
+.toast {
+  gap: 10px;
+  padding: 8px 10px 8px 8px;
+  line-height: 1.45;
+  font-weight: 550;
+}
+.toast-icon {
+  width: 26px;
+  height: 26px;
+}
+.toast-number {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  user-select: all;
+}
+.toast-close {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.toast-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
 
 /* ── Small parts ─────────────────────────────────────────────────────── */
 .avatar {
@@ -1862,4 +1897,77 @@ tfoot td {
 }
 .vpn-down b {
   white-space: nowrap;
+}
+
+/* ── Compact form inputs (human, 2026-10-28) ─────────────────────────────
+   Dialog forms (New loan application, Edit, the checker's remarks), the customer
+   request screen and the drawdown pop-ups: 28px controls and 12px type, so related
+   fields fit a row and the forms scroll less. Only the height and type change: the
+   horizontal padding stays the base one, so the read-only lock and amount alignment
+   are untouched. Pick lists (Combo) match the inputs beside them. */
+:is(.modal form, .vr-screen, .ld-modal, .dd-approval) :is(input:not([type="checkbox"]):not([type="radio"]), select, .combo-trigger) {
+  min-height: var(--control-height-sm);
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: var(--text-sm);
+}
+:is(.modal form, .vr-screen, .ld-modal, .dd-approval) textarea {
+  min-height: 56px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-size: var(--text-sm);
+}
+:is(.modal form, .vr-screen, .ld-modal) .field > span {
+  font-size: var(--text-xs);
+}
+.vr-screen :is(.vr-inline .button.small, .vr-verified, .vr-code) {
+  min-height: var(--control-height-sm);
+}
+.vr-screen .vr-drop {
+  min-height: 32px;
+}
+
+/* A line of fields sharing one row of the form (Form.jsx `row`): the Sanction Amount,
+   the narrow dates and the penal interest. */
+.form-row {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: inherit;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .form-row {
+    grid-template-columns: 1fr 1fr !important;
+  }
+}
+@media (max-width: 480px) {
+  .form-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Total rows and total figures of the sanction (human, 2026-10-28): #FFFFCC, with dark
+   figures on it in either theme so they stay readable. */
+.total-row td,
+tfoot tr.total-row td {
+  background: #ffffcc;
+  color: #1d2433;
+}
+.field.is-total .readonly-control input {
+  background: #ffffcc;
+  border-color: #e3d98a;
+  color: #1d2433;
+  font-weight: 700;
+}
+.field.is-total .readonly-control > svg {
+  color: #6b6340;
+}
+.details-grid > div.is-total {
+  padding: 4px 8px;
+  border-left-color: #d8c75a;
+  border-radius: 4px;
+  background: #ffffcc;
+}
+.details-grid > div.is-total :is(dt, dd) {
+  color: #1d2433;
 }

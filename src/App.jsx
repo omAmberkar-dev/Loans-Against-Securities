@@ -168,7 +168,8 @@ export function App() {
   }, [user]);
   useEffect(() => {
     if (notice) {
-      const t = setTimeout(() => setNotice(""), 4500);
+      // Long enough to read (and copy) an SAP number when the message carries one.
+      const t = setTimeout(() => setNotice(""), /SAP [A-Za-z ]*No\.:/.test(notice) ? 9000 : 4500);
       return () => clearTimeout(t);
     }
   }, [notice]);

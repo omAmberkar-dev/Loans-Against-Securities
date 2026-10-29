@@ -1,5 +1,6 @@
 /* Small pieces the Customer Onboarding Approvals queue and its popup share. */
 import React from "react";
+import { statusText } from "../../utils/lasStatus.js";
 
 export const initials = (value) => {
   const parts = String(value).trim().split(/\s+/).filter(Boolean);
@@ -18,7 +19,7 @@ export function StatusBadge({ value, bordered }) {
   return (
     <span className={`cq-badge ${statusTone(value)}${bordered ? " bordered" : ""}`}>
       <i />
-      {value}
+      {statusText(value)}
     </span>
   );
 }

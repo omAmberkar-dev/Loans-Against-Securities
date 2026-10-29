@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertCircle, CheckCircle2, Clock, Info, MinusCircle } from "lucide-react";
+import { statusText } from "../utils/lasStatus.js";
 /*
  * A status pill. The colour lives in the pill's tint and its icon; the words stay black
  * (light) or white (dark), and the icon repeats the meaning for anyone who cannot tell
@@ -31,7 +32,7 @@ export function StatusBadge({ children, tone }) {
   return (
     <span className={"badge " + t}>
       <Icon size={12} strokeWidth={2.4} aria-hidden="true" />
-      {children}
+      {statusText(children)}
     </span>
   );
 }

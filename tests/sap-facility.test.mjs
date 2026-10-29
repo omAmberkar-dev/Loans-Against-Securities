@@ -48,9 +48,9 @@ const lists = {
     status: 200,
     body: {
       value: [
-        { SecurityClass: "200300", ProductCategory: "40", ProductType: "22B", ShortName: "Prime 8.5% NCD", LongName: "Prime Industries 8.5% NCD 2029", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 },
-        { SecurityClass: "200301", ProductCategory: "40", ProductType: "22B", ShortName: "Acme 9% NCD", LongName: "Acme Infra 9% NCD 2030", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE009A07021", Ltv: 40 },
-        { SecurityClass: "200302", ProductCategory: "40", ProductType: "22B", ShortName: "No T002 row", LongName: "No T002 row", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "", Ltv: 0 },
+        { SecurityClass: "200300", ProductCategory: "40", ProductType: "23B", ShortName: "Prime 8.5% NCD", LongName: "Prime Industries 8.5% NCD 2029", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 },
+        { SecurityClass: "200301", ProductCategory: "40", ProductType: "23B", ShortName: "Acme 9% NCD", LongName: "Acme Infra 9% NCD 2030", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE009A07021", Ltv: 40 },
+        { SecurityClass: "200302", ProductCategory: "40", ProductType: "23B", ShortName: "No T002 row", LongName: "No T002 row", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "", Ltv: 0 },
       ],
     },
   }),
@@ -76,8 +76,8 @@ const application = () => ({
   penalCharges: 2,
   collateralLines: [
     // collateralValue is per unit: 20,000 × 1,500 = 3Cr and 10,000 × 1,800 = 1.8Cr.
-    { productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 1500, ltvPercent: 50 },
-    { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 10000, collateralValue: 1800, ltvPercent: 40 },
+    { productType: "23B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 1500, ltvPercent: 50 },
+    { productType: "23B", entitySet: "Bond", securityClass: "200301", quantity: 10000, collateralValue: 1800, ltvPercent: 40 },
   ],
   loanType: "LAS",
 });
@@ -278,8 +278,8 @@ test("the checker's approval: a security deal per collateral line, then the faci
     const today = new Date().toISOString().slice(0, 10);
     // Each deal: the line's units at its per-unit value; PaymentAmount = units × price.
     assert.deepEqual(dealPosts(fake), [
-      { CompanyCode: "1000", ProductType: "22B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200300", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 20000, Price: 1500, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 30000000 },
-      { CompanyCode: "1000", ProductType: "22B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200301", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 10000, Price: 1800, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 18000000 },
+      { CompanyCode: "1000", ProductType: "23B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200300", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 20000, Price: 1500, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 30000000 },
+      { CompanyCode: "1000", ProductType: "23B", TransactionType: "100", Partner: "0700000121", SecurityClass: "200301", SecuritiesAccount: "1000", ValuationClass: "3", ContractDate: today, PositionValueDate: today, CalculationDate: today, PaymentDate: today, NumberOfUnits: 10000, Price: 1800, PriceUnit: "INR", PaymentCurrency: "INR", PaymentAmount: 18000000 },
     ]);
     assert.deepEqual(
       pre.securityDeals.map(({ securityClass, number, recorded }) => ({ securityClass, number, recorded })),
@@ -290,8 +290,8 @@ test("the checker's approval: a security deal per collateral line, then the faci
     assert.deepEqual(
       fake.state.requests.filter((r) => /LasSanctionCollateral/.test(r.path)).map((r) => [decodeURIComponent(r.path.split("/").pop()), r.payload, r.ifMatch]),
       [
-        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200300')", { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" }, 'W/"line-200300"'],
-        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200301')", { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200301", Quantity: 10000, Currency: "INR" }, 'W/"line-200301"'],
+        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200300')", { PurCoCode: "1000", PurPrdType: "23B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" }, 'W/"line-200300"'],
+        ["LasSanctionCollateral(CompanyCode='1000',SrNo='10000004',Security='200301')", { PurCoCode: "1000", PurPrdType: "23B", PurTransaction: "16200301", Quantity: 10000, Currency: "INR" }, 'W/"line-200301"'],
       ],
     );
     // Stage 3: the facility's number and Status 02, with the row's ETag.
@@ -473,7 +473,7 @@ test("a line SAP already records a deal on is skipped: never a second deal", asy
   await live(async (fake, cfg) => {
     const s = seed();
     const p = await pendingApproval(s, cfg);
-    heldLines = [{ Security: "200300", PurTransaction: "1000012", PurCoCode: "1000", PurPrdType: "22B", Quantity: 20000 }, { Security: "200301", PurTransaction: "" }];
+    heldLines = [{ Security: "200300", PurTransaction: "1000012", PurCoCode: "1000", PurPrdType: "23B", Quantity: 20000 }, { Security: "200301", PurTransaction: "" }];
     const sent = fake.state.requests.length;
     const pre = await approve(s, p.id, cfg);
     assert.deepEqual(dealPosts(fake).map((d) => d.SecurityClass), ["200301"], "one deal, for the line without one");
@@ -501,7 +501,7 @@ test("a deal whose line SAP will not save is kept; the next Approve repeats only
       await approve(s, p.id, cfg);
       // Retry: line 1's write only (same values), then the facility and the row; no deal.
       assert.deepEqual(writeOrder(fake).slice(sent), ["PATCH LasSanctionCollateral", "Facility", "PATCH LasSanction"]);
-      assert.deepEqual(fake.state.requests[sent].payload, { PurCoCode: "1000", PurPrdType: "22B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" });
+      assert.deepEqual(fake.state.requests[sent].payload, { PurCoCode: "1000", PurPrdType: "23B", PurTransaction: "16200300", Quantity: 20000, Currency: "INR" });
       assert.equal(dealPosts(fake).length, 2);
     },
     {
@@ -595,7 +595,7 @@ test("collateral lines are the collateral master's securities, lent against at t
     // lent against at the LTV SAP holds. The stock and the bond without a row are not there.
     assert.deepEqual(
       pre.collateralMaster.map((r) => [r.id, r.productType, r.ltvPercent, r.lendable]),
-      [["Bond/200300", "22B", 50, true], ["Bond/200301", "22B", 40, true]],
+      [["Bond/200300", "23B", 50, true], ["Bond/200301", "23B", 40, true]],
     );
     const next = structuredClone(s);
     const { id } = command(next, maker, "proposalCreate", b, pre);
@@ -608,7 +608,7 @@ test("collateral lines are the collateral master's securities, lent against at t
         ["Bond", "200301", "Acme Infra 9% NCD 2030", 10000, 18000000, 40, 7200000],
       ],
     );
-    assert.deepEqual([p.collateralType, p.collateralValue, p.maxLoanAmount, p.ltvPercent], ["22B", 48000000, 22200000, 46.25]);
+    assert.deepEqual([p.collateralType, p.collateralValue, p.maxLoanAmount, p.ltvPercent], ["23B", 48000000, 22200000, 46.25]);
     const refused = (lines, message, state = s) =>
       assert.throws(() => command(structuredClone(state), maker, "proposalCreate", { ...b, collateralLines: lines }, pre), message);
     const [line] = b.collateralLines;
@@ -616,9 +616,11 @@ test("collateral lines are the collateral master's securities, lent against at t
     refused([{ ...line, ltvPercent: 80 }], /now 50% in the collateral master/);
     // A bond without a T002 row, and a stock even with an LTV LAS keeps, are not in the master.
     refused([{ ...line, securityClass: "200302", ltvPercent: undefined }], /select a security from the collateral master/);
-    refused([{ productType: "01A", entitySet: "Stock", securityClass: "100010", quantity: 1, collateralValue: 100 }], /select a security from the collateral master/);
+    refused([{ productType: "23C", entitySet: "Stock", securityClass: "100010", quantity: 1, collateralValue: 100 }], /select a security from the collateral master/);
     refused([{ ...line, securityClass: "999999" }], /select a security from the collateral master/);
-    refused([{ ...line, productType: "26B" }], /not of product type 26B/);
+    refused([{ ...line, productType: "23C" }], /not of product type 23C/);
+    // Only Equity (23C) and Mutual Fund (23B) may be lent against (2026-10-28).
+    refused([{ ...line, productType: "26B" }], /must be Equity \(23C\) or Mutual Fund \(23B\)/);
     refused([line, line], /already listed/);
     // The requested amount can never exceed the max loan (2,22,00,000 here).
     assert.throws(() => command(structuredClone(s), maker, "proposalCreate", { ...b, requested: 22200001 }, pre), /Requested amount cannot exceed the max loan amount of ₹2,22,00,000/);

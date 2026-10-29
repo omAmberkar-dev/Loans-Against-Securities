@@ -282,7 +282,8 @@ test("the maker sees a SAP-reversed request in Reversed and can edit it before r
   await app.until(() => app.doc.querySelector(".cq-identity"), "the maker queue");
   app.byText(".cq-status-tabs button", "Reversed (1)").click();
   await app.until(() => app.doc.querySelector(".cq-identity"), "the reversed request");
-  assert.match(app.doc.querySelector(".cq-table tbody tr").textContent, /Reversed/);
+  // The status column reads "Correction Required" for SAP's Reversed (lasStatus.js statusText).
+  assert.match(app.doc.querySelector(".cq-table tbody tr").textContent, /Correction Required/);
   app.doc.querySelector(".cq-identity").click();
   await app.until(() => app.byText(".cq-banner-note button", "Edit & Reapply"), "the reapply action");
   assert.match(app.doc.querySelector(".cq-banner-note").textContent, /PIN code does not match/);
@@ -308,7 +309,7 @@ test("with SAP as the store the queue offers Approve only, and a SAP failure sho
   await app.until(() => app.doc.querySelector(".cq-identity"), "the queue");
   // The same status tabs as every stage, without Reversed and Rejected (SAP keeps neither here).
   assert.deepEqual([...app.doc.querySelectorAll(".cq-status-tabs button")].map((b) => b.textContent), ["Pending (1)", "Approved (0)", "All (1)"]);
-  assert.ok(!app.byText(".cq-panel-head button", "Reject"), "no Reject while SAP has no status fields");
+  assert.ok(!app.byText(".cq-toolbar-end button", "Reject"), "no Reject while SAP has no status fields");
   app.doc.querySelector(".cq-identity").click();
   await app.until(() => app.doc.querySelector(".cq-dialog-foot"), "the record");
   const foot = app.doc.querySelector(".cq-dialog-foot").textContent;

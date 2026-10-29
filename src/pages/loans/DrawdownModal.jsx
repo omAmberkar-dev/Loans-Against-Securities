@@ -179,8 +179,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             ))}
           </div>
           <div role="tabpanel" aria-label={TABS[0]} hidden={tab !== TABS[0]}>
-          <h3 className="section-label">Transaction Details</h3>
-          <div className="ld-grid two">
+          <section className="ld-section">
+          <h3>Transaction Details</h3>
+          <div className="ld-grid four">
             <Field label="Co. Code" value={facility.coCode} readOnly />
             <Field label="Product Type" required>
               <Combo
@@ -208,12 +209,14 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                 err("productType")
               )}
             </Field>
-            <Field label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
+            <Field label="Business Partner" className="ld-wide" value={`${facility.bp} - ${facility.bpName}`} readOnly />
             <Field label="Facility No" value={facility.facilityNo} readOnly />
           </div>
+          </section>
 
-          <h3 className="section-label">Amount and Term</h3>
-          <div className="ld-grid two">
+          <section className="ld-section">
+          <h3>Amount and Term</h3>
+          <div className="ld-grid four">
             <Field label="Start Date" required>
               <input type="date" value={form.startDate} onChange={set("startDate")} />
               {err("startDate")}
@@ -245,9 +248,11 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             </Field>
             <Field label="Currency" value={facility.currency} readOnly />
           </div>
+          </section>
 
-          <h3 className="section-label">Interest Details</h3>
-          <div className="ld-grid two">
+          <section className="ld-section">
+          <h3>Interest Details</h3>
+          <div className="ld-grid four">
             <Field label="Interest Category" required>
               <Combo label="Interest Category" options={INTEREST_CATEGORIES} value={form.interestCategory} onChange={pick("interestCategory")} />
               {err("interestCategory")}
@@ -269,6 +274,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               Month End
             </label>
           </div>
+          </section>
           </div>
 
           {!request && (

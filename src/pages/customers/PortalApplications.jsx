@@ -10,7 +10,8 @@
  * name opens the application (PortalApplicationDialog.jsx).
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Inbox, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, RefreshCw, Search } from "lucide-react";
+import { Illustration } from "../../components/Illustration.jsx";
 import { getPortalApplications } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import {
@@ -235,7 +236,7 @@ export function PortalApplications() {
                       className="cq-empty-cell"
                     >
                       <div className="cq-empty">
-                        <Inbox size={26} strokeWidth={1.5} />
+                        <Illustration name={search ? "search" : "onboarding"} size={104} />
                         <b>
                           {search ? "No matching applications" : EMPTY[tab][0]}
                         </b>

@@ -33,6 +33,8 @@ const SAP_ACTIONS = new Set([
   "proposalCreate",
   "proposalAdvance",
   "proposalResubmit",
+  // The maker's edit of a pending application: the same SAP row, still Status 01.
+  "proposalEdit",
   // The checker's Reject and Return: the row's Status 03 / 04 (loan-sanction.mjs).
   "proposalReject",
   "proposalReverse",
@@ -127,7 +129,7 @@ export async function runCommand({ req, res, user: u }) {
      checker's Reject sets it to 03 and Return to 04, with the remarks when SAP has a field
      for them. An approval updated the row itself (facility.mjs), and every other action
      wrote SAP already. The rules ran first (command), so SAP gets only a valid decision. */
-  const DECIDED = { proposalResubmit: "resubmission", proposalReject: "rejection", proposalReverse: "return to the maker" };
+  const DECIDED = { proposalResubmit: "resubmission", proposalEdit: "changes", proposalReject: "rejection", proposalReverse: "return to the maker" };
   if (DECIDED[b.action]) {
     const p = s.proposals.find((x) => x.id === payload.id);
     const service = sapLasSanctionService();
@@ -137,6 +139,13 @@ export async function runCommand({ req, res, user: u }) {
       console.error(`SAP_LAS_SANCTION_SYNC_FAILED ${b.action} application=${payload.id}: ${e.message}`);
       throw new DomainError(`SAP did not take the ${DECIDED[b.action]} (Sanction Request No. ${p?.sapSrNo}): ${e.message}`, e.status || 502);
     }
+    if (b.action === "proposalEdit")
+      return sendJson(res, 200, {
+        ok: true,
+        ...result,
+        srNo: p.sapSrNo,
+        message: `Application updated successfully. SAP Sanction Request No.: ${p.sapSrNo}. It is still waiting for the checker's approval.`,
+      });
     if (b.action !== "proposalResubmit") {
       const kept = remarksPropertyOf(service)
         ? "The remarks are kept with it."
@@ -171,7 +180,7 @@ export async function runCommand({ req, res, user: u }) {
       // The collateral lines not stamped with the Sanction No (facility.mjs stage 4): said, not failed.
       ...(pre.collateralWarning && { warning: pre.collateralWarning }),
       email: { ...email, note: mailNote(email, "Sanction Memo") },
-      message: `Successfully approved. Sanction No ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
+      message: `Sanction approved successfully. SAP Sanction No.: ${pre.facility.number} (SAP facility, company code ${pre.facility.companyCode}).`,
     });
   }
   /* An application saved or deleted names its SAP row. */
@@ -183,7 +192,7 @@ export async function runCommand({ req, res, user: u }) {
       message:
         b.action === "proposalDelete"
           ? `Application deleted, with its SAP row ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`
-          : `Application saved. Sanction Request No. ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}).`,
+          : `Sanction created successfully. SAP Sanction Request No.: ${pre.lasSanction.srNo} (company code ${pre.lasSanction.companyCode}). It is waiting for the checker's approval.`,
     });
   /* A drawdown approved names its TRM deal. */
   if (pre?.instrument) {
@@ -200,7 +209,7 @@ export async function runCommand({ req, res, user: u }) {
       transactionNo: pre.instrument.number,
       email: { ...email, note: mailNote(email, "Drawdown Memo") },
       message:
-        `Drawdown approved. Drawdown No ${pre.instrument.number} (Interest Rate Instrument) created in SAP (company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest. ` +
+        `Drawdown approved successfully. SAP Drawdown No.: ${pre.instrument.number} (Interest Rate Instrument, company code ${pre.instrument.companyCode}), ${pre.instrument.frequency} interest. ` +
         (pre.instrument.settled
           ? `Deal settled. ${disbursedText(pre.instrument)}`
           : `Not settled in SAP: ${pre.instrument.settleError || "SAP did not settle it."} Its flows stay blocked for posting until the deal is settled; LAS settles and disburses it automatically once SAP allows.`),
@@ -218,7 +227,7 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       srNo: pre.lasDrawdown.srNo,
-      message: `Drawdown created. Drawdown Request ID: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}).`,
+      message: `Drawdown created successfully. SAP Drawdown Request No.: ${pre.lasDrawdown.srNo} (company code ${pre.lasDrawdown.companyCode}). It is waiting for the checker's approval.`,
     });
   /* Receipts name the numbers SAP gave them (ZFS_LAS03). */
   if (pre?.receipts)

@@ -40,7 +40,7 @@ export function Navbar() {
         </span>
         <div>
           <strong>LAS Central</strong>
-          <small>Loan against securities</small>
+          <small> <b>L</b>oan <b>A</b>gainst <b>S</b>securities</small>
         </div>
       </a>
       <div className="topbar-tools">

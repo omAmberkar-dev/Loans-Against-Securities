@@ -17,7 +17,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Inbox,
   RotateCcw,
   Search,
   Undo2,
@@ -40,6 +39,8 @@ import {
 import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
 import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
 import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
+import { Illustration } from "../../components/Illustration.jsx";
+import { statusText } from "../../utils/lasStatus.js";
 
 import {
   LayoutToolbar,
@@ -50,16 +51,21 @@ import { sortRows } from "../../tables/layout.js";
 const ROWS = [10, 25, 50, 100];
 
 /* The table's columns (the vendor screen's glance columns, with the customer's own fields). */
+/* SAP Request No.: the request's RequestID, numbered by SAP when the row is saved. SAP
+   Customer No.: the business partner SAP created at the checker's approval, never shown
+   before it exists (sapCustomerText). Neither is the registration number. */
 const COLUMNS = [
-  { key: "name", label: "Customer Legal Name", width: "19%" },
-  { key: "type", label: "Customer Type", width: "10%" },
-  { key: "registrationNumber", label: "Registration No", width: "11%" },
-  { key: "gstin", label: "GSTIN", width: "11%" },
-  { key: "city", label: "City", width: "8%" },
-  { key: "phone", label: "Contact No", width: "10%" },
-  { key: "email", label: "Email", width: "12%" },
-  { key: "createdBy", label: "Maker", width: "6%" },
-  { key: "status", label: "Status", width: "9%" },
+  { key: "name", label: "Customer Legal Name", width: "17%" },
+  { key: "id", label: "SAP Request No.", width: "9%" },
+  { key: "sapCustomerText", label: "SAP Customer No.", width: "9%" },
+  { key: "type", label: "Customer Type", width: "8%" },
+  { key: "registrationNumber", label: "Registration No", width: "9%" },
+  { key: "gstin", label: "GSTIN", width: "10%" },
+  { key: "city", label: "City", width: "7%" },
+  { key: "phone", label: "Contact No", width: "8%" },
+  { key: "email", label: "Email", width: "10%" },
+  { key: "createdBy", label: "Maker", width: "5%" },
+  { key: "status", label: "Status", width: "8%" },
 ];
 const FILTERS = [
   { key: "type", label: "Customer Type" },
@@ -73,9 +79,15 @@ const FILTERS = [
  * reversed approvals; a request "Returned" in the local store counts there too.
  */
 
+/* The SAP customer number, or why there is none yet: SAP assigns it only when the
+   checker approves the request, so nothing is shown in its place before then. */
+export const sapCustomerText = (r) =>
+  r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending approval");
 /* A request as one flat row: what the table shows, sorts and searches. */
 const toRow = (r) => ({
   id: r.id,
+  sapCustomerText: sapCustomerText(r),
+  sapCustomer: r.sapCustomer,
   name: r.name,
   type: r.type,
   registrationNumber: r.values.registrationNumber,
@@ -87,7 +99,7 @@ const toRow = (r) => ({
   status: r.status,
   request: r,
 });
-const SEARCH_KEYS = ["id", "name", "pan", "gstin", "email", "phone", "city"];
+const SEARCH_KEYS = ["id", "sapCustomer", "name", "pan", "gstin", "email", "phone", "city"];
 
 function pageNumbers(current, count) {
   const cur = current + 1;
@@ -654,7 +666,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                           className="cq-empty"
                           style={{ minHeight: size * 44 }}
                         >
-                          <Inbox size={26} strokeWidth={1.5} />
+                          <Illustration name={hasCriteria ? "search" : "onboarding"} size={104} />
                           <b>{empty[0]}</b>
                           <span>{empty[1]}</span>
                         </div>
@@ -679,7 +691,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                               ) : (
                                 <span
                                   className={"cq-done " + statusTone(r.status)}
-                                  title={r.status}
+                                  title={statusText(r.status)}
                                 >
                                   {r.status === "Rejected" ? (
                                     <XCircle size={17} />
@@ -718,6 +730,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                 </button>
                               ) : c.key === "status" ? (
                                 <StatusBadge value={r.status} />
+                              ) : c.key === "sapCustomerText" ? (
+                                <span className={r.sapCustomer ? "cq-sapno" : "cq-sapno pending"}>
+                                  {r.sapCustomerText}
+                                </span>
+                              ) : c.key === "id" ? (
+                                <span className="cq-sapno">{r.id}</span>
                               ) : (
                                 r[c.key]
                               )}

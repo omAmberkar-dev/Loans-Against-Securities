@@ -120,7 +120,8 @@ async function openScreen() {
   };
   const button = (text) => [...doc.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent.trim()) === text);
   const error = (name) => doc.querySelector(`[data-field="${name}"] small[role=alert]`)?.textContent || "";
-  const hint = (name) => [...doc.querySelectorAll(`[data-field="${name}"] small:not([role])`)].map((s) => s.textContent).join(" | ");
+  // A field's hint is its tooltip (data-tip) since 2026-10-28, not a line under it.
+  const hint = (name) => doc.querySelector(`[data-field="${name}"]`)?.getAttribute("data-tip") || "";
   const pick = async (name, text) => {
     doc.querySelector(`[data-field="${name}"] .combo-trigger`).click();
     await until(() => doc.querySelector(".combo-panel"), `${name} list`);

@@ -18,6 +18,7 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import {
   collateralMasterRecords,
+  createProductTypeOptions,
   productTypeOptions,
 } from "../forms/collateralMaster.js";
 import { nf } from "../forms/fields.js";
@@ -41,10 +42,10 @@ function collateralFields(editing) {
           hint: "SAP does not allow the product type to change.",
           tip: "Fixed once the security class exists in SAP",
         })
-      : // SAP's product types (ZFS_SD_TRMMASTER); the code is submitted.
+      : // 23B Mutual Fund and 23C Equity only, as SAP returns them; the code is submitted.
         nf("productType", "Product type", {
-          load: productTypeOptions,
-          empty: "SAP returned no product types.",
+          load: createProductTypeOptions,
+          empty: "SAP returned neither 23B (Mutual Fund) nor 23C (Equity).",
           combo: true,
         }),
     nf("isin", "ISIN", {

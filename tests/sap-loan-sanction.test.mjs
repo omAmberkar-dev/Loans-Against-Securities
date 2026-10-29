@@ -29,15 +29,15 @@ const sets = {
     status: 200,
     body: {
       value: [
-        { SecurityClass: "200300", ProductCategory: "40", ProductType: "22B", ShortName: "Prime 8.5% NCD", LongName: "Prime Industries 8.5% NCD 2029", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 },
-        { SecurityClass: "200301", ProductCategory: "40", ProductType: "22B", ShortName: "Acme 9% NCD", LongName: "Acme Infra 9% NCD 2030", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE009A07021", Ltv: 40 },
+        { SecurityClass: "200300", ProductCategory: "40", ProductType: "23B", ShortName: "Prime 8.5% NCD", LongName: "Prime Industries 8.5% NCD 2029", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE002A07018", Ltv: 50 },
+        { SecurityClass: "200301", ProductCategory: "40", ProductType: "23B", ShortName: "Acme 9% NCD", LongName: "Acme Infra 9% NCD 2030", Issuer: "700000121", NominalValue: 1000, IssueCurrency: "INR", IssueStart: "2024-01-01", Status: "1", Isin: "INE009A07021", Ltv: 40 },
       ],
     },
   }),
   // The row by key, as LasSanction answers a GET: the ETag is in the body.
   [ROW]: { status: 200, body: { CompanyCode: "1000", SrNo: "10000004", "@odata.etag": ETAG } },
 };
-const line = { productType: "22B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 1500, ltvPercent: 50 }; // per unit: 20,000 × 1,500 = 3Cr
+const line = { productType: "23B", entitySet: "Bond", securityClass: "200300", quantity: 20000, collateralValue: 1500, ltvPercent: 50 }; // per unit: 20,000 × 1,500 = 3Cr
 const application = (extra = {}) => ({
   companyCode: "1000",
   partner: "0700000121",
@@ -92,7 +92,7 @@ test("the application maps onto LasSanction; its collateral lines onto LasSancti
     startDate: "2026-10-01",
     endDate: "",
     currency: "INR",
-    collateralLines: [{ productType: "22B", securityClass: "200300", quantity: 20000 }],
+    collateralLines: [{ productType: "23B", securityClass: "200300", quantity: 20000 }],
     collateralValue: 30000000,
     ltvPercent: 50,
     maxLoanAmount: 15000000,
@@ -138,7 +138,7 @@ test("saving an application in live mode creates its SAP row, then one T003 row 
   await live(async (fake, cfg) => {
     const s = seed();
     const b = application({
-      collateralLines: [line, { productType: "22B", entitySet: "Bond", securityClass: "200301", quantity: 5, collateralValue: 200000, ltvPercent: 40 }],
+      collateralLines: [line, { productType: "23B", entitySet: "Bond", securityClass: "200301", quantity: 5, collateralValue: 200000, ltvPercent: 40 }],
     });
     const pre = await prepareCommand(s, maker, "proposalCreate", b, cfg);
     assert.deepEqual(pre.lasSanction, { srNo: "10000004", companyCode: "1000", lines: 2 });
