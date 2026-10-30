@@ -313,10 +313,11 @@ export function CheckboxField({ form, name, label, description, onClick }) {
 }
 
 /* A titled card of fields, three to a row (two on a tablet, one on a phone). */
-export function Section({ title, subtitle, children, columns = true }) {
+/* `grid`: an extra class for the section's grid (a row laid out its own way). */
+export function Section({ title, subtitle, children, columns = true, grid = "" }) {
   return (
     <Panel title={title} subtitle={subtitle} className="vr-section">
-      <div className={columns ? "vr-body form-grid cols-3" : "vr-body"}>{children}</div>
+      <div className={(columns ? "vr-body form-grid cols-3" : "vr-body") + (grid ? " " + grid : "")}>{children}</div>
     </Panel>
   );
 }

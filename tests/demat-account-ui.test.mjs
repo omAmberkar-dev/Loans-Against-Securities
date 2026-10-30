@@ -255,10 +255,10 @@ test("step 1 has a Demat Account Details section just after the customer informa
   assert.equal(a.panel("Demat Account Details"), undefined, "not on the Bank step");
   assert.equal(a.field("dpId"), null);
   for (const name of ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"]) a.type(name, VALID[name]);
-  // Two rows of three: holder, bank, IFSC; then branch, account number, its confirmation.
+  // One line: holder, bank, IFSC, account number, its confirmation; the branch below.
   assert.deepEqual(
     [...a.doc.querySelectorAll('.vr-section [data-field]')].map((f) => f.dataset.field).filter((n) => ["accountHolderName", "bankName", "ifsc", "branchName", "accountNumber", "confirmAccountNumber"].includes(n)),
-    ["accountHolderName", "bankName", "ifsc", "branchName", "accountNumber", "confirmAccountNumber"],
+    ["accountHolderName", "bankName", "ifsc", "accountNumber", "confirmAccountNumber", "branchName"],
   );
   assert.deepEqual([a.field("accountNumber").maxLength, a.field("confirmAccountNumber").maxLength, a.field("ifsc").maxLength], [17, 17, 11]);
   // The account number is typed again, masked; a different one holds the step back.
