@@ -116,6 +116,15 @@
         "LinkFacility": true
       }
     },
+    "trmPosVal": {
+      "table": "SAP standard: TRM transactions with their flows (VTBFHA, VTBFHAPO). Read only, no LAS table.",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmposval26e_o4_api/srvd_a2x/sap/zfs_sd_trmposval26e/0001",
+      "description": "ZFS_SB_TRMPOSVAL26E_O4_API (OData V4, read only) — the service SAP Reporting's transaction pop-up reads: entity set Transaction with _Flow, the deal as FTR_DISPLAY shows it. LAS reads it for the Drawdown No pop-up (integrations/sap/trm-deal.mjs); a deal it does not hold is built from trmIrate, trmDealItem and trmFlowPost"
+    },
     "trmDealItem": {
       "table": "SAP standard: a TRM deal's conditions, flows and payment details. No LAS table.",
       "kind": "odata",

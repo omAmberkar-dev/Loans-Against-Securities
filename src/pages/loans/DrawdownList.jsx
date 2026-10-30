@@ -3,11 +3,13 @@
  * StatusTabs), with one search across every column (no per-column filters: human,
  * 2026-10-27) and sorting.
  * Rows are GET /api/sap/drawdowns records (loanService.js drawdownRows). The Drawdown No (the
- * TRM deal SAP makes on approval) is the link to the drawdown's detail; before approval it
- * reads "Not assigned yet", with why. The Drawdown Request ID is SAP's SrNo; a row SAP has
- * not numbered shows the LAS request it is, marked as such, never an invented
- * number. A reversed drawdown is corrected from its detail (Edit & Resubmit there), as an
- * application is from the Sanction screen; the list has no Action column.
+ * TRM deal SAP makes on approval) opens SAP's display of that deal (trm-deal/DealDialog.jsx,
+ * SAP Reporting's transaction pop-up; human, 2026-10-30); before approval it reads "Not
+ * assigned yet", with why. The Drawdown Request ID is SAP's SrNo and the link to the
+ * drawdown's detail; a row SAP has not numbered shows the LAS request it is, marked as
+ * such, never an invented number. A reversed drawdown is corrected from its detail (Edit &
+ * Resubmit there), as an application is from the Sanction screen; the list has no Action
+ * column.
  */
 import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
@@ -19,6 +21,7 @@ import { INTEREST_CATEGORIES, labelOf } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
+import { DealDialog } from "./trm-deal/DealDialog.jsx";
 
 /* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
@@ -34,7 +37,7 @@ const COLS = [
     "Request source",
     (r) => (r.drawdownNo ? "SAP" : "LAS request; no SAP number"),
   ],
-  // The drawdown's TRM deal, which SAP makes when the checker approves: the link.
+  // The drawdown's TRM deal, which SAP makes when the checker approves: opens SAP's display of it.
   [
     "transactionNo",
     "Drawdown No",
@@ -67,30 +70,38 @@ const COLS = [
   ],
   ["status", "Status", (r) => r.status, "status"],
 ];
-/* The Drawdown No cell: the link to the drawdown's detail. Every row has one; a drawdown
-   SAP has not given its number yet (it does on the checker's approval) says so, and why. */
+/* The Drawdown No cell: the link to SAP's display of the deal. A drawdown SAP has not given
+   its number yet (it does on the checker's approval) says so, and why, as plain text. */
 const NOT_ASSIGNED = "Not assigned yet";
 const notAssignedWhy = (r) =>
   r.status === "Rejected"
     ? "Rejected: SAP gives no Drawdown No"
     : "SAP assigns it when the checker approves";
-function DrawdownNo({ r, onOpen }) {
+function DrawdownNo({ r, onDeal }) {
+  if (!r.transactionNo) return <>{NOT_ASSIGNED}</>;
   return (
-    <>
-      <button
-        type="button"
-        className="table-link"
-        aria-label={`Open drawdown ${r.transactionNo || r.drawdownNo || r.requestId}`}
-        onClick={() => onOpen(r)}
-      >
-        {alphaOut(r.transactionNo) || NOT_ASSIGNED}
-      </button>
-    </>
+    <button
+      type="button"
+      className="table-link"
+      aria-label={`Display SAP transaction ${r.transactionNo}`}
+      onClick={() => onDeal({ companyCode: r.companyCode, deal: r.transactionNo })}
+    >
+      {alphaOut(r.transactionNo)}
+    </button>
   );
 }
 
-/* The Drawdown Request ID cell: SAP's number for the request, as text. */
-const RequestId = ({ r }) => <>{r.drawdownNo || r.requestId}</>;
+/* The Drawdown Request ID cell: SAP's number for the request, the link to the drawdown's detail. */
+const RequestId = ({ r, onOpen }) => (
+  <button
+    type="button"
+    className="table-link"
+    aria-label={`Open drawdown ${r.drawdownNo || r.requestId}`}
+    onClick={() => onOpen(r)}
+  >
+    {r.drawdownNo || r.requestId}
+  </button>
+);
 
 export function DrawdownList({
   drawdowns: rows,
@@ -114,12 +125,14 @@ export function DrawdownList({
     productDesc: r.productDesc || types?.get(r.productType) || "",
   }));
   const [status, setStatus] = useState("pending");
+  // The deal whose SAP display is open ({ companyCode, deal }), from a Drawdown No.
+  const [deal, setDeal] = useState(null);
   const drawdowns = all.filter((r) => inStatusTab(status, r.status));
   const cell = (r, k, show, kind) =>
     kind === "link" ? (
-      <DrawdownNo r={r} onOpen={onOpen} />
+      <DrawdownNo r={r} onDeal={setDeal} />
     ) : kind === "request" ? (
-      <RequestId r={r} />
+      <RequestId r={r} onOpen={onOpen} />
     ) : kind === "status" ? (
       r.status ? (
         <Badge>{r.status}</Badge>
@@ -136,7 +149,7 @@ export function DrawdownList({
       <header className="panel-head">
         <div>
           <h3>List of Drawdowns</h3>
-          <p>Drawdowns as SAP numbers them. Select a Drawdown No to open it.</p>
+          <p>Drawdowns as SAP numbers them. Select a Drawdown Request ID to open it, a Drawdown No to see its SAP transaction.</p>
         </div>
       </header>
       <StatusTabs
@@ -171,6 +184,7 @@ export function DrawdownList({
           <Loader label="Loading drawdowns" /> Loading drawdowns…
         </p>
       )}
+      {deal && <DealDialog key={`${deal.companyCode}/${deal.deal}`} target={deal} onClose={() => setDeal(null)} />}
     </section>
   );
 }

@@ -32,6 +32,7 @@ import {
   getPrepaymentPosting,
   getProductTypes,
   getSanctionCollateralTypes,
+  getTrmDeal,
 } from "../controllers/sap-lookup.controller.mjs";
 import {
   getPortalApplication,
@@ -74,6 +75,8 @@ export const routes = [
   { method: "GET", path: "/api/sap/sanction-collateral-types", handler: getSanctionCollateralTypes },
   { method: "GET", path: "/api/sap/drawdown-product-types", handler: getDrawdownProductTypes },
   { method: "GET", path: "/api/sap/drawdowns", handler: getDrawdowns },
+  // A drawdown's TRM deal for the Drawdown No pop-up (read only).
+  { method: "GET", path: "/api/sap/trm-deal", handler: getTrmDeal },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;

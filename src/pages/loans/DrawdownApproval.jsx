@@ -22,6 +22,7 @@ import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
 import { flagFieldSoon } from "../../utils/fieldFocus.js";
+import { DealDialog } from "./trm-deal/DealDialog.jsx";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -98,6 +99,8 @@ function DrawdownApprovalBody({ d, canDecide }) {
     );
   }, [d.productType]);
   useEffect(() => () => stores.delete(d.id), [d.id]);
+  // SAP's display of the drawdown's deal, opened from its Drawdown No.
+  const [dealOpen, setDealOpen] = useState(false);
   const bp = d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || DASH}` : DASH;
   // Only a checker decides; anyone else (the maker opening it from the List of Drawdowns) reads.
   const pending = canDecide && d.status === "Pending" && d.requestId;
@@ -116,7 +119,20 @@ function DrawdownApprovalBody({ d, canDecide }) {
           <Card title="Drawdown">
             <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
             {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
-            <Item label="Drawdown No">{shown(d.transactionNo)}</Item>
+            <Item label="Drawdown No">
+              {d.transactionNo ? (
+                <button
+                  type="button"
+                  className="table-link"
+                  aria-label={`Display SAP transaction ${d.transactionNo}`}
+                  onClick={() => setDealOpen(true)}
+                >
+                  {shown(d.transactionNo)}
+                </button>
+              ) : (
+                DASH
+              )}
+            </Item>
             <Item label="LAS request">{shown(d.requestId)}</Item>
             <Item label="Maker / Created by">{shown(d.maker)}</Item>
             <Item label="Submitted on">{dmy(d.createdOn)}</Item>
@@ -180,6 +196,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
         <Card title="Decision">
           <Item label="Checker Remarks">{shown(d.reason)}</Item>
         </Card>
+      )}
+      {dealOpen && (
+        <DealDialog target={{ companyCode: d.companyCode, deal: d.transactionNo }} onClose={() => setDealOpen(false)} />
       )}
     </div>
   );
