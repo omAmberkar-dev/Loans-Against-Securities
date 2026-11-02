@@ -42,7 +42,7 @@ import {
   postPortalAction,
   postPortalSapCustomer,
 } from "../controllers/portal.controller.mjs";
-import { getCustomerDocument, getCustomerJourney } from "../controllers/customer-portal.controller.mjs";
+import { getCustomerDocument, getCustomerFinance, getCustomerJourney } from "../controllers/customer-portal.controller.mjs";
 import {
   getCustomerDocumentContent,
   getCustomerDocumentTypes,
@@ -104,6 +104,7 @@ export const routes = [
   // A portal customer's own loan journey and documents, for the portal's "My loans" page
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/finance", handler: getCustomerFinance, portalKey: true },
   { method: "GET", prefix: "/api/customer-portal/documents/", handler: getCustomerDocument, portalKey: true },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
   // The Invoicing screen (sap-posting.controller.mjs): the Invoice Report (read only) and its

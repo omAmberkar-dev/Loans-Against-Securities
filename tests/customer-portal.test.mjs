@@ -74,17 +74,25 @@ const flow = (deal, type, category, due, posted, amount) => ({
   FinTransFlowPostingStatus: posted ? "2" : "0",
 });
 
-/* Customer 100440 is portal application 84; 100500 is portal application 85. */
+/* Customer 100440 is portal application 84; 100500 is portal application 85; 100600 is 86. */
 const SANCTIONS = [
   sanction("11", "02", "100440", "Osprey Security Solutions"),
   sanction("12", "01", "100440", "Osprey Security Solutions", { CreatedDate: "2026-10-20" }),
   sanction("21", "02", "100500", "Kestrel Traders"),
+  // Heron's: returned to the maker, updated and resent, not approved, and approved.
+  sanction("31", "04", "100600", "Heron Fabrics", { CreatedDate: "2026-10-20", ChangedDate: "2026-10-30" }),
+  sanction("32", "01", "100600", "Heron Fabrics", { CreatedDate: "2026-10-20", ChangedDate: "2026-10-29" }),
+  sanction("33", "03", "100600", "Heron Fabrics", { CreatedDate: "2026-10-10", ChangedDate: "2026-10-12" }),
+  sanction("34", "02", "100600", "Heron Fabrics", { CreatedDate: "2026-09-01", ChangedDate: "2026-09-03" }),
 ];
 const DRAWDOWNS = [
   drawdown("501", "100411", "23000068", "02"),
   drawdown("502", "100411", "", "01", { CreatedDate: "2026-10-01" }),
   drawdown("503", "100411", "", "03", { Remark: "Checker: margin shortfall, internal only" }),
   drawdown("601", "100421", "23000099", "02"),
+  drawdown("701", "100434", "", "04", { CreatedDate: "2026-10-25", ChangedDate: "2026-10-27", ChangedTime: "10:00:00", Remark: "Checker: wrong rate, internal" }),
+  drawdown("702", "100434", "", "01", { CreatedDate: "2026-10-25", ChangedDate: "2026-10-28", ChangedTime: "10:00:00" }),
+  drawdown("703", "100434", "23000077", "02", { CreatedDate: "2026-09-04", ChangedDate: "2026-09-04", ChangedTime: "12:00:00" }),
 ];
 const FLOWS = [
   flow("23000068", "1106", "10", "2026-09-01", true, "1000000.00"),
@@ -92,6 +100,8 @@ const FLOWS = [
   flow("23000068", "1200", "30", "2099-12-31", false, "7602.74"),
   flow("23000099", "1106", "10", "2026-09-01", true, "1000000.00"),
   flow("23000099", "1200", "30", "2026-09-30", true, "7602.74"),
+  flow("23000077", "1106", "10", "2026-09-05", true, "1000000.00"),
+  flow("23000077", "1200", "30", "2026-10-05", true, "7602.74"),
 ];
 const v4 = (value) => ({ status: 200, body: { value } });
 
@@ -99,6 +109,7 @@ const sap = await startFakeSap({
   existing: [
     { BusinessPartner: "100440", BusinessPartnerIDByExtSystem: "PORTAL-84" },
     { BusinessPartner: "100500", BusinessPartnerIDByExtSystem: "PORTAL-85" },
+    { BusinessPartner: "100600", BusinessPartnerIDByExtSystem: "PORTAL-86" },
   ],
   sets: {
     LasSanction: () => sanctionFailure || v4(SANCTIONS),
@@ -186,6 +197,71 @@ test("the journey is the customer's own sanctions, drawdowns and invoices, in pl
   const raw = JSON.stringify(j);
   assert.ok(!raw.includes("Kestrel") && !raw.includes("23000099") && !raw.includes("100421"));
   assert.ok(!raw.includes("margin shortfall") && !raw.includes("FS_DEV"));
+});
+
+const steps = (x) => x.stageHistory.map((s) => [s.key, s.on]);
+
+test("each sanction and drawdown carries its stage and the dated steps that led there", async () => {
+  const j = await journey(84);
+  const sanction = Object.fromEntries(j.sanctions.map((s) => [s.id, s]));
+  assert.equal(sanction["1000-12"].stage, "with_checker");
+  assert.equal(sanction["1000-12"].stageLabel, "With the checker for approval");
+  // Changed before it was created (SAP's stamp of an older row): no "updated" step.
+  assert.deepEqual(steps(sanction["1000-12"]), [
+    ["raised", "2026-10-20"],
+    ["with_checker", "2026-10-20"],
+  ]);
+  assert.equal(sanction["1000-11"].stage, "approved");
+  assert.deepEqual(steps(sanction["1000-11"]), [
+    ["raised", "2026-08-25"],
+    ["with_checker", "2026-08-25"],
+    ["approved", "2026-08-28"],
+  ]);
+  assert.equal(sanction["1000-11"].stageHistory[0].label, "Raised by your relationship manager");
+  const drawdown = Object.fromEntries(j.drawdowns.map((d) => [d.id, d]));
+  // Approved without a change date in SAP: the step is there, undated; disbursed on the paid-out flow's date.
+  assert.equal(drawdown["1000-501"].stage, "disbursed");
+  assert.deepEqual(steps(drawdown["1000-501"]), [
+    ["raised", "2026-09-01"],
+    ["with_checker", "2026-09-01"],
+    ["approved", ""],
+    ["disbursed", "2026-09-01"],
+  ]);
+  assert.equal(drawdown["1000-502"].stage, "with_checker");
+  assert.equal(drawdown["1000-503"].stage, "not_approved");
+  assert.deepEqual(drawdown["1000-503"].stageHistory.at(-1), { key: "not_approved", label: "Not approved", on: "" });
+});
+
+test("returns to the maker, resubmissions and settled drawdowns show as stages, without SAP's remarks", async () => {
+  const j = await journey(86);
+  const sanction = Object.fromEntries(j.sanctions.map((s) => [s.id, s]));
+  assert.equal(sanction["1000-31"].stage, "returned_to_maker");
+  assert.equal(sanction["1000-31"].statusLabel, "Under review"); // the status the page shows is unchanged
+  assert.deepEqual(steps(sanction["1000-31"]).at(-1), ["returned_to_maker", "2026-10-30"]);
+  assert.deepEqual(steps(sanction["1000-32"]), [
+    ["raised", "2026-10-20"],
+    ["with_checker", "2026-10-20"],
+    ["resubmitted", "2026-10-29"],
+  ]);
+  assert.equal(sanction["1000-32"].stage, "with_checker");
+  assert.deepEqual([sanction["1000-33"].stage, ...steps(sanction["1000-33"]).at(-1)], ["not_approved", "not_approved", "2026-10-12"]);
+  assert.deepEqual([sanction["1000-34"].stage, ...steps(sanction["1000-34"]).at(-1)], ["approved", "approved", "2026-09-03"]);
+  const drawdown = Object.fromEntries(j.drawdowns.map((d) => [d.id, d]));
+  assert.equal(drawdown["1000-701"].stage, "returned_to_maker");
+  assert.equal(drawdown["1000-701"].statusLabel, "Requested");
+  assert.deepEqual(steps(drawdown["1000-701"]).at(-1), ["returned_to_maker", "2026-10-27"]);
+  assert.deepEqual(steps(drawdown["1000-702"]).at(-1), ["resubmitted", "2026-10-28"]);
+  assert.equal(drawdown["1000-703"].stage, "settled");
+  assert.deepEqual(steps(drawdown["1000-703"]).slice(2), [
+    ["approved", "2026-09-04"],
+    ["disbursed", "2026-09-05"],
+    ["settled", "2026-10-05"],
+  ]);
+  // Only the portal's own words: no remark, SAP user or another customer's record.
+  const labels = new Set([...j.sanctions, ...j.drawdowns].flatMap((x) => x.stageHistory.map((s) => s.label)));
+  for (const label of labels) assert.match(label, /^(Raised by your relationship manager|Sent to the checker for approval|Updated and sent to the checker again|Returned to your relationship manager for correction|Approved|Not approved|Amount disbursed|Settled)$/);
+  const raw = JSON.stringify(j);
+  assert.ok(!raw.includes("wrong rate") && !raw.includes("FS_DEV") && !raw.includes("Osprey") && !raw.includes("Remark"));
 });
 
 test("a customer without a SAP business partner yet is not onboarded", async () => {

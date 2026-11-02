@@ -11,6 +11,14 @@
  *   invoices    the deal flows SAP shows posted (TBB1 done), one invoice per due month, each
  *               fee its own, as the Invoicing screen groups them (invoiceReport.js)
  *
+ * Each sanction and drawdown also carries its stage (stage, stageLabel) and the dated steps
+ * that led there (stageHistory), for the portal's notification bell: raised by the
+ * relationship manager (maker), with the checker, returned to the maker, approved or not,
+ * and for a drawdown disbursed and settled. They come only from what SAP holds: the row's
+ * Status with its created and changed dates, and the deal's flows. SAP keeps only the
+ * latest Status, so an earlier return that was since corrected leaves no step of its own
+ * (the resubmission shows as "updated and sent to the checker again").
+ *
  * Read from SAP on every request, as the rest of LAS; nothing is kept. What goes back is for
  * the customer: plain status labels, never a remark, a user name or SAP's own error text.
  * The PDFs are the ones the screens and the approval emails build (sanctionMemo.js,
@@ -26,7 +34,7 @@ import { sapService } from "./sap/customer.mjs";
 import { POSTED } from "./sap/disbursement.mjs";
 import { LAS_DRAWDOWN_SET } from "./sap/drawdown.mjs";
 import { invoiceRows, lasDeals, latestActivity, readDealsFlows } from "./sap/invoice-report.mjs";
-import { readLasSanctionRows } from "./sap/loan-sanction.mjs";
+import { readLasSanctionRows, sapStamp } from "./sap/loan-sanction.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
@@ -47,6 +55,82 @@ export const DRAWDOWN_LABELS = {
   settled: "Settled",
   not_approved: "Not approved",
 };
+
+/*
+ * The stages a sanction or drawdown can be in for the customer (stage), how each reads, and the
+ * steps of its stageHistory: { key, label, on }. A step's label is the portal's own wording,
+ * never SAP's text, a remark or a user.
+ */
+export const STAGE_LABELS = {
+  with_checker: "With the checker for approval",
+  returned_to_maker: "Returned to your relationship manager for correction",
+  approved: "Approved",
+  disbursed: "Amount disbursed",
+  settled: "Settled",
+  not_approved: "Not approved",
+};
+export const STEP_LABELS = {
+  raised: "Raised by your relationship manager",
+  with_checker: "Sent to the checker for approval",
+  resubmitted: "Updated and sent to the checker again",
+  returned_to_maker: "Returned to your relationship manager for correction",
+  approved: "Approved",
+  not_approved: "Not approved",
+  disbursed: "Amount disbursed",
+  settled: "Settled",
+};
+const step = (key, on) => ({ key, label: STEP_LABELS[key], on: on || "" });
+/* Only a later day counts as a change after creation: SAP may stamp the row again as it saves it. */
+const laterDay = (changed, created) => !!changed && !!created && changed > created;
+
+/* A sanction's stage and its steps, from the workspace's application (applicationFromSap). */
+export function sanctionStages(p) {
+  const created = p.createdAt || p.proposalDate || "";
+  const steps = [step("raised", created), step("with_checker", created)];
+  let stage = "with_checker";
+  if (p.stage === APPROVED_STAGE) {
+    stage = "approved";
+    steps.push(step("approved", p.approvedOn));
+  } else if (p.stage === REJECTED_STAGE) {
+    stage = "not_approved";
+    steps.push(step("not_approved", p.rejectedOn));
+  } else if (p.returned) {
+    stage = "returned_to_maker";
+    steps.push(step("returned_to_maker", p.returnedOn));
+  } else if (laterDay(p.changedOn, created)) {
+    steps.push(step("resubmitted", p.changedOn));
+  }
+  return { stage, stageLabel: STAGE_LABELS[stage], stageHistory: steps };
+}
+
+/* A drawdown's stage and its steps, from the workspace's request (drawdownFromSap) and its deal's progress. */
+export function drawdownStages(r, deal) {
+  const created = r.createdAt || "";
+  const steps = [step("raised", created), step("with_checker", created)];
+  let stage = "with_checker";
+  if (r.status === "Rejected") {
+    stage = "not_approved";
+    steps.push(step("not_approved", r.decidedOn));
+  } else if (r.status === "Approved") {
+    stage = "approved";
+    steps.push(step("approved", r.decidedOn));
+    if (deal?.disbursed) {
+      stage = "disbursed";
+      steps.push(step("disbursed", deal.disbursedOn));
+    }
+    if (deal?.settled) {
+      stage = "settled";
+      steps.push(step("settled", deal.settledOn));
+    }
+  } else if (r.status !== "Pending") {
+    // SAP's Reversed: sent back to the maker for correction.
+    stage = "returned_to_maker";
+    steps.push(step("returned_to_maker", r.decidedOn));
+  } else if (laterDay(r.decidedOn, created)) {
+    steps.push(step("resubmitted", r.decidedOn));
+  }
+  return { stage, stageLabel: STAGE_LABELS[stage], stageHistory: steps };
+}
 
 /* A document's id in a URL: the SAP row's company code and number, or the invoice's key. */
 const rowId = (companyCode, srNo) => `${text(companyCode)}-${text(srNo)}`;
@@ -92,7 +176,10 @@ export function dealProgress(flows, types, today) {
     const paidOut = rows.filter((f) => text(f.FinTransFlowCategory) === PAID_OUT_CATEGORY || types.get(text(f.FinTransFlowType))?.category === PAID_OUT_CATEGORY);
     const disbursed = paidOut.length > 0 && paidOut.every(posted);
     const lastDue = rows.map((f) => text(f.FinTransFlowPaymentDueDate)).sort().at(-1) || "";
-    progress.set(deal, { disbursed, settled: disbursed && rows.every(posted) && lastDue <= today });
+    const settled = disbursed && rows.every(posted) && lastDue <= today;
+    // When: the paid-out flow's date (the earliest, when there are several), and the last due date once settled.
+    const disbursedOn = disbursed ? paidOut.map((f) => text(f.FinTransFlowPaymentDueDate)).filter(Boolean).sort()[0] || "" : "";
+    progress.set(deal, { disbursed, settled, disbursedOn, settledOn: settled ? lastDue : "" });
   }
   return progress;
 }
@@ -112,6 +199,12 @@ export async function readCustomerLoans(portalId) {
   ]);
   const s = workspaceFromSap({ applications, drawdowns });
   s.proposals = s.proposals.filter((p) => unpadded(p.partner) === bp);
+  // When SAP last changed each of them (the workspace keeps it only for a decided one): a pending
+  // application changed on a later day than it was raised was updated and sent to the checker again.
+  for (const p of s.proposals) {
+    const row = applications.find((a) => text(a.CompanyCode) === p.companyCode && text(a.SrNo) === p.sapSrNo);
+    p.changedOn = row ? sapStamp(row.ChangedDate, row.ChangedTime).date : "";
+  }
   const own = new Set(s.proposals.map((p) => p.id));
   s.requests = s.requests.filter((r) => own.has(r.proposalId));
 
@@ -155,6 +248,7 @@ const sanctionOf = (loans, p) => {
     appliedOn: p.createdAt || p.proposalDate || "",
     decidedOn: p.approvedOn || p.rejectedOn || "",
     hasDocument: status === "approved",
+    ...sanctionStages(p),
   };
 };
 
@@ -177,6 +271,7 @@ const drawdownOf = (loans, r) => {
     frequency: r.terms.frequency,
     requestedOn: r.createdAt || "",
     hasDocument: !["requested", "not_approved"].includes(status),
+    ...drawdownStages(r, deal),
   };
 };
 

@@ -7,11 +7,14 @@
  *
  *   GET /api/customer-portal/journey?portalId=<vendor id>
  *   GET /api/customer-portal/documents/<sanction|drawdown|invoice>/<id>?portalId=<vendor id>
+ *   GET /api/customer-portal/finance?portalId=<vendor id>   facilities, drawdowns, dues, payments
+ *                                                            and transactions (customer-finance.mjs)
  *
  * What reaches the portal is for the customer to read: a failure in SAP is logged here with
  * its detail and answered with a plain 503, never SAP's own text.
  */
 import { sendJson } from "../http/response.mjs";
+import { customerFinance } from "../integrations/customer-finance.mjs";
 import { customerDocument, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
 import { DomainError } from "../services/index.mjs";
 
@@ -38,6 +41,12 @@ async function fromSap(portalId, read) {
 export async function getCustomerJourney({ res, url }) {
   const portalId = portalIdOf(url);
   return sendJson(res, 200, await fromSap(portalId, () => customerJourney(portalId)));
+}
+
+/* GET /api/customer-portal/finance?portalId= */
+export async function getCustomerFinance({ res, url }) {
+  const portalId = portalIdOf(url);
+  return sendJson(res, 200, await fromSap(portalId, () => customerFinance(portalId)));
 }
 
 /* GET /api/customer-portal/documents/<kind>/<id>?portalId= — the PDF, inline. */
