@@ -7,7 +7,18 @@ import React, { useEffect, useState } from "react";
 import { BadgeCheck, Lock, MailCheck, Search } from "lucide-react";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
-import { CURRENCIES, DEPOSITORIES, EMAIL_PATTERN, MSME_STATUSES, RELATIONSHIP_MANAGERS, VENDOR_TYPES, cinApplies } from "../../../../server/services/vendor-request-rules.mjs";
+import {
+  CURRENCIES,
+  DEPOSITORIES,
+  EMAIL_PATTERN,
+  MIN_AGE,
+  MSME_STATUSES,
+  RELATIONSHIP_MANAGERS,
+  VENDOR_TYPES,
+  aadhaarBirthMismatch,
+  cinApplies,
+  isoDate,
+} from "../../../../server/services/vendor-request-rules.mjs";
 import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
 
 const CODE_PATTERN = /^\d{6}$/;
@@ -169,8 +180,23 @@ const checkHint = (ids, type, fallback) => {
   return ids.isVerified(type) ? c.message : fallback;
 };
 
+/* The latest date of birth an Individual can have: MIN_AGE years ago today. */
+const latestBirthDate = () => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - MIN_AGE);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/* What the date of birth field says under it: whether it matches the verified Aadhaar record. */
+function birthHint(ids, values) {
+  const recorded = ids.aadhaarBirthDate();
+  if (!ids.isVerified("AADHAAR")) return `At least ${MIN_AGE} years old. Verify the Aadhaar number to confirm it.`;
+  if (!isoDate(recorded)) return "The Aadhaar record gives no date of birth to compare with.";
+  return values.dateOfBirth && !aadhaarBirthMismatch(values.dateOfBirth, recorded) ? "Matches the Aadhaar record." : `At least ${MIN_AGE} years old; must match the Aadhaar record.`;
+}
+
 export function VendorInformation({ form, ids, disabled }) {
   const { values } = form;
+  const individual = values.vendorType === "Individual";
   return (
     <Section title="Customer information" subtitle="Provide the customer’s legal and commercial profile." columns={false}>
       {disabled && (
@@ -206,7 +232,8 @@ export function VendorInformation({ form, ids, disabled }) {
           name="aadhaar"
           label="Aadhaar number"
           example="2345 6789 0123"
-          hint={checkHint(ids, "AADHAAR", "12-digit Aadhaar number, if applicable")}
+          required={individual}
+          hint={checkHint(ids, "AADHAAR", individual ? "12-digit Aadhaar number. Verify it to confirm the date of birth." : "12-digit Aadhaar number, if applicable")}
           action={<VerifyAction ids={ids} type="AADHAAR" label="Aadhaar number" value={values.aadhaar} />}
         />
         <TextField
@@ -220,7 +247,22 @@ export function VendorInformation({ form, ids, disabled }) {
         />
         <TextField form={form} name="registrationNumber" label="Company registration number" required example="U12345MH2014PTC123456" />
         <SelectField form={form} name="vendorType" label="Customer type" options={VENDOR_TYPES} required />
-        <TextField form={form} name="yearEstablished" label="Year established" inputMode="numeric" placeholder="2014" example="2014" />
+        {/* An Individual gives a date of birth, checked against the Aadhaar record; an
+            Organization its year of establishment (human, 2026-11-02). */}
+        {individual && (
+          <TextField
+            form={form}
+            name="dateOfBirth"
+            label="Date of birth"
+            type="date"
+            max={latestBirthDate()}
+            required
+            hint={birthHint(ids, values)}
+          />
+        )}
+        {values.vendorType === "Organization" && (
+          <TextField form={form} name="yearEstablished" label="Year of establishment" inputMode="numeric" maxLength={4} placeholder="2014" example="2014" required />
+        )}
         <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
         {cinApplies(values.msmeStatus) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}

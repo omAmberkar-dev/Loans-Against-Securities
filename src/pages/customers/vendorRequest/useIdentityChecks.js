@@ -24,7 +24,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verifyIdentity } from "../../../api/endpoints.js";
-import { INDIAN_STATES, PAN_PATTERN, VENDOR_TYPES } from "../../../../server/services/vendor-request-rules.mjs";
+import { INDIAN_STATES, PAN_PATTERN, VENDOR_TYPES, panFromGstin } from "../../../../server/services/vendor-request-rules.mjs";
 
 /* Each check's field, the number as the service takes it, and how it is named. */
 export const CHECKS = {
@@ -60,6 +60,24 @@ export function useIdentityChecks(form) {
   const numberOf = (type) => CHECKS[type].normalize(form.values[CHECKS[type].field]);
   const setCheck = (type, patch) => setChecks((c) => ({ ...c, [type]: { ...c[type], ...patch } }));
 
+  /* A GSTIN carries its holder's PAN (characters 3–12; human, 2026-11-02): with no PAN typed
+     yet, a GSTIN with a correct check digit fills it, whatever the verification service holds.
+     The PAN then verifies itself, as any complete PAN does. One it filled follows the GSTIN
+     when that is corrected; one the maker typed is left alone. The PAN filled, or "". */
+  const fromGstin = useRef("");
+  const panFromTheGstin = (gstin) => {
+    const pan = panFromGstin(gstin);
+    const current = numberOf("PAN");
+    if (!pan) return "";
+    if (current === pan) return pan;
+    // A PAN the maker typed (not one this filled) is theirs: left as it is.
+    if (current && current !== fromGstin.current) return "";
+    fromGstin.current = pan;
+    form.setMany({ pan });
+    form.clearErrors(["pan"]);
+    return pan;
+  };
+
   async function verify(type) {
     const { field, label } = CHECKS[type];
     const number = numberOf(type);
@@ -69,8 +87,11 @@ export function useIdentityChecks(form) {
     try {
       const result = await verifyIdentity(type, number);
       if (!result.verified) {
-        setCheck(type, { ...idle(), number, failed: true, message: result.message });
-        form.setError(field, result.message || `This ${label} could not be verified.`);
+        // Not on record, but a well-formed GSTIN still gives its PAN.
+        const pan = type === "GSTIN" ? panFromTheGstin(number) : "";
+        const message = (result.message || `This ${label} could not be verified.`) + (pan ? ` Its PAN, ${pan}, is filled in from the GSTIN.` : "");
+        setCheck(type, { ...idle(), number, failed: true, message });
+        form.setError(field, message);
         return;
       }
       // The number as it was verified: a PAN or GSTIN typed in lower case is kept in capitals,
@@ -78,7 +99,8 @@ export function useIdentityChecks(form) {
       if (type !== "AADHAAR" && form.values[field] !== number) form.setMany({ [field]: number });
       if (type !== FILLED_BY) {
         form.clearErrors([field]);
-        setCheck(type, { ...idle(), number, verified: true, message: `${label} verified.` });
+        // An Aadhaar record's date of birth is kept, to check an Individual's against (human, 2026-11-02).
+        setCheck(type, { ...idle(), number, verified: true, message: `${label} verified.`, birthDate: result.fill?.birthDate || "" });
         return;
       }
       const f = result.fill || {};
@@ -92,8 +114,10 @@ export function useIdentityChecks(form) {
         owned[name] = { type, ...(hidden.has(key) && { masked: result.masked?.[key] || "" }) };
       }
       if (f.name) patch.vendorLegalName = f.name;
-      if (f.pan) {
-        patch.pan = f.pan;
+      // The record's PAN, else the one inside the GSTIN itself.
+      const pan = f.pan || panFromGstin(number);
+      if (pan) {
+        patch.pan = pan;
         owned.pan = { type };
       }
       if (f.city) patch.registeredCity = f.city;
@@ -103,10 +127,20 @@ export function useIdentityChecks(form) {
       setLocks((l) => ({ ...l, ...owned }));
       setCheck(type, { ...idle(), number, verified: true, message: `${label} verified. Its details are filled in.` });
     } catch (e) {
-      setCheck(type, { ...idle(), number, failed: true, message: e.message });
-      form.setError(field, e.message || `The ${label} could not be verified. Try again.`);
+      // The service out of reach: a well-formed GSTIN still gives its PAN.
+      const pan = type === "GSTIN" ? panFromTheGstin(number) : "";
+      const message = (e.message || `The ${label} could not be verified. Try again.`) + (pan ? ` Its PAN, ${pan}, is filled in from the GSTIN.` : "");
+      setCheck(type, { ...idle(), number, failed: true, message });
+      form.setError(field, message);
     }
   }
+
+  // A complete GSTIN typed in fills the PAN at once, before any Verify (only when none is typed).
+  const gstin = numberOf("GSTIN");
+  useEffect(() => {
+    panFromTheGstin(gstin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gstin]);
 
   // A verified number changed: its check no longer stands, and the fields it locked are released.
   const numbers = Object.keys(CHECKS).map(numberOf).join("|");
@@ -140,6 +174,8 @@ export function useIdentityChecks(form) {
       verify,
       /* Whether the field's number, as it is now, has been verified. */
       isVerified: (type) => checks[type].verified && checks[type].number === numberOf(type),
+      /* The date of birth on the verified Aadhaar record, or "" (not verified, or none given). */
+      aadhaarBirthDate: () => (checks.AADHAAR.verified && checks.AADHAAR.number === numberOf("AADHAAR") ? checks.AADHAAR.birthDate || "" : ""),
       locked: (name) => Boolean(locks[name]),
       /* What a hidden field shows instead of its value, or undefined. */
       masked: (name) => (locks[name] && "masked" in locks[name] ? locks[name].masked : undefined),

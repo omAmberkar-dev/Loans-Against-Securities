@@ -23,6 +23,7 @@ import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
 import { flagFieldSoon } from "../../utils/fieldFocus.js";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
+import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -139,7 +140,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
             {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
           </Card>
           <Card title="Facility Summary">
-            <Item label="Facility No">{shown(d.sanctionNo)}</Item>
+            <Item label="Facility No">
+              <FacilityLink number={d.sanctionNo} companyCode={d.companyCode} empty={DASH} />
+            </Item>
             {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
             <Item label="Limit">{money(f.limit, d.currency)}</Item>
             <Item label="Utilised">{money(f.utilised, d.currency)}</Item>

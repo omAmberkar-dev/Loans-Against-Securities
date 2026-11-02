@@ -68,6 +68,8 @@ const RECORDS = {
     state: "Maharashtra",
     pincode: "400055",
     aadhaar_number: "XXXX XXXX 6012",
+    // As the service may give it: DD-MM-YYYY.
+    birth_date: "14-05-1990",
   },
 };
 const LABEL = { PAN: "PAN", GSTIN: "GSTIN", AADHAAR: "Aadhaar number" };
@@ -185,6 +187,23 @@ test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN 
   // The maker gives what the PAN did not.
   a.type("vendorLegalName", "Osprey Security Solutions");
   await a.pick("vendorType", "Individual");
+  // An Individual (human, 2026-11-02): a date of birth, 21 or over, confirmed by a verified
+  // Aadhaar; no year of establishment.
+  await a.until(() => a.field("dateOfBirth"), "the date of birth field");
+  assert.equal(a.field("yearEstablished"), null, "no year for an Individual");
+  a.button("Continue").click();
+  await a.until(() => a.error("dateOfBirth"), "date of birth required");
+  assert.equal(a.error("dateOfBirth"), "Date of birth is required");
+  assert.equal(a.error("aadhaar"), "Aadhaar number is required");
+  a.type("dateOfBirth", "1990-05-15");
+  a.type("aadhaar", "2345 6789 6012");
+  a.button("Verify Aadhaar number").click();
+  await a.until(() => a.doc.querySelector('[data-field="aadhaar"] .vr-verified'), "aadhaar verified");
+  a.button("Continue").click();
+  await a.until(() => a.error("dateOfBirth") === "The date of birth does not match the Aadhaar record", "a day out is refused");
+  assert.ok(a.field("pan"), "still on step 1");
+  a.type("dateOfBirth", "1990-05-14");
+  assert.match(a.hint("dateOfBirth"), /Matches the Aadhaar record/);
   a.button("Continue").click();
   await a.until(() => a.field("registeredAddress1"), "step 2");
   assert.deepEqual(
@@ -192,6 +211,28 @@ test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN 
     [["", false], ["", false], ["", false]],
     "nor the address",
   );
+  a.dom.window.close();
+});
+
+test("GSTIN not on record: its PAN is still taken from the number itself, and then verifies", async () => {
+  const a = await openScreen();
+  await contactDone(a);
+  // A real GSTIN the verification service does not hold (human, 2026-11-02).
+  a.type("gstin", "24AAAGM0289C1ZP");
+  await a.until(() => a.field("pan").value === "AAAGM0289C", "the PAN filled as the GSTIN is typed");
+  a.button("Verify GSTIN").click();
+  await a.until(() => /No active record found for this GSTIN/.test(a.error("gstin")), "gstin not found");
+  assert.match(a.error("gstin"), /Its PAN, AAAGM0289C, is filled in from the GSTIN./);
+  // The PAN filled is checked on its own, as a typed one is.
+  await a.until(() => a.checks.includes("PAN:AAAGM0289C"), "the PAN checked");
+  // Corrected to another GSTIN, the PAN follows it; a mistyped one fills nothing.
+  a.type("gstin", "29AQAPP7250M1ZC");
+  await a.until(() => a.field("pan").value === "AQAPP7250M", "the PAN follows the GSTIN");
+  a.type("gstin", "");
+  a.type("pan", "");
+  a.type("gstin", "24AAAGM0289C1ZQ");
+  await a.pause();
+  assert.equal(a.field("pan").value, "", "a GSTIN with a wrong check digit fills nothing");
   a.dom.window.close();
 });
 
@@ -223,6 +264,9 @@ test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the c
   // The maker may correct the name.
   a.type("vendorLegalName", "Osprey Security Solutions");
   assert.equal(a.field("vendorLegalName").value, "Osprey Security Solutions");
+  // An Organization gives its year of establishment.
+  assert.equal(a.field("dateOfBirth"), null, "no date of birth for an Organization");
+  a.type("yearEstablished", "2014");
 
   // An optional Aadhaar not on record: does not block.
   a.type("aadhaar", "2345 6789 0000");

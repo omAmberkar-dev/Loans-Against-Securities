@@ -501,7 +501,9 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   amountLink().click();
   const allocationDialog = () => m2.doc.querySelector("[role=dialog]");
   await m2.until(() => /· Allocation/.test(allocationDialog()?.textContent || ""), "allocation dialog");
-  const historyLines = [...allocationDialog().querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  // Above the lines, the breakdown of how the amount was used (AllocationBreakdown).
+  assert.ok(allocationDialog().querySelector(".ab-bar"), "the breakdown bar");
+  const historyLines = [...allocationDialog().querySelectorAll("table:not(.ab-table) tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   assert.deepEqual(
     historyLines.map((l) => [l[2], l[3], l[6]]),
     [["70000008", "1200 - Interest Due", num(allocF2)], ...(allocF3 > 0 ? [["70000008", "1120 - Final Repayment", num(allocF3)]] : [])],
@@ -538,12 +540,15 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   // What the receipt itself paid (SAP's allocation history), and one allocation's detail.
   [...allocatedPanel().querySelectorAll("tbody button.text-button")].find((x) => x.textContent === receiptId).click();
   await c.until(() => /· Allocation/.test(dialog()?.textContent || ""), "receipt allocation");
-  assert.equal(dialog().querySelectorAll("tbody tr").length, lines);
+  assert.equal(dialog().querySelectorAll("table:not(.ab-table) tbody tr").length, lines);
   c.doc.querySelector('button[aria-label="Close dialog"]').click();
   await c.until(() => !dialog(), "history closed");
-  // This app has no SAP transaction display, so the drawdown number is text (no .drawdown-link).
-  assert.equal(allocatedPanel().querySelectorAll("tbody .drawdown-link").length, 0);
-  allocatedPanel().querySelector(".table-link").click();
+  // The Sanction Number and Disb No open SAP's display of the facility and of the deal
+  // (FacilityLink, DrawdownLink; human, 2026-11-02); the row's own link opens its detail.
+  const sapLinks = [...allocatedPanel().querySelectorAll("tbody .table-link")].map((b) => b.getAttribute("aria-label") || "");
+  assert.ok(sapLinks.includes("Display SAP facility 100352"), "the sanction opens its facility");
+  assert.ok(sapLinks.includes("Display SAP transaction 70000008"), "the disbursement opens its deal");
+  [...allocatedPanel().querySelectorAll(".table-link")].find((b) => !/^Display SAP/.test(b.getAttribute("aria-label") || "")).click();
   await c.until(() => /Allocation Detail/.test(dialog()?.textContent || ""), "detail");
   assert.match(dialog().textContent, /Flow Type1200 - Interest Due/);
   c.doc.querySelector('button[aria-label="Close dialog"]').click();

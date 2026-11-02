@@ -229,16 +229,24 @@ test("drawdown rechecks collateral at approval and rolls back failed changes", (
   assert.equal(s.requests[0].status, "Pending");
   assert.equal(s.journals.length, 0);
 });
-test("regular credit line increases existing loan and posts balanced journal", () => {
+test("regular credit line's further drawdown is its own loan on its own terms, as in SAP", () => {
   const s = seed();
+  const running = s.loans.find((l) => l.proposalId === "P2026-001");
+  const before = running.principal;
   const r = tx(s, maker, "drawdownRequest", {
     ...sanctionTerms(s, "P2026-001"),
     proposalId: "P2026-001",
     amount: 100000,
+    rate: 15,
+    frequency: "02",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
-  assert.equal(s.loans.length, 3);
-  assert.equal(s.loans[0].principal, 1900000);
+  assert.equal(s.loans.length, 4);
+  assert.equal(running.principal, before);
+  assert.equal(s.loans[0].principal, 100000);
+  assert.equal(s.loans[0].rate, 15);
+  assert.equal(s.loans[0].frequency, "Quarterly");
+  assert.equal(s.loans[0].requestId, r.id);
   assert.equal(s.journals[0].amount, 100000);
   assert.throws(
     () => tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" }),

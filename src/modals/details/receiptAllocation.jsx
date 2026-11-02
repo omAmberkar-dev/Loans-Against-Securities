@@ -44,6 +44,96 @@ export function AllocationHistoryTable({ receipt: r }) {
   );
 }
 
+/* Rupees to paise and back, so the parts add up exactly to the whole. */
+const paise = (n) => Math.round((Number(n) || 0) * 100);
+const rupees = (p) => p / 100;
+const share = (part, whole) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—");
+
+/*
+ * How the receipt's amount was used (human, 2026-11-02): one bar for the whole receipt, split
+ * by what each part paid (SAP's flow types: interest, principal, charges…) with what is left
+ * unallocated, then the same amount by disbursement. Built from the history lines below it,
+ * so it shows only what SAP's history accounts for.
+ */
+export function AllocationBreakdown({ receipt: r }) {
+  const lines = r.allocationHistory || [];
+  if (!lines.length) return null;
+  const total = paise(r.amount);
+  const group = (keyOf, labelOf) => {
+    const parts = new Map();
+    for (const h of lines) {
+      const key = keyOf(h);
+      const part = parts.get(key) || { key, label: labelOf(h), amount: 0 };
+      part.amount += paise(h.amount);
+      parts.set(key, part);
+    }
+    return [...parts.values()].sort((a, b) => b.amount - a.amount);
+  };
+  const byFlow = group(
+    (h) => h.flowType,
+    (h) => (h.flowName ? `${h.flowName} (${h.flowType})` : h.flowType || "Other"),
+  );
+  const byDisbursement = group(
+    (h) => h.disbursementNo || "",
+    (h) => (h.disbursementNo ? `Disb ${h.disbursementNo}` : "No disbursement"),
+  );
+  const used = byFlow.reduce((a, p) => a + p.amount, 0);
+  const left = Math.max(0, total - used);
+  const segments = [...byFlow.map((p, i) => ({ ...p, tone: `c${i % 6}` })), ...(left ? [{ key: "left", label: "Unallocated", amount: left, tone: "left" }] : [])];
+  return (
+    <div className="ab">
+      <div className="ab-bar" role="img" aria-label={segments.map((s) => `${s.label} ${num(rupees(s.amount))}`).join(", ")}>
+        {segments.map((s) => (
+          <span
+            key={s.key}
+            className={`ab-seg ${s.tone}`}
+            style={{ width: `${total ? Math.round((s.amount / total) * 10000) / 100 : 0}%` }}
+            title={`${s.label}: ₹${num(rupees(s.amount))} (${share(s.amount, total)})`}
+          />
+        ))}
+      </div>
+      <div className="ab-tables">
+        <table className="ab-table">
+          <caption>By what it paid</caption>
+          <tbody>
+            {segments.map((s) => (
+              <tr key={s.key} className={s.tone === "left" ? "ab-left" : undefined}>
+                <td>
+                  <i className={`ab-dot ${s.tone}`} aria-hidden="true" />
+                  {s.label}
+                </td>
+                <td className="num">₹{num(rupees(s.amount))}</td>
+                <td className="num ab-pct">{share(s.amount, total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Receipt amount</td>
+              <td className="num">₹{num(rupees(total))}</td>
+              <td className="num ab-pct">100%</td>
+            </tr>
+          </tfoot>
+        </table>
+        {byDisbursement.length > 1 || byDisbursement[0]?.key ? (
+          <table className="ab-table">
+            <caption>By disbursement</caption>
+            <tbody>
+              {byDisbursement.map((p) => (
+                <tr key={p.key || "none"}>
+                  <td>{p.label}</td>
+                  <td className="num">₹{num(rupees(p.amount))}</td>
+                  <td className="num ab-pct">{share(p.amount, total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function receiptAllocationDetail(workspace) {
   const { data, modal, setModal } = workspace;
   const r = data.receipts.find((x) => x.id === modal.id);
@@ -71,6 +161,7 @@ export function receiptAllocationDetail(workspace) {
           ],
           "Receipt",
         )}
+        {lines.length > 0 && section("How the amount was allocated", <AllocationBreakdown receipt={r} />)}
         {section(
           "Allocated to",
           <>

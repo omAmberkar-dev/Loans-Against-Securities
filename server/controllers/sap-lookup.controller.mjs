@@ -3,6 +3,7 @@ import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readTrmDeal } from "../integrations/sap/trm-deal.mjs";
+import { readTrmFacility } from "../integrations/sap/trm-facility.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
 import { readBook } from "../integrations/sap/allocation.mjs";
 import { readPrepaymentBook, readPrepaymentPosting } from "../integrations/sap/prepayment.mjs";
@@ -57,6 +58,13 @@ export async function getTrmDeal({ res, url }) {
   };
   const input = { companyCode: url.searchParams.get("companyCode"), deal: url.searchParams.get("deal") };
   return sendJson(res, 200, await readTrmDeal(services, input));
+}
+
+/* GET /api/sap/trm-facility?companyCode=&facility= — a sanction's TRM facility, for the
+   Facility No / Sanction No pop-up (trm-facility.mjs), from the service LAS creates it with. */
+export async function getTrmFacility({ res, url }) {
+  const input = { companyCode: url.searchParams.get("companyCode"), facility: url.searchParams.get("facility") };
+  return sendJson(res, 200, await readTrmFacility(sapService("trmFac"), input));
 }
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */

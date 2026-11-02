@@ -194,6 +194,16 @@ export function InvoiceReportTab() {
   const money = (v) => (crores ? (Number(v || 0) / 1e7).toFixed(2) : num(v));
   const head = (label) => `${label} ${crores ? "(Cr)" : "(₹)"}`;
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const setMonthPreset = (offset = 0) => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth() + offset;
+    const first = new Date(y, m, 1);
+    const last = new Date(y, m + 1, 0);
+    const pad = (n) => String(n).padStart(2, "0");
+    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    setF((x) => ({ ...x, dueFrom: fmt(first), dueTo: fmt(last) }));
+  };
   const badRange = f.dueFrom && f.dueTo && f.dueFrom > f.dueTo;
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
   useEffect(
@@ -430,6 +440,23 @@ export function InvoiceReportTab() {
                 placeholder="All customers"
               />
             </label>
+            <div className="inv-criteria-shortcuts">
+              <span className="inv-shortcuts-lbl">Presets:</span>
+              <button
+                type="button"
+                className="inv-preset-btn"
+                onClick={() => setMonthPreset(0)}
+              >
+                This Month
+              </button>
+              <button
+                type="button"
+                className="inv-preset-btn"
+                onClick={() => setMonthPreset(-1)}
+              >
+                Last Month
+              </button>
+            </div>
             <div className="rc-criteria-actions">
               <Button
                 type="button"
@@ -638,19 +665,45 @@ export function InvoiceReportTab() {
                 {toolsEnd}
               </div>
               {notes}
-              <p className="panel-note rc-empty-note">
-                {!report.rows
-                  ? report.loading
-                    ? "Reading the report from SAP…"
-                    : badRange
-                      ? "Correct the due dates to read the report."
-                      : "Choose a Company Code and a Due Date range above; the report loads automatically."
-                  : all.length === 0
-                    ? "LAS's disbursements have no dues or fees in SAP falling due in this range."
-                    : tab === "tobe"
-                      ? "Nothing left to invoice for these criteria. The Invoiced tab has what SAP has posted."
-                      : "Nothing invoiced yet for these criteria."}
-              </p>
+              <div className="inv-empty-card">
+                <div className="inv-empty-icon">
+                  <Search size={22} />
+                </div>
+                <div className="inv-empty-title">
+                  {!report.rows
+                    ? report.loading
+                      ? "Connecting to SAP…"
+                      : badRange
+                        ? "Invalid Date Range"
+                        : "Selection Required"
+                    : all.length === 0
+                      ? "No Records Found"
+                      : "No Invoices"}
+                </div>
+                <p className="panel-note rc-empty-note inv-empty-desc">
+                  {!report.rows
+                    ? report.loading
+                      ? "Reading the report from SAP…"
+                      : badRange
+                        ? "Correct the due dates to read the report."
+                        : "Choose a Company Code and a Due Date range above; the report loads automatically."
+                    : all.length === 0
+                      ? "LAS's disbursements have no dues or fees in SAP falling due in this range."
+                      : tab === "tobe"
+                        ? "Nothing left to invoice for these criteria. The Invoiced tab has what SAP has posted."
+                        : "Nothing invoiced yet for these criteria."}
+                </p>
+                {!report.rows && !badRange && !report.loading && (
+                  <Button
+                    type="button"
+                    small
+                    secondary
+                    onClick={() => setMonthPreset(0)}
+                  >
+                    Set Current Month
+                  </Button>
+                )}
+              </div>
             </div>
           );
         })()}
@@ -977,7 +1030,7 @@ function InvoiceTable({
                       {/* The same two actions on both tabs (human, 2026-10-29): the PDF needs SAP's
                           invoice number, so before posting it is shown, but off. */}
                       <td className="inv-act">
-                        {i === 0 && (
+                        {i === 0 ? (
                           <span className="inv-act-buttons">
                             <button
                               type="button"
@@ -996,6 +1049,10 @@ function InvoiceTable({
                             >
                               PDF
                             </button>
+                          </span>
+                        ) : (
+                          <span className="inv-flow-sub" title={"Flow " + (i + 1) + " of " + g.rows.length}>
+                            └ Flow {i + 1}
                           </span>
                         )}
                       </td>

@@ -4,7 +4,7 @@
  * the end before they can be accepted) and the confirmation shown once a request is sent.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { localDate } from "../../../utils/format.js";
+import { date, localDate } from "../../../utils/format.js";
 import { ArrowLeft, Check, Edit3, LockKeyhole, Send } from "lucide-react";
 import { Illustration } from "../../../components/Illustration.jsx";
 import { Button } from "../../../components/Button.jsx";
@@ -17,6 +17,8 @@ import { shownEntries } from "../CustomerDocuments.jsx";
 import { CheckboxField } from "./controls.jsx";
 import { displayValue, maskAccountNumber } from "./formatters.js";
 
+/* Shown only when filled: the date of birth (an Individual) or the year (an Organization). */
+const BY_TYPE = ["dateOfBirth", "yearEstablished"];
 const SECTIONS = [
   {
     title: "Customer information",
@@ -24,6 +26,8 @@ const SECTIONS = [
     fields: [
       ["GSTIN", "gstin"], ["Legal name", "vendorLegalName"], ["PAN / Tax ID", "pan"], ["Aadhaar number", "aadhaar"],
       ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"],
+      // One or the other, by the customer type (human, 2026-11-02); an empty one is not shown.
+      ["Date of birth", "dateOfBirth"], ["Year of establishment", "yearEstablished"],
       ["Currency", "currency"], ["Registration no.", "registrationNumber"], ["MSME status", "msmeStatus"],
       ["CIN", "cin"], ["Relationship manager", "assignedRm"], ["Udyam no.", "udyamNumber"],
     ],
@@ -163,7 +167,7 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
       {SECTIONS.map((section) => (
         <Panel key={section.title} title={section.title} action={<Edit step={section.step} />} className="vr-section">
           <dl className="vr-review">
-            {section.fields.map(([label, key, secret]) => (
+            {section.fields.filter(([, key]) => !(BY_TYPE.includes(key) && !values[key])).map(([label, key, secret]) => (
               <div key={key} className={key === "registeredAddress1" ? "wide" : ""}>
                 <dt>{label}</dt>
                 <dd>
@@ -171,7 +175,13 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
                     ? maskAccountNumber(values[key])
                     : key in masked
                       ? masked[key]
-                      : displayValue(key === "vendorPhone" ? joinPhone(values.vendorPhoneCode, values.vendorPhone) : values[key])}
+                      : displayValue(
+                          key === "vendorPhone"
+                            ? joinPhone(values.vendorPhoneCode, values.vendorPhone)
+                            : key === "dateOfBirth" && values[key]
+                              ? date(values[key])
+                              : values[key],
+                        )}
                 </dd>
               </div>
             ))}

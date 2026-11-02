@@ -18,6 +18,7 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import {
   FORM_STEPS,
+  aadhaarBirthMismatch,
   isValidPhone,
   validateVendorRequest,
 } from "../../../server/services/vendor-request-rules.mjs";
@@ -71,6 +72,20 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   /* The PAN is mandatory, so it must be verified as it now is: the reason it is not, or "". */
   const panProblem = () =>
     ids.isVerified("PAN") ? "" : ids.checks.PAN.failed ? ids.checks.PAN.message || "This PAN could not be verified." : "Verify the PAN to continue.";
+  /* An Individual's Aadhaar must be verified and its record's date of birth match the one
+     entered (human, 2026-11-02): { field, message } for what is wrong, or null. */
+  const birthProblem = () => {
+    if (values.vendorType !== "Individual" || validateVendorRequest(values).aadhaar) return null;
+    if (!ids.isVerified("AADHAAR"))
+      return {
+        field: "aadhaar",
+        message: ids.checks.AADHAAR.failed
+          ? ids.checks.AADHAAR.message || "This Aadhaar number could not be verified."
+          : "Verify the Aadhaar number to confirm the date of birth.",
+      };
+    const mismatch = !validateVendorRequest(values).dateOfBirth && aadhaarBirthMismatch(values.dateOfBirth, ids.aadhaarBirthDate());
+    return mismatch ? { field: "dateOfBirth", message: mismatch } : null;
+  };
   const goTo = (n) => {
     setAttempted(false);
     setStep(n);
@@ -84,6 +99,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     // An unverified PAN is said at once, with the other problems (unless its format is the problem).
     const panUnverified = step === 1 && !validateVendorRequest(values).pan && panProblem();
     if (panUnverified) form.setError("pan", panUnverified);
+    const birth = step === 1 && birthProblem();
+    if (birth) form.setError(birth.field, birth.message);
     if (!fieldsOk) return;
     if (step === 1 && !verification.verified) {
       form.setError("vendorEmail", "Verify your email address to continue.");
@@ -91,6 +108,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     }
     if (panUnverified) {
       setTimeout(() => document.querySelector('[data-field="pan"] input')?.focus(), 0);
+      return;
+    }
+    if (birth) {
+      setTimeout(() => document.querySelector(`[data-field="${birth.field}"] input`)?.focus(), 0);
       return;
     }
     goTo(Math.min(step + 1, 4));
@@ -121,6 +142,13 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setSubmitError(panProblem());
       goTo(1);
       setTimeout(() => form.setError("pan", panProblem()), 0);
+      return;
+    }
+    const birth = birthProblem();
+    if (birth) {
+      setSubmitError(birth.message);
+      goTo(1);
+      setTimeout(() => form.setError(birth.field, birth.message), 0);
       return;
     }
     setSubmitting(true);

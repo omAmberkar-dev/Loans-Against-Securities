@@ -18,7 +18,7 @@
  * View opens only PDFs and images (INLINE_TYPES), the only types LAS uploads.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Download, Eye, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Download, Eye, FileText, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
   getCustomerDocumentFile, getCustomerDocumentTypes, getCustomerDocuments, removeCustomerDocument, replaceCustomerDocument,
   uploadCustomerDocument,
@@ -125,10 +125,21 @@ export function useDocumentDraft(requestId) {
 
 /* A saved document's file, opened in a tab (View, PDFs and images) or saved (Download). */
 export async function openSavedDocument(requestId, doc, disposition) {
-  const blob = await getCustomerDocumentFile(requestId, doc.docNumber, disposition);
+  // The tab is opened at once, inside the click, so the browser does not block it as a pop-up;
+  // the file is put in it once SAP has sent it (human, 2026-11-02).
+  const tab = disposition === "inline" ? window.open("", "_blank") : null;
+  let blob;
+  try {
+    blob = await getCustomerDocumentFile(requestId, doc.docNumber, disposition);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
   const url = URL.createObjectURL(blob);
-  if (disposition === "inline") window.open(url, "_blank", "noopener");
-  else {
+  if (disposition === "inline") {
+    if (tab) tab.location.href = url;
+    else window.open(url, "_blank", "noopener");
+  } else {
     const a = document.createElement("a");
     a.href = url;
     a.download = doc.fileName || `document-${doc.docNumber}`;
@@ -220,6 +231,7 @@ export function RequestDocuments({ request, canChange = false }) {
   };
   const open = (doc, disposition) => openSavedDocument(request.id, doc, disposition).catch((e) => setProblem(e.message));
   const rows = typesWithRecords(state.types, state.records);
+  const addable = editable ? rows.filter((t) => !t.retired && state.records.filter((r) => r.docType === t.code).length < t.max) : [];
 
   return (
     <div className="cq-docs">
@@ -245,55 +257,84 @@ export function RequestDocuments({ request, canChange = false }) {
           e.target.value = "";
         }}
       />
-      {!rows.length && <p className="cq-docs-note">SAP lists no customer document types.</p>}
-      {rows.map((t) => {
-        const docs = state.records.filter((r) => r.docType === t.code);
-        return (
-          <div key={t.code} className="cq-doc" data-type={t.code}>
-            <b>{t.label}</b>
-            {docs.length === 0 && <span className="cq-doc-empty">No file</span>}
-            {docs.map((d) => (
-              <div key={d.docNumber} className="cq-doc-file">
-                <span title={d.fileName}>{d.fileName}</span>
-                <small>
-                  {formatFileSize(d.size)} · version {d.docVersion}
-                </small>
-                <span className="cq-doc-actions">
-                  <button type="button" className="cq-button" onClick={() => open(d, "inline")}>
-                    <Eye size={13} /> View
-                  </button>
-                  <button type="button" className="cq-button" onClick={() => open(d, "attachment")}>
-                    <Download size={13} /> Download
-                  </button>
-                  {editable && !t.retired && (
-                    <button type="button" className="cq-button" disabled={!!busy} onClick={() => pick({ key: d.docNumber, docNumber: d.docNumber })}>
-                      <Upload size={13} /> {busy === d.docNumber ? "Replacing…" : "Replace"}
-                    </button>
-                  )}
-                  {editable && (
-                    <button
-                      type="button"
-                      className="cq-button danger-outline"
-                      disabled={!!busy}
-                      onClick={() => {
-                        if (window.confirm(`Remove ${d.fileName} from this request? SAP keeps the file, flagged for deletion.`))
-                          run(d.docNumber, () => removeCustomerDocument(request.id, d.docNumber));
-                      }}
-                    >
-                      <Trash2 size={13} /> Remove
-                    </button>
-                  )}
-                </span>
-              </div>
-            ))}
-            {editable && !t.retired && docs.length < t.max && (
-              <button type="button" className="cq-button" disabled={!!busy} onClick={() => pick({ key: `add-${t.code}`, code: t.code })}>
-                <Upload size={13} /> {busy === `add-${t.code}` ? "Uploading…" : docs.length ? "Add another file" : "Upload"}
-              </button>
-            )}
-          </div>
-        );
-      })}
+      {/* Only the files the request has, one line each, with small icon buttons (human, 2026-10-30). */}
+      {state.records.length === 0 ? (
+        <p className="cq-docs-note">No supporting documents were uploaded with this request.</p>
+      ) : (
+        <ul className="cq-doc-list">
+          {rows.flatMap((t) =>
+            state.records
+              .filter((r) => r.docType === t.code)
+              .map((d) => (
+                <li key={d.docNumber} className="cq-doc" data-type={t.code}>
+                  <FileText size={16} className="cq-doc-icon" aria-hidden="true" />
+                  <span className="cq-doc-name">
+                    <small>{t.label}</small>
+                    <b title={d.fileName}>{d.fileName}</b>
+                  </span>
+                  <small className="cq-doc-meta">
+                    {formatFileSize(d.size)} · v{d.docVersion}
+                  </small>
+                  <span className="cq-doc-actions">
+                    <IconButton label="View" onClick={() => open(d, "inline")}>
+                      <Eye size={14} />
+                    </IconButton>
+                    <IconButton label="Download" onClick={() => open(d, "attachment")}>
+                      <Download size={14} />
+                    </IconButton>
+                    {editable && !t.retired && (
+                      <IconButton
+                        label={busy === d.docNumber ? "Replacing…" : "Replace"}
+                        disabled={!!busy}
+                        onClick={() => pick({ key: d.docNumber, docNumber: d.docNumber })}
+                      >
+                        <Upload size={14} />
+                      </IconButton>
+                    )}
+                    {editable && (
+                      <IconButton
+                        label="Remove"
+                        danger
+                        disabled={!!busy}
+                        onClick={() => {
+                          if (window.confirm(`Remove ${d.fileName} from this request? SAP keeps the file, flagged for deletion.`))
+                            run(d.docNumber, () => removeCustomerDocument(request.id, d.docNumber));
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </IconButton>
+                    )}
+                  </span>
+                </li>
+              )),
+          )}
+        </ul>
+      )}
+      {/* A maker adds a file to any type that still has room. */}
+      {addable.length > 0 && (
+        <div className="cq-doc-add">
+          <span>Add:</span>
+          {addable.map((t) => (
+            <button
+              key={t.code}
+              type="button"
+              className="cq-doc-chip"
+              data-type={t.code}
+              disabled={!!busy}
+              onClick={() => pick({ key: `add-${t.code}`, code: t.code })}
+            >
+              <Plus size={12} /> {busy === `add-${t.code}` ? "Uploading…" : t.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
+/* A small square button showing only its icon; its name is the tooltip and the accessible label. */
+const IconButton = ({ label, danger, children, ...props }) => (
+  <button type="button" className={danger ? "cq-icon-btn danger" : "cq-icon-btn"} aria-label={label} title={label} {...props}>
+    {children}
+  </button>
+);

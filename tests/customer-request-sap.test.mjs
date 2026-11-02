@@ -24,6 +24,7 @@ const values = (over = {}) => ({
   vendorPhone: "9876543210",
   vendorEmail: "ops@acme.example",
   vendorType: "Organization",
+  yearEstablished: "2014",
   registrationNumber: "U12345MH2014PTC123456",
   cin: "U12345MH2014PTC123456",
   pan: "ABCDE1234F",
@@ -194,7 +195,7 @@ test("an approved request is not sent to SAP again", async (t) =>
 
 test("what the verified payload cannot carry is refused, not guessed", async (t) =>
   live(t, {}, async (fake, config) => {
-    const individual = pendingRequest({ vendorType: "Individual" });
+    const individual = pendingRequest({ vendorType: "Individual", dateOfBirth: "1990-05-14", aadhaar: "234567890123" });
     await assert.rejects(() => prepareCommand(individual.s, checker, "customerRequestApprove", { id: individual.id }, config), /grouping for an individual/);
     const abroad = pendingRequest({ registeredCountry: "Singapore" });
     await assert.rejects(() => prepareCommand(abroad.s, checker, "customerRequestApprove", { id: abroad.id }, config), /Indian address only/);

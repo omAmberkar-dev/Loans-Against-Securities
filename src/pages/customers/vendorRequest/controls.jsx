@@ -26,7 +26,7 @@ const SIZE = {
   vendorEmail: "lg", vendorPhone: "lg",
   // Customer information
   gstin: "md", pan: "sm", aadhaar: "md", vendorLegalName: "xl", registrationNumber: "lg",
-  vendorType: "sm", yearEstablished: "sm", currency: "sm", msmeStatus: "sm", cin: "lg",
+  vendorType: "sm", dateOfBirth: "sm", yearEstablished: "sm", currency: "sm", msmeStatus: "sm", cin: "lg",
   udyamNumber: "lg", assignedRm: "md",
   // Demat
   dematId: "md", dpId: "lg", boId: "lg", depository: "md",
@@ -90,10 +90,10 @@ export function TextField({ form, name, label, required, hint, example, span, lo
 }
 
 /* Twelve digits grouped as "1234 5678 9012". `action`: a button beside it (Verify). */
-export function AadhaarField({ form, name, label, hint, action }) {
+export function AadhaarField({ form, name, label, required, hint, action }) {
   const error = form.errors[name];
   return (
-    <Fld name={name} label={label} hint={hint} error={error} action={Boolean(action)}>
+    <Fld name={name} label={label} required={required} hint={hint} error={error} action={Boolean(action)}>
       <div className={action ? "vr-inline" : undefined}>
         <input
           id={name}
@@ -106,6 +106,7 @@ export function AadhaarField({ form, name, label, hint, action }) {
           onChange={(e) => form.set(name, maskAadhaarInput(e.target))}
           onBlur={() => form.blur(name)}
           aria-invalid={Boolean(error)}
+          aria-required={required}
         />
         {action}
       </div>

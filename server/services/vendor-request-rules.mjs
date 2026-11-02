@@ -14,7 +14,7 @@ export const FORM_STEPS = [
 
 /* The fields each step asks for (the review step has none of its own). */
 export const STEP_FIELDS = [
-  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "dateOfBirth", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
   ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry"],
   ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
 ];
@@ -56,6 +56,28 @@ export const aadhaarDigits = (value = "") => String(value).replace(/\D/g, "").sl
 export const EMAIL_PATTERN = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/* A GSTIN's last character is a check digit over the other fourteen (the GSTN's mod-36
+   scheme): each character's value (0–9, A–Z → 0–35) times 1 or 2 in turn, the product's two
+   base-36 digits summed, and the check is what brings the sum to a multiple of 36. */
+const GSTIN_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export function gstinChecksumOk(gstin) {
+  const g = String(gstin ?? "").trim().toUpperCase();
+  if (!GSTIN_PATTERN.test(g)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GSTIN_CHARS.indexOf(g[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GSTIN_CHARS[(36 - (sum % 36)) % 36] === g[14];
+}
+/* The PAN inside a GSTIN (its 3rd to 12th characters, human, 2026-11-02), or "" when the
+   GSTIN is not a well-formed one with a correct check digit, so a typo never fills a PAN. */
+export function panFromGstin(gstin) {
+  const g = String(gstin ?? "").trim().toUpperCase();
+  if (!gstinChecksumOk(g)) return "";
+  const pan = g.slice(2, 12);
+  return PAN_PATTERN.test(pan) ? pan : "";
+}
 export const PIN_PATTERN = /^[1-9]\d{5}$/;
 
 /* Demat Account Details: all four optional, but a DP ID, BO ID or Demat ID needs its
@@ -89,7 +111,7 @@ export function documentProblem({ name, size }) {
 
 export const emptyRequest = () => ({
   vendorLegalName: "", vendorPhoneCode: DEFAULT_COUNTRY_CODE, vendorPhone: "", vendorEmail: "",
-  vendorType: "", yearEstablished: "", currency: "INR", registrationNumber: "", msmeStatus: "Not registered",
+  vendorType: "", dateOfBirth: "", yearEstablished: "", currency: "INR", registrationNumber: "", msmeStatus: "Not registered",
   assignedRm: "", udyamNumber: "",
   registeredAddress1: "", registeredCity: "", registeredState: "", registeredPostalCode: "", registeredCountry: DEFAULT_COUNTRY,
   pan: "", gstin: "", aadhaar: "", cin: "",
@@ -97,6 +119,45 @@ export const emptyRequest = () => ({
   dematId: "", dpId: "", boId: "", depository: "",
   accurateDeclaration: false, termsDeclaration: false,
 });
+
+/* The youngest an Individual customer may be (human, 2026-11-02). */
+export const MIN_AGE = 21;
+/* A date as "YYYY-MM-DD", from that form or DD-MM-YYYY / DD/MM/YYYY (how an Aadhaar record
+   may give it); "" for anything else or a day that does not exist. */
+export function isoDate(value) {
+  const v = String(value ?? "").trim();
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/) || v.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (!m) return "";
+  const [y, mo, d] = m[1].length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]];
+  const iso = `${y}-${mo}-${d}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === iso ? iso : "";
+}
+/* Whole years from a "YYYY-MM-DD" birth date to `on` (also "YYYY-MM-DD"). */
+export function ageOn(birth, on) {
+  const [by, bm, bd] = birth.split("-").map(Number),
+    [y, m, d] = on.split("-").map(Number);
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}
+const todayIso = () => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+};
+/* An Individual's date of birth: the problem with it, or "". */
+export function dateOfBirthProblem(value, today = todayIso()) {
+  const birth = isoDate(value);
+  if (!birth) return "Enter a valid date of birth";
+  if (birth > today) return "The date of birth cannot be in the future";
+  if (ageOn(birth, today) < MIN_AGE) return `The customer must be at least ${MIN_AGE} years old`;
+  return "";
+}
+/* The date of birth against the one the Aadhaar record gives: the mismatch, or "" (also when
+   the record gives none, as there is then nothing to compare). */
+export function aadhaarBirthMismatch(entered, recorded) {
+  const onRecord = isoDate(recorded);
+  if (!onRecord) return "";
+  return isoDate(entered) === onRecord ? "" : "The date of birth does not match the Aadhaar record";
+}
 
 /*
  * Every problem with a request, as { field: message } (empty when it is valid). A missing
@@ -118,7 +179,22 @@ export function validateVendorRequest(values) {
   need("vendorPhone", "Phone number");
   if (need("vendorEmail", "Email address")) format("vendorEmail", EMAIL_PATTERN.test(text("vendorEmail")), "Enter a valid email address");
   need("vendorType", "Customer type");
-  format("yearEstablished", /^\d{4}$/.test(text("yearEstablished")) && +text("yearEstablished") <= new Date().getFullYear(), "Enter a valid year");
+  // An Individual gives a date of birth, 21 or over, and an Aadhaar it can be checked against;
+  // an Organization its year of establishment (human, 2026-11-02).
+  if (text("vendorType") === "Individual") {
+    if (need("dateOfBirth", "Date of birth")) {
+      const problem = dateOfBirthProblem(text("dateOfBirth"));
+      if (problem) errors.dateOfBirth = problem;
+    }
+    need("aadhaar", "Aadhaar number");
+  } else {
+    if (text("vendorType") === "Organization") need("yearEstablished", "Year of establishment");
+    format(
+      "yearEstablished",
+      /^\d{4}$/.test(text("yearEstablished")) && +text("yearEstablished") >= 1800 && +text("yearEstablished") <= new Date().getFullYear(),
+      "Enter a valid year",
+    );
+  }
   need("currency", "Currency");
   need("registrationNumber", "Registration number");
   need("msmeStatus", "MSME status");

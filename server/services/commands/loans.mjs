@@ -48,13 +48,6 @@ export const MONTH_END = { "01": "Yes", "02": "No" };
 const isKey = (map, v) => typeof v === "string" && Object.hasOwn(map, v);
 /* A stored value → its key for SAP; undefined for anything not in the list. */
 export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === value);
-/* A frequency as its value: a stored one ("Monthly"), or a key from before ("01"). */
-const frequencyValue = (v) => (isKey(DRAWDOWN_FREQUENCIES, v) ? DRAWDOWN_FREQUENCIES[v] : v);
-/* The running loan a credit line's drawdown is added to, if there is one. */
-const runningLoan = (s, p) =>
-  p.productId === "LAS01"
-    ? s.loans.find((l) => l.proposalId === p.id && l.status === "Active")
-    : null;
 /*
  * A drawdown's own terms, checked against its sanction: the dates within the sanction's,
  * the rate within the bounds a sanction's rate has, the interest category, frequency,
@@ -62,6 +55,10 @@ const runningLoan = (s, p) =>
  * (ZFS_SD_TRMMASTER, 3 characters) when one is sent. LAS itself still accrues on its
  * own day basis whatever the calculation method. The loan keeps its sanction's
  * repayment type: the popup has none.
+ *
+ * As in SAP, every drawdown is its own TRM deal on its own terms (irate.mjs): a credit
+ * line's further drawdown may carry a different rate or frequency from the ones before it
+ * (human, 2026-10-30).
  */
 function drawdownTerms(s, p, b) {
   const startDate = date(b.startDate),
@@ -87,13 +84,6 @@ function drawdownTerms(s, p, b) {
     interestCalc: CALC_METHODS[b.interestCalc],
     monthEnd: MONTH_END[b.monthEnd],
   };
-  // A credit line runs one loan: a further drawdown joins it, on its terms.
-  const l = runningLoan(s, p);
-  if (l)
-    check(
-      terms.rate === (l.rate ?? p.rate) && terms.frequency === frequencyValue(l.frequency ?? p.frequency),
-      `This credit line's running loan is at ${l.rate ?? p.rate}%, ${frequencyValue(l.frequency ?? p.frequency)}; a further drawdown joins it on the same terms.`,
-    );
   return terms;
 }
 function servicingRequest(s, u, b, { action }) {
@@ -193,7 +183,6 @@ export const loanCommands = {
         r.amount <= drawingPower(s, p),
         "Drawing power changed; requested amount is no longer available.",
       );
-      let l = runningLoan(s, p);
       // A request raised before drawdowns had terms runs on the sanction's.
       const t = r.terms;
       // The drawdown's TRM deal (live mode, irate.mjs): SAP's FinancialTransaction.
@@ -210,40 +199,32 @@ export const loanCommands = {
           !s.loans.some((l) => l.proposalId === p.id),
           "Term loan is already disbursed.",
         );
-      if (l) {
-        l.principal = round(l.principal + r.amount);
-        l.original = round(l.original + r.amount);
-        if (l.schedule?.length)
-          l.schedule[l.schedule.length - 1].amount = round(
-            l.schedule[l.schedule.length - 1].amount + r.amount,
-          );
-      } else {
-        s.loans.unshift({
-          id: id("LOAN"),
-          proposalId: p.id,
-          principal: r.amount,
-          original: r.amount,
-          interest: 0,
-          accrued: 0,
-          status: "Active",
-          createdAt: today(),
-          disbursedAt: today(),
-          lastAccrued: today(),
-          dpd: 0,
-          maturity: t ? t.endDate : addMonths(today(), p.tenure),
-          ...(t && {
-            requestId: r.id,
-            ...(r.sapInstrument && { sapTransaction: r.sapInstrument.number }),
-            startDate: t.startDate,
-            ...(t.productType && { productType: t.productType }),
-            rate: t.rate,
-            interestCategory: t.interestCategory,
-            frequency: t.frequency,
-            interestCalc: t.interestCalc,
-            monthEnd: t.monthEnd,
-          }),
-        });
-      }
+      // Each drawdown is its own loan, as each is its own TRM deal in SAP.
+      s.loans.unshift({
+        id: id("LOAN"),
+        proposalId: p.id,
+        principal: r.amount,
+        original: r.amount,
+        interest: 0,
+        accrued: 0,
+        status: "Active",
+        createdAt: today(),
+        disbursedAt: today(),
+        lastAccrued: today(),
+        dpd: 0,
+        maturity: t ? t.endDate : addMonths(today(), p.tenure),
+        ...(t && {
+          requestId: r.id,
+          ...(r.sapInstrument && { sapTransaction: r.sapInstrument.number }),
+          startDate: t.startDate,
+          ...(t.productType && { productType: t.productType }),
+          rate: t.rate,
+          interestCategory: t.interestCategory,
+          frequency: t.frequency,
+          interestCalc: t.interestCalc,
+          monthEnd: t.monthEnd,
+        }),
+      });
       for (const loan of s.loans.filter((x) => x.proposalId === p.id)) {
         if (!loan.schedule)
           loan.schedule = repaymentSchedule(
@@ -378,7 +359,11 @@ export const loanCommands = {
     check(drawable(p), "Facility is not available for drawing.");
     r.amount = number(b.amount, 1);
     r.terms = drawdownTerms(s, p, b);
-    check(r.amount <= drawingPower(s, p), "Amount exceeds available drawing power.");
+    // The other drawdowns waiting for the checker count too, as on a new request (this one is Reversed, so not among them).
+    check(
+      r.amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),
+      "Amount exceeds available drawing power, including pending requests.",
+    );
     r.status = "Pending";
     r.resubmittedBy = u.username;
     r.resubmittedOn = today();

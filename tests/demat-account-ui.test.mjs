@@ -52,7 +52,8 @@ const VALID = {
   vendorLegalName: "Acme Industries",
   vendorPhone: "9876543210",
   vendorEmail: "maker@example.com",
-  vendorType: "Individual",
+  vendorType: "Organization",
+  yearEstablished: "2014",
   registrationNumber: "REG123",
   cin: "U12345MH2014PTC123456",
   pan: "AQAPP7250M",
@@ -224,6 +225,9 @@ test("step 1 has a Demat Account Details section just after the customer informa
   a.type("cin", "U12345MH2014PTC123456");
   // The customer type is the maker's to give: only a GSTIN check fills it.
   await a.pick("vendorType", VALID.vendorType);
+  // An Organization gives its year of establishment (an Individual a date of birth).
+  await a.until(() => a.field("yearEstablished"), "the year field");
+  a.type("yearEstablished", VALID.yearEstablished);
   a.type("pan", VALID.pan);
   a.button("Verify PAN").click();
   await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified");

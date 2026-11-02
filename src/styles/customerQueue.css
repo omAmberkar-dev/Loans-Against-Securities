@@ -1229,57 +1229,137 @@
   }
 }
 
-/* Supporting Documents tab: one block per SAP document type, its files with View / Download
-   (and a maker's Replace / Remove / Upload). */
+/* Supporting Documents (human, 2026-10-30): only the files the request has, one line each,
+   with small icon buttons for View / Download (and a maker's Replace / Remove); a maker adds a
+   file from the chips below. */
 .cq-docs {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   grid-column: 1 / -1;
+}
+.cq-doc-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--cq-foot-border);
+  border-radius: 8px;
+  overflow: hidden;
 }
 .cq-doc {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--cq-foot-border);
-  border-radius: 8px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
   font-size: 12px;
 }
-.cq-doc > .cq-button {
-  align-self: flex-start;
+.cq-doc + .cq-doc {
+  border-top: 1px solid var(--cq-foot-border);
 }
-.cq-doc-empty,
-.cq-doc-file small,
-.cq-docs-note {
+.cq-doc:hover {
+  background: var(--surface-subtle);
+}
+.cq-doc-icon {
+  flex: none;
+  color: var(--primary-blue);
+}
+.cq-doc-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.cq-doc-name small {
   color: var(--cq-field-empty);
-  font-size: 12px;
+  font-size: 10.5px;
+}
+.cq-doc-name b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cq-doc-meta {
+  flex: none;
+  color: var(--cq-field-empty);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cq-doc-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.cq-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--cq-btn-border);
+  border-radius: 6px;
+  background: var(--cq-input-bg);
+  color: var(--primary-blue);
+  cursor: pointer;
+}
+.cq-icon-btn:hover:not(:disabled) {
+  background: var(--primary-blue);
+  border-color: var(--primary-blue);
+  color: var(--text-on-primary);
+}
+.cq-icon-btn.danger {
+  color: var(--status-error);
+}
+.cq-icon-btn.danger:hover:not(:disabled) {
+  background: var(--status-error);
+  border-color: var(--status-error);
+  color: var(--text-on-primary);
+}
+.cq-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cq-doc-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.cq-doc-add > span {
+  color: var(--cq-field-empty);
+}
+.cq-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px dashed var(--cq-btn-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--primary-blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cq-doc-chip:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--primary-blue);
+  background: var(--primary-soft);
+}
+.cq-doc-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .cq-docs-note {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0;
+  color: var(--cq-field-empty);
+  font-size: 12px;
 }
 .cq-docs-note.error {
   color: var(--red-ink, #b42318);
-}
-.cq-doc-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.cq-doc-file > span:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cq-doc-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 /* SAP's numbers in the queue (human, 2026-10-28): in figures, as SAP sent them; a customer

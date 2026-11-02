@@ -2,7 +2,6 @@
  * Applications & sanctions: every application from assessment to disbursement, and the
  * sanction records (SanctionSet) behind them.
  */
-import { alphaOut } from "../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
@@ -15,6 +14,9 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
 import { NO_FACILITY } from "../tables/facilityNo.jsx";
+import { DealLink } from "./loans/trm-deal/DealLink.jsx";
+import { FacilityLink } from "./loans/trm-deal/FacilityLink.jsx";
+import { PartnerLink } from "./loans/trm-deal/PartnerLink.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
 import { SanctionMemoButton } from "../modals/details/SanctionMemo.jsx";
 import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
@@ -139,18 +141,20 @@ const amount = (v) => (v === null || v === undefined ? "" : money(v));
 // SAP's status codes, as every LAS table has them (src/utils/lasStatus.js).
 const statusLabel = lasStatusLabel;
 
-/* The request number first, always (human, 2026-10-13); the Facility No is the link. */
+/* The request number first, always (human, 2026-10-13). As on the List of Drawdowns (human,
+   2026-11-02): the Request Id opens the sanction; the Facility No opens SAP's display of the
+   facility, the business partner code SAP's display of the partner. */
 const sanctionCols = [
   {
     key: "SrNo",
     label: "Request Id",
+    link: true,
     render: (r) => <b>{r.SrNo || "—"}</b>,
   },
   {
     key: "SanctionNumber",
     label: "Facility No",
-    link: true,
-    render: (r) => <b>{alphaOut(r.SanctionNumber) || NO_FACILITY}</b>,
+    render: (r) => <FacilityLink number={r.SanctionNumber} companyCode={r.CompanyCode} empty={NO_FACILITY} />,
     export: (r) => r.SanctionNumber || "",
   },
   { key: "SanctionName", label: "Sanction name" },
@@ -159,7 +163,12 @@ const sanctionCols = [
     label: "Business partner",
     render: (r) => <b>{r.BusinessPartnerDescription}</b>,
   },
-  { key: "BusinessPartner", label: "Business partner code" },
+  {
+    key: "BusinessPartner",
+    label: "Business partner code",
+    render: (r) => <PartnerLink partner={r.BusinessPartner} />,
+    export: (r) => r.BusinessPartner || "",
+  },
   { key: "ProductCategory", label: "Product category" },
   // SAP's LoanType on the application row (e.g. LAS), named as the business does.
   { key: "LoanType", label: "Product type" },
@@ -193,14 +202,20 @@ const sanctionCols = [
   { key: "Status", label: "Status", render: (r) => <Badge>{statusLabel(r.Status)}</Badge> },
 ];
 
-/* A sanction's collateral lines as SAP holds them (LasSanctionCollateral). */
-const collateralLineCols = [
+/* A sanction's collateral lines as SAP holds them (LasSanctionCollateral); each line's security
+   deal opens SAP's display of it. */
+const collateralLineCols = (companyCode) => [
   { key: "Security", label: "Security class" },
   { key: "Quantity", label: "Quantity", render: (l) => (l.Quantity == null ? "" : num(l.Quantity)) },
   { key: "CollateralValue", label: "Value (₹)", amount: false, numeric: true, render: (l) => amount(l.CollateralValue) },
   { key: "LtvPct", label: "LTV", render: (l) => pct(l.LtvPct) },
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
-  { key: "Transaction", label: "Transaction no." },
+  {
+    key: "Transaction",
+    label: "Transaction no.",
+    render: (l) => <DealLink number={l.Transaction} companyCode={companyCode} />,
+    export: (l) => l.Transaction || "",
+  },
 ];
 
 /* The sanction records of one status, from GET /api/sanctions (useSanctions). */
@@ -272,9 +287,17 @@ function SanctionDetail({ s, onClose }) {
           ["Company code", s.CompanyCode && <CompanyCode code={s.CompanyCode} />],
           ["Request Id", s.SrNo],
           ["LAS application", s.ApplicationId],
-          ["Facility No", s.SanctionNumber],
+          ["Facility No", s.SanctionNumber && <FacilityLink number={s.SanctionNumber} companyCode={s.CompanyCode} />],
           ["LAN", s.LAN],
-          ["Business partner", [s.BusinessPartner, s.BusinessPartnerDescription].filter(Boolean).join(" – ")],
+          [
+            "Business partner",
+            s.BusinessPartner && (
+              <>
+                <PartnerLink partner={s.BusinessPartner} />
+                {s.BusinessPartnerDescription ? ` – ${s.BusinessPartnerDescription}` : ""}
+              </>
+            ),
+          ],
           ["Sanction name", s.SanctionName],
           ["Transaction number", s.TransactionNumber],
         ], "Sanction details")}
@@ -310,7 +333,7 @@ function SanctionDetail({ s, onClose }) {
             "Collateral",
             <>
               <Table
-                cols={collateralLineCols}
+                cols={collateralLineCols(s.CompanyCode)}
                 rows={(s.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
                 name="Collateral lines"
                 plain

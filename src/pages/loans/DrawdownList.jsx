@@ -22,6 +22,7 @@ import { fmtAmount } from "./loanRules.js";
 import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
+import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 
 /* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
@@ -140,7 +141,7 @@ export function DrawdownList({
         "–"
       )
     ) : kind === "facility" ? (
-      r.facilityNo || "–"
+      <FacilityLink number={r.facilityNo} companyCode={r.companyCode} empty="–" />
     ) : (
       show(r)
     );

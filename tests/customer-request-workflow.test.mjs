@@ -20,6 +20,7 @@ const values = (over = {}) => ({
   vendorPhone: "9876543210",
   vendorEmail: "ops@acme.example",
   vendorType: "Organization",
+  yearEstablished: "2014",
   registrationNumber: "U12345MH2014PTC123456",
   cin: "U12345MH2014PTC123456",
   pan: "ABCDE1234F",

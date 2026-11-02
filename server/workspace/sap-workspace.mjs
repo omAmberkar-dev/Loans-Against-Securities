@@ -170,15 +170,16 @@ export function drawdownFromSap(d, proposals) {
   };
 }
 
-/* Each facility's drawn total, as the loan the rules value it by: its approved drawdowns. */
-export function loansFromDrawdowns(requests) {
-  const byFacility = new Map();
-  for (const r of requests.filter((x) => x.status === "Approved" && x.proposalId)) {
-    const l = byFacility.get(r.proposalId) || {
-      id: `LOAN/${r.proposalId}`,
+/* The loans the rules value a facility by: one per approved drawdown, on that drawdown's own
+   terms, as SAP holds each drawdown as its own TRM deal (human, 2026-10-30). */
+export const loansFromDrawdowns = (requests) =>
+  requests
+    .filter((r) => r.status === "Approved" && r.proposalId)
+    .map((r) => ({
+      id: `LOAN/${r.id}`,
       proposalId: r.proposalId,
-      principal: 0,
-      original: 0,
+      principal: round(r.amount),
+      original: round(r.amount),
       interest: 0,
       accrued: 0,
       status: "Active",
@@ -187,8 +188,6 @@ export function loansFromDrawdowns(requests) {
       disbursedAt: r.createdAt,
       lastAccrued: r.createdAt,
       maturity: r.terms.endDate,
-      // The running loan's terms are its first drawdown's: a credit line's further
-      // drawdowns join it on them (loans.mjs drawdownTerms).
       requestId: r.id,
       sapTransaction: r.sapInstrument?.number || "",
       startDate: r.terms.startDate,
@@ -198,14 +197,7 @@ export function loansFromDrawdowns(requests) {
       frequency: r.terms.frequency,
       interestCalc: r.terms.interestCalc,
       monthEnd: r.terms.monthEnd,
-    };
-    l.principal = round(l.principal + r.amount);
-    l.original = l.principal;
-    if (r.terms.endDate > l.maturity) l.maturity = r.terms.endDate;
-    byFacility.set(r.proposalId, l);
-  }
-  return [...byFacility.values()];
-}
+    }));
 
 /* SAP's business partners as the customers the screens list. */
 export const customersFromPartners = (partners) =>

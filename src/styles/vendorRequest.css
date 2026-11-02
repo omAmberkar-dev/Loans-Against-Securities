@@ -587,7 +587,6 @@
   grid-column: 1 / -1;
 }
 .vr-screen .form-grid.cols-3 > .field > :is(input, select, button, div) {
-  width: min(var(--vr-max, 100%), 100%);
   max-width: var(--vr-max, 100%);
 }
 .vr-screen .field[data-field="ifsc"] {
@@ -607,19 +606,14 @@
 .vr-screen .field[data-field="confirmAccountNumber"] {
   --vr-max: 226px;
 }
-/* Bank details on one line (human, 2026-10-30), each box only as long as what goes in it:
-   a holder's name, a bank's name, IFSC (11 characters), the account number (17 digits) and
-   its confirmation with the eye; the branch on the line below, as long as a branch's name.
-   The columns are those widths, so the row does not stretch to the form's width. */
+/* Bank details on one line (human, 2026-10-30): holder and bank share what the three
+   fixed-width inputs leave (IFSC 11 characters, the account number of 17 digits, and its
+   confirmation with the eye); the branch on the line below. */
 .vr-screen .form-grid.cols-3.vr-bank-grid {
-  grid-template-columns: 280px 180px 150px 190px 226px;
-  justify-content: start;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 140px 180px 216px;
 }
 .vr-screen .vr-bank-grid > .field {
   --vr-max: 100%;
-}
-.vr-screen .vr-bank-grid > .field[data-field="branchName"] {
-  --vr-max: 220px;
 }
 @media (max-width: 900px) {
   .vr-screen .form-grid.cols-3,

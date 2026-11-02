@@ -17,7 +17,7 @@ import { Tabs } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
 import { CreateReceiptTab } from "./CreateReceiptTab.jsx";
-import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
+import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import "./collections.css";
 
@@ -104,7 +104,10 @@ function ReceiptApprovalTab() {
 function ApprovedReceiptsTab() {
   const { checker, data, setModal } = useWorkspace();
   const c = useReceiptColumns();
-  const rows = data.receipts.filter((r) => r.status === RECEIPT_STATUS.approved);
+  // A receipt the checker has allocated in part stays here: what it used and what is left.
+  const rows = data.receipts
+    .filter((r) => r.status === RECEIPT_STATUS.approved)
+    .map((r) => ({ ...r, allocated: allocatedOf(r), balanceLeft: Math.round((r.amount - allocatedOf(r)) * 100) / 100 }));
   return (
     <Panel
       className="rc-card"
@@ -114,6 +117,15 @@ function ApprovedReceiptsTab() {
       <Table
         cols={[
           c.id, c.customer, c.customerCode, c.proposalId, c.companyCode, c.sanctionNo, c.disbursementNo, c.purpose, c.utrNo, c.utrType, c.receiptDate, c.amount,
+          { key: "allocated", label: "Allocated (₹)", keep: true, numeric: true, render: (r) => num(r.allocated), export: (r) => r.allocated },
+          {
+            key: "balanceLeft",
+            label: "Balance (₹)",
+            keep: true,
+            numeric: true,
+            render: (r) => <span className={r.balanceLeft > 0 ? "rc-balance open" : "rc-balance"}>{num(r.balanceLeft)}</span>,
+            export: (r) => r.balanceLeft,
+          },
           { key: "approvedBy", label: "Approved by", render: (r) => r.approvedBy || "—" },
         ]}
         rows={rows}

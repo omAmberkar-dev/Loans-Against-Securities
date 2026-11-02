@@ -47,6 +47,7 @@ import {
   useTableLayout,
 } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
+import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 
 const ROWS = [10, 25, 50, 100];
 
@@ -736,11 +737,25 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                               ) : c.key === "status" ? (
                                 <StatusBadge value={r.status} />
                               ) : c.key === "sapCustomerText" ? (
-                                <span className={r.sapCustomer ? "cq-sapno" : "cq-sapno pending"}>
-                                  {r.sapCustomerText}
-                                </span>
+                                // The Customer Id opens SAP's display of the partner, once SAP has
+                                // created it (human, 2026-11-02); before then it says why there is none.
+                                r.sapCustomer ? (
+                                  <span className="cq-sapno">
+                                    <PartnerLink partner={r.sapCustomer} />
+                                  </span>
+                                ) : (
+                                  <span className="cq-sapno pending">{r.sapCustomerText}</span>
+                                )
                               ) : c.key === "id" ? (
-                                <span className="cq-sapno">{r.id}</span>
+                                // The Customer RAQ No. opens the request, as the name does.
+                                <button
+                                  type="button"
+                                  className="cq-sapno table-link"
+                                  aria-label={`Open request ${r.id}`}
+                                  onClick={() => setOpen(r.id)}
+                                >
+                                  {r.id}
+                                </button>
                               ) : (
                                 r[c.key]
                               )}

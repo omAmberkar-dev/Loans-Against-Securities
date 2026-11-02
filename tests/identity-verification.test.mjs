@@ -239,6 +239,8 @@ test("Send request: a PAN that does not verify is refused (422), before anything
       vendorPhone: "9876543211",
       vendorEmail: "maker@example.com",
       vendorType: "Individual",
+      dateOfBirth: "1990-05-14",
+      aadhaar: "234567890123",
       registrationNumber: "REG123",
       cin: "U12345MH2014PTC123456",
       registeredAddress1: "1 Test Street",
@@ -266,6 +268,82 @@ test("Send request: a PAN that does not verify is refused (422), before anything
   } finally {
     s.restore();
   }
+});
+
+/* An Individual (human, 2026-11-02): the Aadhaar must verify on submit, and the date of
+   birth match the one its record gives, whatever form the record gives it in. */
+const INDIVIDUAL = {
+  ...emptyRequest(),
+  vendorLegalName: "Test Person 1",
+  vendorPhone: "9876543211",
+  vendorEmail: "maker@example.com",
+  vendorType: "Individual",
+  dateOfBirth: "1990-05-14",
+  aadhaar: "234567890123",
+  registrationNumber: "REG123",
+  cin: "U12345MH2014PTC123456",
+  registeredAddress1: "1 Test Street",
+  registeredCity: "Mumbai",
+  registeredState: "Maharashtra",
+  registeredPostalCode: "400001",
+  pan: "ABCDE1234F",
+  accountHolderName: "Test Person 1",
+  bankName: "HDFC Bank",
+  branchName: "Fort",
+  accountNumber: "123456789012",
+  ifsc: "HDFC0001234",
+  accurateDeclaration: true,
+  termsDeclaration: true,
+};
+const individualSubmit = async (aadhaarAnswer, values = INDIVIDUAL) => {
+  const s = sandbox((url) =>
+    url.includes("/email-verification/")
+      ? { body: { status: "verified", email: "maker@example.com" } }
+      : url.includes("/aadhaar/")
+        ? { body: aadhaarAnswer }
+        : { body: PAN_OK },
+  );
+  try {
+    await submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1" }), res: reply().res, user: { role: "maker", username: "maker" } });
+  } finally {
+    s.restore();
+  }
+};
+
+test("Send request, an Individual: an Aadhaar that does not verify is refused (422)", async () => {
+  await assert.rejects(individualSubmit(NO("Aadhaar")), (e) => e.status === 422 && /The Aadhaar number could not be verified/.test(e.message));
+});
+
+test("Send request, an Individual: a date of birth the Aadhaar record does not match is refused (422)", async () => {
+  const aadhaar = { verified: true, data: { name: "Test Person 1", birth_date: "14-05-1985" } };
+  await assert.rejects(individualSubmit(aadhaar), (e) => e.status === 422 && /does not match the Aadhaar record/.test(e.message));
+});
+
+test("an Individual needs a date of birth, 21 or over; an Organization a year of establishment", async () => {
+  const { validateVendorRequest, dateOfBirthProblem, aadhaarBirthMismatch } = await import("../server/services/vendor-request-rules.mjs");
+  assert.equal(validateVendorRequest({ ...INDIVIDUAL, dateOfBirth: "" }).dateOfBirth, "Date of birth is required");
+  assert.equal(validateVendorRequest({ ...INDIVIDUAL, aadhaar: "" }).aadhaar, "Aadhaar number is required");
+  assert.equal(dateOfBirthProblem("2005-11-03", "2026-11-02"), "The customer must be at least 21 years old");
+  assert.equal(dateOfBirthProblem("2005-11-02", "2026-11-02"), "");
+  assert.equal(dateOfBirthProblem("2030-01-01", "2026-11-02"), "The date of birth cannot be in the future");
+  assert.equal(dateOfBirthProblem("1990-02-30", "2026-11-02"), "Enter a valid date of birth");
+  assert.equal(aadhaarBirthMismatch("1990-05-14", "14/05/1990"), "");
+  assert.equal(aadhaarBirthMismatch("1990-05-14", "1990-05-14T00:00:00"), "");
+  assert.equal(aadhaarBirthMismatch("1990-05-14", "15-05-1990"), "The date of birth does not match the Aadhaar record");
+  assert.equal(aadhaarBirthMismatch("1990-05-14", ""), "", "a record with no date of birth has nothing to compare");
+  const organization = { ...INDIVIDUAL, vendorType: "Organization", dateOfBirth: "" };
+  assert.equal(validateVendorRequest(organization).yearEstablished, "Year of establishment is required");
+  assert.equal(validateVendorRequest({ ...organization, yearEstablished: "1799" }).yearEstablished, "Enter a valid year");
+  assert.equal(validateVendorRequest({ ...organization, yearEstablished: "2014" }).yearEstablished, undefined);
+});
+
+test("a GSTIN gives its PAN (characters 3–12) only when its check digit is right", async () => {
+  const { gstinChecksumOk, panFromGstin } = await import("../server/services/vendor-request-rules.mjs");
+  assert.equal(panFromGstin("24AAAGM0289C1ZP"), "AAAGM0289C");
+  assert.equal(panFromGstin(" 29aqapp7250m1zc "), "AQAPP7250M");
+  assert.equal(gstinChecksumOk("24AAAGM0289C1ZQ"), false, "one character off");
+  assert.equal(panFromGstin("24AAAGM0289C1ZQ"), "", "a typo never fills a PAN");
+  assert.equal(panFromGstin("24AAAGM0289C1Z"), "", "too short");
 });
 
 /* The demat service (POST { demat_account_id }), as it answered on 2026-10-16 for IN12345698171827

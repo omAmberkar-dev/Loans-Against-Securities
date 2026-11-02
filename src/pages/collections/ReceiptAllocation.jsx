@@ -53,12 +53,36 @@ import {
 import { useFresh } from "./CheckerAllocationsTab.jsx";
 import { RECEIPT_STATUS, purposeLabel } from "./receiptCodes.js";
 import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
+import { DealDialog } from "../loans/trm-deal/DealDialog.jsx";
+import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
 import "./collections.css";
 import "./allocation.css";
 
-/* The disbursement's TRM deal number. LAS Application links it to its transaction display;
-   this app has none, so it is shown as text. */
-const DrawdownLink = ({ number }) => (number ? displayIdentifier(number) : "—");
+/* The disbursement's TRM deal number: opens SAP's display of the deal, as the Drawdown No
+   does on the List of Drawdowns (trm-deal/DealDialog.jsx; human, 2026-11-02). Without a
+   company code there is no deal to read, so it stays text. */
+function DrawdownLink({ number, companyCode }) {
+  const [open, setOpen] = useState(false);
+  if (!number) return "—";
+  if (!companyCode) return displayIdentifier(number);
+  return (
+    <>
+      <button
+        type="button"
+        className="table-link"
+        aria-label={`Display SAP transaction ${number}`}
+        onClick={(e) => {
+          // A row or card around it opens something else.
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {displayIdentifier(number)}
+      </button>
+      {open && <DealDialog target={{ companyCode, deal: number }} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 /* A native table's totals row: the first column is the label cell (spanning `colSpan`), then
    each `total` column's sum over every row, in rupees; the rest stay blank. */
@@ -468,8 +492,8 @@ export function ReceiptAllocation() {
         }
       >
         {open && (
-          <div className="rc-criteria">
-            <label className="field">
+          <div className="rc-criteria inv-criteria">
+            <label className="field" data-size="md">
               <span>
                 Company Code<em> *</em>
               </span>
@@ -486,7 +510,7 @@ export function ReceiptAllocation() {
                 ))}
               </select>
             </label>
-            <label className="field">
+            <label className="field" data-size="sm">
               <span>
                 Allocation Date<em> *</em>
               </span>
@@ -500,7 +524,7 @@ export function ReceiptAllocation() {
                 )}
               />
             </label>
-            <label className="field">
+            <label className="field" data-size="lg">
               <span>Customer</span>
               <select
                 aria-label="Customer"
@@ -516,7 +540,7 @@ export function ReceiptAllocation() {
                 ))}
               </select>
             </label>
-            <label className="field">
+            <label className="field" data-size="md">
               <span>Sanction Number</span>
               <select
                 aria-label="Sanction Number"
@@ -532,7 +556,7 @@ export function ReceiptAllocation() {
                 ))}
               </select>
             </label>
-            <label className="field">
+            <label className="field" data-size="md">
               <span>Disbursement No</span>
               <select
                 aria-label="Disbursement No"
@@ -703,7 +727,7 @@ export function ReceiptAllocation() {
                 label: "Sanction No",
                 render: (r) =>
                   r.sanctionNo ? (
-                    r.sanctionNo
+                    <FacilityLink number={r.sanctionNo} companyCode={r.companyCode} />
                   ) : (
                     <span title="Receipt on customer level">—</span>
                   ),
@@ -799,7 +823,7 @@ export function ReceiptAllocation() {
               {
                 key: "sanctionNo",
                 label: "Sanction Number",
-                render: (r) => dash(r.sanctionNo),
+                render: (r) => <FacilityLink number={r.sanctionNo} companyCode={r.companyCode} />,
               },
               {
                 key: "disbursementNo",
@@ -1186,7 +1210,9 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
                 </td>
                 {!sanctionWise && (
                   <td>
-                    <DisplayValue>{dash(d.sanctionNo)}</DisplayValue>
+                    <DisplayValue>
+                      <FacilityLink number={d.sanctionNo} companyCode={companyCode} />
+                    </DisplayValue>
                   </td>
                 )}
                 <td>
@@ -1265,7 +1291,9 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
             {plan.disbursements.map((x) => (
               <tr key={x.disbursementNo}>
                 <td>
-                  <DisplayValue>{dash(x.sanctionNo)}</DisplayValue>
+                  <DisplayValue>
+                    <FacilityLink number={x.sanctionNo} companyCode={companyCode} />
+                  </DisplayValue>
                 </td>
                 <td>
                   <DrawdownLink
@@ -1424,7 +1452,9 @@ function ResultModal({ run, onClose }) {
                 {r.dues.map((d) => (
                   <tr key={d.id}>
                     <td>
-                      <DisplayValue>{dash(d.sanctionNo)}</DisplayValue>
+                      <DisplayValue>
+                        <FacilityLink number={d.sanctionNo} companyCode={r.companyCode} />
+                      </DisplayValue>
                     </td>
                     <td>
                       <DisplayValue>
@@ -1501,7 +1531,7 @@ export function AllocationDetailModal({ detail, onClose }) {
             "Customer",
             `${detail.custNo}${detail.custName ? ` - ${detail.custName}` : ""}`,
           ],
-          ["Sanction Number", dash(detail.sanctionNo)],
+          ["Sanction Number", <FacilityLink number={detail.sanctionNo} companyCode={detail.companyCode} />],
           [
             "Disbursement No",
             <DrawdownLink

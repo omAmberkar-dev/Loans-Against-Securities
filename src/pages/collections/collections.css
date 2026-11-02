@@ -232,6 +232,337 @@
   color: var(--muted);
   font-size: 12px;
 }
+.rc-cashflow-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.rc-cashflow-error {
+  color: var(--text-danger);
+}
+.rc-flow-direction,
+.rc-flow-status {
+  display: inline-flex;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--status-neutral-soft);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+}
+.rc-flow-status {
+  background: var(--primary-soft);
+  color: var(--primary-blue);
+}
+.rc-drawer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--overlay);
+  animation: rc-drawer-fade 0.18s ease-out both;
+}
+.rc-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 94vw);
+  height: 100%;
+  background: var(--surface-elevated);
+  box-shadow: -16px 0 42px rgb(8 24 44 / 0.24);
+  animation: rc-drawer-in 0.24s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.rc-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 20px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--band-bg), var(--primary-blue));
+  color: var(--text-on-primary);
+}
+.rc-drawer .rc-drawer-head h2 {
+  color: var(--text-on-primary);
+  margin: 4px 0 3px;
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.rc-drawer-head p,
+.rc-drawer-eyebrow {
+  margin: 0;
+  color: rgb(255 255 255 / 0.76);
+  font-size: 11px;
+}
+.rc-drawer-eyebrow {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.rc-drawer-head .icon-button {
+  color: var(--text-on-primary);
+}
+.rc-drawer-head .icon-button:hover {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--text-on-primary);
+}
+.rc-drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 18px;
+  background: var(--surface-subtle);
+}
+.rc-drawer-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+@keyframes rc-drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes rc-drawer-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-drawer-layer,
+  .rc-drawer {
+    animation: none;
+  }
+}
+/* The cashflow drawer's tables (View Cashflow, beside Submit for Approval). */
+.rc-flow-trail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+.rc-flow-trail button {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--primary-blue);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.rc-flow-trail button:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+.rc-flow-trail button:disabled,
+.rc-flow-trail span {
+  color: var(--text-primary);
+  font-weight: 700;
+  cursor: default;
+}
+.rc-flow-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 11px;
+}
+.rc-flow-chips > span {
+  color: var(--text-secondary);
+}
+.rc-flow-chips button {
+  padding: 4px 10px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary-blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rc-flow-chips button:hover {
+  background: var(--primary-blue);
+  color: var(--text-on-primary);
+}
+.rc-flow-scroll {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.rc-flow-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.rc-flow-table th,
+.rc-flow-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  white-space: nowrap;
+}
+.rc-flow-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.rc-flow-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rc-flow-table tbody tr:nth-child(even) td {
+  background: var(--surface-subtle);
+}
+.rc-flow-table td.positive {
+  color: var(--status-success);
+  font-weight: 650;
+}
+.rc-flow-table td.negative {
+  color: var(--status-error);
+  font-weight: 650;
+}
+.rc-flow-table tfoot td {
+  border-bottom: 0;
+  background: var(--primary-soft);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.rc-flow-table .rc-flow-empty {
+  padding: 18px;
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: normal;
+}
+.rc-flow-link {
+  cursor: pointer;
+}
+.rc-flow-link:hover td,
+.rc-flow-link:focus-visible td {
+  background: var(--primary-soft) !important;
+}
+.rc-flow-ask {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+/* "All drawdowns together": the extra choice, set apart from the single drawdowns. */
+.rc-flow-table tr.rc-flow-all td {
+  border-top: 2px solid var(--primary-soft-border);
+  color: var(--primary-blue);
+  font-weight: 700;
+}
+.rc-flow-go {
+  width: 1%;
+  color: var(--primary-blue);
+}
+/* A receipt's allocation breakdown (receiptAllocation.jsx AllocationBreakdown): one bar for the
+   receipt, a segment per flow type and one for what is left, then the amounts by flow type and
+   by disbursement. Six tones in turn; what is left is hatched grey. */
+.ab {
+  display: grid;
+  gap: 12px;
+}
+.ab-bar {
+  display: flex;
+  height: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+}
+.ab-seg {
+  min-width: 2px;
+  height: 100%;
+}
+.ab-seg + .ab-seg {
+  border-left: 2px solid var(--surface);
+}
+.ab .c0 { --ab: var(--primary-blue); }
+.ab .c1 { --ab: var(--status-success, #12805c); }
+.ab .c2 { --ab: var(--status-warning, #b54708); }
+.ab .c3 { --ab: #7a5af8; }
+.ab .c4 { --ab: #0e9384; }
+.ab .c5 { --ab: #c11574; }
+.ab-seg:not(.left),
+.ab-dot:not(.left) {
+  background: var(--ab);
+}
+.ab-seg.left,
+.ab-dot.left {
+  background: repeating-linear-gradient(45deg, var(--border), var(--border) 3px, var(--surface-subtle) 3px, var(--surface-subtle) 6px);
+}
+.ab-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  align-items: start;
+}
+.ab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ab-table caption {
+  padding-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.ab-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--divider);
+  white-space: nowrap;
+}
+.ab-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ab-table .ab-pct {
+  width: 1%;
+  padding-left: 12px;
+  color: var(--text-secondary);
+}
+.ab-table tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+.ab-table tr.ab-left td:first-child {
+  color: var(--text-secondary);
+}
+.ab-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+/* Existing Receipts: a balance still to allocate stands out; a fully allocated one is quiet. */
+.rc-balance {
+  color: var(--text-secondary);
+}
+.rc-balance.open {
+  color: var(--status-warning, #b54708);
+  font-weight: 650;
+}
 .rc-err {
   color: var(--rc-red-ink);
 }
@@ -243,7 +574,9 @@
   flex-wrap: wrap;
   padding-top: 8px;
 }
+/* The note takes the free space, so the footer's buttons sit together at the right. */
 .rc-entry-foot small {
+  flex: 1;
   font-size: 11px;
   color: var(--muted);
 }
@@ -397,27 +730,63 @@
    every field to a quarter of the card at 38px; here, as the other screens' filters, the
    fields sit on one row that wraps, each as wide as what it holds on the app's width scale
    (uniform.css --field-*: sm a date, md the company code, lg a customer's name), with 28px
-   controls and 12px type. Only this page: Prepayment and Receipt Allocation keep theirs. */
+   controls and 12px type. Receipt Allocation uses it too; Prepayment keeps its own. */
 .rc-criteria.inv-criteria {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-2) var(--space-3);
-  padding: 2px var(--space-6) var(--space-3);
+  padding: 4px var(--space-6) var(--space-3);
 }
 .inv-criteria .field {
   --fw: var(--field-md);
-  flex: 0 1 var(--fw);
+  flex: 1 1 var(--fw);
   width: var(--fw);
   min-width: min(var(--fw), 100%);
+  max-width: calc(var(--fw) * 1.5);
 }
 .inv-criteria .field[data-size="sm"] {
   --fw: var(--field-sm);
+  flex: 1 1 var(--fw);
 }
 .inv-criteria .field[data-size="lg"] {
   --fw: var(--field-lg);
+  flex: 1.5 1 var(--fw);
 }
-.rc-criteria.inv-criteria :is(input[type="date"], .combo-trigger) {
+.inv-criteria-shortcuts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height-sm);
+  margin-bottom: 2px;
+}
+.inv-shortcuts-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 2px;
+}
+.inv-preset-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--blue);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.inv-preset-btn:hover {
+  background: var(--sunk);
+  border-color: var(--blue);
+}
+/* Receipt Allocation's criteria use this row too (human, 2026-10-30), with native pick lists. */
+.rc-criteria.inv-criteria :is(input[type="date"], .combo-trigger, select) {
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);
   padding: 0 var(--space-2);
@@ -441,8 +810,11 @@
   overflow: hidden;
 }
 .ra-kpis > div {
+  flex: 1 1 0;
+  min-width: 160px;
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
   padding: 10px 16px;
   border-left: 1px solid var(--line);
@@ -765,6 +1137,51 @@
 .inv-act-buttons {
   display: inline-flex;
   gap: 6px;
+}
+.inv-flow-sub {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-left: 6px;
+  letter-spacing: 0.02em;
+}
+.inv-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md, 8px);
+  margin: var(--space-4, 16px);
+}
+.inv-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--sunk);
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.inv-empty-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.inv-empty-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 460px;
+  margin: 0 auto 12px;
+  line-height: 1.45;
 }
 .inv-data .rc-row-action {
   min-width: 48px;

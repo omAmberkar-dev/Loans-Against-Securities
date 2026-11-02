@@ -60,7 +60,7 @@ test("Send request still accepts named files keyed by SAP's type codes, within e
   const values = {
     ...emptyRequest(),
     vendorLegalName: "Acme Industries Private Limited", vendorPhone: "9876543210", vendorEmail: "customer@acme.example",
-    vendorType: "Organization", registrationNumber: "U12345MH2014PTC12", cin: "U12345MH2014PTC123456", pan: "ABCDE1234F",
+    vendorType: "Organization", yearEstablished: "2014", registrationNumber: "U12345MH2014PTC12", cin: "U12345MH2014PTC123456", pan: "ABCDE1234F",
     registeredAddress1: "Plot 12, MIDC, Andheri East", registeredCity: "Mumbai", registeredState: "Maharashtra",
     registeredPostalCode: "400093", accountHolderName: "Acme", bankName: "HDFC Bank", branchName: "Andheri East",
     accountNumber: "123456789012", ifsc: "HDFC0001234", accurateDeclaration: true, termsDeclaration: true,

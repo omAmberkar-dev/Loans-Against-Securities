@@ -185,7 +185,8 @@ export function toRow(v, { createdBy, id, limits = LIMITS }) {
     Pan: str(v.pan).toUpperCase(),
     Aadhar: str(v.aadhaar).replace(/\s/g, ""),
     CustomerType: code("customerType", v.vendorType, "Customer type"),
-    YearEst: str(v.yearEstablished),
+    // An Individual has no year of establishment; a value left from before the type changed is not sent.
+    YearEst: v.vendorType === "Individual" ? "" : str(v.yearEstablished),
     MsmeStatus: code("msmeStatus", v.msmeStatus, "MSME status"),
     UdyamRegNo: str(v.udyamNumber),
     // The relationship manager is a business partner number in SAP; a name with no number is left blank.

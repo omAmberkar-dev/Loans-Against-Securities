@@ -14,12 +14,14 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TableTotals } from "../../components/TableTotals.jsx";
-import { Plus, Send, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronRight, Plus, Send, Table2, Trash2, X } from "lucide-react";
 import {
   getBusinessPartners,
   getCompanyCodes,
   getDrawdowns,
   getSanctions,
+  getTreasuryFlows,
   runCommand,
 } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
@@ -29,7 +31,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
+import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
 import { date, num } from "../../utils/format.js";
 import {
   COLLECTION_PURPOSES,
@@ -41,11 +43,13 @@ import {
 } from "./receiptCodes.js";
 import {
   companyOptions,
+  customerDisbursementOptions,
   customerOptions,
   disbursementOptions,
   eligibleDisbursements,
   eligibleSanctions,
   reconcile,
+  sameNumber,
   sanctionOptions,
 } from "./receiptOptions.js";
 import { defaultCompanyCode } from "../../utils/companyCode.js";
@@ -128,6 +132,8 @@ export function CreateReceiptTab() {
     [rows, setRows] = useState(() => [newRow()]),
     [marked, setMarked] = useState([]),
     [editing, setEditing] = useState(null),
+    // The cashflow the button beside Submit opens: what the chosen row picks out.
+    [cashflow, setCashflow] = useState(null),
     // { company: message, [row key]: { field: message } }
     [errors, setErrors] = useState({}),
     [busy, setBusy] = useState(false),
@@ -208,6 +214,19 @@ export function CreateReceiptTab() {
     rows.length > 0 && rows.every((r) => marked.includes(r.key));
   const markAll = () => setMarked(allMarked ? [] : rows.map((r) => r.key));
   const addRow = () => setRows((list) => [...list, newRow()]);
+  /* The row the cashflow button reads: the one ticked, else the last with a customer. Its
+     deepest pick sets the level: a disbursement, a sanction, or the whole customer. */
+  const flowRow =
+    (marked.length === 1 && rows.find((r) => r.key === marked[0] && r.customer)) ||
+    [...rows].reverse().find((r) => r.customer);
+  const openCashflow = () =>
+    flowRow &&
+    setCashflow({
+      companyCode,
+      customer: flowRow.customer,
+      sanctionNo: flowRow.sanctionNo || "",
+      disbursement: flowRow.disbursement || "",
+    });
   function deleteMarked() {
     setRows((list) => list.filter((r) => !marked.includes(r.key)));
     setMarked([]);
@@ -443,12 +462,12 @@ export function CreateReceiptTab() {
                       r.sanctionNo,
                     );
                     return (
-                      <tr
-                        key={r.key}
-                        className={
-                          marked.includes(r.key) ? "marked" : undefined
-                        }
-                      >
+                      <React.Fragment key={r.key}>
+                        <tr
+                          className={
+                            marked.includes(r.key) ? "marked" : undefined
+                          }
+                        >
                         <td className="rc-tick">
                           <input
                             type="checkbox"
@@ -566,7 +585,8 @@ export function CreateReceiptTab() {
                           />
                           {err(r.key, "amount")}
                         </td>
-                      </tr>
+                        </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
@@ -624,6 +644,23 @@ export function CreateReceiptTab() {
                   Cancel Edit
                 </Button>
               )}
+              <Button
+                type="button"
+                secondary
+                onClick={openCashflow}
+                disabled={!flowRow}
+                tip={
+                  flowRow
+                    ? flowRow.disbursement
+                      ? "The chosen disbursement's cashflow"
+                      : flowRow.sanctionNo
+                        ? "The chosen sanction's cashflow, all its drawdowns"
+                        : "The customer's cashflow, sanction by sanction"
+                    : "Choose a customer in a row first"
+                }
+              >
+                <Table2 size={16} /> View Cashflow
+              </Button>
               <Button onClick={submit} loading={busy} disabled={!rows.length}>
                 {!busy && <Send size={16} />}
                 {busy
@@ -640,6 +677,313 @@ export function CreateReceiptTab() {
       </Panel>
 
       <ExistingReceipts onEdit={editReturned} />
+      {cashflow && (
+        <CashflowDrawer
+          scope={cashflow}
+          pools={pools}
+          customers={customers}
+          onClose={() => setCashflow(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/*
+ * The cashflow beside Submit: SAP's TRM flows (getTreasuryFlows) as a table, at the level the
+ * row picks out. A customer lists its sanctions; a sanction shows all its drawdowns' flows
+ * together, one drawdown at a time if chosen; a disbursement shows its own deal's flows.
+ * The trail at the top moves between the levels.
+ */
+const ALL = "*";
+
+function CashflowDrawer({ scope, pools, customers, onClose }) {
+  const { companyCode, customer } = scope;
+  const [at, setAt] = useState({ sanctionNo: scope.sanctionNo, disbursement: scope.disbursement });
+  // TRM deal → { loading } | { flows } | { error }
+  const [byDeal, setByDeal] = useState({});
+  const sanctions = useMemo(
+    () => sanctionOptions(pools.sanctions, companyCode, customer),
+    [pools, companyCode, customer],
+  );
+  const deals = useMemo(
+    () => customerDisbursementOptions(pools.disbursements, companyCode, customer),
+    [pools, companyCode, customer],
+  );
+  useEffect(() => {
+    const close = (event) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [onClose]);
+  useEffect(() => {
+    let live = true;
+    const numbers = [...new Set(deals.map((d) => d.transactionNo).filter(Boolean))];
+    setByDeal(Object.fromEntries(numbers.map((n) => [n, { loading: true }])));
+    numbers.forEach((deal) =>
+      getTreasuryFlows({ companyCode, deal }).then(
+        ({ flows }) => live && setByDeal((m) => ({ ...m, [deal]: { flows: Array.isArray(flows) ? flows : [] } })),
+        (e) => live && setByDeal((m) => ({ ...m, [deal]: { error: e.message } })),
+      ),
+    );
+    return () => {
+      live = false;
+    };
+  }, [deals, companyCode]);
+
+  const sanctionDeals = (no) => deals.filter((d) => d.sanctionNo === no);
+  const flowsOf = (list) =>
+    list.flatMap((d) => (byDeal[d.transactionNo]?.flows || []).map((f) => ({ ...f, drawdown: d.label })));
+  const loadingOf = (list) => list.some((d) => d.transactionNo && byDeal[d.transactionNo]?.loading);
+  const errorsOf = (list) =>
+    list.filter((d) => byDeal[d.transactionNo]?.error).map((d) => `${d.label}: ${byDeal[d.transactionNo].error}`);
+  const net = (list) => flowsOf(list).reduce((a, f) => a + signed(f), 0);
+
+  const customerLabel = customers.find((c) => sameNumber(c.value, customer))?.label || customer;
+  const sanction = sanctions.find((x) => x.value === at.sanctionNo);
+  const inSanction = at.sanctionNo ? sanctionDeals(at.sanctionNo) : [];
+  // A sanction first asks which drawdown; ALL is the one extra choice, every drawdown together.
+  const all = at.disbursement === ALL;
+  const deal = inSanction.find((d) => d.value === at.disbursement);
+  const level = deal ? "Disbursement" : at.sanctionNo ? "Sanction" : "Customer";
+  const shown = deal ? [deal] : all ? inSanction : [];
+  const open = setAt;
+
+  return createPortal(
+    <div className="rc-drawer-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="rc-drawer" role="dialog" aria-modal="true" aria-labelledby="cashflow-title">
+        <header className="rc-drawer-head">
+          <div>
+            <span className="rc-drawer-eyebrow">{level} cashflow</span>
+            <h2 id="cashflow-title">{deal ? deal.label : sanction ? sanction.label : customerLabel}</h2>
+            <p>
+              {deal
+                ? deal.transactionNo
+                  ? `TRM deal ${deal.transactionNo}`
+                  : "No SAP deal number yet"
+                : all
+                  ? "All drawdowns together"
+                  : `Company code ${companyCode}`}
+            </p>
+          </div>
+          <button type="button" className="icon-button" aria-label="Close cashflow" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </header>
+        <div className="rc-drawer-body">
+          <nav className="rc-flow-trail" aria-label="Cashflow level">
+            <button type="button" disabled={!at.sanctionNo} onClick={() => open({ sanctionNo: "", disbursement: "" })}>
+              {customerLabel}
+            </button>
+            {at.sanctionNo && (
+              <>
+                <ChevronRight size={13} />
+                <button
+                  type="button"
+                  disabled={!at.disbursement}
+                  onClick={() => open({ sanctionNo: at.sanctionNo, disbursement: "" })}
+                >
+                  Sanction {at.sanctionNo}
+                </button>
+              </>
+            )}
+            {(deal || all) && (
+              <>
+                <ChevronRight size={13} />
+                <span>{deal ? `Drawdown ${deal.label}` : "All drawdowns"}</span>
+              </>
+            )}
+          </nav>
+
+          {!at.sanctionNo ? (
+            <PickTable
+              head="Sanction"
+              count="Drawdowns"
+              empty={`This customer has no approved sanction in ${companyCode}.`}
+              rows={sanctions.map((x) => {
+                const list = sanctionDeals(x.value);
+                return {
+                  key: x.value,
+                  label: x.label,
+                  count: list.length,
+                  lines: loadingOf(list) ? "…" : flowsOf(list).length,
+                  net: loadingOf(list) ? "…" : amountText(net(list)),
+                  pick: () => open({ sanctionNo: x.value, disbursement: "" }),
+                };
+              })}
+            />
+          ) : !deal && !all ? (
+            <>
+              <p className="rc-flow-ask">Choose a drawdown, or see all of them together.</p>
+              <PickTable
+                head="Drawdown"
+                count="TRM deal"
+                empty="This sanction has no approved drawdown yet."
+                rows={[
+                  ...inSanction.map((d) => ({
+                    key: d.value,
+                    label: d.label,
+                    count: d.transactionNo || "—",
+                    lines: loadingOf([d]) ? "…" : flowsOf([d]).length,
+                    net: loadingOf([d]) ? "…" : amountText(net([d])),
+                    pick: () => open({ ...at, disbursement: d.value }),
+                  })),
+                  ...(inSanction.length > 1
+                    ? [
+                        {
+                          key: ALL,
+                          label: "All drawdowns together",
+                          count: `${inSanction.length} deals`,
+                          lines: loadingOf(inSanction) ? "…" : flowsOf(inSanction).length,
+                          net: loadingOf(inSanction) ? "…" : amountText(net(inSanction)),
+                          pick: () => open({ ...at, disbursement: ALL }),
+                          all: true,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </>
+          ) : (
+            <FlowTable
+              flows={flowsOf(shown)}
+              loading={loadingOf(shown)}
+              errors={errorsOf(shown)}
+              withDrawdown={all}
+              empty={
+                shown.every((d) => !d.transactionNo)
+                  ? "No SAP deal number yet, so SAP holds no cashflow for it."
+                  : "SAP holds no cashflow for this yet."
+              }
+            />
+          )}
+        </div>
+      </aside>
+    </div>,
+    document.body,
+  );
+}
+
+/* The drawer's "which one?" step: a row per sanction or drawdown, each opening the next level. */
+function PickTable({ head, count, rows, empty }) {
+  return (
+    <div className="rc-flow-scroll">
+      <table className="rc-flow-table">
+        <thead>
+          <tr>
+            <th>{head}</th>
+            <th className="num">{count}</th>
+            <th className="num">Cashflow lines</th>
+            <th className="num">Net amount</th>
+            <th aria-label="Open" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              key={r.key}
+              className={r.all ? "rc-flow-link rc-flow-all" : "rc-flow-link"}
+              tabIndex={0}
+              onClick={r.pick}
+              onKeyDown={(e) => e.key === "Enter" && r.pick()}
+            >
+              <td>{r.label}</td>
+              <td className="num">{r.count}</td>
+              <td className="num">{r.lines}</td>
+              <td className="num">{r.net}</td>
+              <td className="rc-flow-go">
+                <ChevronRight size={15} />
+              </td>
+            </tr>
+          ))}
+          {!rows.length && (
+            <tr>
+              <td colSpan={5} className="rc-flow-empty">
+                {empty}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* A flow's amount with its sign: SAP's direction "-" is money out. */
+const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
+const amountText = (n) => `${n < 0 ? "−" : ""}₹${num(Math.abs(n))}`;
+
+function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
+  const rows = [...flows].sort((a, b) =>
+    String(a.paymentDate || a.dueDate || "").localeCompare(String(b.paymentDate || b.dueDate || "")),
+  );
+  const total = rows.reduce((a, f) => a + signed(f), 0);
+  const cols = withDrawdown ? 8 : 7;
+  return (
+    <>
+      {errors.length > 0 && (
+        <div className="rc-cashflow-note rc-cashflow-error" role="alert">
+          Some cashflows could not be loaded: {errors.join("; ")}
+        </div>
+      )}
+      <div className="rc-flow-scroll">
+        <table className="rc-flow-table">
+          <thead>
+            <tr>
+              <th className="num">#</th>
+              <th>Payment date</th>
+              <th>Due date</th>
+              <th>Flow type</th>
+              <th>Category</th>
+              {withDrawdown && <th>Drawdown</th>}
+              <th>Status</th>
+              <th className="num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !rows.length ? (
+              <tr>
+                <td colSpan={cols} className="rc-flow-empty">
+                  <Loader label="Loading cashflows" /> Loading cashflows…
+                </td>
+              </tr>
+            ) : !rows.length ? (
+              <tr>
+                <td colSpan={cols} className="rc-flow-empty">
+                  {empty}
+                </td>
+              </tr>
+            ) : (
+              rows.map((f, i) => (
+                <tr key={`${f.drawdown}-${f.flowNumber}-${f.flowType}-${f.paymentDate}-${i}`}>
+                  <td className="num">{i + 1}</td>
+                  <td>{date(f.paymentDate || f.dueDate)}</td>
+                  <td>{date(f.dueDate || f.paymentDate)}</td>
+                  <td>{f.flowType || "—"}</td>
+                  <td>{f.flowCategory || "—"}</td>
+                  {withDrawdown && <td>{f.drawdown}</td>}
+                  <td>
+                    <span className="rc-flow-status">{f.postingStatus || "—"}</span>
+                  </td>
+                  <td className={`num ${signed(f) < 0 ? "negative" : "positive"}`}>
+                    {f.amount == null ? "—" : amountText(signed(f))}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <tr>
+                <td colSpan={cols - 1}>
+                  Net of {rows.length} line{rows.length === 1 ? "" : "s"}
+                  {loading ? " (more still loading)" : ""}
+                </td>
+                <td className="num">{amountText(total)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
     </>
   );
 }
@@ -664,7 +1008,10 @@ function ExistingReceipts({ onEdit }) {
     purposeText: r.purpose ? purposeLabel(r.purpose) : "",
     utrTypeText: r.utrType ? utrTypeLabel(r.utrType) : "",
     statusText: statusLabel(r.status),
+    allocated: allocatedOf(r),
+    balanceLeft: Math.round((r.amount - allocatedOf(r)) * 100) / 100,
   }));
+  const allocatable = (r) => [RECEIPT_STATUS.approved, RECEIPT_STATUS.allocated].includes(r.status);
   return (
     <Panel
       className="rc-card"
@@ -766,6 +1113,29 @@ function ExistingReceipts({ onEdit }) {
             numeric: true,
             render: (r) => <ReceiptAmountLink receipt={r}>{amount(r.amount)}</ReceiptAmountLink>,
             export: (r) => r.amount,
+          },
+          // What the checker's allocation has used of the receipt and what is left, so the
+          // maker can track it (human, 2026-10-30); nothing is allocated before approval.
+          {
+            key: "allocated",
+            keep: true,
+            label: unit === "crores" ? "Allocated (₹ Cr)" : "Allocated (₹)",
+            numeric: true,
+            render: (r) => (allocatable(r) ? amount(r.allocated) : "—"),
+            export: (r) => (allocatable(r) ? r.allocated : ""),
+          },
+          {
+            key: "balance",
+            keep: true,
+            label: unit === "crores" ? "Balance (₹ Cr)" : "Balance (₹)",
+            numeric: true,
+            render: (r) =>
+              allocatable(r) ? (
+                <span className={r.balanceLeft > 0 ? "rc-balance open" : "rc-balance"}>{amount(r.balanceLeft)}</span>
+              ) : (
+                "—"
+              ),
+            export: (r) => (allocatable(r) ? r.balanceLeft : ""),
           },
           {
             key: "editAction",

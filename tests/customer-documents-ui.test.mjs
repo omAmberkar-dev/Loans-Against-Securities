@@ -75,7 +75,8 @@ async function open({ request = "", records = [], props, failing = [] } = {}) {
   };
   dom.window.URL.createObjectURL = () => "blob:test";
   dom.window.URL.revokeObjectURL = () => {};
-  dom.window.open = (u) => calls.push({ opened: u });
+  // View opens a blank tab inside the click, then sends it to the file: the file's address is what is opened.
+  dom.window.open = () => ({ close() {}, location: { set href(u) { calls.push({ opened: u }); } } });
   dom.window.confirm = () => true;
   dom.window.TEST_REQUEST = request;
   dom.window.TEST_PROPS = props;
@@ -172,16 +173,19 @@ test("customer record: SAP's files with View and Download; a maker uploads, repl
   const pan = a.doc.querySelector('.cq-doc[data-type="D01"]');
   assert.match(pan.textContent, /PAN card/);
   assert.match(pan.textContent, /pan\.pdf/);
-  assert.match(a.doc.querySelector('.cq-doc[data-type="D02"]').textContent, /No file/);
+  // Only the files the request has are listed: no line for a type without one.
+  assert.equal(a.doc.querySelector('.cq-doc[data-type="D02"]'), null);
+  assert.equal(a.doc.querySelectorAll(".cq-doc").length, 2);
   a.button(pan, "View").click();
   await a.until(() => a.calls.some((c) => c.opened), "the inline view");
   assert.ok(a.calls.some((c) => /content\?requestId=CR00000009&docNumber=10000004001&disposition=inline/.test(c.url || "")));
   a.button(pan, "Download").click();
   await a.until(() => a.calls.some((c) => /disposition=attachment/.test(c.url || "")), "the download");
-  // D01 holds its one file: Replace, no Upload; D06 has room for two more; D02 can be uploaded.
-  assert.ok(a.button(pan, "Replace") && !a.button(pan, "Upload"));
-  assert.ok(a.button(a.doc.querySelector('.cq-doc[data-type="D06"]'), "Add another file"));
-  a.button(a.doc.querySelector('.cq-doc[data-type="D02"]'), "Upload").click();
+  // D01 holds its one file: Replace, and no chip to add one; D06 has room for more; D02 can be uploaded.
+  const chip = (code) => a.doc.querySelector(`.cq-doc-chip[data-type="${code}"]`);
+  assert.ok(a.button(pan, "Replace") && !chip("D01"));
+  assert.ok(chip("D06"));
+  chip("D02").click();
   a.pick(a.doc.querySelector(".cq-docs input[type=file]"), "aadhaar.pdf");
   await a.until(() => a.writes().length === 1, "the upload");
   a.button(a.doc.querySelector('.cq-doc[data-type="D06"]'), "Remove").click();
@@ -201,7 +205,8 @@ test("customer record: a checker, and everyone once approved or rejected, only v
     await tab(a);
     const docs = a.doc.querySelector(".cq-docs");
     assert.ok(a.button(docs, "View") && a.button(docs, "Download"));
-    for (const text of ["Replace", "Remove", "Upload"]) assert.equal(a.button(docs, text), undefined, `${request.status}: no ${text}`);
+    for (const text of ["Replace", "Remove"]) assert.equal(a.button(docs, text), undefined, `${request.status}: no ${text}`);
+    assert.equal(docs.querySelector(".cq-doc-chip"), null, `${request.status}: nothing to add`);
     assert.equal(/locked once the customer request is approved or rejected/.test(docs.textContent), lockedNote);
     a.dom.window.close();
   }

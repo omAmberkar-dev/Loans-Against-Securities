@@ -14,6 +14,7 @@ import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
+import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -142,13 +143,23 @@ export function proposalDetail(workspace) {
   sub = [customer(p.customerId)?.name, p.companyCode && `Company code ${p.companyCode}`].filter(Boolean).join(" · ");
   const c = customer(p.customerId);
   body = (
-    <>
+    <div className="proposal-preview">
       {details(
         [
           ["Request Id", p.sapSrNo],
           ["Company code", p.companyCode && <CompanyCode code={p.companyCode} />],
           // SAP's facility number (FinancialTransaction), set when the checker approves.
-          ["Facility No", p.sanctionNo || (p.stage < 31 ? "Pending sanction approval" : "")],
+          // It opens SAP's display of the facility (FacilityLink; human, 2026-11-02).
+          [
+            "Facility No",
+            p.sanctionNo ? (
+              <FacilityLink number={p.sanctionNo} companyCode={p.companyCode} />
+            ) : p.stage < 31 ? (
+              "Pending sanction approval"
+            ) : (
+              ""
+            ),
+          ],
           ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
           ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
           ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],
@@ -247,7 +258,7 @@ export function proposalDetail(workspace) {
       )}
       {/* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */}
       {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" highlightTotals />)}
-    </>
+    </div>
   );
   actions = (
     <>

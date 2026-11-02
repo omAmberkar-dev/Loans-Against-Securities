@@ -26,6 +26,7 @@ import { nf } from "../forms/fields.js";
 import { unpadded } from "../forms/workflowForms.js";
 import { indian } from "../utils/amount.js";
 import { isinCheckDigitWarning, isinProblem } from "../utils/isin.js";
+import { PartnerLink } from "./loans/trm-deal/PartnerLink.jsx";
 import { date, num } from "../utils/format.js";
 
 /* SAP's LongName holds 60 characters. Its required 15-character ShortName is not asked
@@ -197,7 +198,8 @@ export function CollateralMasterPage() {
       label: "Issuer",
       render: (r) => <b>{r.issuerName || "—"}</b>,
     },
-    { key: "issuer", label: "Issuer code", render: (r) => unpadded(r.issuer), export: (r) => unpadded(r.issuer) },
+    // The issuer is an SAP business partner: its code opens SAP's display of it (human, 2026-11-02).
+    { key: "issuer", label: "Issuer code", render: (r) => <PartnerLink partner={r.issuer} />, export: (r) => unpadded(r.issuer) },
     {
       key: "issueStart",
       label: "Issue start",
@@ -316,7 +318,17 @@ function CollateralDetail({ record: r, productType, onClose }) {
             ["Product type", productTypeText(r.productType, productType?.label.split(" – ").slice(1).join(" – "))],
             ["Class", `${r.entityLabel}${r.productCategory ? ` (category ${r.productCategory})` : ""}`],
             ["Long name", r.longName],
-            ["Issuer", r.issuerName ? `${unpadded(r.issuer)} – ${r.issuerName}` : unpadded(r.issuer)],
+            [
+              "Issuer",
+              r.issuer ? (
+                <>
+                  <PartnerLink partner={r.issuer} />
+                  {r.issuerName ? ` – ${r.issuerName}` : ""}
+                </>
+              ) : (
+                ""
+              ),
+            ],
             ["Issue start", r.issueStart && date(r.issueStart)],
             ["Nominal value", r.nominalValue != null && `${num(r.nominalValue)} ${r.currency || ""}`.trim()],
           ],

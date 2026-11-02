@@ -93,6 +93,12 @@ border-radius:var(--sap-radius-sm);background:#fff;color:var(--sap-text);font-si
 .ac-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--sap-text-muted);font-size:10px;}
 .selcrit-panel .ac-list{position:absolute;z-index:9999!important;}
 .selcrit-panel .field:focus-within{z-index:100;position:relative;}
+.inv-tree-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#a8b8c8;}
+.inv-tree-flow{font-size:11px;font-weight:700;color:var(--sap-blue);white-space:nowrap;padding:2px 6px;border-radius:3px;background:var(--sap-blue-soft);}
+.crit-presets{display:flex;align-items:center;gap:6px;margin-top:6px;}
+.crit-preset-btn{height:24px;padding:0 8px;font-size:11px;font-weight:600;border:1px solid #c7d4e0;background:#ffffff;color:var(--sap-blue);border-radius:3px;cursor:pointer;}
+.crit-preset-btn:hover{background:var(--sap-blue-soft);border-color:var(--sap-blue);}
+.hkpi{flex:1 1 0;min-width:160px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 14px;border-left:1px solid #c7d4e0;background:#ffffff;white-space:nowrap;}
 .ac-list{top:calc(100% + 3px);left:0;min-width:100%;width:max-content;max-width:360px;background:#fff;
 border:1px solid var(--sap-border-strong);border-radius:var(--sap-radius-sm);box-shadow:var(--sap-shadow-lg);
 max-height:260px;overflow-y:auto;display:none;}
@@ -1039,6 +1045,16 @@ dpRender();
    writing into the same dp-keyfrom-native/dp-keyto-native hidden
    inputs the rest of the app already reads via DatePicker.getValue, so
    maybeAutoGenerate()/restoreLastSelection() need no changes. */
+function applyPresetMonth(offset){
+var now=new Date();var y=now.getFullYear();var m=now.getMonth()+offset;
+var first=new Date(y,m,1);var last=new Date(y,m+1,0);
+var fIso=first.getFullYear()+'-'+dpPad(first.getMonth()+1)+'-'+dpPad(first.getDate());
+var tIso=last.getFullYear()+'-'+dpPad(last.getMonth()+1)+'-'+dpPad(last.getDate());
+I('dp-keyfrom-native').value=fIso;
+I('dp-keyto-native').value=tIso;
+updateKeyRangeDisplay();
+maybeAutoGenerate();
+}
 function openDateRangePicker(){
 if(_dpBase==="dp-keyfrom-native"&&_dpIsRange){dpClose();return;}
 dpClose();
@@ -2170,7 +2186,7 @@ var lead=idx===0?
 '<button class="icon-action-btn" title="Download PDF" onclick="'+(isGroup?'downloadGroupPosted(\''+gk+'\')':'downloadOnePosted(\''+k+'\')')+'">'+ICON_DOWNLOAD+'</button>'+
 '</td>'+
 custCell(r)+'<td>'+escapeHtml(r.custName||"-")+'</td>':
-'<td class="chk-col"></td><td></td><td></td><td></td>';
+'<td class="chk-col"><span class="inv-tree-dot" title="Grouped item"></span></td><td class="td-center"><span class="inv-tree-flow">└ Flow '+(idx+1)+'</span></td><td>'+escapeHtml(r.custNo||"-")+'</td><td>'+escapeHtml(r.custName||"-")+'</td>';
 return '<tr class="'+grpRowClass(rows,idx)+'">'+lead+
 sancCell(r)+disbCell(r)+
 '<td>'+escapeHtml(flowLabel(r))+'</td>'+
@@ -2421,7 +2437,7 @@ var lead=idx===0?
 '<td onclick="event.stopPropagation();"><button class="row-allocate-btn" onclick="'+
 (isGroup?'openGroupDetailModal(\''+gk+'\')':'openDetailModal(\''+key+'\')')+'">View</button></td>'+
 custCell(r)+'<td>'+escapeHtml(r.custName||"-")+'</td>':
-'<td class="chk-col"></td><td></td><td></td><td></td>';
+'<td class="chk-col"><span class="inv-tree-dot" title="Grouped item"></span></td><td class="td-center"><span class="inv-tree-flow">└ Flow '+(idx+1)+'</span></td><td>'+escapeHtml(r.custNo||"-")+'</td><td>'+escapeHtml(r.custName||"-")+'</td>';
 return '<tr class="'+grpRowClass(rows,idx)+'">'+lead+
 sancCell(r)+disbCell(r)+
 '<td>'+escapeHtml(r.prodType||"-")+'</td>'+

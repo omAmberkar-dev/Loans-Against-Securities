@@ -329,18 +329,14 @@ export function workflowForms(workspace) {
   /*
    * Request a drawdown: the sanction is narrowed company code → product category →
    * customer → sanction, all from the approved sanctions LAS holds; picking one fills
-   * the drawdown terms from it (or from the credit line's running loan, whose terms a
-   * further drawdown must keep). Its collateral is shown, not typed again. The server
+   * the drawdown terms from it; each drawdown, as in SAP, is its own deal on its own terms,
+   * so the maker may change them. Its collateral is shown, not typed again. The server
    * re-checks everything (drawdownRequest in server/services/commands/loans.mjs).
    */
   const drawdown = (pid = "") => {
     const NO_CODE = "—";
     const sanction = (id) => drawableSanctions.find((p) => p.id === id);
     const codeOf = (p) => p.companyCode || NO_CODE;
-    const running = (p) =>
-      p.productId === "LAS01"
-        ? data.loans.find((l) => l.proposalId === p.id && l.status === "Active")
-        : null;
     const customerLabel = (p) => {
       if (p.partner) return `${unpadded(p.partner)} – ${p.partnerDesc || customer(p.customerId)?.name || ""}`;
       const c = customer(p.customerId);
@@ -353,16 +349,15 @@ export function workflowForms(workspace) {
     const inCustomer = (v) => inProduct(v).filter((p) => p.customerId === v.customerId);
     const available = (v) => data.drawingPower?.[v.proposalId] ?? null;
     // The drawdown terms a sanction starts the form with.
-    const termsFrom = (p) => {
-      const l = p && running(p);
-      return {
-        startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
-        endDate: l?.maturity || p?.endDate || "",
-        rate: p ? `${l?.rate ?? p.rate}%` : "",
-        // The sanction's frequency as SAP's code ("Monthly" → "01").
-        frequency: FREQUENCIES.find((o) => o.value === (l?.frequency || "") || o.label === (l?.frequency || p?.frequency))?.value || "",
-      };
-    };
+    const termsFrom = (p) => ({
+      startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
+      endDate: p?.endDate || "",
+      // SAP's sanction holds no rate: then the maker enters it.
+      rate: p?.rate != null && p.rate !== "" ? `${p.rate}%` : "",
+      // The sanction's frequency as SAP's code ("Monthly" → "01").
+      // Stored as its name ("Monthly") or, from before, as SAP's code ("01").
+      frequency: FREQUENCIES.find((o) => o.label === p?.frequency || o.value === p?.frequency)?.value || "",
+    });
     const picked = sanction(pid);
     const initial = picked
       ? {

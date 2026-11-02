@@ -53,6 +53,8 @@ export function eligibleDisbursements(records = []) {
       companyCode: d.companyCode,
       customer: d.businessPartner,
       sanctionNo: String(d.sanctionNo ?? "").trim(),
+      transactionNo: String(d.transactionNo ?? "").trim(),
+      currency: d.currency || "INR",
       label: `${d.srNo || d.id}${d.amount != null ? ` · ₹${Number(d.amount).toLocaleString("en-IN")}` : ""}`,
     }));
 }
@@ -86,6 +88,13 @@ export const disbursementOptions = (disbursements = [], companyCode = "", sancti
   !companyCode || !sanctionNo
     ? []
     : disbursements.filter((d) => d.companyCode === companyCode && d.sanctionNo === sanctionNo);
+
+export const customerDisbursementOptions = (disbursements = [], companyCode = "", customer = "") =>
+  !companyCode || !customer
+    ? []
+    : disbursements.filter(
+        (d) => d.companyCode === companyCode && sameNumber(d.customer, customer),
+      );
 
 /* A parent's change: each child choice is kept only while it is still on offer, the
    parents first, so clearing a customer clears its sanction and that its disbursement. */

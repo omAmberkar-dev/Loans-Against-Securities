@@ -12,7 +12,7 @@ import { notifyRequestSent } from "../integrations/notifications.mjs";
 import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest, emailVerificationProblem } from "../services/vendor-request.mjs";
-import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
+import { EMAIL_PATTERN, PIN_PATTERN, aadhaarBirthMismatch } from "../services/vendor-request-rules.mjs";
 import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
 import { callVerification } from "../integrations/identity-verification.mjs";
 
@@ -148,6 +148,14 @@ export async function submitVendorRequest({ req, res, user }) {
   {
     const pan = await verifyNumber("PAN", body.values.pan);
     if (!pan.verified) throw new DomainError(`The PAN could not be verified: ${pan.message}`, 422);
+  }
+  /* An Individual's Aadhaar must verify, and the date of birth match its record (human,
+     2026-11-02): checked again here as the PAN is, so the screen cannot be bypassed. */
+  if (body.values.vendorType === "Individual") {
+    const aadhaar = await verifyNumber("AADHAAR", body.values.aadhaar);
+    if (!aadhaar.verified) throw new DomainError(`The Aadhaar number could not be verified: ${aadhaar.message}`, 422);
+    const mismatch = aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate);
+    if (mismatch) throw new DomainError(`${mismatch}.`, 422);
   }
   const { values, documents } = body;
   // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).

@@ -162,6 +162,33 @@
   gap: 8px;
 }
 
+/* Shared surface polish: forms and previews use the same quiet elevation and focus
+   treatment, while retaining each screen's existing layout and tokens. */
+.panel,
+.modal.wide.preview .detail-section,
+.modal.wide.form .form-grid {
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.panel:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+.field > span {
+  color: var(--text-secondary);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.field :is(input, select, textarea, .combo-trigger) {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.field :is(input, select, textarea, .combo-trigger):focus-visible {
+  border-color: var(--primary-blue);
+  box-shadow: var(--focus-ring);
+}
+.modal.wide.preview .detail-section > h3 {
+  letter-spacing: 0.01em;
+}
+
 /* ── 3 Buttons ────────────────────────────────────────────────────────────
    Two sizes only: 32px in a dialog footer or a page action, 28px in a toolbar or a table.
    The colour says what the action does, the same on every screen:
@@ -655,6 +682,36 @@ code {
    one line and a short section leaves no empty columns. */
 .modal.wide.preview .details-grid {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+/* Sanction/application previews use the same dense, decision-first rhythm as the drawdown
+   preview: no large empty gutters around the collateral and terms. */
+.modal.wide.preview .proposal-preview {
+  display: grid;
+  gap: 8px;
+}
+.modal.wide.preview .proposal-preview > .detail-section,
+.modal.wide.preview .proposal-preview > .notice,
+.modal.wide.preview .proposal-preview > .error {
+  margin: 0;
+}
+.modal.wide.preview .proposal-preview > .detail-section {
+  padding: 5px 7px 7px;
+}
+.modal.wide.preview .proposal-preview > .detail-section > h3 {
+  padding: 0 4px 5px;
+}
+.modal.wide.preview .proposal-preview .details-grid {
+  padding: 8px 10px;
+  gap: 7px 14px;
+}
+.modal.wide.preview .proposal-preview .data-table th,
+.modal.wide.preview .proposal-preview .data-table td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.modal.wide.preview .proposal-preview .detail-section-body {
+  padding: 0;
 }
 
 /* Every table's headings and data on one line (human, 2026-10-29): a table wider than its
