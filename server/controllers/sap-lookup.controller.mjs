@@ -2,6 +2,7 @@ import { sendJson } from "../http/response.mjs";
 import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
+import { readTrmDeal } from "../integrations/sap/trm-deal.mjs";
 import { readFeeFlowTypes } from "../integrations/sap/fees.mjs";
 import { readBook } from "../integrations/sap/allocation.mjs";
 import { readPrepaymentBook, readPrepaymentPosting } from "../integrations/sap/prepayment.mjs";
@@ -35,6 +36,27 @@ export async function getProductType({ res, url }) {
   const rows = await readAll(sapService("trmMaster"), "ProductType", `$filter=${encodeURIComponent(`ProductType eq '${code}'`)}`, "product type");
   const r = rows.find((x) => String(x.ProductType || "").trim() === code);
   return sendJson(res, 200, { source: "sap", code, name: String(r?.ProductTypeName ?? "").trim() });
+}
+
+/* GET /api/sap/trm-deal?companyCode=&deal= — a drawdown's TRM deal as FTR_DISPLAY shows it,
+   for the Drawdown No pop-up (trm-deal.mjs). trmPosVal is optional: without it the deal
+   comes from the services LAS made it with. */
+export async function getTrmDeal({ res, url }) {
+  const optional = (key) => {
+    try {
+      return sapService(key);
+    } catch {
+      return null;
+    }
+  };
+  const services = {
+    position: optional("trmPosVal"),
+    instrument: sapService("trmIrate"),
+    dealItem: optional("trmDealItem"),
+    flows: optional("trmFlowPost"),
+  };
+  const input = { companyCode: url.searchParams.get("companyCode"), deal: url.searchParams.get("deal") };
+  return sendJson(res, 200, await readTrmDeal(services, input));
 }
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */

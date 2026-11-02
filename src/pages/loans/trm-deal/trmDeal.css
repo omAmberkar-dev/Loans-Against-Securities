@@ -1,0 +1,231 @@
+/* The Drawdown No pop-up (DealDialog.jsx): SAP Reporting's FTR_DISPLAY look (its trmdeal.css,
+   ported 2026-10-30) on LAS's theme tokens, so Day and Night both hold: header block, SAP
+   tab strip, group boxes with label/field rows and ALV-style grids. */
+.td-muted {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.td-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.td-error {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--text-sm);
+  color: var(--status-error);
+  background: var(--status-error-soft);
+  border: 1px solid var(--status-error-border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.td-error .button {
+  margin-left: auto;
+  flex: none;
+}
+.td-scroll {
+  overflow-x: auto;
+  margin-top: 10px;
+}
+
+.modal.wide:has(.ftr) {
+  width: min(1040px, 100%);
+}
+.ftr {
+  --ftr-label: 156px;
+  --ftr-tint: var(--surface-head);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.ftr-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, max-content));
+  gap: 0 56px;
+  margin: 0 2px 14px;
+}
+.ftr-row {
+  display: grid;
+  grid-template-columns: var(--ftr-label) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 27px;
+}
+.ftr-row > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px dotted var(--border-strong);
+  padding-bottom: 1px;
+}
+.ftr-vals {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ftr-val {
+  display: inline-block;
+  min-width: 44px;
+  min-height: 21px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-readonly);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 15px;
+}
+.ftr-val.wide {
+  min-width: 120px;
+}
+.ftr-val.num {
+  min-width: 130px;
+  text-align: right;
+}
+.ftr-text {
+  overflow-wrap: anywhere;
+}
+/* SAP tab strip: tabs sit on the panel's top edge, the active one opens into it. */
+.ftr-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 4px;
+  scrollbar-width: thin;
+}
+.ftr-tabs button {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  padding: 6px 13px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin-bottom: -1px;
+  position: relative;
+}
+.ftr-tabs button:hover {
+  color: var(--text-primary);
+}
+.ftr-tabs button.on {
+  background: var(--surface);
+  color: var(--primary-blue);
+  z-index: 1;
+  box-shadow: inset 0 2px 0 var(--primary-blue);
+}
+.ftr-panel {
+  border: 1px solid var(--border);
+  border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+  background: var(--surface);
+  padding: 12px 14px 14px;
+  display: grid;
+  gap: 12px;
+  min-height: 280px;
+  align-content: start;
+}
+.ftr-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+/* Group box: SAP frame with a tinted title bar. */
+.ftr-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin: 0;
+  padding: 0 12px 8px;
+  min-width: 0;
+  background: var(--surface);
+}
+.ftr-box > legend {
+  float: left;
+  width: calc(100% + 24px);
+  margin: 0 -12px 6px;
+  padding: 4px 12px;
+  background: var(--ftr-tint);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  font-weight: 600;
+}
+.ftr-box > legend + * {
+  clear: both;
+}
+.ftr-two {
+  display: block;
+}
+.ftr-two > div {
+  display: inline-block;
+  vertical-align: top;
+  width: 50%;
+  min-width: 280px;
+  padding-right: 12px;
+}
+/* ALV-style grids (Flows, Other Flows). */
+.ftr-grid {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.ftr-grid caption {
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 2px 0 8px;
+}
+.ftr-grid th {
+  padding: 6px 10px;
+  text-align: left;
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ftr-grid td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--divider);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ftr-grid tbody tr:nth-child(even) td {
+  background: var(--surface-subtle);
+}
+.ftr-grid .num {
+  text-align: right;
+}
+.ftr-grid tfoot td {
+  font-weight: 700;
+  background: var(--status-warning-soft);
+  border-top: 2px solid var(--border-strong);
+}
+.ftr-small {
+  min-width: 560px;
+}
+/* The footer's note on where a deal built from LAS's services came from. */
+.ftr-source {
+  margin-right: auto;
+}
+@media (max-width: 640px) {
+  .ftr {
+    --ftr-label: 108px;
+  }
+  .ftr-two > div {
+    width: 100%;
+    min-width: 0;
+    padding-right: 0;
+  }
+  .ftr-head {
+    grid-template-columns: 1fr;
+  }
+  .ftr-val.num {
+    min-width: 96px;
+  }
+}

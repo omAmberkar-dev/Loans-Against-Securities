@@ -12,8 +12,9 @@ import { lasDrawdownRecords } from "./helpers/sample-drawdowns.mjs";
  * The maker's List of Drawdowns (Loan & Drawdowns), in an in-memory DOM: its rows are
  * GET /api/sap/drawdowns records, numbered as SAP numbers them (leading zeros kept), never
  * the placeholder numbers the browser used to make up; each Drawdown Request ID is a link that
- * opens that drawdown's own detail, read-only for the maker; a facility's Facility No opens its
- * LAS application. Not a visual check.
+ * opens that drawdown's own detail, read-only for the maker; a Drawdown No opens SAP's display
+ * of its deal (SAP Reporting's transaction pop-up); a facility's Facility No opens its LAS
+ * application. Not a visual check.
  */
 const appBundle = () =>
   build({
@@ -75,6 +76,28 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
     UtilizedAmount: 0,
   };
   let drawdownCalls = 0;
+  // The deal as SAP Reporting's service gives it (ZFS_SB_TRMPOSVAL26E Transaction with _Flow).
+  const DEAL = {
+    CompanyCode: "1000",
+    CompanyCodeName: "Fourth Signal Finance Ltd",
+    FinancialTransaction: "0001000000123",
+    FinancialInstrProductCategory: "550",
+    FinancialInstrumentProductType: "23A",
+    ProductTypeName: "Loan Txn: LAS",
+    FinancialInstrTransactionType: "100",
+    TransactionTypeName: "Investment",
+    ActiveActivity: "1",
+    ActivityCategoryName: "Contract",
+    Counterparty: "0700000461",
+    CounterpartyName: "UTI Mutual Fund House",
+    TermStartDate: "2026-04-01",
+    TermEndDate: "2027-03-31",
+    _Flow: [
+      { FinancialInstrumentActivity: "1", FinTransFlowNumber: "1", FinTransFlowCategory: "10", FinTransFlowType: "1100", FinTransFlowTypeName: "Loan Given: Disbursement",
+        FinTransFlowPaytAmt: 75000, FinTransFlowPaytAmtCrcy: "INR", FinTransFlowPaytAmtDirection: "-", FinTransFlowPaymentDate: "2026-04-01" },
+    ],
+  };
+  const dealCalls = [];
   dom.window.fetch = async (url) => {
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user: maker });
@@ -96,6 +119,10 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
     // The company names the screens show next to a company code.
     if (url === "/api/sap/company-codes") return ok({ records: [{ code: "1000", name: "Fourth Signal Finance Ltd" }] });
     if (url === "/api/sap/drawdown-product-types") return ok({ records: [{ code: "23A", name: "Loan Txn: LAS", category: "550" }] });
+    if (url.startsWith("/api/sap/trm-deal?")) {
+      dealCalls.push(Object.fromEntries(new URL(url, "http://localhost").searchParams));
+      return ok({ source: "position", deal: DEAL });
+    }
     return ok({ records: [] });
   };
   dom.window.eval(await appBundle());
@@ -167,21 +194,43 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.doesNotMatch(doc.body.textContent, /DD0000001/);
   const heads = [...register().querySelectorAll("thead th")].map((th) => th.textContent);
   assert.ok(heads.includes("Drawdown Request ID") && heads.includes("Drawdown No") && !heads.includes("TRM Deal No"), heads.join());
-  // The link is the Drawdown No (the TRM deal SAP makes on approval), on every row; the
-  // Drawdown Request ID is plain text.
-  const links = [...register().querySelectorAll("tbody button.table-link")];
-  assert.equal(links.length, 3);
+  // Every Drawdown Request ID is the link to its drawdown; the Drawdown No (the TRM deal SAP
+  // makes on approval) is a link to SAP's display of that deal once SAP has given it.
   const row = (requestNo) => [...register().querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes(requestNo));
-  const linkOf = (requestNo) => row(requestNo).querySelector("button.table-link");
-  assert.equal(linkOf("00000043").textContent, "1000000123");
+  const linkOf = (requestNo) => row(requestNo).querySelector('button.table-link[aria-label^="Open drawdown"]');
+  const dealLinkOf = (requestNo) => row(requestNo).querySelector('button.table-link[aria-label^="Display SAP transaction"]');
+  assert.deepEqual(
+    [requestId, "00000042", "00000043"].map((n) => linkOf(n)?.textContent),
+    [requestId, "00000042", "00000043"],
+  );
+  assert.equal(dealLinkOf("00000043").textContent, "1000000123");
   assert.match(row("00000043").textContent, /Approved/);
-  // Not approved yet: the link says so, and why.
-  assert.equal(linkOf("00000042").textContent, "Not assigned yet");
-  assert.equal(linkOf("00000042").closest("td").textContent, "Not assigned yet");
+  // Not approved yet: plain text saying so, and why; no link to a deal SAP has not made.
+  assert.equal(dealLinkOf("00000042"), null);
+  assert.ok([...row("00000042").cells].some((cell) => cell.textContent === "Not assigned yet"));
   assert.ok([...row("00000042").cells].some((cell) => cell.textContent === "SAP assigns it when the checker approves"));
-  // The Request IDs are not links; the one SAP has not numbered says what it is.
-  assert.ok(!links.some((b) => ["00000042", "00000043", requestId].includes(b.textContent)));
   assert.match(row(requestId).textContent, /LAS request; no SAP number/);
+
+  // The Drawdown No opens SAP Reporting's transaction pop-up for that deal, in its company code.
+  dealLinkOf("00000043").click();
+  await until(() => dialog()?.querySelector(".ftr"), "SAP transaction pop-up");
+  assert.deepEqual(dealCalls, [{ companyCode: "1000", deal: "1000000123" }]);
+  assert.equal(dialog().getAttribute("aria-label"), "Display Interest Rate Instrument: Structure");
+  assert.match(dialog().querySelector(".ftr-head").textContent, /Fourth Signal Finance Ltd/);
+  assert.match(dialog().querySelector(".ftr-head").textContent, /1000000123/);
+  assert.deepEqual(
+    [...dialog().querySelectorAll(".ftr-tabs button")].map((b) => b.textContent),
+    ["Structure", "Administr.", "Payment Details", "Cash Flow", "Status"],
+  );
+  [...dialog().querySelectorAll(".ftr-tabs button")].find((b) => b.textContent === "Cash Flow").click();
+  await until(() => dialog().querySelector(".ftr-grid tbody td"), "cash flow grid");
+  assert.match(dialog().querySelector(".ftr-grid").textContent, /Loan Given: Disbursement/);
+  assert.match(dialog().querySelector(".ftr-grid tfoot").textContent, /75,000\.00-/);
+  // The pop-up's dates are LAS's DD/MM/YYYY.
+  assert.match(dialog().querySelector(".ftr-grid").textContent, /01\/04\/2026/);
+  // From SAP Reporting's own service: no note about texts left out.
+  assert.equal(dialog().querySelector(".ftr-source"), null);
+  await closeDialog();
 
   // Each link opens its own drawdown, read-only for the maker.
   linkOf("00000043").click();

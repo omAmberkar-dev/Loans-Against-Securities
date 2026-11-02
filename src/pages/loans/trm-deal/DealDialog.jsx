@@ -1,0 +1,834 @@
+/*
+ * The Drawdown No pop-up: SAP's FTR_DISPLAY of the drawdown's TRM deal, the transaction
+ * pop-up of SAP Reporting (D:\SAP Tool\SAP - Reporting, src/pages/trm-deal/DealDialog.jsx,
+ * ported 2026-10-30; keep the two in step). The screens below are SAP Reporting's as they
+ * are; only the dialog around them is LAS's (Modal, Button, Loader) and the data comes
+ * from GET /api/sap/trm-deal (server/integrations/sap/trm-deal.mjs). A deal SAP
+ * Reporting's service does not hold is built from LAS's own deal services, without SAP's
+ * name texts: the footer says so. Read only.
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { AlertCircle, RefreshCw } from "lucide-react";
+import { getTrmDeal } from "../../../api/endpoints.js";
+import { Button } from "../../../components/Button.jsx";
+import { Loader } from "../../../components/Loader.jsx";
+import { Modal } from "../../../components/Modal.jsx";
+import { alphaOut } from "../../../utils/sapNumber.js";
+import {
+  layoutOf,
+  headerOf,
+  structureOf,
+  adminOf,
+  statusOf,
+  activeFlowsOf,
+  otherFlowsOf,
+  flowTotals,
+  postingText,
+  signed,
+  percent,
+  date,
+  moneyMarketHeaderOf,
+  moneyMarketOf,
+  moneyMarketAdminOf,
+  moneyMarketStatusOf,
+} from "./ftr.js";
+import "./trmDeal.css";
+
+function Row({ label, children }) {
+  return (
+    <div className="ftr-row">
+      <span>{label}</span>
+      <span className="ftr-vals">{children}</span>
+    </div>
+  );
+}
+const V = ({ children, wide, num }) => (
+  <span className={`ftr-val${wide ? " wide" : ""}${num ? " num" : ""}`}>
+    {children ?? ""}
+  </span>
+);
+const Code = ({ value: [code, name] }) => (
+  <>
+    <V>{code}</V>
+    {name && <span className="ftr-text">{name}</span>}
+  </>
+);
+const Box = ({ title, children, className = "" }) => (
+  <fieldset className={`ftr-box ${className}`}>
+    <legend>{title}</legend>
+    {children}
+  </fieldset>
+);
+
+/** FTR_DISPLAY of a TRM deal ({ companyCode, deal }), in the screen SAP uses for its product category (ftr.js layoutOf). */
+export function DealDialog({ target, onClose }) {
+  const [read, setRead] = useState(null),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true),
+    [tab, setTab] = useState("structure");
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setRead(null);
+    try {
+      setRead(await getTrmDeal(target));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [target.companyCode, target.deal]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const deal = read?.deal,
+    layout = deal ? layoutOf(deal) : null,
+    money = layout?.kind === "moneyMarket";
+  const current = layout
+    ? layout.tabs.find((item) => item.id === tab) || layout.tabs[0]
+    : null;
+  const title = deal
+    ? `Display ${layout.name}: ${current.title}`
+    : `Transaction ${alphaOut(target.deal)}`;
+  return (
+    <Modal
+      title={title}
+      subtitle={deal ? null : `Company code ${target.companyCode}`}
+      wide
+      onClose={onClose}
+    >
+      <div className="modal-body">
+        {loading && (
+          <p className="td-muted td-loading">
+            <Loader label="Loading from SAP" />
+            Loading from SAP…
+          </p>
+        )}
+        {error && (
+          <div className="td-error" role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+            <Button secondary small onClick={load}>
+              <RefreshCw size={14} />
+              Retry
+            </Button>
+          </div>
+        )}
+        {deal && !loading && (
+          <div className="ftr">
+            {money ? <MoneyMarketHeader deal={deal} /> : <Header deal={deal} />}
+            <div
+              className="ftr-tabs"
+              role="tablist"
+              aria-label="Transaction details"
+            >
+              {layout.tabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={current.id === item.id}
+                  className={current.id === item.id ? "on" : ""}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div
+              className="ftr-panel"
+              role="tabpanel"
+              aria-label={current.label}
+            >
+              {current.id === "structure" &&
+                (money ? (
+                  <MoneyMarketStructure deal={deal} />
+                ) : (
+                  <Structure deal={deal} classic={layout.classic} />
+                ))}
+              {current.id === "trading" && <TradingData deal={deal} />}
+              {current.id === "admin" &&
+                (money ? (
+                  <MoneyMarketAdministration deal={deal} />
+                ) : (
+                  <Administration deal={deal} />
+                ))}
+              {current.id === "otherflows" && <OtherFlows deal={deal} />}
+              {current.id === "payment" && <PaymentDetails deal={deal} />}
+              {current.id === "cashflow" && (
+                <CashFlow rows={activeFlowsOf(deal)} />
+              )}
+              {current.id === "status" &&
+                (money ? (
+                  <MoneyMarketStatus deal={deal} />
+                ) : (
+                  <Status deal={deal} />
+                ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <footer className="modal-foot">
+        {read?.source === "las" && (
+          <span className="td-muted ftr-source">
+            From the drawdown's deal services: SAP's name texts are not shown.
+          </span>
+        )}
+        <Button secondary onClick={onClose}>
+          Close
+        </Button>
+      </footer>
+    </Modal>
+  );
+}
+
+/** Header block: Company Code, Transaction, Security Class, Activity, Transaction Type. */
+function Header({ deal }) {
+  const h = headerOf(deal);
+  return (
+    <div className="ftr-head">
+      <div>
+        <Row label="Company Code">
+          <Code value={h.companyCode} />
+        </Row>
+        <Row label="Security Class">
+          <Code value={h.securityClass} />
+        </Row>
+        <Row label="Transaction Type">
+          <Code value={h.transactionType} />
+        </Row>
+      </div>
+      <div>
+        <Row label="Transaction">
+          <V wide>{h.transaction}</V>
+        </Row>
+        <Row label="Activity">
+          <Code value={h.activity} />
+        </Row>
+      </div>
+    </div>
+  );
+}
+
+const Partner = ({ partner }) => (
+  <>
+    <V>{partner.number}</V>
+    <span className="ftr-text">{partner.text}</span>
+  </>
+);
+const ContractDate = ({ c }) => (
+  <>
+    <V>{date(c.date)}</V>
+    <span className="ftr-text">/</span>
+    <V>{c.time}</V>
+    <span className="ftr-text">/</span>
+    <V>{c.zone}</V>
+  </>
+);
+/** SAP's Contract Conclusion box at the foot of the Structure tab (the money market one adds MIC). */
+const Conclusion = ({ c, mic }) => (
+  <Box title="Contract Conclusion" className="ftr-two">
+    <div>
+      <Row label="Contract Date">
+        <ContractDate c={c} />
+      </Row>
+      <Row label="Contact Person">
+        <V wide>{c.contactPerson}</V>
+      </Row>
+      {mic && (
+        <Row label="MIC">
+          <V>{c.mic}</V>
+        </Row>
+      )}
+    </div>
+    <div>
+      <Row label="Trader">
+        <V wide>{c.trader}</V>
+      </Row>
+      <Row label="Ext. Ref.">
+        <V wide>{c.externalReference}</V>
+      </Row>
+    </div>
+  </Box>
+);
+
+/** Stock / Investment Fund / Bond Structure tab in SAP's order: Partner, Flow Type, Position | Date Details, Amounts, Trading Data,
+ *  Contract Conclusion. The convertible bond's older screen (classic) keeps trading and contract data on its Trading Data tab. */
+function Structure({ deal, classic }) {
+  const { conclusion: c, partner, securities: s } = structureOf(deal);
+  return (
+    <>
+      <div>
+        <Row label="Partner">
+          <Partner partner={partner} />
+        </Row>
+        <Row label="Flow Type">
+          <Code value={s.flowType} />
+        </Row>
+      </div>
+      <div className="ftr-cols">
+        <Box title="Position">
+          <Row label="Securities Account">
+            <Code value={s.account} />
+          </Row>
+          <Row label="General Valuation Class">
+            <V wide>{s.valuationClass}</V>
+          </Row>
+        </Box>
+        <Box title="Date Details">
+          <Row label="Position Value Date">
+            <V>{date(s.positionDate)}</V>
+          </Row>
+          <Row label="Calculation Date">
+            <V>{date(s.calculationDate)}</V>
+          </Row>
+          <Row label="Payment Date">
+            <V>{date(s.paymentDate)}</V>
+          </Row>
+        </Box>
+      </div>
+      <Box title="Amounts" className="ftr-two">
+        <div>
+          <Row label="Number of Units">
+            <V num>{s.units}</V>
+          </Row>
+          <Row label="Price (Unit-Quoted)">
+            <V num>{s.price}</V>
+            <V>{s.priceCurrency}</V>
+          </Row>
+          <Row label="Market Value">
+            <V num>{s.marketValue}</V>
+            <V>{s.marketValueCurrency}</V>
+          </Row>
+          <Row label="Payment Amount">
+            <V num>{s.paymentAmount}</V>
+            <V>{s.paymentCurrency}</V>
+          </Row>
+        </div>
+        {s.marketPrice && (
+          <div>
+            <Row label="Mkt Price">
+              <V num>{s.marketPrice}</V>
+              <V>{s.marketPriceCurrency}</V>
+            </Row>
+            <Row label="Origin">
+              <V wide>{s.origin}</V>
+            </Row>
+          </div>
+        )}
+      </Box>
+      {!classic && (
+        <>
+          <Box title="Trading Data">
+            <Row label="Exchange">
+              <V wide>{s.exchange}</V>
+            </Row>
+          </Box>
+          <Conclusion c={c} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Trading Data tab of the convertible bond screen: Contract Data and Trading (Order and Reservation are not in the service). */
+function TradingData({ deal }) {
+  const { conclusion: c, securities: s } = structureOf(deal);
+  return (
+    <div className="ftr-cols">
+      <Box title="Contract Data">
+        <Row label="Contact Person">
+          <V wide>{c.contactPerson}</V>
+        </Row>
+        <Row label="Contract Date">
+          <V>{date(c.date)}</V>
+          <V>{c.time}</V>
+        </Row>
+        <Row label="External Reference">
+          <V wide>{c.externalReference}</V>
+        </Row>
+      </Box>
+      <Box title="Trading">
+        <Row label="Trader">
+          <V wide>{c.trader}</V>
+        </Row>
+        <Row label="Exchange">
+          <V wide>{s.exchange}</V>
+        </Row>
+      </Box>
+    </div>
+  );
+}
+
+/** Header of the Interest Rate Instrument screen: Company Code, Product Type, Transaction Type | Transaction, Activity. */
+function MoneyMarketHeader({ deal }) {
+  const h = moneyMarketHeaderOf(deal);
+  return (
+    <div className="ftr-head">
+      <div>
+        <Row label="Company Code">
+          <Code value={h.companyCode} />
+        </Row>
+        <Row label="Product Type">
+          <Code value={h.productType} />
+        </Row>
+        <Row label="Transaction Type">
+          <Code value={h.transactionType} />
+        </Row>
+      </div>
+      <div>
+        <Row label="Transaction">
+          <V wide>{h.transaction}</V>
+        </Row>
+        <Row label="Activity">
+          <Code value={h.activity} />
+        </Row>
+      </div>
+    </div>
+  );
+}
+
+/** Structure tab of the Interest Rate Instrument, as SAP lays it out. */
+function MoneyMarketStructure({ deal }) {
+  const {
+    partner,
+    invest: i,
+    term: t,
+    interest: n,
+    repayment: r,
+    conclusion: c,
+  } = moneyMarketOf(deal);
+  const f = n?.frequency;
+  return (
+    <>
+      <Row label="Partner">
+        <Partner partner={partner} />
+      </Row>
+      <div className="ftr-cols">
+        <Box title="Invest">
+          <Row label="Flow Type">
+            <Code value={i.flowType} />
+          </Row>
+          <Row label="Amount">
+            <V num>{i.amount}</V>
+            <V>{i.direction}</V>
+            <V>{i.currency}</V>
+          </Row>
+          <Row label="Rounding Cat.">
+            <V wide>{i.rounding}</V>
+          </Row>
+        </Box>
+        <Box title="Term">
+          <Row label="Start">
+            <V>{date(t.start)}</V>
+          </Row>
+          <Row label="End">
+            <V>{date(t.end)}</V>
+          </Row>
+          <Row label="Inclusive">
+            <V wide>{t.inclusive}</V>
+          </Row>
+          <Row label="Term Cat.">
+            <V wide>{t.category}</V>
+          </Row>
+        </Box>
+      </div>
+      {n && (
+        <Box title="Interest Structure" className="ftr-two">
+          <div>
+            <Row label="Interest Cat.">
+              <V wide>{n.category}</V>
+            </Row>
+            <Row label="Percentage Rate">
+              <V>{n.rate}</V>
+            </Row>
+            <Row label="Int.Calc.Method">
+              <V wide>{n.method}</V>
+            </Row>
+            <Row label="Frequency">
+              <V wide>{f.label}</V>
+            </Row>
+            {f.manual && (
+              <>
+                <Row label="Item Eff. From">
+                  <V>{date(f.validFrom)}</V>
+                </Row>
+                <Row label="Due Date">
+                  <V>{date(f.dueDate)}</V>
+                </Row>
+                <Row label="Calculat. Date">
+                  <V>{date(f.calculationDate)}</V>
+                </Row>
+              </>
+            )}
+            {f.every && (
+              <Row label="Every">
+                <V>{f.every[0]}</V>
+                <V>{f.every[1]}</V>
+              </Row>
+            )}
+          </div>
+          <div>
+            <Row label="Condition Type">
+              <Code value={n.conditionType} />
+            </Row>
+            <Row label="Condition Group">
+              <V>{n.conditionGroup}</V>
+            </Row>
+          </div>
+        </Box>
+      )}
+      {r && (
+        <Box title="Repayment Structure" className="ftr-two">
+          <div>
+            <Row label="Repaymnt Method">
+              <V wide>{r.method}</V>
+            </Row>
+          </div>
+          <div>
+            <Row label="Condition Type">
+              <Code value={r.conditionType} />
+            </Row>
+          </div>
+        </Box>
+      )}
+      <Conclusion c={c} mic />
+    </>
+  );
+}
+
+/** Administr. tab of the Interest Rate Instrument (Rating and SPPI classification are not in the service). */
+function MoneyMarketAdministration({ deal }) {
+  const a = moneyMarketAdminOf(deal);
+  return (
+    <>
+      <Box title="Position Assignment">
+        <Row label="Facility">
+          <V wide>{a.facility}</V>
+        </Row>
+        <Row label="Portfolio">
+          <Code value={a.portfolio} />
+        </Row>
+        <Row label="Guarantor">
+          <V wide>{a.guarantor}</V>
+        </Row>
+        <Row label="Finance Project">
+          <V wide>{a.financeProject}</V>
+        </Row>
+        <Row label="Gen. Valn Class">
+          <V wide>{a.valuationClass}</V>
+        </Row>
+      </Box>
+      <Box title="Additional Fields">
+        <Row label="Assignment">
+          <V wide>{a.assignment}</V>
+        </Row>
+        <Row label="Internal Reference">
+          <V wide>{a.reference}</V>
+        </Row>
+        <Row label="Characteristics">
+          <V wide>{a.characteristic}</V>
+        </Row>
+        <Row label="CFI Code">
+          <V>{a.cfiCode}</V>
+        </Row>
+        <Row label="Unique Prod. ID">
+          <V wide>{a.productId}</V>
+        </Row>
+        <Row label="Rept Trackg No.">
+          <V wide>{a.reportTrackingNumber}</V>
+        </Row>
+        <Row label="Business place">
+          <V>{a.businessPlace}</V>
+        </Row>
+      </Box>
+      <Box title="Authorization">
+        <Row label="Authorization Group">
+          <V>{a.authorizationGroup}</V>
+        </Row>
+      </Box>
+    </>
+  );
+}
+
+/** Status tab of the Interest Rate Instrument: the activity box shows Last Changed By instead of the previous activity. */
+function MoneyMarketStatus({ deal }) {
+  const s = moneyMarketStatusOf(deal);
+  const who = ([user, ...rest]) => (
+    <>
+      <V wide>{user}</V>
+      <span className="ftr-text">{rest.filter(Boolean).join(" ")}</span>
+    </>
+  );
+  return (
+    <>
+      <Box title="Correspondence">
+        <Row label="Confirmation">
+          <Code value={s.confirmation} />
+        </Row>
+        <Row label="Counterconfirm">
+          <Code value={s.counterconfirmation} />
+        </Row>
+      </Box>
+      <Box title="Activity">
+        <Row label="Activity Cat.">
+          <Code value={s.activityCategory} />
+        </Row>
+        <Row label="Status">
+          <Code value={s.activityStatus} />
+        </Row>
+        <Row label="Entered By">{who(s.entered)}</Row>
+        <Row label="Last Changed By">{who(s.activityChanged)}</Row>
+      </Box>
+      <Box title="Transaction" className="ftr-two">
+        <div>
+          <Row label="Processing Cat.">
+            <Code value={s.processingCategory} />
+          </Row>
+          <Row label="Status">
+            <Code value={s.status} />
+          </Row>
+          <Row label="Release Status">
+            <Code value={s.releaseStatus} />
+          </Row>
+          <Row label="Created By">{who(s.created)}</Row>
+          <Row label="Last Changed By">{who(s.changed)}</Row>
+        </div>
+        <div>
+          <Row label="Active Activity">
+            <V>{s.activeActivity}</V>
+          </Row>
+        </div>
+      </Box>
+    </>
+  );
+}
+
+function Administration({ deal }) {
+  const a = adminOf(deal);
+  return (
+    <>
+      <Box title="Position Assignment">
+        <Row label="Portfolio">
+          <Code value={a.portfolio} />
+        </Row>
+        <Row label="Gen. Valn Class">
+          <V wide>{a.valuationClass}</V>
+        </Row>
+      </Box>
+      <Box title="Assignment" className="ftr-two">
+        <div>
+          <Row label="Assignment">
+            <V wide>{a.assignment}</V>
+          </Row>
+          <Row label="Internal Ref.">
+            <V wide>{a.reference}</V>
+          </Row>
+          <Row label="Characteristics">
+            <V wide>{a.characteristic}</V>
+          </Row>
+        </div>
+        <div>
+          <Row label="Business place">
+            <V wide>{a.businessPlace}</V>
+          </Row>
+          <Row label="Authorization Group">
+            <V wide>{a.authorizationGroup}</V>
+          </Row>
+        </div>
+      </Box>
+    </>
+  );
+}
+
+/** SAP "Other Flows": the additional flows (category 90) of the active activity. */
+function OtherFlows({ deal }) {
+  const rows = otherFlowsOf(deal);
+  return (
+    <Box title="Other Flows">
+      <div className="td-scroll">
+        <table className="ftr-grid ftr-small">
+          <thead>
+            <tr>
+              <th>Flow Type</th>
+              <th>Name</th>
+              <th>D.</th>
+              <th className="num">Payment Amount</th>
+              <th>Pay. Crcy</th>
+              <th>Payment Date</th>
+              <th>Posting Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length ? (
+              rows.map((f) => (
+                <tr
+                  key={`${f.FinancialInstrumentActivity}|${f.FinTransFlowNumber}`}
+                >
+                  <td>{f.FinTransFlowType}</td>
+                  <td>{f.FinTransFlowTypeName}</td>
+                  <td>{f.FinTransFlowPaytAmtDirection}</td>
+                  <td className="num">{signed(f.FinTransFlowPaytAmt)}</td>
+                  <td>{f.FinTransFlowPaytAmtCrcy}</td>
+                  <td>{date(f.FinTransFlowPaymentDate)}</td>
+                  <td>{postingText(f)}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={7} className="td-muted">
+                  No other flows.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="td-muted">Entries {rows.length}</p>
+    </Box>
+  );
+}
+
+/** SAP "Payment Details": the payer/payee; the payment detail entries are not part of the NIIF service. */
+function PaymentDetails({ deal }) {
+  const { partner } = structureOf(deal);
+  return (
+    <>
+      <Box title="Payer/Payee of Transaction">
+        <Row label="Payer/Payee">
+          <Partner partner={partner} />
+        </Row>
+      </Box>
+      <p className="td-muted">
+        Payment detail entries (house bank, account, payment request) are not
+        delivered by the connected NIIF service.
+      </p>
+    </>
+  );
+}
+
+/** SAP "Flows" grid of the Cash Flow tab: the active activity's flows, SAP's columns and total line. */
+function CashFlow({ rows }) {
+  return (
+    <div className="td-scroll">
+      <table className="ftr-grid">
+        <caption>Flows</caption>
+        <thead>
+          <tr>
+            <th>Pmnt Date</th>
+            <th>FTyp</th>
+            <th>D</th>
+            <th>Flow Type (Name)</th>
+            <th className="num">PmntAmtPyC</th>
+            <th>PmntCurr.</th>
+            <th>Cal.from</th>
+            <th>Calc. To</th>
+            <th>Int.Fx.Dte</th>
+            <th>DocumentNo</th>
+            <th>PS</th>
+            <th>Post.Stat.</th>
+            <th className="num">Percent</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length ? (
+            rows.map((f) => (
+              <tr
+                key={`${f.FinancialInstrumentActivity}|${f.FinTransFlowCreationDate}|${f.FinTransFlowCreationTime}|${f.FinTransFlowNumber}`}
+              >
+                <td>{date(f.FinTransFlowPaymentDate)}</td>
+                <td>{f.FinTransFlowType}</td>
+                <td>{f.FinTransFlowPaytAmtDirection}</td>
+                <td>{f.FinTransFlowTypeName}</td>
+                <td className="num">
+                  {signed(
+                    f.FinTransFlowPaytAmt,
+                    f.FinTransFlowPaytAmtDirection,
+                  )}
+                </td>
+                <td>{f.FinTransFlowPaytAmtCrcy}</td>
+                <td>{date(f.CalculationPeriodStartDate)}</td>
+                <td>{date(f.CalculationPeriodEndDate)}</td>
+                <td>{date(f.FinTransFlowIntrstRateFixDate)}</td>
+                <td>{f.AccountingDocument}</td>
+                <td>{f.FinTransFlowPostingStatus}</td>
+                <td>{postingText(f)}</td>
+                <td className="num">{percent(f.ConditionPercentageRate)}</td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={13} className="td-muted">
+                No flows.
+              </td>
+            </tr>
+          )}
+        </tbody>
+        <tfoot>
+          {flowTotals(rows).map((t) => (
+            <tr key={t.currency} className="ftr-total">
+              <td colSpan={4}>Total</td>
+              <td className="num">{t.text}</td>
+              <td>{t.currency}</td>
+              <td colSpan={7} />
+            </tr>
+          ))}
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function Status({ deal }) {
+  const s = statusOf(deal);
+  const who = ([user, ...rest]) => (
+    <>
+      <V wide>{user}</V>
+      <span className="ftr-text">{rest.filter(Boolean).join(" ")}</span>
+    </>
+  );
+  return (
+    <>
+      <Box title="Correspondence" className="ftr-two">
+        <div>
+          <Row label="Confirmation">
+            <Code value={s.confirmation} />
+          </Row>
+        </div>
+        <div>
+          <Row label="Counterconfirm.">
+            <Code value={s.counterconfirmation} />
+          </Row>
+        </div>
+      </Box>
+      <Box title="Activity">
+        <Row label="Activity Cat.">
+          <Code value={s.activityCategory} />
+        </Row>
+        <Row label="Status">
+          <Code value={s.activityStatus} />
+        </Row>
+        <Row label="Prev. Activity">
+          <V>{s.previousActivity}</V>
+        </Row>
+        <Row label="Entered By">{who(s.entered)}</Row>
+      </Box>
+      <Box title="Transaction">
+        <Row label="Processing Cat.">
+          <Code value={s.processingCategory} />
+        </Row>
+        <Row label="Status">
+          <Code value={s.status} />
+        </Row>
+        <Row label="Active Activity">
+          <V>{s.activeActivity}</V>
+        </Row>
+        <Row label="Release Status">
+          <Code value={s.releaseStatus} />
+        </Row>
+        <Row label="Created By">{who(s.created)}</Row>
+        <Row label="Last Changed By">{who(s.changed)}</Row>
+      </Box>
+    </>
+  );
+}

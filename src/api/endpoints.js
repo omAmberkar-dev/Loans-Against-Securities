@@ -28,6 +28,8 @@ export const getProductTypes = () => request("/sap/product-types");
 export const getSanctionCollateralTypes = () => request("/sap/sanction-collateral-types");
 export const getDrawdownProductTypes = () => request("/sap/drawdown-product-types");
 export const getDrawdowns = () => request("/sap/drawdowns");
+// A drawdown's TRM deal as FTR_DISPLAY shows it, for the Drawdown No pop-up.
+export const getTrmDeal = ({ companyCode, deal }) => request(`/sap/trm-deal?${new URLSearchParams({ companyCode, deal })}`);
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
 // Request customer account (Customer onboarding → New customer); Send request saves it in SAP.
