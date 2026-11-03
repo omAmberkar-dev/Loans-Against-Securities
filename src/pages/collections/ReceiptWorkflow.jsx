@@ -99,20 +99,21 @@ function ReceiptApprovalTab() {
   );
 }
 
-/* Both roles, tab 2: approved receipts not yet allocated, read-only here. The checker
-   allocates them on the Allocations page. */
+/* Both roles, tab 2: every approved receipt, read-only here: those still to allocate and
+   those SAP holds fully allocated (ZaFull), with what each used. The checker allocates on the
+   Allocations page. */
 function ApprovedReceiptsTab() {
   const { checker, data, setModal } = useWorkspace();
   const c = useReceiptColumns();
   // A receipt the checker has allocated in part stays here: what it used and what is left.
   const rows = data.receipts
-    .filter((r) => r.status === RECEIPT_STATUS.approved)
+    .filter((r) => r.status === RECEIPT_STATUS.approved || r.status === RECEIPT_STATUS.allocated)
     .map((r) => ({ ...r, allocated: allocatedOf(r), balanceLeft: Math.round((r.amount - allocatedOf(r)) * 100) / 100 }));
   return (
     <Panel
       className="rc-card"
       title="Approved receipts"
-      subtitle="Verified receipts awaiting application against dues"
+      subtitle="Verified receipts: awaiting application against dues, or fully allocated"
     >
       <Table
         cols={[
@@ -127,12 +128,13 @@ function ApprovedReceiptsTab() {
             export: (r) => r.balanceLeft,
           },
           { key: "approvedBy", label: "Approved by", render: (r) => r.approvedBy || "—" },
+          c.status,
         ]}
         rows={rows}
         name="Approved receipts"
         onRow={(r) => setModal({ type: "receipt", id: r.id })}
       />
-      {rows.length === 0 && <p className="panel-note rc-empty-note">No approved receipts available for allocation.</p>}
+      {rows.length === 0 && <p className="panel-note rc-empty-note">No approved receipts yet.</p>}
     </Panel>
   );
 }

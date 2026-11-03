@@ -325,7 +325,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   assert.deepEqual(state.receipts.filter((r) => ["utr-one", "UTR-TWO"].includes(r.utrNo)).map((r) => r.status), ["Pending", "Pending"]);
   // Nothing to allocate yet.
   await m.tab("Approved Receipts");
-  assert.match(m.doc.body.textContent, /No approved receipts available for allocation/);
+  assert.match(m.doc.body.textContent, /No approved receipts yet/);
   await m.tab("Allocated");
   assert.match(m.doc.body.textContent, /No Allocations found/);
 
@@ -375,7 +375,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.tab("Approved Receipts");
   await c.until(() => c.rows() === 1 && c.doc.body.textContent.includes(receiptId), "approved receipt listed");
   assert.ok(!c.button("Allocate"));
-  assert.match(c.doc.body.textContent, /Verified receipts awaiting application against dues/);
+  assert.match(c.doc.body.textContent, /Verified receipts: awaiting application against dues/);
   [...c.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId).click();
   await c.until(() => c.doc.querySelector("[role=dialog]"), "approved receipt detail");
   assert.ok(!c.button("Allocate") && !c.button("Approve"));
@@ -388,7 +388,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await m2.tab("Approved Receipts");
   await m2.until(() => m2.rows() === 1 && m2.doc.body.textContent.includes(receiptId), "approved row");
   assert.ok(!m2.button("Allocate"));
-  assert.match(m2.doc.body.textContent, /Verified receipts awaiting application against dues/);
+  assert.match(m2.doc.body.textContent, /Verified receipts: awaiting application against dues/);
   [...m2.doc.querySelectorAll(".table-link")].find((b) => b.textContent === receiptId).click();
   await m2.until(() => m2.doc.querySelector("[role=dialog]"), "maker opens it");
   assert.ok(!m2.button("Allocate") && !m2.button("Approve"));
