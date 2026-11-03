@@ -27,6 +27,9 @@
  */
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { num } from "../../utils/format.js";
+// A screen reader's sentence keeps a figure of 0 ("overdue interest 0.00"): blank would leave
+// it unreadable (human, 2026-11-03); what is shown on screen reads 0 as blank.
+const said = (v) => num(v) || "0.00";
 
 const FALLBACK_WIDTH = 720; // before the first measurement, and where nothing lays out (tests)
 /* The customer chart's two series, stacked; the bucket chart adds the outstanding principal. */
@@ -380,7 +383,7 @@ export function BucketChart({ byClass, unit, active, onPick }) {
       outstanding: c.principal,
       principal: c.overduePrincipal,
       interest: c.interest,
-      aria: `${b.name}: ${plural(c.accounts, "disbursement")}, outstanding principal ${num(c.principal)}, overdue principal ${num(c.overduePrincipal)}, overdue interest ${num(c.interest)} ${unit}`,
+      aria: `${b.name}: ${plural(c.accounts, "disbursement")}, outstanding principal ${said(c.principal)}, overdue principal ${said(c.overduePrincipal)}, overdue interest ${said(c.interest)} ${unit}`,
       tip: {
         title: b.name,
         sub: `${b.sub} · ${plural(c.accounts, "disbursement")}`,
@@ -552,7 +555,7 @@ export function CustomerChart({ rows, unit, active, onPick }) {
           sub: `${r.classification || UNCLASSIFIED} · DPD ${r.dpd}`,
           principal: p,
           interest: i,
-          aria: `Disbursement No. ${r.disbursementNo}: overdue principal ${num(p)}, overdue interest ${num(i)}, overdue amount ${num(p + i)} ${unit}`,
+          aria: `Disbursement No. ${r.disbursementNo}: overdue principal ${said(p)}, overdue interest ${said(i)}, overdue amount ${said(p + i)} ${unit}`,
           tip: { title: `Disbursement No. ${r.disbursementNo}`, sub: `${who} · ${r.classification || UNCLASSIFIED} · DPD ${r.dpd}`, lines: line(p, i) },
         };
       })
@@ -576,7 +579,7 @@ export function CustomerChart({ rows, unit, active, onPick }) {
         sub: c.name ? c.customerNo : "",
         principal: c.p,
         interest: c.i,
-        aria: `${name} (${c.customerNo}): overdue principal ${num(c.p)}, overdue interest ${num(c.i)}, overdue amount ${num(c.p + c.i)} ${unit}`,
+        aria: `${name} (${c.customerNo}): overdue principal ${said(c.p)}, overdue interest ${said(c.i)}, overdue amount ${said(c.p + c.i)} ${unit}`,
         tip: {
           title: name,
           sub: `Customer No. ${c.customerNo} · ${plural(c.accounts.length, "disbursement")} · ${(((c.p + c.i) / book) * 100).toFixed(1)}% of the overdue amount`,

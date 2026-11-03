@@ -120,15 +120,19 @@ export function workflowForms(workspace) {
       }
     };
     const editing = !!existing;
-    // The saved application as the form holds values: lines, figures and fees as typed.
+    /* The saved application as the form holds values: lines, figures and fees as typed. An
+       amount never saved opens empty, not 0 (human, 2026-11-03): SAP reads a blank amount as 0,
+       and the Sanction Amount (at least ₹1) and a fee (above 0) cannot have been saved as 0, so
+       there 0 is none. The penal interest too (human, 2026-11-03: "wherever the value is 0 keep
+       it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. */
     const saved = editing && {
       collateralLines: (existing.collateralLines || []).length ? existing.collateralLines.map(lineFrom) : [newLine()],
-      requested: existing.requested == null ? "" : indian(existing.requested),
+      requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || "",
       endDate: existing.endDate || "",
-      penalCharges: existing.penalCharges == null ? "" : existing.penalCharges + "%",
+      penalCharges: existing.penalCharges ? existing.penalCharges + "%" : "",
       fees: (existing.fees || []).length
-        ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: indian(f.amount), date: f.date }))
+        ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: f.amount > 0 ? indian(f.amount) : "", date: f.date }))
         : initialFees(),
     };
     /* Edit shows the application's company code and customer as saved, read-only. */
@@ -307,9 +311,12 @@ export function workflowForms(workspace) {
   };
   const newProposal = () => proposalForm();
   const editProposal = (p, resubmit = false) => proposalForm(p, resubmit);
+  /* A short form: the compact dialog, the two pick lists on the first line and the short
+     values (quantity, depository, expiry) beside the reference on the second (human, 2026-11-03). */
   const addCollateral = (pid = "") =>
     form("Add collateral & initiate pledge", "collateralAdd", [
       nf("proposalId", "Application / facility", {
+        size: "lg",
         options: data.proposals
           .filter((p) => ![90, 99].includes(p.stage))
           .map((p) => ({
@@ -319,10 +326,12 @@ export function workflowForms(workspace) {
         default: pid,
       }),
       nf("securityId", "Approved security", {
+        size: "lg",
         options: options(data.securities.filter((s) => s.eligible)),
       }),
       nf("quantity", "Quantity / units", { type: "number", min: 0.001 }),
       nf("depository", "Depository / registrar", {
+        size: "sm",
         options: ["NSDL", "CDSL", "RTA"],
         default: "NSDL",
       }),
@@ -331,7 +340,7 @@ export function workflowForms(workspace) {
         type: "date",
         default: "2027-09-30",
       }),
-    ]);
+    ], {}, {}, undefined, undefined, undefined, undefined, "compact");
   /* Holdings on the same facility that have cleared the depository and are waiting to
      be confirmed — the only things that can stand in for a pledge being swapped out,
      because the lender can commit its own confirmation to the swap but not the DP's. */
@@ -375,7 +384,7 @@ export function workflowForms(workspace) {
       startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
       endDate: p?.endDate || "",
       // SAP's sanction holds no rate: then the maker enters it.
-      rate: p?.rate != null && p.rate !== "" ? `${p.rate}%` : "",
+      rate: p?.rate ? `${p.rate}%` : "",
       // The sanction's frequency as SAP's code ("Monthly" → "01").
       // Stored as its name ("Monthly") or, from before, as SAP's code ("01").
       frequency: FREQUENCIES.find((o) => o.label === p?.frequency || o.value === p?.frequency)?.value || "",
@@ -396,13 +405,17 @@ export function workflowForms(workspace) {
         };
     const linesOf = (v) =>
       (sanction(v.proposalId)?.collateralLines || []).map((l) => drawdownLine(l, new Map()));
+    const lineSum = (lines, key) =>
+      lines.length && lines.every((l) => l[key] != null) ? Math.round(lines.reduce((a, l) => a + l[key], 0) * 100) / 100 : null;
     return form(
       "Request a drawdown",
       "drawdownRequest",
       [
         nf("hSanction", "Sanction selection", { type: "heading" }),
+        // Short codes narrow, the customer and the sanction wide (human, 2026-11-03).
         nf("companyCode", "Company code", {
           tip: "The SAP company code the sanction is booked in",
+          size: "sm",
           options: () =>
             unique(
               drawableSanctions.map((p) => ({
@@ -420,11 +433,13 @@ export function workflowForms(workspace) {
         }),
         nf("customerId", "Customer details", {
           tip: "The borrower: the SAP business partner the sanction was made for",
+          size: "lg",
           options: (v) => unique(inProduct(v).map((p) => ({ value: p.customerId, label: customerLabel(p) }))),
           then: () => ({ proposalId: "", ...termsFrom(null) }),
         }),
         nf("proposalId", "Sanction details", {
           tip: "An approved sanction: its SAP Sanction No and name",
+          size: "lg",
           options: (v) =>
             inCustomer(v).map((p) => ({
               value: p.id,
@@ -477,6 +492,7 @@ export function workflowForms(workspace) {
         nf("frequency", "Frequency", { options: FREQUENCIES, tip: "How often interest is billed" }),
         nf("interestCalc", "Interest calc. method", { options: CALC_METHODS, default: CALC_METHODS[0].value }),
         nf("monthEnd", "Month end", {
+          size: "sm",
           options: [
             { value: MONTH_END.no, label: "No" },
             { value: MONTH_END.yes, label: "Yes" },
@@ -492,21 +508,17 @@ export function workflowForms(workspace) {
           default: null,
           serialize: () => undefined,
         }),
+        /* Totals only once every line has its figure (human, 2026-11-03): a line without one is
+           no 0, so the total is left empty rather than understated. */
         nf("collateralTotal", "Total collateral value (₹)", {
           tip: "The total of each line's quantity × collateral value",
-          compute: (v) => {
-            const lines = linesOf(v);
-            return lines.length ? Math.round(lines.reduce((a, l) => a + (l.total || 0), 0) * 100) / 100 : null;
-          },
+          compute: (v) => lineSum(linesOf(v), "total"),
           format: (n) => indian(n, true),
           submit: false,
         }),
         nf("maxEligible", "Max eligible loan amount (₹)", {
           tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
-          compute: (v) => {
-            const lines = linesOf(v);
-            return lines.length ? Math.round(lines.reduce((a, l) => a + (l.maxLoan || 0), 0) * 100) / 100 : null;
-          },
+          compute: (v) => lineSum(linesOf(v), "maxLoan"),
           format: (n) => indian(n, true),
           submit: false,
         }),

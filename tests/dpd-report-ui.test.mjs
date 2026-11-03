@@ -377,7 +377,8 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   assert.deepEqual(a.cells(), [
     ["700001001", "Anil Gupta", "70000010", "15", "SMA-0", "12,50,000.00", "50,000.00", "600.25", "11.34"],
     ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00", "295.89"],
-    ["700000122", "—", "70000011", "0", "Standard", "0.00", "0.00", "0.00", "—"],
+    // A figure of 0 reads blank (human, 2026-11-03): DPD 0 and the zero amounts.
+    ["700000122", "—", "70000011", "", "Standard", "", "", "", "—"],
   ]);
   assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
   assert.match(a.body(), /Month end 31-10-2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
@@ -463,10 +464,10 @@ test("DPD / Ageing Report: the table sorts ascending, descending and back; the h
   const order = col(2);
   header("DPD").querySelector("button").click();
   await a.until(() => header("DPD").getAttribute("aria-sort") === "ascending", "asc");
-  assert.deepEqual(col(3), ["0", "15", "107"]);
+  assert.deepEqual(col(3), ["", "15", "107"]);
   header("DPD").querySelector("button").click();
   await a.until(() => header("DPD").getAttribute("aria-sort") === "descending", "desc");
-  assert.deepEqual(col(3), ["107", "15", "0"]);
+  assert.deepEqual(col(3), ["107", "15", ""]);
   header("DPD").querySelector("button").click();
   await a.until(() => header("DPD").getAttribute("aria-sort") === "none", "off");
   assert.deepEqual(col(2), order, "the server's order again");
@@ -517,7 +518,7 @@ test("DPD / Ageing Report Penal Charges: per disbursement from its dues and the 
   assert.match(dialog.textContent, /18% p\.a\./);
   assert.match(dialog.textContent, /ACT\/365/);
   const rows = (name) => [...dialog.querySelectorAll(`table[aria-label="${name}"] tbody tr`)].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
-  assert.deepEqual(rows("Penal charge dues"), [["01-10-2026", "1200 – Interest", "1,000.00", "1,000.00", "0.00", "11.34"]]);
+  assert.deepEqual(rows("Penal charge dues"), [["01-10-2026", "1200 – Interest", "1,000.00", "1,000.00", "", "11.34"]]);
   assert.deepEqual(rows("Penal charge periods"), [
     ["01-10-2026", "1200 – Interest", "01-10-2026", "15-10-2026", "14", "1,000.00", "6.90"],
     ["01-10-2026", "1200 – Interest", "15-10-2026", "20-10-2026", "5", "800.00", "1.97"],
@@ -611,13 +612,13 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
       ["Disbursements", "false"],
     ],
   );
-  assert.deepEqual(a.slices(donut), ["StandardDPD 00.000.0%", "SMA-0DPD 1–3012,50,000.0098.8%", "SMA-1DPD 31–600.000.0%", "SMA-2DPD 61–900.000.0%", "NPADPD Above 9015,000.001.2%"]);
+  assert.deepEqual(a.slices(donut), ["StandardDPD 00.0%", "SMA-0DPD 1–3012,50,000.0098.8%", "SMA-1DPD 31–600.0%", "SMA-2DPD 61–900.0%", "NPADPD Above 9015,000.001.2%"]);
   assert.equal(donut.querySelectorAll(".dpd-slice").length, 2, "a slice for each bucket with an amount");
   assert.equal(donut.querySelector(".dpd-donut-value").textContent, "12,65,000.00");
   assert.equal(donut.querySelector(".dpd-donut-label").textContent, "Outstanding (₹)");
   a.choose(donut, "Overdue");
   await a.until(() => donut.querySelector(".dpd-donut-value").textContent === "65,850.25", "overdue share");
-  assert.deepEqual(a.slices(donut), ["StandardDPD 00.000.0%", "SMA-0DPD 1–3050,600.2576.8%", "SMA-1DPD 31–600.000.0%", "SMA-2DPD 61–900.000.0%", "NPADPD Above 9015,250.0023.2%"]);
+  assert.deepEqual(a.slices(donut), ["StandardDPD 00.0%", "SMA-0DPD 1–3050,600.2576.8%", "SMA-1DPD 31–600.0%", "SMA-2DPD 61–900.0%", "NPADPD Above 9015,250.0023.2%"]);
   a.choose(donut, "Disbursements");
   await a.until(() => donut.querySelector(".dpd-donut-value").textContent === "3", "disbursement share");
   assert.deepEqual(a.slices(donut), ["StandardDPD 0133.3%", "SMA-0DPD 1–30133.3%", "SMA-1DPD 31–6000.0%", "SMA-2DPD 61–9000.0%", "NPADPD Above 90133.3%"]);
@@ -646,10 +647,10 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
 
   // The classification table: every band, totals that match the cards.
   assert.deepEqual(a.analysis(), [
-    ["StandardDPD 0", "1", "0.00", "0.00", "0.00"],
+    ["StandardDPD 0", "1", "", "", ""],
     ["SMA-0DPD 1–30", "1", "12,50,000.00", "50,000.00", "600.25"],
-    ["SMA-1DPD 31–60", "0", "0.00", "0.00", "0.00"],
-    ["SMA-2DPD 61–90", "0", "0.00", "0.00", "0.00"],
+    ["SMA-1DPD 31–60", "0", "", "", ""],
+    ["SMA-2DPD 61–90", "0", "", "", ""],
     ["NPADPD Above 90", "1", "15,000.00", "15,000.00", "250.00"],
     ["Total", "3", "12,65,000.00", "65,000.00", "850.25"],
   ]);

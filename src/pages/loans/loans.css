@@ -402,3 +402,31 @@
   min-width: 0;
   max-width: none;
 }
+
+/* The Drawdown Management pop-up in two columns (human, 2026-11-03): the transaction and
+   its amount and term on the left, the interest on the right, each section's fields two to a
+   row; one column below 900px. The dialog's width is in styles/uniform.css. */
+.ld-modal .ld-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: start;
+}
+.ld-modal .ld-col {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.ld-modal .ld-cols .ld-grid.four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .ld-modal .ld-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .ld-modal .ld-cols .ld-grid.four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

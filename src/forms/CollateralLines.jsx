@@ -26,6 +26,8 @@ import { getFsdbRates } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { Loader } from "../components/Loader.jsx";
+import { alphaOut } from "../utils/sapNumber.js";
+import { isZero } from "../utils/format.js";
 import {
   indian,
   lineValue,
@@ -60,6 +62,8 @@ export const lineFrom = (l) => ({
   collateralValue: "",
   rate: null,
   saved: l.unitValue ?? null,
+  // SAP's purchase security deal on the line, if an Approve made one (shown, never sent).
+  transaction: l.transaction || "",
 });
 /* FSDB's time of a price, "2026-11-03 11:50:00" → "03-11-2026 11:50 IST"; "" when unreadable. */
 export const valuationStamp = (r) => {
@@ -141,7 +145,7 @@ function Valuation({ line: l, n, retry }) {
       </small>
     );
   // The time is shown once for all lines, beside Refresh rates (human, 2026-11-03).
-  if (l.saved == null || l.saved === rate.price) return null;
+  if (isZero(l.saved) || l.saved === rate.price) return null;
   return (
     <small className="muted" style={note} aria-label={`Valuation, line ${n}`}>
       Saved: {indian(l.saved)}
@@ -259,6 +263,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     setTicked([]);
   };
   const all = lines.length > 0 && ticked.length === lines.length;
+  // A line's total value and max loan, as its row shows them (null until it has them).
+  const lineTotal = (l) => lineValue(units(l.quantity), parseAmount(l.collateralValue).value ?? null);
+  const lineMax = (l) => maxLoanAmount(lineTotal(l), master.records.get(l.securityId)?.ltvPercent ?? null);
+  const whole = (figure) => (l) => (lines.every((x) => figure(x) != null) ? figure(l) : null);
   /* Every SAP product type, as Collateral Master Maintenance lists them. */
   const typeOptions = types.items;
   const ofType = (type) => records.items.filter((r) => r.productType === type);
@@ -281,8 +289,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
         style={{ border: "1px solid var(--line)", borderRadius: 6 }}
       >
         {/* Fixed layout: the security column takes what the others leave, so a long
-            security name never pushes the table wider than the form. */}
-        <table style={{ tableLayout: "fixed", minWidth: 1140 }}>
+            security name never pushes the table wider than the form. At least 936px, so a
+            tablet (1024) shows every column without scrolling sideways (human, 2026-11-03). */}
+        <table style={{ tableLayout: "fixed", minWidth: 936 }}>
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }}>
@@ -295,7 +304,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                 />
               </th>
               <th
-                style={{ ...cell, width: 210 }}
+                style={{ ...cell, width: 170 }}
                 data-tip="SAP product type, the same list Collateral Master Maintenance uses"
               >
                 Collateral type *
@@ -307,7 +316,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                 Security *
               </th>
               <th
-                style={{ ...cell, width: 110 }}
+                style={{ ...cell, width: 100 }}
                 className="numeric"
                 data-tip="Units held, up to 3 decimals. Saved with the line."
               >
@@ -321,21 +330,21 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                 Collateral value (₹) *
               </th>
               <th
-                style={{ ...cell, width: 140 }}
+                style={{ ...cell, width: 130 }}
                 className="numeric"
                 data-tip="Quantity × collateral value"
               >
                 Total value (₹)
               </th>
               <th
-                style={{ ...cell, width: 90 }}
+                style={{ ...cell, width: 76 }}
                 className="numeric"
                 data-tip="The security's LTV from the collateral master. It cannot be edited."
               >
                 LTV %
               </th>
               <th
-                style={{ ...cell, width: 130 }}
+                style={{ ...cell, width: 124 }}
                 className="numeric"
                 data-tip="Total value × LTV ÷ 100"
               >
@@ -427,7 +436,8 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         aria-label={`Quantity, line ${i + 1}`}
                         className="amount"
                         inputMode="decimal"
-                        placeholder="0"
+                        // A hint, not a figure: an empty quantity never reads as 0.
+                        placeholder="e.g. 100"
                         aria-invalid={
                           (l.quantity !== "" && units(l.quantity) == null) ||
                           undefined
@@ -465,7 +475,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                       className="numeric"
                       aria-label={`Total value, line ${i + 1}`}
                     >
-                      {total != null ? indian(total) : "—"}
+                      {total == null ? "—" : isZero(total) ? "" : indian(total)}
                     </td>
                     <td style={cell}>
                       {/* The security's own LTV: read-only, never typed or assumed. */}
@@ -478,13 +488,24 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         tabIndex={-1}
                         data-tip="From the security's collateral master record. It cannot be edited."
                         placeholder="—"
-                        value={ltv == null ? "" : ltv + "%"}
+                        value={isZero(ltv) ? "" : ltv + "%"}
                       />
                     </td>
                     <td style={cell} className="numeric">
-                      {max != null ? indian(max) : "—"}
+                      {max == null ? "—" : isZero(max) ? "" : indian(max)}
                     </td>
                   </tr>
+                  {/* The purchase security deal SAP made on the line at an Approve: read only. */}
+                  {l.transaction && (
+                    <tr>
+                      <td />
+                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
+                        <small className="muted" aria-label={`Purchase Transaction No., line ${i + 1}`}>
+                          Purchase Transaction No. {alphaOut(l.transaction)} (SAP)
+                        </small>
+                      </td>
+                    </tr>
+                  )}
                   {/* A security without an LTV: the reason, under the line. */}
                   {noLtv && (
                     <tr>
@@ -507,6 +528,8 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               </tr>
             )}
           </tbody>
+          {/* A total only once every line has its figure (human, 2026-11-03): a line still
+              without one is no 0, so the total reads "—" rather than understated. */}
           <TableTotals
             highlight
             rows={lines}
@@ -516,26 +539,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               null,
               null,
               null,
-              {
-                key: "total",
-                export: (l) =>
-                  lineValue(
-                    units(l.quantity),
-                    parseAmount(l.collateralValue).value ?? null,
-                  ),
-              },
+              { key: "total", export: whole(lineTotal) },
               null,
-              {
-                key: "maxLoan",
-                export: (l) =>
-                  maxLoanAmount(
-                    lineValue(
-                      units(l.quantity),
-                      parseAmount(l.collateralValue).value ?? null,
-                    ),
-                    master.records.get(l.securityId)?.ltvPercent ?? null,
-                  ),
-              },
+              { key: "maxLoan", export: whole(lineMax) },
             ]}
           />
         </table>

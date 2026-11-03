@@ -49,7 +49,7 @@ export function PartnerDialog({ partner, onClose }) {
     load();
   }, [load]);
   return (
-    <Modal title={bp ? `Display Business Partner: ${bp.name || alphaOut(partner)}` : `Business Partner ${alphaOut(partner)}`} wide onClose={onClose}>
+    <Modal title={bp ? `Display Business Partner: ${bp.name || alphaOut(partner)}` : `Business Partner ${alphaOut(partner)}`} wide="compact" onClose={onClose}>
       <div className="modal-body">
         {loading && (
           <p className="td-muted td-loading">

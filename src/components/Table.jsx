@@ -39,6 +39,8 @@ const illustrationFor = (name) =>
           : "empty";
 const numeric = (c) => c.numeric ?? (isAmount(c) || /₹/.test(c.label));
 const blank = (v) => v == null || v === "" || v === "—" || v === "–";
+/* A cell that reads as zero: 0, "0", "0.00", "₹0", "0%". */
+const zeroText = (v) => v === 0 || (typeof v === "string" && /^\s*(₹|INR\s*)?0+(\.0+)?\s*%?\s*$/.test(v));
 const hasData = (c, rows) =>
   c.keep ||
   required(c) ||
@@ -181,7 +183,7 @@ export function Table({
       {cols.map((c) => {
         const source = allCols.find((x) => x.key === c.key);
         const raw = columnValue(source, r);
-        const value =
+        let value =
           isAmount(source) &&
           layout.unit !== "actual" &&
           !blank(raw) &&
@@ -190,6 +192,8 @@ export function Table({
             : c.render
               ? shownValue(c.render(r))
               : shownValue(r[c.key]);
+        // A figure of 0 reads blank (human, 2026-11-03); the export keeps it.
+        if (numeric(c) && typeof value !== "object" && zeroText(value)) value = "";
         return (
           <td
             key={c.key}

@@ -42,9 +42,11 @@ function Row({ label, children }) {
     </div>
   );
 }
+// An amount of 0 reads blank (human, 2026-11-03), as everywhere in LAS.
+const zeroAmount = (v) => /^\s*-?0+([.,]0+)?-?\s*$/.test(String(v ?? ""));
 const V = ({ children, wide, num }) => (
   <span className={`ftr-val${wide ? " wide" : ""}${num ? " num" : ""}`}>
-    {children ?? ""}
+    {num && zeroAmount(children) ? "" : (children ?? "")}
   </span>
 );
 const Code = ({ value: [code, name] }) => (
@@ -94,7 +96,8 @@ export function DealDialog({ target, onClose }) {
     <Modal
       title={title}
       subtitle={deal ? null : `Company code ${target.companyCode}`}
-      wide
+      // One width on every tab (human, 2026-11-03): min(1040px, the window), styles/uniform.css.
+      wide="deal"
       onClose={onClose}
     >
       <div className="modal-body">
@@ -388,7 +391,10 @@ function MoneyMarketHeader({ deal }) {
   );
 }
 
-/** Structure tab of the Interest Rate Instrument, as SAP lays it out. */
+/** Structure tab of the Interest Rate Instrument, as SAP lays it out, but for one move (human,
+ *  2026-11-03): Interest Structure sits beside Term (.ftr-pair) where the dialog is wide enough,
+ *  their labels on the one --ftr-label column, and under it on a narrow screen; Invest takes the
+ *  line above, its rows in two halves. The values and their bindings are SAP's, unchanged. */
 function MoneyMarketStructure({ deal }) {
   const {
     partner,
@@ -404,8 +410,8 @@ function MoneyMarketStructure({ deal }) {
       <Row label="Partner">
         <Partner partner={partner} />
       </Row>
-      <div className="ftr-cols">
-        <Box title="Invest">
+      <Box title="Invest" className="ftr-two">
+        <div>
           <Row label="Flow Type">
             <Code value={i.flowType} />
           </Row>
@@ -414,10 +420,14 @@ function MoneyMarketStructure({ deal }) {
             <V>{i.direction}</V>
             <V>{i.currency}</V>
           </Row>
+        </div>
+        <div>
           <Row label="Rounding Cat.">
             <V wide>{i.rounding}</V>
           </Row>
-        </Box>
+        </div>
+      </Box>
+      <div className={n ? "ftr-pair" : "ftr-cols"}>
         <Box title="Term">
           <Row label="Start">
             <V>{date(t.start)}</V>
@@ -432,52 +442,52 @@ function MoneyMarketStructure({ deal }) {
             <V wide>{t.category}</V>
           </Row>
         </Box>
-      </div>
-      {n && (
-        <Box title="Interest Structure" className="ftr-two">
-          <div>
-            <Row label="Interest Cat.">
-              <V wide>{n.category}</V>
-            </Row>
-            <Row label="Percentage Rate">
-              <V>{n.rate}</V>
-            </Row>
-            <Row label="Int.Calc.Method">
-              <V wide>{n.method}</V>
-            </Row>
-            <Row label="Frequency">
-              <V wide>{f.label}</V>
-            </Row>
-            {f.manual && (
-              <>
-                <Row label="Item Eff. From">
-                  <V>{date(f.validFrom)}</V>
-                </Row>
-                <Row label="Due Date">
-                  <V>{date(f.dueDate)}</V>
-                </Row>
-                <Row label="Calculat. Date">
-                  <V>{date(f.calculationDate)}</V>
-                </Row>
-              </>
-            )}
-            {f.every && (
-              <Row label="Every">
-                <V>{f.every[0]}</V>
-                <V>{f.every[1]}</V>
+        {n && (
+          <Box title="Interest Structure" className="ftr-two">
+            <div>
+              <Row label="Interest Cat.">
+                <V wide>{n.category}</V>
               </Row>
-            )}
-          </div>
-          <div>
-            <Row label="Condition Type">
-              <Code value={n.conditionType} />
-            </Row>
-            <Row label="Condition Group">
-              <V>{n.conditionGroup}</V>
-            </Row>
-          </div>
-        </Box>
-      )}
+              <Row label="Percentage Rate">
+                <V>{n.rate}</V>
+              </Row>
+              <Row label="Int.Calc.Method">
+                <V wide>{n.method}</V>
+              </Row>
+              <Row label="Frequency">
+                <V wide>{f.label}</V>
+              </Row>
+              {f.manual && (
+                <>
+                  <Row label="Item Eff. From">
+                    <V>{date(f.validFrom)}</V>
+                  </Row>
+                  <Row label="Due Date">
+                    <V>{date(f.dueDate)}</V>
+                  </Row>
+                  <Row label="Calculat. Date">
+                    <V>{date(f.calculationDate)}</V>
+                  </Row>
+                </>
+              )}
+              {f.every && (
+                <Row label="Every">
+                  <V>{f.every[0]}</V>
+                  <V>{f.every[1]}</V>
+                </Row>
+              )}
+            </div>
+            <div>
+              <Row label="Condition Type">
+                <Code value={n.conditionType} />
+              </Row>
+              <Row label="Condition Group">
+                <V>{n.conditionGroup}</V>
+              </Row>
+            </div>
+          </Box>
+        )}
+      </div>
       {r && (
         <Box title="Repayment Structure" className="ftr-two">
           <div>

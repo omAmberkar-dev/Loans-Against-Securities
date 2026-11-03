@@ -187,3 +187,35 @@ test("the checker's drawdowns are SAP's rows: values for the keys, SAP's facilit
   }
 });
 
+/*
+ * The maker's Resubmit of a drawdown the checker pushed back (human, 2026-11-03): prepareCommand
+ * PATCHes the same LasDrawdown row back to Status 01 with the corrected terms and the pushback
+ * remark cleared, so the next read lists it as Pending. The branch once sat after the
+ * requestDecide return and never ran: SAP kept the row at 04 and the drawdown stayed Reversed.
+ */
+test("a resubmitted drawdown is PATCHed back to Pending (Status 01) on its own SAP row", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const rowPath = (name) => String(name).startsWith("LasDrawdown(");
+  const fake = await startFakeSap({
+    // The row's GET: still returned by the checker (04), with its ETag.
+    sets: new Proxy({}, { get: (_, name) => (rowPath(name) ? () => ({ status: 200, body: { "@odata.etag": 'W/"r1"', CompanyCode: "9990", SrNo: "20000007", Status: "04", Remark: "Wrong end date" } }) : undefined) }),
+    respond: () => ({ status: 204 }),
+  });
+  try {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "las-dd-test-")), "sap-services.json");
+    const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base, defaults: { StatusProperty: "Status", RemarksProperty: "Remark" } };
+    writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasDrawdown: svc } }));
+    const s = seed();
+    const p = sapSanction(s);
+    s.requests.push({ id: "9990/20000007", type: "Drawdown", proposalId: p.id, amount: 30000, terms: {}, status: "Reversed", reason: "Wrong end date", sapSrNo: "20000007", createdAt: "2026-11-02" });
+    const pre = await prepareCommand(s, maker, "drawdownResubmit", { id: "9990/20000007", ...request(p) }, file);
+    assert.deepEqual(pre.drawdownResubmission, { srNo: "20000007", companyCode: "9990", status: "01" });
+    const [patch] = fake.state.requests;
+    assert.equal(patch.method, "PATCH");
+    assert.ok(patch.path.endsWith("LasDrawdown(CompanyCode='9990',SrNo='20000007')"), patch.path);
+    assert.equal(patch.ifMatch, 'W/"r1"');
+    assert.deepEqual([patch.payload.Status, patch.payload.Remark, patch.payload.DrawdownAmount, patch.payload.CompanyCode], ["01", "", 25000, undefined]);
+  } finally {
+    await fake.close();
+  }
+});

@@ -159,8 +159,10 @@ export function amountNumber(c, value, unit = "actual") {
     unit === "actual" && /\(.*\bCr(?:ores)?\b.*\)/i.test(c.label) ? 1e7 : 1;
   return Number(value) / divisor / screenDivisor;
 }
+/* A zero reads blank (human, 2026-11-03), as utils/format.js money and num do. */
 export function amountText(c, value, unit = "actual") {
-  return number(amountNumber(c, value, unit));
+  const n = amountNumber(c, value, unit);
+  return Math.round(n * 100) === 0 ? "" : number(n);
 }
 export function totalText(c, rows, unit = "actual") {
   const totals = totalValues(c, rows);
@@ -168,11 +170,14 @@ export function totalText(c, rows, unit = "actual") {
     !!c.currency ||
     rows.some((r) => r.currency || r.Currency || r.curr) ||
     totals.length > 1;
+  // Every total zero: blank, not "0.00"; no figure at all: "—". Several currencies are all
+  // shown, a zero one too, so no currency is hidden from the mix.
+  if (totals.length && totals.every(([, value]) => Math.round(value * 100) === 0)) return "";
   return totals.length
     ? totals
         .map(
           ([currency, value]) =>
-            `${explicitCurrency ? currency + " " : ""}${amountText(c, value, unit)}`,
+            `${explicitCurrency ? currency + " " : ""}${amountText(c, value, unit) || number(amountNumber(c, value, unit))}`,
         )
         .join(" · ")
     : "—";

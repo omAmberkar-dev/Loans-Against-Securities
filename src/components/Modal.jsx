@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 /* Open dialogs, innermost last. A dialog opened over another (an error over the
    application under review) is the only one that answers Esc and keeps Tab. */
 const open = [];
+/* The dialog widths a Modal takes by name (wide="…"). */
+const KINDS = ["full", "review", "preview", "form", "narrow", "compact", "deal", "memo"];
 /*
  * Every dialog is drawn at the end of <body> (a portal), not where it is declared. A dialog
  * opened from inside another one (the Sanction / Drawdown Memo from an application's footer)
@@ -64,8 +66,10 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
         // wide: true for a detail view; "review" a little narrower (the application under
         // review); "preview" a record's preview at the shared preview width and "form" a
         // data-entry form at the sanction form's width (human, 2026-10-29); "full" for a form
-        // whose table needs every inch.
-        className={"modal " + (wide ? "wide " : "") + (["full", "review", "preview", "form"].includes(wide) ? wide : "")}
+        // whose table needs every inch. Sized to their content (human, 2026-11-03; styles/uniform.css):
+        // "narrow" a reason or remark, "compact" a short form or a partner, "deal" SAP's deal and
+        // facility displays, "memo" a PDF memo.
+        className={"modal " + (wide ? "wide " : "") + (KINDS.includes(wide) ? wide : "")}
         role="dialog"
         aria-modal="true"
         aria-label={title}

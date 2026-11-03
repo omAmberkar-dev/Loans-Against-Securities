@@ -11,7 +11,7 @@ import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
-import { dateTime, num } from "../../utils/format.js";
+import { dateTime, isZero, num, pctText } from "../../utils/format.js";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
 import { details, section } from "./detailsGrid.jsx";
 
@@ -27,10 +27,10 @@ export const tpiLineCols = [
   { key: "security", label: "Security" },
   { key: "isin", label: "ISIN" },
   { key: "dematNumber", label: "Demat number" },
-  { key: "quantity", label: "Quantity", render: (l) => (l.quantity == null ? "—" : l.quantity.toLocaleString("en-IN", { maximumFractionDigits: 3 })) },
+  { key: "quantity", label: "Quantity", render: (l) => (l.quantity == null ? "—" : isZero(l.quantity) ? "" : l.quantity.toLocaleString("en-IN", { maximumFractionDigits: 3 })) },
   { key: "collateralValue", label: "Collateral value (₹)", render: (l) => (l.collateralValue == null ? "—" : num(l.collateralValue)) },
   { key: "totalValue", label: "Total value (₹)", render: (l) => (l.totalValue == null ? "—" : num(l.totalValue)) },
-  { key: "ltv", label: "LTV (%)", render: (l) => (l.ltv == null ? "—" : l.ltv + "%") },
+  { key: "ltv", label: "LTV (%)", render: (l) => (l.ltv == null ? "—" : pctText(l.ltv)) },
   { key: "maxLoanAmount", label: "Max loan (₹)", render: (l) => (l.maxLoanAmount == null ? "—" : num(l.maxLoanAmount)) },
   { key: "status", label: "Pledging status", render: (l) => <StatusBadge tone={lineTone(l)}>{lineStatusText(l)}</StatusBadge>, export: lineStatusText },
   { key: "updatedAt", label: "Updated", render: (l) => dateTime(l.updatedAt || l.createdAt), export: (l) => dateTime(l.updatedAt || l.createdAt) },

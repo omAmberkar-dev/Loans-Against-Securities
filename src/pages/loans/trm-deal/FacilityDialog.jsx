@@ -21,12 +21,13 @@ import { Table } from "../../../components/Table.jsx";
 import { Tabs } from "../../../components/Tabs.jsx";
 import { details, section } from "../../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
-import { date, num } from "../../../utils/format.js";
+import { date, isZero, num } from "../../../utils/format.js";
 import { DealDialog } from "./DealDialog.jsx";
 import { activeFlowsOf } from "./ftr.js";
 import "./trmDeal.css";
 
-const amount = (n, currency) => (n == null ? "" : `${num(n)}${currency ? ` ${currency}` : ""}`);
+// Blank for none or 0 (human, 2026-11-03), never "0.00 INR".
+const amount = (n, currency) => (isZero(n) ? "" : `${num(n)}${currency ? ` ${currency}` : ""}`);
 const same = (a, b) => alphaOut(a) === alphaOut(b);
 
 /** { companyCode, facility } → SAP's facility, its other flows and the drawdowns made on it. */
@@ -77,7 +78,8 @@ export function FacilityDialog({ target, onClose }) {
     <Modal
       title={f ? `Facility ${alphaOut(f.facility)}` : `Facility ${alphaOut(target.facility)}`}
       subtitle={f ? `Display Facility · ${tabs.find(([id]) => id === tab)[1].replace(/ \(\d+\)$/, "")}` : `Company code ${target.companyCode}`}
-      wide
+      // The deal display's width, the same on every tab (human, 2026-11-03; styles/uniform.css).
+      wide="deal"
       onClose={onClose}
     >
       <div className="modal-body fac">

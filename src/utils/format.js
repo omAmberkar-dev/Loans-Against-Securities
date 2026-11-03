@@ -2,12 +2,19 @@
  * Display formatting: Indian-grouped rupees and numbers, and DD-MM-YYYY dates.
  * Dates are stored and compared as ISO; only what the operator reads is reformatted.
  */
+/* A figure that is zero, or none at all (human, 2026-11-03: "wherever the value is 0 just
+   keep it blank"): money and num read blank for it, never "₹0" or "0.00". Only what is read
+   is blank; the value itself (a total, an export, what is sent) stays as it is. */
+export const isZero = (v) =>
+  v === null || v === undefined || v === "" || !Number.isFinite(Number(String(v).replaceAll(",", ""))) || Number(String(v).replaceAll(",", "")) === 0;
 export const money = (n) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(n || 0);
+  isZero(n)
+    ? ""
+    : new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2,
+      }).format(n);
 /*
  * Table amounts, without the currency symbol.
  *
@@ -18,10 +25,14 @@ export const money = (n) =>
  * tiles, dialog detail rows, downloadable documents — where the symbol is the label.
  */
 export const num = (n) =>
-  new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n || 0);
+  isZero(n)
+    ? ""
+    : new Intl.NumberFormat("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(n);
+/* A percentage as read: "8.5%", blank for none or 0. */
+export const pctText = (v) => (isZero(v) ? "" : `${v}%`);
 export const compact = (n) =>
   n >= 1e7
     ? `₹${(n / 1e7).toFixed(2)} Cr`

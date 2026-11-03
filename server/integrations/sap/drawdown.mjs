@@ -152,6 +152,9 @@ export async function resubmitDrawdownRow(s, u, b, service) {
       throw new DomainError(`Drawdown ${r.sapSrNo} is no longer returned by the checker. Refresh the list.`, 409);
     const body = buildLasDrawdownPayload(p, r, statusProperty);
     delete body.CompanyCode;
+    // Pending again: the checker's pushback remark is answered, so it no longer stands on the row.
+    const remarksProperty = remarksPropertyOf(service);
+    if (remarksProperty) body[remarksProperty] = "";
     const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
     if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status: CREATE_STATUS };
     if (res.status === 412 && attempt === 1) continue;
@@ -219,6 +222,9 @@ const missing = (what) => (e) => {
 };
 export async function readDrawdowns(s, { drawdown, facility, partners }, { utilisation, available }) {
   const rows = s.sapRows?.drawdowns ?? await readAll(drawdown, LAS_DRAWDOWN_SET, "", "drawdown list");
+  // The row's status code under the service's status property (none while it has none).
+  const statusProperty = statusPropertyOf(drawdown);
+  const rowStatus = (d) => String((statusProperty ? d[statusProperty] : d.status) ?? "").trim();
   const sanctions = [...new Map(rows.filter((r) => r.SanctionNo).map((r) => [`${r.CompanyCode}/${r.SanctionNo}`, r])).values()];
   const filter = sanctions
     .map((r) => `(CompanyCode eq '${quote(r.CompanyCode)}' and FinancialTransaction eq '${quote(r.SanctionNo)}')`)
@@ -269,9 +275,10 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         requestId: r?.id || "",
         proposalId: r?.proposalId || "",
         maker: r?.createdBy || "",
-        // SAP's status when it holds one; LAS's decision for a row from before the field.
-        status: statusText(d.status) || d.status || r?.status || "Not in LAS",
-        // (d.status is only there while the service has a status property.)
+        // SAP's status when it holds one; LAS's decision for a row from before the field. Read
+        // by the service's own property name ("Status"; human, 2026-11-03): reading `status`
+        // found nothing and left the list on LAS's copy, never SAP's own value.
+        status: statusText(rowStatus(d)) || rowStatus(d) || r?.status || "Not in LAS",
         checker: r?.approvedBy || "",
         reason: r?.reason || "",
         // The maker's Fee/Charges (ZFS_LAS_WEB_T005), posted on the deal at the checker's Approve.

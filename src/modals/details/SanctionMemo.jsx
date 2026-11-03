@@ -65,7 +65,8 @@ export function SanctionMemoButton({ p }) {
           title="Sanction Memo"
           subtitle={open.approved ? `Sanction No ${open.sanctionNo}` : "Pending approval: SAP gives the Sanction No when the checker approves"}
           onClose={close}
-          wide="full"
+          // A portrait PDF: as wide as its page reads, not the full width (human, 2026-11-03).
+          wide="memo"
         >
           <div className="modal-body">
             <iframe className="memo-frame" title="Sanction Memo" src={open.url} />

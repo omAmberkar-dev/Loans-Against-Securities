@@ -32,9 +32,8 @@
   margin-top: 10px;
 }
 
-.modal.wide:has(.ftr) {
-  width: min(1040px, 100%);
-}
+/* The dialog's width is Modal wide="deal" (styles/uniform.css, human 2026-11-03): this sheet
+   loads before uniform.css, whose dialog sizes would otherwise win. */
 .ftr {
   --ftr-label: 156px;
   --ftr-tint: var(--surface-head);
@@ -167,6 +166,21 @@
   width: 50%;
   min-width: 280px;
   padding-right: 12px;
+}
+/* Term and Interest Structure side by side (DealDialog.jsx MoneyMarketStructure; human,
+   2026-11-03): Term a third, Interest Structure two thirds with its two halves, both boxes as
+   tall as each other and their labels on the one --ftr-label column. Stacked below 1000px of
+   window, where a third would squeeze Term's labels and values. */
+.ftr-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: stretch;
+}
+@media (max-width: 1000px) {
+  .ftr-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 /* ALV-style grids (Flows, Other Flows). */
 .ftr-grid {

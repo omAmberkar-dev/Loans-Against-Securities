@@ -5,7 +5,7 @@ import { runCommand } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
-import { date, num } from "../../utils/format.js";
+import { date, num, pctText } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
@@ -15,6 +15,7 @@ import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
+import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { pledgingOf } from "../../utils/pledging.js";
 import { PledgingSection } from "./pledging.jsx";
 
@@ -98,7 +99,8 @@ export function CheckerDecision({ p, onDone }) {
     );
   const decide = (title, action, label) => () => {
     onDone?.();
-    form(title, action, [remarks("reference", label)], {}, { id: p.id });
+    // A reason only: the narrow dialog, its remarks box a readable width (human, 2026-11-03).
+    form(title, action, [remarks("reference", label)], {}, { id: p.id }, undefined, undefined, undefined, undefined, "narrow");
   };
   // The checker's order on every screen (human, 2026-10-29): Reject, Pushback, Approve.
   return (
@@ -233,17 +235,33 @@ export function proposalDetail(workspace) {
               ...(p.collateralLines || []).some((l) => l.unitValue != null)
                 ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
                 : [],
-              { key: "value", label: "Total value (₹)", render: (r) => num(r.value) },
+              // Only once the line has a quantity and a collateral value: never a made-up 0.00.
+              { key: "value", label: "Total value (₹)", render: (r) => (r.value == null ? "—" : num(r.value)) },
               {
                 key: "ltvPercent",
                 label: "LTV (%)",
-                render: (r) => (r.ltvPercent == null ? "—" : r.ltvPercent + "%"),
+                render: (r) => (r.ltvPercent == null ? "—" : pctText(r.ltvPercent)),
               },
               {
                 key: "maxLoanAmount",
                 label: "Max loan (₹)",
                 render: (r) =>
                   r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount),
+              },
+              /* The line's purchase security deal (T003 PurTransaction; human, 2026-11-03), made
+                 by the checker's Approve and opening SAP's display. Before it: not created yet. */
+              {
+                key: "transaction",
+                label: "Purchase Transaction No.",
+                keep: true,
+                render: (r) => (
+                  <DealLink
+                    number={r.transaction}
+                    companyCode={p.companyCode}
+                    empty={pendingApproval(p) || p.returned ? "Not created yet" : "—"}
+                  />
+                ),
+                export: (r) => purchaseTransactionText([r.transaction]),
               },
             ]}
             rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
@@ -259,11 +277,13 @@ export function proposalDetail(workspace) {
       )}
       {details(
         [
-          ["Requested amount (₹)", num(p.requested)],
+          // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was).
+          ["Requested amount (₹)", p.requested > 0 && num(p.requested)],
           ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && num(p.sanction)],
           ["Start date", p.startDate && date(p.startDate)],
           ["End date", p.endDate && date(p.endDate)],
-          ["Penal interest (%)", p.penalCharges != null && p.penalCharges + "%"],
+          // 0 reads blank (human, 2026-11-03): SAP holds an unset PenalInterest as 0.
+          ["Penal interest (%)", pctText(p.penalCharges)],
         ],
         "Loan terms",
       )}
@@ -307,13 +327,19 @@ export function proposalDetail(workspace) {
               [
                 nf("amount", "New sanction limit (₹)", {
                   type: "number",
-                  default: p.sanction,
+                  // The sanction as it stands (at least ₹1); none, and the field opens empty, not 0.
+                  default: p.sanction > 0 ? p.sanction : "",
                 }),
                 // A request: the reason is optional (rejecting or reversing needs one).
                 nf("reference", "Revision reason", { required: false }),
               ],
               {},
               { proposalId: p.id },
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              "narrow",
             )
           }
         >
@@ -335,6 +361,11 @@ export function proposalDetail(workspace) {
               [nf("reference", "Closure review notes")],
               {},
               { id: p.id },
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              "narrow",
             )
           }
         >

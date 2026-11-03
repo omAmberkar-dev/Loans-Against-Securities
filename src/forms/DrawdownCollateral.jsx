@@ -9,6 +9,9 @@ import { productTypeText } from "./collateralMaster.js";
 import React, { useEffect, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
 import { indian, lineValue, maxLoanAmount } from "../utils/amount.js";
+import { isZero } from "../utils/format.js";
+/* A figure as read: blank for none or 0 (human, 2026-11-03). */
+const figure = (n) => (isZero(n) ? "" : indian(n));
 import { collateralMasterRecords, securityName } from "./collateralMaster.js";
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
@@ -142,23 +145,23 @@ export function DrawdownCollateral({ values, sanction }) {
                   <td style={cell}>{l.isin}</td>
                   <td style={cell}>{l.issuer}</td>
                   <td style={cell} className="numeric">
-                    {l.quantity == null
+                    {isZero(l.quantity)
                       ? ""
                       : l.quantity.toLocaleString("en-IN", {
                           maximumFractionDigits: 3,
                         })}
                   </td>
                   <td style={cell} className="numeric">
-                    {indian(l.unit)}
+                    {figure(l.unit)}
                   </td>
                   <td style={cell} className="numeric">
-                    {indian(l.total)}
+                    {figure(l.total)}
                   </td>
                   <td style={cell} className="numeric">
-                    {l.ltv == null ? "" : `${l.ltv}%`}
+                    {isZero(l.ltv) ? "" : `${l.ltv}%`}
                   </td>
                   <td style={cell} className="numeric">
-                    {indian(l.maxLoan)}
+                    {figure(l.maxLoan)}
                   </td>
                 </tr>
               ))

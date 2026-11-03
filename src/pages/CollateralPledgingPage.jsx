@@ -25,13 +25,14 @@ import { details, section } from "../modals/details/detailsGrid.jsx";
 import { InitiatePledgingButton, PledgingBadge, mayInitiate, pledgingNote } from "../modals/details/pledging.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
 import { CompanyCode } from "../components/SapName.jsx";
-import { date, dateTime, num } from "../utils/format.js";
+import { date, dateTime, isZero, num, pctText } from "../utils/format.js";
 import { lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
 import { alphaOut } from "../utils/sapNumber.js";
 
-const qty = (v) => (v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
+// None: the dash; 0: blank (human, 2026-11-03).
+const qty = (v) => (v == null ? "—" : isZero(v) ? "" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
 const amount = (v) => (v == null ? "—" : num(v));
-const pct = (v) => (v == null ? "—" : v + "%");
+const pct = (v) => (v == null ? "—" : pctText(v));
 
 /* A line of the TPI body (TPI's names) → the screen's. */
 const bodyLine = (l) => ({
@@ -226,7 +227,9 @@ function PreviewOf({ p, onClose }) {
       subtitle={[p.partnerDesc, p.companyCode && `Company code ${p.companyCode}`].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
-      <div className="modal-body">
+      <div className="modal-body record-body pledging-preview">
+        {/* Customer and sanction side by side, the tables across both (human, 2026-11-03): the
+            record pop-ups' layout, at the deal display's width (styles/uniform.css). */}
         <div className="detail-heading">
           <PledgingBadge view={view} />
           <span>{pledgingNote(view)}</span>

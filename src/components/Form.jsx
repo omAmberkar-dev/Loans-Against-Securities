@@ -75,8 +75,13 @@ const chunks = (list) =>
     else out.push(f.row ? [f] : f);
     return out;
   }, []);
+/* A value the form opens with, as its field shows it (human, 2026-11-03): an amount or a
+   percentage given as a number reads as its figure ("10,00,000", "2%"); none and 0 open
+   empty ("wherever the value is 0 just keep it blank"). What the user types is kept as typed. */
+const openingText = (f, v) =>
+  PARSE[f.type] && typeof v === "number" && Number.isFinite(v) ? (v === 0 ? "" : f.type === "amount" ? indian(v) : v + "%") : v;
 /* What a followed figure reads as in its field. */
-const followText = (f, n) => (n == null ? "" : f.type === "amount" ? indian(n) : String(n));
+const followText = (f, n) => (n == null || n === 0 ? "" : f.type === "amount" ? indian(n) : String(n));
 export const BASIC_TAB = "Basic Details";
 const tabOf = (f) => f.tab || BASIC_TAB;
 /* A pick list's options: a fixed list, or one worked out from the form's values. */
@@ -161,8 +166,7 @@ export function Form({
           .filter(isInput)
           .map((f) => [
             f.name,
-            initial[f.name] ??
-              f.default ??
+            openingText(f, initial[f.name] ?? f.default) ??
               (f.type === "checkbox" ? false : ""),
           ]),
       ),
@@ -321,8 +325,9 @@ export function Form({
         amount={!!f.format}
         size={fieldSize(f)}
         className={f.total ? "is-total" : ""}
+        // A worked-out figure of 0 reads blank, as none does (human, 2026-11-03).
         value={
-          out[f.name] == null
+          out[f.name] == null || out[f.name] === 0
             ? ""
             : f.format
               ? f.format(out[f.name])

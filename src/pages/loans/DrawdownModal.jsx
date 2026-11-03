@@ -182,6 +182,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             ))}
           </div>
           <div role="tabpanel" aria-label={TABS[0]} hidden={tab !== TABS[0]}>
+          {/* Two columns (human, 2026-11-03): the transaction and its amount and term on the
+              left, the interest on the right, each section two fields to a row. */}
+          <div className="ld-cols">
+          <div className="ld-col">
           <section className="ld-section">
           <h3>Transaction Details</h3>
           <div className="ld-grid four">
@@ -252,7 +256,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             <Field size="xs" label="Currency" value={facility.currency} readOnly />
           </div>
           </section>
+          </div>
 
+          <div className="ld-col">
           <section className="ld-section">
           <h3>Interest Details</h3>
           <div className="ld-grid four">
@@ -278,6 +284,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             </label>
           </div>
           </section>
+          </div>
+          </div>
           </div>
 
           {/* The same Fees & Charges as the sanction form's tab: one blank row to start, + Row,

@@ -26,8 +26,8 @@ const appBundle = () =>
     logLevel: "silent",
   }).then((r) => r.outputFiles[0].text);
 
-// DD/MM/YYYY, as every date in the application is shown (human, 2026-10-29).
-const dmy = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
+// DD-MM-YYYY, as every date in the application is shown (human, 2026-11-03: utils/format.js).
+const dmy = (iso) => iso.slice(0, 10).split("-").reverse().join("-");
 
 test("checker's drawdown approval: read-only cards, remarks to reject, the same requestDecide", async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -122,7 +122,10 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 1);
   for (const gone of ["Repayment", "Fees", "Reference", "Beneficiary"])
     assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
-  for (const dd of dialog().querySelectorAll(".dd-approval dd")) assert.notEqual(dd.textContent.trim(), "", "no blank value");
+  // No blank value: a missing one reads "–". Only a figure of 0 reads blank (human, 2026-11-03).
+  for (const dd of dialog().querySelectorAll(".dd-approval dd"))
+    if (!/^(Drawdown Amount|Available|Limit|Utilised)$/.test(dd.previousElementSibling?.textContent.trim() || ""))
+      assert.notEqual(dd.textContent.trim(), "", "no blank value");
   // Footer: Close | Drawdown memo | Reject | Pushback | Approve.
   assert.deepEqual([...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim()), ["Close", "Drawdown memo", "Reject", "Pushback", "Approve"]);
 
@@ -145,7 +148,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // The maker's Fee/Charge, shown to the checker: code and SAP's name, amount, date, not yet posted.
   const fees = () => [...dialog().querySelectorAll('table[aria-label="Fees and charges"] tbody tr')].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   await until(() => fees()[0]?.[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", p.startDate.split("-").reverse().join("/"), "Posted on approval"]]);
+  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", dmy(p.startDate), "Posted on approval"]]);
   button("Approve").click();
   await until(() => !dialog(), "closed after approve");
   assert.deepEqual(sent[1], { action: "requestDecide", payload: { id: toApprove, decision: "Approve", reason: "" } });

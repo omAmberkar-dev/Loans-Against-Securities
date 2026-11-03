@@ -14,7 +14,7 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
 import { NO_FACILITY } from "../tables/facilityNo.jsx";
-import { DealLink } from "./loans/trm-deal/DealLink.jsx";
+import { DealLink, PurchaseTransactions, purchaseTransactionText } from "./loans/trm-deal/DealLink.jsx";
 import { FacilityLink } from "./loans/trm-deal/FacilityLink.jsx";
 import { PartnerLink } from "./loans/trm-deal/PartnerLink.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
@@ -23,7 +23,7 @@ import { PledgingBadge } from "../modals/details/pledging.jsx";
 import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
 import { LAS_STATUS, lasStatusLabel } from "../utils/lasStatus.js";
 import { isPledged, pledgingOf } from "../utils/pledging.js";
-import { date, money, num } from "../utils/format.js";
+import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 /*
  * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
@@ -117,11 +117,12 @@ export function ApplicationsPage() {
               {...{
                 approved: {
                   records: ofStatus(APPROVED),
+                  keepTransactions: true,
                   title: "Approved sanctions",
                   subtitle: "Sanctioned facilities with their limit, utilisation and debenture details",
                 },
                 rejected: { records: ofStatus(REJECTED), title: "Rejected applications", subtitle: "Applications declined at credit review" },
-                all: { records, title: "All applications", subtitle: "The complete application book across all stages" },
+                all: { records, title: "All applications", subtitle: "The complete application book across all stages", keepTransactions: true },
               }[status]}
             />
           )}
@@ -153,7 +154,8 @@ function useSanctions(data) {
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "");
 /* Who and when, as one value: "maker · 13-10-2026 10:00:00"; "" when there is neither. */
 const stamp = (by, on, at) => (on ? [by, [date(on), at].filter(Boolean).join(" ")] : [by]).filter(Boolean).join(" · ");
-const pct = (v) => (v === null || v === undefined || v === "" ? "" : v + "%");
+// Blank for none or 0 (human, 2026-11-03), never "0%".
+const pct = pctText;
 const amount = (v) => (v === null || v === undefined ? "" : money(v));
 // ZDE_LAS_STATUS (loan-sanction.mjs).
 // SAP's status codes, as every LAS table has them (src/utils/lasStatus.js).
@@ -174,6 +176,17 @@ const sanctionCols = [
     label: "Facility No",
     render: (r) => <FacilityLink number={r.SanctionNumber} companyCode={r.CompanyCode} empty={NO_FACILITY} />,
     export: (r) => r.SanctionNumber || "",
+  },
+  /* The Purchase Transaction Nos (human, 2026-11-03): each collateral line's purchase security
+     deal (T003 PurTransaction), comma-separated, each opening SAP's display; the text form
+     (Sanctions) is what search, sort and export read. Not the link column: its cell is a
+     button, and a DealLink is one too. */
+  {
+    key: "PurchaseTransactions",
+    label: "Purchase Transaction No.",
+    wrap: true,
+    render: (r) => <PurchaseTransactions numbers={lineTransactions(r)} companyCode={r.CompanyCode} />,
+    export: (r) => r.PurchaseTransactions || "",
   },
   { key: "SanctionName", label: "Sanction name" },
   {
@@ -219,10 +232,15 @@ const sanctionCols = [
   },
   { key: "Status", label: "Status", render: (r) => <Badge>{statusLabel(r.Status)}</Badge> },
 ];
+/* On Approved and All the column stays even while every row is blank (a sanction approved
+   before SAP recorded its deals); on Rejected, where none ever has one, it is left out. */
+const keptSanctionCols = sanctionCols.map((c) => (c.key === "PurchaseTransactions" ? { ...c, keep: true } : c));
+/* Each collateral line's purchase security deal, as SAP holds it on the line. */
+const lineTransactions = (r) => (r.CollateralLines || []).map((l) => l.Transaction);
 
 /* A sanction's collateral lines as SAP holds them (LasSanctionCollateral); each line's security
    deal opens SAP's display of it. */
-const collateralLineCols = (companyCode) => [
+const collateralLineCols = (companyCode, keepTransaction) => [
   { key: "Security", label: "Security class" },
   { key: "Quantity", label: "Quantity", render: (l) => (l.Quantity == null ? "" : num(l.Quantity)) },
   { key: "CollateralValue", label: "Value (₹)", amount: false, numeric: true, render: (l) => amount(l.CollateralValue) },
@@ -230,16 +248,19 @@ const collateralLineCols = (companyCode) => [
   { key: "MaxLoanAmount", label: "Max loan (₹)", render: (l) => amount(l.MaxLoanAmount) },
   {
     key: "Transaction",
-    label: "Transaction no.",
+    label: "Purchase Transaction No.",
+    keep: keepTransaction,
     render: (l) => <DealLink number={l.Transaction} companyCode={companyCode} />,
-    export: (l) => l.Transaction || "",
+    export: (l) => purchaseTransactionText([l.Transaction]),
   },
 ];
 
 /* The sanction records of one status, from GET /api/sanctions (useSanctions). */
-function Sanctions({ result, error, records, title, subtitle }) {
+function Sanctions({ result, error, records, title, subtitle, keepTransactions = false }) {
   const { data } = useWorkspace();
   const [open, setOpen] = useState(null);
+  // Each record with its Purchase Transaction Nos as text, for search, sort and export.
+  const rows = records.map((r) => ({ ...r, PurchaseTransactions: purchaseTransactionText(lineTransactions(r)) }));
   return (
     <>
       <Panel title={title} subtitle={subtitle}>
@@ -251,8 +272,8 @@ function Sanctions({ result, error, records, title, subtitle }) {
           <p>Loading sanctions…</p>
         ) : (
           <Table
-            cols={sanctionCols}
-            rows={records}
+            cols={keepTransactions ? keptSanctionCols : sanctionCols}
+            rows={rows}
             name={title}
             filterKey="ProductCategory"
             filters={data.productCategories}
@@ -270,6 +291,7 @@ function Sanctions({ result, error, records, title, subtitle }) {
 function SanctionDetail({ s, onClose }) {
   const { proposal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
+  const approved = !s.Status || s.Status === APPROVED;
   return (
     <Modal
       wide="preview"
@@ -278,7 +300,9 @@ function SanctionDetail({ s, onClose }) {
       subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
-      <div className="modal-body">
+      {/* The small sections two to a row (human, 2026-11-03), the collateral across both: the
+          record pop-ups' layout (.record-body), so the sanction reads with less scrolling. */}
+      <div className="modal-body record-body sanction-record">
         <div className="detail-heading">
           <Badge>{statusLabel(s.Status)}</Badge>
           <span>Created {date(s.CreatedOn)}</span>
@@ -298,7 +322,7 @@ function SanctionDetail({ s, onClose }) {
           </div>
           <div>
             <small>Interest rate</small>
-            <b>{pct(s.InterestPercentage)} p.a.</b>
+            <b>{isZero(s.InterestPercentage) ? "—" : `${pct(s.InterestPercentage)} p.a.`}</b>
           </div>
         </div>
         {details([
@@ -317,7 +341,13 @@ function SanctionDetail({ s, onClose }) {
             ),
           ],
           ["Sanction name", s.SanctionName],
-          ["Transaction number", s.TransactionNumber],
+          // Each collateral line's purchase security deal, made at the checker's Approve.
+          [
+            "Purchase Transaction No.",
+            purchaseTransactionText(lineTransactions(s)) && (
+              <PurchaseTransactions numbers={lineTransactions(s)} companyCode={s.CompanyCode} />
+            ),
+          ],
         ], "Sanction details")}
         {details([
           ["Product type", s.LoanType],
@@ -351,7 +381,7 @@ function SanctionDetail({ s, onClose }) {
             "Collateral",
             <>
               <Table
-                cols={collateralLineCols(s.CompanyCode)}
+                cols={collateralLineCols(s.CompanyCode, approved)}
                 rows={(s.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
                 name="Collateral lines"
                 plain

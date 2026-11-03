@@ -560,9 +560,13 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
         };
       throw e;
     }
-    if (action === "drawdownResubmit")
-      return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   }
+  /* The maker's Resubmit of a drawdown the checker pushed back: its LasDrawdown row is
+     PATCHed with the corrected terms and Status 01, so the next read lists it as Pending for
+     the checker again (human, 2026-11-03). It sat inside the requestDecide branch above,
+     after that branch's return, so it never ran: SAP kept the row at 04 (Reversed). */
+  if (action === "drawdownResubmit")
+    return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */

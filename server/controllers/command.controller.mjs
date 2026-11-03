@@ -248,11 +248,22 @@ export async function runCommand({ req, res, user: u }) {
           : { note: `Deal settled. ${disbursedText(pre.instrument)}`.trim() }),
     });
   }
+  /* The checker's decision named as it was (human, 2026-11-03): a Reject or a Pushback was
+     announced as "approved". */
   if (pre?.lasDrawdownStatus)
     return sendJson(res, 200, {
       ok: true,
       ...result,
-      message: `Successfully approved — Drawdown Request No. ${pre.lasDrawdownStatus.srNo}`,
+      message: `${
+        { Approve: "Successfully approved", Reject: "Rejected", Pushback: "Pushed back to the maker" }[payload.decision] || "Saved"
+      } — Drawdown Request No. ${pre.lasDrawdownStatus.srNo}`,
+    });
+  /* A pushed-back drawdown corrected by the maker: Pending again, with the checker. */
+  if (pre?.drawdownResubmission)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      message: `Successfully resubmitted — Drawdown Request No. ${pre.drawdownResubmission.srNo}`,
     });
   /* A drawdown request names SAP's number for it. */
   if (pre?.lasDrawdown)

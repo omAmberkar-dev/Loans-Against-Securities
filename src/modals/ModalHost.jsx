@@ -89,8 +89,9 @@ export function ModalHost() {
       <Modal
         title={modal.title}
         // Every data-entry form at the sanction form's width (human, 2026-10-29), but for the
-        // collateral creation form (its own size) and a short one (a reason, a remark).
-        wide={formSize(modal)}
+        // collateral creation form (its own size) and a short one (a reason, a remark); a form
+        // that names its own size keeps it (human, 2026-11-03).
+        wide={modal.size || formSize(modal)}
         // The sanction form's heading carries its picture, as the previews' do.
         art={/^proposal/.test(modal.action) ? "approval" : undefined}
         onClose={close}

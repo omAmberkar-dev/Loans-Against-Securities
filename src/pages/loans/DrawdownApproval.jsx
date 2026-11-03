@@ -30,7 +30,8 @@ const DASH = "–";
 const shown = (v) => (v === undefined || v === null || v === "" ? DASH : alphaOut(v));
 /* "2026-10-06" → "06/10/2026" (utils/format.js), "–" when there is none. */
 const dmy = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? date(String(iso).slice(0, 10)) : DASH);
-const money = (n, currency) => (n == null || Number.isNaN(Number(n)) ? DASH : fmtAmount(n, currency || "INR"));
+// A figure of 0 reads blank (human, 2026-11-03); none, the dash.
+const money = (n, currency) => (n == null || Number.isNaN(Number(n)) ? DASH : Number(n) === 0 ? "" : fmtAmount(n, currency || "INR"));
 const STATUS = {
   Pending: ["PENDING APPROVAL", "amber"],
   Approved: ["APPROVED", "green"],
@@ -161,7 +162,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
           </Card>
           <Card title="Interest Details">
             <Item label="Interest Category">{shown(d.interestCategory)}</Item>
-            <Item label="Interest Rate">{d.rate == null ? DASH : `${d.rate}%`}</Item>
+            <Item label="Interest Rate">{d.rate == null ? DASH : Number(d.rate) === 0 ? "" : `${d.rate}%`}</Item>
             <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
             <Item label="Interest Frequency">{shown(d.frequency)}</Item>
             <Item label="Month End">{shown(d.monthEnd)}</Item>

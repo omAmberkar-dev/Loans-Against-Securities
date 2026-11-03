@@ -233,7 +233,8 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   const first = [...c.table().querySelectorAll("tbody tr")][0];
   const cells = [...first.querySelectorAll("td")].map((td) => td.textContent);
   assert.deepEqual(cells.slice(2, 9), ["700000461", "UTI Mutual Fund House", "100049", "70000010", "23A", "1200Loan: Interest Due", "14-11-2026"]);
-  assert.deepEqual(cells.slice(9), ["12.74", "0.00", "0.00", "0.00", "3.00%", "ACT/365", "INR", "Not invoiced"]);
+  // A figure of 0 reads blank (human, 2026-11-03).
+  assert.deepEqual(cells.slice(9), ["12.74", "", "", "", "3.00%", "ACT/365", "INR", "Not invoiced"]);
   // A blocked flow says so and cannot be picked.
   const blocked = [...c.table().querySelectorAll("tbody tr")].at(-1);
   assert.match(blocked.textContent, /Posting blocked \(1\)/);

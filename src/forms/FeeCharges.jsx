@@ -19,6 +19,7 @@ import { getFeeFlowTypes } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { indian, parseAmount } from "../utils/amount.js";
+import { isZero } from "../utils/format.js";
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
 let next = 0;
@@ -313,7 +314,7 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
             <tr key={f.srNo ? `${f.srNo}-${i}` : i}>
               <td style={cell}>{names.get(f.flowType) || f.flowType}</td>
               <td style={cell} className="numeric">
-                {indian(f.amount)}
+                {isZero(f.amount) ? "" : indian(f.amount)}
               </td>
               <td style={cell}>{shownDate(f.date)}</td>
               <td style={cell}>
