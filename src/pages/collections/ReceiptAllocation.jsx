@@ -112,6 +112,9 @@ const un = (n) =>
     .trim()
     .replace(/^0+(?=\d)/, "");
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
+/* A due's balance as T008 ZB_AMT holds it: − still owed, + an advance held on the due. */
+const signed = (v) =>
+  v === undefined || v === null ? "—" : `${v > 0 ? "+" : ""}${num(v)}`;
 const rupees = (p) => p / 100;
 const EMPTY = { companyCode: "", customer: "", sanction: "", disbursement: "" };
 /* What remains of a receipt (SAP's ZbAmt once allocation began). */
@@ -201,6 +204,7 @@ export function ReceiptAllocation() {
           allocated: a.amount,
           flowAmount: a.flowAmount,
           flowRemaining: a.remaining,
+          flowBalance: a.balance,
           enteredBy: a.by,
           enteredOn: a.on,
         })),
@@ -386,7 +390,7 @@ export function ReceiptAllocation() {
     );
     const items = ordered
       .map((r, i) => ({ receipt: r, ...plans[i] }))
-      .filter((x) => x.dues.length);
+      .filter((x) => x.dues.length || x.carried.length);
     if (!items.length)
       return setNotice(
         single
@@ -1026,7 +1030,9 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
             [
               "Remaining Amount",
               num(sum("remaining")),
-              "Retained on the receipts",
+              sum("advance") > 0
+                ? `Retained on the receipts · ₹${num(sum("advance"))} held as advance on dues`
+                : "Retained on the receipts",
               "",
               receiptDrill(receiptRows.filter((r) => r.remaining > 0)),
             ],
@@ -1095,7 +1101,8 @@ const Pill = ({ status }) => (
 
 function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
   const r = plan.receipt,
-    sanctionWise = plan.basis === "sanction";
+    sanctionWise = plan.basis === "sanction",
+    advance = plan.advance > 0;
   return (
     <section className="ra-group detail-section" aria-label={`Receipt ${r.receiptNo}`}>
       <header className="ra-receipt-head">
@@ -1180,9 +1187,61 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
           </tbody>
         </table>
       </div>
+      {plan.carried.length > 0 && (
+        <>
+          <ReviewSection
+            title="Advances carried first"
+            description="Paid dues holding an advance pay their sanction's open dues before this receipt is used."
+          />
+          <div className="ra-scroll">
+            <table className="ra-t" aria-label="Advances carried">
+              <thead>
+                <tr>
+                  <th>From Disb No</th>
+                  <th>From Due</th>
+                  <th>To Disb No</th>
+                  <th>To Due</th>
+                  <th className="r">Carried (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.carried.map((m) => (
+                  <tr key={`${m.from}>${m.to}`}>
+                    <td>
+                      <DrawdownLink
+                        number={m.fromDue.disbursementNo}
+                        companyCode={companyCode}
+                      />
+                    </td>
+                    <td>
+                      <DisplayValue>
+                        {`${m.fromDue.flowType} · ${date(m.fromDue.payDate)}`}
+                      </DisplayValue>
+                    </td>
+                    <td>
+                      <DrawdownLink
+                        number={m.toDue.disbursementNo}
+                        companyCode={companyCode}
+                      />
+                    </td>
+                    <td>
+                      <DisplayValue>
+                        {`${m.toDue.flowType} · ${date(m.toDue.payDate)}`}
+                      </DisplayValue>
+                    </td>
+                    <td className="r ra-alloc">
+                      <DisplayValue>{num(m.amount)}</DisplayValue>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       <ReviewSection
         title="FIFO allocation of dues"
-        description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.`}
+        description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.${advance ? ` ₹${num(plan.advance)} beyond the dues is held as an advance on the last due paid (balance +).` : ""}`}
       />
       <div className="ra-scroll">
         <table className="ra-t ra-queue" aria-label="FIFO allocation of dues">
@@ -1198,6 +1257,7 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
               <th className="r">Due Amt (₹)</th>
               <th className="r">Dues Ahead in Queue (₹)</th>
               <th className="r">Allocated Amt (₹)</th>
+              {advance && <th className="r">Advance (₹)</th>}
               <th className="r">Outstanding After (₹)</th>
               <th>Flow Status</th>
             </tr>
@@ -1248,6 +1308,11 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
                 <td className="r ra-alloc">
                   <DisplayValue>{num(d.allocated)}</DisplayValue>
                 </td>
+                {advance && (
+                  <td className="r">
+                    <DisplayValue>{d.advance > 0 ? `+${num(d.advance)}` : "—"}</DisplayValue>
+                  </td>
+                )}
                 <td className="r">
                   <DisplayValue>{num(d.after)}</DisplayValue>
                 </td>
@@ -1263,6 +1328,7 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
               { key: "due", total: true },
               { key: "ahead", total: false },
               { key: "allocated", total: true },
+              ...(advance ? [{ key: "advance", total: true }] : []),
               { key: "after", total: true },
               { key: "status" },
             ]}
@@ -1394,7 +1460,7 @@ function ResultModal({ run, onClose }) {
                   { key: "disbursementNo", label: "Disbursement No" },
                   kpiDate("payDate", "Due Date"),
                   kpiAmount("allocation", "Allocated Amount"),
-                  kpiAmount("balance", "Balance"),
+                  kpiAmount("balance", "Balance (−/+)"),
                 ],
               },
             ],
@@ -1429,8 +1495,14 @@ function ResultModal({ run, onClose }) {
                 {r.basis === "sanction"
                   ? `Sanction ${r.sanctionNo}`
                   : `Customer ${r.customer}`}{" "}
-                · Allocated <b>{num(r.allocated)}</b> · Remaining{" "}
-                <b>{num(r.remaining)}</b> ·{" "}
+                · Allocated <b>{num(r.allocated)}</b>
+                {r.advance > 0 && (
+                  <>
+                    {" "}
+                    (advance on dues <b>+{num(r.advance)}</b>)
+                  </>
+                )}{" "}
+                · Remaining <b>{num(r.remaining)}</b> ·{" "}
                 {r.full ? "Fully Allocated" : "Partially Allocated"}
               </span>
             </header>
@@ -1444,7 +1516,12 @@ function ResultModal({ run, onClose }) {
                   <th>Flow</th>
                   <th className="r">Due Amount</th>
                   <th className="r">Allocation</th>
-                  <th className="r">Balance Amount</th>
+                  <th
+                    className="r"
+                    title="As SAP holds it: − still owed, + advance held on the due"
+                  >
+                    Balance Amount (−/+)
+                  </th>
                   <th className="r">Status</th>
                 </tr>
               </thead>
@@ -1477,11 +1554,17 @@ function ResultModal({ run, onClose }) {
                       <DisplayValue>{num(d.allocation)}</DisplayValue>
                     </td>
                     <td className="r">
-                      <DisplayValue>{num(d.balance)}</DisplayValue>
+                      <DisplayValue>{signed(d.balance)}</DisplayValue>
                     </td>
                     <td className="r">
                       <span className={"ra-pill " + (d.full ? "full" : "part")}>
-                        {d.full ? "Full" : "Partial"}
+                        {d.allocation < 0
+                          ? "Advance carried"
+                          : d.balance > 0
+                            ? "Full + Advance"
+                            : d.full
+                              ? "Full"
+                              : "Partial"}
                       </span>
                     </td>
                   </tr>
@@ -1546,6 +1629,7 @@ export function AllocationDetailModal({ detail, onClose }) {
           ["Allocated Amount (₹)", num(detail.allocated)],
           ["Due Amount (₹)", num(detail.flowAmount)],
           ["Due Remaining (₹)", num(detail.flowRemaining)],
+          ["Due Balance (₹)", signed(detail.flowBalance)],
           ["Entered By", dash(detail.enteredBy)],
           ["Entered On", detail.enteredOn ? date(detail.enteredOn) : "—"],
         ].map(([k, v]) => (

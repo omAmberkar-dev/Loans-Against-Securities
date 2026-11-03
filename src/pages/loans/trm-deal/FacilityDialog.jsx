@@ -1,9 +1,14 @@
 /*
  * The Facility No / Sanction No pop-up (human, 2026-11-02): a sanction's TRM facility as SAP
- * holds it, in the same frame as the Drawdown No pop-up (DealDialog.jsx), and the drawdowns
- * made on it, each opening its own deal. The facility comes from GET /api/sap/trm-facility
- * (server/integrations/sap/trm-facility.mjs), the service LAS creates it with, which carries
- * no name texts; the drawdowns from GET /api/sap/drawdowns. Read only.
+ * holds it, and the drawdowns made on it, each opening its own deal (DealDialog.jsx). The
+ * facility and its flows come from GET /api/sap/trm-facility (server/integrations/sap/
+ * trm-facility.mjs), the service LAS creates it with, which carries no name texts; the
+ * drawdowns from GET /api/sap/drawdowns. Read only.
+ *
+ * Drawn as LAS's other display pop-ups (human, 2026-11-03): a summary card, the shared tabs,
+ * titled detail sections and tables. The tabs follow SAP's FTR_DISPLAY: Structure, Credit
+ * Line, Other Flows (the facility's flows, e.g. 1901 Loan: Processing Fees, with SAP's
+ * columns), Drawdowns, Status.
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
@@ -11,37 +16,20 @@ import { getDrawdowns, getTrmFacility } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
+import { CompanyCode, Partner } from "../../../components/SapName.jsx";
+import { Table } from "../../../components/Table.jsx";
+import { Tabs } from "../../../components/Tabs.jsx";
+import { details, section } from "../../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
 import { date, num } from "../../../utils/format.js";
 import { DealDialog } from "./DealDialog.jsx";
+import { activeFlowsOf } from "./ftr.js";
 import "./trmDeal.css";
 
-const Row = ({ label, children }) => (
-  <div className="ftr-row">
-    <span>{label}</span>
-    <span className="ftr-vals">{children}</span>
-  </div>
-);
-const V = ({ children, wide, isNum }) => (
-  <span className={`ftr-val${wide ? " wide" : ""}${isNum ? " num" : ""}`}>{children ?? ""}</span>
-);
-const Box = ({ title, children, className = "" }) => (
-  <fieldset className={`ftr-box ${className}`}>
-    <legend>{title}</legend>
-    {children}
-  </fieldset>
-);
-const amount = (n) => (n == null ? "" : num(n));
+const amount = (n, currency) => (n == null ? "" : `${num(n)}${currency ? ` ${currency}` : ""}`);
 const same = (a, b) => alphaOut(a) === alphaOut(b);
 
-const TABS = [
-  ["structure", "Structure"],
-  ["creditline", "Credit Line"],
-  ["drawdowns", "Drawdowns"],
-  ["status", "Status"],
-];
-
-/** { companyCode, facility } → SAP's facility and the drawdowns made on it. */
+/** { companyCode, facility } → SAP's facility, its other flows and the drawdowns made on it. */
 export function FacilityDialog({ target, onClose }) {
   const [read, setRead] = useState(null),
     [drawdowns, setDrawdowns] = useState(null),
@@ -75,15 +63,24 @@ export function FacilityDialog({ target, onClose }) {
     load();
   }, [load]);
   const f = read?.facility;
-  const current = TABS.find(([id]) => id === tab) || TABS[0];
+  // A facility has no calculated flows (no interest or repayment schedule): every flow it holds
+  // is one FTR_DISPLAY lists on Other Flows (1901 Loan: Processing Fees), by payment date.
+  const otherFlows = read?.flows ? activeFlowsOf({ _Flow: read.flows }) : null;
+  const tabs = [
+    ["structure", "Structure"],
+    ["creditline", "Credit Line"],
+    ["otherflows", `Other Flows${otherFlows ? ` (${otherFlows.length})` : ""}`],
+    ["drawdowns", `Drawdowns${drawdowns ? ` (${drawdowns.length})` : ""}`],
+    ["status", "Status"],
+  ];
   return (
     <Modal
-      title={f ? `Display Facility: ${current[1]}` : `Facility ${alphaOut(target.facility)}`}
-      subtitle={f ? null : `Company code ${target.companyCode}`}
+      title={f ? `Facility ${alphaOut(f.facility)}` : `Facility ${alphaOut(target.facility)}`}
+      subtitle={f ? `Display Facility · ${tabs.find(([id]) => id === tab)[1].replace(/ \(\d+\)$/, "")}` : `Company code ${target.companyCode}`}
       wide
       onClose={onClose}
     >
-      <div className="modal-body">
+      <div className="modal-body fac">
         {loading && (
           <p className="td-muted td-loading">
             <Loader label="Loading from SAP" />
@@ -101,91 +98,57 @@ export function FacilityDialog({ target, onClose }) {
           </div>
         )}
         {f && !loading && (
-          <div className="ftr">
-            <div className="ftr-head">
-              <div>
-                <Row label="Company Code">
-                  <V>{f.companyCode}</V>
-                </Row>
-                <Row label="Product Type">
-                  <V>{f.productType}</V>
-                </Row>
-                <Row label="Transaction Type">
-                  <V>{f.transactionType}</V>
-                </Row>
-              </div>
-              <div>
-                <Row label="Facility">
-                  <V wide>{alphaOut(f.facility)}</V>
-                </Row>
-                <Row label="Partner">
-                  <V>{alphaOut(f.partner)}</V>
-                </Row>
-              </div>
-            </div>
-            <div className="ftr-tabs" role="tablist" aria-label="Facility details">
-              {TABS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={current[0] === id}
-                  className={current[0] === id ? "on" : ""}
-                  onClick={() => setTab(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="ftr-panel" role="tabpanel" aria-label={current[1]}>
-              {current[0] === "structure" && (
+          <>
+            {details(
+              [
+                ["Company Code", <CompanyCode code={f.companyCode} />],
+                ["Facility", alphaOut(f.facility)],
+                ["Partner", <Partner bp={f.partner} />],
+                ["Product Type", f.productType],
+                ["Transaction Type", f.transactionType],
+                ["Credit Line", amount(f.creditLineAmount, f.currency)],
+              ],
+              "Facility",
+            )}
+            <Tabs items={tabs} active={tab} onSelect={setTab} />
+            <div className="fac-panel" role="tabpanel" aria-label={tab}>
+              {tab === "structure" && (
                 <>
-                  <Box title="Term" className="ftr-two">
-                    <Row label="Contract Date">
-                      <V>{date(f.contractDate)}</V>
-                    </Row>
-                    <Row label="Start of Term">
-                      <V>{date(f.startTerm)}</V>
-                    </Row>
-                    <Row label="End of Term">
-                      <V>{date(f.endTerm)}</V>
-                    </Row>
-                    <Row label="Currency">
-                      <V>{f.currency}</V>
-                    </Row>
-                  </Box>
-                  <Box title="Position Assignment" className="ftr-two">
-                    <Row label="Valuation Class">
-                      <V>{f.valuationClass}</V>
-                    </Row>
-                    <Row label="Portfolio">
-                      <V>{f.portfolio}</V>
-                    </Row>
-                  </Box>
+                  {details(
+                    [
+                      ["Contract Date", date(f.contractDate)],
+                      ["Start of Term", date(f.startTerm)],
+                      ["End of Term", date(f.endTerm)],
+                      ["Currency", f.currency],
+                    ],
+                    "Term",
+                  )}
+                  {details(
+                    [
+                      ["Valuation Class", f.valuationClass],
+                      ["Portfolio", f.portfolio],
+                    ],
+                    "Position Assignment",
+                  )}
                 </>
               )}
-              {current[0] === "creditline" && (
-                <CreditLine f={f} drawdowns={drawdowns} />
-              )}
-              {current[0] === "drawdowns" && (
-                <FacilityDrawdowns rows={drawdowns} currency={f.currency} onDeal={setDeal} />
-              )}
-              {current[0] === "status" && (
-                <Box title="Activity" className="ftr-two">
-                  <Row label="Active Status">
-                    <V>{f.activeStatus}</V>
-                  </Row>
-                  <Row label="Activity Category">
-                    <V>{f.activityCategory}</V>
-                  </Row>
-                </Box>
-              )}
+              {tab === "creditline" && <CreditLine f={f} drawdowns={drawdowns} />}
+              {tab === "otherflows" && <OtherFlows rows={otherFlows} error={read.flowsError} />}
+              {tab === "drawdowns" && <FacilityDrawdowns rows={drawdowns} currency={f.currency} onDeal={setDeal} />}
+              {tab === "status" &&
+                details(
+                  [
+                    ["Active Status", f.activeStatus],
+                    ["Activity Category", f.activityCategory],
+                  ],
+                  "Activity",
+                )}
             </div>
-          </div>
+          </>
         )}
       </div>
       <footer className="modal-foot">
-        <span className="td-muted ftr-source">From the facility service LAS creates it with: SAP's name texts are not shown.</span>
+        <span className="td-muted ftr-source">From SAP's facility service: name texts SAP does not deliver are not shown.</span>
         <Button secondary onClick={onClose}>
           Close
         </Button>
@@ -203,29 +166,53 @@ function CreditLine({ f, drawdowns }) {
   const free = f.creditLineAmount == null ? null : Math.round((f.creditLineAmount - drawn) * 100) / 100;
   return (
     <>
-      <Box title="Credit Line" className="ftr-two">
-        <Row label="Valid From">
-          <V>{date(f.creditLineValidFrom)}</V>
-        </Row>
-        <Row label="Credit Line Amount">
-          <V isNum>{amount(f.creditLineAmount)}</V>
-          <span className="ftr-text">{f.currency}</span>
-        </Row>
-        <Row label="Number of Credit Lines">
-          <V isNum>{f.creditLineCount ?? ""}</V>
-        </Row>
-      </Box>
-      <Box title="Utilisation (approved drawdowns)" className="ftr-two">
-        <Row label="Drawn">
-          <V isNum>{drawdowns ? amount(drawn) : "…"}</V>
-          <span className="ftr-text">{f.currency}</span>
-        </Row>
-        <Row label="Still Available">
-          <V isNum>{drawdowns ? amount(free) : "…"}</V>
-          <span className="ftr-text">{f.currency}</span>
-        </Row>
-      </Box>
+      {details(
+        [
+          ["Valid From", date(f.creditLineValidFrom)],
+          ["Credit Line Amount", amount(f.creditLineAmount, f.currency)],
+          ["Number of Credit Lines", f.creditLineCount ?? ""],
+        ],
+        "Credit Line",
+      )}
+      {details(
+        [
+          ["Drawn", drawdowns ? amount(drawn, f.currency) : "…"],
+          ["Still Available", drawdowns ? amount(free, f.currency) : "…"],
+        ],
+        "Utilisation (approved drawdowns)",
+      )}
     </>
+  );
+}
+
+/* SAP's Other Flows grid: flow type, name, direction, payment amount and currency, payment
+   date, posting status and its name. */
+function OtherFlows({ rows, error }) {
+  if (!rows)
+    return section(
+      "Other Flows",
+      <p className="td-muted">{error ? `The facility's flows could not be read from SAP: ${error}` : "Loading other flows…"}</p>,
+    );
+  return section(
+    "Other Flows",
+    <Table
+      name="Other flows"
+      plain
+      showSearch={false}
+      grouping={false}
+      emptyMessage="No other flows on this facility."
+      cols={[
+        { key: "FinTransFlowType", label: "Flow Type", keep: true },
+        { key: "FinTransFlowTypeName", label: "Name", keep: true },
+        { key: "FinTransFlowPaytAmtDirection", label: "D.", keep: true },
+        { key: "FinTransFlowPaytAmt", label: "Payment Amount", numeric: true, keep: true, render: (r) => num(r.FinTransFlowPaytAmt), export: (r) => r.FinTransFlowPaytAmt },
+        { key: "FinTransFlowPaytAmtCrcy", label: "Pay. Crcy", keep: true },
+        { key: "FinTransFlowPaymentDate", label: "Payment Date", keep: true, render: (r) => date(r.FinTransFlowPaymentDate), export: (r) => date(r.FinTransFlowPaymentDate) },
+        { key: "FinTransFlowPostingStatus", label: "Posting Status", keep: true },
+        { key: "FinTransFlowPostingStatusName", label: "Posting Status (Name)", keep: true },
+      ]}
+      rows={rows.map((r) => ({ ...r, id: `${r.FinancialInstrumentActivity}|${r.FinTransFlowNumber}` }))}
+    />,
   );
 }
 
@@ -238,46 +225,41 @@ function FacilityDrawdowns({ rows, currency, onDeal }) {
         Loading drawdowns…
       </p>
     );
-  if (!rows.length) return <p className="td-muted">No drawdown has been made on this facility yet.</p>;
-  return (
-    <Box title="Drawdowns">
-      <table className="ftr-grid">
-        <thead>
-          <tr>
-            <th>Request ID</th>
-            <th>Drawdown No</th>
-            <th>Start</th>
-            <th>End</th>
-            <th className="num">Amount ({currency || "INR"})</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((d) => (
-            <tr key={d.id || d.srNo}>
-              <td>{alphaOut(d.srNo) || d.requestId || "—"}</td>
-              <td>
-                {d.transactionNo ? (
-                  <button
-                    type="button"
-                    className="table-link"
-                    aria-label={`Display SAP transaction ${d.transactionNo}`}
-                    onClick={() => onDeal({ companyCode: d.companyCode, deal: d.transactionNo })}
-                  >
-                    {alphaOut(d.transactionNo)}
-                  </button>
-                ) : (
-                  "Not assigned yet"
-                )}
-              </td>
-              <td>{date(d.startDate)}</td>
-              <td>{date(d.endDate)}</td>
-              <td className="num">{amount(d.amount)}</td>
-              <td>{d.status || "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Box>
+  return section(
+    "Drawdowns",
+    <Table
+      name="Facility drawdowns"
+      plain
+      showSearch={false}
+      grouping={false}
+      emptyMessage="No drawdown has been made on this facility yet."
+      cols={[
+        { key: "srNo", label: "Request ID", keep: true, render: (d) => alphaOut(d.srNo) || d.requestId || "—" },
+        {
+          key: "transactionNo",
+          label: "Drawdown No",
+          keep: true,
+          render: (d) =>
+            d.transactionNo ? (
+              <button
+                type="button"
+                className="table-link"
+                aria-label={`Display SAP transaction ${d.transactionNo}`}
+                onClick={() => onDeal({ companyCode: d.companyCode, deal: d.transactionNo })}
+              >
+                {alphaOut(d.transactionNo)}
+              </button>
+            ) : (
+              "Not assigned yet"
+            ),
+          export: (d) => alphaOut(d.transactionNo),
+        },
+        { key: "startDate", label: "Start", keep: true, render: (d) => date(d.startDate), export: (d) => date(d.startDate) },
+        { key: "endDate", label: "End", keep: true, render: (d) => date(d.endDate), export: (d) => date(d.endDate) },
+        { key: "amount", label: `Amount (${currency || "INR"})`, numeric: true, keep: true, render: (d) => num(d.amount), export: (d) => d.amount },
+        { key: "status", label: "Status", keep: true, render: (d) => d.status || "—" },
+      ]}
+      rows={rows.map((d) => ({ ...d, id: d.id || d.srNo }))}
+    />,
   );
 }

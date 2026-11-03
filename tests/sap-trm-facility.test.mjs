@@ -42,3 +42,25 @@ test("a facility SAP does not hold says so; a bad number is refused before SAP i
   assert.throws(() => facilityKeyOf({ companyCode: "9990", facility: "70'1" }), /valid facility number/);
   assert.throws(() => facilityKeyOf({ companyCode: "", facility: "70000004" }), /valid company code/);
 });
+
+test("the facility's Other Flows: its TreasuryFlow rows with flow type names and posting status text; a refused read leaves the facility", async () => {
+  const fee = { CompanyCode: "9990", FinancialTransaction: "0000070000004", FinancialInstrumentActivity: "2", FinTransFlowNumber: "1", FinTransFlowCategory: "90", FinTransFlowType: "1901", FinTransFlowPaytAmt: 100, FinTransFlowPaytAmtCrcy: "INR", FinTransFlowPaytAmtDirection: "-", FinTransFlowPaymentDate: "2026-10-29", FinTransFlowPostingStatus: "1" };
+  const sets = {
+    [key("70000004")]: { status: 200, body: ROW },
+    TreasuryFlow: (url) => (url.searchParams.get("$filter").includes("'0000070000004'") ? { status: 200, body: { value: [fee] } } : { status: 200, body: { value: [] } }),
+    FlowType: { status: 200, body: { value: [{ FlowType: "1901", FlowTypeName: "Loan: Processing Fees", FlowCategory: "90" }] } },
+  };
+  await withSap(sets, async (service) => {
+    const read = await readTrmFacility(service, { companyCode: "9990", facility: "70000004" }, { flows: service, master: service });
+    assert.equal(read.flowsError, "");
+    assert.deepEqual(
+      read.flows.map((f) => [f.FinTransFlowType, f.FinTransFlowTypeName, f.FinTransFlowPaytAmt, f.FinTransFlowPostingStatus, f.FinTransFlowPostingStatusName]),
+      [["1901", "Loan: Processing Fees", 100, "1", "Release"]],
+    );
+  });
+  await withSap({ [key("70000004")]: { status: 200, body: ROW }, TreasuryFlow: { status: 403, body: { error: { message: "No authorisation" } } } }, async (service) => {
+    const read = await readTrmFacility(service, { companyCode: "9990", facility: "70000004" }, { flows: service });
+    assert.equal(read.facility.partner, "700000461");
+    assert.deepEqual([read.flows, read.flowsError], [null, "SAP refused to list the facility's flows."]);
+  });
+});

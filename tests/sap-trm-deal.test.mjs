@@ -92,7 +92,8 @@ test("a deal it does not hold is built from InterestRateInstrument, its Conditio
       InterestDueDate: "2027-01-08",
       InterestCalculationDate: "2027-01-08",
       InterestDueMonthEnd: "",
-      _Flow: [flow],
+      // TreasuryFlow carries no names: the flow type name comes from trmMaster (not configured here).
+      _Flow: [{ ...flow, FinTransFlowTypeName: "", FinTransFlowPostingStatusName: "" }],
     });
   });
 });

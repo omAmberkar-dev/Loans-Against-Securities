@@ -11,6 +11,13 @@
  *             customer (customer-wise); a disbursement on the receipt is ignored (human, 2026-10-15)
  *   order     sanction-wise: due date, priority, disbursement, flow sequence
  *             customer-wise: disbursement date, disbursement, due date, priority, flow sequence
+ *   balance   T008 ZB_AMT is signed (human, 2026-11-03; docs/abap/ZBP_FS_LAS_WEB_T007-signed-balance.md):
+ *             ZA_AMT − ZAMT, negative while a due is short (ZA_FULL blank), 0 or positive once
+ *             paid (ZA_FULL X). A positive balance is an advance held on that due
+ *   advance   what a receipt has left after its eligible dues goes onto the last due it paid
+ *             (the receipt is then used up); a receipt that paid no due keeps it. Before a
+ *             receipt pays, each advance in its scope pays its own sanction's open eligible dues
+ *             in sanction order (carry), oldest advance first
  * Pure, shared by the browser and the server; amounts in rupees.
  */
 const un = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
@@ -59,34 +66,80 @@ export function eligibleDues(plans) {
   return [...open.values()].reduce((a, v) => a + v, 0) / 100;
 }
 
+/* The group an advance is carried within: the due's sanction, or its disbursement when LAS
+   knows no sanction for it. */
+const carryGroup = (f) => (un(f.sanctionNo) ? `S${un(f.sanctionNo)}` : `D${un(f.disbursementNo)}`);
+
+/*
+ * The carry (paise maps `open` and `adv` by flow id, changed in place): every advance among
+ * `flows` that `inScope` takes, oldest first, pays its own group's open dues on or before
+ * `asOf` in sanction order. Returns the moves [{ from, to, amount }] in rupees.
+ */
+export function carryAdvances(flows, inScope, asOf, open, adv) {
+  const moves = [];
+  const sources = flows.filter((f) => inScope(f) && (adv.get(f.id) || 0) > 0).sort(bySanction);
+  for (const src of sources) {
+    const targets = flows
+      .filter((f) => f.companyCode === src.companyCode && carryGroup(f) === carryGroup(src) && Number(f.priority) > 0 && String(f.payDate) <= String(asOf) && (open.get(f.id) || 0) > 0)
+      .sort(bySanction);
+    for (const t of targets) {
+      const x = Math.min(adv.get(src.id), open.get(t.id));
+      if (x <= 0) break;
+      adv.set(src.id, adv.get(src.id) - x);
+      open.set(t.id, open.get(t.id) - x);
+      moves.push({ from: src.id, to: t.id, amount: x / 100 });
+    }
+  }
+  return moves;
+}
+
 /*
  * The allocation preview the checker reviews before Confirm (the workbook's Allocation_Calculator
  * and its Sanction Wise / Customer Wise examples): what each receipt pays, due by due, and what it
  * leaves. Receipts are taken in the order given (SAP's: oldest receipt first), each against what
- * the ones before it left open. A due gets MIN(open, MAX(0, receipt − dues ahead in queue)).
- * Computed in paise, returned in rupees. SAP posts its own split; the result dialog shows that.
+ * the ones before it left open. The advances in a receipt's scope are carried first; then a due
+ * gets MIN(open, MAX(0, receipt − dues ahead in queue)), and what the receipt has left goes onto
+ * the last due it paid as an advance. Computed in paise, returned in rupees. SAP posts its own
+ * split; the result dialog shows that.
  *
  *   receipts  [{ companyCode, sanctionNo, customer, date, amount }]  amount: what is left to allocate
+ *   flows     [{ …, remaining, advance }]  advance: what the due holds beyond its amount (rupees)
  *   asOf      the allocation date (dues on or before it); each receipt's own date when omitted
  */
 export function previewAllocation(receipts, flows, asOf) {
   const open = new Map(flows.map((f) => [f.id, paise(f.remaining)]));
+  const adv = new Map(flows.map((f) => [f.id, paise(f.advance)]));
   const rupees = (p) => p / 100;
   return receipts.map((r) => {
+    const at = asOf ?? r.date;
+    const inScope =
+      basisOf(r) === "sanction"
+        ? (f) => f.companyCode === r.companyCode && un(f.sanctionNo) === un(r.sanctionNo)
+        : (f) => f.companyCode === r.companyCode && un(f.customer) === un(r.customer);
+    const byId = new Map(flows.map((f) => [f.id, f]));
+    const carried = carryAdvances(flows, inScope, at, open, adv).map((m) => ({ ...m, fromDue: byId.get(m.from), toDue: byId.get(m.to) }));
     const current = flows.map((f) => ({ ...f, remaining: rupees(open.get(f.id)) }));
     const amount = paise(r.amount);
     let ahead = 0;
-    const dues = queueFor(r, current, asOf ?? r.date).map((f, i) => {
+    const dues = queueFor(r, current, at).map((f, i) => {
       const due = paise(f.remaining);
       const allocated = Math.min(due, Math.max(0, amount - ahead));
-      const row = { ...f, seq: i + 1, due: rupees(due), ahead: rupees(ahead), allocated: rupees(allocated), after: rupees(due - allocated) };
+      const row = { ...f, seq: i + 1, due: rupees(due), ahead: rupees(ahead), allocated: rupees(allocated), advance: 0, after: rupees(due - allocated) };
       row.status = due === allocated ? "Fully Paid" : allocated > 0 ? "Partially Paid" : "Not Paid";
       ahead += due;
       open.set(f.id, due - allocated);
       return row;
     });
     const eligible = ahead;
-    const allocated = Math.min(amount, eligible);
+    const toDues = Math.min(amount, eligible);
+    // What is left goes onto the last due the receipt paid; with none paid it stays on the receipt.
+    const last = dues.filter((d) => d.allocated > 0).at(-1);
+    const parked = last ? amount - toDues : 0;
+    if (parked > 0) {
+      last.advance = rupees(parked);
+      adv.set(last.id, (adv.get(last.id) || 0) + parked);
+    }
+    const allocated = toDues + parked;
     const byDisb = new Map();
     for (const d of dues) {
       const key = un(d.disbursementNo);
@@ -109,7 +162,9 @@ export function previewAllocation(receipts, flows, asOf) {
       amount: rupees(amount),
       eligible: rupees(eligible),
       allocated: rupees(allocated),
+      advance: rupees(parked),
       remaining: rupees(amount - allocated),
+      carried,
       status: allocated === 0 ? "Unallocated" : allocated === amount ? "Fully Allocated" : "Partially Allocated",
       dues,
       disbursements,

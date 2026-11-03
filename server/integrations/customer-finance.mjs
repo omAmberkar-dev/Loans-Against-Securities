@@ -31,7 +31,7 @@ import { RECEIPT_STATUS } from "../services/receipts.mjs";
 import { drawingPower, valuation } from "../services/valuation.mjs";
 import { workspaceFromSap } from "../workspace/sap-workspace.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
-import { ALLOCATION_HISTORY_SET, ALLOCATION_SET, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./sap/allocation.mjs";
+import { ALLOCATION_HISTORY_SET, ALLOCATION_SET, flowAdvance, flowRemaining, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./sap/allocation.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { LAS_DRAWDOWN_SET } from "./sap/drawdown.mjs";
 import { DUES_FLOWS, INTEREST_FLOW, lasDeals, latestActivity, POSTED_STATUS, readDealsFlows } from "./sap/invoice-report.mjs";
@@ -175,7 +175,9 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
           kind: d.kind,
           description: d.flowName || types.get(d.flowType)?.name || d.flowType,
           amount: d.flowAmount,
-          paid: d.amount,
+          // What paid the due itself; beyond it is an advance, held for the next due.
+          paid: rupees(paise(d.amount) - paise(d.advance)),
+          advance: d.advance,
           outstanding: d.remaining,
           currency: "INR",
         };
@@ -328,6 +330,8 @@ function summaryOf({ facilities, schedule, payments, transactions, flowRows, kin
     principalRepaid: schedule ? sum(schedule.filter((l) => l.kind === "principal"), (l) => l.paid) : null,
     interestPaid: schedule ? sum(schedule.filter((l) => l.kind === "interest"), (l) => l.paid) : null,
     feesPaid: schedule ? sum(schedule.filter((l) => ["fee", "tax"].includes(l.kind)), (l) => l.paid) : null,
+    // Paid ahead: held on paid dues until SAP carries it to the next ones.
+    advance: schedule ? sum(schedule, (l) => l.advance) : null,
     interestCharged: chargedOf(["interest"]),
     feesCharged: chargedOf(["fee", "tax"]),
     outstandingPrincipal: schedule ? ofKind(open, ["principal"]) : null,
@@ -410,8 +414,6 @@ export async function customerFinance(portalId) {
 
 /* One T008 row → a due (rupees), as allocationFromSap reads it, with its company code. */
 function dueRow(f) {
-  const amount = Number(f.Zamt) || 0,
-    paid = Number(f.ZaAmt) || 0;
   return {
     companyCode: text(f.Zbukrs),
     disbursementNo: unpadded(f.ZdisburseRfha),
@@ -420,8 +422,10 @@ function dueRow(f) {
     flowType: text(f.Zflow),
     flowName: text(f.ZflowDesc),
     reference: text(f.ZtransFlow),
-    flowAmount: amount,
-    amount: paid,
-    remaining: f.ZaFull === true ? 0 : Math.max(0, rupees(paise(amount) - paise(paid))),
+    flowAmount: Number(f.Zamt) || 0,
+    amount: Number(f.ZaAmt) || 0,
+    remaining: rupees(flowRemaining(f)),
+    // Paid beyond the due's amount: an advance SAP carries to the next due.
+    advance: rupees(flowAdvance(f)),
   };
 }

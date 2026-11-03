@@ -229,3 +229,17 @@
     min-width: 96px;
   }
 }
+/* The Facility No pop-up (FacilityDialog.jsx), drawn as LAS's other display pop-ups: the
+   summary card, the shared tabs, then the tab's detail sections and tables. */
+.fac > .detail-section:first-of-type {
+  margin-bottom: var(--space-3);
+}
+.fac > .tabs {
+  margin: 0 0 var(--space-3);
+}
+.fac-panel {
+  min-height: 220px;
+}
+.fac-panel > .detail-section:last-child {
+  margin-bottom: 0;
+}

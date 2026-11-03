@@ -10,11 +10,13 @@
  * services LAS makes the deal with: InterestRateInstrument (trmIrate, irate.mjs), its
  * Condition rows (trmDealItem) and its TreasuryFlow (trmFlowPost, flow-posting.mjs), under
  * the Transaction set's property names, so the pop-up draws either the same way. Texts
- * those services do not carry (partner, status and flow type names) stay blank.
+ * those services do not carry (partner and status names) stay blank; the flow type names come
+ * from ZFS_SD_TRMMASTER (service "trmMaster") when it can be read.
  */
 import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { DEAL_FLOW_SELECT, FLOW_SET } from "./flow-posting.mjs";
+import { readFlowTypes } from "./allocation.mjs";
+import { readTransactionFlows } from "./flow-posting.mjs";
 import { INTEREST_CONDITION_TYPES, instrumentPath } from "./irate.mjs";
 
 export const TRANSACTION_SET = "Transaction";
@@ -60,11 +62,10 @@ async function readFromLasServices(services, { companyCode, deal }) {
   const i = res.body || {};
   const filter = encodeURIComponent(`CompanyCode eq '${quote(companyCode)}' and FinancialTransaction eq '${quote(deal)}'`);
   // The conditions and flows complete the screen; one SAP refuses leaves its boxes empty.
+  const types = services.master ? await readFlowTypes(services.master).catch(() => new Map()) : new Map();
   const [conditions, flows] = await Promise.all([
     services.dealItem ? sapRequest(services.dealItem, "GET", "Condition", `$filter=${filter}`) : null,
-    services.flows
-      ? sapRequest(services.flows, "GET", FLOW_SET, `$filter=${filter}&$select=${DEAL_FLOW_SELECT}`)
-      : null,
+    services.flows ? readTransactionFlows(services.flows, { companyCode, deal }, types).catch(() => null) : null,
   ]);
   const rows = (r) => (r?.status === 200 && Array.isArray(r.body?.value) ? r.body.value : []);
   const c = rows(conditions).find((x) => INTEREST_CONDITION_TYPES.includes(x.ConditionTypeCode));
@@ -93,14 +94,14 @@ async function readFromLasServices(services, { companyCode, deal }) {
       InterestCalculationDate: c.CalcDate || "",
       InterestDueMonthEnd: c.CalcDateMonthEnd ? "X" : "",
     }),
-    _Flow: rows(flows),
+    _Flow: flows || [],
   };
 }
 
 /*
  * { companyCode, deal } → { source, deal }: source "position" when the Transaction set held
  * it, "las" when it was built from LAS's deal services. `services`: { position (may be
- * missing: not configured), instrument, dealItem, flows }.
+ * missing: not configured), instrument, dealItem, flows, master (flow type names; optional) }.
  */
 export async function readTrmDeal(services, input) {
   const key = dealKeyOf(input);

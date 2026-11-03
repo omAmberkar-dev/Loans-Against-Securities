@@ -8,8 +8,9 @@
  *             drawdown's TRM deal: the Disbursement No.), ZpayDate, Zsno, ZcDate / ZcTime,
  *             ZtransFlow (the flow's sequence), Zflow (its flow type), ZsanctionNo (blank on
  *             every row SAP has made so far)
- *   amounts   Zamt (scheduled), ZaAmt (allocated so far), ZbAmt (what is left, written by SAP's
- *             action), Zcurr
+ *   amounts   Zamt (scheduled), ZaAmt (allocated so far), ZbAmt (written by SAP's action, signed
+ *             since 2026-11-03: ZaAmt − Zamt, negative while short, positive for an advance held
+ *             on the due; LAS works it out from ZaAmt and Zamt itself), Zcurr
  *   priority  Zpriority: the flow type's priority in ZFS_LAS_WEB_T012 (1901 → 1, 1200 → 2,
  *             1120 → 4, L-774); "0" for a flow type T012 does not list, never a due (1106,
  *             the disbursement)
@@ -59,12 +60,15 @@ export const flowKeyOf = (r) => ({
 const KEY_FIELDS = Object.keys(flowKeyOf({}));
 export const flowId = (k) => KEY_FIELDS.map((f) => text(k[f])).join("|");
 
-/* Allocated so far and what remains of a flow, in paise. */
+/* Allocated so far, the signed balance (ZaAmt − Zamt; a row SAP marked full before the
+   signed balance is never short), what remains and the advance held, of a flow, in paise. */
 export const flowAllocated = (r) => paise(r.ZaAmt);
-export function flowRemaining(r) {
-  if (r.ZaFull === true) return 0;
-  return Math.max(0, paise(r.Zamt) - paise(r.ZaAmt));
+export function flowBalance(r) {
+  const b = paise(r.ZaAmt) - paise(r.Zamt);
+  return r.ZaFull === true ? Math.max(0, b) : Math.min(0, b);
 }
+export const flowRemaining = (r) => Math.max(0, -flowBalance(r));
+export const flowAdvance = (r) => Math.max(0, flowBalance(r));
 
 /*
  * The flow types SAP holds for contract type 5 (ZFS_SD_TRMMASTER FlowType), read once per
@@ -115,18 +119,21 @@ function flowForBook(r, s, firstDates) {
     amount: rupees(paise(r.Zamt)),
     allocated: rupees(flowAllocated(r)),
     remaining: rupees(flowRemaining(r)),
+    advance: rupees(flowAdvance(r)),
     priority: Number(text(r.Zpriority)) || 0,
   };
 }
 
 /*
- * GET /api/sap/allocation-book?companyCode=: the open dues of a company code (every page), for
- * the checker's Confirm dialog. Only dues with a T012 priority; a disbursement LAS has no
- * drawdown for is dated by its earliest flow (the payout), as SAP's action dates it.
+ * GET /api/sap/allocation-book?companyCode=: the open dues of a company code (every page), and
+ * the paid ones holding an advance (which SAP carries to the open ones first), for the
+ * checker's Confirm dialog. Only dues with a T012 priority; a disbursement LAS has no
+ * drawdown for is dated by its earliest flow (the payout), as SAP's action dates it. Every
+ * row is read: SAP cannot filter on an amount (ZbAmt gt 0) without its blank currency.
  */
 export async function readBook(s, { companyCode }, { allocation }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
-  const filter = `Zbukrs eq '${quote(companyCode)}' and ZaFull eq false`;
+  const filter = `Zbukrs eq '${quote(companyCode)}'`;
   const rows = await readAll(allocation, ALLOCATION_SET, `$filter=${encodeURIComponent(filter)}`, "dues");
   const firstDates = new Map();
   for (const r of rows) {
@@ -134,19 +141,21 @@ export async function readBook(s, { companyCode }, { allocation }) {
       at = text(r.ZpayDate);
     if (!firstDates.has(d) || at < firstDates.get(d)) firstDates.set(d, at);
   }
-  return rows.map((r) => flowForBook(r, s, firstDates)).filter((f) => f.priority > 0 && paise(f.remaining) > 0);
+  return rows.map((r) => flowForBook(r, s, firstDates)).filter((f) => f.priority > 0 && (paise(f.remaining) > 0 || paise(f.advance) > 0));
 }
 
 /* Receipts at SAP right now: a second Allocate of the same receipt is refused at once. */
 const allocating = new Set();
 
-/* One receipt as of the allocation date: SAP's action, then what each due gained (ZaAmt after − before). */
+/* One receipt as of the allocation date: SAP's action, then what each due gained (ZaAmt after −
+   before; negative on a due whose advance SAP carried to another). */
 async function allocateOne(s, r, asOf, allocation, receiptService) {
   const refused = (message) => ({ status: "E", srNo: r.srNo, companyCode: r.companyCode, message });
   const path = receiptPath(r.sapKey);
   const read = await sapRequest(receiptService, "GET", path);
   if (read.status !== 200) return refused(`SAP did not return the receipt: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`);
-  const due = `Zbukrs eq '${quote(r.companyCode)}' and ZaFull eq false and ZpayDate le ${asOf}`;
+  // Paid dues too: one holding an advance gives it up to the open ones (its ZaAmt goes down).
+  const due = `Zbukrs eq '${quote(r.companyCode)}' and ZpayDate le ${asOf}`;
   let prior, res;
   // Earliest open pay date per disbursement, before SAP pays: the date of a disbursement LAS has no drawdown for.
   const firstDates = new Map();
@@ -204,7 +213,8 @@ async function allocateOne(s, r, asOf, allocation, receiptService) {
         payDate: k.ZpayDate,
         dueAmount: rupees(paise(x.Zamt)),
         allocation: rupees(flowAllocated(x) - (prior.get(flowId(k)) ?? 0)),
-        balance: rupees(flowRemaining(x)),
+        // Signed, as T008 ZbAmt: negative is still owed, positive an advance held on the due.
+        balance: rupees(flowBalance(x)),
         full: x.ZaFull === true,
         // Sort keys only (dropped below): SAP's queue fields; the disbursement's date as readBook gives it.
         order: {
@@ -228,6 +238,8 @@ async function allocateOne(s, r, asOf, allocation, receiptService) {
     allocationNo: noAllocationNo ? "" : unpadded(done.ZallcNo),
     received: rupees(paise(r.remaining)),
     allocated: rupees(dues.reduce((a, d) => a + paise(d.allocation), 0)),
+    // What the receipt left as advances on its dues (the balance it gave them beyond their amounts).
+    advance: rupees(dues.reduce((a, d) => a + Math.max(0, Math.min(paise(d.allocation), paise(d.balance))), 0)),
     remaining: rupees(receiptRemaining(done)),
     full: done.ZaFull === true,
     dues,

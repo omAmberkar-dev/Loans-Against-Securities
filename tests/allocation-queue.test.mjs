@@ -70,12 +70,12 @@ test("basis and block reason", () => {
 const preview = (r) => previewAllocation([receipt(r)], FLOWS)[0];
 const flowRows = (p) => p.dues.map((d) => [d.id, d.ahead, d.allocated, d.after, d.status]);
 const disbRows = (p) => p.disbursements.map((d) => [d.disbursementNo, d.dues, d.allocated, d.after, d.status]);
-const summary = (p) => [p.eligible, p.allocated, p.remaining, p.status];
+const summary = (p) => [p.eligible, p.allocated, p.advance, p.remaining, p.status];
 
 test("preview, sanction-wise: workbook 1A (fully allocated) and 1B (partially allocated)", () => {
   const a = preview({ sanctionNo: "10000010", amount: 100000 });
   assert.equal(a.basis, "sanction");
-  assert.deepEqual(summary(a), [160000, 100000, 0, "Fully Allocated"]);
+  assert.deepEqual(summary(a), [160000, 100000, 0, 0, "Fully Allocated"]);
   assert.deepEqual(flowRows(a), [
     ["F004", 0, 25000, 0, "Fully Paid"],
     ["F001", 25000, 20000, 0, "Fully Paid"],
@@ -88,20 +88,22 @@ test("preview, sanction-wise: workbook 1A (fully allocated) and 1B (partially al
     ["70000021", 80000, 60000, 20000, "Partially Cleared"],
     ["70000022", 80000, 40000, 40000, "Partially Cleared"],
   ]);
+  // 1B: 28,820 beyond the dues is held as an advance (+) on the last due paid, F018; nothing stays on the receipt.
   const b = preview({ sanctionNo: "10000014", amount: 150000 });
-  assert.deepEqual(summary(b), [121180, 121180, 28820, "Partially Allocated"]);
+  assert.deepEqual(summary(b), [121180, 150000, 28820, 0, "Fully Allocated"]);
+  assert.deepEqual(b.dues.filter((d) => d.advance).map((d) => [d.id, d.advance]), [["F018", 28820]]);
   assert.deepEqual(disbRows(b), [
     ["70000025", 91180, 91180, 0, "Dues Cleared"],
     ["70000028", 30000, 30000, 0, "Dues Cleared"],
   ]);
   // The calculator: sanction 10000013, ₹1,00,000.
-  assert.deepEqual(summary(preview({ sanctionNo: "10000013", amount: 100000 })), [97360, 97360, 2640, "Partially Allocated"]);
+  assert.deepEqual(summary(preview({ sanctionNo: "10000013", amount: 100000 })), [97360, 100000, 2640, 0, "Fully Allocated"]);
 });
 
 test("preview, customer-wise: workbook 2A (fully allocated) and 2B (partially allocated)", () => {
   const a = preview({ customer: "700000012", amount: 150000 });
   assert.equal(a.basis, "customer");
-  assert.deepEqual(summary(a), [183000, 150000, 0, "Fully Allocated"]);
+  assert.deepEqual(summary(a), [183000, 150000, 0, 0, "Fully Allocated"]);
   assert.deepEqual(flowRows(a).slice(4), [
     ["F005", 105000, 25000, 0, "Fully Paid"],
     ["F006", 130000, 20000, 10000, "Partially Paid"],
@@ -113,21 +115,21 @@ test("preview, customer-wise: workbook 2A (fully allocated) and 2B (partially al
     ["70000022", 80000, 70000, 10000, "Partially Cleared"],
     ["70000026", 23000, 0, 23000, "Not Allocated"],
   ]);
-  assert.deepEqual(summary(preview({ customer: "700000013", amount: 250000 })), [207360, 207360, 42640, "Partially Allocated"]);
+  assert.deepEqual(summary(preview({ customer: "700000013", amount: 250000 })), [207360, 250000, 42640, 0, "Fully Allocated"]);
 });
 
 test("preview, several receipts: each pays what the ones before it left open; nothing due, nothing allocated", () => {
   const [first, second] = previewAllocation([receipt({ sanctionNo: "10000013", amount: 80000 }), receipt({ sanctionNo: "10000013", amount: 50000 })], FLOWS);
-  assert.deepEqual(summary(first), [97360, 80000, 0, "Fully Allocated"]);
+  assert.deepEqual(summary(first), [97360, 80000, 0, 0, "Fully Allocated"]);
   // F011 70,000 paid by the first; F012 2,360 too and 7,640 of F013; the second sees 17,360 open.
   assert.deepEqual(flowRows(second), [["F013", 0, 17360, 0, "Fully Paid"]]);
-  assert.deepEqual(summary(second), [17360, 17360, 32640, "Partially Allocated"]);
+  assert.deepEqual(summary(second), [17360, 50000, 32640, 0, "Fully Allocated"]);
   // The input flows are not changed.
   assert.equal(FLOWS.find((f) => f.id === "F013").remaining, 25000);
   const none = preview({ sanctionNo: "10000010", amount: 500, date: "2026-07-13" });
-  assert.deepEqual([summary(none), none.dues.length], [[0, 0, 500, "Unallocated"], 0]);
+  assert.deepEqual([summary(none), none.dues.length], [[0, 0, 0, 500, "Unallocated"], 0]);
   // Paise are exact.
-  assert.deepEqual(summary(preview({ sanctionNo: "10000014", amount: 0.3 })), [121180, 0.3, 0, "Fully Allocated"]);
+  assert.deepEqual(summary(preview({ sanctionNo: "10000014", amount: 0.3 })), [121180, 0.3, 0, 0, "Fully Allocated"]);
 });
 
 test("allocation date (L-782): dues on or before it, not the receipt's date; a receipt dated after it is blocked", () => {
@@ -141,11 +143,12 @@ test("allocation date (L-782): dues on or before it, not the receipt's date; a r
   assert.deepEqual(queueFor(r, flows, "2026-10-16").map((f) => f.id), ["A1", "A2"]);
   assert.equal(blockReason(r, flows, "2026-10-14"), "Receipt dated after the allocation date");
   assert.equal(blockReason(receipt({ sanctionNo: "100049", date: "2026-10-13" }), flows, "2026-10-13"), "No open dues on or before the allocation date");
-  // Excess stays on the receipt: 500 against 300 due as of 15-10.
+  // Excess is an advance on the last due paid: 500 against 300 due as of 15-10.
   const [p] = previewAllocation([{ ...r, amount: 500 }], flows, "2026-10-15");
-  assert.deepEqual([p.eligible, p.allocated, p.remaining, p.status], [300, 300, 200, "Partially Allocated"]);
+  assert.deepEqual([p.eligible, p.allocated, p.advance, p.remaining, p.status], [300, 500, 200, 0, "Fully Allocated"]);
+  assert.deepEqual(p.dues.map((d) => [d.id, d.allocated, d.advance]), [["A1", 300, 200]]);
   const [q] = previewAllocation([{ ...r, amount: 200 }], [{ ...flows[0], remaining: 0 }, flows[1]], "2026-10-16");
-  assert.deepEqual([q.allocated, q.remaining, q.dues.map((d) => d.id)], [100, 100, ["A2"]]);
+  assert.deepEqual([q.allocated, q.advance, q.remaining, q.dues.map((d) => d.id)], [200, 100, 0, ["A2"]]);
 });
 
 test("eligible dues of several receipts: a shared due counted once (L-785)", () => {
@@ -157,4 +160,26 @@ test("eligible dues of several receipts: a shared due counted once (L-785)", () 
   );
   assert.deepEqual(plans.map((p) => p.eligible), [700, 500]);
   assert.equal(eligibleDues(plans), 700);
+});
+
+test("carry: a due's advance pays its sanction's open dues first, oldest advance first, before the receipt", () => {
+  const flows = [
+    { ...F("C1", "70000011", "1200", "2026-10-01", 300, "700000461", "100049", "2026-10-01", 2), remaining: 0, advance: 150 },
+    F("C2", "70000011", "1200", "2026-10-15", 100, "700000461", "100049", "2026-10-01", 2),
+    F("C3", "70000011", "1120", "2026-10-15", 200, "700000461", "100049", "2026-10-01", 4),
+    F("C4", "70000011", "1200", "2026-11-15", 100, "700000461", "100049", "2026-10-01", 2), // after the allocation date
+    F("C5", "70000099", "1200", "2026-10-15", 100, "700000461", "100050", "2026-10-01", 2), // another sanction
+  ];
+  const r = receipt({ sanctionNo: "100049", date: "2026-10-15" });
+  const [p] = previewAllocation([{ ...r, amount: 500 }], flows, "2026-10-15");
+  // 150 carried: 100 to C2 (priority 2), 50 to C3; the receipt pays C3's other 150 and parks 350 on C3.
+  assert.deepEqual(p.carried.map((m) => [m.from, m.to, m.amount]), [["C1", "C2", 100], ["C1", "C3", 50]]);
+  assert.deepEqual(p.dues.map((d) => [d.id, d.due, d.allocated, d.advance]), [["C3", 150, 150, 350]]);
+  assert.deepEqual([p.allocated, p.advance, p.remaining], [500, 350, 0]);
+  // A customer-wise receipt carries each advance within its own sanction only: C5 stays open for the receipt.
+  const [q] = previewAllocation([{ ...receipt({ customer: "700000461", date: "2026-10-15" }), amount: 10 }], flows, "2026-10-15");
+  assert.ok(!q.carried.some((m) => m.to === "C5"));
+  // The advance a receipt parks is carried for the next receipt of the same run.
+  const two = previewAllocation([{ ...r, amount: 500 }, { ...r, amount: 40 }], [flows[1], flows[2], { ...flows[3], payDate: "2026-10-15" }], "2026-10-15");
+  assert.deepEqual([two[0].advance, two[1].carried.length, two[1].dues.length, two[1].remaining], [100, 0, 0, 40]);
 });

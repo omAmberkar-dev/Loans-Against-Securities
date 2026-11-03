@@ -218,9 +218,10 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.equal(dialog().getAttribute("aria-label"), "Display Interest Rate Instrument: Structure");
   assert.match(dialog().querySelector(".ftr-head").textContent, /Fourth Signal Finance Ltd/);
   assert.match(dialog().querySelector(".ftr-head").textContent, /1000000123/);
+  // A LAS loan drawdown has Other Flows (its fees), as 35B does; only 26A and 26M have none.
   assert.deepEqual(
     [...dialog().querySelectorAll(".ftr-tabs button")].map((b) => b.textContent),
-    ["Structure", "Administr.", "Payment Details", "Cash Flow", "Status"],
+    ["Structure", "Administr.", "Other Flows", "Payment Details", "Cash Flow", "Status"],
   );
   [...dialog().querySelectorAll(".ftr-tabs button")].find((b) => b.textContent === "Cash Flow").click();
   await until(() => dialog().querySelector(".ftr-grid tbody td"), "cash flow grid");

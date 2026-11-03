@@ -353,8 +353,11 @@ shared by the preview and the posting):
 
 Semantics (the prototype's, adopted 2026-10-14, superseding "ZaAmt = latest allocation only"):
 - **T008 flow:** `Zamt` is the flow's scheduled amount. `ZaAmt` is **everything allocated to
-  it so far**; what remains is `Zamt − ZaAmt` (`ZbAmt` is written but never trusted).
-  `ZaFull` (`X`) is set once nothing remains.
+  it so far**; what remains is `Zamt − ZaAmt`. `ZaFull` (`X`) is set once nothing remains.
+  **Since 2026-11-03** `ZbAmt` is signed, `ZaAmt − Zamt`: negative while short, positive for an
+  advance (a receipt's excess parked on the last due it paid, carried to the next dues of its
+  sanction first in every run and by a daily job). LAS still works it out from `ZaAmt` and
+  `Zamt`. SAP's side: `docs/abap/ZBP_FS_LAS_WEB_T007-signed-balance.md`.
 - **T007 receipt:** its remainder is `LasWebReceipt.ZbAmt` (a two-decimal string, like
   `Amount`) and `ZaFull`. A receipt with `ZaFull` is *Allocated*.
 - **History:** a flow names only the latest receipt that paid it (`ZrecNo`).

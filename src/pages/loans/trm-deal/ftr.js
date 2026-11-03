@@ -29,8 +29,9 @@ export const TAB_ORDER = [
   TAB.cashflow,
   TAB.status,
 ];
-// Money market product types whose SAP tab strip has Other Flows (product type customizing; 26A and 26M have none).
-const MONEY_MARKET_OTHER_FLOWS = new Set(["35B"]);
+// Money market product types whose SAP tab strip has no Other Flows (product type customizing): 26A and 26M. The
+// others have it: 35B, and the LAS loan types, whose drawdowns carry fees as other flows (human, 2026-11-03).
+const MONEY_MARKET_NO_OTHER_FLOWS = new Set(["26A", "26M"]);
 
 /** Which FTR_DISPLAY screen SAP opens for the transaction: kind, the title's object name and the tabs. */
 export function layoutOf(d) {
@@ -42,9 +43,9 @@ export function layoutOf(d) {
       tabs: [
         TAB.structure,
         TAB.admin,
-        ...(MONEY_MARKET_OTHER_FLOWS.has(d.FinancialInstrumentProductType)
-          ? [TAB.otherflows]
-          : []),
+        ...(MONEY_MARKET_NO_OTHER_FLOWS.has(d.FinancialInstrumentProductType)
+          ? []
+          : [TAB.otherflows]),
         TAB.payment,
         TAB.cashflow,
         TAB.status,

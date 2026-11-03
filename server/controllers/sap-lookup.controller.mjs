@@ -55,6 +55,7 @@ export async function getTrmDeal({ res, url }) {
     instrument: sapService("trmIrate"),
     dealItem: optional("trmDealItem"),
     flows: optional("trmFlowPost"),
+    master: optional("trmMaster"),
   };
   const input = { companyCode: url.searchParams.get("companyCode"), deal: url.searchParams.get("deal") };
   return sendJson(res, 200, await readTrmDeal(services, input));
@@ -63,8 +64,15 @@ export async function getTrmDeal({ res, url }) {
 /* GET /api/sap/trm-facility?companyCode=&facility= — a sanction's TRM facility, for the
    Facility No / Sanction No pop-up (trm-facility.mjs), from the service LAS creates it with. */
 export async function getTrmFacility({ res, url }) {
+  const optional = (key) => {
+    try {
+      return sapService(key);
+    } catch {
+      return null;
+    }
+  };
   const input = { companyCode: url.searchParams.get("companyCode"), facility: url.searchParams.get("facility") };
-  return sendJson(res, 200, await readTrmFacility(sapService("trmFac"), input));
+  return sendJson(res, 200, await readTrmFacility(sapService("trmFac"), input, { flows: optional("trmFlowPost"), master: optional("trmMaster") }));
 }
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */

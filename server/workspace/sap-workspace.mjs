@@ -39,7 +39,7 @@ import {
   sapStamp,
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
-import { ALLOCATION_HISTORY_SET, ALLOCATION_SET } from "../integrations/sap/allocation.mjs";
+import { ALLOCATION_HISTORY_SET, ALLOCATION_SET, flowBalance, flowRemaining } from "../integrations/sap/allocation.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
@@ -219,8 +219,9 @@ export const customersFromPartners = (partners) =>
   }));
 
 /* One allocated T008 flow → the receipt's allocation line: ZaAmt is everything allocated
-   to the flow so far, what remains Zamt − ZaAmt (allocation.mjs); the receipt it names
-   (ZrecNo) is the latest that paid it. */
+   to the flow so far, what remains Zamt − ZaAmt and the signed balance ZaAmt − Zamt
+   (allocation.mjs: positive is an advance held on the due); the receipt it names (ZrecNo) is
+   the latest that paid it. */
 export const allocationFromSap = (f) => ({
   type: text(f.ZflowDesc) || text(f.Zflow),
   flowType: text(f.Zflow),
@@ -234,7 +235,8 @@ export const allocationFromSap = (f) => ({
   dueDate: f.ZdueDate || f.ZpayDate || "",
   flowAmount: Number(f.Zamt) || 0,
   amount: Number(f.ZaAmt) || 0,
-  remaining: f.ZaFull === true ? 0 : Math.max(0, Math.round(((Number(f.Zamt) || 0) - (Number(f.ZaAmt) || 0)) * 100) / 100),
+  remaining: flowRemaining(f) / 100,
+  balance: flowBalance(f) / 100,
   date: f.ZallocDate || "",
   by: text(f.ChangedBy).toLowerCase(),
   on: f.ChangedDate || "",

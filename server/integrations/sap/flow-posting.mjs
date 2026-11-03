@@ -155,6 +155,28 @@ export const DEAL_FLOW_SELECT = [
   "PaymentRequest",
 ].join(",");
 
+/* SAP's posting status texts (FTR_DISPLAY's "Posting Status (Name)"; TreasuryFlow carries the
+   code only). A code not listed is shown as stored. */
+export const POSTING_STATUS_TEXT = { 1: "Release", 2: "Posted" };
+
+/*
+ * A transaction's raw TreasuryFlow rows (facility or deal), under the Transaction set's names
+ * with the texts that set carries and TreasuryFlow does not: FinTransFlowTypeName from the flow
+ * types (readFlowTypes' Map, may be empty) and FinTransFlowPostingStatusName. Null when SAP
+ * refuses the read; SAP out of reach throws.
+ */
+export async function readTransactionFlows(service, { companyCode, deal }, flowTypes = new Map()) {
+  const filter = `CompanyCode eq '${quote(companyCode)}' and FinancialTransaction eq '${quote(deal)}'`;
+  const res = await sapRequest(service, "GET", FLOW_SET, `$filter=${encodeURIComponent(filter)}&$select=${DEAL_FLOW_SELECT}`);
+  if (res.status === 502) throw new DomainError(`SAP could not be reached, so the flows of ${deal} could not be shown. ${odataErrorMessage(res.body)}`, 503);
+  if (res.status !== 200 || !Array.isArray(res.body?.value)) return null;
+  return res.body.value.map((f) => ({
+    ...f,
+    FinTransFlowTypeName: f.FinTransFlowTypeName || flowTypes.get(text(f.FinTransFlowType))?.name || "",
+    FinTransFlowPostingStatusName: f.FinTransFlowPostingStatusName || POSTING_STATUS_TEXT[text(f.FinTransFlowPostingStatus)] || "",
+  }));
+}
+
 /* A deal's flows as SAP holds them now, by payment date (postingDate is not read: see
    DEAL_FLOW_SELECT). A failed read throws. */
 export async function readDealFlows(service, { companyCode, deal } = {}) {

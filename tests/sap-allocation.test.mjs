@@ -40,9 +40,11 @@ const matches = (row, filter) =>
     return m[2] === "eq" ? have === want : have <= want;
   });
 
-/* A fake SAP holding T008 and T007. Its `allocate` pays every eligible due of the receipt's
-   sanction in array order, as SAP's queue would for these simple cases; `refuse(srNo)` answers
-   SAP's refusal instead; `slow` delays the action. */
+/* A fake SAP holding T008 and T007. Its `allocate` first carries each due's advance (ZaAmt
+   beyond Zamt) to the eligible open dues, then pays every eligible due in array order, as SAP's
+   queue would for these simple cases, and leaves what the receipt has left on the last due it
+   paid; ZbAmt is signed (ZaAmt − Zamt). `refuse(srNo)` answers SAP's refusal instead; `slow`
+   delays the action. */
 async function live({ flows, receipts, refuse, slow, readbackFails, unknown, noAllocNo }, fn) {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const db = { flows: flows.map((f) => ({ ...f })), receipts: receipts.map((r) => ({ ...r })) };
@@ -63,15 +65,33 @@ async function live({ flows, receipts, refuse, slow, readbackFails, unknown, noA
     // SAP pays dues on or before the allocation date (L-782); the receipt's own date when none is sent.
     const asOf = payload?.AllocationDate || r.ZrecDate;
     const allocationNo = noAllocNo ? "0" : String(next++);
+    const cents = (v) => Math.round(Number(v) * 100);
+    const put = (f, applied) => Object.assign(f, { ZaAmt: applied / 100, ZbAmt: (applied - cents(f.Zamt)) / 100, ZaFull: applied >= cents(f.Zamt), ZallNo: allocationNo });
+    const open = (f) => (f.Zpriority === "0" || f.ZpayDate > asOf ? 0 : Math.max(0, cents(f.Zamt) - cents(f.ZaAmt)));
+    // 1 The carry: each advance pays the open eligible dues.
+    for (const src of db.flows) {
+      for (const t of db.flows) {
+        const x = Math.min(cents(src.ZaAmt) - cents(src.Zamt), open(t));
+        if (t === src || x <= 0) continue;
+        put(src, cents(src.ZaAmt) - x);
+        put(t, cents(t.ZaAmt) + x);
+        t.ZrecNo = src.ZrecNo;
+      }
+    }
+    // 2 The receipt; 3 what it has left goes onto the last due it paid.
     let left = Math.round((Number(r.Amount) - (r.ZbAmt !== "0.00" ? Number(r.Amount) - Number(r.ZbAmt) : 0)) * 100);
+    let last;
     for (const f of db.flows) {
-      const open = Math.round((f.Zamt - f.ZaAmt) * 100);
-      if (left <= 0 || f.Zpriority === "0" || f.ZpayDate > asOf || open <= 0) continue;
-      const piece = Math.min(open, left);
+      const piece = Math.min(open(f), left);
+      if (piece <= 0) continue;
       left -= piece;
-      Object.assign(f, { ZaAmt: (Math.round(f.ZaAmt * 100) + piece) / 100, ZallNo: allocationNo, ZrecNo: r.SrNo });
-      f.ZbAmt = (Math.round(f.Zamt * 100) - Math.round(f.ZaAmt * 100)) / 100;
-      f.ZaFull = f.ZbAmt <= 0;
+      put(f, cents(f.ZaAmt) + piece);
+      f.ZrecNo = r.SrNo;
+      last = f;
+    }
+    if (last && left > 0) {
+      put(last, cents(last.ZaAmt) + left);
+      left = 0;
     }
     Object.assign(r, { ZbAmt: (left / 100).toFixed(2), ZaFull: left <= 0, ZallcNo: allocationNo });
     return { status: 200, body: { ...r } };
@@ -109,18 +129,21 @@ test("the book: open dues with SAP's priority; no priority (1106) left out; sanc
     flowRow(),
     flowRow({ ZtransFlow: "3", Zflow: "1120", Zpriority: "4", Zamt: 5000, ZaAmt: 1000 }),
     flowRow({ ZtransFlow: "4", ZaFull: true, ZaAmt: 1000 }),
+    // Paid, holding a 250 advance: in the book, for the carry.
+    flowRow({ ZtransFlow: "5", ZaFull: true, ZaAmt: 1250, ZbAmt: 250 }),
     flowRow({ ZdisburseRfha: "70000099", ZtransFlow: "1", Zflow: "1106", Zpriority: "0", ZpayDate: "2026-08-01" }),
     flowRow({ ZdisburseRfha: "70000099", ZtransFlow: "2" }),
   ];
   await live({ flows, receipts: [receiptRow()] }, async ({ db, cfg }) => {
     const book = await readBook(workspace(db), { companyCode: "1000" }, { allocation: loadServices(cfg).get("lasAllocation") });
     assert.deepEqual(
-      book.map((f) => [f.disbursementNo, f.flowType, f.priority, f.sanctionNo, f.disbursementDate, f.amount, f.allocated, f.remaining]),
+      book.map((f) => [f.disbursementNo, f.flowType, f.priority, f.sanctionNo, f.disbursementDate, f.amount, f.allocated, f.remaining, f.advance]),
       [
-        ["70000008", "1200", 2, "100352", "2026-09-15", 1000, 0, 1000],
-        ["70000008", "1120", 4, "100352", "2026-09-15", 5000, 1000, 4000],
+        ["70000008", "1200", 2, "100352", "2026-09-15", 1000, 0, 1000, 0],
+        ["70000008", "1120", 4, "100352", "2026-09-15", 5000, 1000, 4000, 0],
+        ["70000008", "1200", 2, "100352", "2026-09-15", 1000, 1250, 0, 250],
         // No drawdown in LAS: dated by its earliest flow, the payout.
-        ["70000099", "1200", 2, "", "2026-08-01", 1000, 0, 1000],
+        ["70000099", "1200", 2, "", "2026-08-01", 1000, 0, 1000, 0],
       ],
     );
   });
@@ -132,8 +155,9 @@ test("allocate: SAP's action on the receipt with its ETag, then each due's share
     const { allocationRun } = await allocate(workspace(db), checker, ["1000/10000001"], cfg);
     const [r] = allocationRun.results;
     assert.deepEqual([r.status, r.srNo, r.basis, r.allocationNo, r.received, r.allocated, r.remaining, r.full], ["S", "10000001", "sanction", "1000000000", 600, 600, 0, true]);
-    // 900 was open on the interest due: it got 600 of it, the final repayment nothing.
-    assert.deepEqual(r.dues.map((d) => [d.flowType, d.dueAmount, d.allocation, d.balance, d.full]), [["1200", 1000, 600, 300, false]]);
+    // 900 was open on the interest due: it got 600 of it, the final repayment nothing; 300 still owed (−).
+    assert.deepEqual(r.dues.map((d) => [d.flowType, d.dueAmount, d.allocation, d.balance, d.full]), [["1200", 1000, 600, -300, false]]);
+    assert.equal(r.advance, 0);
     const post = requests().find((x) => x.method === "POST");
     assert.match(decodeURIComponent(post.path), new RegExp(`SrNo='10000001'\\)/${ALLOCATE_ACTION.replace(/\./g, "\\.")}$`));
     assert.equal(post.ifMatch, 'W/"rcpt-10000001"');
@@ -244,20 +268,22 @@ test("the split cannot be read back after SAP allocated: still S with the Alloca
   });
 });
 
-test("allocation date (L-782): sent to SAP as AllocationDate; the receipt's balance waits for a later date's dues", async () => {
+test("allocation date (L-782): sent to SAP as AllocationDate; the excess is an advance (+) on the last due paid, carried to a later date's due", async () => {
   const flows = [flowRow({ ZpayDate: "2026-10-01", Zamt: 300 }), flowRow({ ZtransFlow: "3", ZpayDate: "2026-10-12", ZdueDate: "2026-10-12", Zamt: 200 })];
-  await live({ flows, receipts: [receiptRow({ ZrecDate: "2026-10-01", Amount: "500.00" })] }, async ({ db, cfg, requests }) => {
-    // As of 01-10: only the 01-10 due; 200 stays on the receipt.
+  const receipts = [receiptRow({ ZrecDate: "2026-10-01", Amount: "500.00" }), receiptRow({ SrNo: "10000002", UtrNo: "UTR-2", ZrecDate: "2026-10-12", Amount: "50.00" })];
+  await live({ flows, receipts }, async ({ db, cfg, requests }) => {
+    // As of 01-10: only the 01-10 due; the 200 beyond it is held on that due, X, ZbAmt +200; the receipt is used up.
     let { allocationRun } = await allocate(workspace(db), checker, ["1000/10000001"], cfg, "2026-10-01");
     let [r] = allocationRun.results;
-    assert.deepEqual([r.status, r.allocated, r.remaining, r.full], ["S", 300, 200, false]);
-    assert.deepEqual(r.dues.map((d) => [d.payDate, d.allocation]), [["2026-10-01", 300]]);
+    assert.deepEqual([r.status, r.allocated, r.advance, r.remaining, r.full], ["S", 500, 200, 0, true]);
+    assert.deepEqual(r.dues.map((d) => [d.payDate, d.allocation, d.balance, d.full]), [["2026-10-01", 500, 200, true]]);
+    assert.deepEqual([db.flows[0].ZbAmt, db.flows[0].ZaFull], [200, true]);
     assert.deepEqual(requests().find((x) => x.method === "POST").payload, { AllocationDate: "2026-10-01" });
-    // As of 12-10: the same receipt's balance pays the 12-10 due.
-    ({ allocationRun } = await allocate(workspace(db), checker, ["1000/10000001"], cfg, "2026-10-12"));
+    // As of 12-10, with another receipt: the advance pays the 12-10 due first; the new receipt has nothing to pay and keeps its 50.
+    ({ allocationRun } = await allocate(workspace(db), checker, ["1000/10000002"], cfg, "2026-10-12"));
     [r] = allocationRun.results;
-    assert.deepEqual([r.status, r.received, r.allocated, r.remaining, r.full], ["S", 200, 200, 0, true]);
-    assert.deepEqual(r.dues.map((d) => [d.payDate, d.allocation]), [["2026-10-12", 200]]);
+    assert.deepEqual([r.status, r.received, r.allocated, r.advance, r.remaining, r.full], ["S", 50, 0, 0, 50, false]);
+    assert.deepEqual(r.dues.map((d) => [d.payDate, d.allocation, d.balance, d.full]), [["2026-10-01", -200, 0, true], ["2026-10-12", 200, 0, true]]);
     assert.deepEqual(requests().filter((x) => x.method === "POST").at(-1).payload, { AllocationDate: "2026-10-12" });
   });
 });

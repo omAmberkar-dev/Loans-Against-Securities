@@ -657,6 +657,7 @@ function OtherFlows({ deal }) {
               <th>Pay. Crcy</th>
               <th>Payment Date</th>
               <th>Posting Status</th>
+              <th>Posting Status (Name)</th>
             </tr>
           </thead>
           <tbody>
@@ -671,12 +672,13 @@ function OtherFlows({ deal }) {
                   <td className="num">{signed(f.FinTransFlowPaytAmt)}</td>
                   <td>{f.FinTransFlowPaytAmtCrcy}</td>
                   <td>{date(f.FinTransFlowPaymentDate)}</td>
+                  <td>{f.FinTransFlowPostingStatus}</td>
                   <td>{postingText(f)}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={7} className="td-muted">
+                <td colSpan={8} className="td-muted">
                   No other flows.
                 </td>
               </tr>
