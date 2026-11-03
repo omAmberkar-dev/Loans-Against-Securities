@@ -6,7 +6,7 @@
  * act() (App.jsx) only reaches them once the server has answered 2xx.
  */
 const DONE = {
-  proposalCreate: "Loan application saved in SAP and sent to the checker for approval.",
+  proposalCreate: "Loan application saved in SAP.",
   proposalAdvance: "Application moved to its next stage.",
   proposalResubmit: "Application resubmitted. It is back in the checker's approval queue.",
   proposalReject: "Application rejected. Your remark is saved with it, and the maker can see it.",

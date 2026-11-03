@@ -27,6 +27,9 @@ export const permissions = {
   // The maker's correction of an application still pending approval (applications.mjs).
   proposalEdit: ["maker", "admin"],
   proposalDelete: ["maker", "admin"],
+  // Collateral pledging (human, 2026-11-03): the maker sends the collateral to TPI; TPI
+  // pledges it (no LAS approval), and the checker decides only a pledged application.
+  pledgingInitiate: ["maker", "admin"],
   limitRequest: ["maker", "admin"],
   collateralAdd: ["maker", "admin"],
   pledgeAdvance: ["maker", "admin"],
@@ -62,6 +65,12 @@ export const permissions = {
   securitySave: ["admin"],
   settingsSave: ["admin"],
   marginNotice: ["maker", "admin"],
+  // Collateral shortfall monitoring (human, 2026-11-03; collateral-monitor.mjs): the screen for
+  // the maker and the checker, as the margin monitor it replaced; Run now, and a customer's
+  // registered email address in full, for the checker only (the others see it masked).
+  collateralMonitorView: ["maker", "checker", "admin"],
+  collateralMonitorRun: ["checker", "admin"],
+  collateralMonitorEmails: ["checker", "admin"],
   saleCreate: ["maker", "admin"],
   saleAdvance: ["checker", "admin"],
   releaseRequest: ["maker", "admin"],

@@ -8,11 +8,14 @@ import { snapshot } from "../server/services/index.mjs";
 /*
  * The DPD / Ageing Report screen (human, 2026-10-15): the SAP prototype ZFS_LMSDEMO_R009's
  * screen ("DPD HTML") in LAS, the only report under Reports & audit, for makers and checkers
- * alike, shown without the report rail, on one screen: Selection Criteria (Key Date required,
- * one Customer No. and one Disbursement No. side by side; Generate Report, Reset),
+ * alike, shown without the report rail, on one screen: Selection Criteria (Month required, the
+ * key date its last day; Customer No. and Disbursement No. picked from the approved drawdowns,
+ * human 2026-11-02; Generate Report, Reset),
  * then, in this order (human, 2026-10-16), Report Summary (the KPI cards, a checker's Update), Generated Report
  * (sortable, with its record count, hotspots and the chart filter), Analysis (the DPD bucket comparison, the ageing donut, the loan distribution by customer,
- * the classification table); validation, loading, empty and error states.
+ * the classification table); validation, loading, empty and error states. Penal Charges
+ * (human, 2026-11-03) are worked out on the screen from each row's dues and the receipts'
+ * allocation history (src/utils/penalCharges.js; tests/penal-charges.test.mjs).
  */
 const bundle = build({
   entryPoints: ["src/main.jsx"],
@@ -29,9 +32,11 @@ const bundle = build({
    the sample workspace's C0001 (sapCustomer 0700001001), so its number opens the customer. */
 const ROWS = [
   {
+    companyCode: "1000",
     customerNo: "700001001",
     customerName: "Anil Gupta",
     disbursementNo: "70000010",
+    sanctionNo: "100353",
     oldestDueDate: "2026-09-30",
     dpd: 15,
     classification: "SMA-0",
@@ -39,11 +44,15 @@ const ROWS = [
     principal: 1250000,
     overduePrincipal: 50000,
     interest: 600.25,
+    // Paid 200 on 15-10, 300 on 20-10, 500 on 30-10 (RECEIPTS): at 18%, 6.90 + 1.97 + 2.47.
+    dues: [{ dueDate: "2026-10-01", payDate: "2026-10-01", flowType: "1200", kind: "interest", amount: 1000, paid: 1000 }],
   },
   {
+    companyCode: "1000",
     customerNo: "700001001",
     customerName: "Anil Gupta",
     disbursementNo: "70000012",
+    sanctionNo: "100353",
     oldestDueDate: "2026-06-30",
     dpd: 107,
     classification: "NPA",
@@ -51,11 +60,15 @@ const ROWS = [
     principal: 15000,
     overduePrincipal: 15000,
     interest: 250,
+    // Unpaid: 10,000 × 18% × 60 / 365 = 295.89.
+    dues: [{ dueDate: "2026-09-01", payDate: "2026-09-01", flowType: "1110", kind: "principal", amount: 10000, paid: 0 }],
   },
   {
+    companyCode: "1000",
     customerNo: "700000122",
     customerName: "",
     disbursementNo: "70000011",
+    sanctionNo: "100354",
     oldestDueDate: "",
     dpd: 0,
     classification: "Standard",
@@ -63,8 +76,54 @@ const ROWS = [
     principal: 0,
     overduePrincipal: 0,
     interest: 0,
+    // Its sanction has no penal rate: unavailable, never 0.
+    dues: [{ dueDate: "2026-09-01", payDate: "2026-09-01", flowType: "1200", kind: "interest", amount: 500, paid: 0 }],
   },
 ];
+/* The approved drawdowns the pick lists are built from, their sanctions (P2026-001 with an 18%
+   penal rate, P2026-002 with none), and the receipts that paid 70000010's due. */
+const DRAWDOWNS = [
+  ["70000010", "P2026-001", "100353"],
+  ["70000012", "P2026-001", "100353"],
+  ["70000011", "P2026-002", "100354"],
+].map(([number, proposalId, sanctionNo], i) => ({
+  id: `1000/${i + 1}`,
+  type: "Drawdown",
+  proposalId,
+  sanctionNo,
+  amount: 100000,
+  status: "Approved",
+  sapInstrument: { number, companyCode: "1000" },
+  terms: {},
+  fees: [],
+  createdAt: "2026-09-01",
+  createdBy: "maker",
+}));
+const RECEIPTS = [
+  ["101", "2026-10-15", 200],
+  ["102", "2026-10-20", 300],
+  ["103", "2026-10-30", 500],
+].map(([srNo, date, amount]) => ({
+  id: `1000/${srNo}`,
+  srNo,
+  companyCode: "1000",
+  customerCode: "0700001001",
+  proposalId: "P2026-001",
+  disbursementNo: "70000010",
+  date,
+  amount,
+  status: "Allocated",
+  cancelled: false,
+  allocations: [],
+  allocationHistory: [{ allocationNo: srNo, receiptNo: srNo, companyCode: "1000", disbursementNo: "70000010", payDate: "2026-10-01", flowType: "1200", amount }],
+}));
+function state() {
+  const s = snapshot(seed());
+  const p = (id) => s.proposals.find((x) => x.id === id);
+  Object.assign(p("P2026-001"), { companyCode: "1000", partner: "0700001001", sanctionNo: "100353", penalCharges: 18 });
+  Object.assign(p("P2026-002"), { companyCode: "1000", partner: "0700000122", partnerDesc: "", sanctionNo: "100354", penalCharges: null });
+  return { ...s, requests: DRAWDOWNS, receipts: RECEIPTS };
+}
 const BANDS = [
   ["Standard", "0"],
   ["SMA-0", "1–30"],
@@ -77,7 +136,7 @@ function reportOf(rows, extra = {}) {
   const sum = (list, k) => Math.round(list.reduce((s, r) => s + r[k] * 100, 0)) / 100;
   return {
     source: "sap",
-    keyDate: "2026-10-15",
+    keyDate: "2026-10-31",
     testRun: true,
     policy: { source: "RBI SMA / NPA (human, 2026-10-15)" },
     currencies: [...new Set(rows.map((r) => r.currency))].sort(),
@@ -108,8 +167,6 @@ function reportOf(rows, extra = {}) {
   };
 }
 const REPORT = reportOf(ROWS);
-const now = new Date();
-const TODAY = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
 async function openApp(answer, role = "checker") {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -123,7 +180,7 @@ async function openApp(answer, role = "checker") {
   dom.window.fetch = async (url, init) => {
     const ok = (data) => ({ ok: true, status: 200, json: async () => data });
     if (url === "/api/me") return ok({ user: { username: role, role } });
-    if (url === "/api/state") return ok(snapshot(seed()));
+    if (url === "/api/state") return ok(state());
     if (url.startsWith("/api/reports/dpd?")) {
       const q = Object.fromEntries(new URL(url, "http://localhost").searchParams);
       asked.push(q);
@@ -148,6 +205,14 @@ async function openApp(answer, role = "checker") {
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
     el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   };
+  // The Customer No. and Disbursement No. pick lists: a value picked, as a "change".
+  const select = (label) => doc.querySelector(`select[aria-label="${label}"]`);
+  const pick = (label, value) => {
+    const el = select(label);
+    Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  };
+  const options = (label) => [...select(label).options].map((o) => [o.value, o.textContent]);
   const button = (text) => [...doc.querySelectorAll(".report-body button")].find((b) => b.textContent.trim() === text);
   const table = () => doc.querySelector('table[aria-label="DPD report"]');
   const heads = () => [...(table()?.querySelectorAll("thead th") || [])].map((th) => th.textContent);
@@ -163,15 +228,15 @@ async function openApp(answer, role = "checker") {
   const slices = (card) => [...card.querySelectorAll(".dpd-donut-legend li")].map((li) => li.textContent);
 
   const showing = () => [...doc.querySelectorAll(".dpd > div")].map((d) => d.querySelector(".panel-head h3")?.textContent);
-  return { dom, doc, asked, commands, until, pause, input, type, button, table, heads, cells, analysis, problems, body, cards, groups, choose, slices, showing };
+  return { dom, doc, asked, commands, until, pause, input, type, select, pick, options, button, table, heads, cells, analysis, problems, body, cards, groups, choose, slices, showing };
 }
 
 const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
 
-/* Reports & audit opens on the DPD report; generate it for 15-10-2026 as a test run. */
-async function generated(a, keyDate = "2026-10-15") {
-  await a.until(() => a.input("Key Date"), "DPD screen");
-  a.type("Key Date", keyDate);
+/* Reports & audit opens on the DPD report; generate it for October 2026 (key date 31-10-2026) as a test run. */
+async function generated(a, month = "2026-10") {
+  await a.until(() => a.input("Month"), "DPD screen");
+  a.type("Month", month);
   a.button("Generate Report").click();
   await a.until(() => a.table(), "report table");
 }
@@ -179,7 +244,7 @@ async function generated(a, keyDate = "2026-10-15") {
 for (const role of ["maker", "checker"]) {
   test(`Reports & audit (${role}): the DPD / Ageing Report only, opened at once, the full width; no rail, no other report or its cards`, async () => {
     const a = await openApp(() => json(200, REPORT), role);
-    await a.until(() => a.input("Key Date"), "DPD screen without a click");
+    await a.until(() => a.input("Month"), "DPD screen without a click");
     assert.equal(a.doc.querySelector(".report-tree"), null);
     assert.equal(a.doc.querySelector(".rail-toggle"), null);
     assert.ok(a.doc.querySelector(".report-layout.single"));
@@ -189,7 +254,7 @@ for (const role of ["maker", "checker"]) {
     a.doc.querySelector('.nb button.notify').click();
     await a.pause();
     assert.ok(a.doc.querySelector('.nb-panel[role="dialog"]'), "the notifications panel");
-    assert.ok(a.input("Key Date"));
+    assert.ok(a.input("Month"));
     a.dom.window.close();
   });
 }
@@ -197,20 +262,20 @@ for (const role of ["maker", "checker"]) {
 test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI cards, the report, the charts and the all-time insights under it", async () => {
   let release;
   const a = await openApp(() => new Promise((r) => (release = () => r(json(200, REPORT)))));
-  await a.until(() => a.input("Key Date"), "DPD screen");
+  await a.until(() => a.input("Month"), "DPD screen");
   assert.equal(a.doc.querySelector(".dpd .tabs"), null, "no tabs");
   assert.equal(a.doc.querySelector(".dpd [hidden]"), null, "nothing hidden away");
   // Before a report: the selection, and under it the reference's empty state.
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
-  assert.match(a.body(), /No Report GeneratedSelect the Key Date above, then Generate Report\./);
+  assert.match(a.body(), /No Report GeneratedSelect the Month above, then Generate Report\./);
   // Generate: loading under the selection, then the KPI cards, the report, the charts and the all-time insights.
-  a.type("Key Date", "2026-10-15");
+  a.type("Month", "2026-10");
   a.button("Generate Report").click();
   await a.until(() => /Reading the disbursements' dues from SAP/.test(a.body()), "loading");
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
   release();
   await a.until(() => a.table(), "report table");
-  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 15/10/2026)"]);
+  assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Report Summary", "Generated Report", "Analysis (As of 31-10-2026)"]);
   assert.ok(a.doc.querySelectorAll(".dpd > .dpd-results")[0].querySelector(".dpd-facts"), "the KPI cards first");
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements3/);
   // No all-time insights panel: LAS cannot read them, so it takes no space (human, 2026-10-28).
@@ -221,17 +286,18 @@ test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI card
 test("DPD / Ageing Report: the selection, its checks, Generate for each filter, empty, error, reset", async () => {
   let reply = () => json(200, REPORT);
   const a = await openApp((q) => reply(q));
-  await a.until(() => a.input("Key Date"), "DPD screen");
+  await a.until(() => a.input("Month"), "DPD screen");
 
-  // One compact row, as the other pages' criteria: Key Date, Customer No. and Disbursement
-  // No. on the shared width scale, then Generate Report and Reset. No ranges, no amount conversion.
+  // One compact row, as the other pages' criteria: Month (the only date), Customer No. and
+  // Disbursement No. on the shared width scale, then Generate Report and Reset. No ranges, no
+  // amount conversion, no Key Date of its own (human, 2026-11-02).
   assert.deepEqual(
     [...a.doc.querySelectorAll(".dpd-criteria .field > span")].map((s) => s.textContent),
-    ["Key Date *", "Customer No.", "Disbursement No."],
+    ["Month *", "Customer No.", "Disbursement No."],
   );
   assert.deepEqual(
     [...a.doc.querySelectorAll(".dpd-criteria .field")].map((f) => f.dataset.size),
-    ["sm", "sm", "sm"],
+    ["sm", "md", "md"],
   );
   assert.deepEqual(
     [...a.doc.querySelectorAll(".dpd-criteria .dpd-run button")].map((b) => b.textContent),
@@ -239,56 +305,64 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   );
   assert.doesNotMatch(a.doc.querySelector(".dpd").textContent, /Loan Account|From|Amount Conversion|Thousand|Lakhs|Crores/);
   assert.equal(a.doc.querySelector('input[type="radio"]'), null);
-  // The prototype's start: no key date; the date picker stops at today. Every report is a
-  // test run, so there is no Test Run box (human, 2026-10-26).
-  assert.equal(a.input("Key Date").value, "");
-  assert.equal(a.input("Key Date").max, TODAY);
+  // The prototype's start: no month. Every report is a test run, so there is no Test Run box
+  // (human, 2026-10-26), and no key date to type.
+  assert.equal(a.input("Month").value, "");
+  assert.equal(a.input("Month").getAttribute("type"), "month");
+  assert.equal(a.input("Key Date"), null, "the month is the only date");
   assert.equal(a.input("Test Run"), null, "no Test Run box");
-  for (const [label, max] of [
-    ["Customer No.", 10],
-    ["Disbursement No.", 13],
-  ]) {
-    assert.equal(a.input(label).value, "");
-    assert.equal(a.input(label).getAttribute("type"), null, "free text, not a number box");
-    assert.equal(a.input(label).getAttribute("inputmode"), null);
-    assert.equal(a.input(label).maxLength, max);
-  }
+  // The pick lists: the approved drawdowns' customers and disbursements, blank for all.
+  assert.deepEqual(a.options("Customer No."), [
+    ["", "All customers"],
+    ["700000122", "700000122"],
+    ["700001001", "700001001 – Anil Gupta"],
+  ]);
+  assert.deepEqual(a.options("Disbursement No."), [
+    ["", "All disbursements"],
+    ["70000010", "70000010 – Sanction 100353"],
+    ["70000011", "70000011 – Sanction 100354"],
+    ["70000012", "70000012 – Sanction 100353"],
+  ]);
+  // A customer narrows the disbursements to its own; a disbursement brings its customer.
+  a.pick("Customer No.", "700001001");
+  await a.until(() => a.options("Disbursement No.").length === 3, "the customer's disbursements");
+  assert.deepEqual(a.options("Disbursement No.").map(([v]) => v), ["", "70000010", "70000012"]);
+  a.pick("Customer No.", "");
+  await a.until(() => a.options("Disbursement No.").length === 4, "every disbursement again");
+  a.pick("Disbursement No.", "70000011");
+  await a.until(() => a.select("Customer No.").value === "700000122", "its customer");
+  // Another customer drops a disbursement that is not its own.
+  a.pick("Customer No.", "700001001");
+  await a.until(() => a.select("Disbursement No.").value === "", "disbursement dropped");
+  a.pick("Customer No.", "");
+  await a.pause();
 
   // Checks: nothing is asked of the server until the selection is right.
   a.button("Generate Report").click();
   await a.until(() => a.problems().length, "problems shown");
-  assert.deepEqual(a.problems(), ["Key Date is mandatory."]);
-  a.type("Key Date", "2999-01-01");
-  a.type("Customer No.", "700-121");
-  a.type("Disbursement No.", "7000-0020");
-  a.button("Generate Report").click();
-  await a.until(() => a.problems().length === 3, "all problems");
-  assert.deepEqual(a.problems(), [
-    "Key Date cannot be later than today.",
-    "Customer No. must be letters and digits only, at most 10.",
-    "Disbursement No. must be letters and digits only, at most 13.",
-  ]);
-  for (const label of ["Key Date", "Customer No.", "Disbursement No."]) assert.equal(a.input(label).getAttribute("aria-invalid"), "true", label);
+  assert.deepEqual(a.problems(), ["Month is mandatory."]);
+  assert.equal(a.input("Month").getAttribute("aria-invalid"), "true");
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"], "no report yet");
   assert.equal(a.asked.length, 0);
 
-  // Key Date only: every disbursement. Asked once; a second submit while loading sends nothing.
-  a.type("Key Date", "2026-10-15");
-  a.type("Customer No.", "");
-  a.type("Disbursement No.", "");
+  // Month only: every disbursement, as of the month's last day. Asked once; a second submit
+  // while loading sends nothing.
+  a.type("Month", "2026-10");
   let release;
   reply = () => new Promise((r) => (release = () => r(json(200, REPORT))));
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => a.asked.length === 1 && /Reading the disbursements' dues from SAP/.test(a.body()), "loading");
   assert.ok(a.doc.querySelector(".dpd-run button[type=submit]").disabled);
   a.doc.querySelector(".dpd-criteria").dispatchEvent(new a.dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await a.pause();
   assert.equal(a.asked.length, 1);
-  assert.deepEqual(a.asked[0], { keyDate: "2026-10-15", customer: "", disbursement: "", testRun: "true" });
+  assert.deepEqual(a.asked[0], { keyDate: "2026-10-31", customer: "", disbursement: "", testRun: "true" });
   release();
   await a.until(() => a.table(), "report table");
 
-  // The report: the reference's columns, amounts as SAP holds them with Indian grouping, its count, the test run's message.
+  // The report: the reference's columns and the penal charges, amounts as SAP holds them with
+  // Indian grouping, its count, the test run's message.
   assert.deepEqual(a.heads(), [
     "Customer No.",
     "Customer Name",
@@ -298,42 +372,53 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
     "Outstanding Principal (₹)",
     "Overdue Principal (₹)",
     "Overdue Interest (₹)",
+    "Penal Charges (₹)",
   ]);
   assert.deepEqual(a.cells(), [
-    ["700001001", "Anil Gupta", "70000010", "15", "SMA-0", "12,50,000.00", "50,000.00", "600.25"],
-    ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00"],
-    ["700000122", "—", "70000011", "0", "Standard", "0.00", "0.00", "0.00"],
+    ["700001001", "Anil Gupta", "70000010", "15", "SMA-0", "12,50,000.00", "50,000.00", "600.25", "11.34"],
+    ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00", "295.89"],
+    ["700000122", "—", "70000011", "0", "Standard", "0.00", "0.00", "0.00", "—"],
   ]);
   assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
-  assert.match(a.body(), /Key Date 15\/10\/2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
-  assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Test run successful: 3 records as of 15\/10\/2026\. Nothing was saved\./);
+  assert.match(a.body(), /Month end 31-10-2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
+  assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Test run successful: 3 records as of 31-10-2026\. Nothing was saved\./);
 
-  // Customer No. only, with its leading zeros, sent as typed.
-  a.type("Customer No.", "0700001001");
+  // February: its last day, 28-02-2027.
+  reply = () => json(200, REPORT);
+  a.type("Month", "2027-02");
+  await a.pause();
+  a.button("Generate Report").click();
+  await a.until(() => a.asked.length === 2, "February");
+  assert.equal(a.asked[1].keyDate, "2027-02-28");
+  await a.until(() => a.table(), "report again");
+  a.type("Month", "2026-10");
+
+  // Customer No. only.
+  a.pick("Customer No.", "700001001");
   reply = () => json(200, reportOf(ROWS.slice(0, 2)));
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => a.cells().length === 2, "one customer's disbursements");
-  assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["0700001001", ""]);
+  assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["700001001", ""]);
   // Shown as SAP's screens show it, without the leading zeros.
   assert.match(a.body(), /Customer No\. 700001001 ·/);
-  // Disbursement No. only.
-  a.type("Customer No.", "");
-  a.type("Disbursement No.", "0070000012");
+  // A disbursement, which brings its customer: both are asked for.
+  a.pick("Customer No.", "");
+  await a.pause();
+  a.pick("Disbursement No.", "70000012");
   reply = () => json(200, reportOf(ROWS.slice(1, 2)));
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => a.cells().length === 1, "one disbursement");
-  assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["", "0070000012"]);
-  assert.match(a.body(), /Disbursement No\. 70000012 ·/);
-  // Both together.
-  a.type("Customer No.", "700001001");
-  a.button("Generate Report").click();
-  await a.until(() => /Customer No\. 700001001 · Disbursement No\. 70000012 ·/.test(a.body()), "both");
-  assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["700001001", "0070000012"]);
-  a.type("Disbursement No.", "");
+  assert.deepEqual([a.asked.at(-1).customer, a.asked.at(-1).disbursement], ["700001001", "70000012"]);
+  assert.match(a.body(), /Customer No\. 700001001 · Disbursement No\. 70000012 ·/);
+  a.pick("Disbursement No.", "");
+  await a.pause();
 
   // Nothing matches: the reference's "No Data Found", and the Analysis says so too.
   reply = () => json(200, reportOf([]));
-  a.type("Customer No.", "700000999");
+  a.pick("Customer No.", "700000122");
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => /No Data FoundNo disbursements match the selection on this key date\./.test(a.body()), "empty");
   assert.equal(a.table(), null);
@@ -360,7 +445,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   assert.equal(a.table(), null);
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
   assert.deepEqual(
-    ["Key Date", "Customer No.", "Disbursement No."].map((l) => a.input(l).value),
+    [a.input("Month").value, a.select("Customer No.").value, a.select("Disbursement No.").value],
     ["", "", ""],
   );
   assert.equal(a.input("Test Run"), null);
@@ -389,10 +474,10 @@ test("DPD / Ageing Report: the table sorts ascending, descending and back; the h
   await a.until(() => header("Asset Classification").getAttribute("aria-sort") === "ascending", "text sort");
   assert.deepEqual(col(4), ["NPA", "SMA-0", "Standard"]);
 
-  // The Customer No. opens the customer LAS holds (C0001 is SAP's 0700001001); one LAS does not hold, and a
-  // disbursement whose drawdown LAS does not hold, are plain text.
-  const links = [...a.table().querySelectorAll(".dpd-hotspot")].map((b) => b.textContent);
-  assert.deepEqual(links, ["700001001", "700001001"]);
+  // The Customer No. opens the customer LAS holds (C0001 is SAP's 0700001001), one LAS does not
+  // hold is plain text; the Disbursement No. opens its drawdown.
+  const links = [...a.table().querySelectorAll(".dpd-hotspot:not(.dpd-penal)")].map((b) => b.textContent);
+  assert.deepEqual(links, ["700001001", "70000012", "700001001", "70000010", "70000011"]);
   a.table().querySelector(".dpd-hotspot").click();
   await a.until(() => a.doc.querySelector("[role=dialog]"), "customer dialog");
   assert.match(a.doc.querySelector("[role=dialog]").textContent, /Anil Gupta/);
@@ -403,12 +488,51 @@ test("DPD / Ageing Report: changing the selection after generating says the repo
   const a = await openApp(() => json(200, REPORT));
   await generated(a);
   assert.equal(a.doc.querySelector(".dpd-stale"), null);
-  a.type("Customer No.", "700001001");
+  a.pick("Customer No.", "700001001");
   await a.until(() => a.doc.querySelector(".dpd-stale"), "stale notice");
   assert.match(a.doc.querySelector(".dpd-stale").textContent, /The selection has changed since this report was generated/);
   a.button("Generate Report").click();
   await a.until(() => a.asked.length === 2 && !a.doc.querySelector(".dpd-stale"), "regenerated");
   assert.equal(a.asked[1].customer, "700001001");
+  a.dom.window.close();
+});
+
+test("DPD / Ageing Report Penal Charges: per disbursement from its dues and the receipts' history, the KPI total, the periods on a click; — without a penal rate", async () => {
+  const a = await openApp(() => json(200, REPORT));
+  await generated(a);
+  const penal = () => [...a.table().querySelectorAll(".dpd-penal")];
+  // 70000010: the example (200, 300 and 500 paid on 15, 20 and 30-10 at 18%); 70000012 unpaid;
+  // 70000011's sanction has no penal rate.
+  assert.deepEqual(penal().map((b) => b.textContent), ["11.34", "295.89", "—"]);
+  assert.match(penal()[2].title, /no penal interest rate/);
+  // The total leaves the unavailable one out, and says so.
+  const facts = Object.fromEntries([...a.doc.querySelectorAll(".dpd-facts > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]));
+  assert.equal(facts["Total Penal Charges (₹)"], "307.23");
+  assert.match(a.doc.querySelector(".dpd-penal-note").textContent, /leaves out 1 disbursement whose penal charge is unavailable/);
+  assert.match(a.table().querySelector("tfoot").textContent, /307\.23/);
+  // The breakdown: the due, then its periods.
+  penal()[0].click();
+  await a.until(() => a.doc.querySelector('[role=dialog][aria-label="Penal Charges · Disbursement 70000010"]'), "breakdown");
+  const dialog = a.doc.querySelector("[role=dialog]");
+  assert.match(dialog.textContent, /18% p\.a\./);
+  assert.match(dialog.textContent, /ACT\/365/);
+  const rows = (name) => [...dialog.querySelectorAll(`table[aria-label="${name}"] tbody tr`)].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  assert.deepEqual(rows("Penal charge dues"), [["01-10-2026", "1200 – Interest", "1,000.00", "1,000.00", "0.00", "11.34"]]);
+  assert.deepEqual(rows("Penal charge periods"), [
+    ["01-10-2026", "1200 – Interest", "01-10-2026", "15-10-2026", "14", "1,000.00", "6.90"],
+    ["01-10-2026", "1200 – Interest", "15-10-2026", "20-10-2026", "5", "800.00", "1.97"],
+    ["01-10-2026", "1200 – Interest", "20-10-2026", "30-10-2026", "10", "500.00", "2.47"],
+  ]);
+  dialog.querySelector('button[aria-label="Close dialog"]').click();
+  await a.until(() => !a.doc.querySelector("[role=dialog]"), "closed");
+  // Unavailable: why, and the periods without a charge.
+  penal()[2].click();
+  await a.until(() => a.doc.querySelector("[role=dialog]"), "unavailable breakdown");
+  assert.match(a.doc.querySelector("[role=dialog]").textContent, /The penal charge is unavailable: The sanction has no penal interest rate in SAP\./);
+  assert.deepEqual(
+    [...a.doc.querySelectorAll('[role=dialog] table[aria-label="Penal charge periods"] tbody tr')].map((tr) => tr.lastElementChild.textContent),
+    ["—"],
+  );
   a.dom.window.close();
 });
 
@@ -418,9 +542,9 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
   const sections = [...a.doc.querySelectorAll(".dpd > .dpd-results")];
   assert.deepEqual(
     sections.map((s) => s.querySelector(".panel-head h3").textContent),
-    ["Report Summary", "Generated Report", "Analysis (As of 15/10/2026)"],
+    ["Report Summary", "Generated Report", "Analysis (As of 31-10-2026)"],
   );
-  // The KPI cards: the server's totals, in one row at the top.
+  // The KPI cards: the server's totals, in one row at the top, and the penal charges' total.
   assert.deepEqual(
     [...sections[0].querySelectorAll(".dpd-facts > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]),
     [
@@ -429,6 +553,7 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
       ["Total Overdue Principal (₹)", "65,000.00"],
       ["Total Overdue Interest (₹)", "850.25"],
       ["Total Overdue Amount (₹)", "65,850.25"],
+      ["Total Penal Charges (₹)", "307.23"],
       ["Overdue Disbursements", "2"],
       ["Highest DPD", "107"],
     ],
@@ -609,7 +734,8 @@ test("DPD / Ageing Report Analysis: Top N ranks the customers; one customer show
 
   // One customer selected: its disbursements, largest first, and no Top N.
   reply = () => json(200, reportOf(ROWS.slice(0, 2)));
-  a.type("Customer No.", "700001001");
+  a.pick("Customer No.", "700001001");
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => a.cells().length === 2, "one customer");
   assert.equal(byCustomer().querySelector('.dpd-seg[aria-label="Customers shown"]'), null);
@@ -642,7 +768,7 @@ test("DPD / Ageing Report: amounts in more than one currency are not added up", 
   const mixed = ROWS.map((r, i) => (i === 2 ? { ...r, currency: "USD" } : r));
   const a = await openApp(() => json(200, reportOf(mixed)));
   await generated(a);
-  assert.deepEqual(a.heads().slice(5), ["Currency", "Outstanding Principal", "Overdue Principal", "Overdue Interest"]);
+  assert.deepEqual(a.heads().slice(5), ["Currency", "Outstanding Principal", "Overdue Principal", "Overdue Interest", "Penal Charges"]);
   assert.deepEqual(
     a.cells().map((c) => c[5]),
     ["INR", "INR", "USD"],
@@ -658,11 +784,12 @@ test("DPD / Ageing Report: amounts in more than one currency are not added up", 
 test("DPD / Ageing Report Update (checker): the same selection read again, the report kept meanwhile, one request at a time", async () => {
   let reply = () => json(200, REPORT);
   const a = await openApp((q) => reply(q));
-  await a.until(() => a.input("Key Date"), "DPD screen");
+  await a.until(() => a.input("Month"), "DPD screen");
   // Not offered before there is a report to update.
   assert.equal(a.button("Update"), undefined);
-  a.type("Customer No.", "700001001");
-  a.type("Key Date", "2026-10-15");
+  a.pick("Customer No.", "700001001");
+  a.type("Month", "2026-10");
+  await a.pause();
   a.button("Generate Report").click();
   await a.until(() => a.table(), "report table");
   const update = a.button("Update");
@@ -671,7 +798,7 @@ test("DPD / Ageing Report Update (checker): the same selection read again, the r
   assert.ok(!update.closest(".dpd-run"), "apart from Generate Report and Reset");
 
   // The selection is edited but not generated: Update still refreshes the report on screen.
-  a.type("Customer No.", "700000122");
+  a.pick("Customer No.", "700000122");
   let release;
   const later = { ...reportOf(ROWS.slice(0, 1)), generatedAt: "2026-10-15T10:30:00.000Z" };
   reply = () => new Promise((r) => (release = () => r(json(200, later))));
@@ -690,7 +817,7 @@ test("DPD / Ageing Report Update (checker): the same selection read again, the r
   release();
   await a.until(() => a.cells().length === 1, "updated report");
   assert.match(a.doc.querySelector(".dpd-notice.info").textContent, /Report updated with the latest loan data from SAP at /);
-  assert.equal(a.input("Customer No.").value, "700000122", "the selection is left as it is");
+  assert.equal(a.select("Customer No.").value, "700000122", "the selection is left as it is");
   assert.match(a.doc.querySelector(".dpd-facts").textContent, /Total Disbursements1/);
 
   // A failed Update: its message, the report already shown kept.

@@ -41,7 +41,7 @@
 export const paise = (v) => Math.round(Number(v || 0) * 100);
 const un = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
 const rs = (p) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dmy = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+const dmy = (iso) => (iso ? iso.split("-").reverse().join("-") : "");
 
 export const FULL = "01",
   PARTIAL = "03";

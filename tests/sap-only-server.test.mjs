@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -70,10 +71,48 @@ test("without SAP there is nothing to show: no database, sign-ins in memory only
 });
 
 /*
+ * A stand-in for TPI's collateral pledging API (human, 2026-11-03): GET lists `records` (TPI's
+ * names), POST adds one with every line Initiated (01). `pledge()` marks every line Pledged (02),
+ * as TPI does on its side. Never the real TPI.
+ */
+async function startFakeTpi(records = []) {
+  const state = { records, posts: [] };
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const json = (status, body) => (res.writeHead(status, { "Content-Type": "application/json" }), res.end(JSON.stringify(body)));
+    if (req.method === "POST") {
+      const b = JSON.parse(raw);
+      state.posts.push(b);
+      if (!b.SanctionNo) return json(400, { error: "SanctionNo is required.", fields: {} });
+      state.records.push({ ...b, Collateral: b.Collateral.map((l, i) => ({ ...l, Id: i + 1, Status: "01", StatusDesc: "Initiated", CreatedAt: "2026-11-03T09:00:00Z", UpdatedAt: "2026-11-03T09:00:00Z" })) });
+      return json(201, { message: "created" });
+    }
+    return json(200, { found: state.records.length > 0, record_count: state.records.length, collateral_count: 0, truncated: false, checked_at: "2026-11-03T10:00:00Z", records: state.records });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return {
+    state,
+    url: `http://127.0.0.1:${server.address().port}/api/v1/pledging`,
+    pledge: () => state.records.forEach((r) => r.Collateral.forEach((l) => Object.assign(l, { Status: "02", StatusDesc: "Pledged", UpdatedAt: "2026-11-03T11:00:00Z" }))),
+    close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(r))),
+  };
+}
+/* TPI's record of the application every test saves (1000/10000004), already pledged. */
+const PLEDGED = {
+  CompanyCode: "1000",
+  SanctionNo: "10000004",
+  CustomerNo: "0700000121",
+  CustomerName: "Acme Infra Limited",
+  Collateral: [{ Id: 1, CollateralType: "23B", Security: "200300", ISIN: "INE002A07018", DematNumber: "1208160001234567", Quantity: 10, CollateralValue: 200000, TotalValue: 2000000, LTV: 50, MaxLoanAmount: 1000000, Status: "02", StatusDesc: "Pledged", CreatedAt: "2026-11-03T09:00:00Z", UpdatedAt: "2026-11-03T10:00:00Z" }],
+};
+
+/*
  * LAS against a fake SAP holding one ZFS_LAS_WEB_T001 row (ROW): created by a POST, changed
  * by a PATCH, removed by a DELETE. `lasSanction` is the service's defaults (RemarksProperty).
+ * TPI is a fake too (startFakeTpi, holding `tpiRecords`); the customer's demat is its LasWebTP row.
  */
-async function sapOnlyApp(lasSanction = {}) {
+async function sapOnlyApp(lasSanction = {}, tpiRecords = [structuredClone(PLEDGED)]) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "las-sap-only-"));
   const db = { row: null };
   const fake = await startFakeSap({
@@ -90,6 +129,8 @@ async function sapOnlyApp(lasSanction = {}) {
       LasDrawdown: empty,
       LasWebReceipt: empty,
       ZC_FS_LAS_WEB_T005: empty,
+      // The customer's request row, with its Demat ID (TPI's DematNumber).
+      LasWebTP: () => ({ status: 200, body: { value: [{ RequestID: "CR00000001", BusinessPartner: "0700000121", demat_id: "1208160001234567", dp_id: "12081600", bo_id: "1208160001234567", depository: "CDSL" }], "@odata.count": 1 } }),
       [ROW]: () => (db.row ? { status: 200, body: { ...db.row, "@odata.etag": ETAG } } : { status: 404, body: { error: { message: "Not found" } } }),
     },
     respond: (payload, url, method) => {
@@ -115,16 +156,20 @@ async function sapOnlyApp(lasSanction = {}) {
     services,
     JSON.stringify({
       auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-      services: { bp: svc, lasSanc: svc, trmSecClass: svc, trmMaster: svc, trmFac: svc, lasSanction: { ...svc, defaults: lasSanction }, lasDrawdown: svc, lasReceipt: svc, lasFee: svc },
+      services: { bp: svc, lasSanc: svc, trmSecClass: svc, trmMaster: svc, trmFac: svc, lasSanction: { ...svc, defaults: lasSanction }, lasDrawdown: svc, lasReceipt: svc, lasFee: svc, lasWeb: svc },
     }),
   );
-  const server = await startServer({ SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret" });
+  const tpi = await startFakeTpi(tpiRecords);
+  const verification = path.join(dir, "verification-services.json");
+  await writeFile(verification, JSON.stringify({ PLEDGING: tpi.url }));
+  const server = await startServer({ SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret", VERIFICATION_SERVICES_CONFIG: verification });
   const { req } = server;
   const maker = (await req("login", { username: "maker", password: "LasDemo!2026" })).cookie;
   const checker = (await req("login", { username: "checker", password: "LasDemo!2026" })).cookie;
   return {
     db,
     fake,
+    tpi,
     req,
     maker,
     checker,
@@ -133,6 +178,7 @@ async function sapOnlyApp(lasSanction = {}) {
     async stop() {
       await server.stop();
       await fake.close();
+      await tpi.close();
       await rm(dir, { recursive: true, force: true }).catch(() => {});
     },
   };
@@ -239,6 +285,61 @@ test("the checker's Reject: SAP keeps Status 03, and the remarks once T001 has a
     assert.deepEqual([sanction.Status, sanction.Remarks], ["03", "Collateral LTV too high for this customer"]);
     // A rejected application cannot be rejected or returned again.
     assert.equal((await cmd("proposalReverse", { id: "1000/10000004", reference: "x" }, checker)).status, 400);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Save and Initiate Pledging: saved in SAP, sent to TPI with the SrNo; the checker decides only once TPI has pledged it", async () => {
+  const app = await sapOnlyApp({}, []);
+  const { tpi, req, maker, checker, cmd, writes } = app;
+  try {
+    const saved = await cmd("proposalCreate", { ...APPLICATION, initiatePledging: true });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    assert.equal(saved.data.pledging.initiated, true, JSON.stringify(saved.data));
+    assert.equal(saved.data.pledging.confirmed, true);
+    assert.match(saved.data.message, /^Successfully created — Request Id 10000004\. Collateral pledging initiated in TPI/);
+    assert.equal(saved.data.warning, undefined);
+    // SAP's rows as ever, then the body to TPI: the SrNo in SanctionNo, the customer's demat per line.
+    assert.deepEqual(writes(), [["POST", "LasSanction", undefined], ["POST", "_Collateral", undefined]]);
+    assert.equal(tpi.state.posts.length, 1);
+    assert.deepEqual([tpi.state.posts[0].CompanyCode, tpi.state.posts[0].SanctionNo, tpi.state.posts[0].Collateral[0].DematNumber], ["1000", "10000004", "1208160001234567"]);
+    // The workspace carries TPI's record: Initiated, so not yet with the checker.
+    const state = (await req("state", undefined, checker)).data;
+    assert.deepEqual(state.pledging.records.map((r) => [r.sanctionNo, r.lines[0].status]), [["10000004", "01"]]);
+    // Again: TPI already holds it, so nothing is sent.
+    const again = await req("pledging/initiate", { companyCode: "1000", srNo: "10000004" }, maker);
+    assert.equal(again.status, 409, JSON.stringify(again.data));
+    assert.equal(tpi.state.posts.length, 1);
+    // The checker is refused while TPI has not pledged it, and SAP is not touched.
+    const early = await cmd("proposalReverse", { id: "1000/10000004", reference: "Attach the CML copy" }, checker);
+    assert.equal(early.status, 409, JSON.stringify(early.data));
+    assert.match(early.data.error, /still awaiting collateral pledging in TPI/);
+    assert.equal(writes().length, 2, "nothing refused reached SAP");
+    // TPI pledges it: the checker decides as before.
+    tpi.pledge();
+    const returned = await cmd("proposalReverse", { id: "1000/10000004", reference: "Attach the CML copy" }, checker);
+    assert.equal(returned.status, 200, JSON.stringify(returned.data));
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a pending application TPI holds no record of (a legacy one) is not the checker's: refused, and TPI down refuses too", async () => {
+  const app = await sapOnlyApp({}, []);
+  const { tpi, cmd, checker } = app;
+  try {
+    const saved = await cmd("proposalCreate", APPLICATION);
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    assert.equal(saved.data.pledging, undefined, "a save without Initiate Pledging sends nothing to TPI");
+    assert.equal(tpi.state.posts.length, 0);
+    const refused = await cmd("proposalReject", { id: "1000/10000004", reference: "No" }, checker);
+    assert.equal(refused.status, 409, JSON.stringify(refused.data));
+    assert.match(refused.data.error, /has not been initiated for collateral pledging in TPI/);
+    await tpi.close();
+    const down = await cmd("proposalReject", { id: "1000/10000004", reference: "No" }, checker);
+    assert.equal(down.status, 503, JSON.stringify(down.data));
+    assert.match(down.data.error, /could not be read, so the decision was not made/);
   } finally {
     await app.stop();
   }

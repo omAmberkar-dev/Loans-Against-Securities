@@ -29,7 +29,7 @@ const PAGE_ART = {
   customers: "onboarding",
   collateralmaster: "collateral",
   proposals: "approval",
-  collateral: "collateral",
+  pledging: "collateral",
   loans: "drawdown",
   collections: "wallet",
   allocations: "wallet",

@@ -135,13 +135,13 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   hotspot.click();
   await until(() => dialog()?.textContent.includes("Security class 300000"), "details dialog");
   const detail = dialog().textContent;
-  for (const shown of ["SBI Overnight Fund", "23B – Mutual Fund", "Investment certificate", "700000456 – ABC PVT.LTD", "20/04/2026", "10,00,000.00 INR"])
+  for (const shown of ["SBI Overnight Fund", "23B – Mutual Fund", "Investment certificate", "700000456 – ABC PVT.LTD", "20-04-2026", "10,00,000.00 INR"])
     assert.ok(detail.includes(shown), shown);
   // No ISIN or LTV kept yet: "Not set", never an assumed value.
   assert.match(detail, /ISINNot setLTV \(%\)Not set/);
   assert.equal(dialog().querySelector("form"), null);
   // Read-only: Edit and Delete stay on the row, and SAP's status code is not shown.
-  assert.deepEqual([...dialog().querySelectorAll("button")].map((b) => b.textContent.trim()), ["", "Close"]);
+  assert.deepEqual([...dialog().querySelectorAll("button")].map((b) => b.textContent.trim()), ["", "700000456", "Close"]);
   assert.doesNotMatch(detail, /Status/);
   // The hotspot and the row actions say what they do.
   assert.equal(hotspot.dataset.tip, "Open details");
@@ -186,12 +186,14 @@ test("collateral master: tab placement, dialog form, ISIN check, create, search,
   await pick("Issuer", "700000046");
   setValue(field("Issue start"), "2026-10-01");
   setValue(field("LTV (%)"), "50");
-  // A letter as the check digit is refused under the field and blocks the save.
+  // A letter as the check digit blocks the save; its error shows once Submit is clicked
+  // (human, 2026-11-03: not while typing), and goes as soon as the ISIN is entered again.
   setValue(field("ISIN"), "INE002A0104T");
   await pause();
-  assert.match(field("ISIN").closest(".field").querySelector("[role=alert]").textContent, /check digit and must be a number/);
+  assert.equal(field("ISIN").closest(".field").querySelector("[role=alert]"), null);
   submitDialog();
   await pause();
+  assert.match(field("ISIN").closest(".field").querySelector("[role=alert]").textContent, /check digit and must be a number/);
   assert.equal(commands.length, 0);
   assert.match(dialog().querySelector(".error").textContent, /ISIN/);
   // A check digit that differs from the standard's: a red caution once the field is left

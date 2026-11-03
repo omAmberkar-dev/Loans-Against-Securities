@@ -15,6 +15,8 @@ import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
+import { pledgingOf } from "../../utils/pledging.js";
+import { PledgingSection } from "./pledging.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -83,8 +85,17 @@ export const isApproved = (p) => !!p && p.stage >= 31 && p.stage !== 99;
  * the reason form opens (the Sanctions tab's own dialog).
  */
 export function CheckerDecision({ p, onDone }) {
-  const { form } = useWorkspace();
+  const { data, form } = useWorkspace();
   if (!pendingApproval(p)) return null;
+  /* Only once TPI has pledged its collateral (human, 2026-11-03); the server refuses the
+     decisions otherwise too (pledging.controller.mjs checkPledgedForChecker). */
+  const pledging = pledgingOf(p, data.pledging);
+  if (pledging.code !== "pledged")
+    return (
+      <span className="form-waiting" role="status">
+        No decision yet: collateral pledging is {pledging.label}.
+      </span>
+    );
   const decide = (title, action, label) => () => {
     onDone?.();
     form(title, action, [remarks("reference", label)], {}, { id: p.id });
@@ -256,6 +267,9 @@ export function proposalDetail(workspace) {
         ],
         "Loan terms",
       )}
+      {/* Collateral pledging in TPI (human, 2026-11-03): with the checker before the decision,
+          with the maker until it is pledged. */}
+      {(pendingApproval(p) || pledgingOf(p, data.pledging).lines.length > 0) && <PledgingSection p={p} error={modal.pledgingError} />}
       {/* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */}
       {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" highlightTotals />)}
     </div>

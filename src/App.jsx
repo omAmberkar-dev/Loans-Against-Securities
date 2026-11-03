@@ -19,7 +19,8 @@ import { AccountingPage } from "./pages/AccountingPage.jsx";
 import { AllocationsPage } from "./pages/AllocationsPage.jsx";
 import { ApplicationsPage } from "./pages/ApplicationsPage.jsx";
 import { CollateralMasterPage } from "./pages/CollateralMasterPage.jsx";
-import { CollateralPage } from "./pages/CollateralPage.jsx";
+import { CollateralPledgingPage } from "./pages/CollateralPledgingPage.jsx";
+import { CollateralShortfallPage } from "./pages/CollateralShortfallPage.jsx";
 import { CollectionsPage } from "./pages/CollectionsPage.jsx";
 import { CustomersPage } from "./pages/CustomersPage.jsx";
 import { InvoicingPage } from "./pages/InvoicingPage.jsx";
@@ -31,7 +32,6 @@ import { LifecyclePage } from "./pages/LifecyclePage.jsx";
 import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
 import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
-import { RiskPage } from "./pages/RiskPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
@@ -50,14 +50,15 @@ const PAGES = {
   customers: CustomersPage,
   collateralmaster: CollateralMasterPage,
   proposals: ApplicationsPage,
-  collateral: CollateralPage,
+  pledging: CollateralPledgingPage,
   loans: LoansPage,
   collections: CollectionsPage,
   allocations: AllocationsPage,
   prepayment: PrepaymentPage,
   prepaymentapproval: PrepaymentApprovalPage,
   invoicing: InvoicingPage,
-  risk: RiskPage,
+  // Collateral shortfall monitoring, in the place of the Margin & risk monitor (human, 2026-11-03).
+  risk: CollateralShortfallPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,
   reports: ReportsPage,
@@ -216,8 +217,9 @@ export function App() {
     );
   /* `after` runs with the command's result once the form has saved (optional);
      `columns` (optional, 3) lays the form out three fields to a row; `submit`
-     (optional) names the save button. */
-  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit) =>
+     (optional) names the save button; `confirm` (optional, { title, message, ok }) is asked
+     before the save is sent (Form.jsx). */
+  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit, confirm) =>
     setModal({
       type: "form",
       title,
@@ -228,6 +230,7 @@ export function App() {
       after,
       columns,
       submit,
+      confirm,
     });
   const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
   async function signOut() {

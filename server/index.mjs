@@ -14,6 +14,7 @@ import http from "node:http";
 import { handleRequest } from "./app.mjs";
 import { port } from "./config.mjs";
 import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
+import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 
 const server = http.createServer(handleRequest);
 server.listen(port, "127.0.0.1", () => {
@@ -21,4 +22,7 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`LAS Central running at http://127.0.0.1:${port} · SAP: every approval creates real records in SAP`);
   // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
   startDrawdownSettler();
+  // The daily collateral shortfall run, at config/collateral-monitoring.json's time (IST), with a
+  // catch-up shortly after start when today's is due (collateral-monitor.mjs).
+  startCollateralMonitor();
 });

@@ -257,6 +257,21 @@ test("the report: each disbursement's currency, and every currency the report ho
   );
 });
 
+test("the report: each row lists its overdue dues, read-only, for the penal charges; nothing else changes", () => {
+  const r = report(FLOWS);
+  const dues = (deal) => r.rows.find((x) => x.disbursementNo === deal).dues;
+  // Principal and interest only, dated strictly before the key date, oldest first; the
+  // disbursement (1106) and the fee (1901) are neither.
+  assert.deepEqual(dues("70000012"), [
+    { dueDate: "2026-06-30", payDate: "2026-06-30", flowType: "1200", kind: "interest", amount: 250, paid: 0 },
+    // Paid in full (ZaFull) after the key date: all of it is recorded as paid now.
+    { dueDate: "2026-07-31", payDate: "2026-07-31", flowType: "1110", kind: "principal", amount: 5000, paid: 5000 },
+  ]);
+  assert.deepEqual(dues("70000010").map((d) => [d.flowType, d.amount, d.paid]), [["1200", 1000.5, 400.25]]);
+  // A due on the key date is not overdue: not listed.
+  assert.deepEqual(dues("70000013"), []);
+});
+
 test("GET /api/reports/dpd refuses a bad selection, and a final run, before reading SAP", async () => {
   const ask = (q) => getDpdReport({ res: null, url: new URL(`http://localhost/api/reports/dpd?${q}`) });
   await assert.rejects(

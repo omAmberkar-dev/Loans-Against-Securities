@@ -3,6 +3,7 @@ import { Button } from "./Button.jsx";
 import { Combo } from "./Combo.jsx";
 import { Field, ReadonlyField } from "./Field.jsx";
 import { FormSection } from "./FormSection.jsx";
+import { Modal } from "./Modal.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
 import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
 import { fieldSize } from "../utils/fieldSize.js";
@@ -150,6 +151,9 @@ export function Form({
   columns,
   // What a save waits on, shown beside the buttons with the seconds so far ("Waiting for SAP").
   waiting,
+  /* { title, message, ok }: asked once the form is valid, before anything is sent (the
+     Sanction Maker's Save and Initiate Pledging, human, 2026-11-03). Cancel sends nothing. */
+  confirm,
 }) {
   const [values, setValues] = useState(() =>
       Object.fromEntries(
@@ -172,8 +176,13 @@ export function Form({
       ),
     ),
     [tried, setTried] = useState(false),
+    /* The fields changed since the last Submit: their errors stay hidden until the next one
+       (human, 2026-11-03: an error goes as soon as the field is entered again, and comes back
+       only when Submit is clicked). */
+    [quiet, setQuiet] = useState({}),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
+    [asking, setAsking] = useState(false),
     /* Set synchronously on submit: `busy` disables the button only after a render,
        and a double click lands two submits before that — two SAP facilities. */
     saving = useRef(false),
@@ -217,6 +226,9 @@ export function Form({
     : null;
   const [tab, setTab] = useState(BASIC_TAB);
   useEffect(() => setProblem(null), [values]);
+  /* What the user typed or picked into a field (never a component's own update, such as the
+     collateral lines filling a price): its error is hidden until the next Submit. */
+  const edited = (name) => setQuiet((q) => (q[name] ? q : { ...q, [name]: true }));
   /* Seconds the save has waited. SAP can take minutes (a new security class: up to 2 min,
      then about 1 min of checking whether it saved it anyway), so the wait is told, not hidden. */
   const [waited, setWaited] = useState(0);
@@ -232,7 +244,7 @@ export function Form({
     if (groups && f) setTab(tabOf(f));
     flagFieldSoon(name, formRef.current);
   };
-  const shownError = (f) => (problem?.name === f.name ? problem.message : tried ? errors[f.name] : "");
+  const shownError = (f) => (problem?.name === f.name ? problem.message : tried && !quiet[f.name] ? errors[f.name] || "" : "");
   const { out, errors } = normalise(fields, values);
   // Each follow() field the user has not typed into, with the figure it should read.
   const following = fields
@@ -250,6 +262,7 @@ export function Form({
     e.preventDefault();
     if (saving.current) return;
     setTried(true);
+    setQuiet({});
     setProblem(null);
     const bad = fields.find((f) => errors[f.name]);
     if (bad) {
@@ -257,6 +270,11 @@ export function Form({
       goTo(bad.name);
       return setError(`${bad.label}: ${errors[bad.name]}`);
     }
+    if (confirm) return setAsking(true);
+    return send();
+  }
+  async function send() {
+    if (saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
@@ -327,20 +345,22 @@ export function Form({
             remote={remote[f.name]}
             value={values[f.name]}
             values={values}
-            onChange={(v) =>
-              setValues({ ...values, [f.name]: v, ...f.then?.(v, values) })
-            }
+            onChange={(v) => {
+              edited(f.name);
+              setValues({ ...values, [f.name]: v, ...f.then?.(v, values) });
+            }}
           />
         ) : f.type === "textarea" ? (
           <textarea
             rows="3"
             placeholder={f.placeholder}
             required={f.required !== false}
-            aria-invalid={tried && !!errors[f.name]}
+            aria-invalid={!!shownError(f) || undefined}
             value={values[f.name]}
-            onChange={(e) =>
-              setValues({ ...values, [f.name]: e.target.value })
-            }
+            onChange={(e) => {
+              edited(f.name);
+              setValues({ ...values, [f.name]: e.target.value });
+            }}
           />
         ) : PARSE[f.type] ? (
           <input
@@ -349,9 +369,10 @@ export function Form({
             className="amount"
             placeholder={f.placeholder}
             required={f.required !== false}
-            aria-invalid={values[f.name] !== "" && !!errors[f.name]}
+            aria-invalid={!!shownError(f) || undefined}
             value={values[f.name]}
             onChange={(e) => {
+              edited(f.name);
               setValues({ ...values, [f.name]: e.target.value });
               // A typed figure is the user's; an emptied field follows the form's again.
               if (f.follow) setTyped((t) => ({ ...t, [f.name]: e.target.value.trim() !== "" }));
@@ -383,15 +404,16 @@ export function Form({
             required={f.required !== false && f.type !== "checkbox"}
             checked={f.type === "checkbox" ? values[f.name] : undefined}
             value={f.type !== "checkbox" ? values[f.name] : undefined}
-            onChange={(e) =>
+            onChange={(e) => {
+              edited(f.name);
               setValues({
                 ...values,
                 [f.name]:
                   f.type === "checkbox"
                     ? e.target.checked
                     : e.target.value,
-              })
-            }
+              });
+            }}
             onBlur={() => f.checkOnLeave && setLeft({ ...left, [f.name]: true })}
           />
         )}{" "}
@@ -403,16 +425,9 @@ export function Form({
           <small role="alert">
             <em>{remote[f.name].error}</em>
           </small>
-        ) : (PARSE[f.type] || f.check) &&
-        values[f.name] !== "" &&
-        errors[f.name] &&
-        (left[f.name] || (f.check && !f.checkOnLeave)) ? (
+        ) : shownError(f) ? (
           <small role="alert">
-            <em>{errors[f.name]}</em>
-          </small>
-        ) : tried && errors[f.name] ? (
-          <small role="alert">
-            <em>{errors[f.name]}</em>
+            <em>{shownError(f)}</em>
           </small>
         ) : (
           f.warn &&
@@ -490,6 +505,27 @@ export function Form({
         </Button>
         <Button loading={busy}>{busy ? "Saving…" : submit}</Button>
       </footer>
+      {asking && (
+        <Modal title={confirm.title} onClose={() => setAsking(false)} band={false}>
+          <div className="modal-body">
+            <p>{confirm.message}</p>
+          </div>
+          <footer className="modal-foot">
+            <Button secondary type="button" onClick={() => setAsking(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setAsking(false);
+                send();
+              }}
+            >
+              {confirm.ok}
+            </Button>
+          </footer>
+        </Modal>
+      )}
     </form>
   );
 }

@@ -40,7 +40,7 @@ export const localStamp = (at = new Date()) => {
 };
 /* Dates are stored and compared as ISO so string ordering stays correct; text that a
    customer reads shows DD/MM/YYYY. `date` above is the ISO validator, hence the name. */
-export const shown = (iso) => String(iso).split("-").reverse().join("/");
+export const shown = (iso) => String(iso).split("-").reverse().join("-");
 export const date = (v) => {
   check(
     /^\d{4}-\d{2}-\d{2}$/.test(v || "") &&

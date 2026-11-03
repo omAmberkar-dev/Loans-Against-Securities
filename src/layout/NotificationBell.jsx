@@ -15,6 +15,7 @@ import { Bell, CheckCircle2, Clock, Undo2, XCircle } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { unpadded } from "../forms/workflowForms.js";
 import { date, num } from "../utils/format.js";
+import { isPledged } from "../utils/pledging.js";
 
 const RECENT_DAYS = 7;
 const day = (v) => String(v || "").slice(0, 10);
@@ -40,7 +41,8 @@ export function notificationsOf({ data, user, checker, maker }) {
   for (const p of proposals) {
     const who = p.partnerDesc || "";
     const open = { page: "proposals", modal: { type: "proposal", id: p.id } };
-    if (checker && [10, 20, 30].includes(p.stage) && !p.returned && !mine(p.createdBy))
+    // Only once TPI has pledged its collateral (human, 2026-11-03: src/utils/pledging.js).
+    if (checker && [10, 20, 30].includes(p.stage) && !p.returned && !mine(p.createdBy) && isPledged(p, data?.pledging))
       add({ id: "app-pending-" + p.id, kind: "action", tone: "pending", title: `${applicationName(p)} is waiting for your approval`, detail: [who, amount(p.requested)], on: p.createdAt, open });
     if (maker && p.returned)
       add({ id: "app-back-" + p.id, kind: "action", tone: "back", title: `${applicationName(p)} was pushed back to you`, detail: [who, p.returnReason], on: p.returnedOn, open });

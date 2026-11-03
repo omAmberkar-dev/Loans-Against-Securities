@@ -37,16 +37,32 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.equal(p.stage, 30);
   // The maker's Fee/Charge, as the workspace reads it from T005.
   p.fees = [{ srNo: "10000050", belongsTo: "SANCTION", flowType: "1901", amount: 15000, date: "2026-10-14", posted: false }];
+  // Saved in SAP (human, 2026-11-03: only an application SAP has numbered can be pledged in TPI).
+  Object.assign(p, { sapSrNo: "10000050", companyCode: "1000" });
   // Another application, saved in SAP: listed by SAP's serial number, not LAS's id.
   const saved = state.proposals.find((x) => x.id !== p.id && x.stage < 31);
   Object.assign(saved, { sapSrNo: "10000047", companyCode: "9990", sanctionName: "UTI LAS credit line" });
+  // A third, pending too, but TPI holds no pledging record of it: not the checker's yet.
+  const unpledged = state.proposals.find((x) => ![p.id, saved.id].includes(x.id) && x.stage < 31);
+  Object.assign(unpledged, { sapSrNo: "10000048", companyCode: "1000" });
+  // TPI's records (GET /api/state `pledging`): every line of p and `saved` Pledged (02).
+  const pledging = () => ({
+    source: "tpi",
+    records: [p, saved].map((x) => ({
+      companyCode: x.companyCode,
+      sanctionNo: x.sapSrNo,
+      customerNo: "",
+      customerName: "",
+      lines: x.collateralLines.map((l) => ({ security: l.securityClass || l.securityId, quantity: l.quantity, status: "02", statusDesc: "Pledged", createdAt: "2026-11-03T09:00:00Z", updatedAt: "2026-11-03T10:00:00Z" })),
+    })),
+  });
   const requests = [];
   let release,
     attempt = 0;
   dom.window.fetch = async (url, init) => {
     const ok = (data) => ({ ok: true, json: async () => data });
     if (url === "/api/me") return ok({ user });
-    if (url === "/api/state") return ok(snapshot(state));
+    if (url === "/api/state") return ok({ ...snapshot(state), pledging: pledging() });
     if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
@@ -74,8 +90,8 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   const dialogs = () => [...doc.querySelectorAll("[role=dialog]")];
   const button = (root, text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const openApplication = async () => {
-    await until(() => [...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === p.id), "applications list");
-    [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === p.id).click();
+    await until(() => [...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === "10000050"), "applications list");
+    [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === "10000050").click();
     await until(() => dialogs().length === 1, "review dialog");
   };
 
@@ -89,7 +105,9 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.match(savedLink.closest("tr").textContent, /UTI LAS credit line/);
   assert.match(savedLink.closest("tr").textContent, /SAP/);
   assert.ok(!links.some((b) => b.querySelector("b")?.textContent === saved.id), "no LAS id for an application SAP holds");
-  assert.match(links.find((b) => b.querySelector("b")?.textContent === p.id).closest("tr").textContent, /LAS reference/);
+  // Not pledged in TPI: not in the checker's Pending list at all.
+  assert.ok(!links.some((b) => b.querySelector("b")?.textContent === "10000048"), "an unpledged application is not the checker's");
+  assert.match(savedLink.closest("tr").textContent, /Pledged/);
   const review = dialogs()[0];
   assert.match(review.textContent, /Pending sanction approval/);
   // A little narrower than a detail view: the review width.
@@ -97,7 +115,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   // The maker's Fee/Charge, shown to the checker before approving.
   const feeRow = () => [...review.querySelectorAll('table[aria-label="Fees and charges"] tbody tr td')].map((td) => td.textContent);
   await until(() => feeRow()[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14/10/2026", "Posted on approval"]);
+  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14-10-2026", "Posted on approval"]);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
   // The third decision reads Pushback (it still returns the application to the maker).
@@ -139,7 +157,7 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.equal(p.stage, 31);
 
   // Approved, it leaves the Applications list (it is listed under Sanctions), with the number.
-  await until(() => ![...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === p.id), "left the applications list");
+  await until(() => ![...doc.querySelectorAll(".table-link")].some((b) => b.querySelector("b")?.textContent === "10000050"), "left the applications list");
   assert.equal(p.sanctionNo, "100352");
   dom.window.close();
 });

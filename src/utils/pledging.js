@@ -1,0 +1,85 @@
+/*
+ * Collateral pledging, as TPI holds it (human, 2026-11-03): the one place the screens and the
+ * server read an application's pledging status from TPI's records. Plain data, safe in both
+ * (the server imports it as it does lasStatus.js).
+ *
+ * The stage sits between the Sanction Maker and the Sanction Checker: the maker's save sends the
+ * application's collateral to TPI (Save and Initiate Pledging); TPI pledges it; only then does the
+ * checker see it. Approval happens in TPI, never in LAS, and a pledging approval never approves
+ * the sanction. It is NOT the SAP sanction Status (ZDE_LAS_STATUS, lasStatus.js), and nothing of
+ * it is written to SAP.
+ *
+ * TPI keeps a status PER COLLATERAL LINE, and pledging has only two: "01" Initiated and "02"
+ * Pledged (human, 2026-11-03: there is no rejected status). Any other code is unexpected: it
+ * reads as TPI's StatusDesc and never counts as pledged. The application's status follows from
+ * its lines:
+ *
+ *   none         no TPI record for it                     "Not initiated" (the maker initiates)
+ *   initiated    any line 01                              "Initiated"     amber
+ *   pledged      every line 02                            "Pledged"       green
+ *   other        an unexpected code, none 01              TPI's StatusDesc, not pledged
+ *   changed      pledged, but the application's securities or quantities are no longer the
+ *                ones TPI pledged (an Edit or Resubmit)  not pledged
+ *   unavailable  TPI could not be read                    not pledged
+ *
+ * The key (human, 2026-11-03, decided): TPI requires a SanctionNo, but SAP's Sanction No exists
+ * only after the checker's approval, so LAS sends the application's SAP SrNo (the T001 key the
+ * screens show as Request Id) in SanctionNo, and matches a TPI record on CompanyCode + that SrNo,
+ * compared without leading zeros.
+ */
+export const PLEDGING_LINE = { initiated: "01", pledged: "02" };
+
+const text = (v) => String(v ?? "").trim();
+const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
+
+/* "9990/42": an application's key in TPI (company code + SrNo) and a TPI record's alike. */
+export const pledgingKey = (companyCode, no) => `${text(companyCode).toUpperCase()}/${unpadded(no)}`;
+// Only an application SAP has numbered (its SrNo) can be in TPI: "" for one SAP does not hold.
+export const keyOfApplication = (p) => (text(p?.sapSrNo) ? pledgingKey(p?.companyCode, p?.sapSrNo) : "");
+export const keyOfRecord = (r) => pledgingKey(r?.companyCode, r?.sanctionNo);
+
+/* TPI's records of one application (TPI may hold more than one under a key). */
+export const recordsOf = (pledging, p) => {
+  const key = keyOfApplication(p);
+  return key ? (pledging?.records || []).filter((r) => keyOfRecord(r) === key) : [];
+};
+
+/* The securities and quantities, as a comparable text: the application's lines, or TPI's. */
+const holding = (pairs) =>
+  pairs
+    .map(([security, quantity]) => `${unpadded(security)}=${Math.round(Number(quantity) * 1000) / 1000}`)
+    .sort()
+    .join(";");
+export const collateralChanged = (p, lines) =>
+  holding((p?.collateralLines || []).map((l) => [l.securityClass || l.securityId, l.quantity])) !==
+  holding(lines.map((l) => [l.security, l.quantity]));
+
+const latest = (values) => values.filter(Boolean).sort().at(-1) || "";
+const earliest = (values) => values.filter(Boolean).sort()[0] || "";
+
+/* An application's pledging: { code, label, tone, lines, records, submittedAt, pledgedAt, incomplete }.
+   `pledging` is what the server sends ({ records, truncated, error }). */
+export function pledgingOf(p, pledging) {
+  if (pledging?.error)
+    return { code: "unavailable", label: "TPI not readable", tone: "grey", lines: [], records: [], message: pledging.error };
+  const records = recordsOf(pledging, p);
+  const lines = records.flatMap((r) => r.lines || []);
+  const at = { lines, records, submittedAt: earliest(lines.map((l) => l.createdAt)) };
+  if (!lines.length)
+    // A truncated list may simply not reach it: said, not taken as proof there is none.
+    return { code: "none", label: "Not initiated", tone: "grey", ...at, incomplete: !!pledging?.truncated };
+  const codes = lines.map((l) => text(l.status));
+  if (codes.includes(PLEDGING_LINE.initiated)) return { code: "initiated", label: "Initiated", tone: "amber", ...at };
+  if (codes.every((c) => c === PLEDGING_LINE.pledged)) {
+    if (collateralChanged(p, lines)) return { code: "changed", label: "Collateral changed after pledging", tone: "red", ...at };
+    return { code: "pledged", label: "Pledged", tone: "green", ...at, pledgedAt: latest(lines.map((l) => l.updatedAt || l.createdAt)) };
+  }
+  const odd = lines.find((l) => ![PLEDGING_LINE.initiated, PLEDGING_LINE.pledged].includes(text(l.status)));
+  return { code: "other", label: text(odd.statusDesc) || `TPI status ${text(odd.status) || "(blank)"}`, ...at };
+}
+
+export const isPledged = (p, pledging) => pledgingOf(p, pledging).code === "pledged";
+/* A line's status as it reads: TPI's own words, else its code. */
+export const lineStatusText = (l) =>
+  text(l?.statusDesc) || { [PLEDGING_LINE.initiated]: "Initiated", [PLEDGING_LINE.pledged]: "Pledged" }[text(l?.status)] || text(l?.status);
+export const lineTone = (l) => ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_LINE.pledged]: "green" })[text(l?.status)];

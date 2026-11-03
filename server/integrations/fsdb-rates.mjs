@@ -1,0 +1,205 @@
+/*
+ * FSDB (FS DataBridge) market prices, the per-unit collateral value of a sanction's lines
+ * (human, 2026-11-03). Called from this server only: the key never reaches the browser.
+ *
+ *   config   config/market-data-services.json FSDB: { url, codeEnv, timeoutMs,
+ *            todayCacheSeconds, pastCacheSeconds, lookbackDays }, read on every call, as the
+ *            TPI URLs are (MARKET_DATA_SERVICES_CONFIG names another file). The key is the
+ *            environment variable codeEnv names (.env FSDB_RATES_CODE). Unset, every
+ *            valuation is refused as not set up (503), never fatal. The key goes into the
+ *            request URL only: never into an answer, a message or the log
+ *   request  GET <url>?symbol=all&interval=intraday&from=D&to=D&code=<key>: every security
+ *            FSDB tracks, with its 5-minute ticks of IST day D in time order
+ *   answer   { timezone: "Asia/Kolkata", data: [{ symbol, isin, name, type, exchange, count,
+ *            rates: [{ time (UTC ISO), timeIst, price, prevClose, change, changePct }] }] }.
+ *            A weekend or holiday answers every security with no ticks (checked 01-11-2026)
+ *
+ *   date     today in IST. A day without a valid tick of the security (before the open, a
+ *            weekend, a holiday) walks back one day at a time, up to lookbackDays (7) days
+ *            before today; the latest valid tick of the first day that has one is the price,
+ *            and that day its valuationDate
+ *   match    by ISIN, trimmed and upper-cased on both sides. Not in today's answer: FSDB
+ *            does not track it
+ *   valid    a tick with a finite price above zero and a readable time. Never 0, never made up
+ *   cache    one symbol=all answer per IST day, in server memory: today's for
+ *            todayCacheSeconds (60), an earlier, final day's for pastCacheSeconds (1800). A
+ *            call in flight is shared; a failure is not kept. `refresh` fetches today's again
+ *            once it is older than 10 s
+ *   errors   DomainError: 503 not set up; 504 FSDB did not answer within timeoutMs; 502
+ *            unreachable, a non-2xx answer or one of the wrong shape; 404 "Valuation
+ *            unavailable for <ISIN>": not tracked, or no valid price in the window
+ *
+ * fsdbRate(isin) and fsdbRates(isins) are the lookups; fsdbRateOf(lines) gives the
+ * rateOf(line) services/tpi-collateral.mjs takes (not wired there yet).
+ */
+import { readFileSync } from "node:fs";
+import { DomainError } from "../services/errors.mjs";
+
+const configFile = () =>
+  process.env.MARKET_DATA_SERVICES_CONFIG || new URL("../../config/market-data-services.json", import.meta.url);
+const text = (v) => String(v ?? "").trim();
+export const isinKey = (v) => text(v).toUpperCase();
+const IST_MS = 5.5 * 3600 * 1000;
+const DAY_MS = 86400000;
+/* An IST day, "2026-11-03", of an instant; and n days before a day. */
+export const istDay = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
+const daysBefore = (day, n) => new Date(Date.parse(day + "T00:00:00Z") - n * DAY_MS).toISOString().slice(0, 10);
+/* "03-11-2026", as the screens show dates. */
+const shown = (day) => day.split("-").reverse().join("-");
+const REFRESH_MIN_MS = 10000;
+
+/* The FSDB entry of the file as it is now, with its key: a DomainError (503) while either
+   is missing. */
+export function fsdbConfig() {
+  let file;
+  try {
+    file = JSON.parse(readFileSync(configFile(), "utf8"));
+  } catch (e) {
+    throw new DomainError(`FSDB market prices are not set up: config/market-data-services.json could not be read (${e.message}).`, 503);
+  }
+  const c = file?.FSDB || {};
+  const url = text(c.url);
+  if (!/^https?:\/\//.test(url)) throw new DomainError("FSDB market prices are not set up: config/market-data-services.json has no FSDB url.", 503);
+  const codeEnv = text(c.codeEnv) || "FSDB_RATES_CODE";
+  const code = text(process.env[codeEnv]);
+  if (!code)
+    throw new DomainError(`FSDB market prices are not set up: environment variable ${codeEnv} is empty. Put the FSDB rates key in .env and restart the LAS server.`, 503);
+  const n = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
+  return {
+    url,
+    code,
+    timeoutMs: n(c.timeoutMs, 15000) || 15000,
+    todayTtlMs: n(c.todayCacheSeconds, 60) * 1000,
+    pastTtlMs: n(c.pastCacheSeconds, 1800) * 1000,
+    lookbackDays: Math.min(31, Math.floor(n(c.lookbackDays, 7))),
+  };
+}
+
+/* Anything FSDB says, with the key taken out should it ever be echoed. */
+const scrub = (s, code) => (code ? String(s).split(code).join("***") : String(s)).slice(0, 300);
+
+/* One IST day's answer, checked: [{ isin, symbol, name, rates }]. */
+export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis.fetch } = {}) {
+  const q = new URLSearchParams({ symbol: "all", interval: "intraday", from: day, to: day, code: cfg.code });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
+  let status, body;
+  try {
+    let r;
+    try {
+      r = await fetch(`${cfg.url}?${q}`, { headers: { Accept: "application/json" }, signal: ctl.signal });
+    } catch (e) {
+      if (ctl.signal.aborted) throw timedOut(cfg);
+      const why = text(e?.cause?.code || e?.code);
+      throw new DomainError(`FSDB could not be reached${why ? ` (${why})` : ""}, so the market price could not be read. Try again shortly.`, 502);
+    }
+    status = r.status;
+    try {
+      body = await r.json();
+    } catch {
+      if (ctl.signal.aborted) throw timedOut(cfg);
+      body = undefined;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  if (status < 200 || status >= 300) {
+    const reason = typeof body?.error === "string" ? `: ${scrub(body.error, cfg.code)}` : ".";
+    throw new DomainError(`FSDB refused the market price request (HTTP ${status})${reason}`, 502);
+  }
+  if (body === undefined) throw new DomainError("FSDB answered with something other than JSON, so the market price could not be read.", 502);
+  const bad = (why) => new DomainError(`FSDB answered in an unexpected shape (${why}), so the market price could not be read.`, 502);
+  if (!body || typeof body !== "object" || !Array.isArray(body.data)) throw bad("no data list");
+  return body.data.map((s, i) => {
+    if (!s || typeof s !== "object" || !isinKey(s.isin)) throw bad(`entry ${i + 1} has no ISIN`);
+    if (s.rates != null && !Array.isArray(s.rates)) throw bad(`the rates of ${isinKey(s.isin)} are not a list`);
+    return { isin: isinKey(s.isin), symbol: text(s.symbol), name: text(s.name), rates: s.rates || [] };
+  });
+}
+const timedOut = (cfg) =>
+  new DomainError(`FSDB did not answer within ${Math.round(cfg.timeoutMs / 1000)} s, so the market price could not be read. Try again shortly.`, 504);
+
+/* The answers kept: IST day → { at, promise }. */
+const cache = new Map();
+export const clearFsdbCache = () => cache.clear();
+
+function cachedDay(day, today, { cfg, fetch, now, refresh }) {
+  const hit = cache.get(day);
+  const age = hit ? now() - hit.at : Infinity;
+  const ttl = day === today ? cfg.todayTtlMs : cfg.pastTtlMs;
+  if (hit && age < (refresh && day === today ? Math.min(ttl, REFRESH_MIN_MS) : ttl)) return hit.promise;
+  const entry = { at: now(), promise: fetchFsdbDay(day, { cfg, fetch }) };
+  cache.set(day, entry);
+  entry.promise.catch(() => cache.get(day) === entry && cache.delete(day));
+  // Days that can no longer be asked for go.
+  for (const k of cache.keys()) if (k < daysBefore(today, cfg.lookbackDays)) cache.delete(k);
+  return entry.promise;
+}
+
+/* The latest valid tick: { price (to the paisa), time, timeIst }, or null. */
+export function latestTick(rates) {
+  let best = null;
+  for (const t of rates || []) {
+    const raw = t?.price;
+    const price = typeof raw === "number" || (typeof raw === "string" && raw.trim()) ? Number(raw) : NaN;
+    const at = Date.parse(t?.time);
+    if (!Number.isFinite(price) || !(price > 0) || !Number.isFinite(at)) continue;
+    if (!best || at >= best.at) best = { at, price, time: text(t.time), timeIst: text(t.timeIst) || istStamp(at) };
+  }
+  return best && { price: Math.round(best.price * 100) / 100, time: best.time, timeIst: best.timeIst };
+}
+const istStamp = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 19).replace("T", " ");
+
+/*
+ * The FSDB price of each ISIN: { rates: [{ isin, symbol, name, price, time, timeIst,
+ * valuationDate, source: "FSDB" }], unavailable: [{ isin, error }] }, in the order asked.
+ * A failure to read FSDB throws (502/503/504) for all. `deps` are for the tests.
+ */
+export async function fsdbRates(isins, { refresh = false, fetch = globalThis.fetch, now = Date.now } = {}) {
+  const asked = [...new Set((isins || []).map(isinKey).filter(Boolean))];
+  if (!asked.length) throw new DomainError("Name the security by its ISIN.", 400);
+  const cfg = fsdbConfig();
+  const today = istDay(now());
+  const found = new Map(),
+    missing = new Map();
+  let open = [...asked];
+  for (let back = 0; back <= cfg.lookbackDays && open.length; back++) {
+    const day = daysBefore(today, back);
+    const data = await cachedDay(day, today, { cfg, fetch, now, refresh });
+    const byIsin = new Map(data.map((s) => [s.isin, s]));
+    open = open.filter((isin) => {
+      const s = byIsin.get(isin);
+      if (!s) {
+        if (back === 0) missing.set(isin, `Valuation unavailable for ${isin}: FSDB does not track this ISIN.`);
+        return back !== 0;
+      }
+      const tick = latestTick(s.rates);
+      if (!tick) return true;
+      found.set(isin, { isin, symbol: s.symbol, name: s.name, ...tick, valuationDate: day, source: "FSDB" });
+      return false;
+    });
+  }
+  const from = shown(daysBefore(today, cfg.lookbackDays));
+  for (const isin of open)
+    if (!missing.has(isin)) missing.set(isin, `Valuation unavailable for ${isin}: FSDB has no valid price from ${from} to ${shown(today)}.`);
+  return {
+    rates: asked.filter((i) => found.has(i)).map((i) => found.get(i)),
+    unavailable: asked.filter((i) => missing.has(i)).map((isin) => ({ isin, error: missing.get(isin) })),
+  };
+}
+
+/* One ISIN's price, or a DomainError: 404 when FSDB has none. */
+export async function fsdbRate(isin, options) {
+  const { rates, unavailable } = await fsdbRates([isin], options);
+  if (rates.length) return rates[0];
+  throw new DomainError(unavailable[0]?.error || `Valuation unavailable for ${isinKey(isin)}.`, 404);
+}
+
+/* The rateOf(line) of services/tpi-collateral.mjs: each line's FSDB price by its ISIN (the
+   collateral master's), null when FSDB has none. One read answers every line. */
+export async function fsdbRateOf(lines, options) {
+  const isins = (lines || []).map((l) => isinKey(l?.isin)).filter(Boolean);
+  const { rates } = isins.length ? await fsdbRates(isins, options) : { rates: [] };
+  const price = new Map(rates.map((r) => [r.isin, r.price]));
+  return (line) => price.get(isinKey(line?.isin)) ?? null;
+}

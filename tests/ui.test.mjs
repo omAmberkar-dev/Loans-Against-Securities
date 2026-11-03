@@ -80,6 +80,8 @@ test("React screens render and application form persists through the API boundar
     record("Bond", "300000", "23C", "SBI 7% NCD 2030", "INE062A08215", 80),
   ];
   state.collateralMaster = SAP_COLLATERAL.map(({ id, ltvPercent }) => ({ id, ltvPercent }));
+  // FSDB's price of one unit, by ISIN (server/integrations/fsdb-rates.mjs, stubbed here).
+  const FSDB_PRICES = { INE002A07018: 10100, INE009A07021: 10000, INE062A08215: 2000 };
   let sent;
   dom.window.fetch = async (url, init) => {
     let data;
@@ -101,6 +103,16 @@ test("React screens render and application form persists through the API boundar
           ],
         };
       else if (url === "/api/sap/collateral-master") data = { records: SAP_COLLATERAL };
+      // A line's collateral value is FSDB's price of its ISIN (2026-11-03), never typed.
+      else if (url.startsWith("/api/fsdb/rates?")) {
+        const isins = new URL(url, "http://localhost").searchParams.getAll("isin");
+        data = {
+          rates: isins.filter((i) => FSDB_PRICES[i]).map((isin) => ({
+            isin, symbol: isin, name: isin, price: FSDB_PRICES[isin], time: "2026-11-03T06:30:00Z", timeIst: "2026-11-03 12:00:00", valuationDate: "2026-11-03", source: "FSDB",
+          })),
+          unavailable: isins.filter((i) => !FSDB_PRICES[i]).map((isin) => ({ isin, error: `Valuation unavailable for ${isin}: FSDB does not track this ISIN.` })),
+        };
+      }
       // The configured Fee/Charges flow types, as SAP describes them.
       else if (url === "/api/sap/fee-flow-types") data = { records: [{ code: "1901", name: "Loan: Processing Fees" }, { code: "1909", name: "Loan: Legal Fees" }] };
       else if (url === "/api/command") {
@@ -167,7 +179,7 @@ test("React screens render and application form persists through the API boundar
           collateral: "Collateral",
           loans: "Loans",
           collections: "Collections",
-          risk: "Margin",
+          risk: "Collateral shortfall",
           masterdata: "Master data",
           accounting: "SAP accounting",
           reports: "Reports",
@@ -431,24 +443,19 @@ test("React screens render and application form persists through the API boundar
   assert.equal(line("LTV %", 1).value, "50%");
   assert.ok(line("LTV %", 1).readOnly);
   set(line("Quantity", 1), "1000");
-  set(line("Collateral value", 1), "10.1T");
-  await pause();
-  line("Collateral value", 1).dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
-  await pause();
+  // The collateral value is FSDB's price of the security's ISIN, and cannot be typed.
+  await until(() => line("Collateral value", 1).value === "10,100");
   assert.equal(line("Collateral value", 1).value, "10,100");
+  assert.ok(line("Collateral value", 1).readOnly);
   // Total value = quantity × collateral value: 1,000 × 10,100.
   assert.equal(line("Total value", 1).textContent, "1,01,00,000");
   // Max loan = total value × LTV: 1,01,00,000 × 50%.
   assert.equal(control("Max loan amount (₹)").value, "50,50,000");
-  // Another security brings its LTV, and the max loan follows; the value stays.
+  // Another security brings its LTV and its own FSDB price, and the max loan follows.
   await pick("Security", 1, "200301");
   assert.equal(line("LTV %", 1).value, "70%");
-  assert.equal(line("Collateral value", 1).value, "10,100");
-  assert.equal(control("Max loan amount (₹)").value, "70,70,000");
-  // A new value keeps the security and its LTV.
-  set(line("Collateral value", 1), "10T");
-  await pause();
-  assert.equal(line("LTV %", 1).value, "70%");
+  await until(() => line("Collateral value", 1).value === "10,000");
+  assert.equal(line("Collateral value", 1).value, "10,000");
   assert.equal(control("Max loan amount (₹)").value, "70,00,000");
   // A line without a security has no LTV, and blocks the save.
   button("Add collateral").click();
@@ -456,12 +463,12 @@ test("React screens render and application form persists through the API boundar
   await pick("Collateral type", 2, "23B");
   await pick("Security", 2, "200300");
   assert.equal(line("LTV %", 2).value, "50%");
-  set(line("Collateral value", 2), "2T");
-  await pause();
-  // Another type empties the security and its LTV: the old one is not of that type.
+  await until(() => line("Collateral value", 2).value === "10,100");
+  // Another type empties the security, its LTV and its price: the old one is not of that type.
   await pick("Collateral type", 2, "23C");
   assert.equal(line("Security", 2).textContent, "Select…");
   assert.equal(line("LTV %", 2).value, "");
+  assert.equal(line("Collateral value", 2).value, "");
   assert.equal(control("Max loan amount (₹)").value, "");
   form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => form.querySelector(".error")?.textContent.includes("Line 2"));
@@ -469,6 +476,7 @@ test("React screens render and application form persists through the API boundar
   assert.deepEqual(await options("Security", 2), ["300000 – SBI 7% NCD 2030 – INE062A08215"]);
   await pick("Security", 2, "300000");
   assert.equal(line("LTV %", 2).value, "80%");
+  await until(() => line("Collateral value", 2).value === "2,000");
   // The quantity is required on every line.
   form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => /Line 2: enter a quantity/.test(form.querySelector(".modal-body > .error")?.textContent));
@@ -494,13 +502,19 @@ test("React screens render and application form persists through the API boundar
   form.dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true }),
   );
+  // Save and Initiate Pledging asks first (human, 2026-11-03): nothing is sent until confirmed.
+  const confirmButton = () => [...doc.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Confirm and Initiate Pledging");
+  await until(() => confirmButton());
+  assert.equal(sent, undefined);
+  confirmButton().click();
   await until(() => state.proposals.length === 7);
+  assert.equal(sent.initiatePledging, true);
   // The BP number, never its name, and loan type LAS with no loan type input.
   assert.equal(sent.partner, "1000000042");
   assert.equal(sent.loanType, "LAS");
   assert.equal(sent.customerId, undefined);
   assert.equal(sent.productId, undefined);
-  // Each security by its SAP key, with the master's LTV and the plain value typed.
+  // Each security by its SAP key, with the master's LTV and FSDB's price as its value.
   assert.deepEqual(sent.collateralLines, [
     // SAP's codes are what a line saves: Mutual Fund is 23B, Equity is 23C.
     { productType: "23B", entitySet: "Bond", securityClass: "200301", quantity: 1000, collateralValue: 10000, ltvPercent: 70 },

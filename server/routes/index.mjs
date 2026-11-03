@@ -8,6 +8,10 @@ import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { health, sapConnectionStatus } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
+import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
+import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
+import { getFsdbRate, getFsdbRates } from "../controllers/fsdb.controller.mjs";
+import { getCollateralMonitoring, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
@@ -66,6 +70,13 @@ export const routes = [
   { method: "GET", path: "/api/state", handler: getState },
   { method: "GET", path: "/api/scenario", handler: getScenario },
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
+  // A sanction's collateral as TPI receives it (tpi-collateral.controller.mjs): the body, read only.
+  { method: "GET", path: "/api/tpi/collateral", handler: getTpiCollateral },
+  // Collateral pledging in TPI (pledging.controller.mjs; config/verification-services.json
+  // PLEDGING): TPI's list, the body Initiate Pledging would send, and Initiate Pledging.
+  { method: "GET", path: "/api/pledging", handler: getPledging },
+  { method: "GET", path: "/api/pledging/preview", handler: getPledgingPreview },
+  { method: "POST", path: "/api/pledging/initiate", handler: postPledgingInitiate },
   // Reports & audit: DPD / Ageing report, generated read-only from SAP dues.
   { method: "GET", path: "/api/reports/dpd", handler: getDpdReport },
   // Whether SAP can be reached (the VPN): the screens' "VPN is down" banner.
@@ -82,6 +93,13 @@ export const routes = [
   { method: "GET", path: "/api/sap/trm-facility", handler: getTrmFacility },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
+  // FSDB market prices, a collateral line's per-unit value (fsdb.controller.mjs): read only.
+  { method: "GET", path: "/api/fsdb/rate", handler: getFsdbRate },
+  { method: "GET", path: "/api/fsdb/rates", handler: getFsdbRates },
+  // Collateral shortfall monitoring (collateral-monitoring.controller.mjs): the events and runs
+  // the daily run keeps, and Run now (checker only, under the scheduler's lock).
+  { method: "GET", path: "/api/collateral-monitoring", handler: getCollateralMonitoring },
+  { method: "POST", path: "/api/collateral-monitoring/run", handler: postCollateralMonitoringRun },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },

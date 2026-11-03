@@ -11,6 +11,7 @@ import {
   lineFrom,
   newLine,
   units,
+  valuationProblem,
 } from "./CollateralLines.jsx";
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
@@ -78,6 +79,9 @@ export function workflowForms(workspace) {
        line submits the security's SAP key (entity set and SecurityClass) and the LTV
        its record carries, never a typed one. */
     const master = collateralMaster();
+    /* Why a line's FSDB valuation is missing (human, 2026-11-03): carried by each submitted
+       line under a symbol, which the request body (JSON) leaves out, for the check below. */
+    const UNVALUED = Symbol("valuation problem");
     const serializeLines = (lines) =>
       lines.map((l) => {
         const r = master.records.get(l.securityId);
@@ -88,6 +92,7 @@ export function workflowForms(workspace) {
           quantity: units(l.quantity),
           collateralValue: parseAmount(l.collateralValue).value ?? null,
           ltvPercent: r?.ltvPercent ?? null,
+          [UNVALUED]: valuationProblem(l),
         };
       });
     const collateralProblem = (lines) => {
@@ -100,8 +105,10 @@ export function workflowForms(workspace) {
         if (!r) return n + "select a security.";
         if (l.quantity == null)
           return n + "enter a quantity above zero (up to 3 decimals).";
+        // The collateral value is FSDB's price, never typed: none, and the line waits.
+        if (l[UNVALUED]) return n + l[UNVALUED];
         if (!(l.collateralValue > 0))
-          return n + "enter the collateral value, e.g. 10L or 10,00,000.";
+          return n + "the collateral value has no FSDB market price yet.";
         if (l.ltvPercent == null) return n + missingLtv(r);
         if (
           lines.findIndex(
@@ -272,15 +279,30 @@ export function workflowForms(workspace) {
       ],
       saved || {},
       // No loan type input: every application from this form is an LAS loan. An edit names
-      // the application it changes.
-      editing ? { id: existing.id } : { loanType: "LAS" },
+      // the application it changes. A new one is saved, then initiated for collateral pledging
+      // in TPI (human, 2026-11-03: server/controllers/pledging.controller.mjs).
+      editing ? { id: existing.id } : { loanType: "LAS", initiatePledging: true },
       (r) => {
         // A resubmitted application is pending again: shown on the Pending tab, not left under Reversed.
         if (resubmit) setTab?.("pending");
-        setModal({ type: "proposal", id: editing ? existing.id : r.id });
+        /* Saved in SAP but not initiated: the application opens with TPI's reason and its
+           Initiate Pledging button, never as a success (the notice says so too). */
+        setModal({
+          type: "proposal",
+          id: editing ? existing.id : r.id,
+          ...(r?.pledging && !r.pledging.initiated && { pledgingError: r.pledging.error }),
+        });
       },
       3,
-      editing ? (resubmit ? "Resubmit for approval" : "Save changes") : undefined,
+      editing ? (resubmit ? "Resubmit for approval" : "Save changes") : "Save and Initiate Pledging",
+      editing
+        ? undefined
+        : {
+            title: "Save and initiate pledging",
+            message:
+              "Your Sanction Application will be saved and initiated for Collateral Pledging. The application will be forwarded to the Sanction Checker only after collateral approval.",
+            ok: "Confirm and Initiate Pledging",
+          },
     );
   };
   const newProposal = () => proposalForm();
@@ -416,7 +438,7 @@ export function workflowForms(workspace) {
           check: (v) => {
             const p = sanction(v.proposalId);
             return p?.startDate && v.startDate && v.startDate < p.startDate
-              ? `Cannot be before the sanction starts (${p.startDate.split("-").reverse().join("/")}).`
+              ? `Cannot be before the sanction starts (${p.startDate.split("-").reverse().join("-")}).`
               : undefined;
           },
         }),
@@ -426,7 +448,7 @@ export function workflowForms(workspace) {
             const p = sanction(v.proposalId);
             if (v.startDate && v.endDate && v.endDate < v.startDate) return "Cannot be before the start date.";
             return p?.endDate && v.endDate && v.endDate > p.endDate
-              ? `Cannot be after the sanction ends (${p.endDate.split("-").reverse().join("/")}).`
+              ? `Cannot be after the sanction ends (${p.endDate.split("-").reverse().join("-")}).`
               : undefined;
           },
         }),

@@ -19,8 +19,10 @@ import { FacilityLink } from "./loans/trm-deal/FacilityLink.jsx";
 import { PartnerLink } from "./loans/trm-deal/PartnerLink.jsx";
 import { pendingApproval } from "../modals/details/proposal.jsx";
 import { SanctionMemoButton } from "../modals/details/SanctionMemo.jsx";
+import { PledgingBadge } from "../modals/details/pledging.jsx";
 import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
 import { LAS_STATUS, lasStatusLabel } from "../utils/lasStatus.js";
+import { isPledged, pledgingOf } from "../utils/pledging.js";
 import { date, money, num } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 /*
@@ -30,10 +32,21 @@ import { CompanyCode } from "../components/SapName.jsx";
  * Approved, Rejected and All are SAP's sanction records, with their limit and utilisation.
  */
 export function ApplicationsPage() {
-  const { data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
+  const { checker, data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
   const status = STATUS_TABS.some(([k]) => k === tab) ? tab : "pending";
-  const applied = proposalRows.filter(pendingApproval);
+  /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
+     TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
+  const applied = proposalRows.filter((p) => pendingApproval(p) && (maker || !checker || isPledged(p, data.pledging)));
+  const pendingCols = [
+    ...mc,
+    {
+      key: "pledging",
+      label: "Pledging",
+      render: (r) => <PledgingBadge view={pledgingOf(r, data.pledging)} />,
+      export: (r) => pledgingOf(r, data.pledging).label,
+    },
+  ];
   const returned = proposalRows.filter((p) => p.returned);
   const records = sanctions.result?.records || [];
   const ofStatus = (code) => records.filter((r) => (code === APPROVED ? !r.Status || r.Status === code : r.Status === code));
@@ -63,8 +76,13 @@ export function ApplicationsPage() {
   /* Pending (human, 2026-10-28): no title (the tab names it); New application sits in the table's toolbar row. */
   const pending = () => (
     <Panel>
+      {data.pledging?.error && (
+        <div className="error" role="alert">
+          TPI's collateral pledging could not be read, so no application shows as pledged: {data.pledging.error}
+        </div>
+      )}
       <Table
-        cols={mc}
+        cols={pendingCols}
         rows={applied}
         name="Applications"
         toolsAction={

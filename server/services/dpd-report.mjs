@@ -46,6 +46,13 @@
  * SAP matches such a number: the same characters, or, when both are digits, the same after
  * SAP's leading zeros (0700000121 is 700000121). They are identifiers, never amounts or ranges.
  *
+ * Each row also lists its overdue dues, read-only, for the penal charges the screen works out
+ * (src/utils/penalCharges.js, human 2026-11-03): every principal and interest due dated
+ * strictly before the key date, with its due date, pay date and flow type (the key SAP's
+ * allocation history ZFS_LAS_WEB_T013 names a due by), its kind, its scheduled Zamt and what
+ * T008 records as paid on it now (ZaAmt, or all of it once ZaFull). Nothing above is
+ * worked out from them: DPD, the amounts and the classification are as they were.
+ *
  * Pure: the controller reads SAP and passes the rows in. Money in paise inside, rupees out.
  * It writes nothing; a final run (Test Run off) is refused by the controller (FINAL_RUN).
  */
@@ -139,7 +146,15 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       });
     const d = disbursements.get(deal);
     d.currency ||= text(f.Zcurr).toUpperCase();
-    d.dues.push({ kind, due: isoOf(f.ZdueDate) || isoOf(f.ZpayDate), unpaid: unpaidAsOf(f, keyDate) });
+    d.dues.push({
+      kind,
+      due: isoOf(f.ZdueDate) || isoOf(f.ZpayDate),
+      unpaid: unpaidAsOf(f, keyDate),
+      payDate: isoOf(f.ZpayDate),
+      flowType: text(f.Zflow),
+      amount: Math.max(0, paise(f.Zamt)),
+      paid: f.ZaFull === true ? Math.max(0, paise(f.Zamt)) : Math.max(0, paise(f.ZaAmt)),
+    });
   }
 
   const rows = [];
@@ -175,6 +190,11 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       principal: rupees(principal),
       overduePrincipal: rupees(overduePrincipal),
       interest: rupees(interest),
+      // Read-only detail for the penal charges (see the header): the overdue dues, oldest first.
+      dues: dated
+        .filter((x) => x.due < keyDate)
+        .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : x.flowType.localeCompare(y.flowType)))
+        .map((x) => ({ dueDate: x.due, payDate: x.payDate, flowType: x.flowType, kind: x.kind, amount: rupees(x.amount), paid: rupees(x.paid) })),
     });
   }
   rows.sort(

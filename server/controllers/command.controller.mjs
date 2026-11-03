@@ -9,6 +9,7 @@ import { customerMail, mailDrawdownApproved, mailNote, mailSanctionApproved } fr
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
+import { checkPledgedForChecker, initiateAfterSave, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
@@ -98,6 +99,11 @@ export async function runCommand({ req, res, user: u }) {
   const s = await loadWorkspace();
   const refused = refusal(s, b, u);
   if (refused) throw new DomainError(refused);
+  /* Collateral pledging (human, 2026-11-03): the checker decides only an application TPI has
+     pledged, read from TPI now, before anything is written (pledging.controller.mjs). */
+  await checkPledgedForChecker(s, b.action, payload);
+  // Save and Initiate Pledging: the TPI body is checked before SAP is written.
+  const pledge = b.action === "proposalCreate" && payload.initiatePledging === true;
 
   const kept = unfinished.get(payload.id);
   if (kept) {
@@ -109,7 +115,7 @@ export async function runCommand({ req, res, user: u }) {
 
   let pre;
   try {
-    pre = await prepareCommand(s, u, b.action, payload);
+    pre = await prepareCommand(s, u, b.action, payload, undefined, pledge ? { beforeSave: pledgingPreflight(s, u, payload) } : undefined);
   } catch (e) {
     console.error(`${e.audit || "SAP_COMMAND_FAILED"} ${b.action} ${payload.id || ""}: ${e.message}`);
     if (e.sapProgress) unfinished.set(payload.id, e.sapProgress);
@@ -183,6 +189,27 @@ export async function runCommand({ req, res, user: u }) {
       // Only the outcome and SAP's number (human, 2026-10-29); anything that went wrong
       // beside it is `warning` or the email's note, shown in red by the screen.
       message: `Successfully approved — Sanction No. ${pre.facility.number}`,
+    });
+  }
+  /* Saved in SAP, then sent to TPI for pledging: a TPI failure is said plainly (warning), never
+     folded into a success, and the save stands; the maker initiates again from the application. */
+  if (pre?.lasSanction && pre.pledgingDraft) {
+    const { srNo } = pre.lasSanction;
+    const pledging = await initiateAfterSave(pre.lasSanction, pre.pledgingDraft);
+    const outcome = pledging.initiated ? initiationOutcome(srNo, pledging) : null;
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      srNo,
+      pledging,
+      message: pledging.initiated
+        ? `Successfully created — Request Id ${srNo}. ${outcome.message}`
+        : `Saved in SAP — Request Id ${srNo}. Collateral pledging was NOT initiated.`,
+      ...(pledging.initiated
+        ? outcome.warning && { warning: outcome.warning }
+        : {
+            warning: `TPI did not take the pledging request: ${pledging.error} The application is saved in SAP (Request Id ${srNo}) but will not reach the Sanction Checker until its collateral is pledged. Open it and choose Initiate Pledging to try again.`,
+          }),
     });
   }
   /* An application saved or deleted names its SAP row. */

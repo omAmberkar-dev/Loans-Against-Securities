@@ -63,10 +63,12 @@ export async function sendMail(to, message) {
         mode: "json",
         to: recipients[0],
         bcc: list(env("MAIL_BCC")),
+        messageId: result.messageId || "",
         message: JSON.parse(result.message.toString()),
       };
     }
-    return { mode: "smtp", to: recipients[0], bcc: list(env("MAIL_BCC")) };
+    // Accepted by the mail server (its message id and reply), which is not delivery.
+    return { mode: "smtp", to: recipients[0], bcc: list(env("MAIL_BCC")), messageId: result.messageId || "", response: String(result.response || "") };
   } catch (e) {
     throw new Error(`The email "${options.subject}" could not be sent (${e.code || e.responseCode || ""} ${e.message}).`.replace(/\(\s+/, "("));
   }

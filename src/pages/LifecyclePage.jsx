@@ -72,7 +72,7 @@ const PHASES = [
 
 const WORKSPACES = [
   ["customers", "Customer onboarding", Users],
-  ["collateral", "Collateral & pledges", ShieldCheck],
+  ["pledging", "Collateral pledging", ShieldCheck],
   ["collections", "Collections", ReceiptText],
   ["prepayment", "Prepayment", HandCoins],
   ["risk", "Margin & risk", Activity],

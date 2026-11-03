@@ -1,0 +1,16 @@
+{
+  "$comment": [
+    "Market data LAS reads (human, 2026-11-03). No secret belongs in this file: codeEnv names",
+    "the environment variable (.env) holding the FSDB rates key. While it is unset, FSDB",
+    "valuations read as unavailable (503), never fatal. Read on every call: an edit applies",
+    "without a restart. MARKET_DATA_SERVICES_CONFIG names another file instead."
+  ],
+  "FSDB": {
+    "url": "https://portfolio-tracker-ahfkhkhgeff2dbbr.centralindia-01.azurewebsites.net/api/rates",
+    "codeEnv": "FSDB_RATES_CODE",
+    "timeoutMs": 15000,
+    "todayCacheSeconds": 60,
+    "pastCacheSeconds": 1800,
+    "lookbackDays": 7
+  }
+}

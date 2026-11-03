@@ -177,10 +177,10 @@ test("Invoicing: Sanction No and Disb No are links; each opens its basic details
   assert.equal(f["Status"], "Approved");
   assert.equal(f["LAS application"], "P2026-001");
   assert.match(f["Sanctioned amount"], /5,00,000/);
-  assert.deepEqual([f["Start date"], f["End date"]], ["01/10/2026", "30/09/2027"]);
+  assert.deepEqual([f["Start date"], f["End date"]], ["01-10-2026", "30-09-2027"]);
   assert.deepEqual([f["Drawdowns"], f["Approved"], f["Disbursement Nos"]], ["2", "1", "70000010"]);
   // The To Be Invoiced tab's rows are the report's (the invoiced one is on the other tab, but counted).
-  assert.deepEqual([f["Flows in this report"], f["Invoiced"], f["Next due to invoice"]], ["3", "1", "14/11/2026"]);
+  assert.deepEqual([f["Flows in this report"], f["Invoiced"], f["Next due to invoice"]], ["3", "1", "14-11-2026"]);
   // Read-only: Close is its only button.
   assert.deepEqual([...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim()), ["Close"]);
   await close();
@@ -294,7 +294,7 @@ test("Invoicing: blocked flows say why they cannot be picked; an invoiced group'
     });
   const pdf = await read(files[0]);
   assert.match(pdf, /^%PDF-1\.4/);
-  for (const v of ["UTI Mutual Fund House", "700000461", "100049", "70000010", "14/10/2026", "Not issued by SAP yet", "Loan: Interest Due"]) assert.ok(pdf.includes(`(${v})`), v);
+  for (const v of ["UTI Mutual Fund House", "700000461", "100049", "70000010", "14-10-2026", "Not issued by SAP yet", "Loan: Interest Due"]) assert.ok(pdf.includes(`(${v})`), v);
   assert.ok(!pdf.includes("(Loan: Processing Fees)"), "the fee is its own invoice");
   assert.ok((await read(files[1])).includes("(Loan: Processing Fees)"));
   const button = (text) => [...viewer().querySelectorAll("button")].find((b) => b.textContent.trim() === text);

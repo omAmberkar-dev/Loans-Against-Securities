@@ -1,0 +1,371 @@
+/*
+ * Daily collateral shortfall monitoring, the run (human, 2026-11-03). For every active LAS loan
+ * (an approved sanction with an approved drawdown that still owes something, or an open event):
+ * the exposure, its TPI-pledged securities at FSDB's price, the eligible value and the shortfall
+ * (services/collateral-monitoring.mjs has the rules and the formulas), the event kept in the
+ * monitor's store (workspace/collateral-monitoring-store.mjs), and the customer emailed.
+ *
+ *   SAP      the workspace (loadWorkspace: sanctions with their T003 lines, drawdowns, the
+ *            collateral master) and every T008 due, turned into the schedule by financeOf
+ *            (customer-finance.mjs): the same figures as the portal's "outstanding". Read only.
+ *            Unreadable: the run fails as a whole and nothing changes
+ *   TPI      the pledging list, read fresh once (tpi-pledging.mjs). Unreadable: every loan is
+ *            Monitoring Failed, never a shortfall
+ *   FSDB     one fsdbRates call for every ISIN (fsdb-rates.mjs: one symbol=all answer per IST
+ *            day). Unreadable, or no price for an ISIN: that loan is Monitoring Failed
+ *   email    the customer's registered address: SAP's business partner default email
+ *            (bp-details.mjs), the one LAS's customer creation writes and the approval notices
+ *            use. No fallback address: none valid, the event is flagged and nothing is sent
+ *
+ * Customer emails go out only while COLLATERAL_MONITOR_EMAILS is "on" (off by default); until
+ * then each notice is recorded "Not sent" with that reason, and is still owed: the Initial notice
+ * goes on the first run after it is switched on. A notice is "Accepted by mail server" (with its
+ * message id) or "Failed" (tried again on the next run or Run now); never "delivered".
+ *
+ * One run at a time (the store's lock, across the server and the CLI). The scheduled run and the
+ * CLI skip a day that already has a completed run (the date key); Run now runs again, and sends
+ * only what is still owed. Each loan is in its own try/catch, and the store is saved after each,
+ * so an email accepted is never forgotten by a run that fails later.
+ *
+ * It never sells securities, starts a repayment, or changes a sanction, drawdown or facility.
+ */
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { audit } from "../services/ledger.mjs";
+import { DomainError } from "../services/errors.mjs";
+import {
+  DELIVERY,
+  EMAILS_OFF,
+  EVENT_STATUS,
+  configGaps,
+  isinsOf,
+  loansOf,
+  monitoringConfig,
+  noticeDue,
+  observe,
+  openEvent,
+  recordNotice,
+  validEmail,
+  valueLoan,
+} from "../services/collateral-monitoring.mjs";
+import { shortfallEmail, shortfallEmailMissing } from "../services/shortfall-email.mjs";
+import { acquireLock, readStore, storeFile, writeStore } from "../workspace/collateral-monitoring-store.mjs";
+import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
+import { fsdbRates, istDay } from "./fsdb-rates.mjs";
+import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
+import { readPledging } from "./tpi-pledging.mjs";
+import { readCustomerDetails } from "./sap/bp-details.mjs";
+import { ALLOCATION_SET, gstTypesOf, readFlowTypes } from "./sap/allocation.mjs";
+import { sapService } from "./sap/customer.mjs";
+import { readAll } from "./sap/security-class.mjs";
+
+const configFile = () => process.env.COLLATERAL_MONITOR_CONFIG || new URL("../../config/collateral-monitoring.json", import.meta.url);
+const text = (v) => String(v ?? "").trim();
+const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
+const IST_MS = 5.5 * 3600 * 1000;
+const istTime = (ms) => new Date(ms + IST_MS).toISOString().slice(11, 16);
+const SYSTEM = { username: "system" };
+export const RUN_STATUS = { running: "Running", completed: "Completed", partial: "Completed with failures", failed: "Failed", interrupted: "Interrupted" };
+const DONE = new Set([RUN_STATUS.completed, RUN_STATUS.partial]);
+/* The day's completed run, if any: one that went through every loan with TPI and FSDB read. A run
+   that could not read them (every loan Monitoring Failed) is tried again, as a failed one is. */
+export const completedRun = (data, day) => data.runs.find((r) => r.dateKey === day && DONE.has(r.status) && !r.errors?.length);
+
+/* The config as the file is now (monitoringConfig's defaults when it cannot be read). */
+export function readMonitoringConfig() {
+  try {
+    return monitoringConfig(JSON.parse(readFileSync(configFile(), "utf8")));
+  } catch (e) {
+    console.error(`COLLATERAL_MONITOR_CONFIG_UNREADABLE ${e.message}`);
+    return monitoringConfig({});
+  }
+}
+export const emailsEnabled = (env = process.env) => text(env.COLLATERAL_MONITOR_EMAILS).toLowerCase() === "on";
+/* Whether a notice could leave LAS: SMTP set up, or the tests' JSON transport. */
+const transportReady = () => mailMode() === "json" || smtpConfigured();
+
+/* The loans to monitor from SAP's rows already read (the pure half, for the tests): the workspace,
+   the collateral master, every T008 due, the flow types and the GST flow types. */
+export function bookFromSap({ s, securities, dues, types = new Map(), gst = {}, date }) {
+  const { schedule } = financeOf({ partner: "", s, flows: [], types, gst, dues: dues.map(dueRow), receipts: null, history: null, today: date });
+  const master = new Map((securities || []).map((m) => [unpadded(m.securityClass), m]));
+  return { loans: loansOf(s, schedule, date, exposureOf), masterOf: (cls) => master.get(unpadded(cls)) || null };
+}
+
+/* SAP's half: the loans to monitor, as of `date`, and the collateral master by class. */
+export async function readBook({ date }) {
+  const s = await loadWorkspace();
+  const dues = await readAll(sapService("lasAllocation"), ALLOCATION_SET, "", "dues");
+  const types = await readFlowTypes(sapService("trmMaster")).catch((e) => {
+    console.error(`COLLATERAL_MONITOR_FLOW_TYPES_FAILED ${e.message}`);
+    return new Map();
+  });
+  let gst = {};
+  try {
+    gst = gstTypesOf(sapService("lasAllocation"));
+  } catch {
+    // No GST flow types configured: GST dues read as fees, which count the same.
+  }
+  return bookFromSap({ s, securities: s.sapRows?.securities, dues, types, gst, date });
+}
+
+/* FSDB's prices of the ISINs: { rates, unavailable, error }. */
+async function pricesOf(isins, { prices = fsdbRates, now }) {
+  const out = { rates: new Map(), unavailable: new Map(), error: "" };
+  if (!isins.length) return out;
+  try {
+    const r = await prices(isins, { now });
+    for (const x of r.rates) out.rates.set(x.isin, x);
+    for (const x of r.unavailable) out.unavailable.set(x.isin, x.error);
+  } catch (e) {
+    out.error = e.message;
+  }
+  return out;
+}
+
+/* The customer's registered email in SAP: { email } ("" when SAP holds none). A failed read throws. */
+async function registeredEmail(partner) {
+  const c = await readCustomerDetails(sapService("bp"), partner);
+  return { email: text(c.email) };
+}
+
+/* Sends (or records why not) the notice the event owes. */
+async function notify(e, loan, v, type, ctx) {
+  const { cfg, deps, date, runId, now, emailOf } = ctx;
+  const reasons = [];
+  const gaps = configGaps(cfg);
+  if (gaps.length) reasons.push(`${gaps.join(" and ")} ${gaps.length > 1 ? "are" : "is"} not set in config/collateral-monitoring.json`);
+  let email = "";
+  try {
+    email = text((await emailOf(loan.customerNo)).email);
+    e.recipient = { email, source: "SAP business partner (default email)", checkedAt: now() };
+    e.emailIssue = validEmail(email) ? "" : email ? `The registered email "${email}" is not a valid address.` : `SAP holds no email address for customer ${loan.customerNo}.`;
+  } catch (err) {
+    e.emailIssue = `The customer's email could not be read from SAP: ${err.message}`;
+  }
+  if (e.emailIssue) reasons.push(e.emailIssue.replace(/\.$/, ""));
+  if (!emailsEnabled(deps.env)) reasons.push(EMAILS_OFF);
+  else if (!(deps.transportReady || transportReady)()) reasons.push("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
+  const fields = {
+    customerName: loan.customerName,
+    customerNo: loan.customerNo,
+    sanctionNo: loan.sanctionNo,
+    outstanding: v.outstanding,
+    eligibleValue: v.eligibleValue,
+    shortfall: v.shortfall,
+    valuationDate: v.valuationDate,
+    companyName: cfg.companyName,
+    contactDetails: cfg.contactDetails,
+  };
+  const missing = shortfallEmailMissing(fields).filter((f) => !["Company Name", "Contact Details"].includes(f) || !gaps.length);
+  if (missing.length) reasons.push(`the notice would have no ${missing.join(", ")}`);
+  const attempt = { id: randomUUID().slice(0, 8), type, recipient: email, attemptAt: now(), monitoringDate: date, runId, shortfall: v.shortfall, status: "", messageId: "", reason: "", error: "" };
+  if (reasons.length) return recordNotice(e, { ...attempt, status: DELIVERY.notSent, reason: reasons.join("; ") }, v);
+  try {
+    const sent = await (deps.send || sendMail)({ to: email, ...shortfallEmail(fields) });
+    recordNotice(e, { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) }, v);
+  } catch (err) {
+    recordNotice(e, { ...attempt, status: DELIVERY.failed, error: err.message }, v);
+  }
+  return e;
+}
+
+/* One loan: valued, its event opened, updated or resolved, the notice owed sent. */
+async function processLoan(data, loan, ctx) {
+  const v = valueLoan(loan, ctx);
+  const open = data.events.find((e) => e.loanKey === loan.key && !e.resolvedAt);
+  const result = { loanKey: loan.key, srNo: loan.srNo, sanctionNo: loan.sanctionNo, customerNo: loan.customerNo, customerName: loan.customerName, outstanding: v.outstanding, eligibleValue: v.eligibleValue, shortfall: v.shortfall };
+  if (v.complete && !(v.shortfall > 0)) {
+    if (!open) return { ...result, outcome: "Sufficient" };
+    observe(open, loan, v, ctx);
+    audit(data, ctx.actor, "collateralShortfallResolved", open.id, `${open.resolution} on ${ctx.date}: eligible ${v.eligibleValue ?? "-"} against outstanding ${v.outstanding}.`);
+    return { ...result, outcome: "Resolved", eventId: open.id };
+  }
+  let e = open;
+  if (!e) {
+    e = openEvent(loan, ctx, new Set(data.events.map((x) => x.id)));
+    data.events.unshift(e);
+    audit(data, ctx.actor, "collateralShortfallOpened", e.id, v.complete ? `Shortfall ${v.shortfall} for Sanction ${loan.sanctionNo}.` : `Monitoring failed for Sanction ${loan.sanctionNo}: ${v.failure}`);
+  }
+  observe(e, loan, v, ctx);
+  if (!v.complete) return { ...result, outcome: EVENT_STATUS.failed, eventId: e.id, error: v.failure };
+  const type = noticeDue(e, v, ctx.cfg, ctx.date);
+  if (type) {
+    await notify(e, loan, v, type, ctx);
+    const n = e.notifications[0];
+    audit(data, ctx.actor, "collateralShortfallNotice", e.id, `${type}: ${n.status}${n.reason ? ` (${n.reason})` : n.error ? ` (${n.error})` : ""}.`);
+  }
+  return { ...result, outcome: "Shortfall", eventId: e.id, ...(type && { notice: { type, status: e.notifications[0].status } }) };
+}
+
+let current = null; // the run under way in this process: { runId, startedAt }
+
+/*
+ * One monitoring run for `date` (YYYY-MM-DD, IST; default today). `force`: run even when the day
+ * already has a completed run (Run now / Retry). Resolves with { run } or { skipped, run }; a run
+ * under way (here or in the CLI) is a DomainError (409). `deps` are for the tests: { file, config,
+ * now, env, readBook, readPledging, prices, emailOf, send, transportReady }.
+ */
+export async function runCollateralMonitoring({ date, trigger = "manual", by = "system", force = false } = {}, deps = {}) {
+  const now = deps.now || Date.now;
+  const cfg = deps.config || readMonitoringConfig();
+  const file = deps.file || storeFile();
+  const today = istDay(now());
+  const day = text(date) || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new DomainError("The monitoring date must be YYYY-MM-DD.", 400);
+  if (day > today) throw new DomainError(`The monitoring date ${day} is in the future.`, 400);
+  if (current) throw new DomainError(`A collateral monitoring run is already under way (${current.runId}), started ${current.startedAt}. Wait for it to finish.`, 409);
+  const lock = acquireLock(file, { owner: `${trigger} by ${by}`, staleMs: cfg.scheduler.lockStaleMs, now });
+  const stamp = () => new Date(now()).toISOString();
+  const run = { runId: `CSR-${day.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`, dateKey: day, trigger, by, startedAt: stamp(), finishedAt: "", status: RUN_STATUS.running, emailsEnabled: emailsEnabled(deps.env), counts: {}, results: [], errors: [] };
+  current = run;
+  try {
+    const data = readStore(file);
+    const done = completedRun(data, day);
+    if (done && !force) return { skipped: true, reason: `The run for ${day} already completed (${done.runId}).`, run: done };
+    // A run left "Running" by a process that stopped: we hold the lock, so it is not under way.
+    for (const r of data.runs) if (r.status === RUN_STATUS.running) Object.assign(r, { status: RUN_STATUS.interrupted, finishedAt: r.finishedAt || run.startedAt });
+    data.runs.unshift(run);
+    await writeStore(data, file);
+    const actor = { username: by };
+    const save = () => writeStore(data, file);
+    let book;
+    try {
+      book = await (deps.readBook || readBook)({ date: day });
+    } catch (e) {
+      Object.assign(run, { status: RUN_STATUS.failed, finishedAt: stamp(), errors: [`SAP could not be read: ${e.message}`] });
+      audit(data, actor, "collateralMonitorRun", run.runId, `Failed: ${run.errors[0]}`);
+      await save();
+      return { run };
+    }
+    const pledging = await (deps.readPledging || readPledging)({ fresh: true }).then(
+      (list) => list,
+      (e) => ({ error: e.message, records: [] }),
+    );
+    if (pledging.error) run.errors.push(`TPI: ${pledging.error}`);
+    const held = new Set(data.events.filter((e) => !e.resolvedAt).map((e) => e.loanKey));
+    const loans = book.loans.filter((l) => l.outstanding == null || l.outstanding > 0 || held.has(l.key));
+    // A loan whose rows cannot be read here fails on its own, below.
+    const isins = [...new Set(loans.flatMap((l) => { try { return isinsOf(l, pledging, book.masterOf); } catch { return []; } }))];
+    const prices = await pricesOf(isins, { prices: deps.prices, now: day === today ? now : () => Date.parse(`${day}T23:59:59+05:30`) });
+    if (prices.error) run.errors.push(`FSDB: ${prices.error}`);
+    const cache = new Map();
+    const emailOf = (partner) => {
+      if (!cache.has(partner)) cache.set(partner, (deps.emailOf || registeredEmail)(partner));
+      return cache.get(partner);
+    };
+    const ctx = { cfg, deps, date: day, runId: run.runId, at: run.startedAt, now: stamp, actor, pledging, masterOf: book.masterOf, prices, emailOf };
+    for (const loan of loans) {
+      try {
+        run.results.push(await processLoan(data, loan, ctx));
+      } catch (e) {
+        run.results.push({ loanKey: loan.key, srNo: loan.srNo, sanctionNo: loan.sanctionNo, customerNo: loan.customerNo, outcome: "Error", error: e.message });
+        console.error(`COLLATERAL_MONITOR_LOAN_FAILED loan=${loan.key}: ${e.message}`);
+      }
+      await save();
+    }
+    // An open event whose sanction SAP no longer lists as approved: said, not resolved.
+    const seen = new Set(book.loans.map((l) => l.key));
+    for (const e of data.events.filter((x) => !x.resolvedAt && !seen.has(x.loanKey))) {
+      const failure = `Sanction ${e.sanctionNo || e.srNo} is no longer an approved sanction in SAP, so it could not be valued.`;
+      e.history.unshift({ runId: run.runId, date: day, at: run.startedAt, complete: false, failure });
+      Object.assign(e, { failure, monitoringDate: day, lastRunId: run.runId, status: EVENT_STATUS.failed });
+      run.results.push({ loanKey: e.loanKey, srNo: e.srNo, sanctionNo: e.sanctionNo, customerNo: e.customerNo, outcome: EVENT_STATUS.failed, eventId: e.id, error: failure });
+    }
+    const count = (o) => run.results.filter((r) => r.outcome === o).length;
+    run.counts = {
+      loans: run.results.length,
+      sufficient: count("Sufficient"),
+      shortfall: count("Shortfall"),
+      resolved: count("Resolved"),
+      failed: count(EVENT_STATUS.failed),
+      errors: count("Error"),
+      accepted: run.results.filter((r) => r.notice?.status === DELIVERY.accepted).length,
+      notSent: run.results.filter((r) => r.notice?.status === DELIVERY.notSent).length,
+      sendFailed: run.results.filter((r) => r.notice?.status === DELIVERY.failed).length,
+    };
+    Object.assign(run, { status: run.counts.failed || run.counts.errors ? RUN_STATUS.partial : RUN_STATUS.completed, finishedAt: stamp() });
+    audit(data, actor, "collateralMonitorRun", run.runId, `${run.status} for ${day} (${trigger}): ${run.counts.loans} loans, ${run.counts.shortfall} in shortfall, ${run.counts.failed} not valued, ${run.counts.accepted} notices accepted.`);
+    await save();
+    return { run };
+  } finally {
+    current = null;
+    lock.release();
+  }
+}
+
+/* What the scheduler does at `ms`: "run", or why it waits. */
+export function scheduleCheck(data, cfg, ms) {
+  const day = istDay(ms);
+  if (istTime(ms) < cfg.scheduler.runTimeIst) return "before the run time";
+  if (completedRun(data, day)) return "already done today";
+  const last = data.runs.find((r) => r.dateKey === day);
+  if (last && ms - Date.parse(last.startedAt) < cfg.scheduler.retryFailedMs) return "waiting to retry a failed run";
+  return "run";
+}
+
+/*
+ * Starts the daily run in this process, as the drawdown settler starts (server/index.mjs): a
+ * first check startupDelaySeconds after the server starts (the catch-up: today's run, if its time
+ * has passed and it has not completed), then every checkEverySeconds. Off when the config says
+ * so, when COLLATERAL_MONITOR is "off", under node --test (NODE_TEST_CONTEXT: a test's server
+ * never runs it) and when SAP is not set up. Returns a stop function, or null when not started.
+ */
+export function startCollateralMonitor({ env = process.env, log = console, now = Date.now } = {}) {
+  if (text(env.COLLATERAL_MONITOR).toLowerCase() === "off" || env.NODE_TEST_CONTEXT) return null;
+  const cfg = readMonitoringConfig();
+  if (!cfg.scheduler.enabled) {
+    log.log("Collateral shortfall monitoring: scheduler off (config/collateral-monitoring.json)");
+    return null;
+  }
+  try {
+    sapService("lasSanction");
+  } catch {
+    return null;
+  }
+  let busy = false;
+  const check = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const c = readMonitoringConfig();
+      if (!c.scheduler.enabled || scheduleCheck(readStore(), c, now()) !== "run") return;
+      const { run } = await runCollateralMonitoring({ trigger: "scheduler", by: "system" }, { config: c, now, env });
+      log.log(`COLLATERAL_MONITOR_RUN ${run.runId} ${run.status}${run.errors.length ? `: ${run.errors.join(" | ")}` : ""}`);
+    } catch (e) {
+      if (e.status !== 409) log.error(`COLLATERAL_MONITOR_FAILED ${e.message}`);
+    } finally {
+      busy = false;
+    }
+  };
+  const first = setTimeout(check, cfg.scheduler.startupDelayMs);
+  first.unref();
+  const timer = setInterval(check, cfg.scheduler.checkEveryMs);
+  timer.unref();
+  log.log(`Collateral shortfall monitoring: daily at ${cfg.scheduler.runTimeIst} IST, customer emails ${emailsEnabled(env) ? "ON" : "off"}`);
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+  };
+}
+
+/* The screen's view: the config that matters, the last runs and every event. */
+export function monitoringView({ file = storeFile(), env = process.env } = {}) {
+  const cfg = readMonitoringConfig();
+  const data = readStore(file);
+  return {
+    config: {
+      emailsEnabled: emailsEnabled(env),
+      schedulerEnabled: cfg.scheduler.enabled && text(env.COLLATERAL_MONITOR).toLowerCase() !== "off",
+      runTimeIst: cfg.scheduler.runTimeIst,
+      reminderDays: cfg.reminderDays,
+      escalation: cfg.escalation,
+      gaps: configGaps(cfg),
+      transportReady: transportReady(),
+    },
+    running: current ? { runId: current.runId, startedAt: current.startedAt } : null,
+    runs: data.runs.slice(0, 20),
+    events: data.events,
+  };
+}

@@ -11,7 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { csv } from "../utils/export.js";
-/* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD/MM/YYYY. */
+/* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD-MM-YYYY. */
 const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
 import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";

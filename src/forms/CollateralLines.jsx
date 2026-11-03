@@ -5,16 +5,27 @@
  * the security is any security that screen lists, narrowed to the type chosen. The LTV is
  * its row's in the LAS collateral table (ZFS_LAS_WEB_T002), and cannot be typed; a
  * security without one is flagged under its line and cannot be saved;
- * the quantity and the collateral value (per unit) are. A line's total value is
+ * the quantity is typed. A line's total value is
  * quantity × collateral value, and its max loan that total × LTV ÷ 100; the
  * application's max loan is their total. "+" adds a line; ticked lines can be deleted
  * together.
+ *
+ * The collateral value (per unit) is FSDB's market price, never typed (human, 2026-11-03):
+ * read through the server (GET /api/fsdb/rates, integrations/fsdb-rates.mjs) by the
+ * security's ISIN in the collateral master, when a security is chosen, when the form opens
+ * with lines (an edit: today's price, not the saved one, which is shown beside it when it
+ * differs) and on Refresh rates. A change of security empties the value at once; an answer
+ * for a security the line no longer holds is dropped. Under the value: FSDB's time
+ * (DD-MM-YYYY HH:mm IST), the loader while it is read, or "Valuation unavailable: <reason>"
+ * with Retry. A line without a valuation cannot be saved (valuationProblem).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { getFsdbRates } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
+import { Loader } from "../components/Loader.jsx";
 import {
   indian,
   lineValue,
@@ -35,16 +46,39 @@ export const newLine = () => ({
   securityId: "",
   quantity: "",
   collateralValue: "",
+  // FSDB's valuation of the line's security: { for, status, ... } (valuate below).
+  rate: null,
 });
 /* A saved line (the application as SAP holds it) as the form holds it, for an edit: its
-   security by the collateral master's id, the quantity and per-unit value as typed. */
+   security by the collateral master's id and the quantity as typed. The per-unit value is
+   FSDB's again, read when the form opens; the saved one is kept to show beside it. */
 export const lineFrom = (l) => ({
   key: ++seq,
   productType: l.productType || "",
   securityId: l.entitySet ? `${l.entitySet}/${l.securityClass}` : "",
   quantity: l.quantity == null ? "" : String(l.quantity),
-  collateralValue: (l.unitValue ?? l.value) == null ? "" : indian(l.unitValue ?? l.value),
+  collateralValue: "",
+  rate: null,
+  saved: l.unitValue ?? null,
 });
+/* FSDB's time of a price, "2026-11-03 11:50:00" → "03-11-2026 11:50 IST"; "" when unreadable. */
+export const valuationStamp = (r) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(r?.timeIst ?? ""));
+  return m ? `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]} IST` : "";
+};
+/* Why line l cannot be saved for its valuation, or "": still being read, or unavailable. */
+export function valuationProblem(l) {
+  if (!l?.securityId) return "";
+  const v = l.rate;
+  if (!v || v.for !== l.securityId || v.status === "loading")
+    return "the FSDB market price is still being read. Wait for it, then save.";
+  if (v.status !== "ok") return `valuation unavailable: ${v.error}`;
+  return "";
+}
+/* The server's reason without its own "Valuation unavailable for <ISIN>: " lead. */
+const reasonOf = (message) =>
+  String(message || "FSDB gave no price.").replace(/^valuation unavailable for [^:]*:\s*/i, "");
+let asked = 0;
 /* A quantity as typed → units, or null when it is not a positive number (up to three
    decimals, for mutual fund units). */
 export const units = (q) =>
@@ -83,10 +117,48 @@ function useList(load, empty, onLoaded) {
   return list;
 }
 
+/* Under a line's collateral value: where it came from and when, that it is being read, or
+   why there is none (with Retry). On an edit, the saved value when FSDB's differs. */
+function Valuation({ line: l, n, retry }) {
+  const rate = l.rate?.for === l.securityId ? l.rate : null;
+  if (!l.securityId || !rate) return null;
+  const note = { display: "block", marginTop: 3, lineHeight: 1.3 };
+  if (rate.status === "loading")
+    return (
+      <small className="muted" style={note}>
+        <Loader label={`Reading the FSDB price, line ${n}`} /> FSDB
+      </small>
+    );
+  if (rate.status !== "ok")
+    return (
+      <small role="alert" style={note} aria-label={`Valuation, line ${n}`}>
+        <em style={alert}>Valuation unavailable: {rate.error}</em>
+        {rate.retry && (
+          <Button type="button" small secondary style={{ marginTop: 4 }} onClick={retry}>
+            Retry
+          </Button>
+        )}
+      </small>
+    );
+  // The time is shown once for all lines, beside Refresh rates (human, 2026-11-03).
+  if (l.saved == null || l.saved === rate.price) return null;
+  return (
+    <small className="muted" style={note} aria-label={`Valuation, line ${n}`}>
+      Saved: {indian(l.saved)}
+    </small>
+  );
+}
+
 export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
-    // Lines whose value has been left once: a value that cannot be read shows then.
-    [left, setLeft] = useState({});
+    [refreshing, setRefreshing] = useState(false);
+  // The latest FSDB time among the lines valued, shown once beside Refresh rates.
+  const pricedAt = lines
+    .map((l) => (l.rate?.for === l.securityId && l.rate.status === "ok" ? l.rate : null))
+    .filter(Boolean)
+    .sort((x, y) => String(y.timeIst || y.time || "").localeCompare(String(x.timeIst || x.time || "")))
+    .map(valuationStamp)
+    .find(Boolean);
   const types = useList(
     sanctionCollateralTypeOptions,
     "SAP returned neither Equity (23C) nor Mutual Fund (23B).",
@@ -108,8 +180,80 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
   useEffect(() => {
     if (!records.loading && latest.current.some((l) => l.securityId)) onChange([...latest.current]);
   }, [records.loading]);
+  /* A change made after a wait (an FSDB answer) goes to the lines as they are then, through
+     the form's latest onChange, so it never undoes what was typed meanwhile. */
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  const commit = (next) => {
+    latest.current = next;
+    changed.current(next);
+  };
   const set = (key, patch) =>
-    onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    commit(latest.current.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  /*
+   * Reads FSDB's price for the lines `keys` (all of them on Refresh rates): one request for
+   * them all. Each is marked loading first, its value emptied unless it is the same
+   * security's (a refresh keeps the shown price until the new one comes). An answer is
+   * taken only by a line still waiting on that very request.
+   */
+  const valuate = (keys, refresh = false) => {
+    const wanted = [];
+    const next = latest.current.map((l) => {
+      if (!keys.includes(l.key) || !l.securityId) return l;
+      const r = master.records.get(l.securityId);
+      if (!r) return l;
+      const isin = String(r.isin ?? "").trim().toUpperCase();
+      const same = l.rate?.for === l.securityId && l.rate.status === "ok";
+      if (!isin)
+        return {
+          ...l,
+          collateralValue: "",
+          rate: {
+            for: l.securityId,
+            status: "error",
+            error: `the collateral master holds no ISIN for security class ${r.securityClass}, so FSDB cannot value it.`,
+          },
+        };
+      const rate = { for: l.securityId, status: "loading", isin, req: ++asked };
+      wanted.push({ key: l.key, req: rate.req, isin });
+      return { ...l, collateralValue: refresh && same ? l.collateralValue : "", rate };
+    });
+    commit(next);
+    if (!wanted.length) return Promise.resolve();
+    const answer = (fill) =>
+      commit(
+        latest.current.map((l) => {
+          const w = wanted.find((x) => x.key === l.key);
+          return w && l.rate?.req === w.req ? { ...l, ...fill(w, l) } : l;
+        }),
+      );
+    const failed = (l, message) => ({
+      collateralValue: "",
+      rate: { for: l.securityId, status: "error", error: reasonOf(message), retry: true },
+    });
+    return getFsdbRates([...new Set(wanted.map((w) => w.isin))], { refresh }).then(
+      ({ rates = [], unavailable = [] } = {}) =>
+        answer((w, l) => {
+          const r = rates.find((x) => String(x.isin).toUpperCase() === w.isin);
+          // Never 0, never without FSDB's time: such an answer is no valuation.
+          if (r && Number.isFinite(r.price) && r.price > 0 && valuationStamp(r))
+            return { collateralValue: indian(r.price), rate: { ...r, for: l.securityId, status: "ok" } };
+          return failed(l, unavailable.find((x) => String(x.isin).toUpperCase() === w.isin)?.error);
+        }),
+      (e) => answer((w, l) => failed(l, e.message)),
+    );
+  };
+  /* A line holding a security FSDB has not been asked about (just chosen, or the form
+     opened with it) is valued once the collateral master is there to name its ISIN. */
+  useEffect(() => {
+    if (records.loading) return;
+    const due = lines.filter((l) => l.securityId && master.records.has(l.securityId) && l.rate?.for !== l.securityId);
+    if (due.length) valuate(due.map((l) => l.key));
+  }, [lines, records.loading]);
+  const refresh = () => {
+    setRefreshing(true);
+    valuate(latest.current.map((l) => l.key), true).finally(() => setRefreshing(false));
+  };
   const remove = () => {
     onChange(lines.filter((l) => !ticked.includes(l.key)));
     setTicked([]);
@@ -172,7 +316,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
               <th
                 style={{ ...cell, width: 150 }}
                 className="numeric"
-                data-tip="The value of one unit. Type 10,00,000, 10L or 1Cr."
+                data-tip="FSDB's market price of one unit, filled when the security is chosen. It cannot be typed."
               >
                 Collateral value (₹) *
               </th>
@@ -207,7 +351,9 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                 // Total value = quantity × collateral value; max loan = total × LTV ÷ 100.
                 total = lineValue(units(l.quantity), parsed.value ?? null),
                 max = maxLoanAmount(total, ltv),
-                noLtv = missingLtv(sec);
+                noLtv = missingLtv(sec),
+                // FSDB's valuation, only while it is of the security the line holds.
+                rate = l.rate?.for === l.securityId ? l.rate : null;
               return (
                 <React.Fragment key={l.key}>
                   <tr>
@@ -235,13 +381,14 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                         placeholder={placeholder(types, "Select…")}
                         onChange={(productType) =>
                           /* The security list is the new type's: a security of the
-                             old type no longer belongs, and its LTV goes with it. */
+                             old type no longer belongs, and its LTV and price go with it. */
                           set(l.key, {
                             productType,
-                            securityId:
-                              sec?.productType === productType
-                                ? l.securityId
-                                : "",
+                            ...(sec?.productType !== productType && {
+                              securityId: "",
+                              collateralValue: "",
+                              rate: null,
+                            }),
                           })
                         }
                       />
@@ -266,7 +413,12 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                               ? "Select…"
                               : "No securities of this type",
                         )}
-                        onChange={(securityId) => set(l.key, { securityId })}
+                        /* Another security: the old price goes at once, and the
+                           new one is read (the effect above). */
+                        onChange={(securityId) =>
+                          securityId !== l.securityId &&
+                          set(l.key, { securityId, collateralValue: "", rate: null })
+                        }
                       />
                     </td>
                     <td style={cell}>
@@ -287,31 +439,26 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                       />
                     </td>
                     <td style={cell}>
+                      {/* FSDB's price: read-only, never typed or guessed. */}
                       <input
-                        style={full}
                         aria-label={`Collateral value, line ${i + 1}`}
                         className="amount"
-                        inputMode="decimal"
-                        placeholder="e.g. 10L"
-                        aria-invalid={!!parsed.error || undefined}
+                        // Darker than other read-only fields: it is the figure the line is valued at.
+                        style={{ ...full, color: "var(--text-primary)", fontWeight: 600 }}
+                        readOnly
+                        aria-readonly="true"
+                        tabIndex={-1}
+                        aria-invalid={rate?.status === "error" || undefined}
+                        aria-busy={rate?.status === "loading" || undefined}
+                        data-tip="FSDB's market price of one unit. It cannot be typed."
+                        placeholder="—"
                         value={l.collateralValue}
-                        onChange={(e) =>
-                          set(l.key, { collateralValue: e.target.value })
-                        }
-                        /* As the form's own amounts: "10L" becomes "10,00,000". */
-                        onBlur={() => {
-                          setLeft({ ...left, [l.key]: true });
-                          if (parsed.value != null)
-                            set(l.key, {
-                              collateralValue: indian(parsed.value),
-                            });
-                        }}
                       />
-                      {parsed.error && left[l.key] && (
-                        <small role="alert" style={{ display: "block" }}>
-                          <em style={alert}>{parsed.error}</em>
-                        </small>
-                      )}
+                      <Valuation
+                        line={l}
+                        n={i + 1}
+                        retry={() => valuate([l.key])}
+                      />
                     </td>
                     <td
                       style={cell}
@@ -413,6 +560,22 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
           <Trash2 size={15} />
           Delete selected
         </Button>
+        <Button
+          type="button"
+          secondary
+          disabled={!lines.some((l) => master.records.has(l.securityId))}
+          loading={refreshing}
+          tip="Read every line's market price from FSDB again"
+          onClick={refresh}
+        >
+          <RefreshCw size={15} />
+          Refresh rates
+        </Button>
+        {pricedAt && (
+          <small className="muted" aria-label="FSDB valuation time" style={{ alignSelf: "center" }}>
+            Prices as of {pricedAt} · FSDB
+          </small>
+        )}
       </div>
       {error && (
         <small role="alert" style={{ display: "block", marginTop: 8 }}>

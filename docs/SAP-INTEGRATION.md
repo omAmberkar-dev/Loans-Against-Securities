@@ -414,6 +414,10 @@ Substandard, Doubtful-1/2/3, Loss, are SAP's rather than a copy); a write servic
 T013 and the asset class (for a final run); a read service on T012 / T013 (for the all-time
 insights).
 
+## Collateral pledging is not in SAP (2026-11-03)
+
+Between the Sanction Maker and the Sanction Checker, TPI pledges a new application's collateral. Nothing of it is written to SAP or stored by LAS, and the T001 Status (ZDE_LAS_STATUS) is untouched: TPI's pledging API is the store, keyed by CompanyCode + the T001 SrNo (sent in TPI's SanctionNo). The checker's Approve, Reject and Pushback are refused before any SAP write unless TPI holds the application as Pledged. See [COLLATERAL-PLEDGING.md](COLLATERAL-PLEDGING.md).
+
 ## Verified target system
 
 ```

@@ -15,11 +15,11 @@
  */
 import { LETTER, clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
 
-/* "2026-10-15" → "15/10/2026", in the header and the table alike (human, 2026-10-29: DD/MM/YYYY
+/* "2026-10-15" → "15-10-2026", in the header and the table alike (human, 2026-10-29: DD/MM/YYYY
    across the application, its documents included). */
 export const longDate = (iso) => shortDate(iso);
 function shortDate(iso) {
-  return /^\d{4}-\d{2}-\d{2}/.test(iso || "") ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+  return /^\d{4}-\d{2}-\d{2}/.test(iso || "") ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : "";
 }
 export const amount = (v) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
 

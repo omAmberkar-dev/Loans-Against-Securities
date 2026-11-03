@@ -48,6 +48,9 @@ function collateralFields(editing, records = []) {
     editing
       ? nf("productType", "Product type", {
           compute: () => productTypeText(editing.productType),
+          // Shown only: its text ("23C – Equity") is not a code; the edit sends the record's own
+          // product type (edit below), which SAP looks up (human, 2026-11-03).
+          submit: false,
           hint: "SAP does not allow the product type to change.",
           tip: "Fixed once the security class exists in SAP",
         })
@@ -166,7 +169,7 @@ export function CollateralMasterPage() {
       "collateralMasterUpdate",
       collateralFields(r, result?.records),
       initialFor(r),
-      { entitySet: r.entitySet, securityClass: r.securityClass },
+      { entitySet: r.entitySet, securityClass: r.securityClass, productType: r.productType },
       saved,
       3,
       "Update collateral",

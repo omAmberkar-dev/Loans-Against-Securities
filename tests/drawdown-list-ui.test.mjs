@@ -228,7 +228,7 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   assert.match(dialog().querySelector(".ftr-grid").textContent, /Loan Given: Disbursement/);
   assert.match(dialog().querySelector(".ftr-grid tfoot").textContent, /75,000\.00-/);
   // The pop-up's dates are LAS's DD/MM/YYYY.
-  assert.match(dialog().querySelector(".ftr-grid").textContent, /01\/04\/2026/);
+  assert.match(dialog().querySelector(".ftr-grid").textContent, /01-04-2026/);
   // From SAP Reporting's own service: no note about texts left out.
   assert.equal(dialog().querySelector(".ftr-source"), null);
   await closeDialog();

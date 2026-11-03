@@ -1,0 +1,34 @@
+{
+  "$comment": [
+    "Daily collateral shortfall monitoring (human, 2026-11-03; server/integrations/collateral-monitor.mjs,",
+    "docs/COLLATERAL-MONITORING.md). Read on every run and every scheduler check: an edit applies",
+    "without a restart. COLLATERAL_MONITOR_CONFIG names another file instead. No secret belongs here.",
+    "Customer emails are sent only while the environment variable COLLATERAL_MONITOR_EMAILS is 'on'.",
+    "PROVISIONAL, pending business approval: scheduler.runTimeIst, reminders.intervalDays, the",
+    "escalation thresholds and the exposure basis (LAS's 'outstanding': principal + due interest/fees).",
+    "email.companyName and email.contactDetails are the email's footer: while either is blank, no",
+    "customer email is sent and each notification is recorded as not sent, with that reason."
+  ],
+  "scheduler": {
+    "enabled": true,
+    "runTimeIst": "18:30",
+    "runTimeStatus": "provisional: after market close, pending business approval",
+    "checkEverySeconds": 300,
+    "startupDelaySeconds": 120,
+    "retryFailedRunMinutes": 30,
+    "lockStaleMinutes": 60
+  },
+  "reminders": {
+    "intervalDays": 3,
+    "status": "provisional: calendar days since the last notice accepted by the mail server, pending business approval"
+  },
+  "escalation": {
+    "$comment": "Disabled until a threshold is set (no default). An escalation notice is sent when the shortfall has grown, since the last notice, by at least either threshold that is set. The increase is recorded either way.",
+    "minIncreaseAmount": null,
+    "minIncreasePercent": null
+  },
+  "email": {
+    "companyName": "",
+    "contactDetails": ""
+  }
+}

@@ -5,6 +5,7 @@ import { sendJson } from "../http/response.mjs";
 import { sapState } from "./customer-request-sap.controller.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
 import { sanctionRecords } from "../integrations/sap/loan-sanction.mjs";
+import { pledgingSnapshot, readPledgingSafely } from "./pledging.controller.mjs";
 
 /* GET /api/state — the whole workspace as the client sees it, read from SAP now: LAS keeps no
    data of its own (sap-workspace.mjs). The customer requests are SAP's rows too
@@ -23,10 +24,13 @@ export async function getState({ res }) {
       customerRequests: [],
       customerStore: { ...CAPABILITIES, error: connection.reason },
       sanctions: { source: "sap", records: [] },
+      pledging: { source: "tpi", records: [] },
       offline: { reason: connection.reason, checkedAt: connection.checkedAt },
     });
   }
-  const [s, requests] = await Promise.all([loadWorkspace(), sapState()]);
+  /* TPI's collateral pledging, read beside SAP (a few seconds' cache: tpi-pledging.mjs). A
+     failure there is said in `pledging.error` and leaves every application unpledged. */
+  const [s, requests, tpi] = await Promise.all([loadWorkspace(), sapState(), readPledgingSafely()]);
   const workspace = snapshot(s);
   // The sanction/workbench list uses the same SAP rows and valuations already read.
   // Opening those screens must not read the entire loan book a second time.
@@ -34,7 +38,7 @@ export async function getState({ res }) {
     source: "sap",
     records: sanctionRecords(s.sapRows.applications, s, (p) => workspace.valuations[p.id]?.outstanding || 0),
   };
-  return sendJson(res, 200, { ...workspace, ...requests, sanctions });
+  return sendJson(res, 200, { ...workspace, ...requests, sanctions, pledging: pledgingSnapshot(s, tpi) });
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.

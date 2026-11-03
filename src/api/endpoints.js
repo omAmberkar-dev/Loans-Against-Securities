@@ -20,6 +20,14 @@ export const getScenario = (shock) => request(`/scenario?shock=${shock}`);
 export const getSanctions = (workspace) => workspace?.sanctions
   ? Promise.resolve(workspace.sanctions)
   : request("/sanctions");
+// A sanction's collateral for TPI (by its SAP key): the body, read only ({ body, sanctionNoOmitted, sources }).
+export const getTpiCollateral = ({ companyCode, srNo }) => request(`/tpi/collateral?${new URLSearchParams({ companyCode, srNo })}`, undefined, { fresh: true });
+// Collateral pledging in TPI (server/controllers/pledging.controller.mjs): TPI's list read now
+// (Refresh; the records come with the workspace), the body Initiate Pledging would send, and
+// Initiate Pledging ({ initiated, confirmed, message, warning? }).
+export const refreshPledging = () => request("/pledging?fresh=1", undefined, { fresh: true });
+export const getPledgingPreview = ({ companyCode, srNo }) => request(`/pledging/preview?${new URLSearchParams({ companyCode, srNo })}`, undefined, { fresh: true });
+export const initiatePledging = ({ companyCode, srNo }) => request("/pledging/initiate", { companyCode, srNo });
 // SAP pick lists for the loan application (ZFS_LAS_SANC_2026_SRV).
 export const getCompanyCodes = () => request("/sap/company-codes");
 export const getBusinessPartners = () => request("/sap/business-partners");
@@ -34,6 +42,16 @@ export const getTrmDeal = ({ companyCode, deal }) => request(`/sap/trm-deal?${ne
 export const getTrmFacility = ({ companyCode, facility }) => request(`/sap/trm-facility?${new URLSearchParams({ companyCode, facility })}`);
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
 export const getCollateralMaster = () => request("/sap/collateral-master");
+// FSDB market prices of securities by ISIN, a collateral line's per-unit value: one
+// ({ isin, symbol, name, price, time, timeIst, valuationDate, source }, 404 when FSDB has
+// none), or several with Refresh rates ({ rates, unavailable: [{ isin, error }] }).
+// Collateral shortfall monitoring (server/controllers/collateral-monitoring.controller.mjs): the
+// events and runs the daily run keeps, and Run now (checker only).
+export const getCollateralMonitoring = () => request("/collateral-monitoring", undefined, { fresh: true });
+export const runCollateralMonitoring = () => request("/collateral-monitoring/run", {});
+export const getFsdbRate = (isin) => request(`/fsdb/rate?${new URLSearchParams({ isin })}`, undefined, { fresh: true });
+export const getFsdbRates = (isins, { refresh = false } = {}) =>
+  request(`/fsdb/rates?${new URLSearchParams([...isins.map((i) => ["isin", i]), ...(refresh ? [["refresh", "1"]] : [])])}`, undefined, { fresh: true });
 // Request customer account (Customer onboarding → New customer); Send request saves it in SAP.
 const VENDOR = "/vendor-request";
 export const sendEmailVerification = (email) =>

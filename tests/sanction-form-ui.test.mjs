@@ -137,6 +137,12 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
       return ok({ records: [{ code: "23C", name: "Collateral: Equity", category: "10" }, { code: "23B", name: "Collateral: Mutual Funds", category: "20" }] });
     if (url === "/api/sap/collateral-master") return ok({ records: master });
     if (url === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
+    // The line's collateral value is FSDB's price again on an edit (2026-11-03): 1,000 today too.
+    if (url.startsWith("/api/fsdb/rates?"))
+      return ok({
+        rates: [{ isin: "INE040A01034", symbol: "HDFCBANK", name: "HDFC BANK LTD", price: 1000, time: "2026-11-03T06:30:00Z", timeIst: "2026-11-03 12:00:00", valuationDate: "2026-11-03", source: "FSDB" }],
+        unavailable: [],
+      });
     if (url === "/api/command") {
       const b = JSON.parse(init.body);
       requests.push(b);

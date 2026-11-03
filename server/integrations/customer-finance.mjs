@@ -299,6 +299,19 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
 }
 
 /*
+ * What a set of schedule lines still owes as of `today` (human, 2026-11-03): LAS's one definition of
+ * "outstanding", shared by the portal's summary and the collateral shortfall monitor
+ * (collateral-monitor.mjs). Principal counts in full; interest and charges (fees, GST) once they
+ * fall due, on or before `today`. Rupees, summed in paise.
+ */
+export function exposureOf(lines, today) {
+  const open = (lines || []).filter((l) => paise(l.outstanding) > 0);
+  const ofKind = (rows, k) => sum(rows.filter((l) => k.includes(l.kind)), (l) => l.outstanding);
+  const principal = ofKind(open, ["principal"]);
+  return { outstandingPrincipal: principal, outstanding: rupees(paise(principal) + paise(ofKind(open.filter((l) => l.dueDate <= today), ["interest", "fee", "tax"]))) };
+}
+
+/*
  * The headline figures, each from one source and never mixing principal, interest and charges.
  * A figure whose source could not be read is null.
  */
@@ -334,9 +347,9 @@ function summaryOf({ facilities, schedule, payments, transactions, flowRows, kin
     advance: schedule ? sum(schedule, (l) => l.advance) : null,
     interestCharged: chargedOf(["interest"]),
     feesCharged: chargedOf(["fee", "tax"]),
-    outstandingPrincipal: schedule ? ofKind(open, ["principal"]) : null,
-    // Interest and charges count once they fall due; principal counts in full.
-    outstanding: schedule ? rupees(paise(ofKind(open, ["principal"])) + paise(ofKind(open.filter((l) => l.dueDate <= today), ["interest", "fee", "tax"]))) : null,
+    // Interest and charges count once they fall due; principal counts in full (exposureOf).
+    outstandingPrincipal: schedule ? exposureOf(schedule, today).outstandingPrincipal : null,
+    outstanding: schedule ? exposureOf(schedule, today).outstanding : null,
     overdue: schedule ? sum(open.filter((l) => l.dueDate < today), (l) => l.outstanding) : null,
     nextDue: schedule
       ? nextDate && {
@@ -413,7 +426,7 @@ export async function customerFinance(portalId) {
 }
 
 /* One T008 row → a due (rupees), as allocationFromSap reads it, with its company code. */
-function dueRow(f) {
+export function dueRow(f) {
   return {
     companyCode: text(f.Zbukrs),
     disbursementNo: unpadded(f.ZdisburseRfha),

@@ -16,9 +16,9 @@ const L = 30,
   R = 565,
   VALUE = L + 170;
 const iso = /^(\d{4})-(\d{2})-(\d{2})/;
-/* "2026-10-15" → "15/10/2026": the header's date and the terms' dates alike (human,
+/* "2026-10-15" → "15-10-2026": the header's date and the terms' dates alike (human,
    2026-10-29: DD/MM/YYYY across the application, its memos included). */
-export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3/$2/$1").slice(0, 10) : "");
+export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3-$2-$1").slice(0, 10) : "");
 export const dMonY = dmy;
 export const amount = (v) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
 

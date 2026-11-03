@@ -435,7 +435,10 @@ async function saveFee(fees, row, undo, configPath) {
   }
 }
 
-export async function prepareCommand(s, u, action, b, configPath) {
+/* `beforeSave` (optional): proposalCreate's last check before SAP is written, given the save's
+   `pre`; a refusal refuses the save, and what it resolves with is returned as pre.pledgingDraft
+   (Save and Initiate Pledging, controllers/pledging.controller.mjs pledgingPreflight). */
+export async function prepareCommand(s, u, action, b, configPath, { beforeSave } = {}) {
   /* The loan application reads SAP's customer and company code lists (lookups.mjs)
      and, for its collateral lines, the collateral master exactly as Collateral Master
      Maintenance lists it. */
@@ -458,6 +461,7 @@ export async function prepareCommand(s, u, action, b, configPath) {
     const service = sapLasSanctionService(configPath);
     if (!service) return pre;
     checkOneFee(b.fees);
+    const pledgingDraft = beforeSave ? await beforeSave(pre) : undefined;
     const lasSanction = await createApplicationSanction(s, u, b, pre, service);
     // Its Fee/Charge, kept in T005 under the Request Id until the checker's Approve.
     const fee = await saveFee(
@@ -466,7 +470,7 @@ export async function prepareCommand(s, u, action, b, configPath) {
       () => deleteLasSanction({ companyCode: lasSanction.companyCode, sapSrNo: lasSanction.srNo }, service),
       configPath,
     );
-    return { ...pre, lasSanction, ...(fee && { feeRegistered: fee }) };
+    return { ...pre, lasSanction, ...(fee && { feeRegistered: fee }), ...(pledgingDraft && { pledgingDraft }) };
   }
   /* The maker's edit of a pending application, or the correction of a returned one, from the
      whole sanction form (human, 2026-10-29). Every LAS rule runs first on a throwaway copy;
