@@ -78,6 +78,98 @@ export function compareValuation(previous, updated) {
   return { status: difference < 0 ? STATUS.action : STATUS.none, difference };
 }
 
+/**
+ * The facility's rule (human, 2026-11-04): the Action is enabled when its Updated Max Loan Amount
+ * (each collateral's quantity × FSDB's price × its T003 LTV%, summed) is below its Sanctioned
+ * Amount (SAP's sanction, T001 RequestedAmount). Either missing → unknown (disabled, "—"): a
+ * collateral FSDB cannot price leaves the sum unknown, never a partial sum.
+ *
+ * @returns {{ status: "action"|"none"|"unknown", difference: number|null, shortfall: number|null }}
+ *   difference is updated max loan − sanctioned amount; shortfall how far it is below (0 when not).
+ */
+export function limitCheck(sanctioned, updatedMaxLoan) {
+  const limit = figure(sanctioned),
+    cover = figure(updatedMaxLoan);
+  if (limit === null || cover === null) return { status: STATUS.unknown, difference: null, shortfall: null };
+  const difference = Math.round((cover - limit) * 100) / 100;
+  return { status: difference < 0 ? STATUS.action : STATUS.none, difference, shortfall: difference < 0 ? -difference : 0 };
+}
+
+const round = (v) => Math.round(v * 100) / 100;
+const sumOf = (rows, k) => (rows.length && rows.every((r) => r[k] != null) ? round(rows.reduce((t, r) => t + r[k], 0)) : null);
+
+/*
+ * The facilities of `records` (one per collateral line, source.js), in the order they come: each
+ * with its collaterals, the sums of their figures at creation and now, its Sanctioned Amount, the
+ * rule (limitCheck) and whether its collateral value fell since the previous valuation (the last
+ * daily run's, else the value at sanction: the Collateral Value Decreased card, as before).
+ */
+export function facilitiesOf(records) {
+  const byKey = new Map();
+  for (const r of records) {
+    const key = `${r.companyCode}/${r.facilityId}`;
+    if (!byKey.has(key)) byKey.set(key, { key, all: [] });
+    byKey.get(key).all.push(r);
+  }
+  return [...byKey.values()].map(({ key, all }) => {
+    const f = all[0];
+    const lines = all.filter((l) => !l.placeholder);
+    const totalAtCreation = sumOf(lines, "totalAtCreation"),
+      maxLoanAtCreation = sumOf(lines, "maxLoanAtCreation"),
+      totalNow = sumOf(lines, "totalNow"),
+      maxLoanNow = sumOf(lines, "maxLoanNow");
+    const rule = limitCheck(f.sanctionAmount, maxLoanNow);
+    const note =
+      f.sanctionAmount == null
+        ? "SAP holds no sanctioned amount for this facility."
+        : maxLoanNow == null
+          ? lines.find((l) => l.updatedPrice == null)?.note || f.facilityNote || "A collateral has no price now."
+          : "";
+    return {
+      key,
+      lines,
+      facilityId: f.facilityId,
+      companyCode: f.companyCode,
+      customerNo: f.customerNo,
+      customerName: f.customerName,
+      applicationId: f.applicationId,
+      srNo: f.srNo,
+      createdOn: f.createdOn,
+      classIds: lines.map((l) => l.classId).filter(Boolean),
+      sanctionAmount: f.sanctionAmount,
+      totalAtCreation,
+      maxLoanAtCreation,
+      totalNow,
+      maxLoanNow,
+      // Blended over the lines: max loan ÷ total.
+      ltv: totalAtCreation ? round((maxLoanAtCreation / totalAtCreation) * 100) : null,
+      decreased: compareValuation(f.facilityPrevious, f.facilityUpdated).status === STATUS.action,
+      ...rule,
+      // What the Action and its workflows work on: the facility against its sanctioned amount.
+      classId: lines.map((l) => l.classId).filter(Boolean).join(", "),
+      securityName: `${lines.length} collateral${lines.length === 1 ? "" : "s"}`,
+      previousCollateralValue: f.sanctionAmount,
+      updatedCollateralValue: maxLoanNow,
+      facilityPrevious: f.sanctionAmount,
+      facilityUpdated: maxLoanNow,
+      facilityDifference: rule.difference,
+      note,
+    };
+  });
+}
+
+/* The summary cards, by facility: Collateral Value Decreased since the previous valuation (as
+   before); Action Required and No Action Required by the rule against the sanctioned amount. */
+export function summariseFacilities(records) {
+  const facilities = facilitiesOf(records);
+  return {
+    total: facilities.length,
+    decreased: facilities.filter((x) => x.decreased).length,
+    action: facilities.filter((x) => x.status === STATUS.action).length,
+    none: facilities.filter((x) => x.status === STATUS.none).length,
+  };
+}
+
 /* The summary cards' counts. Collateral Value Decreased and Action Required are the same rows
    under today's one rule; they are kept apart because the business's later rules (e.g. how long
    a fall lasts) may require action on fewer facilities than saw a fall. */

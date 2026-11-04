@@ -4,7 +4,7 @@
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
 import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
-import { day } from "../utils/format.js";
+import { date, day } from "../utils/format.js";
 import {
   CollateralLines,
   collateralMaster,
@@ -16,6 +16,7 @@ import {
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
+import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
@@ -337,18 +338,75 @@ export function workflowForms(workspace) {
       `Add collateral · Sanction No. ${alphaOut(p.sanctionNo) || p.sanctionNo}`,
       "collateralAddition",
       [
-        nf("sanction", "Sanction", {
-          tip: "The approved sanction the collateral is added to. It cannot be changed.",
-          compute: () => [alphaOut(p.sanctionNo), p.partnerDesc].filter(Boolean).join(" – "),
-          size: "lg",
+        /* The sanction as saved, read only (human, 2026-11-04: "entire sanction detail with only
+           collateral updation enabled"): the same sections as the sanction form. */
+        nf("hCustomer", "Customer and application details", { type: "heading" }),
+        nf("companyCode", "Company code", {
+          compute: () => p.companyCode,
           submit: false,
         }),
-        nf("pledged", "Already pledged", {
-          tip: "The securities already on the sanction. Add others.",
-          compute: () => (p.collateralLines || []).map((l) => l.name || l.securityClass).join(", ") || "None",
+        nf("partner", "Customer", {
+          compute: () => [unpadded(p.partner || ""), p.partnerDesc].filter(Boolean).join(" – "),
+          submit: false,
           size: "lg",
+        }),
+        nf("customerType", "Customer type", {
+          compute: () => p.customerType,
           submit: false,
         }),
+        nf("sanctionNo", "Sanction No.", {
+          compute: () => alphaOut(p.sanctionNo) || p.sanctionNo,
+          submit: false,
+        }),
+        nf("requestId", "Request Id", {
+          compute: () => unpadded(p.sapSrNo || ""),
+          submit: false,
+        }),
+        nf("hPledged", "Collateral pledged on the sanction", { type: "heading" }),
+        nf("pledgedLines", "Collateral pledged", {
+          component: PledgedLines,
+          props: { lines: p.collateralLines || [], companyCode: p.companyCode },
+          wide: true,
+          default: [],
+          submit: false,
+        }),
+        nf("pledgedValue", "Total collateral value (₹)", {
+          compute: () => p.collateralValue != null ? indian(p.collateralValue) : "",
+          submit: false,
+        }),
+        nf("pledgedMaxLoan", "Max loan amount (₹)", {
+          compute: () => p.maxLoanAmount != null ? indian(p.maxLoanAmount) : "",
+          submit: false,
+        }),
+        nf("hLoan", "Loan application details", { type: "heading" }),
+        nf("requested", "Sanction Amount (₹)", {
+          compute: () => p.requested > 0 ? indian(p.requested) : "",
+          submit: false,
+          row: "terms",
+        }),
+        nf("startDate", "Start date", {
+          compute: () => (p.startDate ? date(p.startDate) : ""),
+          submit: false,
+          row: "terms",
+        }),
+        nf("endDate", "End date", {
+          compute: () => (p.endDate ? date(p.endDate) : ""),
+          submit: false,
+          row: "terms",
+        }),
+        nf("penalCharges", "Penal interest (%)", {
+          compute: () => p.penalCharges ? p.penalCharges + "%" : "",
+          submit: false,
+          row: "terms",
+        }),
+        nf("fees", "Fees & Charges", {
+          tab: "Fees & Charges",
+          component: SanctionFees,
+          props: { fees: p.fees || [] },
+          default: [],
+          submit: false,
+        }),
+        // The one part that can change: the collateral to add.
         nf("hCollateral", "Collateral to add", { type: "heading" }),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,

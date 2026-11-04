@@ -276,8 +276,8 @@ export function Prepayment() {
     /* Create Prepayment opened at once (human, 2026-11-04: "some data already filled"): the
        facility's receipt with the most balance that can pay one of its disbursements, the
        disbursement with the most principal outstanding, Partial Prepayment, and as the amount the
-       fall in the facility's eligible collateral value, no more than the receipt's balance and the
-       principal outstanding. A suggestion the maker changes; nothing is saved until Confirm. */
+       facility's shortfall (sanctioned amount − updated max loan amount), no more than the receipt's
+       balance and the principal outstanding. A suggestion the maker changes; nothing is saved until Confirm. */
     if (!maker || !f.keyDate || !bySanction) return;
     const options = all
       .filter((r) => r.customer === customer)
@@ -394,12 +394,13 @@ export function Prepayment() {
       {prefill && (
         <p className="notice info pp-handoff" role="status">
           Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo || "—"}
-          {prefill.customerName ? ` (${prefill.customerName})` : ""}: its collateral value fell
+          {prefill.customerName ? ` (${prefill.customerName})` : ""}: its updated max loan amount is short of the sanctioned
+          amount
           {prefill.difference != null ? ` by ₹${num(Math.abs(prefill.difference))}` : ""}
           {prefill.previous != null && prefill.updated != null
-            ? ` (from ₹${num(prefill.previous)} to ₹${num(prefill.updated)})`
+            ? ` (₹${num(prefill.updated)} against ₹${num(prefill.previous)})`
             : ""}
-          . Create Prepayment opens with its disbursement and a suggested amount (the fall, within the
+          . Create Prepayment opens with its disbursement and a suggested amount (the shortfall, within the
           receipt's balance and the principal outstanding); check it before Submit. If it does not open,
           no receipt with a balance can pay this facility yet: select Repay on a request once one can.
         </p>

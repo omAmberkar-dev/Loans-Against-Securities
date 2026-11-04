@@ -245,7 +245,7 @@ export function LifecyclePage() {
           "loans",
         ],
       ],
-      servicing: [["Open margin calls", openMargins.length, "reports/limit-monitoring"]],
+      servicing: [["Open margin calls", openMargins.length, "limits"]],
     })[item.id] || [];
 
   const step =

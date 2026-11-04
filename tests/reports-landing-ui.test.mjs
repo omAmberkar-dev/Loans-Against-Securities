@@ -110,12 +110,15 @@ const VALUES = [
   [15000, 15500],
   [60000, 60000],
 ];
-const MONITORED = VALUES.map((_, i) =>
-  sanction(String(201 + i), "02", String(100601 + i), [line(`TEST-CLASS-${i + 1}`, 10 * (i + 1), 1000)], {
+// Their T003 lines: CollateralValue such that quantity × it × 50% is the value at sanction (VALUES[i][0]).
+const MONITORED = VALUES.map(([was], i) =>
+  sanction(String(201 + i), "02", String(100601 + i), [line(`TEST-CLASS-${i + 1}`, 10 * (i + 1), was == null ? null : (was * 2) / (10 * (i + 1)))], {
     BusinessPartner: `07000020${String(i + 1).padStart(2, "0")}`,
     BusinessPartnerDescription: `Customer ${i + 1}`,
     CreatedOn: `2026-10-${String(11 + i).padStart(2, "0")}`,
     ApplicationId: i === 0 ? "P2026-001" : i === 5 ? "P2026-002" : "",
+    // The sanctioned amount (T001 RequestedAmount): the max loan at sanction; 0 (none in SAP) for 5.
+    LimitAmount: was ?? 0,
   }),
 );
 const LIVE = {
@@ -130,7 +133,23 @@ const LIVE = {
     customerNo: `7000020${String(i + 1).padStart(2, "0")}`,
     customerName: `Customer ${i + 1}`,
     applicationId: i === 0 ? "P2026-001" : i === 5 ? "P2026-002" : `P-OTHER-${i + 1}`,
-    lines: [{ security: `TEST-CLASS-${i + 1}`, name: i === 0 ? "Test Security One" : `Security ${i + 1}`, isin: `INE000TEST${i + 1}`, quantity: 10 * (i + 1), ltvPercent: 50 }],
+    lines: [
+      {
+        security: `TEST-CLASS-${i + 1}`,
+        name: i === 0 ? "Test Security One" : `Security ${i + 1}`,
+        isin: `INE000TEST${i + 1}`,
+        quantity: 10 * (i + 1),
+        ltvPercent: 50,
+        price: now == null ? null : (now * 2) / (10 * (i + 1)),
+        priceTimeIst: now == null ? "" : "2026-11-04 15:25:00",
+        creationPrice: was == null ? null : (was * 2) / (10 * (i + 1)),
+        creationQuantity: 10 * (i + 1),
+        creationLtv: 50,
+        // As SAP stores them on the T003 line.
+        creationTotal: was == null ? null : was * 2,
+        creationMaxLoan: was,
+      },
+    ],
     previous: i < 3 ? { value: was, basis: "run", date: "2026-11-03", runId: "CSR-20261103-BBBBBB" } : { value: was, basis: "sanction", date: `2026-10-${String(11 + i).padStart(2, "0")}`, runId: "" },
     updated:
       now == null
@@ -214,7 +233,20 @@ const TILES = [
   ["collateral-list", "Collateral List", "View and track pledged collateral details."],
   ["sanction-list", "Sanction List", "View approved loan sanctions and facility details."],
   ["drawdown-list", "Drawdown List", "View loan disbursement transactions."],
-  ["limit-monitoring", "Limit Monitoring Report", "Monitor collateral valuation changes against loan exposure."],
+  ["receipt-list", "Receipt List", "View every receipt recorded and its approval status."],
+  ["collection-list", "Collection List", "View the money collected and what is left to allocate."],
+  ["allocation-list", "Allocation List", "View which receipt paid which due, line by line."],
+];
+
+/* Three receipts of customer 0700001001 (amounts in rupees, as the workspace holds them): one
+   pending, one approved and partly allocated, one fully allocated over two dues (T013 lines). */
+const RECEIPTS = [
+  { id: "1000/10000001", srNo: "10000001", companyCode: "1000", customerCode: "0700001001", customerName: "Partner 101", sanctionNo: "100501", disbursementNo: "", purpose: "08", utrType: "R", utrNo: "UTR-PENDING", date: "2026-11-01", amount: 5000, balance: 0, remaining: 5000, status: "Pending", createdBy: "maker", allocations: [], allocationHistory: [] },
+  { id: "1000/10000002", srNo: "10000002", companyCode: "1000", customerCode: "0700001001", customerName: "Partner 101", sanctionNo: "100501", disbursementNo: "", purpose: "08", utrType: "N", utrNo: "UTR-PART", date: "2026-11-02", amount: 10000, balance: 4000, remaining: 4000, unallocated: 4000, status: "Approved", createdBy: "maker", approvedBy: "checker", allocations: [], allocationHistory: [{ allocationNo: "5001", date: "2026-11-03", sanctionNo: "100501", disbursementNo: "70000034", flowType: "1200", flowName: "Interest", payDate: "2026-10-31", amount: 6000, dueAmount: 6000, dueBalance: 0, by: "checker" }] },
+  { id: "1000/10000003", srNo: "10000003", companyCode: "1000", customerCode: "0700001001", customerName: "Partner 101", sanctionNo: "100501", disbursementNo: "", purpose: "06", utrType: "R", utrNo: "UTR-FULL", date: "2026-11-03", amount: 2500, balance: 0, remaining: 0, unallocated: 0, status: "Allocated", createdBy: "maker", approvedBy: "checker", allocatedOn: "2026-11-03", allocations: [], allocationHistory: [
+    { allocationNo: "5002", date: "2026-11-03", sanctionNo: "100501", disbursementNo: "70000035", flowType: "1200", flowName: "Interest", payDate: "2026-11-30", amount: 500, dueAmount: 500, dueBalance: 0, by: "checker" },
+    { allocationNo: "5002", date: "2026-11-03", sanctionNo: "100501", disbursementNo: "70000035", flowType: "1110", flowName: "Principal", payDate: "2026-11-30", amount: 2000, dueAmount: 5000, dueBalance: 3000, by: "checker" },
+  ] },
 ];
 
 /* ── The rule and the data layer, on their own ─────────────────────────────────────────── */
@@ -253,6 +285,7 @@ test("the Limit Monitoring source: the live valuation, with SAP's sanction for t
   assert.equal(r.source, "sap");
   assert.equal(r.valuedAt, "2026-11-04 15:25:00");
   assert.deepEqual(r.previousBases, { run: 3, sanction: 9 });
+  // One record per collateral line (one each here), its prices at creation and now (human, 2026-11-04).
   assert.equal(r.records.length, 12);
   const [first, , , notValued, noBefore] = r.records;
   assert.deepEqual(
@@ -268,10 +301,17 @@ test("the Limit Monitoring source: the live valuation, with SAP's sanction for t
       securityName: first.securityName,
       applicationId: first.applicationId,
       companyCode: first.companyCode,
+      actualPrice: first.actualPrice,
+      updatedPrice: first.updatedPrice,
+      totalAtCreation: first.totalAtCreation,
+      totalNow: first.totalNow,
+      facilityDifference: first.facilityDifference,
+      facilityPrevious: first.facilityPrevious,
+      facilityUpdated: first.facilityUpdated,
       previousBasis: first.previousBasis,
     },
     {
-      id: "1000/201",
+      id: "1000/201|TEST-CLASS-1",
       classId: "TEST-CLASS-1",
       facilityId: "100601",
       previous: 100000,
@@ -282,19 +322,43 @@ test("the Limit Monitoring source: the live valuation, with SAP's sanction for t
       securityName: "Test Security One",
       applicationId: "P2026-001",
       companyCode: "1000",
+      actualPrice: 20000,
+      updatedPrice: 18000,
+      totalAtCreation: 200000,
+      totalNow: 180000,
+      facilityDifference: -10000,
+      facilityPrevious: 100000,
+      facilityUpdated: 90000,
       previousBasis: "run",
     },
   );
+  // The mapping (human, 2026-11-04): from the sanction's T003 line in the sanctions feed: Actual
+  // Price = CollateralValue, Actual Total = quantity × it, Max Loan = that × LTV%; Updated Total =
+  // quantity × FSDB's price. Even when the valuation sends no price of creation.
+  const bare = structuredClone(LIVE);
+  for (const l of bare.loans[0].lines) for (const k of ["creationPrice", "creationQuantity", "creationLtv", "creationTotal", "creationMaxLoan"]) delete l[k];
+  const feed = structuredClone(MONITORED);
+  feed[0].CollateralLines = [{ Security: "TEST-CLASS-1", Quantity: 10, CollateralValue: 20000.5, LtvPct: 40, MaxLoanAmount: 1 }];
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, json: async () => (url.startsWith("/api/collateral-monitoring/live") ? bare : { records: [] }) });
+  const fromT003 = (await loadLimitMonitoring({ sanctions: { records: feed } }, { fresh: true })).records[0];
+  assert.equal(fromT003.actualPrice, 20000.5);
+  assert.equal(fromT003.quantity, 10);
+  assert.equal(fromT003.ltv, 40);
+  assert.equal(fromT003.totalAtCreation, 200005);
+  assert.equal(fromT003.maxLoanAtCreation, 80002);
+  assert.equal(fromT003.updatedPrice, 18000);
+  assert.equal(fromT003.totalNow, 180000);
+  assert.equal(fromT003.maxLoanNow, 72000);
   assert.equal(notValued.updatedCollateralValue, null);
   assert.match(notValued.note, /Valuation unavailable for INE000TEST4/);
   assert.equal(noBefore.previousCollateralValue, null);
-  assert.match(noBefore.note, /no value at sanction/);
+  assert.match(noBefore.note, /no collateral value at creation/);
 });
 
 /* ── The landing ───────────────────────────────────────────────────────────────────────── */
 
 for (const role of ["maker", "checker"]) {
-  test(`Reports & audit (${role}): five tiles, each with its icon, name and description, each opening its report and back`, async (t) => {
+  test(`Reports & audit (${role}): seven tiles (Limit monitoring is a sidebar page), each with its icon, name and description, each opening its report and back`, async (t) => {
     const a = await openApp("reports", role);
     t.after(a.close);
     await a.until(() => a.tile("dpd"), "the tiles");
@@ -303,13 +367,17 @@ for (const role of ["maker", "checker"]) {
       TILES,
     );
     for (const x of a.doc.querySelectorAll(".report-tile")) assert.ok(x.querySelector(".report-tile-icon svg"), "an icon");
+    assert.equal(a.tile("limit-monitoring"), null, "Limit monitoring is in the sidebar, not here");
     assert.equal(a.doc.querySelector(".report-crumb"), null, "no breadcrumb on the landing");
     const opens = {
       dpd: () => a.doc.querySelector('input[aria-label="Month"]'),
       "collateral-list": () => a.table("Collateral List"),
       "sanction-list": () => a.table("Sanction List"),
       "drawdown-list": () => a.table("Drawdown List"),
-      "limit-monitoring": () => a.table("Limit monitoring"),
+      // No receipt in this workspace: the report says so under its criteria.
+      "receipt-list": () => /Receipt List/.test(a.doc.querySelector(".list-report")?.textContent || ""),
+      "collection-list": () => /Collection List/.test(a.doc.querySelector(".list-report")?.textContent || ""),
+      "allocation-list": () => /Allocation List/.test(a.doc.querySelector(".list-report")?.textContent || ""),
     };
     for (const [id, title] of TILES) {
       a.tile(id).click();
@@ -326,10 +394,10 @@ for (const role of ["maker", "checker"]) {
 }
 
 test("Reports & audit: each report's link opens it directly; an unknown one shows the tiles", async (t) => {
-  const a = await openApp("reports/limit-monitoring");
+  const a = await openApp("reports/sanction-list");
   t.after(a.close);
-  await a.until(() => a.table("Limit monitoring"), "Limit Monitoring by its link");
-  assert.equal(a.crumb(), "Limit Monitoring Report");
+  await a.until(() => a.table("Sanction List"), "Sanction List by its link");
+  assert.equal(a.crumb(), "Sanction List");
   a.dom.window.location.hash = "reports";
   await a.until(() => a.tile("dpd"), "the tiles again");
   a.dom.window.location.hash = "reports/no-such-report";
@@ -337,7 +405,7 @@ test("Reports & audit: each report's link opens it directly; an unknown one show
   await a.until(() => a.tile("dpd"), "an unknown report is the tiles");
 });
 
-test("navigation: the sidebar has no Collateral shortfall monitoring; #risk opens the Limit Monitoring Report; other pages unchanged", async (t) => {
+test("navigation: the sidebar has no Collateral shortfall monitoring; Limit monitoring is its own page, #risk opens it; other pages unchanged", async (t) => {
   const a = await openApp("reports/sanction-list");
   t.after(a.close);
   await a.until(() => a.table("Sanction List"), "Sanction List");
@@ -350,14 +418,45 @@ test("navigation: the sidebar has no Collateral shortfall monitoring; #risk open
   assert.equal(a.doc.querySelector(".report-crumb"), null);
   a.dom.window.location.hash = "proposals";
   await a.until(() => nav("Applications & sanctions").getAttribute("aria-current") === "page", "a #page link");
-  a.dom.window.location.hash = "risk";
-  await a.until(() => a.table("Limit monitoring") && nav("Reports & audit").getAttribute("aria-current") === "page", "#risk → Limit Monitoring");
+  // Limit monitoring: its own page in the sidebar (human, 2026-11-04); #risk and the old report link open it.
+  for (const hash of ["risk", "reports/limit-monitoring"]) {
+    a.dom.window.location.hash = "proposals";
+    await a.until(() => nav("Applications & sanctions").getAttribute("aria-current") === "page", "away");
+    a.dom.window.location.hash = hash;
+    await a.until(() => a.table("Limit monitoring") && nav("Limit monitoring").getAttribute("aria-current") === "page", `#${hash} → Limit monitoring`);
+  }
+  assert.equal(a.doc.querySelector(".lm-head h2"), null, "the page's heading is the shell's");
   nav("Reports & audit").click();
   await a.until(() => a.tile("dpd") && !a.table("Limit monitoring"), "the tiles from the sidebar");
   assert.deepEqual(a.errors, []);
 });
 
 /* ── The list reports ──────────────────────────────────────────────────────────────────── */
+
+test("Receipt, Collection and Allocation Lists: every receipt, the money collected, every allocation line; read-only", async (t) => {
+  const a = await openApp("reports/receipt-list", "checker", { receipts: RECEIPTS });
+  t.after(a.close);
+  await a.until(() => a.table("Receipt List")?.querySelectorAll("tbody tr").length === 3, "every receipt");
+  assert.deepEqual(a.facts(), { Receipts: "3", "Total Received": "₹17,500.00", Pending: "1", Approved: "2", "Rejected / Reversed": "0", "Unallocated Balance": "₹4,000.00" });
+  // A row opens the receipt read-only: no Approve from a report, even for the checker.
+  [...a.table("Receipt List").querySelectorAll("tbody tr")].find((tr) => /UTR-PENDING/.test(tr.textContent)).querySelector(".table-link").click();
+  await a.until(() => a.dialog(), "the receipt");
+  assert.equal(a.button("Approve", a.dialog()), undefined, "no decision from a report");
+  a.doc.dispatchEvent(new a.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await a.until(() => !a.dialog(), "closed");
+
+  a.dom.window.location.hash = "reports/collection-list";
+  await a.until(() => a.table("Collection List")?.querySelectorAll("tbody tr").length === 2, "the approved receipts only");
+  assert.deepEqual(a.facts(), { Collections: "2", "Total Collected": "₹12,500.00", "Allocated to Dues": "₹8,500.00", Unallocated: "₹4,000.00", Customers: "1" });
+  assert.ok(!/UTR-PENDING/.test(a.table("Collection List").textContent), "a pending receipt is not collected");
+
+  a.dom.window.location.hash = "reports/allocation-list";
+  await a.until(() => a.table("Allocation List")?.querySelectorAll("tbody tr").length === 3, "one row per allocation line");
+  assert.deepEqual(a.facts(), { "Allocation Lines": "3", "Total Allocated": "₹8,500.00", Receipts: "2", Disbursements: "2" });
+  assert.match(a.table("Allocation List").textContent, /1110 - Principal/);
+  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+  assert.deepEqual(a.errors, []);
+});
 
 /* Each list report: the DPD layout's panels in order, an As of stamp, Apply and Reset. */
 function assertReportLayout(a, title) {
@@ -469,36 +568,47 @@ test("Drawdown List: SAP's drawdowns; KPIs by status, the amount totalled; filte
 /* ── Limit Monitoring Report ──────────────────────────────────────────────────────────── */
 
 const LM = "Limit monitoring";
-const openLm = async (t, role = "checker", { all = true, book, receipts } = {}) => {
-  const a = await openApp("reports/limit-monitoring", role, { sanctions: MONITORED, book, receipts });
+const HEADS = [
+  "",
+  "Facility ID",
+  "Class ID",
+  "Quantity",
+  "Actual Price (₹)",
+  "LTV (%)",
+  "Total Amount (₹)",
+  "Max Loan Amount (₹)",
+  "Sanctioned Amount (₹)",
+  "Updated Price (₹)",
+  "Updated Total Amount (₹)",
+  "Updated Max Loan Amount (₹)",
+  "Status",
+  "Action",
+];
+const facilityRows = (a) => [...(a.table(LM)?.querySelectorAll("tr.lm-facility") || [])];
+const openLm = async (t, role = "checker", { book, receipts } = {}) => {
+  const a = await openApp("limits", role, { sanctions: MONITORED, book, receipts });
   t.after(a.close);
-  await a.until(() => a.rows(LM).length, "rows");
-  // The table's first effects (its page reset) run before a reader could click.
+  await a.until(() => facilityRows(a).length === 12, "every facility");
   await a.pause();
-  // Every facility on one page, unless the test pages through them.
-  if (all) {
-    a.setValue(a.doc.querySelector('select[aria-label="Rows per page"]'), "20");
-    await a.until(() => a.rows(LM).length === 12, "every row");
-  }
   return a;
 };
-const allRows = async (a) => {
-  a.setValue(a.doc.querySelector('select[aria-label="Rows per page"]'), "20");
-  await a.until(() => a.rows(LM).length === 12, "every row");
-  return Object.fromEntries(
-    a.rows(LM).map((tr) => {
+/* By Facility ID: the facility row's cells, its Action, and its collateral rows' cells. */
+const allRows = (a) =>
+  Object.fromEntries(
+    facilityRows(a).map((tr) => {
       const td = [...tr.querySelectorAll("td")];
-      return [td[1].querySelector("b").textContent, { tr, td, button: td[8].querySelector("button") }];
+      const lines = [];
+      for (let n = tr.nextElementSibling; n && n.classList.contains("lm-line"); n = n.nextElementSibling) lines.push([...n.querySelectorAll("td")]);
+      return [td[1].querySelector("b .table-link").textContent, { tr, td, button: td[13].querySelector("button"), lines }];
     }),
   );
-};
 
-test("Limit Monitoring Report: heading, the run's dates, the cards and the columns; Status and Action in columns of their own", async (t) => {
+test("Limit Monitoring Report: heading, the cards, the columns in the business's order; a facility row with its totals over its collaterals", async (t) => {
   const a = await openLm(t);
-  assert.equal(a.doc.querySelector(".lm-head h2").textContent, "Limit Monitoring Report");
-  assert.match(a.doc.querySelector(".lm-head p").textContent, /^Monitor collateral valuation changes and identify facilities requiring attention\.$/);
+  // Its own sidebar page: the shell's heading and description, not the report's.
+  assert.equal(a.doc.querySelector(".lm-head h2"), null);
+  assert.match(a.doc.body.textContent, /against its sanctioned amount; act where it falls short\./, "the page's description");
   assert.match(a.doc.querySelector(".lm-meta").textContent, /Updated: FSDB's price at 04-11-2026 15:25.*Previous: the last daily run's value \(3\), else the value at sanction \(9\)\./);
-  assert.equal(a.doc.querySelector(".lm-sample"), null, "no sample data");
   assert.deepEqual(
     [...a.doc.querySelectorAll(".lm-stats .stat")].map((s) => [s.querySelector("span").textContent, s.querySelector("strong").textContent]),
     [
@@ -508,59 +618,82 @@ test("Limit Monitoring Report: heading, the run's dates, the cards and the colum
       ["No Action Required", "6"],
     ],
   );
-  assert.deepEqual(a.heads(LM), [
-    "Class ID",
-    "Facility ID",
-    "Previous Collateral Value (₹)",
-    "Updated Collateral Value (₹)",
-    "Quantity",
-    "LTV (%)",
-    "Creation Date",
-    "Status",
-    "Action",
-  ]);
+  assert.deepEqual(a.heads(LM), HEADS);
   assert.match(a.doc.querySelector(".lm-unvalued-note").textContent, /2 facilities have no comparison/);
-  const r = await allRows(a);
-  // Facility 100601: its run's lines, its customer, the run's dates under the values.
-  const first = r["100601"].td.map((td) => td.textContent);
-  assert.equal(first[0], "TEST-CLASS-1Test Security One");
-  assert.equal(first[1], "100601Customer 1");
-  assert.equal(first[2], "1,00,000.00Run 03-11-2026");
-  // At sanction: the sanction's creation date alone (human, 2026-11-04).
-  assert.match(r["100607"].td[2].textContent, /\d\.\d{2}\d{2}-\d{2}-\d{4}$/);
-  assert.doesNotMatch(r["100607"].td[2].textContent, /At sanction/);
+  const r = allRows(a);
+  // The root: facility 100601 and its customer, the creation date, its totals at creation and now; no class.
+  const f = r["100601"].td.map((td) => td.textContent);
+  assert.equal(f[1], "100601 · 1 collateralCustomer 1");
+  assert.equal(f[2], "", "the root is the facility only");
+  assert.equal(f[4], "11-10-2026");
+  assert.equal(f[6], "2,00,000.00");
+  // T003's sum, and the previous value the rule compares with when it is a daily run's.
+  assert.equal(f[7], "1,00,000.00");
+  // The sanctioned amount (SAP's T001), and the updated max loan below it: Action Required, by how much.
+  assert.equal(f[8], "1,00,000.00");
+  assert.equal(f[10], "1,80,000.00−20,000.00");
+  assert.equal(f[11], "90,000.00−10,000.00");
+  assert.equal(f[12], "Action RequiredShort by ₹10,000.00");
+  // The two colour groups: at creation (Actual Price … Sanctioned Amount) and now.
+  assert.deepEqual(
+    [...a.table(LM).querySelectorAll("thead th")].map((th) => (th.classList.contains("lm-then") ? "then" : th.classList.contains("lm-now") ? "now" : "")),
+    ["", "", "", "", "then", "then", "then", "then", "then", "now", "now", "now", "", ""],
+  );
+  // Its collateral: the class and ISIN, quantity, the price at creation and now, totals and max loans.
+  const [line] = r["100601"].lines;
+  const l = line.map((td) => td.textContent);
+  assert.equal(r["100601"].lines.length, 1);
+  // The leaf: the collateral, its security and class, quantity, prices, totals and max loans.
+  assert.equal(l[1], "Collateral 1Test Security One");
+  assert.equal(l[2], "TEST-CLASS-1INE000TEST1");
+  assert.equal(l[3], "10");
+  assert.equal(l[4], "20,000.00");
+  assert.equal(l[5], "50%");
+  assert.equal(l[6], "2,00,000.00");
+  assert.equal(l[7], "1,00,000.00");
+  assert.equal(l[8], "", "the sanctioned amount is the facility's");
+  // The valuation's date and time alone, on one line (human, 2026-11-04).
+  assert.equal(l[9], "18,000.00−2,000.0004-11-2026 15:25");
+  assert.equal(l[12], "", "the status is the facility's");
+  assert.equal(line[13].querySelector("button"), null, "the Action is the facility's");
   // The numbers are links, as in the other tables: the class, the facility and its customer.
-  assert.ok(r["100601"].td[0].querySelector("button.table-link"), "Class ID link");
+  assert.ok(line[2].querySelector("button.table-link"), "Class ID link");
   assert.equal(r["100601"].td[1].querySelectorAll("button.table-link").length, 2, "Facility ID and customer links");
-  assert.equal(first[6], "11-10-2026");
   // Every Action cell holds its button alone, so the buttons line up down the column.
   for (const { td } of Object.values(r)) {
-    assert.equal(td[8].querySelectorAll("button").length, 1);
-    assert.equal(td[8].textContent, "Action");
+    assert.equal(td[13].querySelectorAll("button").length, 1);
+    assert.equal(td[13].textContent, "Action");
   }
-  assert.equal(a.table(LM).querySelector("tfoot"), null, "no totals of collateral values");
+  // The tree: a facility closes and opens; Collapse all and Expand all.
+  r["100601"].td[0].querySelector("button").click();
+  await a.until(() => !allRows(a)["100601"].lines.length, "closed");
+  a.button("Expand all").click();
+  await a.until(() => allRows(a)["100601"].lines.length === 1, "opened");
+  a.button("Collapse all").click();
+  await a.until(() => Object.values(allRows(a)).every((x) => !x.lines.length), "all closed");
   assert.deepEqual(a.errors, []);
 });
 
-test("Limit Monitoring Report: lower → enabled, Action Required; equal or higher → disabled; not valued or one run only → disabled, —", async (t) => {
+test("Limit Monitoring Report: updated max loan below the sanctioned amount → enabled, Action Required; equal or above → disabled; not valued or no sanctioned amount → disabled, —", async (t) => {
   const a = await openLm(t);
-  const r = await allRows(a);
+  const r = allRows(a);
   const fell = r["100601"];
   assert.equal(fell.button.disabled, false);
-  assert.equal(fell.td[7].textContent, "Action Required");
-  assert.equal(fell.td[3].querySelector(".lm-change.down").textContent, "−10,000.00");
+  assert.match(fell.td[12].textContent, /^Action Required/);
+  assert.equal(fell.td[11].querySelector(".lm-change.down").textContent, "−10,000.00");
   for (const [id, change] of [["100602", "+10,000.00"], ["100603", "No change"]]) {
     assert.equal(r[id].button.disabled, true, id);
-    assert.equal(r[id].td[7].textContent, "No Action Required", id);
-    assert.equal(r[id].td[3].querySelector(".lm-change").textContent, change, id);
+    assert.equal(r[id].td[12].textContent, "No Action Required", id);
+    assert.equal(r[id].td[11].querySelector(".lm-change").textContent, change, id);
   }
   for (const id of ["100604", "100605"]) {
     assert.equal(r[id].button.disabled, true, id);
-    assert.equal(r[id].td[7].textContent, "—", id);
+    assert.equal(r[id].td[12].textContent, "—", id);
   }
-  assert.match(r["100604"].td[3].textContent, /Not valued/);
-  assert.match(r["100604"].td[3].querySelector("[title]").title, /Valuation unavailable for INE000TEST4/);
-  assert.match(r["100605"].td[2].textContent, /No earlier value/);
+  assert.match(r["100604"].lines[0][9].textContent, /Not valued/);
+  assert.match(r["100604"].lines[0][9].querySelector("[title]").title, /Valuation unavailable for INE000TEST4/);
+  assert.match(r["100605"].td[12].querySelector("[title]").title, /SAP holds no sanctioned amount/);
+  assert.match(r["100605"].lines[0][4].querySelector("[title]").title, /SAP holds no collateral value at creation/);
   // A disabled Action cannot be triggered.
   r["100602"].button.click();
   r["100604"].button.click();
@@ -655,7 +788,7 @@ test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility'
   const a = await openLm(t, "maker", { receipts: [RECEIPT_100607] });
   await choose(a, "100607", "Do Prepayment");
   await a.until(() => a.dom.window.location.hash === "#prepayment" && a.doc.querySelector(".pp-handoff"), "Prepayment");
-  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its collateral value fell by ₹5,000\.00/);
+  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by ₹5,000\.00/);
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
   assert.ok(a.asked.some(([, url]) => url === "/api/sap/prepayment-book?companyCode=1000"));
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
@@ -696,7 +829,7 @@ test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit wit
   assert.deepEqual(quantities, ["10", ""], "the saved line and an empty one");
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent until the maker saves");
   // 100606's sanction is approved: its application opens, as the pop-up says.
-  a.dom.window.location.hash = "reports/limit-monitoring";
+  a.dom.window.location.hash = "limits";
   a.doc.dispatchEvent(new a.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await a.until(() => !a.dialog() && a.rows(LM).length, "back");
   await a.pause();
@@ -709,6 +842,9 @@ test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit wit
   await choose(a, "100606", "Pledge Extra Collateral");
   await a.until(() => a.dom.window.location.hash === "#proposals" && a.dialog(), "the application");
   assert.match(a.dialog().getAttribute("aria-label"), /^Add collateral · Sanction No\. /);
+  // The whole sanction, read only; only the collateral to add can change (human, 2026-11-04).
+  for (const heading of ["Customer and application details", "Collateral pledged on the sanction", "Loan application details", "Collateral to add"])
+    assert.match(a.dialog().textContent, new RegExp(heading), heading);
 });
 
 test("Limit Monitoring Report: a checker can only note an action; no Run now; Refresh values again now", async (t) => {
@@ -730,7 +866,7 @@ test("Limit Monitoring Report: a checker can only note an action; no Run now; Re
 
 test("Limit Monitoring Report: a loading state while valuing, a clear error when SAP / FSDB cannot be reached, and no facility said so", async (t) => {
   let release;
-  const a = await openApp("reports/limit-monitoring", "maker", {
+  const a = await openApp("limits", "maker", {
     sanctions: MONITORED,
     live: () => new Promise((r) => (release = () => r({ ok: false, status: 502, json: async () => ({ error: "SAP could not be reached for the collateral valuation: VPN down." }) }))),
   });
@@ -741,33 +877,25 @@ test("Limit Monitoring Report: a loading state while valuing, a clear error when
   await a.until(() => a.doc.querySelector(".lm .error"), "the error");
   assert.match(a.doc.querySelector(".lm .error").textContent, /^SAP \/ FSDB could not be reached, so the collateral could not be valued: SAP could not be reached for the collateral valuation: VPN down\.$/);
   assert.equal(a.table(LM), null, "no empty rows, no sample data");
-  const b = await openApp("reports/limit-monitoring", "maker", { sanctions: [], live: () => ({ date: "2026-11-04", valuedAt: "", errors: [], loans: [] }) });
+  const b = await openApp("limits", "maker", { sanctions: [], live: () => ({ date: "2026-11-04", valuedAt: "", errors: [], loans: [] }) });
   t.after(b.close);
   await b.until(() => /No facility to monitor/.test(b.doc.body.textContent), "empty");
 });
 
-test("Limit Monitoring Report: search, sort and pages through the shared table", async (t) => {
-  const a = await openLm(t, "checker", { all: false });
-  const facilities = () => a.rows(LM).map((tr) => tr.querySelectorAll("td")[1].querySelector("b").textContent);
-  assert.match(a.doc.querySelector(".lm .table-footer").textContent, /Showing 1–10 of 12/);
-  a.button("Next", a.doc.querySelector(".lm .table-footer")).click();
-  await a.until(() => a.rows(LM).length === 2, "page 2");
-  assert.deepEqual(facilities(), ["100602", "100601"], "the oldest sanctions last");
-  a.button("Previous", a.doc.querySelector(".lm .table-footer")).click();
-  await a.until(() => a.rows(LM).length === 10, "page 1");
-  a.type("Search Limit monitoring", "100604");
-  await a.until(() => a.rows(LM).length === 1, "one facility");
-  a.type("Search Limit monitoring", "Action Required");
-  await a.until(() => a.rows(LM).length === 10, "Action Required and No Action Required");
-  a.type("Search Limit monitoring", "No Action Required");
-  await a.until(() => a.rows(LM).length === 6, "by status");
-  a.type("Search Limit monitoring", "");
-  await a.until(() => a.rows(LM).length === 10, "all again");
-  const sortBy = (label) => [...a.table(LM).querySelectorAll("thead th button")].find((b) => b.textContent.startsWith(label)).click();
-  sortBy("Previous Collateral Value");
-  await a.until(() => facilities()[0] === "100610", "ascending");
-  sortBy("Previous Collateral Value");
-  await a.until(() => facilities()[0] === "100606", "descending");
-  assert.equal([...a.table(LM).querySelectorAll("thead th")].at(-1).querySelector("button"), null, "Action is not a sort");
+test("Limit Monitoring Report: facilities to act on first; search by facility, customer, class or ISIN", async (t) => {
+  const a = await openLm(t, "checker");
+  const facilities = () => facilityRows(a).map((tr) => tr.querySelectorAll("td")[1].querySelector("b .table-link").textContent);
+  assert.deepEqual(facilities().slice(0, 4), ["100601", "100606", "100607", "100609"], "Action Required first");
+  const search = (v) => a.setValue(a.doc.querySelector('input[aria-label="Search the limit monitoring report"]'), v);
+  search("100604");
+  await a.until(() => facilities().length === 1 && facilities()[0] === "100604", "by facility");
+  search("INE000TEST7");
+  await a.until(() => facilities().length === 1 && facilities()[0] === "100607", "by ISIN");
+  search("customer 1");
+  await a.until(() => facilities().length === 4, "by customer: 1, 10, 11, 12");
+  search("nothing like it");
+  await a.until(() => /No facility matches the search/.test(a.table(LM).textContent), "none");
+  search("");
+  await a.until(() => facilities().length === 12, "all again");
   assert.deepEqual(a.errors, []);
 });

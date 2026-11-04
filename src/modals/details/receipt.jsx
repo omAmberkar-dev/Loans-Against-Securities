@@ -93,7 +93,8 @@ export function receiptDetail(workspace) {
   const own = r.createdBy === user.username;
   actions = (
     <>
-      {checker && r.status === "Pending" && (
+      {/* Opened from a report (modal.readOnly, human 2026-11-04): no decision there. */}
+      {checker && r.status === "Pending" && !modal.readOnly && (
         <>
           <Button secondary danger disabled={busy || own} tip={own ? "You submitted this receipt; another user must decide it." : undefined} onClick={() => rejectReceipt(r)}>
             Reject

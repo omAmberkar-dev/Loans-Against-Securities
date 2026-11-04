@@ -31,6 +31,7 @@ const PAGE_ART = {
   proposals: "approval",
   pledging: "collateral",
   loans: "drawdown",
+  limits: "analytics",
   collections: "wallet",
   allocations: "wallet",
   invoicing: "analytics",

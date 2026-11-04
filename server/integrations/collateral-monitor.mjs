@@ -389,6 +389,7 @@ export function monitoringView({ file = storeFile(), env = process.env } = {}) {
  * `errors`: what could not be read for every loan (TPI, FSDB). SAP unreadable throws.
  */
 const LIVE_MS = 60 * 1000;
+const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
 let live = null; // { at, value } — the last answer, for LIVE_MS
 let liveReading = null;
 
@@ -422,7 +423,7 @@ function valueSanctionLines(p, { masterOf, prices }) {
     else if (!rate) problems.push(prices.unavailable.get(isin) || `Valuation unavailable for ${isin}.`);
     if (!Number.isFinite(ltv) || ltv <= 0) problems.push(`${cls}: no LTV on the sanction line or in the collateral master`);
     if (rate && Number.isFinite(ltv) && Number.isFinite(q)) total += Math.round(((q * rate.price * ltv) / 100) * 100);
-    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, priceTimeIst: rate?.timeIst || "" };
+    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, price: rate?.price ?? null, priceTimeIst: rate?.timeIst || "" };
   });
   if (!lines.length) problems.push("The sanction has no collateral lines.");
   if (prices.error) problems.unshift(`FSDB market prices could not be read: ${prices.error}`);
@@ -470,7 +471,27 @@ export async function liveValuation(deps = {}) {
       customerNo: loan.customerNo,
       customerName: loan.customerName,
       applicationId: p.id,
-      lines: lines.map((l) => ({ security: l.security, name: l.name, isin: l.isin, quantity: l.quantity, ltvPercent: l.ltvPercent })),
+      /* Each line with its price now (FSDB) and as the sanction was created (SAP's T003 line:
+         quantity, value of one unit, LTV), for the Limit Monitoring Report's side-by-side (human,
+         2026-11-04). */
+      lines: lines.map((l) => {
+        const at = (p.collateralLines || []).find((c) => unpad(c.securityClass || c.securityId) === unpad(l.security));
+        return {
+          security: l.security,
+          name: l.name,
+          isin: l.isin,
+          quantity: l.quantity,
+          ltvPercent: l.ltvPercent,
+          price: l.price ?? null,
+          priceTimeIst: l.priceTimeIst || "",
+          creationPrice: at?.unitValue ?? null,
+          creationQuantity: at?.quantity ?? null,
+          creationLtv: at?.ltvPercent ?? null,
+          // As SAP stores them on the T003 line: its total (quantity × CollateralValue) and MaxLoanAmount.
+          creationTotal: at?.value ?? null,
+          creationMaxLoan: at?.maxLoanAmount ?? null,
+        };
+      }),
       updated: pledged
         ? { value: v.eligibleValue, basis: "pledged", valuedAt: priced.at(-1) || "", failure: v.eligibleValue == null ? v.failure || "" : "" }
         : { value: own.value, basis: "sanction", valuedAt: priced.at(-1) || "", failure: own.failure, note: v.failure || "" },

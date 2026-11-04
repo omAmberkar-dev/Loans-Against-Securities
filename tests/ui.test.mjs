@@ -179,8 +179,8 @@ test("React screens render and application form persists through the API boundar
           collateral: "Collateral",
           loans: "Loans",
           collections: "Collections",
-          // #risk opens the Limit Monitoring Report since its page was removed (human, 2026-11-04).
-          risk: "Reports",
+          // #risk opens Limit monitoring, a sidebar page of its own (human, 2026-11-04).
+          risk: "Limit monitoring",
           masterdata: "Master data",
           accounting: "SAP accounting",
           reports: "Reports",
