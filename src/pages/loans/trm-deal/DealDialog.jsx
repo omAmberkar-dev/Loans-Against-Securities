@@ -625,8 +625,9 @@ function MoneyMarketStatus({ deal }) {
 
 function Administration({ deal }) {
   const a = adminOf(deal);
+  // Two compact columns, as Structure (human, 2026-11-04): Position Assignment | Assignment.
   return (
-    <>
+    <div className="ftr-sec">
       <Box title="Position Assignment">
         <Row label="Portfolio">
           <Code value={a.portfolio} />
@@ -656,7 +657,7 @@ function Administration({ deal }) {
           </Row>
         </div>
       </Box>
-    </>
+    </div>
   );
 }
 
@@ -808,8 +809,10 @@ function Status({ deal }) {
       <span className="ftr-text">{rest.filter(Boolean).join(" ")}</span>
     </>
   );
+  // Two compact columns, as Structure (human, 2026-11-04): Correspondence and Activity | Transaction.
   return (
-    <>
+    <div className="ftr-sec">
+      <div className="ftr-sec-col">
       <Box title="Correspondence" className="ftr-two">
         <div>
           <Row label="Confirmation">
@@ -834,6 +837,8 @@ function Status({ deal }) {
         </Row>
         <Row label="Entered By">{who(s.entered)}</Row>
       </Box>
+      </div>
+      <div className="ftr-sec-col">
       <Box title="Transaction">
         <Row label="Processing Cat.">
           <Code value={s.processingCategory} />
@@ -850,6 +855,7 @@ function Status({ deal }) {
         <Row label="Created By">{who(s.created)}</Row>
         <Row label="Last Changed By">{who(s.changed)}</Row>
       </Box>
-    </>
+      </div>
+    </div>
   );
 }
