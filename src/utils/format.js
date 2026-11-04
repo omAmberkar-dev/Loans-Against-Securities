@@ -7,12 +7,13 @@
    is blank; the value itself (a total, an export, what is sent) stays as it is. */
 export const isZero = (v) =>
   v === null || v === undefined || v === "" || !Number.isFinite(Number(String(v).replaceAll(",", ""))) || Number(String(v).replaceAll(",", "")) === 0;
+/* An amount as read: Indian grouping, paise only when present, and no "₹" or "INR" beside it
+   (human, 2026-11-04: "any amount in the application, don't show the rupee sign or the INR beside
+   the amount, just show the value"); a label may still name the currency. */
 export const money = (n) =>
   isZero(n)
     ? ""
     : new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
         maximumFractionDigits: 2,
       }).format(n);
 /*
@@ -35,9 +36,9 @@ export const num = (n) =>
 export const pctText = (v) => (isZero(v) ? "" : `${v}%`);
 export const compact = (n) =>
   n >= 1e7
-    ? `₹${(n / 1e7).toFixed(2)} Cr`
+    ? `${(n / 1e7).toFixed(2)} Cr`
     : n >= 1e5
-      ? `₹${(n / 1e5).toFixed(2)} L`
+      ? `${(n / 1e5).toFixed(2)} L`
       : money(n);
 export const day = () => new Date().toISOString().slice(0, 10);
 /*

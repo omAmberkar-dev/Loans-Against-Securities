@@ -152,7 +152,7 @@ export function Prepayment() {
 
   const money = (p) => (crores ? cr(p) : amt(p));
   // The header totals follow Amt: Actual (rupees) or Crores, as the tables do.
-  const kpiMoney = (p) => (crores ? cr(p) : `₹${amt(p)}`);
+  const kpiMoney = (p) => (crores ? cr(p) : `${amt(p)}`);
   const head = (label) => (crores ? `${label} (Cr)` : `${label} (₹)`);
 
   useEffect(() => {
@@ -396,9 +396,9 @@ export function Prepayment() {
           Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo || "—"}
           {prefill.customerName ? ` (${prefill.customerName})` : ""}: its updated max loan amount is short of the sanctioned
           amount
-          {prefill.difference != null ? ` by ₹${num(Math.abs(prefill.difference))}` : ""}
+          {prefill.difference != null ? ` by ${num(Math.abs(prefill.difference))}` : ""}
           {prefill.previous != null && prefill.updated != null
-            ? ` (₹${num(prefill.updated)} against ₹${num(prefill.previous)})`
+            ? ` (${num(prefill.updated)} against ${num(prefill.previous)})`
             : ""}
           . Create Prepayment opens with its disbursement and a suggested amount (the shortfall, within the
           receipt's balance and the principal outstanding); check it before Submit. If it does not open,

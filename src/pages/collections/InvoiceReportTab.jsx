@@ -1481,7 +1481,7 @@ function PostModal({ batches, onCancel, onDone }) {
           >
             {progress
               ? "Posting…"
-              : `Post ${plural(flows, "flow")} · ₹ ${num(amount)}`}
+              : `Post ${plural(flows, "flow")} · ${num(amount)}`}
           </Button>
         </div>
       </footer>

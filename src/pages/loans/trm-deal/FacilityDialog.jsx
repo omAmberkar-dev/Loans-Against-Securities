@@ -27,7 +27,8 @@ import { activeFlowsOf } from "./ftr.js";
 import "./trmDeal.css";
 
 // Blank for none or 0 (human, 2026-11-03), never "0.00 INR".
-const amount = (n, currency) => (isZero(n) ? "" : `${num(n)}${currency ? ` ${currency}` : ""}`);
+// The value only, no currency beside it (human, 2026-11-04).
+const amount = (n) => (isZero(n) ? "" : num(n));
 const same = (a, b) => alphaOut(a) === alphaOut(b);
 
 /** { companyCode, facility } → SAP's facility, its other flows and the drawdowns made on it. */

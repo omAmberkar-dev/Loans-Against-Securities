@@ -95,6 +95,10 @@ export function collateralLinesFromMaster(lines, records, fail) {
   };
 }
 
+/* A sanction's end date when none is entered (human, 2026-11-04: "by default store the end date
+   as 31-12-2999"): the sanction form has no end date; each drawdown has its own. */
+export const SANCTION_END_DATE = "2999-12-31";
+
 /* Whole months from start to end date, the end date counted in and any part month
    rounded up: 25-09-2026 → 24-09-2029 is 36. */
 export function termMonths(startDate, endDate) {

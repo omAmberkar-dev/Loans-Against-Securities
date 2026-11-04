@@ -64,15 +64,15 @@ test("one receipt's breakdown: by what it paid (largest first) and what is left,
   const doc = dom.window.document;
   const [byFlow, byDisbursement] = doc.querySelectorAll(".ab-table");
   assert.deepEqual(rows(byFlow), [
-    ["Principal Repayment (1300)", "₹50,000.00", "50.0%"],
-    ["Interest (1201)", "₹27,500.00", "27.5%"],
-    ["Penal Interest (1450)", "₹10,000.00", "10.0%"],
-    ["Unallocated", "₹12,500.00", "12.5%"],
-    ["Receipt amount", "₹1,00,000.00", "100%"],
+    ["Principal Repayment (1300)", "50,000.00", "50.0%"],
+    ["Interest (1201)", "27,500.00", "27.5%"],
+    ["Penal Interest (1450)", "10,000.00", "10.0%"],
+    ["Unallocated", "12,500.00", "12.5%"],
+    ["Receipt amount", "1,00,000.00", "100%"],
   ]);
   assert.deepEqual(rows(byDisbursement), [
-    ["Disb 70000014", "₹68,250.00", "68.3%"],
-    ["Disb 70000021", "₹19,250.00", "19.3%"],
+    ["Disb 70000014", "68,250.00", "68.3%"],
+    ["Disb 70000021", "19,250.00", "19.3%"],
   ]);
   // The bar: one segment per row above, as wide as its share of the receipt.
   const widths = [...doc.querySelectorAll(".ab-seg")].map((s) => s.style.width);

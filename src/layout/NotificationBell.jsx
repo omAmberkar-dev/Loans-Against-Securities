@@ -24,7 +24,7 @@ const recent = (v) => {
   const t = Date.parse(day(v) + "T00:00:00");
   return !Number.isNaN(t) && Date.now() - t <= RECENT_DAYS * 86400000;
 };
-const amount = (v) => (v == null ? "" : `₹${num(v)}`);
+const amount = (v) => (v == null ? "" : `${num(v)}`);
 
 /* Every notification for this user: { id, kind ("action" | "update"), tone, title, detail, on, open }. */
 export function notificationsOf({ data, user, checker, maker }) {

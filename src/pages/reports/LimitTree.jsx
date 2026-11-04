@@ -215,7 +215,7 @@ export function LimitTree({ rows, onAction }) {
                     <td>
                       <span className="lm-value lm-status">
                         <Status status={f.status} note={f.note} />
-                        {f.status === STATUS.action && <small className="lm-short">Short by ₹{num(f.shortfall)}</small>}
+                        {f.status === STATUS.action && <small className="lm-short">Short by {num(f.shortfall)}</small>}
                       </span>
                     </td>
                     {/* Enabled only when the updated max loan is below the sanctioned amount; the handler refuses otherwise too. */}

@@ -55,7 +55,7 @@ export function eligibleDisbursements(records = []) {
       sanctionNo: String(d.sanctionNo ?? "").trim(),
       transactionNo: String(d.transactionNo ?? "").trim(),
       currency: d.currency || "INR",
-      label: `${d.srNo || d.id}${d.amount != null ? ` · ₹${Number(d.amount).toLocaleString("en-IN")}` : ""}`,
+      label: `${d.srNo || d.id}${d.amount != null ? ` · ${Number(d.amount).toLocaleString("en-IN")}` : ""}`,
     }));
 }
 

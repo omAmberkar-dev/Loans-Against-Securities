@@ -16,7 +16,12 @@ export function drawingPower(s, p) {
   /* What the facility may still draw (human, 2026-10-14): SAP's Max Loan Amount (the
      application row's MaxLoanAmount, collateral value × LTV) less what its approved
      drawdowns have drawn; pending ones are taken off by the drawdown check. */
-  const cover = p.maxLoanAmount ?? round(p.collateralLines.reduce((a, l) => a + (l.maxLoanAmount || 0), 0));
+  const maxLoan = p.maxLoanAmount ?? round(p.collateralLines.reduce((a, l) => a + (l.maxLoanAmount || 0), 0));
+  /* Never more than was sanctioned (human, 2026-11-04: "out of 600000 I have utilised all", so
+     0 is available, not what the collateral's max loan would still allow): the lower of the
+     sanctioned amount and the max loan. */
+  const sanctioned = Number(p.sanction ?? p.requested);
+  const cover = sanctioned > 0 ? Math.min(sanctioned, maxLoan) : maxLoan;
   return round(Math.max(0, cover - v.outstanding));
 }
 export function valuation(

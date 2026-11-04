@@ -8,7 +8,8 @@
  *                   collateral master (ZFS_SD_TRMSECCLASS)
  *   drawdowns       LasDrawdown (ZFS_SD_LASDRAWDOWN): pending until SAP holds its TRM
  *                   deal (TransactionNo), approved once it does
- *   loans           each approved facility's drawn total: the sum of its approved drawdowns
+ *   loans           one per approved drawdown, its principal what is still owed on it: its
+ *                   amount less the principal SAP's dues (ZFS_LAS_WEB_T008) show repaid
  *   customers       SAP's business partners (businessPartnerSet)
  *   receipts        ZFS_LAS_WEB_T007 (LasWebReceipt, ZAPI_FS_LAS_WEB_T007_O4), joined to
  *                   the application of their sanction and the drawdown of their TRM deal;
@@ -40,6 +41,7 @@ import {
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
 import { ALLOCATION_HISTORY_SET, ALLOCATION_SET, flowBalance, flowRemaining } from "../integrations/sap/allocation.mjs";
+import { DUES_FLOWS, INTEREST_FLOW } from "../integrations/sap/invoice-report.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
@@ -178,15 +180,34 @@ export function drawdownFromSap(d, proposals) {
   };
 }
 
-/* The loans the rules value a facility by: one per approved drawdown, on that drawdown's own
-   terms, as SAP holds each drawdown as its own TRM deal (human, 2026-10-30). */
-export const loansFromDrawdowns = (requests) =>
+/* The principal flows of SAP's dues (T008): every due flow but interest. */
+const PRINCIPAL_FLOWS = DUES_FLOWS.filter((f) => f !== INTEREST_FLOW);
+
+/*
+ * The loans the rules value a facility by: one per approved drawdown, on that drawdown's own
+ * terms, as SAP holds each drawdown as its own TRM deal (human, 2026-10-30). Its principal is
+ * what is still owed on it (human, 2026-11-04: "the amount that is being balance from the
+ * particular drawdown and not the entire drawdown amount"): the drawdown amount less what its
+ * principal dues (`dues`, T008 rows as allocationFromSap reads them, matched by company code and
+ * TRM deal) have been paid. The facility's Utilised is the total of these (valuation.mjs).
+ */
+export const loansFromDrawdowns = (requests, dues = []) =>
   requests
     .filter((r) => r.status === "Approved" && r.proposalId)
-    .map((r) => ({
+    .map((r) => {
+      const deal = unpadded(r.sapInstrument?.number),
+        code = r.sapInstrument?.companyCode || "";
+      const repaid = deal
+        ? dues
+            .filter((d) => d.disbursementNo === deal && PRINCIPAL_FLOWS.includes(d.flowType) && (!code || !d.companyCode || d.companyCode === code))
+            .reduce((a, d) => a + Math.max(0, d.flowAmount - d.remaining), 0)
+        : 0;
+      return { r, principal: round(Math.max(0, r.amount - repaid)) };
+    })
+    .map(({ r, principal }) => ({
       id: `LOAN/${r.id}`,
       proposalId: r.proposalId,
-      principal: round(r.amount),
+      principal,
       original: round(r.amount),
       interest: 0,
       accrued: 0,
@@ -283,7 +304,7 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   const feeRows = fees.map(feeFromSap);
   for (const p of s.proposals) p.fees = feeRows.filter((f) => f.belongsTo === BELONGS_TO.sanction && f.srNo === p.sapSrNo);
   for (const r of s.requests) r.fees = feeRows.filter((f) => f.belongsTo === BELONGS_TO.drawdown && f.srNo === r.sapSrNo);
-  s.loans = loansFromDrawdowns(s.requests);
+  s.loans = loansFromDrawdowns(s.requests, allocations.map(allocationFromSap));
   // Newest receipt first: SAP numbers them in order.
   s.receipts = receipts
     .map((r) => receiptFromSap(r, s))

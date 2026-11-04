@@ -88,7 +88,7 @@ export function AllocationBreakdown({ receipt: r }) {
             key={s.key}
             className={`ab-seg ${s.tone}`}
             style={{ width: `${total ? Math.round((s.amount / total) * 10000) / 100 : 0}%` }}
-            title={`${s.label}: ₹${num(rupees(s.amount))} (${share(s.amount, total)})`}
+            title={`${s.label}: ${num(rupees(s.amount))} (${share(s.amount, total)})`}
           />
         ))}
       </div>
@@ -102,7 +102,7 @@ export function AllocationBreakdown({ receipt: r }) {
                   <i className={`ab-dot ${s.tone}`} aria-hidden="true" />
                   {s.label}
                 </td>
-                <td className="num">₹{num(rupees(s.amount))}</td>
+                <td className="num">{num(rupees(s.amount))}</td>
                 <td className="num ab-pct">{share(s.amount, total)}</td>
               </tr>
             ))}
@@ -110,7 +110,7 @@ export function AllocationBreakdown({ receipt: r }) {
           <tfoot>
             <tr>
               <td>Receipt amount</td>
-              <td className="num">₹{num(rupees(total))}</td>
+              <td className="num">{num(rupees(total))}</td>
               <td className="num ab-pct">100%</td>
             </tr>
           </tfoot>
@@ -122,7 +122,7 @@ export function AllocationBreakdown({ receipt: r }) {
               {byDisbursement.map((p) => (
                 <tr key={p.key || "none"}>
                   <td>{p.label}</td>
-                  <td className="num">₹{num(rupees(p.amount))}</td>
+                  <td className="num">{num(rupees(p.amount))}</td>
                   <td className="num ab-pct">{share(p.amount, total)}</td>
                 </tr>
               ))}

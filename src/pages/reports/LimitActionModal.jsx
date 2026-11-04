@@ -47,8 +47,8 @@ export function LimitActionModal({ row, onClose, onSelect, availability = {} }) 
       <div className="modal-body">
         {/* Why the action is offered: the fall, in the table's own figures. */}
         <p className="lm-action-why">
-          The updated max loan amount (₹{num(row.updatedCollateralValue)}) is ₹{num(Math.abs(row.difference))} below
-          the sanctioned amount (₹{num(row.previousCollateralValue)}).
+          The updated max loan amount ({num(row.updatedCollateralValue)}) is {num(Math.abs(row.difference))} below
+          the sanctioned amount ({num(row.previousCollateralValue)}).
         </p>
         <div className="lm-options" role="group" aria-label="Actions">
           {LIMIT_ACTIONS.map(({ id, title, description, icon: Icon }) => {

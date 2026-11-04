@@ -664,7 +664,7 @@ export function CreateReceiptTab() {
               <small>
                 {editing
                   ? `Correct the returned receipt. Its SAP key fields stay unchanged. Checker remarks: ${editing.reason || "—"}`
-                  : `${rows.length} receipt${rows.length === 1 ? "" : "s"} · total ₹${num(total)} · all rows are submitted together for the checker's approval`}
+                  : `${rows.length} receipt${rows.length === 1 ? "" : "s"} · total ${num(total)} · all rows are submitted together for the checker's approval`}
               </small>
               {editing && (
                 <Button
@@ -942,7 +942,7 @@ function PickTable({ head, count, rows, empty }) {
 
 /* A flow's amount with its sign: SAP's direction "-" is money out. */
 const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
-const amountText = (n) => `${n < 0 ? "−" : ""}₹${num(Math.abs(n))}`;
+const amountText = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(n))}`;
 
 function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
   const rows = [...flows].sort((a, b) =>

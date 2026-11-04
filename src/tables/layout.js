@@ -177,7 +177,8 @@ export function totalText(c, rows, unit = "actual") {
     ? totals
         .map(
           ([currency, value]) =>
-            `${explicitCurrency ? currency + " " : ""}${amountText(c, value, unit) || number(amountNumber(c, value, unit))}`,
+            // No "INR" beside an INR total (human, 2026-11-04); another currency, or a mix, is named.
+            `${explicitCurrency && (totals.length > 1 || currency !== "INR") ? currency + " " : ""}${amountText(c, value, unit) || number(amountNumber(c, value, unit))}`,
         )
         .join(" · ")
     : "—";

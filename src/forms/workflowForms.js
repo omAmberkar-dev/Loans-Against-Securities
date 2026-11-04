@@ -142,7 +142,6 @@ export function workflowForms(workspace) {
         : [newLine()],
       requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || "",
-      endDate: existing.endDate || "",
       penalCharges: existing.penalCharges ? existing.penalCharges + "%" : "",
       fees: (existing.fees || []).length
         ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: f.amount > 0 ? indian(f.amount) : "", date: f.date }))
@@ -253,7 +252,7 @@ export function workflowForms(workspace) {
         nf("requested", "Sanction Amount (₹)", {
           type: "amount",
           min: 1,
-          minMessage: "Must be at least ₹1.",
+          minMessage: "Must be at least 1.",
           placeholder: "e.g. 20,00,000 or 20L",
           tip: "Filled with the max loan amount. Type a lower amount to change it; clear it to use the max loan amount again.",
           follow: (v) => v.maxLoanAmount,
@@ -264,15 +263,9 @@ export function workflowForms(workspace) {
               ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
               : "",
         }),
+        /* No end date (human, 2026-11-04): SAP keeps the sanction open-ended, 31-12-2999 (the
+           server's SANCTION_END_DATE); each drawdown has its own end date. */
         nf("startDate", "Start date", { type: "date", default: day(), row: "terms" }),
-        nf("endDate", "End date", {
-          type: "date",
-          row: "terms",
-          check: (v) =>
-            v.startDate && v.endDate && v.endDate < v.startDate
-              ? "Cannot be before the start date."
-              : undefined,
-        }),
         // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
           tip: "Extra interest charged on overdue amounts, up to 50%",
@@ -390,11 +383,6 @@ export function workflowForms(workspace) {
           submit: false,
           row: "terms",
         }),
-        nf("endDate", "End date", {
-          compute: () => (p.endDate ? date(p.endDate) : ""),
-          submit: false,
-          row: "terms",
-        }),
         nf("penalCharges", "Penal interest (%)", {
           compute: () => p.penalCharges ? p.penalCharges + "%" : "",
           submit: false,
@@ -483,7 +471,8 @@ export function workflowForms(workspace) {
     // The drawdown terms a sanction starts the form with.
     const termsFrom = (p) => ({
       startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
-      endDate: p?.endDate || "",
+      // An open-ended sanction (31-12-2999) gives the drawdown no end date: the maker enters it.
+      endDate: p?.endDate && p.endDate < "2999-12-31" ? p.endDate : "",
       // SAP's sanction holds no rate: then the maker enters it.
       rate: p?.rate ? `${p.rate}%` : "",
       // The sanction's frequency as SAP's code ("Monthly" → "01").
@@ -571,7 +560,7 @@ export function workflowForms(workspace) {
         nf("amount", "Drawdown amount (₹)", {
           type: "amount",
           min: 1,
-          minMessage: "Must be at least ₹1.",
+          minMessage: "Must be at least 1.",
           placeholder: "e.g. 5Cr, 25L, 10K",
           // Never more than the sanction may still draw (the server checks the same).
           check: (v) =>

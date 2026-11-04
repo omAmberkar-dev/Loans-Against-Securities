@@ -644,3 +644,13 @@ test("an application with collateral lines is approved against its max loan, not
   s.collateral = s.collateral.filter((c) => c.proposalId !== q.id);
   assert.throws(() => command(s, checker, "proposalAdvance", { id: q.id, approve: true }), /Sanction exceeds eligible collateral value/);
 });
+
+test("a sanction saved with no end date is open-ended: SAP keeps 31-12-2999 (human, 2026-11-04)", () => {
+  const s = seed();
+  const { id } = tx(s, maker, "proposalCreate", { customerId: "C0001", productId: "LAS01", requested: 500000, startDate: "2026-11-04" });
+  const p = s.proposals.find((x) => x.id === id);
+  assert.equal(p.endDate, "2999-12-31");
+  assert.ok(Number.isInteger(p.tenure) && p.tenure > 120, "the open-ended term is not held to 10 years");
+  // An end date entered still holds to 10 years.
+  assert.throws(() => tx(s, maker, "proposalCreate", { customerId: "C0001", productId: "LAS01", requested: 500000, startDate: "2026-11-04", endDate: "2040-11-03" }), /120|at most/i);
+});

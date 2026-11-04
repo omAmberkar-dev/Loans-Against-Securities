@@ -249,7 +249,19 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   feeButton("Delete Marked").click();
   await until(() => feeRows().length === 1 && !feeRows()[0].querySelector('input[type="checkbox"]').checked, "row cleared, still there");
   // Only Flow Type, Amount and Date are typed: no direction or currency input.
-  assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Basis", "Rate (%)", "Amount (₹) *", "Date *"]);
+  const feeHeads = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim());
+  // Rate (%) only while a fee is a percentage of the principal (human, 2026-11-04).
+  assert.deepEqual(feeHeads(), ["", "Flow Type *", "Basis", "Amount (₹) *", "Date *"]);
+  const basis = (v) => {
+    const el = dialog().querySelector('select[aria-label="Basis, fee 1"]');
+    Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  };
+  basis("percent");
+  await until(() => feeHeads().includes("Rate (%)"), "the Rate column with a percentage fee");
+  assert.deepEqual(feeHeads(), ["", "Flow Type *", "Basis", "Rate (%)", "Amount (₹) *", "Date *"]);
+  basis("flat");
+  await until(() => !feeHeads().includes("Rate (%)"), "no Rate column with flat fees only");
   // Code and SAP's description shown ("1901 - Loan: Processing Fees"), only the code kept.
   const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
   await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");

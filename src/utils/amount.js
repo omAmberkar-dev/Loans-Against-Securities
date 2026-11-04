@@ -71,12 +71,12 @@ export const maxLoanAmount = (collateralValue, ltvPercent) =>
     ? null
     : Math.round(collateralValue * ltvPercent) / 100;
 
-/* 1000000 → "10,00,000"; with `symbol`, "₹10,00,000". Paise only when present. */
-export const indian = (n, symbol = false) =>
+/* 1000000 → "10,00,000". Paise only when present. Never a "₹" (human, 2026-11-04: amounts show
+   the value only); a second argument from older callers is ignored. */
+export const indian = (n) =>
   n == null || n === ""
     ? ""
     : new Intl.NumberFormat("en-IN", {
-        ...(symbol ? { style: "currency", currency: "INR" } : {}),
         minimumFractionDigits: 0,
         maximumFractionDigits: 2,
       }).format(n);

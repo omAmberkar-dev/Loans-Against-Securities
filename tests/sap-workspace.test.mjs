@@ -137,3 +137,32 @@ test("a receipt's allocation is its own lines in SAP's history (T013), joined to
   // History not read: no receipt claims to have none.
   assert.equal(workspaceFromSap(rows).receipts[0].allocationHistory, null);
 });
+
+test("a drawdown's utilised amount is what is still owed on it: its amount less the principal SAP's dues show repaid (human, 2026-11-04)", () => {
+  // T008 dues of TRM deal 70000008: principal 1,20,000 of which 50,000 paid, and an interest due
+  // paid in full (not principal); a principal due of another deal counts for that deal only.
+  const due = (deal, flow, amount, paid, over = {}) => ({ Zbukrs: "9990", ZdisburseRfha: deal, Zflow: flow, Zamt: amount, ZaAmt: paid, ZpayDate: "2026-11-30", ...over });
+  const s = workspaceFromSap({
+    applications: [t001("10000048", { Status: "02", SanctionNo: "100036" })],
+    drawdowns: [lasDrawdown("10000051", { TransactionNo: "70000008" }), lasDrawdown("10000053", { TransactionNo: "70000009", DrawdownAmount: 100000 })],
+    partners: [{ partner: "0700000461", name: "UTI Mutual Fund House", customerType: "Organization" }],
+    securities: [{ securityClass: "300041", longName: "Reliance Industries", isin: "INE002A01018", entitySet: "InvestmentCertificate", productType: "26B" }],
+    allocations: [due("70000008", "1110", 120000, 50000), due("70000008", "1200", 1500, 1500), due("70000009", "1110", 100000, 0), due("0070000008", "1140", 10000, 10000, { Zbukrs: "1000" })],
+  });
+  assert.deepEqual(s.loans.map((l) => [l.requestId, l.principal, l.original]), [["9990/10000051", 150000, 200000], ["9990/10000053", 100000, 100000]]);
+});
+
+test("what a facility may still draw never passes its sanctioned amount (human, 2026-11-04)", () => {
+  // Sanctioned 6,00,000 against collateral allowing 6,96,975; 6,00,000 drawn: nothing left.
+  const s = workspaceFromSap({
+    applications: [t001("10000148", { Status: "02", SanctionNo: "100091", RequestedAmount: 600000, MaxLoanAmount: 696975 })],
+    drawdowns: [lasDrawdown("10000160", { SanctionNo: "100091", TransactionNo: "70000020", DrawdownAmount: 600000 })],
+    partners: [{ partner: "0700000461", name: "UTI Mutual Fund House", customerType: "Organization" }],
+    securities: [{ securityClass: "300041", longName: "Reliance Industries", isin: "INE002A01018", entitySet: "InvestmentCertificate", productType: "26B" }],
+  });
+  snapshot(s);
+  assert.equal(drawingPower(s, s.proposals[0]), 0);
+  // Before anything is drawn: the sanctioned amount, not the max loan.
+  s.loans = [];
+  assert.equal(drawingPower(s, s.proposals[0]), 600000);
+});

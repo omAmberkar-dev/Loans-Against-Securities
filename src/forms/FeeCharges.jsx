@@ -142,6 +142,9 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
     const next = latest.current.map((r) => (r.basis === "percent" ? { ...r, amount: percentAmount(r.rate, principalValue) } : r));
     if (next.some((r, i) => r.amount !== latest.current[i].amount)) change(next);
   }, [principalValue, rows.map((r) => `${r.basis}:${r.rate}`).join("|")]);
+  /* The Rate column only while a fee is a percentage (human, 2026-11-04): with every fee a flat
+     amount it is not there. */
+  const showRate = rows.some((r) => r.basis === "percent");
   const toggle = (key) =>
     setMarked((m) =>
       m.includes(key) ? m.filter((k) => k !== key) : [...m, key],
@@ -155,28 +158,32 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
       )}
       <div
         className="table-wrap"
-        style={{ border: "1px solid var(--line)", borderRadius: 6 }}
+        style={{ border: "1px solid var(--line)", borderRadius: 6, overflowX: "hidden" }}
       >
+        {/* Never wider than its panel (human, 2026-11-04: "no horizontal scroll at all"): fixed
+            layout, each column a share of the width, the flow type taking what is left. */}
         <table
-          style={{ tableLayout: "fixed", minWidth: 800 }}
+          style={{ tableLayout: "fixed", width: "100%", minWidth: 0 }}
           aria-label="Fee/Charges"
         >
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }} />
               <th style={cell}>Flow Type *</th>
-              <th style={{ ...cell, width: 150 }}>Basis</th>
-              <th style={{ ...cell, width: 100 }} className="numeric" data-tip="The percentage of the principal, e.g. 1.5">
-                Rate (%)
-              </th>
+              <th style={{ ...cell, width: "19%" }}>Basis</th>
+              {showRate && (
+                <th style={{ ...cell, width: "11%" }} className="numeric" data-tip="The percentage of the principal, e.g. 1.5">
+                  Rate (%)
+                </th>
+              )}
               <th
-                style={{ ...cell, width: 170 }}
+                style={{ ...cell, width: "20%" }}
                 className="numeric"
                 data-tip="Type 10,000, 10K, 1L or 1Cr."
               >
                 Amount (₹) *
               </th>
-              <th style={{ ...cell, width: 160 }}>Date *</th>
+              <th style={{ ...cell, width: "18%" }}>Date *</th>
             </tr>
           </thead>
           <tbody>
@@ -210,6 +217,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                   </td>
                   <td style={cell}>
                     <select
+                      style={{ width: "100%", minWidth: 0 }}
                       aria-label={`Basis, fee ${i + 1}`}
                       value={r.basis || "flat"}
                       onChange={(e) =>
@@ -223,20 +231,21 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                       ))}
                     </select>
                   </td>
-                  <td style={cell}>
-                    {r.basis === "percent" ? (
-                      <input
-                        className="amount"
-                        inputMode="decimal"
-                        aria-label={`Rate (%), fee ${i + 1}`}
-                        placeholder="e.g. 1.5"
-                        value={r.rate}
-                        onChange={(e) => set(r.key, { rate: e.target.value.replace(/[^\d.%]/g, "") })}
-                      />
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
+                  {showRate && (
+                    <td style={cell}>
+                      {r.basis === "percent" && (
+                        <input
+                          className="amount"
+                          inputMode="decimal"
+                          aria-label={`Rate (%), fee ${i + 1}`}
+                          placeholder="e.g. 1.5"
+                          value={r.rate}
+                          onChange={(e) => set(r.key, { rate: e.target.value.replace(/[^\d.%]/g, "") })}
+                          style={{ width: "100%", minWidth: 0 }}
+                        />
+                      )}
+                    </td>
+                  )}
                   <td style={cell}>
                     <input
                       className="amount"
@@ -245,10 +254,11 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                       placeholder={r.basis === "percent" ? "Rate × principal" : "e.g. 10,000 or 10K"}
                       value={r.amount}
                       readOnly={r.basis === "percent"}
+                      style={{ width: "100%", minWidth: 0 }}
                       title={
                         r.basis === "percent"
                           ? principalValue > 0
-                            ? `${r.rate || 0}% of ₹${indian(principalValue)}`
+                            ? `${r.rate || 0}% of ${indian(principalValue)}`
                             : "Enter the principal first"
                           : undefined
                       }
@@ -264,6 +274,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                   <td style={cell}>
                     <input
                       type="date"
+                      style={{ width: "100%", minWidth: 0 }}
                       aria-label={`Date, fee ${i + 1}`}
                       value={r.date}
                       onChange={(e) => set(r.key, { date: e.target.value })}
@@ -273,7 +284,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
               ))
             ) : (
               <tr>
-                <td style={cell} colSpan={6} className="muted">
+                <td style={cell} colSpan={showRate ? 6 : 5} className="muted">
                   No fees or charges. Use + Row to add one.
                 </td>
               </tr>
@@ -286,7 +297,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
               null,
               null,
               null,
-              null,
+              ...(showRate ? [null] : []),
               { key: "amount", export: (r) => parseAmount(r.amount).value },
               null,
             ]}

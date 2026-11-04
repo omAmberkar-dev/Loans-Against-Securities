@@ -947,3 +947,34 @@ code {
 .modal.wide.preview .receipt-preview .rc-history-note {
   margin: 4px 0 0;
 }
+
+/* ── Previews with no sideways scroll (human, 2026-11-04: "remove the horizontal scrolls in the
+   previews too by shrinking the internal spacing ... no overlap allowed at all") ────────────
+   In a record preview and SAP's deal displays a table fills the dialog and no wider: tighter
+   cells and type, the headings and text columns wrapping between words onto a second line
+   where the row is too narrow, amounts and dates still on one line. Nothing is clipped or drawn
+   over another cell; the wrapper keeps its own scroll only as a last resort. */
+.modal.wide:is(.preview, .deal) table {
+  width: 100%;
+  min-width: 0 !important;
+  table-layout: auto;
+}
+.modal.wide:is(.preview, .deal) :is(.table-wrap, .data-table) :is(th, td) {
+  padding: 5px 6px;
+  font-size: 12px;
+}
+.modal.wide:is(.preview, .deal) table :is(th, th button) {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.modal.wide:is(.preview, .deal) table td:not(.numeric, .num, .r, .amount) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.modal.wide:is(.preview, .deal) table .cell-clip {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}

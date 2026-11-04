@@ -92,7 +92,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (amount.error) e.amount = amount.error;
     else if (amount.value == null) e.amount = "Required";
     else if (!(amount.value > 0)) e.amount = "Must be greater than 0";
-    else if (drawable != null && amount.value > drawable) e.amount = `Cannot exceed the ₹${indian(drawable)} this sanction may still draw`;
+    else if (drawable != null && amount.value > drawable) e.amount = `Cannot exceed the ${indian(drawable)} this sanction may still draw`;
     const rate = form.rate.trim().replace(/%$/, "");
     if (rate === "") e.rate = "Required";
     else if (!/^\d+(\.\d+)?$/.test(rate)) e.rate = "Enter a number, e.g. 8.50";

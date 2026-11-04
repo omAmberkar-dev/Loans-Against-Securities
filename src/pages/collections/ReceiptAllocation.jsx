@@ -154,7 +154,7 @@ export function ReceiptAllocation() {
   const head = (label) => (crores ? `${label} (Cr)` : `${label} (₹)`);
   // The header totals, in the unit the Amt toggle picks.
   const total = (v) =>
-    crores ? `${(Number(v || 0) / 1e7).toFixed(2)} Cr` : `₹${num(v)}`;
+    crores ? `${(Number(v || 0) / 1e7).toFixed(2)} Cr` : `${num(v)}`;
 
   /* Every approved receipt LAS can see, with its customer, as the screens show it. */
   const receipts = useMemo(
@@ -1031,7 +1031,7 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
               "Remaining Amount",
               num(sum("remaining")),
               sum("advance") > 0
-                ? `Retained on the receipts · ₹${num(sum("advance"))} held as advance on dues`
+                ? `Retained on the receipts · ${num(sum("advance"))} held as advance on dues`
                 : "Retained on the receipts",
               "",
               receiptDrill(receiptRows.filter((r) => r.remaining > 0)),
@@ -1058,7 +1058,7 @@ function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
         <small className="muted">
           <CheckCircle2 size={14} />
           <span>
-            {count} receipt{s} · ₹{num(sum("allocated"))} to allocate. Confirm
+            {count} receipt{s} · {num(sum("allocated"))} to allocate. Confirm
             posts this allocation to SAP.
           </span>
         </small>
@@ -1241,7 +1241,7 @@ function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
       )}
       <ReviewSection
         title="FIFO allocation of dues"
-        description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.${advance ? ` ₹${num(plan.advance)} beyond the dues is held as an advance on the last due paid (balance +).` : ""}`}
+        description={`${sanctionWise ? "Sanction dues: oldest due date first, then priority" : "Customer dues: oldest disbursement first, then its oldest due"}. Dues through ${date(asOf)}.${advance ? ` ${num(plan.advance)} beyond the dues is held as an advance on the last due paid (balance +).` : ""}`}
       />
       <div className="ra-scroll">
         <table className="ra-t ra-queue" aria-label="FIFO allocation of dues">

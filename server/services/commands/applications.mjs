@@ -27,6 +27,7 @@ import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,
   maxLoanAmount,
+  SANCTION_END_DATE,
   termMonths,
 } from "../loan-application.mjs";
 /* The sanction fields the application form adds. They are optional here so a caller
@@ -119,7 +120,7 @@ function applyLineEdits(p, b, pre) {
     p.ltvPercent = total ? Math.round((maxLoan / total) * 10000) / 100 : 0;
     check(
       blank(b.requested) ? p.requested <= maxLoan : true,
-      `Requested amount cannot exceed the max loan amount of ₹${maxLoan.toLocaleString("en-IN")}.`,
+      `Requested amount cannot exceed the max loan amount of ${maxLoan.toLocaleString("en-IN")}.`,
     );
   }
   if (b.fees !== undefined) p.fees = feesOf(b.fees);
@@ -134,11 +135,12 @@ function applyTermEdits(p, b, pre) {
     p.sanction = p.requested;
     check(
       p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
-      `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
+      `Requested amount cannot exceed the max loan amount of ${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
     );
   }
+  // The form has no end date (human, 2026-11-04): one never set becomes the open-ended default.
   const startDate = blank(b.startDate) ? p.startDate : date(b.startDate),
-    endDate = blank(b.endDate) ? p.endDate : date(b.endDate);
+    endDate = blank(b.endDate) ? p.endDate || SANCTION_END_DATE : date(b.endDate);
   check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
   if (startDate !== p.startDate || endDate !== p.endDate) {
     p.startDate = startDate;
@@ -220,7 +222,10 @@ export const applicationCommands = {
          product id is still accepted from other callers. */
       prod = find(s.products, b.productId === "LAS" ? "LAS01" : productId),
       startDate = optDate(b.startDate),
-      endDate = optDate(b.endDate);
+      /* The sanction form sends no end date (human, 2026-11-04): SAP keeps the open-ended
+         31-12-2999 (SANCTION_END_DATE); each drawdown has its own end date. A caller that
+         sends the tenure instead keeps it, with no end date. */
+      endDate = optDate(b.endDate) || (blank(b.tenure) ? SANCTION_END_DATE : "");
     check(
       !startDate || !endDate || endDate >= startDate,
       "End date cannot be before the start date.",
@@ -228,8 +233,8 @@ export const applicationCommands = {
     /* The loan application form sends neither rate nor tenure: the rate is the loan
        type's own (loan master) and the tenure is the start-to-end term in months. */
     check(
-      !blank(b.tenure) || (startDate && endDate),
-      "Enter the start and end dates.",
+      !blank(b.tenure) || startDate,
+      "Enter the start date.",
     );
     const p = {
       id: id("LAS"),
@@ -241,7 +246,8 @@ export const applicationCommands = {
       tenure: number(
         blank(b.tenure) ? termMonths(startDate, endDate) : b.tenure,
         1,
-        120,
+        // Up to 10 years, except the open-ended default's, which runs to 2999.
+        blank(b.tenure) && endDate === SANCTION_END_DATE ? termMonths(startDate, endDate) : 120,
       ),
       frequency: b.frequency === "Quarterly" ? "Quarterly" : "Monthly",
       repayment: b.repayment === "Installment" ? "Installment" : "Bullet",
@@ -363,7 +369,7 @@ export const applicationCommands = {
     // The requested amount is never more than the collateral allows.
     check(
       p.maxLoanAmount == null || p.requested <= p.maxLoanAmount,
-      `Requested amount cannot exceed the max loan amount of ₹${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
+      `Requested amount cannot exceed the max loan amount of ${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
     );
     check(
       !p.issueStart || !p.issueEnd || p.issueEnd >= p.issueStart,
