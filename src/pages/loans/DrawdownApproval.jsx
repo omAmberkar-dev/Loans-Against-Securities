@@ -267,14 +267,17 @@ function DrawdownDecision({ d }) {
 /* requestDetail (modals/details/request.jsx) returns this for a drawdown record. */
 export function drawdownApprovalDetail(workspace, d) {
   const [text, tone] = STATUS[d.status] || [String(d.status || "").toUpperCase(), "blue"];
+  /* modal.readOnly (the Drawdown List report under Reports & audit): read-only for a checker
+     too, no remarks box and no decision; its modal.view has ModalHost leave out the actions. */
+  const decides = !!workspace.checker && !workspace.modal?.readOnly;
   return {
-    title: workspace.checker ? "Drawdown Approval" : "Drawdown",
+    title: decides ? "Drawdown Approval" : "Drawdown",
     sub: (
       <span className="dd-head">
         {d.srNo ? `Drawdown Request ID ${alphaOut(d.srNo)}` : d.requestId} <Badge tone={tone}>{text}</Badge>
       </span>
     ),
-    body: <DrawdownApprovalBody d={d} canDecide={!!workspace.checker} />,
+    body: <DrawdownApprovalBody d={d} canDecide={decides} />,
     // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).
     tools: <DrawdownMemoButton d={d} />,
     actions: workspace.checker

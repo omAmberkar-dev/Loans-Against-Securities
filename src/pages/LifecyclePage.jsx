@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
@@ -75,7 +74,6 @@ const WORKSPACES = [
   ["pledging", "Collateral pledging", ShieldCheck],
   ["collections", "Collections", ReceiptText],
   ["prepayment", "Prepayment", HandCoins],
-  ["risk", "Margin & risk", Activity],
   ["reports", "Reports & audit", BarChart3],
 ];
 
@@ -247,7 +245,7 @@ export function LifecyclePage() {
           "loans",
         ],
       ],
-      servicing: [["Open margin calls", openMargins.length, "risk"]],
+      servicing: [["Open margin calls", openMargins.length, "reports/limit-monitoring"]],
     })[item.id] || [];
 
   const step =

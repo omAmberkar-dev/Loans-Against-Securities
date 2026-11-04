@@ -6,6 +6,11 @@ import {
   Activity,
   PanelLeftClose,
   PanelLeftOpen,
+  Banknote,
+  CalendarClock,
+  FileCheck2,
+  Gauge,
+  Layers,
 } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -15,6 +20,9 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
 import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
+import { LimitMonitoringReport } from "./reports/LimitMonitoringReport.jsx";
+import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
+import { CollateralListReport, DrawdownListReport, SanctionListReport } from "./reports/SapLists.jsx";
 
 const TREE = [
   {
@@ -70,7 +78,8 @@ const TREE = [
 /* The reports Reports & audit offers for now, to makers and checkers alike (human,
    2026-10-15): the DPD / Ageing Report only. The others stay defined here and on the
    server and return by being listed again; until then the page also leaves out the
-   headline cards, which open them. */
+   headline cards, which open them. Since 2026-11-04 this tree is what the landing's DPD Report
+   tile opens (REPORTS below); the other tiles are their own screens. */
 const SHOWN = new Set(["dpd"]);
 const VISIBLE_TREE = TREE.map((g) => ({
   ...g,
@@ -587,7 +596,26 @@ export function Reports({
     </>
   );
 }
-/* The Reports & audit page: the report tree above, fed from the workspace. */
+/*
+ * The landing's tiles (human, 2026-11-04), in this order. The DPD Report is the screen above (the
+ * report tree, showing the DPD / Ageing Report alone, exactly as before the tiles); the others
+ * are their own screens. The id is the URL's: #reports/<id> opens that report (App.jsx route).
+ */
+const REPORTS = [
+  { id: "dpd", title: "DPD Report", description: "Monitor overdue instalments and days past due.", icon: CalendarClock, tone: "red" },
+  { id: "collateral-list", title: "Collateral List", description: "View and track pledged collateral details.", icon: Layers, tone: "green", Screen: CollateralListReport },
+  { id: "sanction-list", title: "Sanction List", description: "View approved loan sanctions and facility details.", icon: FileCheck2, tone: "blue", Screen: SanctionListReport },
+  { id: "drawdown-list", title: "Drawdown List", description: "View loan disbursement transactions.", icon: Banknote, tone: "navy", Screen: DrawdownListReport },
+  {
+    id: "limit-monitoring",
+    title: "Limit Monitoring Report",
+    description: "Monitor collateral valuation changes against loan exposure.",
+    icon: Gauge,
+    tone: "amber",
+    Screen: LimitMonitoringReport,
+  },
+];
+/* The Reports & audit page: the tiles, or the report the URL names with its breadcrumb. */
 export function ReportsPage() {
   const {
     data,
@@ -603,20 +631,40 @@ export function ReportsPage() {
     cols,
     setModal,
   } = useWorkspace();
+  const report = REPORTS.find((r) => r.id === tab);
+  /* Opening a report is a step in the URL (#reports/<id>), so it can be linked to and Back
+     returns to the tiles; the tab is set at once, the hash change only confirms it. */
+  const openReport = (id) => {
+    setTab(id || "");
+    location.hash = id ? `reports/${id}` : "reports";
+  };
+  if (!report) return <ReportTiles reports={REPORTS} onOpen={openReport} />;
+  const Screen = report.Screen;
   return (
-    <Reports
-      data={data}
-      report={tab}
-      setReport={setTab}
-      customerRows={customerRows}
-      proposalRows={proposalRows}
-      loanRows={loanRows}
-      collateralRows={colRows}
-      customerColumns={cc}
-      proposalColumns={mc}
-      loanColumns={lc}
-      collateralColumns={cols}
-      open={setModal}
-    />
+    <>
+      <ReportCrumb title={report.title} onBack={() => openReport("")} />
+      {Screen ? (
+        <div className="report-layout single">
+          <div className="report-body">
+            <Screen />
+          </div>
+        </div>
+      ) : (
+        <Reports
+          data={data}
+          report={report.id}
+          setReport={openReport}
+          customerRows={customerRows}
+          proposalRows={proposalRows}
+          loanRows={loanRows}
+          collateralRows={colRows}
+          customerColumns={cc}
+          proposalColumns={mc}
+          loanColumns={lc}
+          collateralColumns={cols}
+          open={setModal}
+        />
+      )}
+    </>
   );
 }

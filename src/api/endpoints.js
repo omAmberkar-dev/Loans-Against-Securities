@@ -49,6 +49,10 @@ export const getCollateralMaster = () => request("/sap/collateral-master");
 // events and runs the daily run keeps, and Run now (checker only).
 export const getCollateralMonitoring = () => request("/collateral-monitoring", undefined, { fresh: true });
 export const runCollateralMonitoring = () => request("/collateral-monitoring/run", {});
+// Limit Monitoring's valuation now (read only; the server keeps it 60 s, fresh reads again):
+// { date, valuedAt, loans: [{ loanKey, …, previous, updated }], errors }.
+export const getLiveCollateralValuation = ({ fresh = false } = {}) =>
+  request(`/collateral-monitoring/live${fresh ? "?fresh=1" : ""}`, undefined, { fresh: true });
 export const getFsdbRate = (isin) => request(`/fsdb/rate?${new URLSearchParams({ isin })}`, undefined, { fresh: true });
 export const getFsdbRates = (isins, { refresh = false } = {}) =>
   request(`/fsdb/rates?${new URLSearchParams([...isins.map((i) => ["isin", i]), ...(refresh ? [["refresh", "1"]] : [])])}`, undefined, { fresh: true });

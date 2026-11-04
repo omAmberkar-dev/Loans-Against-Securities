@@ -104,6 +104,37 @@ const RequestId = ({ r, onOpen }) => (
   </button>
 );
 
+/* The register's columns, for the List of Drawdowns and the Drawdown List report (pages/reports/
+   SapLists.jsx): the Drawdown Request ID opens the drawdown (onOpen), the Drawdown No SAP's deal
+   (onDeal). */
+export const drawdownTableCols = ({ onOpen, onDeal }) => {
+  const cell = (r, show, kind) =>
+    kind === "link" ? (
+      <DrawdownNo r={r} onDeal={onDeal} />
+    ) : kind === "request" ? (
+      <RequestId r={r} onOpen={onOpen} />
+    ) : kind === "status" ? (
+      r.status ? (
+        <Badge>{r.status}</Badge>
+      ) : (
+        "–"
+      )
+    ) : kind === "facility" ? (
+      <FacilityLink number={r.facilityNo} companyCode={r.companyCode} empty="–" />
+    ) : (
+      show(r)
+    );
+  return COLS.map(([key, label, show, kind]) => ({
+    key,
+    label,
+    keep: kind === "link" || kind === "request",
+    numeric: kind === "num",
+    amount: kind === "num",
+    render: (r) => cell(r, show, kind),
+    export: kind === "num" ? (r) => r.amount : show,
+  }));
+};
+
 export function DrawdownList({
   drawdowns: rows,
   loading = false,
@@ -129,22 +160,6 @@ export function DrawdownList({
   // The deal whose SAP display is open ({ companyCode, deal }), from a Drawdown No.
   const [deal, setDeal] = useState(null);
   const drawdowns = all.filter((r) => inStatusTab(status, r.status));
-  const cell = (r, k, show, kind) =>
-    kind === "link" ? (
-      <DrawdownNo r={r} onDeal={setDeal} />
-    ) : kind === "request" ? (
-      <RequestId r={r} onOpen={onOpen} />
-    ) : kind === "status" ? (
-      r.status ? (
-        <Badge>{r.status}</Badge>
-      ) : (
-        "–"
-      )
-    ) : kind === "facility" ? (
-      <FacilityLink number={r.facilityNo} companyCode={r.companyCode} empty="–" />
-    ) : (
-      show(r)
-    );
   return (
     <section className="panel">
       <header className="panel-head">
@@ -164,15 +179,7 @@ export function DrawdownList({
         </div>
       )}
       <Table
-        cols={COLS.map(([key, label, show, kind]) => ({
-          key,
-          label,
-          keep: kind === "link" || kind === "request",
-          numeric: kind === "num",
-          amount: kind === "num",
-          render: (r) => cell(r, key, show, kind),
-          export: kind === "num" ? (r) => r.amount : show,
-        }))}
+        cols={drawdownTableCols({ onOpen, onDeal: setDeal })}
         rows={drawdowns}
         name="drawdowns"
         layoutId="drawdown-register"

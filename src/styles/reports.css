@@ -648,3 +648,410 @@
     padding: 12px 10px 8px;
   }
 }
+
+/* The Penal Charges dialog (DpdAgeingReport.jsx PenalBreakdown), human 2026-11-03: no sideways
+   scroll. Its tables fill the dialog: the headings wrap onto two lines (the app-wide rule keeps
+   them on one), the figures stay on one, and the cells are a little tighter. On a phone the frame can still scroll. */
+.dpd-penal-body table {
+  width: 100%;
+  table-layout: auto;
+}
+.dpd-penal-body :where(table) :is(th, th button) {
+  white-space: normal;
+  overflow-wrap: break-word;
+  vertical-align: bottom;
+}
+.dpd-penal-body :is(th, td) {
+  padding-inline: 8px;
+}
+
+/* Reports & audit's landing (pages/reports/ReportTiles.jsx), human 2026-11-04: one white tile per
+   report on the page's grey, as many to a row as fit (one on a phone), each the same height.
+   The tone tints the icon tile only; hover lifts the border, the shadow and the "Open report"
+   line. No gradient, no colour fill. */
+.report-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.report-tiles > li {
+  display: flex;
+  min-width: 0;
+}
+.report-tile {
+  --tone: var(--primary-blue);
+  --tone-soft: var(--primary-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 168px;
+  padding: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+}
+.report-tile.tone-green {
+  --tone: var(--status-success);
+  --tone-soft: var(--status-success-soft);
+}
+.report-tile.tone-amber {
+  --tone: var(--status-warning);
+  --tone-soft: var(--status-warning-soft);
+}
+.report-tile.tone-red {
+  --tone: var(--status-error);
+  --tone-soft: var(--status-error-soft);
+}
+.report-tile.tone-navy {
+  --tone: var(--dark-blue);
+  --tone-soft: var(--status-neutral-soft);
+}
+.report-tile:hover {
+  border-color: var(--primary-soft-border);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-tile,
+  .report-tile:hover {
+    transition: none;
+    transform: none;
+  }
+}
+.report-tile-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--tone-soft);
+  color: var(--tone);
+}
+.report-tile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.report-tile-text strong {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.25;
+}
+.report-tile-text small {
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.report-tile-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  color: var(--primary-blue);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+.report-tile-go svg {
+  transition: transform 0.15s var(--ease);
+}
+.report-tile:hover .report-tile-go svg {
+  transform: translateX(2px);
+}
+
+/* A report's breadcrumb: "Reports & audit" is the way back to the tiles. */
+.report-crumb {
+  margin-bottom: var(--space-4);
+}
+.report-crumb button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-blue);
+  font: inherit;
+  cursor: pointer;
+}
+.report-crumb button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Limit Monitoring Report (pages/reports/LimitMonitoringReport.jsx): its heading card, the
+   cards, the notices, then the table. */
+.lm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  min-width: 0;
+}
+.lm > .panel,
+.lm > .notice,
+.lm > .error,
+.lm > .stats {
+  margin-bottom: 0;
+}
+.lm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.lm-head-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+.lm-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.lm-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--text-xl);
+}
+.lm-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+}
+.lm-head .lm-meta {
+  margin-top: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+.lm-head .button {
+  flex: none;
+}
+.lm-spin {
+  animation: lm-spin 0.9s linear infinite;
+}
+@keyframes lm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lm-busy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+/* The table keeps its columns readable; on a narrow screen it scrolls in its own box. */
+.lm-table {
+  min-width: 1080px;
+}
+.lm-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 240px;
+}
+.lm-stack small {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The updated value over its change from the previous: a red chip down, green up. */
+.lm-value,
+.lm-unvalued {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.lm-unvalued small {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.lm-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+.lm-change.down {
+  background: var(--status-error-soft);
+  color: var(--status-error);
+}
+.lm-change.up {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.lm-change.same {
+  background: var(--status-neutral-soft);
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+/* The Action column holds the button alone (the status has its own column), so the buttons line
+   up down the column whatever a row's status says (human, 2026-11-04). */
+.lm-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  white-space: nowrap;
+}
+.lm-action > .button {
+  flex: none;
+  min-width: 72px;
+  justify-content: center;
+}
+/* A run's date under its value, and an option's note in the Action pop-up. */
+.lm-on {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.lm-option-note {
+  color: var(--primary-blue);
+  font-weight: 550;
+}
+.lm-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.lm-option:disabled .lm-option-note {
+  color: var(--text-secondary);
+}
+
+/* The Action pop-up's three options: one choice, marked by its border and tint. */
+.lm-action-why {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+.lm-options {
+  display: grid;
+  gap: var(--space-2);
+}
+.lm-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.lm-option:hover {
+  border-color: var(--primary-soft-border);
+  background: var(--surface-hover);
+}
+.lm-option.selected {
+  border-color: var(--primary-blue);
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary-blue);
+}
+.lm-option-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: var(--primary-blue);
+}
+.lm-option.selected .lm-option-icon {
+  background: var(--surface);
+}
+.lm-option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lm-option-text strong {
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+.lm-option-text small {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.lm-action-note {
+  margin: var(--space-3) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+@media (max-width: 640px) {
+  .lm-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lm-head {
+    flex-wrap: wrap;
+    padding: var(--space-5);
+  }
+  .report-tile {
+    min-height: 0;
+    padding: var(--space-6);
+  }
+}
+/* The Limit Monitoring heading's buttons: Run valuation now (a checker's) beside Refresh. */
+.lm-head-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The list reports (pages/reports/ListReport.jsx) are the DPD report's layout (.dpd above); only
+   their "As of" stamp in the heading and the wider criteria row are their own. */
+.list-asof {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.list-report .dpd-criteria select {
+  width: 100%;
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}

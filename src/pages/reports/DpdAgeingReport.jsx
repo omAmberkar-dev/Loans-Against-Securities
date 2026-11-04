@@ -852,7 +852,7 @@ function PenalBreakdown({ row, penal: p, keyDate, unit, onClose }) {
       title={`Penal Charges · Disbursement ${alphaOut(row.disbursementNo)}`}
       subtitle={`As of ${date(keyDate)}${row.customerName ? ` · ${row.customerName}` : ""}`}
       onClose={onClose}
-      wide
+      wide="full"
     >
       <div className="modal-body dpd-penal-body">
         {details(

@@ -168,9 +168,10 @@ function reportOf(rows, extra = {}) {
 }
 const REPORT = reportOf(ROWS);
 
-async function openApp(answer, role = "checker") {
+/* Opened by the report's own link (#reports/dpd); #reports itself is the tiles (human, 2026-11-04). */
+async function openApp(answer, role = "checker", hash = "reports/dpd") {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
-    url: "http://localhost/#reports",
+    url: `http://localhost/#${hash}`,
     runScripts: "outside-only",
     pretendToBeVisual: true,
     virtualConsole: new VirtualConsole(),
@@ -233,7 +234,7 @@ async function openApp(answer, role = "checker") {
 
 const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
 
-/* Reports & audit opens on the DPD report; generate it for October 2026 (key date 31-10-2026) as a test run. */
+/* The DPD report's link opens it; generate it for October 2026 (key date 31-10-2026) as a test run. */
 async function generated(a, month = "2026-10") {
   await a.until(() => a.input("Month"), "DPD screen");
   a.type("Month", month);
@@ -242,7 +243,7 @@ async function generated(a, month = "2026-10") {
 }
 
 for (const role of ["maker", "checker"]) {
-  test(`Reports & audit (${role}): the DPD / Ageing Report only, opened at once, the full width; no rail, no other report or its cards`, async () => {
+  test(`Reports & audit (${role}): #reports/dpd opens the DPD / Ageing Report at once, the full width; no rail, no other report or its cards`, async () => {
     const a = await openApp(() => json(200, REPORT), role);
     await a.until(() => a.input("Month"), "DPD screen without a click");
     assert.equal(a.doc.querySelector(".report-tree"), null);
@@ -255,6 +256,21 @@ for (const role of ["maker", "checker"]) {
     await a.pause();
     assert.ok(a.doc.querySelector('.nb-panel[role="dialog"]'), "the notifications panel");
     assert.ok(a.input("Month"));
+    a.dom.window.close();
+  });
+
+  test(`Reports & audit (${role}): the DPD Report tile opens the same screen, the breadcrumb returns to the tiles`, async () => {
+    const a = await openApp(() => json(200, REPORT), role, "reports");
+    await a.until(() => a.doc.querySelector('.report-tile[data-report="dpd"]'), "the tiles");
+    assert.equal(a.input("Month"), null, "no report before a tile is chosen");
+    a.doc.querySelector('.report-tile[data-report="dpd"]').click();
+    await a.until(() => a.input("Month"), "DPD screen");
+    await a.until(() => a.dom.window.location.hash === "#reports/dpd", "the report's link");
+    assert.ok(a.doc.querySelector(".report-layout.single"));
+    assert.equal(a.doc.querySelector(".report-tree"), null);
+    assert.equal(a.doc.querySelector('.report-crumb [aria-current="page"]').textContent, "DPD Report");
+    a.doc.querySelector('.report-crumb button').click();
+    await a.until(() => a.doc.querySelector(".report-tiles") && !a.input("Month"), "back to the tiles");
     a.dom.window.close();
   });
 }

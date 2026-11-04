@@ -20,7 +20,6 @@ import { AllocationsPage } from "./pages/AllocationsPage.jsx";
 import { ApplicationsPage } from "./pages/ApplicationsPage.jsx";
 import { CollateralMasterPage } from "./pages/CollateralMasterPage.jsx";
 import { CollateralPledgingPage } from "./pages/CollateralPledgingPage.jsx";
-import { CollateralShortfallPage } from "./pages/CollateralShortfallPage.jsx";
 import { CollectionsPage } from "./pages/CollectionsPage.jsx";
 import { CustomersPage } from "./pages/CustomersPage.jsx";
 import { InvoicingPage } from "./pages/InvoicingPage.jsx";
@@ -57,25 +56,34 @@ const PAGES = {
   prepayment: PrepaymentPage,
   prepaymentapproval: PrepaymentApprovalPage,
   invoicing: InvoicingPage,
-  // Collateral shortfall monitoring, in the place of the Margin & risk monitor (human, 2026-11-03).
-  risk: CollateralShortfallPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,
   reports: ReportsPage,
   settings: SettingsPage,
 };
+/* The URL hash: "page", or "page/tab" for one screen of a page, so that screen can be linked
+   to and the browser's Back returns from it (Reports & audit's reports: #reports/dpd opens
+   the DPD / Ageing Report, #reports its tiles). A hash with no "/" is a page, as before. */
+const routeOf = (hash) => {
+  const [page, tab = ""] = hash.split("/");
+  // The Collateral shortfall monitoring page was removed (human, 2026-11-04): an old #risk link
+  // opens the Limit Monitoring Report, which reads the same daily valuation run.
+  if (page === "risk") return { page: "reports", tab: "limit-monitoring" };
+  return { page: page || "overview", tab };
+};
+const route = () => routeOf(location.hash.slice(1));
 
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null),
     [checking, setChecking] = useState(true),
     [data, setData] = useState(null),
-    [page, setPage] = useState(location.hash.slice(1) || "overview"),
+    [page, setPage] = useState(() => route().page),
     [modal, setModal] = useState(null),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [tab, setTab] = useState(""),
+    [tab, setTab] = useState(() => route().tab),
     [theme, setTheme] = useState(
       () => localStorage.getItem("las-theme") || "light",
     );
@@ -89,8 +97,9 @@ export function App() {
       .catch(() => {})
       .finally(() => setChecking(false));
     const hash = () => {
-      setPage(location.hash.slice(1) || "overview");
-      setTab("");
+      const r = route();
+      setPage(r.page);
+      setTab(r.tab);
     };
     window.addEventListener("hashchange", hash);
     /* The session cookie is shared by every tab of this browser, so signing in as another role in
@@ -176,8 +185,9 @@ export function App() {
   const go = (p) => {
     setSidebarOpen(false);
     location.hash = p;
-    setPage(p);
-    setTab("");
+    const r = routeOf(p);
+    setPage(r.page);
+    setTab(r.tab);
   };
   async function act(action, payload = {}, close = true) {
     setBusy(true);

@@ -71,7 +71,9 @@ export function workflowForms(workspace) {
      the SAP row's key and party, shown and not changed; everything else is filled in as
      saved and may be changed; the save goes to the same application (proposalEdit /
      proposalResubmit), never a new one. */
-  const proposalForm = (existing = null, resubmit = false) => {
+  /* `extraLine`: the saved lines and one empty line after them, for collateral to add (the Limit
+     Monitoring Report's Pledge Extra Collateral, human 2026-11-04). */
+  const proposalForm = (existing = null, resubmit = false, { extraLine = false } = {}) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
@@ -126,7 +128,9 @@ export function workflowForms(workspace) {
        there 0 is none. The penal interest too (human, 2026-11-03: "wherever the value is 0 keep
        it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. */
     const saved = editing && {
-      collateralLines: (existing.collateralLines || []).length ? existing.collateralLines.map(lineFrom) : [newLine()],
+      collateralLines: (existing.collateralLines || []).length
+        ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine()] : [])]
+        : [newLine()],
       requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || "",
       endDate: existing.endDate || "",
@@ -310,7 +314,7 @@ export function workflowForms(workspace) {
     );
   };
   const newProposal = () => proposalForm();
-  const editProposal = (p, resubmit = false) => proposalForm(p, resubmit);
+  const editProposal = (p, resubmit = false, options) => proposalForm(p, resubmit, options);
   /* A short form: the compact dialog, the two pick lists on the first line and the short
      values (quantity, depository, expiry) beside the reference on the second (human, 2026-11-03). */
   const addCollateral = (pid = "") =>

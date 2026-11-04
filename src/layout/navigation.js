@@ -4,7 +4,6 @@
  * admins) only, "admin" pages to admins (maker and checker both) only.
  */
 import {
-  Activity,
   BadgeCheck,
   BarChart3,
   Building2,
@@ -40,9 +39,6 @@ export const NAV = [
   ["prepayment", "Prepayment", HandCoins],
   // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.
   ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
-  // Replaced the "Margin & risk monitor" (human, 2026-11-03): its in-app pledges and prices are
-  // never filled from SAP. The key stays "risk", so every link to it still lands here.
-  ["risk", "Collateral shortfall monitoring", Activity],
   ["masterdata", "Master data", Layers],
   ["accounting", "SAP accounting", Building2],
   ["reports", "Reports & audit", BarChart3],
@@ -73,11 +69,10 @@ export const DESC = {
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
   prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
-  risk: "Each active loan's pledged securities valued daily at FSDB prices against its outstanding: shortfalls, customer notices and their resolution.",
   masterdata:
     "Approved securities and lending reference data.",
   accounting: "Review balanced accounting entries across the loan book.",
   reports:
-    "Regulatory reporting: days past due and asset classification of the loan book.",
+    "Reports on the loan book: days past due, collateral, sanctions, drawdowns and limit monitoring.",
   settings: "Configure lending policies and review external service readiness.",
 };

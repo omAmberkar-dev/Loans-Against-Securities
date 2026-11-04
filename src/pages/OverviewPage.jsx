@@ -135,7 +135,7 @@ export function OverviewPage() {
                 (p) => data.valuations[p.id].shortfall > 0,
               ).length + " facilities with shortfalls",
               "Run EOD and review margin calls",
-              "risk",
+              "reports/limit-monitoring",
               AlertTriangle,
               "amber",
             ],

@@ -37,6 +37,8 @@ import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
+import { takeHandoff } from "../../utils/handoff.js";
+import { alphaOut } from "../../utils/sapNumber.js";
 import {
   ALLOCATION_METHODS,
   CUSTOM,
@@ -130,8 +132,11 @@ export function Prepayment() {
   const [view, setView] = useState(null);
   // A pushed-back request the maker edits and resubmits.
   const [edit, setEdit] = useState(null);
+  /* A facility handed over by the Limit Monitoring Report's Do Prepayment (human, 2026-11-04):
+     its company code at once, its customer and sanction once the book shows them. */
+  const [prefill] = useState(() => takeHandoff("prepayment") || null);
   const [f, setF] = useState({
-    companyCode: "",
+    companyCode: prefill?.companyCode || "",
     keyDate: today(),
     customer: "",
     sanction: "",
@@ -257,6 +262,17 @@ export function Prepayment() {
       disbursementNo: r.disbursementNo,
     })),
   ];
+  /* The handed-over facility selected as the book names it (its numbers compared without SAP's
+     leading zeros), once; a facility the book does not hold leaves the selection open. */
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!prefill || prefilled.current || !ready) return;
+    prefilled.current = true;
+    const same = (a, b) => !!a && !!b && alphaOut(String(a)) === alphaOut(String(b));
+    const bySanction = known.find((k) => same(k.sanctionNo, prefill.sanctionNo));
+    const customer = bySanction?.customer || known.find((k) => same(k.customer, prefill.customerNo))?.customer || "";
+    setF((x) => ({ ...x, customer, sanction: bySanction?.sanctionNo || "", disbursement: "" }));
+  }, [ready]);
   const listed = (values) => [...new Set(values.filter(Boolean))].sort();
   const names = new Map(
     known
@@ -352,6 +368,14 @@ export function Prepayment() {
 
   return (
     <div className="ra-page pp-page">
+      {prefill && (
+        <p className="notice info pp-handoff" role="status">
+          Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo || "—"}
+          {prefill.customerName ? ` (${prefill.customerName})` : ""}: its collateral value fell
+          {prefill.difference != null ? ` by ₹${num(Math.abs(prefill.difference))}` : ""}. Select Repay on its
+          request to create the prepayment.
+        </p>
+      )}
       <div className="ra-kpis" aria-label="Totals">
         <div>
           <span>Principal Outstanding</span>

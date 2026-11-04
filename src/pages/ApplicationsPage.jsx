@@ -49,7 +49,7 @@ export function ApplicationsPage() {
   ];
   const returned = proposalRows.filter((p) => p.returned);
   const records = sanctions.result?.records || [];
-  const ofStatus = (code) => records.filter((r) => (code === APPROVED ? !r.Status || r.Status === code : r.Status === code));
+  const ofStatus = (code) => records.filter((r) => (code === APPROVED ? isApprovedSanction(r) : r.Status === code));
   const count = (key) =>
     ({ pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
   const applications = (rows, title, subtitle, name) => (
@@ -132,9 +132,12 @@ export function ApplicationsPage() {
 
 const APPROVED = LAS_STATUS.approved,
   REJECTED = LAS_STATUS.rejected;
+/* An approved sanction: Status 02, or none (a row SAP gives without one). Shared with the
+   Sanction List and Collateral List reports (pages/reports/SapLists.jsx). */
+export const isApprovedSanction = (r) => !r.Status || r.Status === APPROVED;
 
 /* Use the workspace's sanction rows; the separate endpoint supports older snapshots. */
-function useSanctions(data) {
+export function useSanctions(data) {
   const [result, setResult] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -164,7 +167,7 @@ const statusLabel = lasStatusLabel;
 /* The request number first, always (human, 2026-10-13). As on the List of Drawdowns (human,
    2026-11-02): the Request Id opens the sanction; the Facility No opens SAP's display of the
    facility, the business partner code SAP's display of the partner. */
-const sanctionCols = [
+export const sanctionCols = [
   {
     key: "SrNo",
     label: "Request Id",
@@ -239,8 +242,9 @@ const keptSanctionCols = sanctionCols.map((c) => (c.key === "PurchaseTransaction
 const lineTransactions = (r) => (r.CollateralLines || []).map((l) => l.Transaction);
 
 /* A sanction's collateral lines as SAP holds them (LasSanctionCollateral); each line's security
-   deal opens SAP's display of it. */
-const collateralLineCols = (companyCode, keepTransaction) => [
+   deal opens SAP's display of it. `companyCode` is the sanction's, or a function of the line
+   for a list whose lines come from several sanctions (the Collateral List report). */
+export const collateralLineCols = (companyCode, keepTransaction) => [
   { key: "Security", label: "Security class" },
   { key: "Quantity", label: "Quantity", render: (l) => (l.Quantity == null ? "" : num(l.Quantity)) },
   { key: "CollateralValue", label: "Value (₹)", amount: false, numeric: true, render: (l) => amount(l.CollateralValue) },
@@ -250,13 +254,13 @@ const collateralLineCols = (companyCode, keepTransaction) => [
     key: "Transaction",
     label: "Purchase Transaction No.",
     keep: keepTransaction,
-    render: (l) => <DealLink number={l.Transaction} companyCode={companyCode} />,
+    render: (l) => <DealLink number={l.Transaction} companyCode={typeof companyCode === "function" ? companyCode(l) : companyCode} />,
     export: (l) => purchaseTransactionText([l.Transaction]),
   },
 ];
 
 /* The sanction records of one status, from GET /api/sanctions (useSanctions). */
-function Sanctions({ result, error, records, title, subtitle, keepTransactions = false }) {
+export function Sanctions({ result, error, records, title, subtitle, keepTransactions = false }) {
   const { data } = useWorkspace();
   const [open, setOpen] = useState(null);
   // Each record with its Purchase Transaction Nos as text, for search, sort and export.
@@ -288,7 +292,7 @@ function Sanctions({ result, error, records, title, subtitle, keepTransactions =
 
 /* An approved sanction. One raised from LAS opens its application, where the maker
    carries it on (fee collection, KYC, agreement, pledges, drawdown). */
-function SanctionDetail({ s, onClose }) {
+export function SanctionDetail({ s, onClose }) {
   const { proposal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
   const approved = !s.Status || s.Status === APPROVED;

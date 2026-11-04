@@ -369,3 +369,135 @@ export function monitoringView({ file = storeFile(), env = process.env } = {}) {
     events: data.events,
   };
 }
+
+/*
+ * Limit Monitoring's live valuation (human, 2026-11-04: "it must show as soon as we are on the
+ * screen"): every monitored loan valued now, read only. The run's own reads and valuation
+ * (readBook, TPI, pricesOf, valueLoan), but nothing else of the run: no email, nothing written to
+ * the store, no lock, no event. The daily run and its schedule are unchanged.
+ *
+ * Each loan: { loanKey, companyCode, srNo, sanctionNo, customerNo, customerName, applicationId,
+ * lines: [{ security, name, isin, quantity, ltvPercent }], previous, updated }.
+ *   updated   { value, basis, valuedAt, failure }: the eligible value now (quantity × FSDB price ×
+ *             LTV). basis "pledged": TPI's pledged lines, as the run values them (valueLoan);
+ *             "sanction": the sanction's own lines (SAP's T003 quantities) when TPI cannot value
+ *             the loan (unreadable, no record, nothing Pledged). value null with `failure` when
+ *             FSDB has no price, or a line no ISIN or LTV.
+ *   previous  { value, basis, date, runId }: basis "run", the latest stored run that valued the
+ *             loan (its eligible value); else "sanction", the eligible value SAP holds on the
+ *             sanction's lines (T003 Quantity × CollateralValue × LtvPct, the value at sanction).
+ * `errors`: what could not be read for every loan (TPI, FSDB). SAP unreadable throws.
+ */
+const LIVE_MS = 60 * 1000;
+let live = null; // { at, value } — the last answer, for LIVE_MS
+let liveReading = null;
+
+const eligibleOfSanction = (p) => {
+  const lines = p.collateralLines || [];
+  if (!lines.length) return null;
+  let total = 0;
+  for (const l of lines) {
+    const q = Number(l.quantity),
+      unit = Number(l.unitValue),
+      ltv = Number(l.ltvPercent);
+    const own = Number.isFinite(q) && Number.isFinite(unit) && Number.isFinite(ltv) && l.unitValue != null && l.ltvPercent != null ? (q * unit * ltv) / 100 : Number(l.maxLoanAmount);
+    if (!Number.isFinite(own)) return null;
+    total += Math.round(own * 100);
+  }
+  return total / 100;
+};
+
+/* The sanction's own lines valued at today's prices: the fallback when TPI cannot value the loan. */
+function valueSanctionLines(p, { masterOf, prices }) {
+  const problems = [];
+  let total = 0;
+  const lines = (p.collateralLines || []).map((l) => {
+    const cls = text(l.securityClass || l.securityId);
+    const m = masterOf(cls);
+    const isin = text(l.isin || m?.isin).toUpperCase();
+    const rate = isin ? prices.rates.get(isin) : null;
+    const ltv = Number(l.ltvPercent ?? m?.ltvPercent);
+    const q = Number(l.quantity);
+    if (!isin) problems.push(`${cls}: no ISIN in the collateral master`);
+    else if (!rate) problems.push(prices.unavailable.get(isin) || `Valuation unavailable for ${isin}.`);
+    if (!Number.isFinite(ltv) || ltv <= 0) problems.push(`${cls}: no LTV on the sanction line or in the collateral master`);
+    if (rate && Number.isFinite(ltv) && Number.isFinite(q)) total += Math.round(((q * rate.price * ltv) / 100) * 100);
+    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, priceTimeIst: rate?.timeIst || "" };
+  });
+  if (!lines.length) problems.push("The sanction has no collateral lines.");
+  if (prices.error) problems.unshift(`FSDB market prices could not be read: ${prices.error}`);
+  return { lines, value: problems.length ? null : total / 100, failure: problems.join(" ") };
+}
+
+export async function liveValuation(deps = {}) {
+  const now = deps.now || Date.now;
+  const day = istDay(now());
+  const book = await (deps.readBook || readBook)({ date: day });
+  const pledging = await (deps.readPledging || readPledging)({}).then(
+    (list) => list,
+    (e) => ({ error: e.message, records: [] }),
+  );
+  const isins = [
+    ...new Set(
+      book.loans.flatMap((l) => {
+        try {
+          return isinsOf(l, pledging, book.masterOf);
+        } catch {
+          return [];
+        }
+      }),
+    ),
+  ];
+  const prices = await pricesOf(isins, { prices: deps.prices, now });
+  const data = readStore(deps.file || storeFile());
+  const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results));
+  const valuedAt = new Date(now()).toISOString();
+  const loans = book.loans.map((loan) => {
+    const p = loan.proposal;
+    const v = valueLoan(loan, { pledging, masterOf: book.masterOf, prices });
+    // Valued as the run values it when TPI gave pledged lines to value; else the sanction's own.
+    const pledged = (v.lines || []).length > 0;
+    const own = pledged ? null : valueSanctionLines(p, { masterOf: book.masterOf, prices });
+    const lines = pledged ? v.lines : own.lines;
+    const priced = lines.map((l) => l.priceTimeIst).filter(Boolean).sort();
+    const run = runs.find((r) => r.results.some((x) => x.loanKey === loan.key && x.eligibleValue != null));
+    const ran = run?.results.find((x) => x.loanKey === loan.key);
+    return {
+      loanKey: loan.key,
+      companyCode: text(loan.companyCode),
+      srNo: loan.srNo,
+      sanctionNo: loan.sanctionNo,
+      customerNo: loan.customerNo,
+      customerName: loan.customerName,
+      applicationId: p.id,
+      lines: lines.map((l) => ({ security: l.security, name: l.name, isin: l.isin, quantity: l.quantity, ltvPercent: l.ltvPercent })),
+      updated: pledged
+        ? { value: v.eligibleValue, basis: "pledged", valuedAt: priced.at(-1) || "", failure: v.eligibleValue == null ? v.failure || "" : "" }
+        : { value: own.value, basis: "sanction", valuedAt: priced.at(-1) || "", failure: own.failure, note: v.failure || "" },
+      previous: run
+        ? { value: ran.eligibleValue, basis: "run", date: run.dateKey, runId: run.runId }
+        : { value: eligibleOfSanction(p), basis: "sanction", date: text(p.approvedOn || p.createdAt).slice(0, 10), runId: "" },
+    };
+  });
+  return {
+    date: day,
+    valuedAt,
+    loans,
+    errors: [pledging.error && `TPI: ${pledging.error}`, prices.error && `FSDB: ${prices.error}`].filter(Boolean),
+  };
+}
+
+/* The live valuation, reused for LIVE_MS (the screen's polling and several viewers read it once);
+   `fresh` reads again now. Readers arriving while it is read share that read. */
+export async function liveValuationCached({ fresh = false } = {}, deps = {}) {
+  const now = deps.now || Date.now;
+  if (!fresh && live && now() - live.at < LIVE_MS) return live.value;
+  if (liveReading) return liveReading;
+  liveReading = liveValuation(deps)
+    .then((value) => {
+      live = { at: now(), value };
+      return value;
+    })
+    .finally(() => (liveReading = null));
+  return liveReading;
+}

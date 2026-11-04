@@ -11,7 +11,7 @@ import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates } from "../controllers/fsdb.controller.mjs";
-import { getCollateralMonitoring, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
+import { getCollateralMonitoring, getLiveValuation, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
@@ -99,6 +99,8 @@ export const routes = [
   // Collateral shortfall monitoring (collateral-monitoring.controller.mjs): the events and runs
   // the daily run keeps, and Run now (checker only, under the scheduler's lock).
   { method: "GET", path: "/api/collateral-monitoring", handler: getCollateralMonitoring },
+  // Limit Monitoring's valuation now: read only (no email, nothing stored), kept 60 s.
+  { method: "GET", path: "/api/collateral-monitoring/live", handler: getLiveValuation },
   { method: "POST", path: "/api/collateral-monitoring/run", handler: postCollateralMonitoringRun },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
