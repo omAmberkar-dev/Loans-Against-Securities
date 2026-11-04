@@ -18,7 +18,7 @@
  */
 import { DomainError } from "../services/index.mjs";
 import { createCustomerForRequest, findByExternalId, sapCustomerService, sapService } from "./sap/customer.mjs";
-import { createRequest, listRequests, markApproved } from "./sap/customer-requests.mjs";
+import { createRequest, fillMissingDematDetails, listRequests, markApproved } from "./sap/customer-requests.mjs";
 
 export const portalCustomerId = (appId) => `PORTAL-${appId}`;
 const str = (v) => String(v ?? "").trim();
@@ -90,13 +90,18 @@ export async function findSapCustomerForApplication(appId, configPath) {
 export const PORTAL_MAKER = "PORTAL";
 
 /* The application's customer in T009 with its SAP partner, approved: the row there, or a new
-   one (created, then marked approved with the partner). Returns { requestId, adopted }. */
+   one (created, then marked approved with the partner). Missing Demat details are filled on an
+   existing row from the portal, without replacing values SAP already holds. */
 export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
   const service = sapService("lasWeb", configPath);
   const bp = str(sapCustomer);
   const { rows } = await listRequests(service, { where: `BusinessPartner eq '${bp.replace(/'/g, "''")}'`, top: 1 });
-  if (rows[0]) return { requestId: str(rows[0].RequestID), adopted: true };
-  const created = await createRequest(service, requestFromApplication(app).values, PORTAL_MAKER);
+  const values = requestFromApplication(app).values;
+  if (rows[0]) {
+    await fillMissingDematDetails(service, rows[0], values, approvedBy);
+    return { requestId: str(rows[0].RequestID), adopted: true };
+  }
+  const created = await createRequest(service, values, PORTAL_MAKER);
   try {
     const approved = await markApproved(service, created.id, { etag: created.etag, businessPartner: bp, approvedBy });
     return { requestId: str(approved.id || created.id), adopted: false };

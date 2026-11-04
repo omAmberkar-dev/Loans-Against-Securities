@@ -364,7 +364,7 @@ export function filterFor({ status, pan, email, city, type, search, open } = {})
   if (status === "Pending") parts.push(`BusinessPartner eq '' and (${code ? `status eq ${lit(code)} or ` : ""}status eq '')`);
   else if (status === "Approved") parts.push(`(${code ? `status eq ${lit(code)} or ` : ""}(status eq '' and BusinessPartner ne ''))`);
   else if (status) parts.push(`status eq ${lit(requiredCode(status))}`);
-  // open: leaves out the rejected and reversed requests, which no longer hold their PAN or email.
+  // open: leaves out the rejected and reversed requests, which no longer hold their PAN.
   if (open) for (const name of ["Rejected", "Reversed"]) if (statusCode(name)) parts.push(`status ne ${lit(statusCode(name))}`);
   if (pan) parts.push(`Pan eq ${lit(String(pan).toUpperCase())}`);
   // Email is the one property LAS writes in lower case (toRow), so it is matched as such.
@@ -385,34 +385,19 @@ async function panTaken(service, pan) {
   return rows[0]?.RequestID || "";
 }
 
-/* The open request (other than `exceptId`) that holds this email, or "": one customer request per
-   email (human, 2026-10-28), by the same rule as the PAN. */
-export async function emailTaken(service, email, exceptId = "") {
-  if (!str(email)) return "";
-  const { rows } = await listRequests(service, { where: filterFor({ email, open: true }), top: 2 });
-  return rows.find((r) => r.RequestID !== exceptId)?.RequestID || "";
-}
-
-export const emailTakenError = (id) =>
-  new DomainError(`A customer request for this email address already exists in SAP (${id}). Use a different email address.`, 400, { field: "vendorEmail" });
-
 /**
  * Creates a request row. Success only when SAP says so (HTTP 201) and the row reads back. If the
  * POST never completed, SAP is asked whether it committed the row rather than the POST being sent
  * again; a request SAP does not hold is reported as not saved.
  */
 export async function createRequest(service, values, createdBy) {
-  /* The three reads in front of the POST do not depend on each other, so they go to SAP
-     together rather than one after another (2026-10-29: every SAP read in front of a save adds
-     to its wait). Still answered in this order: the PAN's refusal, then the email's. */
-  const reads = [panTaken(service, str(values.pan).toUpperCase()), emailTaken(service, values.vendorEmail), readLimits(service)];
+  /* The two reads in front of the POST do not depend on each other, so they go to SAP together. */
+  const reads = [panTaken(service, str(values.pan).toUpperCase()), readLimits(service)];
   for (const r of reads) r.catch(() => {}); // each awaited below; never an unhandled rejection
   const taken = await reads[0];
   if (taken) throw new DomainError(`A customer request for this PAN already exists in SAP (${taken}).`);
-  const emailHolder = await reads[1];
-  if (emailHolder) throw emailTakenError(emailHolder);
   const id = newRequestId();
-  const row = toRow(values, { createdBy, id, limits: await reads[2] });
+  const row = toRow(values, { createdBy, id, limits: await reads[1] });
   const res = await sapRequest(service, "POST", SET, "", row);
   if (res.status === 201 || res.status === 200) {
     // SAP numbers the row itself (seen live 2026-10-19: 1000000009 for LAS's CR… id): read it by SAP's.
@@ -468,6 +453,40 @@ export async function markApproved(service, id, { etag, businessPartner, approve
     throw tell(refusal(res, "update the request"));
   }
   throw tell(refusal(res, "update the request"));
+}
+
+/* Fill only missing Demat Account Details on an existing customer row; never replace SAP's values. */
+export async function fillMissingDematDetails(service, row, values, changedBy) {
+  const patch = Object.fromEntries(
+    Object.entries(DEMAT_COLUMNS)
+      .map(([field, column]) => [column, dematText(values[field])])
+      .filter(([column, value]) => value && !str(row[column])),
+  );
+  if (!Object.keys(patch).length) return row;
+
+  for (const [column, value] of Object.entries(patch))
+    if (value.length > DEMAT_LIMITS[column])
+      throw new DomainError(`SAP's ${column} column holds ${DEMAT_LIMITS[column]} characters; the Demat Account Details from the portal have ${value.length}.`);
+
+  const stamp = localStamp();
+  const write = {
+    ...patch,
+    ChangedBy: changedBy,
+    ChangedDate: stamp.date,
+    ChangedTime: stamp.time,
+  };
+  const matches = (saved) => saved && Object.entries(patch).every(([column, value]) => str(saved[column]) === value);
+  const res = await sapRequest(service, "PATCH", key(row.RequestID), "", write, { "if-match": row["@odata.etag"] || "*" });
+  if (res.status >= 200 && res.status < 300) {
+    const saved = await getRequest(service, row.RequestID);
+    if (matches(saved)) return saved;
+    throw new DomainError(`SAP accepted the Demat Account Details update for request ${row.RequestID}, but the values could not be confirmed by reading the row.`);
+  }
+  if (res.status === 502 || res.status === 412) {
+    const saved = await getRequest(service, row.RequestID).catch(() => null);
+    if (matches(saved)) return saved;
+  }
+  throw refusal(res, `save the Demat Account Details on request ${row.RequestID}`);
 }
 
 /**

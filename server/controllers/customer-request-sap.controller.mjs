@@ -10,8 +10,6 @@ import {
   UNSUPPORTED,
   createRequest,
   decideRequest,
-  emailTaken,
-  emailTakenError,
   filterFor,
   getRequest,
   listRequests,
@@ -74,8 +72,6 @@ export async function resubmitInSap(id, values, user, verifyNewEmail = async () 
   const { rows } = await listRequests(store(), { where: filterFor({ pan }), top: 2 });
   const other = rows.find((r) => r.RequestID !== id);
   if (other) throw new DomainError(`A customer request for this PAN already exists in SAP (${other.RequestID}).`);
-  const emailHolder = await emailTaken(store(), values.vendorEmail, id);
-  if (emailHolder) throw emailTakenError(emailHolder);
   if (String(values.vendorEmail || "").trim().toLowerCase() !== String(request.email || "").trim().toLowerCase()) await verifyNewEmail();
   if (joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, "")) !== String(request.phone || "").trim()) await verifyNewPhone();
   const resubmitted = await decideRequest(store(), id, { etag: request.etag, code: LAS_STATUS.pending, remark: "", by: user.username, values });

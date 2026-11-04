@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
+import { recordInT009 } from "../server/integrations/portal-customer.mjs";
 
 /*
  * Portal applications (server/controllers/portal.controller.mjs, integrations/portal.mjs)
@@ -26,6 +27,10 @@ const DETAILS = {
   pan: "ABCDE1234F",
   email: "acme@example.com",
   contact_no: "+91 98765 43210",
+  demat_id: "IN30012345678901",
+  dp_id: "IN300123",
+  bo_id: "IN30012345678901",
+  depository: "NSDL",
   street: "12 MG Road",
   city: "Bangalore",
   region: "Karnataka",
@@ -188,6 +193,14 @@ test("a document's bytes pass through with the portal's type", async () => {
 
 test("the checker's Approve creates the SAP customer, then approves on the portal", async () => {
   sap.state.existing.length = 0;
+  t009.rows.length = 0;
+  t009.rows.push({
+    RequestID: "1000000023",
+    BusinessPartner: "700000700",
+    Pan: "ZYXWV9876Q",
+    Email: "acme@example.com",
+    status: "01",
+  });
   calls.length = 0;
   const r = await post(checker, { id: 7, role: "checker", action: "approve" });
   assert.equal(r.status, 200);
@@ -203,6 +216,7 @@ test("the checker's Approve creates the SAP customer, then approves on the porta
   const row = t009.rows.find((r) => r.BusinessPartner === created.sapCustomer);
   assert.equal(created.t009RequestId, row.RequestID);
   assert.deepEqual([row.ClientName, row.Pan, row.status, row.CreatedBy, row.ChangedBy, row.MobileNo], ["Acme Industries Private Limited", "ABCDE1234F", "02", "PORTAL", "checker", "+919876543210"]);
+  assert.deepEqual([row.demat_id, row.dp_id, row.bo_id, row.depository], [DETAILS.demat_id, DETAILS.dp_id, DETAILS.bo_id, DETAILS.depository]);
   const rowsBefore = t009.rows.length;
 
   // The portal refuses after SAP: the message names the partner, and Approve again reuses it.
@@ -220,6 +234,29 @@ test("the checker's Approve creates the SAP customer, then approves on the porta
   assert.equal(t009.rows.length, rowsBefore, "no second T009 row");
   assert.equal(again.t009RequestId, row.RequestID);
   assert.equal((await get("getPortalSapCustomer", maker, "id=7")).json().sapCustomer, created.sapCustomer);
+});
+
+test("a reused T009 customer row is completed with Demat details from the portal", async () => {
+  t009.rows.length = 0;
+  t009.writes.length = 0;
+  const existing = {
+    RequestID: "1000000023",
+    BusinessPartner: "700000700",
+    ClientName: "Acme",
+    demat_id: "",
+    dp_id: "",
+    bo_id: "",
+    depository: "",
+    status: "02",
+  };
+  t009.rows.push(existing);
+  t009Sap.state.sets["LasWebTP('1000000023')"] = () => ({ status: 200, body: existing });
+  const result = await recordInT009({ id: 7, legal_name: "Acme", details: DETAILS }, "700000700", "checker");
+  assert.deepEqual(result, { requestId: "1000000023", adopted: true });
+  assert.deepEqual([existing.demat_id, existing.dp_id, existing.bo_id, existing.depository], [DETAILS.demat_id, DETAILS.dp_id, DETAILS.bo_id, DETAILS.depository]);
+  assert.equal(t009.writes.length, 1);
+  assert.equal(t009.writes[0].method, "PATCH");
+  assert.equal(t009.writes[0].payload.demat_id, DETAILS.demat_id);
 });
 
 test("a SAP refusal approves nothing on the portal", async () => {

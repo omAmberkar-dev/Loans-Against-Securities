@@ -54,6 +54,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
         emails.push(JSON.parse(body));
         return json(200, { success: true });
       }
+      if (req.url === "/api/pan/verify") return json(200, { verified: true, data: { name: "Acme Industries Private Limited" } });
       if (req.url.startsWith("/api/email-verification/")) return json(200, { status: "verified", email: "customer@acme.example" });
       // The Customer Onboarding portal's WhatsApp phone verification (PORTAL_API_URL points here too).
       if (req.url === "/vendors/phone-verification/send") return json(200, { success: true, verification_id: `p-${JSON.parse(body).phone}`, resend_available_at: new Date().toISOString() });
@@ -87,6 +88,8 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       },
     }),
   );
+  const verifications = path.join(dir, "verifications.json");
+  writeFileSync(verifications, JSON.stringify({ PAN: `http://127.0.0.1:${shared.address().port}/api/pan/verify` }));
   const dataDir = path.join(dir, "data");
   const port = 3800 + Math.floor(Math.random() * 150);
   const log = [];
@@ -100,6 +103,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       SAP_DS4_100_NIIF_PASSWORD: "secret",
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
+      VERIFICATION_SERVICES_CONFIG: verifications,
       SHARED_SERVICES_URL: `http://127.0.0.1:${shared.address().port}`,
       PORTAL_API_URL: `http://127.0.0.1:${shared.address().port}`,
       NOTIFY_CHECKER_EMAILS: "",
@@ -183,37 +187,40 @@ test("a reversed request appears in the maker queue and can be edited and reappl
   assert.equal(app.lasWeb.state.rows[0].Branch, "Nariman Point");
 });
 
-test("an email an open request already holds is refused on Send request, on the email field, and nothing is written", async (t) => {
+test("different customer requests can be submitted with the same email address", async (t) => {
   const app = await setup(t);
   const maker = await app.as("maker");
   const first = await maker.post("/api/vendor-request/submit", { values: goodValues(), documents: {}, verificationId: "v1" });
   assert.equal(first.r.status, 201);
-  app.lasWeb.state.rows[0].Pan = "ZYXWV9876Q"; // another customer's request, same email: only the email can refuse it
-  const again = await maker.post("/api/vendor-request/submit", { values: goodValues(), documents: {}, verificationId: "v1" });
-  assert.equal(again.r.status, 400);
-  assert.equal(again.json.field, "vendorEmail");
-  assert.match(again.json.error, new RegExp(`email address already exists in SAP \\(${first.json.requestId}\\)`));
-  assert.equal(app.lasWeb.state.posts.length, 1, "no second row");
+  const second = await maker.post("/api/vendor-request/submit", {
+    values: { ...goodValues(), pan: "ZYXWV9876Q", vendorEmail: " CUSTOMER@ACME.EXAMPLE " },
+    documents: {},
+    verificationId: "v1",
+  });
+  assert.equal(second.r.status, 201, JSON.stringify(second.json));
+  assert.notEqual(second.json.requestId, first.json.requestId);
+  assert.equal(app.lasWeb.state.rows.length, 2);
+  assert.ok(app.lasWeb.state.rows.every((row) => row.Email === "customer@acme.example"));
 });
 
-test("a reapplied request cannot take an email another open request holds", async (t) => {
+test("a reapplied request may use an email another open request already uses", async (t) => {
   const app = await setup(t, { statusFields: true });
   const maker = await app.as("maker");
   const checker = await app.as("checker");
   const sent = await maker.post("/api/vendor-request/submit", { values: goodValues(), documents: {}, verificationId: "v1" });
   const id = sent.json.requestId;
   await checker.post("/api/command", { action: "customerRequestReturn", payload: { id, remarks: "Please correct the address details.", items: ["Address details"] } });
-  app.lasWeb.state.rows.push({ ...app.lasWeb.state.rows[0], RequestID: "CRB0000001", Pan: "ZYXWV9876Q", Email: "other@acme.example", status: "01", __v: 1 });
+  app.lasWeb.state.rows.push({ ...app.lasWeb.state.rows[0], RequestID: "CRB0000001", Pan: "ZYXWV9876Q", Email: "customer@acme.example", status: "01", __v: 1 });
   const reapplied = await maker.post("/api/vendor-request/submit", {
     requestId: id,
-    values: { ...goodValues(), vendorEmail: "Other@Acme.example" },
+    values: goodValues(),
     documents: {},
     verificationId: "v2",
   });
-  assert.equal(reapplied.r.status, 400, JSON.stringify(reapplied.json));
-  assert.equal(reapplied.json.field, "vendorEmail");
-  assert.match(reapplied.json.error, /\(CRB0000001\)/);
-  assert.equal(app.lasWeb.state.rows[0].status, "04", "the returned request is untouched");
+  assert.equal(reapplied.r.status, 200, JSON.stringify(reapplied.json));
+  assert.equal(reapplied.json.resubmitted, true);
+  assert.equal(app.lasWeb.state.rows[0].status, "01");
+  assert.equal(app.lasWeb.state.rows[0].Email, "customer@acme.example");
 });
 
 test("a SAP failure on Send request is an error: no row, no email, no local copy", async (t) => {

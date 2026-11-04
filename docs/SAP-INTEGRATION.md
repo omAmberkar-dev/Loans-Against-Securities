@@ -49,6 +49,12 @@ string. `status` takes the codes in `requestCodes.status` of `config/sap-custome
 (confirmed 2026-10-19: `01` Pending, `02` Approved, `03` Rejected, `04` Reversed); a row with a
 blank or unknown code is Approved when it has a `BusinessPartner`, else Pending.
 
+Portal customer approvals are also recorded in `LasWebTP` with the SAP `BusinessPartner`. LAS
+copies the portal's Demat Account Details to this row; if a row for that partner already exists
+without them, the next portal SAP-customer sync fills only the blank Demat fields. Collateral
+pledging reads the Demat ID from this row by `BusinessPartner`, not from the SAP business-partner
+record or the portal directly.
+
 The checker's actions (`server/controllers/customer-request-sap.controller.mjs`), each a `PATCH` of the
 row with its ETag and `ChangedBy/Date/Time`:
 

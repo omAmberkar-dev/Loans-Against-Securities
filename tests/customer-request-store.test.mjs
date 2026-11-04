@@ -8,7 +8,6 @@ import {
   DEMAT_LIMITS,
   LIMITS,
   createRequest,
-  emailTaken,
   filterFor,
   getRequest,
   limitsFromMetadata,
@@ -270,26 +269,13 @@ test("the same PAN again is refused before anything is written", async (t) => {
   assert.equal(fake.state.posts.length, 2);
 });
 
-test("the same email again is refused before anything is written, case and spaces aside", async (t) => {
+test("different customer requests may use the same email address", async (t) => {
   const fake = await lasWeb(t);
   const first = await createRequest(fake.service, values(), "maker");
-  await assert.rejects(
-    () => createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: " OPS@acme.EXAMPLE " }), "maker"),
-    (e) => e.status === 400 && e.field === "vendorEmail" && e.message.includes(`email address already exists in SAP (${first.id})`),
-  );
-  assert.equal(fake.state.posts.length, 1);
-  assert.ok(await createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: "accounts@zyxwv.example" }), "maker"));
+  const second = await createRequest(fake.service, values({ pan: "ZYXWV9876Q", vendorEmail: " OPS@acme.EXAMPLE " }), "maker");
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.email, "ops@acme.example");
   assert.equal(fake.state.posts.length, 2);
-});
-
-test("a rejected or reversed request does not hold its email: a fresh request may use it", async (t) => {
-  const fake = await lasWeb(t);
-  const first = await createRequest(fake.service, values(), "maker");
-  await setStatus(fake.service, first.id, { etag: first.etag, status: "Rejected", changedBy: "checker" });
-  const second = await createRequest(fake.service, values({ pan: "ZYXWV9876Q" }), "maker");
-  assert.equal(second.status, "Pending");
-  assert.equal(await emailTaken(fake.service, "ops@acme.example"), second.id);
-  assert.equal(await emailTaken(fake.service, "ops@acme.example", second.id), "", "the request itself does not count");
 });
 
 test("SAP refusing create says why, and nothing is kept: no false success", async (t) => {
