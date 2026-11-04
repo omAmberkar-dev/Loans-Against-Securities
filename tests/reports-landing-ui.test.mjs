@@ -437,7 +437,7 @@ test("Receipt, Collection and Allocation Lists: every receipt, the money collect
   const a = await openApp("reports/receipt-list", "checker", { receipts: RECEIPTS });
   t.after(a.close);
   await a.until(() => a.table("Receipt List")?.querySelectorAll("tbody tr").length === 3, "every receipt");
-  assert.deepEqual(a.facts(), { Receipts: "3", "Total Received": "₹17,500.00", Pending: "1", Approved: "2", "Rejected / Reversed": "0", "Unallocated Balance": "₹4,000.00" });
+  assert.deepEqual(a.facts(), { Receipts: "3", "Total Received": "17,500.00", Pending: "1", Approved: "2", "Rejected / Reversed": "0", "Unallocated Balance": "4,000.00" });
   // A row opens the receipt read-only: no Approve from a report, even for the checker.
   [...a.table("Receipt List").querySelectorAll("tbody tr")].find((tr) => /UTR-PENDING/.test(tr.textContent)).querySelector(".table-link").click();
   await a.until(() => a.dialog(), "the receipt");
@@ -447,12 +447,12 @@ test("Receipt, Collection and Allocation Lists: every receipt, the money collect
 
   a.dom.window.location.hash = "reports/collection-list";
   await a.until(() => a.table("Collection List")?.querySelectorAll("tbody tr").length === 2, "the approved receipts only");
-  assert.deepEqual(a.facts(), { Collections: "2", "Total Collected": "₹12,500.00", "Allocated to Dues": "₹8,500.00", Unallocated: "₹4,000.00", Customers: "1" });
+  assert.deepEqual(a.facts(), { Collections: "2", "Total Collected": "12,500.00", "Allocated to Dues": "8,500.00", Unallocated: "4,000.00", Customers: "1" });
   assert.ok(!/UTR-PENDING/.test(a.table("Collection List").textContent), "a pending receipt is not collected");
 
   a.dom.window.location.hash = "reports/allocation-list";
   await a.until(() => a.table("Allocation List")?.querySelectorAll("tbody tr").length === 3, "one row per allocation line");
-  assert.deepEqual(a.facts(), { "Allocation Lines": "3", "Total Allocated": "₹8,500.00", Receipts: "2", Disbursements: "2" });
+  assert.deepEqual(a.facts(), { "Allocation Lines": "3", "Total Allocated": "8,500.00", Receipts: "2", Disbursements: "2" });
   assert.match(a.table("Allocation List").textContent, /1110 - Principal/);
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
   assert.deepEqual(a.errors, []);
@@ -480,8 +480,8 @@ test("Sanction List: Approved by default; criteria by company code, customer, da
   assert.equal(a.rows("Sanction List").length, 2, "the two approved");
   assert.deepEqual(a.facts(), {
     Sanctions: "2",
-    "Total Sanctioned Amount": "₹8.00 L",
-    "Total Utilised": "₹2.00 L",
+    "Total Sanctioned Amount": "8.00 L",
+    "Total Utilised": "2.00 L",
     Customers: "2",
     "Average LTV": "45.00%",
   });
@@ -526,8 +526,8 @@ test("Collateral List: one row per line of the approved sanctions; KPIs, total v
   assert.deepEqual(a.facts(), {
     "Collateral Lines": "3",
     "Total Quantity": "160",
-    "Total Collateral Value": "₹4.20 L",
-    "Total Max Eligible Loan": "₹2.10 L",
+    "Total Collateral Value": "4.20 L",
+    "Total Max Eligible Loan": "2.10 L",
     "Distinct Securities": "2",
   });
   const foot = a.totals("Collateral List").join("|");
@@ -536,7 +536,7 @@ test("Collateral List: one row per line of the approved sanctions; KPIs, total v
   a.type("Security class", "TEST-CLASS-2");
   a.button("Apply").click();
   await a.until(() => a.rows("Collateral List").length === 1, "by security");
-  assert.equal(a.facts()["Total Collateral Value"], "₹1.20 L");
+  assert.equal(a.facts()["Total Collateral Value"], "1.20 L");
   assert.deepEqual(a.errors, []);
 });
 
@@ -546,7 +546,7 @@ test("Drawdown List: SAP's drawdowns; KPIs by status, the amount totalled; filte
   await a.until(() => a.rows("Drawdown List").length, "rows");
   assertReportLayout(a, "Drawdown List");
   assert.equal(a.rows("Drawdown List").length, 2, "every status, not a tab");
-  assert.deepEqual(a.facts(), { Drawdowns: "2", "Total Drawdown Amount": "₹1.00 L", Pending: "1", Approved: "1", Reversed: "0", Rejected: "0" });
+  assert.deepEqual(a.facts(), { Drawdowns: "2", "Total Drawdown Amount": "1.00 L", Pending: "1", Approved: "1", Reversed: "0", Rejected: "0" });
   assert.ok(a.totals("Drawdown List").some((c) => /1,00,000/.test(c)));
   a.type("Customer", "700001002");
   a.button("Apply").click();
@@ -633,7 +633,7 @@ test("Limit Monitoring Report: heading, the cards, the columns in the business's
   assert.equal(f[8], "1,00,000.00");
   assert.equal(f[10], "1,80,000.00−20,000.00");
   assert.equal(f[11], "90,000.00−10,000.00");
-  assert.equal(f[12], "Action RequiredShort by ₹10,000.00");
+  assert.equal(f[12], "Action RequiredShort by 10,000.00");
   // The two colour groups: at creation (Actual Price … Sanctioned Amount) and now.
   assert.deepEqual(
     [...a.table(LM).querySelectorAll("thead th")].map((th) => (th.classList.contains("lm-then") ? "then" : th.classList.contains("lm-now") ? "now" : "")),
@@ -788,14 +788,14 @@ test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility'
   const a = await openLm(t, "maker", { receipts: [RECEIPT_100607] });
   await choose(a, "100607", "Do Prepayment");
   await a.until(() => a.dom.window.location.hash === "#prepayment" && a.doc.querySelector(".pp-handoff"), "Prepayment");
-  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by ₹5,000\.00/);
+  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by 5,000\.00/);
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
   assert.ok(a.asked.some(([, url]) => url === "/api/sap/prepayment-book?companyCode=1000"));
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
 });
 
 /* Facility 100607 (customer 0700002007, its value down ₹5,000): one disbursement with ₹2,00,000 of
-   principal ahead and one receipt with ₹3,000 of balance for its sanction. Amounts in paise. */
+   principal ahead and one receipt with 3,000 of balance for its sanction. Amounts in paise. */
 const BOOK_100607 = {
   disbursements: [{ companyCode: "1000", customer: "0700002007", customerName: "Customer 7", sanctionNo: "100607", disbursementNo: "7000001" }],
   flows: [{ companyCode: "1000", disbursementNo: "7000001", flowType: "1110", dueDate: "2099-12-31", balance: 20000000, amount: 20000000, posted: false }],

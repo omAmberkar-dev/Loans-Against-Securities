@@ -68,6 +68,34 @@ export function flowBalance(r) {
   return r.ZaFull === true ? Math.max(0, b) : Math.min(0, b);
 }
 export const flowRemaining = (r) => Math.max(0, -flowBalance(r));
+
+/*
+ * A TRM flow's settlement, from SAP's dues (ZFS_LAS_WEB_T008 rows of its company code) (human,
+ * 2026-11-04: "the cash flows that are knocked off have a tag of paid and the others unpaid"):
+ * what approved receipts have paid of its due (same deal, flow type and pay or due date; only an
+ * approved receipt is allocated): "paid" with nothing left, "partial" with some paid and some
+ * left, else "unpaid"; null when the dues could not be read (`rows` null), so nothing is claimed.
+ */
+export function flowSettlement(flow, rows) {
+  if (!Array.isArray(rows)) return null;
+  const day = (v) => text(v).slice(0, 10);
+  const due = rows.find(
+    (r) =>
+      unpadded(r.ZdisburseRfha) === unpadded(flow.deal) &&
+      text(r.Zflow) === text(flow.flowType) &&
+      (!flow.companyCode || text(r.Zbukrs) === text(flow.companyCode)) &&
+      ((day(r.ZpayDate) && day(r.ZpayDate) === day(flow.paymentDate)) || (day(r.ZdueDate) && day(r.ZdueDate) === day(flow.dueDate))),
+  );
+  if (!due || !(paise(due.Zamt) > 0)) return "unpaid";
+  if (flowRemaining(due) === 0) return "paid";
+  return flowAllocated(due) > 0 ? "partial" : "unpaid";
+}
+/* A company code's dues (T008), for flowSettlement; null when SAP cannot be read. */
+export const readCompanyDues = (allocation, companyCode) =>
+  readAll(allocation, ALLOCATION_SET, `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`, "dues").catch((e) => {
+    console.error(`SAP_DUES_READ_FAILED ${e.message}`);
+    return null;
+  });
 export const flowAdvance = (r) => Math.max(0, flowBalance(r));
 
 /*

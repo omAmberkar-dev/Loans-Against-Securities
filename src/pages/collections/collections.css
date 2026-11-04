@@ -1682,3 +1682,113 @@
   padding: 6px 14px;
   gap: 6px;
 }
+
+/* The cashflow's tags (human, 2026-11-04): Paid once SAP's dues show it knocked off, Unpaid
+   otherwise, and a prepayment its own. */
+.rc-flow-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.rc-flow-tag.paid {
+  border-color: var(--status-success-border);
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.rc-flow-tag.unpaid {
+  border-color: var(--status-error-border);
+  background: var(--status-error-soft);
+  color: var(--status-error);
+}
+.rc-flow-tag.partial {
+  border-color: var(--status-warning-border);
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+.rc-flow-tag.pending {
+  border-color: var(--status-neutral-border);
+  background: var(--status-neutral-soft);
+  color: var(--status-neutral);
+}
+.rc-flow-tag.prepay {
+  border-color: #c9b8f0;
+  background: #f3eefe;
+  color: #5b3cb0;
+}
+/* No sideways scroll in the drawer and every cell on one line (human, 2026-11-04: "if needed
+   expand the pull screen, don't have a 2nd line for the same description"): the drawer is wider
+   and the cells tighter. */
+.rc-drawer {
+  width: min(800px, 96vw);
+}
+.rc-flow-scroll {
+  overflow-x: hidden;
+}
+.rc-flow-table th,
+.rc-flow-table td {
+  padding: 6px 7px;
+}
+.rc-flow-table th,
+.rc-flow-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* Headings as written, in Title Case, never forced to capitals (human, 2026-11-04), each
+   aligned as its column's values are: text left, amounts right, priority and status centred. */
+.rc-flow-table thead th {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11.5px;
+}
+.rc-flow-table .mid {
+  text-align: center;
+}
+/* Compact (human, 2026-11-04: "shrink the gaps so it is compact"): less air in the drawer's
+   head, body and trail, and tighter rows; nothing wraps or overlaps. */
+.rc-drawer .rc-drawer-head {
+  gap: 10px;
+  padding: 14px 16px 12px;
+}
+.rc-drawer .rc-drawer-head h2 {
+  margin: 2px 0 1px;
+  font-size: 16px;
+}
+.rc-drawer .rc-drawer-body {
+  padding: 10px 12px;
+}
+.rc-drawer .rc-flow-trail,
+.rc-drawer .rc-flow-ask {
+  margin-bottom: 8px;
+}
+.rc-drawer .rc-flow-table th,
+.rc-drawer .rc-flow-table td {
+  padding: 4px 6px;
+  line-height: 1.35;
+}
+.rc-drawer .rc-flow-tag {
+  padding: 1px 7px;
+}
+/* Columns as wide as their values, no stretched gaps (human, 2026-11-04: "the gap between flow
+   description and amount is more, reduce it"): the table hugs its content and the drawer hugs
+   the table, never narrower than its header needs nor wider than the window. */
+.rc-drawer {
+  width: fit-content;
+  min-width: min(520px, 96vw);
+  max-width: 96vw;
+}
+.rc-drawer .rc-flow-scroll {
+  width: fit-content;
+  max-width: 100%;
+}
+.rc-drawer .rc-flow-table {
+  width: auto;
+}
+.rc-drawer .rc-flow-table th,
+.rc-drawer .rc-flow-table td {
+  padding: 4px 8px;
+}

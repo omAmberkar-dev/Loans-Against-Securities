@@ -339,7 +339,7 @@ test("Post to Finance: a SAP test run per deal first, the other flows TBB1 may p
   assert.match(text, /SAP test run: 0 FI documents/);
   assert.match(text, /SAP may also post:1106 – Loan Given: Disbursement due 14-10-2026, 5,000\.00 \(money paid out, the disbursement\)/);
   // Amount with GST: 12.74 + 84.93 + 1,000 + 180.
-  const confirm = c.buttonLike(/^Post 3 flows · ₹ 1,277\.67$/, c.dialog());
+  const confirm = c.buttonLike(/^Post 3 flows · 1,277\.67$/, c.dialog());
   assert.ok(confirm && !confirm.disabled);
   confirm.click();
 

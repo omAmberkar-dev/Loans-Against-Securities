@@ -171,7 +171,7 @@ test("subtotal groups are complete across pages; units, collapse and CSV follow 
   );
   assert.match(
     a.doc.querySelectorAll(".table-subtotal")[0].textContent,
-    /INR 45.00/,
+    /INR subtotals*45.00/,
   );
   assert.equal(
     a.doc.querySelectorAll("tbody tr:not(.table-group):not(.table-subtotal)")

@@ -405,11 +405,11 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.until(() => raTabs()[0].textContent === "To Be Allocated 1", "one to be allocated");
   assert.match(c.doc.querySelector(".ra-kpis").textContent, /Total Receipts1/);
   // The header totals follow the Amt toggle: rupees, then crores.
-  assert.match(c.doc.querySelector(".ra-kpis").textContent, new RegExp(`Total Received Amount₹${num(receiptAmount).replace(/[.]/g, "\\.")}`));
+  assert.match(c.doc.querySelector(".ra-kpis").textContent, new RegExp(`Total Received Amount${num(receiptAmount).replace(/[.]/g, "\\.")}`));
   c.doc.querySelector('.ra-unit').querySelectorAll("button")[1].click();
   await c.until(() => /Total Received Amount0\.00 Cr/.test(c.doc.querySelector(".ra-kpis").textContent), "header in crores");
   c.doc.querySelector('.ra-unit').querySelectorAll("button")[0].click();
-  await c.until(() => /Total Received Amount₹/.test(c.doc.querySelector(".ra-kpis").textContent), "header in rupees");
+  await c.until(() => /Total Received Amount/.test(c.doc.querySelector(".ra-kpis").textContent), "header in rupees");
   // The dues fell due before the receipt's date: it can be allocated at once.
   const rowAllocate = () => c.doc.querySelector(".rc-row-action");
   await c.until(() => rowAllocate() && !rowAllocate().disabled, "eligible");

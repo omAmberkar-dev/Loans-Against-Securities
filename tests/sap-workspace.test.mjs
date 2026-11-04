@@ -166,3 +166,15 @@ test("what a facility may still draw never passes its sanctioned amount (human, 
   s.loans = [];
   assert.equal(drawingPower(s, s.proposals[0]), 600000);
 });
+
+test("a cashflow line is Paid once its T008 due has nothing left, Unpaid otherwise, nothing claimed without T008 (human, 2026-11-04)", async () => {
+  const { flowSettlement } = await import("../server/integrations/sap/allocation.mjs");
+  const flow = { companyCode: "9990", deal: "70000008", flowType: "1200", paymentDate: "2026-11-30", dueDate: "2026-11-30" };
+  const due = (paid, over = {}) => ({ Zbukrs: "9990", ZdisburseRfha: "0070000008", Zflow: "1200", ZpayDate: "2026-11-30", Zamt: 1500, ZaAmt: paid, ...over });
+  assert.equal(flowSettlement(flow, [due(1500)]), "paid");
+  assert.equal(flowSettlement(flow, [due(500)]), "partial");
+  assert.equal(flowSettlement(flow, [due(0)]), "unpaid");
+  assert.equal(flowSettlement(flow, [due(1500, { Zflow: "1120" })]), "unpaid", "another flow type's due is not this one");
+  assert.equal(flowSettlement(flow, []), "unpaid");
+  assert.equal(flowSettlement(flow, null), null);
+});

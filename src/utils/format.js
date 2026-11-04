@@ -14,6 +14,7 @@ export const money = (n) =>
   isZero(n)
     ? ""
     : new Intl.NumberFormat("en-IN", {
+        minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       }).format(n);
 /*

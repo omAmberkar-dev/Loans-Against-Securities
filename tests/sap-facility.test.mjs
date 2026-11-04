@@ -686,7 +686,7 @@ test("collateral lines are the collateral master's securities, lent against at t
     refused([{ ...line, productType: "26B" }], /must be Equity \(23C\) or Mutual Fund \(23B\)/);
     refused([line, line], /already listed/);
     // The requested amount can never exceed the max loan (2,22,00,000 here).
-    assert.throws(() => command(structuredClone(s), maker, "proposalCreate", { ...b, requested: 22200001 }, pre), /Requested amount cannot exceed the max loan amount of ₹2,22,00,000/);
+    assert.throws(() => command(structuredClone(s), maker, "proposalCreate", { ...b, requested: 22200001 }, pre), /Requested amount cannot exceed the max loan amount of 2,22,00,000/);
     command(structuredClone(s), maker, "proposalCreate", { ...b, requested: 22200000 }, pre);
     refused([{ ...line, collateralValue: 0 }], /collateral value above zero/);
     refused([{ ...line, quantity: 0 }], /quantity above zero/);

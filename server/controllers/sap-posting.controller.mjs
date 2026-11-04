@@ -21,6 +21,7 @@ import { sendJson } from "../http/response.mjs";
 import { postJournalEntry } from "../integrations/sap/accounting-document.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
+import { flowSettlement, readCompanyDues } from "../integrations/sap/allocation.mjs";
 import { lasDeals, postInvoiceFlows, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
 import { customerMail, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
@@ -33,8 +34,12 @@ function checkerOnly(user, message = "Only a checker can post to SAP.") {
 
 export async function getTreasuryFlows({ res, url }) {
   const q = url.searchParams;
-  const flows = await readDealFlows(sapService("trmFlowPost"), { companyCode: q.get("companyCode"), deal: q.get("deal") });
-  return sendJson(res, 200, { source: "sap", flows });
+  // Each flow with its settlement (paid / unpaid) from SAP's dues (T008); null if T008 is unreadable.
+  const [flows, dues] = await Promise.all([
+    readDealFlows(sapService("trmFlowPost"), { companyCode: q.get("companyCode"), deal: q.get("deal") }),
+    readCompanyDues(sapService("lasAllocation"), q.get("companyCode")),
+  ]);
+  return sendJson(res, 200, { source: "sap", flows: flows.map((f) => ({ ...f, settlement: flowSettlement(f, dues) })) });
 }
 
 export async function postTreasuryFlows({ req, res, user }) {

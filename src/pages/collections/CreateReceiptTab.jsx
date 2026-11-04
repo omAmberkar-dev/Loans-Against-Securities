@@ -32,7 +32,7 @@ import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
-import { date, num } from "../../utils/format.js";
+import { date, day, num } from "../../utils/format.js";
 import {
   COLLECTION_PURPOSES,
   RECEIPT_STATUS,
@@ -764,7 +764,7 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
 
   const sanctionDeals = (no) => deals.filter((d) => d.sanctionNo === no);
   const flowsOf = (list) =>
-    list.flatMap((d) => (byDeal[d.transactionNo]?.flows || []).map((f) => ({ ...f, drawdown: d.label })));
+    list.flatMap((d) => (byDeal[d.transactionNo]?.flows || []).filter(shownFlow).map((f) => ({ ...f, drawdown: d.transactionNo || d.label })));
   const loadingOf = (list) => list.some((d) => d.transactionNo && byDeal[d.transactionNo]?.loading);
   const errorsOf = (list) =>
     list.filter((d) => byDeal[d.transactionNo]?.error).map((d) => `${d.label}: ${byDeal[d.transactionNo].error}`);
@@ -854,7 +854,7 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
                   ...inSanction.map((d) => ({
                     key: d.value,
                     label: d.label,
-                    count: d.transactionNo || "—",
+                    count: d.transactionNo || "",
                     lines: loadingOf([d]) ? "…" : flowsOf([d]).length,
                     net: loadingOf([d]) ? "…" : amountText(net([d])),
                     pick: () => open({ ...at, disbursement: d.value }),
@@ -880,7 +880,6 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
               flows={flowsOf(shown)}
               loading={loadingOf(shown)}
               errors={errorsOf(shown)}
-              withDrawdown={all}
               empty={
                 shown.every((d) => !d.transactionNo)
                   ? "No SAP deal number yet, so SAP holds no cashflow for it."
@@ -944,12 +943,50 @@ function PickTable({ head, count, rows, empty }) {
 const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
 const amountText = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(n))}`;
 
-function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
-  const rows = [...flows].sort((a, b) =>
-    String(a.paymentDate || a.dueDate || "").localeCompare(String(b.paymentDate || b.dueDate || "")),
+/*
+ * The flow types the cashflow names, with their allocation priority (human, 2026-11-04: "only
+ * show drawdown number, due date, flow type, flow type description, amount, priority (as per
+ * table provided)"). A flow type not in the table shows its code, no description, no priority.
+ */
+export const CASHFLOW_TYPES = {
+  1120: { description: "Final Repayment", priority: 4 },
+  1200: { description: "Loan Interest Due", priority: 2 },
+  1901: { description: "Loan: Processing Fees", priority: 1 },
+};
+/* A prepayment's flow (SAP's PrepaymentFlowType, 1108 by default): shown, tagged Prepayment. */
+export const PREPAYMENT_FLOW = "1108";
+const isPrepayment = (f) => String(f.flowType || "").trim() === PREPAYMENT_FLOW;
+const flowInfo = (f) =>
+  CASHFLOW_TYPES[String(f.flowType || "").trim()] || (isPrepayment(f) ? { description: "Prepayment" } : {});
+/* Only the flows with a priority, and prepayments (human, 2026-11-04: "the one with no priority
+   don't show, those would be misleading"). */
+const shownFlow = (f) => !!CASHFLOW_TYPES[String(f.flowType || "").trim()] || isPrepayment(f);
+/* Its tag, from what approved receipts have paid of its due (the server's settlement, SAP's
+   T008; human, 2026-11-04): Prepayment; Paid (knocked off); Part paid; Pending (nothing paid,
+   not yet due); Unpaid (nothing paid, past its due date). None when the dues could not be read. */
+const tagOf = (f) => {
+  if (isPrepayment(f)) return { text: "Prepayment", tone: "prepay" };
+  if (f.settlement === "paid") return { text: "Paid", tone: "paid" };
+  if (f.settlement === "partial") return { text: "Part paid", tone: "partial" };
+  if (f.settlement !== "unpaid") return null;
+  const due = String(f.dueDate || f.paymentDate || "").slice(0, 10);
+  return due && due < day() ? { text: "Unpaid", tone: "unpaid" } : { text: "Pending", tone: "pending" };
+};
+
+/* The cashflow lines: one per SAP flow, by due date; the drawdown is its TRM deal number. */
+function FlowTable({ flows, loading, errors, empty }) {
+  /* In the order allocation pays them (human, 2026-11-04): priority, then due date, then the
+     drawdown number (the older deal first); a prepayment, with no priority, last. */
+  const dealNo = (f) => Number(String(f.drawdown || "").replace(/D/g, "")) || 0;
+  const rows = [...flows].sort(
+    (a, b) =>
+      (flowInfo(a).priority ?? 99) - (flowInfo(b).priority ?? 99) ||
+      String(a.dueDate || a.paymentDate || "").localeCompare(String(b.dueDate || b.paymentDate || "")) ||
+      dealNo(a) - dealNo(b) ||
+      String(a.drawdown || "").localeCompare(String(b.drawdown || "")),
   );
   const total = rows.reduce((a, f) => a + signed(f), 0);
-  const cols = withDrawdown ? 8 : 7;
+  const cols = 7;
   return (
     <>
       {errors.length > 0 && (
@@ -961,14 +998,13 @@ function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
         <table className="rc-flow-table">
           <thead>
             <tr>
-              <th className="num">#</th>
-              <th>Payment date</th>
-              <th>Due date</th>
-              <th>Flow type</th>
-              <th>Category</th>
-              {withDrawdown && <th>Drawdown</th>}
-              <th>Status</th>
+              <th>Drawdown No</th>
+              <th>Due Date</th>
+              <th>Flow Type</th>
+              <th>Flow Type Description</th>
               <th className="num">Amount</th>
+              <th className="mid">Priority</th>
+              <th className="mid">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -986,18 +1022,17 @@ function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
               </tr>
             ) : (
               rows.map((f, i) => (
-                <tr key={`${f.drawdown}-${f.flowNumber}-${f.flowType}-${f.paymentDate}-${i}`}>
-                  <td className="num">{i + 1}</td>
-                  <td>{date(f.paymentDate || f.dueDate)}</td>
-                  <td>{date(f.dueDate || f.paymentDate)}</td>
-                  <td>{f.flowType || "—"}</td>
-                  <td>{f.flowCategory || "—"}</td>
-                  {withDrawdown && <td>{f.drawdown}</td>}
-                  <td>
-                    <span className="rc-flow-status">{f.postingStatus || "—"}</span>
-                  </td>
+                <tr key={`${f.drawdown}-${f.flowNumber}-${f.flowType}-${f.dueDate}-${i}`}>
+                  <td>{f.drawdown || ""}</td>
+                  <td>{f.dueDate || f.paymentDate ? date(f.dueDate || f.paymentDate) : ""}</td>
+                  <td>{f.flowType || ""}</td>
+                  <td>{flowInfo(f).description || ""}</td>
                   <td className={`num ${signed(f) < 0 ? "negative" : "positive"}`}>
-                    {f.amount == null ? "—" : amountText(signed(f))}
+                    {f.amount == null ? "" : amountText(signed(f))}
+                  </td>
+                  <td className="mid">{flowInfo(f).priority ?? ""}</td>
+                  <td className="mid">
+                    {tagOf(f) ? <span className={`rc-flow-tag ${tagOf(f).tone}`}>{tagOf(f).text}</span> : ""}
                   </td>
                 </tr>
               ))
@@ -1006,11 +1041,12 @@ function FlowTable({ flows, loading, errors, withDrawdown, empty }) {
           {rows.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={cols - 1}>
+                <td colSpan={4}>
                   Net of {rows.length} line{rows.length === 1 ? "" : "s"}
                   {loading ? " (more still loading)" : ""}
                 </td>
                 <td className="num">{amountText(total)}</td>
+                <td colSpan={2} />
               </tr>
             </tfoot>
           )}
