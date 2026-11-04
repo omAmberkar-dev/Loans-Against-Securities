@@ -85,6 +85,13 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
       transaction: text(c.PurTransaction),
     };
   });
+  /* Collateral a maker added to an approved sanction (human, 2026-11-04): SAP's T003 line has no
+     purchase deal until the checker approves the addition (collateral-addition.controller.mjs).
+     Only on a sanction whose other lines have theirs: one approved before purchase deals were
+     recorded has none at all, and every line of it counts. Pending lines count nowhere (value,
+     eligibility, monitoring) until approved. */
+  const additions = status === APPROVED_STATUS && lines.some((l) => l.transaction) ? lines.filter((l) => !l.transaction) : [];
+  const held = additions.length ? lines.filter((l) => l.transaction) : lines;
   const partner = text(r.CustomerCode);
   const requested = amount(r.RequestedAmount) ?? 0;
   return {
@@ -112,7 +119,8 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     collateralValue: amount(r.CollateralValue),
     ltvPercent: amount(r.LtvPct),
     maxLoanAmount: amount(r.MaxLoanAmount),
-    collateralLines: lines,
+    collateralLines: held,
+    pendingCollateralLines: additions,
     securityDeals: lines.filter((l) => l.transaction).map((l) => ({ securityClass: l.securityClass, number: l.transaction })),
     sanctionNo: text(r.SanctionNo),
     createdAt: created.date,

@@ -294,9 +294,11 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
 /* An approved sanction. One raised from LAS opens its application, where the maker
    carries it on (fee collection, KYC, agreement, pledges, drawdown). */
 export function SanctionDetail({ s, onClose }) {
-  const { proposal } = useWorkspace();
+  const { proposal, maker, addCollateral, setModal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
   const approved = !s.Status || s.Status === APPROVED;
+  // Collateral added after approval, waiting for TPI and the checker (human, 2026-11-04).
+  const adding = (p?.pendingCollateralLines || []).length;
   return (
     <Modal
       wide="preview"
@@ -416,6 +418,30 @@ export function SanctionDetail({ s, onClose }) {
           Close
         </Button>
         <div className="button-row">
+          {/* More collateral for an approved sanction: the maker adds it, the checker approves it on
+              the application, where the added lines and TPI's pledging of them are shown. */}
+          {approved && p && adding > 0 && (
+            <Button
+              secondary
+              onClick={() => {
+                onClose?.();
+                setModal({ type: "proposal", id: p.id });
+              }}
+            >
+              Added collateral awaiting approval ({adding})
+            </Button>
+          )}
+          {approved && p && maker && !adding && (
+            <Button
+              secondary
+              onClick={() => {
+                onClose?.();
+                addCollateral(p.id);
+              }}
+            >
+              Add collateral
+            </Button>
+          )}
           {/* The Sanction Memo with SAP's Sanction No (human, 2026-10-15). */}
           <SanctionMemoButton p={applicationOfSanction(s, p)} />
         </div>

@@ -8,9 +8,10 @@
  *             SAP's sanctions for the LTV and creation date. The screen knows only the record
  *             (limitMonitoring/model.js). Refresh values again now. No Run now: the daily run
  *             keeps its own schedule (human, 2026-11-04).
- *   Rule      compareValuation (model.js): updated lower than previous → Action Required, Action
- *             enabled; equal or higher → No Action Required, disabled; a value missing → "—",
- *             disabled, with why. No two-day rule.
+ *   Rule      limitCheck (model.js; human, 2026-11-04): the facility's Updated Max Loan Amount
+ *             below its Sanctioned Amount → Action Required, Action enabled; equal or above → No
+ *             Action Required, disabled; a value missing → "—", disabled, with why. Collateral Value
+ *             Decreased still counts a fall from the previous valuation. No two-day rule.
  *   Action    LimitActionModal.jsx, then (human, 2026-11-04):
  *               Do Prepayment             Prepayment, the facility's company code, customer and
  *                                         sanction already selected (utils/handoff.js)
@@ -23,179 +24,19 @@
  *             `onSelect(option, row)` replaces these when given.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Gauge, RefreshCw, ShieldCheck, TrendingDown } from "lucide-react";
-import { StatusBadge } from "../../components/Badge.jsx";
+import { AlertTriangle, Gauge, RefreshCw, ShieldCheck, TrendingDown } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
-import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { date, dateText, num, pctText } from "../../utils/format.js";
+import { dateText } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
-import { SecurityClassLink } from "../CollateralMasterPage.jsx";
-import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
-import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import { LimitActionModal } from "./LimitActionModal.jsx";
-import { STATUS, STATUS_LABEL, compareValuation, summarise } from "./limitMonitoring/model.js";
+import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
+import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
-
-const TONE = { action: "amber", none: "green" };
-// None: the dash, as the other reports; a figure of 0 reads blank (human, 2026-11-03).
-const amount = (v) => (v == null ? "—" : num(v));
-const qty = (v) => (v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
-
-/* The updated value with its change from the previous one: a chip with an arrow and the
-   difference, red when it fell, green when it rose, "No change" when equal. */
-function UpdatedValue({ r }) {
-  if (r.updatedCollateralValue == null)
-    return (
-      <span className="lm-unvalued" title={r.note || "Not valued"}>
-        —<small>Not valued</small>
-      </span>
-    );
-  const d = r.difference;
-  const dir = d == null ? "" : d < 0 ? "down" : d > 0 ? "up" : "same";
-  const Arrow = dir === "down" ? ArrowDownRight : ArrowUpRight;
-  return (
-    <span className="lm-value">
-      <span>{amount(r.updatedCollateralValue)}</span>
-      {dir ? (
-        <span
-          className={"lm-change " + dir}
-          aria-label={dir === "same" ? "No change" : `${dir === "down" ? "Down" : "Up"} by ${num(Math.abs(d))}`}
-        >
-          {dir === "same" ? (
-            "No change"
-          ) : (
-            <>
-              <Arrow size={12} aria-hidden="true" />
-              {(d < 0 ? "−" : "+") + num(Math.abs(d))}
-            </>
-          )}
-        </span>
-      ) : null}
-      {/* When FSDB priced it (human, 2026-11-04: the dates shown). */}
-      {(r.valuedAt || r.updatedOn) && (
-        <small className="lm-on">FSDB {r.valuedAt ? dateText(r.valuedAt) : date(r.updatedOn)}</small>
-      )}
-    </span>
-  );
-}
-
-const columns = (onAction) => [
-  {
-    key: "classId",
-    label: "Class ID",
-    // Each class opens its collateral master record, as the other tables' numbers do (human, 2026-11-04).
-    render: (r) => (
-      <span className="lm-stack">
-        <b className="lm-links">
-          {r.classId
-            ? r.classId.split(", ").map((c, i) => (
-                <React.Fragment key={c}>
-                  {i > 0 && ", "}
-                  <SecurityClassLink securityClass={c} />
-                </React.Fragment>
-              ))
-            : "—"}
-        </b>
-        {r.securityName && <small title={r.securityName}>{r.securityName}</small>}
-      </span>
-    ),
-    export: (r) => r.classId,
-  },
-  {
-    key: "facilityId",
-    label: "Facility ID",
-    // The Facility No opens SAP's facility, the customer SAP's business partner (human, 2026-11-04).
-    render: (r) => (
-      <span className="lm-stack">
-        <b>
-          <FacilityLink number={r.facilityId} companyCode={r.companyCode} />
-        </b>
-        {(r.customerName || r.customerNo) && (
-          <small title={r.customerName}>
-            {r.customerNo ? <PartnerLink partner={r.customerNo}>{r.customerName || r.customerNo}</PartnerLink> : r.customerName}
-          </small>
-        )}
-      </span>
-    ),
-    export: (r) => r.facilityId,
-  },
-  // Not totals: a sum of collateral values across facilities answers no question here.
-  {
-    key: "previousCollateralValue",
-    label: "Previous Collateral Value (₹)",
-    numeric: true,
-    total: false,
-    render: (r) =>
-      r.previousCollateralValue == null ? (
-        <span className="lm-unvalued" title={r.note || "No earlier valuation"}>
-          —<small>No earlier value</small>
-        </span>
-      ) : (
-        <span className="lm-value">
-          <span>{amount(r.previousCollateralValue)}</span>
-          {/* At sanction: only the sanction's creation date, the basis is in the heading (human, 2026-11-04). */}
-          <small className="lm-on">
-            {r.previousBasis === "run"
-              ? `Run ${date(r.previousOn)}`
-              : r.createdOn
-                ? date(r.createdOn)
-                : "At sanction"}
-          </small>
-        </span>
-      ),
-    export: (r) => r.previousCollateralValue ?? "",
-  },
-  {
-    key: "updatedCollateralValue",
-    label: "Updated Collateral Value (₹)",
-    numeric: true,
-    total: false,
-    render: (r) => <UpdatedValue r={r} />,
-    export: (r) => r.updatedCollateralValue ?? "",
-  },
-  { key: "quantity", label: "Quantity", numeric: true, render: (r) => qty(r.quantity), export: (r) => r.quantity ?? "" },
-  { key: "ltv", label: "LTV (%)", numeric: true, render: (r) => (r.ltv == null ? "—" : pctText(r.ltv)), export: (r) => r.ltv ?? "" },
-  { key: "createdOn", label: "Creation Date", render: (r) => date(r.createdOn), export: (r) => (r.createdOn ? date(r.createdOn) : "") },
-  /* The status and the Action in columns of their own (human, 2026-11-04): every row's button in
-     the same place, whatever its status reads. The status is searchable, sortable and exported. */
-  {
-    key: "statusLabel",
-    label: "Status",
-    render: (r) =>
-      r.status === STATUS.unknown ? (
-        <span className="muted" title={r.note || "A collateral value is missing, so the change cannot be judged"}>
-          —
-        </span>
-      ) : (
-        <StatusBadge tone={TONE[r.status]}>{STATUS_LABEL[r.status]}</StatusBadge>
-      ),
-    export: (r) => STATUS_LABEL[r.status],
-  },
-  /* Enabled only when the value fell. A disabled button is also refused in the handler, so
-     nothing can trigger it. */
-  {
-    key: "action",
-    label: "Action",
-    render: (r) => (
-      <span className="lm-action">
-        <Button
-          small
-          secondary={r.status !== STATUS.action}
-          disabled={r.status !== STATUS.action}
-          aria-label={`Action for facility ${r.facilityId}`}
-          onClick={() => onAction(r)}
-        >
-          Action
-        </Button>
-      </span>
-    ),
-  },
-];
 
 /* The receipts that can fund a prepayment of this facility now (human, 2026-11-04: a prepayment
    is paid from a receipt's balance): approved, not cancelled or written off, with a balance
@@ -233,14 +74,16 @@ function availabilityOf(row, { maker, checker, proposal, receipts }) {
         ? { disabled: true, note: "This facility has no LAS application, so its collateral cannot be edited in LAS." }
         : editable
           ? { note: `Opens ${p.returned ? "Edit & Resubmit" : "Edit"} of application ${p.id} with a new collateral line.` }
-          : {
-              note: `Sanction ${row.facilityId} is approved: LAS edits a sanction's collateral only before approval or once the checker returns it. Opens application ${p.id}.`,
-            },
+          : (p.pendingCollateralLines || []).length
+            ? { note: `Collateral added to sanction ${row.facilityId} is already waiting for TPI and the checker. Opens it.` }
+            : { note: `Opens Add collateral for sanction ${row.facilityId}: saved in SAP and sent to TPI for pledging, then approved by the checker.` },
     // Kept off until the sale workflow exists (human, 2026-11-04).
     sell: { disabled: true, note: "Not available yet." },
   };
 }
 
+/* `load` and `onSelect` are the screen's two integration points (the data, the chosen action);
+   their defaults are the monitoring run's results and the workflows above. */
 /* Which basis the previous values use: the last daily run's, SAP's value at sanction, or both. */
 const previousText = ({ run = 0, sanction = 0 } = {}) =>
   run && sanction
@@ -249,11 +92,10 @@ const previousText = ({ run = 0, sanction = 0 } = {}) =>
       ? "the last daily run's value"
       : "the value at sanction (SAP's sanction lines), as no daily run has valued them yet";
 
-/* `load` and `onSelect` are the screen's two integration points (the data, the chosen action);
-   their defaults are the monitoring run's results and the workflows above. */
-export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) {
+/* `standalone`: on its own sidebar page (LimitMonitoringPage.jsx), whose heading the app shell draws. */
+export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, standalone = false }) {
   const workspace = useWorkspace();
-  const { data, go, maker, checker, proposal, editProposal, setModal } = workspace;
+  const { data, go, maker, checker, proposal, editProposal, setModal, addCollateral } = workspace;
   const [result, setResult] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -280,8 +122,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
     ...r,
     ...compareValuation(r.previousCollateralValue, r.updatedCollateralValue),
   }));
-  const counts = summarise(rows);
-  const unknown = rows.filter((r) => r.status === STATUS.unknown).length;
+  // The cards count facilities; the rows are their collateral lines.
+  const counts = summariseFacilities(rows);
+  const unknown = facilitiesOf(rows).filter((f) => f.status === STATUS.unknown).length;
   const openAction = (r) => {
     if (r.status !== STATUS.action) return;
     setChosen(null);
@@ -296,7 +139,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
           companyCode: row.companyCode,
           sanctionNo: row.facilityId,
           customerName: row.customerName,
-          amount: row.difference != null ? Math.abs(row.difference) : 0,
+          // The facility's fall over all its lines.
+          amount: row.facilityDifference != null && row.facilityDifference < 0 ? Math.abs(row.facilityDifference) : 0,
         });
         go("collections");
         return;
@@ -306,9 +150,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
         sanctionNo: row.facilityId,
         customerNo: row.customerNo,
         customerName: row.customerName,
-        difference: row.difference,
-        previous: row.previousCollateralValue,
-        updated: row.updatedCollateralValue,
+        difference: row.facilityDifference,
+        previous: row.facilityPrevious,
+        updated: row.facilityUpdated,
       });
       go("prepayment");
       return;
@@ -319,7 +163,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
       go("proposals");
       if (p.returned) editProposal(p, true, { extraLine: true });
       else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true });
-      else setModal({ type: "proposal", id: p.id });
+      else if ((p.pendingCollateralLines || []).length) setModal({ type: "proposal", id: p.id });
+      else addCollateral(p.id);
       return;
     }
     setChosen({ option, row });
@@ -330,17 +175,25 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
   };
   return (
     <div className="lm">
-      <header className="lm-head">
-        <span className="lm-head-icon" aria-hidden="true">
-          <Gauge size={22} />
-        </span>
+      <header className={"lm-head" + (standalone ? " standalone" : "")}>
+        {!standalone && (
+          <span className="lm-head-icon" aria-hidden="true">
+            <Gauge size={22} />
+          </span>
+        )}
         <div className="lm-head-text">
-          <h2>Limit Monitoring Report</h2>
-          <p>Monitor collateral valuation changes and identify facilities requiring attention.</p>
+          {!standalone && (
+            <>
+              <h2>Limit Monitoring Report</h2>
+              <p>Monitor collateral valuation changes and identify facilities requiring attention.</p>
+            </>
+          )}
           {result && (
             <p className="lm-meta">
               Eligible collateral value (quantity × price × LTV). Updated: FSDB's price
-              {result.valuedAt ? ` at ${dateText(result.valuedAt)}` : " now"}. Previous: {previousText(result.previousBases)}.
+              {result.valuedAt ? ` at ${dateText(result.valuedAt)}` : " now"}. Previous: {previousText(result.previousBases)}. Per
+              security: Actual Price, Total and Max Loan Amount as SAP holds them on the collateral line (T003). Action
+              Required when the Updated Max Loan Amount is below the Sanctioned Amount.
             </p>
           )}
         </div>
@@ -371,8 +224,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
           <div className="stats lm-stats">
             <KpiCard title="Total Facilities Monitored" value={counts.total} caption="Approved facilities valued now" icon={Gauge} tone="blue" />
             <KpiCard title="Collateral Value Decreased" value={counts.decreased} caption="Below the previous value" icon={TrendingDown} tone="red" />
-            <KpiCard title="Action Required" value={counts.action} caption="Facilities to act on" icon={AlertTriangle} tone="amber" />
-            <KpiCard title="No Action Required" value={counts.none} caption="Value held or rose" icon={ShieldCheck} tone="green" />
+            <KpiCard title="Action Required" value={counts.action} caption="Max loan below sanction" icon={AlertTriangle} tone="amber" />
+            <KpiCard title="No Action Required" value={counts.none} caption="Max loan covers sanction" icon={ShieldCheck} tone="green" />
           </div>
           {result.errors?.length > 0 && (
             <p className="notice amber" role="status">
@@ -384,9 +237,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
             <p className="notice amber lm-unvalued-note" role="status">
               <AlertTriangle size={16} aria-hidden="true" />
               <span>
-                {unknown === 1 ? "1 facility has" : `${unknown} facilities have`} no comparison (FSDB could not price it now,
-                or it has no earlier value), so {unknown === 1 ? "it shows" : "they show"} "—" and no action. Hover the
-                value for why.
+                {unknown === 1 ? "1 facility has" : `${unknown} facilities have`} no comparison (a collateral FSDB could not
+                price now, or no sanctioned amount in SAP), so {unknown === 1 ? "it shows" : "they show"} "—" and no action.
+                Hover the "—" for why.
               </span>
             </p>
           )}
@@ -398,18 +251,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
           )}
           <Panel
             title="Facilities"
-            subtitle="Each approved facility's eligible collateral value before and now. Action is available where it fell."
+            subtitle="Each approved facility with its totals; open it for each security's price at creation and now. Action is available where the max loan fell."
           >
-            <Table
-              cols={columns(openAction)}
-              rows={rows}
-              name="Limit monitoring"
-              layoutId="limit-monitoring"
-              tableClassName="lm-table"
-              initialPageSize={10}
-              initialSort={[{ col: "createdOn", desc: true }]}
-              emptyMessage="No facility to monitor."
-            />
+            <LimitTree rows={rows} onAction={openAction} />
           </Panel>
         </>
       ) : null}

@@ -10,6 +10,7 @@ import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { checkPledgedForChecker, initiateAfterSave, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
+import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-addition.controller.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
@@ -40,6 +41,9 @@ const SAP_ACTIONS = new Set([
   "proposalReject",
   "proposalReverse",
   "proposalDelete",
+  // Collateral added to an approved sanction: T003, TPI, the checker's deals (collateral-addition.controller.mjs).
+  "collateralAddition",
+  "collateralAdditionDecide",
   "drawdownRequest",
   "requestDecide",
   "drawdownResubmit",
@@ -115,7 +119,9 @@ export async function runCommand({ req, res, user: u }) {
 
   let pre;
   try {
-    pre = await prepareCommand(s, u, b.action, payload, undefined, pledge ? { beforeSave: pledgingPreflight(s, u, payload) } : undefined);
+    pre = ADDITION_ACTIONS.has(b.action)
+      ? await prepareCollateralAddition(s, u, b.action, payload)
+      : await prepareCommand(s, u, b.action, payload, undefined, pledge ? { beforeSave: pledgingPreflight(s, u, payload) } : undefined);
   } catch (e) {
     console.error(`${e.audit || "SAP_COMMAND_FAILED"} ${b.action} ${payload.id || ""}: ${e.message}`);
     if (e.sapProgress) unfinished.set(payload.id, e.sapProgress);
@@ -167,6 +173,17 @@ export async function runCommand({ req, res, user: u }) {
     }
   }
 
+  /* Collateral added to an approved sanction, and the checker's decision on it. */
+  if (ADDITION_ACTIONS.has(b.action)) {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    const message =
+      b.action === "collateralAddition"
+        ? `Collateral added to Sanction No. ${p?.sanctionNo} and sent to TPI for pledging (Initiated). The checker approves it once TPI marks it Pledged.`
+        : payload.decision === "Approve"
+          ? `Added collateral approved — Sanction No. ${p?.sanctionNo}: purchase deal${pre.securityDeals?.length === 1 ? "" : "s"} ${(pre.securityDeals || []).map((d) => d.number).join(", ")}.`
+          : `Added collateral rejected — removed from Sanction No. ${p?.sanctionNo} in SAP. TPI keeps its pledging record (TPI has no delete).`;
+    return sendJson(res, 200, { ok: true, ...result, message });
+  }
   /* A facility SAP created goes back with the result, so the screen can name it. */
   /* An approval that went through in SAP emails the customer its memo (approval-mail.mjs);
      the email's outcome is told, never undoes the approval. */

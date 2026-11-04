@@ -18,6 +18,7 @@ import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readFlowTypes } from "./allocation.mjs";
 import { readTransactionFlows } from "./flow-posting.mjs";
 import { INTEREST_CONDITION_TYPES, instrumentPath } from "./irate.mjs";
+import { SECURITY_DEAL_SET } from "./security-deal.mjs";
 
 export const TRANSACTION_SET = "Transaction";
 const text = (v) => String(v ?? "").trim();
@@ -50,13 +51,62 @@ async function readTransaction(service, { companyCode, deal }) {
   return null;
 }
 
+/* A deal none of the services LAS reads holds (human, 2026-11-04: a purchase deal SAP shows in
+   FTR_EDIT was answered "not found"): said as what it is, not as "not in SAP". */
+const notShown = ({ companyCode, deal }) =>
+  new DomainError(
+    `Transaction ${deal} (company code ${companyCode}) cannot be displayed in LAS: none of the SAP services LAS reads deals from (SAP Reporting's positions, drawdown deals, collateral purchase deals) returned it, or your SAP user may not read it there. Open it in SAP with FTR_DISPLAY.`,
+    404,
+  );
+
+/*
+ * A collateral line's purchase deal (the Purchase Transaction No.) from the service LAS creates it
+ * with, ZFS_SD_TRMSECDEAL's SecurityDeal (security-deal.mjs), under the Transaction set's names so
+ * the pop-up draws its securities screen; null when the service does not hold it or refuses.
+ */
+async function readSecurityDeal(service, { companyCode, deal }) {
+  for (const number of new Set([deal, padded(deal)])) {
+    const filter = `CompanyCode eq '${quote(companyCode)}' and FinancialTransaction eq '${quote(number)}'`;
+    const res = await sapRequest(service, "GET", SECURITY_DEAL_SET, `$filter=${encodeURIComponent(filter)}`);
+    if (unreachable(res))
+      throw new DomainError(`SAP could not be reached, so transaction ${deal} could not be shown. ${odataErrorMessage(res.body)}`, 503);
+    if (res.status !== 200 || !Array.isArray(res.body?.value)) return null;
+    const d = res.body.value[0];
+    if (!d) continue;
+    return {
+      FinancialInstrProductCategory: text(d.ProductCategory).replace(/^0+(?=\d)/, ""),
+      CompanyCode: text(d.CompanyCode) || companyCode,
+      FinancialTransaction: text(d.FinancialTransaction) || deal,
+      FinancialInstrumentProductType: text(d.ProductType),
+      FinancialInstrTransactionType: text(d.TransactionType),
+      Counterparty: text(d.Partner),
+      SecurityClass: text(d.SecurityClass),
+      SecurityAccount: text(d.SecuritiesAccount),
+      Portfolio: text(d.Portfolio),
+      ContractDate: d.ContractDate || "",
+      FinTransPositionValueDate: d.PositionValueDate || "",
+      CalculationDate: d.CalculationDate || "",
+      FinTransFlowPaymentDate: d.PaymentDate || "",
+      FinancialInstrValClassName: text(d.ValuationClass),
+      FinTransTradedNumberOfUnits: d.NumberOfUnits ?? null,
+      FinTransTradedPriceCrcyUnit: d.Price ?? null,
+      QuotationCurrency: text(d.PriceUnit),
+      PaymentAmount: d.PaymentAmount ?? null,
+      PaymentCurrency: text(d.PaymentCurrency),
+      ActivityCategory: text(d.ActivityCategory),
+      FinancialInstrumentStatus: text(d.ActiveStatus),
+      _Flow: [],
+    };
+  }
+  return null;
+}
+
 /* The deal from the services LAS made it with, under the Transaction set's names. */
 async function readFromLasServices(services, { companyCode, deal }) {
   const res = await sapRequest(services.instrument, "GET", instrumentPath(companyCode, deal));
   if (unreachable(res))
     throw new DomainError(`SAP could not be reached, so transaction ${deal} could not be shown. ${odataErrorMessage(res.body)}`, 503);
-  if (res.status === 404)
-    throw new DomainError(`Transaction ${deal} in company code ${companyCode} was not found in SAP, or you are not authorised to display it.`, 404);
+  if (res.status === 404) throw notShown({ companyCode, deal });
   if (res.status !== 200)
     throw new DomainError(`SAP refused transaction ${deal}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
   const i = res.body || {};
@@ -100,12 +150,21 @@ async function readFromLasServices(services, { companyCode, deal }) {
 
 /*
  * { companyCode, deal } → { source, deal }: source "position" when the Transaction set held
- * it, "las" when it was built from LAS's deal services. `services`: { position (may be
- * missing: not configured), instrument, dealItem, flows, master (flow type names; optional) }.
+ * it, "las" when it was built from LAS's deal services, "securityDeal" when it is a collateral
+ * line's purchase deal. `services`: { position (may be missing: not configured), instrument,
+ * dealItem, flows, master (flow type names; optional), securityDeal (optional) }.
  */
 export async function readTrmDeal(services, input) {
   const key = dealKeyOf(input);
   const record = services.position ? await readTransaction(services.position, key) : null;
   if (record) return { source: "position", deal: record };
-  return { source: "las", deal: await readFromLasServices(services, key) };
+  // A purchase deal (a collateral line's) is no Interest Rate Instrument: tried there next.
+  try {
+    return { source: "las", deal: await readFromLasServices(services, key) };
+  } catch (e) {
+    if (e.status !== 404 || !services.securityDeal) throw e;
+    const deal = await readSecurityDeal(services.securityDeal, key);
+    if (deal) return { source: "securityDeal", deal };
+    throw e;
+  }
 }

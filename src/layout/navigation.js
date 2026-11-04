@@ -6,6 +6,7 @@
 import {
   BadgeCheck,
   BarChart3,
+  Gauge,
   Building2,
   Database,
   FileText,
@@ -40,6 +41,8 @@ export const NAV = [
   // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.
   ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
   ["masterdata", "Master data", Layers],
+  // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
+  ["limits", "Limit monitoring", Gauge],
   ["accounting", "SAP accounting", Building2],
   ["reports", "Reports & audit", BarChart3],
   ["settings", "Settings & integrations", Settings],
@@ -64,6 +67,8 @@ export const DESC = {
   pledging:
     "Each new application's collateral, sent to TPI for pledging. The Sanction Checker sees an application once TPI has pledged it.",
   loans: "Manage facilities, approve drawdowns and track each loan tranche.",
+  limits:
+    "Each approved facility's collateral at creation and today against its sanctioned amount; act where it falls short.",
   collections: "Record receipts, submit them for approval and track their status.",
   allocations: "Approve the allocation of approved receipts and review the allocation history.",
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
@@ -73,6 +78,6 @@ export const DESC = {
     "Approved securities and lending reference data.",
   accounting: "Review balanced accounting entries across the loan book.",
   reports:
-    "Reports on the loan book: days past due, collateral, sanctions, drawdowns and limit monitoring.",
+    "Reports on the loan book: days past due, collateral, sanctions, drawdowns, receipts, collections and allocations.",
   settings: "Configure lending policies and review external service readiness.",
 };

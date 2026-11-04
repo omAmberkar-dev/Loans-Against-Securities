@@ -9,8 +9,10 @@ import {
   Banknote,
   CalendarClock,
   FileCheck2,
-  Gauge,
   Layers,
+  ReceiptText,
+  HandCoins,
+  ListChecks,
 } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -21,9 +23,9 @@ import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
 import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
 import { applicationId } from "../utils/display.js";
-import { LimitMonitoringReport } from "./reports/LimitMonitoringReport.jsx";
 import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
 import { CollateralListReport, DrawdownListReport, SanctionListReport } from "./reports/SapLists.jsx";
+import { AllocationListReport, CollectionListReport, ReceiptListReport } from "./reports/CollectionLists.jsx";
 
 const TREE = [
   {
@@ -607,14 +609,11 @@ const REPORTS = [
   { id: "collateral-list", title: "Collateral List", description: "View and track pledged collateral details.", icon: Layers, tone: "green", Screen: CollateralListReport },
   { id: "sanction-list", title: "Sanction List", description: "View approved loan sanctions and facility details.", icon: FileCheck2, tone: "blue", Screen: SanctionListReport },
   { id: "drawdown-list", title: "Drawdown List", description: "View loan disbursement transactions.", icon: Banknote, tone: "navy", Screen: DrawdownListReport },
-  {
-    id: "limit-monitoring",
-    title: "Limit Monitoring Report",
-    description: "Monitor collateral valuation changes against loan exposure.",
-    icon: Gauge,
-    tone: "amber",
-    Screen: LimitMonitoringReport,
-  },
+  // The receipts and what they paid (human, 2026-11-04: reports/CollectionLists.jsx).
+  { id: "receipt-list", title: "Receipt List", description: "View every receipt recorded and its approval status.", icon: ReceiptText, tone: "blue", Screen: ReceiptListReport },
+  { id: "collection-list", title: "Collection List", description: "View the money collected and what is left to allocate.", icon: HandCoins, tone: "green", Screen: CollectionListReport },
+  { id: "allocation-list", title: "Allocation List", description: "View which receipt paid which due, line by line.", icon: ListChecks, tone: "amber", Screen: AllocationListReport },
+  // Limit monitoring left the tiles for its own sidebar page (human, 2026-11-04: LimitMonitoringPage.jsx).
 ];
 /* The Reports & audit page: the tiles, or the report the URL names with its breadcrumb. */
 export function ReportsPage() {

@@ -26,7 +26,8 @@ const loan = (srNo, lines, over = {}) => ({
   proposal: { id: `P-${srNo}`, approvedOn: "2026-10-01", collateralLines: lines },
   ...over,
 });
-const line = (securityClass, isin, quantity, unitValue, ltvPercent = 50) => ({ securityClass, isin, quantity, unitValue, ltvPercent });
+// As the workspace reads a T003 line: its value (quantity × CollateralValue) and MaxLoanAmount too.
+const line = (securityClass, isin, quantity, unitValue, ltvPercent = 50) => ({ securityClass, isin, quantity, unitValue, ltvPercent, value: quantity * unitValue, maxLoanAmount: (quantity * unitValue * ltvPercent) / 100 });
 const book = (loans) => async () => ({ loans, masterOf: () => null });
 const priced = (map) => async (isins) => ({
   rates: isins.filter((i) => map[i] != null).map((isin) => ({ isin, price: map[isin], timeIst: "2026-11-04 15:25:00", valuationDate: "2026-11-04" })),
@@ -52,7 +53,8 @@ test("live valuation: TPI holds no pledge → the sanction's lines at FSDB's pri
     { value: one.updated.value, basis: one.updated.basis, valuedAt: one.updated.valuedAt, failure: one.updated.failure },
     { value: 450, basis: "sanction", valuedAt: "2026-11-04 15:25:00", failure: "" },
   );
-  assert.deepEqual(one.lines, [{ security: "C1", name: "C1", isin: "INE1", quantity: 10, ltvPercent: 50 }]);
+  // Each line with its price now (FSDB) and at creation (the sanction line), human 2026-11-04.
+  assert.deepEqual(one.lines, [{ security: "C1", name: "C1", isin: "INE1", quantity: 10, ltvPercent: 50, price: 90, priceTimeIst: "2026-11-04 15:25:00", creationPrice: 100, creationQuantity: 10, creationLtv: 50, creationTotal: 1000, creationMaxLoan: 500 }]);
   assert.equal(two.updated.value, null);
   assert.match(two.updated.failure, /Valuation unavailable for INE2/);
   assert.equal(existsSync(file), false, "no store written");

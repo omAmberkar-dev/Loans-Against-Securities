@@ -4,7 +4,7 @@
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
 import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
-import { day } from "../utils/format.js";
+import { date, day } from "../utils/format.js";
 import {
   CollateralLines,
   collateralMaster,
@@ -16,6 +16,7 @@ import {
 import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
+import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
@@ -66,6 +67,56 @@ export function workflowForms(workspace) {
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
       : null;
+  /* The collateral grid's pieces, shared by the loan application form and Add collateral (human,
+     2026-11-04: the same selection on both): the collateral master the lines choose from, what a
+     line submits, and what is wrong with the lines. */
+  const collateralKit = () => {
+  /* The collateral master records the lines choose from, filled when they load. A
+     line submits the security's SAP key (entity set and SecurityClass) and the LTV
+     its record carries, never a typed one. */
+  const master = collateralMaster();
+  /* Why a line's FSDB valuation is missing (human, 2026-11-03): carried by each submitted
+     line under a symbol, which the request body (JSON) leaves out, for the check below. */
+  const UNVALUED = Symbol("valuation problem");
+  const serializeLines = (lines) =>
+    lines.map((l) => {
+      const r = master.records.get(l.securityId);
+      return {
+        productType: l.productType,
+        entitySet: r?.entitySet || "",
+        securityClass: r?.securityClass || "",
+        quantity: units(l.quantity),
+        collateralValue: parseAmount(l.collateralValue).value ?? null,
+        ltvPercent: r?.ltvPercent ?? null,
+        [UNVALUED]: valuationProblem(l),
+      };
+    });
+  const collateralProblem = (lines) => {
+    if (master.problem) return master.problem;
+    if (!lines.length) return "Add at least one collateral.";
+    for (const [i, l] of lines.entries()) {
+      const n = `Line ${i + 1}: `,
+        r = master.records.get(`${l.entitySet}/${l.securityClass}`);
+      if (!l.productType) return n + "select a collateral type.";
+      if (!r) return n + "select a security.";
+      if (l.quantity == null)
+        return n + "enter a quantity above zero (up to 3 decimals).";
+      // The collateral value is FSDB's price, never typed: none, and the line waits.
+      if (l[UNVALUED]) return n + l[UNVALUED];
+      if (!(l.collateralValue > 0))
+        return n + "the collateral value has no FSDB market price yet.";
+      if (l.ltvPercent == null) return n + missingLtv(r);
+      if (
+        lines.findIndex(
+          (x) =>
+            x.entitySet === l.entitySet && x.securityClass === l.securityClass,
+        ) !== i
+      )
+        return n + `${securityName(r) || r.securityClass} is already listed.`;
+    }
+  };
+    return { master, serializeLines, collateralProblem };
+  };
   /* The loan application form: new (no `existing`), or the whole saved application opened
      for the maker to edit before approval, or to correct after a pushback (`resubmit`)
      (human, 2026-10-29). Editing keeps the record: the company code and the customer are
@@ -78,50 +129,7 @@ export function workflowForms(workspace) {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
-    /* The collateral master records the lines choose from, filled when they load. A
-       line submits the security's SAP key (entity set and SecurityClass) and the LTV
-       its record carries, never a typed one. */
-    const master = collateralMaster();
-    /* Why a line's FSDB valuation is missing (human, 2026-11-03): carried by each submitted
-       line under a symbol, which the request body (JSON) leaves out, for the check below. */
-    const UNVALUED = Symbol("valuation problem");
-    const serializeLines = (lines) =>
-      lines.map((l) => {
-        const r = master.records.get(l.securityId);
-        return {
-          productType: l.productType,
-          entitySet: r?.entitySet || "",
-          securityClass: r?.securityClass || "",
-          quantity: units(l.quantity),
-          collateralValue: parseAmount(l.collateralValue).value ?? null,
-          ltvPercent: r?.ltvPercent ?? null,
-          [UNVALUED]: valuationProblem(l),
-        };
-      });
-    const collateralProblem = (lines) => {
-      if (master.problem) return master.problem;
-      if (!lines.length) return "Add at least one collateral.";
-      for (const [i, l] of lines.entries()) {
-        const n = `Line ${i + 1}: `,
-          r = master.records.get(`${l.entitySet}/${l.securityClass}`);
-        if (!l.productType) return n + "select a collateral type.";
-        if (!r) return n + "select a security.";
-        if (l.quantity == null)
-          return n + "enter a quantity above zero (up to 3 decimals).";
-        // The collateral value is FSDB's price, never typed: none, and the line waits.
-        if (l[UNVALUED]) return n + l[UNVALUED];
-        if (!(l.collateralValue > 0))
-          return n + "the collateral value has no FSDB market price yet.";
-        if (l.ltvPercent == null) return n + missingLtv(r);
-        if (
-          lines.findIndex(
-            (x) =>
-              x.entitySet === l.entitySet && x.securityClass === l.securityClass,
-          ) !== i
-        )
-          return n + `${securityName(r) || r.securityClass} is already listed.`;
-      }
-    };
+    const { master, serializeLines, collateralProblem } = collateralKit();
     const editing = !!existing;
     /* The saved application as the form holds values: lines, figures and fees as typed. An
        amount never saved opens empty, not 0 (human, 2026-11-03): SAP reads a blank amount as 0,
@@ -316,36 +324,123 @@ export function workflowForms(workspace) {
   };
   const newProposal = () => proposalForm();
   const editProposal = (p, resubmit = false, options) => proposalForm(p, resubmit, options);
-  /* A short form: the compact dialog, the two pick lists on the first line and the short
-     values (quantity, depository, expiry) beside the reference on the second (human, 2026-11-03). */
-  const addCollateral = (pid = "") =>
-    form("Add collateral & initiate pledge", "collateralAdd", [
-      nf("proposalId", "Application / facility", {
-        size: "lg",
-        options: data.proposals
-          .filter((p) => ![90, 99].includes(p.stage))
-          .map((p) => ({
-            value: p.id,
-            label: `${applicationId(p.id)} · ${customer(p.customerId)?.name}`,
-          })),
-        default: pid,
-      }),
-      nf("securityId", "Approved security", {
-        size: "lg",
-        options: options(data.securities.filter((s) => s.eligible)),
-      }),
-      nf("quantity", "Quantity / units", { type: "number", min: 0.001 }),
-      nf("depository", "Depository / registrar", {
-        size: "sm",
-        options: ["NSDL", "CDSL", "RTA"],
-        default: "NSDL",
-      }),
-      nf("reference", "Pledge instruction reference"),
-      nf("expiry", "Collateral expiry", {
-        type: "date",
-        default: "2027-09-30",
-      }),
-    ], {}, {}, undefined, undefined, undefined, undefined, "compact");
+  /* Add collateral to an approved sanction (human, 2026-11-04): the same collateral grid as the
+     loan application (collateral type, then the security from SAP's collateral master, FSDB's
+     value, its LTV), for securities not on the sanction yet. Saving writes the lines to SAP
+     (T003) and sends them to TPI for pledging; the checker approves them once TPI has pledged
+     them, which makes their purchase deals (collateral-addition.controller.mjs). */
+  const addCollateral = (pid = "") => {
+    const p = data.proposals.find((x) => x.id === pid);
+    if (!p) return;
+    const { master, serializeLines, collateralProblem } = collateralKit();
+    const held = new Set((p.collateralLines || []).map((l) => String(l.securityClass)));
+    return form(
+      `Add collateral · Sanction No. ${alphaOut(p.sanctionNo) || p.sanctionNo}`,
+      "collateralAddition",
+      [
+        /* The sanction as saved, read only (human, 2026-11-04: "entire sanction detail with only
+           collateral updation enabled"): the same sections as the sanction form. */
+        nf("hCustomer", "Customer and application details", { type: "heading" }),
+        nf("companyCode", "Company code", {
+          compute: () => p.companyCode,
+          submit: false,
+        }),
+        nf("partner", "Customer", {
+          compute: () => [unpadded(p.partner || ""), p.partnerDesc].filter(Boolean).join(" – "),
+          submit: false,
+          size: "lg",
+        }),
+        nf("customerType", "Customer type", {
+          compute: () => p.customerType,
+          submit: false,
+        }),
+        nf("sanctionNo", "Sanction No.", {
+          compute: () => alphaOut(p.sanctionNo) || p.sanctionNo,
+          submit: false,
+        }),
+        nf("requestId", "Request Id", {
+          compute: () => unpadded(p.sapSrNo || ""),
+          submit: false,
+        }),
+        nf("hPledged", "Collateral pledged on the sanction", { type: "heading" }),
+        nf("pledgedLines", "Collateral pledged", {
+          component: PledgedLines,
+          props: { lines: p.collateralLines || [], companyCode: p.companyCode },
+          wide: true,
+          default: [],
+          submit: false,
+        }),
+        nf("pledgedValue", "Total collateral value (₹)", {
+          compute: () => p.collateralValue != null ? indian(p.collateralValue) : "",
+          submit: false,
+        }),
+        nf("pledgedMaxLoan", "Max loan amount (₹)", {
+          compute: () => p.maxLoanAmount != null ? indian(p.maxLoanAmount) : "",
+          submit: false,
+        }),
+        nf("hLoan", "Loan application details", { type: "heading" }),
+        nf("requested", "Sanction Amount (₹)", {
+          compute: () => p.requested > 0 ? indian(p.requested) : "",
+          submit: false,
+          row: "terms",
+        }),
+        nf("startDate", "Start date", {
+          compute: () => (p.startDate ? date(p.startDate) : ""),
+          submit: false,
+          row: "terms",
+        }),
+        nf("endDate", "End date", {
+          compute: () => (p.endDate ? date(p.endDate) : ""),
+          submit: false,
+          row: "terms",
+        }),
+        nf("penalCharges", "Penal interest (%)", {
+          compute: () => p.penalCharges ? p.penalCharges + "%" : "",
+          submit: false,
+          row: "terms",
+        }),
+        nf("fees", "Fees & Charges", {
+          tab: "Fees & Charges",
+          component: SanctionFees,
+          props: { fees: p.fees || [] },
+          default: [],
+          submit: false,
+        }),
+        // The one part that can change: the collateral to add.
+        nf("hCollateral", "Collateral to add", { type: "heading" }),
+        nf("collateralLines", "Collateral", {
+          component: CollateralLines,
+          default: [newLine()],
+          props: { master },
+          wide: true,
+          serialize: serializeLines,
+          check: (v) => {
+            const problem = collateralProblem(v.collateralLines);
+            if (problem) return problem;
+            const dup = v.collateralLines.find((l) => held.has(String(l.securityClass)));
+            if (dup) return `${dup.securityClass} is already pledged on this sanction. Choose another security.`;
+          },
+        }),
+        nf("maxLoanAmount", "Max loan of the added collateral (₹)", {
+          tip: "The total of each added line's quantity × collateral value × LTV ÷ 100",
+          compute: (v) => maxTotal(v.collateralLines),
+          format: (n) => indian(n),
+          submit: false,
+        }),
+      ],
+      {},
+      { id: p.id },
+      () => setModal({ type: "proposal", id: p.id }),
+      3,
+      "Save and Initiate Pledging",
+      {
+        title: "Add collateral and initiate pledging",
+        message:
+          "The collateral is added to the sanction in SAP and sent to TPI for pledging. It counts towards the sanction once TPI has pledged it and the checker approves it.",
+        ok: "Confirm and Initiate Pledging",
+      },
+    );
+  };
   /* Holdings on the same facility that have cleared the depository and are waiting to
      be confirmed — the only things that can stand in for a pledge being swapped out,
      because the lender can commit its own confirmation to the swap but not the DP's. */

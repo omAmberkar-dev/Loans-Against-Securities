@@ -24,6 +24,7 @@ import { CollectionsPage } from "./pages/CollectionsPage.jsx";
 import { CustomersPage } from "./pages/CustomersPage.jsx";
 import { InvoicingPage } from "./pages/InvoicingPage.jsx";
 import { LoansPage } from "./pages/LoansPage.jsx";
+import { LimitMonitoringPage } from "./pages/LimitMonitoringPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { MasterDataPage } from "./pages/MasterDataPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
@@ -51,6 +52,7 @@ const PAGES = {
   proposals: ApplicationsPage,
   pledging: CollateralPledgingPage,
   loans: LoansPage,
+  limits: LimitMonitoringPage,
   collections: CollectionsPage,
   allocations: AllocationsPage,
   prepayment: PrepaymentPage,
@@ -68,7 +70,9 @@ const routeOf = (hash) => {
   const [page, tab = ""] = hash.split("/");
   // The Collateral shortfall monitoring page was removed (human, 2026-11-04): an old #risk link
   // opens the Limit Monitoring Report, which reads the same daily valuation run.
-  if (page === "risk") return { page: "reports", tab: "limit-monitoring" };
+  if (page === "risk") return { page: "limits", tab: "" };
+  // Limit monitoring is its own page now (human, 2026-11-04); its Reports & audit link opens it.
+  if (page === "reports" && tab === "limit-monitoring") return { page: "limits", tab: "" };
   return { page: page || "overview", tab };
 };
 const route = () => routeOf(location.hash.slice(1));

@@ -446,6 +446,11 @@ export function sanctionRecords(rows, s, utilisation) {
     .filter((r) => [APPROVED_STATUS, REJECTED_STATUS, RETURNED_STATUS].includes(r.Status))
     .map((r) => {
       const p = byKey.get(`${r.CompanyCode}/${r.SrNo}`);
+      // A line added after approval counts once the checker approves it (sap-workspace.mjs).
+      const all = Array.isArray(r._Collateral) ? r._Collateral : [];
+      const dealt = (c) => !!String(c.PurTransaction ?? "").trim();
+      const pending = r.Status === APPROVED_STATUS && all.some(dealt) ? all.filter((c) => !dealt(c)) : [];
+      const collateral = pending.length ? all.filter(dealt) : all;
       const limit = Number(r.RequestedAmount) || 0,
         utilized = p ? utilisation(p) : null,
         created = sapStamp(r.CreatedDate, r.CreatedTime),
@@ -477,7 +482,8 @@ export function sanctionRecords(rows, s, utilisation) {
         SecurityNumber: r.Security || "",
         Quantity: r.Quantity ?? null,
         // The collateral lines, ZFS_LAS_WEB_T003 (LasSanctionCollateral).
-        CollateralLines: (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => ({
+        PendingCollateralLines: pending.map((c) => ({ Security: c.Security, Quantity: c.Quantity ?? null, CollateralValue: c.CollateralValue ?? null, LtvPct: c.LtvPct ?? null, MaxLoanAmount: c.MaxLoanAmount ?? null })),
+        CollateralLines: collateral.map((c) => ({
           Security: c.Security,
           // The purchase security deal the checker's Approve recorded on the line.
           Transaction: String(c.PurTransaction ?? "").trim(),

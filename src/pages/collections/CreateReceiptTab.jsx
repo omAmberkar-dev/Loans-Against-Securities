@@ -378,8 +378,9 @@ export function CreateReceiptTab() {
         <p className="notice info rc-handoff" role="status">
           Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo}
           {prefill.customerName ? ` (${prefill.customerName})` : ""}: no approved receipt with a balance can fund
-          a prepayment yet. Record the customer's payment here (the amount suggested is the fall in
-          collateral value); once the checker approves it, make the prepayment on Prepayment.
+          a prepayment yet. Record the customer's payment here (the amount suggested is the facility's
+          shortfall: sanctioned amount − updated max loan amount); once the checker approves it, make the
+          prepayment on Prepayment.
         </p>
       )}
       <Panel

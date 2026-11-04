@@ -2,6 +2,7 @@
    the signed-in role may take on it. */
 import React, { useRef, useState } from "react";
 import { runCommand } from "../../api/endpoints.js";
+import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
@@ -130,6 +131,83 @@ function EditTermsButton({ p, resubmit }) {
       Edit
     </Button>
   );
+}
+
+/*
+ * The checker's decision on collateral added to an approved sanction (human, 2026-11-04): Approve
+ * only once TPI has pledged every added line (the server checks TPI again and makes the purchase
+ * deals); Reject with a reason removes the lines from SAP.
+ */
+export function AdditionDecision({ p }) {
+  const { data, form, reload, setModal, setNotice } = useWorkspace();
+  const [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState("");
+  const going = useRef(false);
+  const pending = p.pendingCollateralLines || [];
+  if (!pending.length) return null;
+  const tpi = additionPledging(p, data.pledging);
+  const reject = () =>
+    form(
+      "Reject added collateral",
+      "collateralAdditionDecide",
+      [remarks("remarks", "Rejection remarks")],
+      {},
+      { id: p.id, decision: "Reject" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "narrow",
+    );
+  async function approve() {
+    if (going.current) return;
+    going.current = true;
+    setBusy(true);
+    try {
+      const r = await runCommand("collateralAdditionDecide", { id: p.id, decision: "Approve" });
+      await reload();
+      setModal({ type: "proposal", id: p.id });
+      setNotice(r.message || "Added collateral approved.");
+    } catch (e) {
+      setFailure(e.message);
+    } finally {
+      going.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {failure && (
+        <span className="error" role="alert">
+          {failure}
+        </span>
+      )}
+      <Button secondary danger onClick={reject}>
+        Reject added collateral
+      </Button>
+      <Button
+        loading={busy}
+        disabled={!tpi.pledged}
+        tip={tpi.pledged ? "Creates the purchase deals and adds the collateral to the sanction in SAP" : `Waiting for TPI: ${tpi.label}`}
+        onClick={approve}
+      >
+        Approve added collateral
+      </Button>
+    </>
+  );
+}
+
+/* TPI's state of the added lines: { pledged, label, statusOf(securityClass) }. */
+function additionPledging(p, pledging) {
+  const lines = pledgingOf(p, pledging).lines || [];
+  const un = (v) => alphaOut(String(v ?? ""));
+  const statusOf = (cls) => {
+    const l = lines.find((x) => un(x.security) === un(cls));
+    return !l ? "Not in TPI" : String(l.status).trim() === "02" ? "Pledged" : l.statusDesc || "Initiated";
+  };
+  const states = (p.pendingCollateralLines || []).map((l) => statusOf(l.securityClass));
+  const pledged = states.length > 0 && states.every((x) => x === "Pledged");
+  return { pledged, label: pledged ? "Pledged" : [...new Set(states)].join(", "), statusOf };
 }
 
 export function proposalDetail(workspace) {
@@ -275,6 +353,40 @@ export function proposalDetail(workspace) {
           ])}
         </>,
       )}
+      {/* Collateral added after approval, waiting for TPI's pledging and the checker (human, 2026-11-04). */}
+      {(p.pendingCollateralLines || []).length > 0 &&
+        section(
+          "Added collateral awaiting approval",
+          <>
+            <p className="notice amber" role="status">
+              Added to the sanction in SAP and sent to TPI for pledging. It counts towards the sanction once TPI has pledged
+              it and the checker approves it; the approval creates its purchase deals.
+            </p>
+            <Table
+              cols={[
+                { key: "productType", label: "Collateral type", render: (r) => productTypeText(r.productType), export: (r) => productTypeText(r.productType) },
+                { key: "name", label: "Security", render: (r) => <b>{r.name}</b> },
+                { key: "securityClass", label: "Security class" },
+                { key: "isin", label: "ISIN" },
+                { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
+                { key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) },
+                { key: "value", label: "Total value (₹)", render: (r) => (r.value == null ? "—" : num(r.value)) },
+                { key: "ltvPercent", label: "LTV (%)", render: (r) => (r.ltvPercent == null ? "—" : pctText(r.ltvPercent)) },
+                { key: "maxLoanAmount", label: "Max loan (₹)", render: (r) => (r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount)) },
+                {
+                  key: "tpi",
+                  label: "TPI pledging",
+                  keep: true,
+                  render: (r) => <Badge>{additionPledging(p, data.pledging).statusOf(r.securityClass)}</Badge>,
+                  export: (r) => additionPledging(p, data.pledging).statusOf(r.securityClass),
+                },
+              ]}
+              rows={p.pendingCollateralLines.map((l) => ({ ...l, id: l.securityId || l.securityClass }))}
+              name="Added collateral awaiting approval"
+              plain
+            />
+          </>,
+        )}
       {details(
         [
           // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was).
@@ -297,6 +409,7 @@ export function proposalDetail(workspace) {
   actions = (
     <>
       {checker && <CheckerDecision p={p} />}
+      {checker && <AdditionDecision p={p} />}
       {/* No Approve for the maker (human, 2026-10-28): the checker's alone, and the
           server refuses it to a maker too (proposalAdvance). The maker may edit a pending one. */}
       {maker && pendingApproval(p) && !p.approvedBy && <EditTermsButton p={p} />}
@@ -309,7 +422,7 @@ export function proposalDetail(workspace) {
       )}
       {/* Not beside Edit (human, 2026-10-29): before approval the collateral is changed in
           the Edit form itself; Add collateral stays for a sanctioned facility. */}
-      {maker && p.stage >= 31 && p.stage < 90 && (
+      {maker && p.stage >= 31 && p.stage < 90 && !(p.pendingCollateralLines || []).length && (
         <Button secondary onClick={() => addCollateral(p.id)}>
           Add collateral
         </Button>

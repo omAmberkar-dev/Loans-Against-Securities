@@ -56,6 +56,8 @@ export async function getTrmDeal({ res, url }) {
     dealItem: optional("trmDealItem"),
     flows: optional("trmFlowPost"),
     master: optional("trmMaster"),
+    // A collateral line's purchase deal (the Purchase Transaction No.), human 2026-11-04.
+    securityDeal: optional("trmSecDeal"),
   };
   const input = { companyCode: url.searchParams.get("companyCode"), deal: url.searchParams.get("deal") };
   return sendJson(res, 200, await readTrmDeal(services, input));

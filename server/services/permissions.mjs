@@ -32,6 +32,9 @@ export const permissions = {
   pledgingInitiate: ["maker", "admin"],
   limitRequest: ["maker", "admin"],
   collateralAdd: ["maker", "admin"],
+  // Collateral added to an approved sanction: the maker's lines, the checker's decision.
+  collateralAddition: ["maker", "admin"],
+  collateralAdditionDecide: ["checker", "admin"],
   pledgeAdvance: ["maker", "admin"],
   pledgeReject: ["checker", "admin"],
   collateralConfirm: ["checker", "admin"],

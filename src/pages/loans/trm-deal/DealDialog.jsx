@@ -177,6 +177,11 @@ export function DealDialog({ target, onClose }) {
             From the drawdown's deal services: SAP's name texts are not shown.
           </span>
         )}
+        {read?.source === "securityDeal" && (
+          <span className="td-muted ftr-source">
+            From the collateral's purchase deal service: SAP's name texts and flows are not shown.
+          </span>
+        )}
         <Button secondary onClick={onClose}>
           Close
         </Button>
@@ -255,12 +260,15 @@ const Conclusion = ({ c, mic }) => (
   </Box>
 );
 
-/** Stock / Investment Fund / Bond Structure tab in SAP's order: Partner, Flow Type, Position | Date Details, Amounts, Trading Data,
- *  Contract Conclusion. The convertible bond's older screen (classic) keeps trading and contract data on its Trading Data tab. */
+/** Stock / Investment Fund / Bond Structure tab: SAP's boxes in two compact columns (human, 2026-11-04), Partner,
+ *  Flow Type, Position and Amounts on the left, Date Details, Trading Data and Contract Conclusion on the right; one
+ *  column on a narrow screen. The convertible bond's older screen (classic) keeps trading and contract data on its
+ *  Trading Data tab. */
 function Structure({ deal, classic }) {
   const { conclusion: c, partner, securities: s } = structureOf(deal);
   return (
-    <>
+    <div className="ftr-sec">
+      <div className="ftr-sec-col">
       <div>
         <Row label="Partner">
           <Partner partner={partner} />
@@ -269,7 +277,6 @@ function Structure({ deal, classic }) {
           <Code value={s.flowType} />
         </Row>
       </div>
-      <div className="ftr-cols">
         <Box title="Position">
           <Row label="Securities Account">
             <Code value={s.account} />
@@ -278,18 +285,6 @@ function Structure({ deal, classic }) {
             <V wide>{s.valuationClass}</V>
           </Row>
         </Box>
-        <Box title="Date Details">
-          <Row label="Position Value Date">
-            <V>{date(s.positionDate)}</V>
-          </Row>
-          <Row label="Calculation Date">
-            <V>{date(s.calculationDate)}</V>
-          </Row>
-          <Row label="Payment Date">
-            <V>{date(s.paymentDate)}</V>
-          </Row>
-        </Box>
-      </div>
       <Box title="Amounts" className="ftr-two">
         <div>
           <Row label="Number of Units">
@@ -320,17 +315,31 @@ function Structure({ deal, classic }) {
           </div>
         )}
       </Box>
-      {!classic && (
-        <>
-          <Box title="Trading Data">
-            <Row label="Exchange">
-              <V wide>{s.exchange}</V>
-            </Row>
-          </Box>
-          <Conclusion c={c} />
-        </>
-      )}
-    </>
+      </div>
+      <div className="ftr-sec-col">
+        <Box title="Date Details">
+          <Row label="Position Value Date">
+            <V>{date(s.positionDate)}</V>
+          </Row>
+          <Row label="Calculation Date">
+            <V>{date(s.calculationDate)}</V>
+          </Row>
+          <Row label="Payment Date">
+            <V>{date(s.paymentDate)}</V>
+          </Row>
+        </Box>
+        {!classic && (
+          <>
+            <Box title="Trading Data">
+              <Row label="Exchange">
+                <V wide>{s.exchange}</V>
+              </Row>
+            </Box>
+            <Conclusion c={c} />
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -616,8 +625,9 @@ function MoneyMarketStatus({ deal }) {
 
 function Administration({ deal }) {
   const a = adminOf(deal);
+  // Two compact columns, as Structure (human, 2026-11-04): Position Assignment | Assignment.
   return (
-    <>
+    <div className="ftr-sec">
       <Box title="Position Assignment">
         <Row label="Portfolio">
           <Code value={a.portfolio} />
@@ -647,7 +657,7 @@ function Administration({ deal }) {
           </Row>
         </div>
       </Box>
-    </>
+    </div>
   );
 }
 
@@ -799,8 +809,10 @@ function Status({ deal }) {
       <span className="ftr-text">{rest.filter(Boolean).join(" ")}</span>
     </>
   );
+  // Two compact columns, as Structure (human, 2026-11-04): Correspondence and Activity | Transaction.
   return (
-    <>
+    <div className="ftr-sec">
+      <div className="ftr-sec-col">
       <Box title="Correspondence" className="ftr-two">
         <div>
           <Row label="Confirmation">
@@ -825,6 +837,8 @@ function Status({ deal }) {
         </Row>
         <Row label="Entered By">{who(s.entered)}</Row>
       </Box>
+      </div>
+      <div className="ftr-sec-col">
       <Box title="Transaction">
         <Row label="Processing Cat.">
           <Code value={s.processingCategory} />
@@ -841,6 +855,7 @@ function Status({ deal }) {
         <Row label="Created By">{who(s.created)}</Row>
         <Row label="Last Changed By">{who(s.changed)}</Row>
       </Box>
-    </>
+      </div>
+    </div>
   );
 }
