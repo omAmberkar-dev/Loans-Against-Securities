@@ -141,7 +141,9 @@ export function valueLoan(loan, { pledging, masterOf = () => null, prices }) {
     );
   if (view.code === "changed")
     return failed("Collateral changed after pledging: the sanction's securities or quantities are no longer the ones TPI pledged. Reconcile them before it can be valued.", { pledgingStatus });
-  const pledged = view.lines.filter((l) => text(l.status) === PLEDGING_LINE.pledged);
+  // Collateral added after approval counts once the checker approves it (human, 2026-11-04).
+  const awaiting = new Set((p.pendingCollateralLines || []).map((l) => unpadded(l.securityClass)));
+  const pledged = view.lines.filter((l) => text(l.status) === PLEDGING_LINE.pledged && !awaiting.has(unpadded(text(l.security))));
   if (!pledged.length) return failed(`No collateral line of Request Id ${loan.srNo} is Pledged in TPI (${pledgingStatus}).`, { pledgingStatus });
 
   const problems = [];

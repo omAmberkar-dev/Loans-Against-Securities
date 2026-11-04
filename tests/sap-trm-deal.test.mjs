@@ -117,10 +117,46 @@ test("a refused Transaction set or none configured falls back; a refused flow re
 
 test("a deal in neither is not found; a wrong key is refused before SAP is asked", async () => {
   await withSap({ Transaction: () => v4([]), [INSTRUMENT]: () => ({ status: 404, body: { error: { message: "Not found" } } }) }, async (services) => {
-    await assert.rejects(readTrmDeal(services, { companyCode: "9990", deal: "70000014" }), (e) => e.status === 404 && /70000014 in company code 9990 was not found/.test(e.message));
+    await assert.rejects(readTrmDeal(services, { companyCode: "9990", deal: "70000014" }), (e) => e.status === 404 && /70000014 \(company code 9990\) cannot be displayed in LAS/.test(e.message));
     await assert.rejects(readTrmDeal(services, { companyCode: "99901", deal: "70000014" }), (e) => e.status === 400 && /company code/.test(e.message));
     await assert.rejects(readTrmDeal(services, { companyCode: "9990", deal: "7000'0014" }), (e) => e.status === 400 && /transaction number/.test(e.message));
   });
+});
+
+test("a collateral line's purchase deal, in neither, comes from SecurityDeal under the Transaction set's names", async () => {
+  const SEC = "InterestRateInstrument(CompanyCode='9990',FinancialTransaction='71000016')";
+  const asked = [];
+  const sets = {
+    Transaction: () => v4([]),
+    [SEC]: () => ({ status: 404, body: { error: { message: "Not found" } } }),
+    "InterestRateInstrument(CompanyCode='9990',FinancialTransaction='71000099')": () => ({ status: 404, body: { error: { message: "Not found" } } }),
+    SecurityDeal: (url) => {
+      asked.push(filterOf(url));
+      return v4(
+        /0000071000016/.test(filterOf(url))
+          ? [{ CompanyCode: "9990", FinancialTransaction: "0000071000016", ProductCategory: "010", ProductType: "23C", TransactionType: "100", Partner: "700000709", SecurityClass: "700000456", SecuritiesAccount: "1000", NumberOfUnits: 100, Price: 1500, PaymentAmount: 150000, PaymentCurrency: "INR", ContractDate: "2026-11-03" }]
+          : [],
+      );
+    },
+  };
+  const sap = await startFakeSap({ sets });
+  const service = (key) => ({ ...sap.service, key });
+  try {
+    const services = { position: service("pos"), instrument: service("irate"), securityDeal: service("sec") };
+    const { source, deal } = await readTrmDeal(services, { companyCode: "9990", deal: "71000016" });
+    assert.equal(source, "securityDeal");
+    assert.equal(asked.length, 2, "as given, then zero-padded");
+    assert.equal(deal.FinancialTransaction, "0000071000016");
+    assert.equal(deal.FinancialInstrProductCategory, "10");
+    assert.equal(deal.SecurityClass, "700000456");
+    assert.equal(deal.FinTransTradedNumberOfUnits, 100);
+    assert.equal(deal.PaymentAmount, 150000);
+    // Without the service, or when it does not hold it either: the plainer refusal.
+    await assert.rejects(readTrmDeal({ ...services, securityDeal: null }, { companyCode: "9990", deal: "71000016" }), (e) => e.status === 404 && /cannot be displayed in LAS/.test(e.message));
+    await assert.rejects(readTrmDeal(services, { companyCode: "9990", deal: "71000099" }), (e) => e.status === 404);
+  } finally {
+    await sap.close();
+  }
 });
 
 test("SAP out of reach is said so at once, without trying the other services", async () => {

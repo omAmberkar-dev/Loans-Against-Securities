@@ -148,7 +148,57 @@ function applyTermEdits(p, b, pre) {
   if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, 50);
 }
 
+/* An approved sanction's collateral, totals worked out again from its lines (as applyLineEdits). */
+function setCollateralTotals(p, lines) {
+  p.collateralLines = lines;
+  p.collateralValue = Math.round(lines.reduce((t, l) => t + (Number(l.value) || 0), 0) * 100) / 100;
+  p.maxLoanAmount = Math.round(lines.reduce((t, l) => t + (Number(l.maxLoanAmount) || 0), 0) * 100) / 100;
+  p.ltvPercent = p.collateralValue ? Math.round((p.maxLoanAmount / p.collateralValue) * 10000) / 100 : 0;
+  p.collateralType = [...new Set(lines.map((l) => l.productType).filter(Boolean))].join(", ");
+}
+const approvedSanction = (p) => [70, 80].includes(p.stage) && !!p.sanctionNo && !p.returned;
+
 export const applicationCommands = {
+  /*
+   * Collateral added to an approved sanction (human, 2026-11-04), the maker's: lines from the
+   * collateral master as on create (pre.collateralMaster), none already on the sanction, and one
+   * addition at a time. They wait for the checker (pendingCollateralLines) and count nowhere.
+   */
+  collateralAddition(s, u, b, { pre } = {}) {
+    const p = find(s.proposals, b.id);
+    check(approvedSanction(p), "Collateral can be added only to an approved sanction.");
+    check(!(p.pendingCollateralLines || []).length, "Collateral added earlier is still waiting for the checker. Wait for that decision first.");
+    check(Array.isArray(pre?.collateralMaster), "The collateral master could not be confirmed in SAP. Try again.");
+    const { lines } = collateralLinesFromMaster(b.collateralLines, pre.collateralMaster, (m) => check(false, m));
+    const held = new Set((p.collateralLines || []).map((l) => String(l.securityClass)));
+    for (const l of lines)
+      check(!held.has(String(l.securityClass)), `Security class ${l.securityClass} is already pledged on sanction ${p.sanctionNo}. Pledge a different security.`);
+    p.pendingCollateralLines = lines;
+    p.additionBy = u.username;
+    audit(s, u, "collateralAddition", p.id, lines.map((l) => `${l.securityClass} × ${l.quantity}`).join(", "));
+  },
+  /* The checker's decision on it: Approve makes the lines the sanction's (with their purchase
+     deals, pre.securityDeals), Reject drops them; a rejection gives its reason. */
+  collateralAdditionDecide(s, u, b, { pre } = {}) {
+    const p = find(s.proposals, b.id);
+    check(approvedSanction(p), "Only an approved sanction's added collateral can be decided.");
+    const pending = p.pendingCollateralLines || [];
+    check(pending.length, "No added collateral is waiting for approval on this sanction.");
+    check(["Approve", "Reject"].includes(b.decision), "Choose Approve or Reject.");
+    check(!p.additionBy || p.additionBy !== u.username, "Maker and checker must be different users.");
+    if (b.decision === "Reject") {
+      const reason = text(b.remarks, "Remarks");
+      check(reason.length >= 10, "Give the reason for rejecting, at least 10 characters.");
+      p.pendingCollateralLines = [];
+      audit(s, u, "collateralAdditionRejected", p.id, reason);
+      return;
+    }
+    const deals = new Map((pre?.securityDeals || []).map((d) => [String(d.securityClass), d.number]));
+    const added = pending.map((l) => ({ ...l, transaction: deals.get(String(l.securityClass)) || l.transaction || "" }));
+    setCollateralTotals(p, [...(p.collateralLines || []), ...added]);
+    p.pendingCollateralLines = [];
+    audit(s, u, "collateralAdditionApproved", p.id, added.map((l) => `${l.securityClass}${l.transaction ? ` deal ${l.transaction}` : ""}`).join(", "));
+  },
   proposalCreate(s, u, b, { pre } = {}) {
     let entity;
     /* With `partner`, the customer is an SAP business partner that prepareCommand has

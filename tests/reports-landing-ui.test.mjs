@@ -682,7 +682,7 @@ test("Limit Monitoring Report: Do Prepayment opens Create Prepayment filled in: 
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
 });
 
-test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit with an empty line to add; an approved sanction opens its application", async (t) => {
+test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit with an empty line to add; an approved sanction opens Add collateral", async (t) => {
   const a = await openLm(t, "maker");
   // 100601's application P2026-001 was returned to the maker: Edit & Resubmit, its line and a new one.
   action(a, "100601").click();
@@ -702,12 +702,13 @@ test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit wit
   await a.pause();
   action(a, "100606").click();
   await a.until(() => a.dialog(), "the pop-up");
-  assert.match(a.dialog().textContent, /Sanction 100606 is approved: LAS edits a sanction's collateral only before approval or once the checker returns it\. Opens application P2026-002/);
+  // An approved sanction: Add collateral, saved in SAP and pledged in TPI, then the checker (human, 2026-11-04).
+  assert.match(a.dialog().textContent, /Opens Add collateral for sanction 100606: saved in SAP and sent to TPI for pledging, then approved by the checker/);
   a.button("Cancel", a.dialog()).click();
   await a.until(() => !a.dialog(), "closed");
   await choose(a, "100606", "Pledge Extra Collateral");
   await a.until(() => a.dom.window.location.hash === "#proposals" && a.dialog(), "the application");
-  assert.notEqual(a.dialog().getAttribute("aria-label"), "Edit & resubmit application");
+  assert.match(a.dialog().getAttribute("aria-label"), /^Add collateral · Sanction No\. /);
 });
 
 test("Limit Monitoring Report: a checker can only note an action; no Run now; Refresh values again now", async (t) => {

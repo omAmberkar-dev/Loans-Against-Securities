@@ -233,9 +233,9 @@ function availabilityOf(row, { maker, checker, proposal, receipts }) {
         ? { disabled: true, note: "This facility has no LAS application, so its collateral cannot be edited in LAS." }
         : editable
           ? { note: `Opens ${p.returned ? "Edit & Resubmit" : "Edit"} of application ${p.id} with a new collateral line.` }
-          : {
-              note: `Sanction ${row.facilityId} is approved: LAS edits a sanction's collateral only before approval or once the checker returns it. Opens application ${p.id}.`,
-            },
+          : (p.pendingCollateralLines || []).length
+            ? { note: `Collateral added to sanction ${row.facilityId} is already waiting for TPI and the checker. Opens it.` }
+            : { note: `Opens Add collateral for sanction ${row.facilityId}: saved in SAP and sent to TPI for pledging, then approved by the checker.` },
     // Kept off until the sale workflow exists (human, 2026-11-04).
     sell: { disabled: true, note: "Not available yet." },
   };
@@ -253,7 +253,7 @@ const previousText = ({ run = 0, sanction = 0 } = {}) =>
    their defaults are the monitoring run's results and the workflows above. */
 export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) {
   const workspace = useWorkspace();
-  const { data, go, maker, checker, proposal, editProposal, setModal } = workspace;
+  const { data, go, maker, checker, proposal, editProposal, setModal, addCollateral } = workspace;
   const [result, setResult] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -319,7 +319,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
       go("proposals");
       if (p.returned) editProposal(p, true, { extraLine: true });
       else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true });
-      else setModal({ type: "proposal", id: p.id });
+      else if ((p.pendingCollateralLines || []).length) setModal({ type: "proposal", id: p.id });
+      else addCollateral(p.id);
       return;
     }
     setChosen({ option, row });

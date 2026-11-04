@@ -50,8 +50,9 @@ const holding = (pairs) =>
     .map(([security, quantity]) => `${unpadded(security)}=${Math.round(Number(quantity) * 1000) / 1000}`)
     .sort()
     .join(";");
+// An approved sanction's added collateral awaiting the checker is pledged in TPI too (human, 2026-11-04).
 export const collateralChanged = (p, lines) =>
-  holding((p?.collateralLines || []).map((l) => [l.securityClass || l.securityId, l.quantity])) !==
+  holding([...(p?.collateralLines || []), ...(p?.pendingCollateralLines || [])].map((l) => [l.securityClass || l.securityId, l.quantity])) !==
   holding(lines.map((l) => [l.security, l.quantity]));
 
 const latest = (values) => values.filter(Boolean).sort().at(-1) || "";
