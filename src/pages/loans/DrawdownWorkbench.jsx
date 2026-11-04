@@ -18,6 +18,7 @@ import { NO_APPLICATION } from "../../modals/details/facility.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 import { statusText } from "../../utils/lasStatus.js";
 import { CompanyCode } from "../../components/SapName.jsx";
+import { applicationId } from "../../utils/display.js";
 
 const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "red", ACTIVE: "green" };
 const blank = { q: "", txn: "", co: "", status: "", bucket: "" };
@@ -157,7 +158,8 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
             {
               key: "applicationId",
               label: "Application ID",
-              render: (r) => r.applicationId || NO_APPLICATION,
+              render: (r) => applicationId(r.applicationId) || NO_APPLICATION,
+              export: (r) => applicationId(r.applicationId) || NO_APPLICATION,
             },
             { key: "bp", label: "BP" },
             { key: "bpName", label: "BP Name" },

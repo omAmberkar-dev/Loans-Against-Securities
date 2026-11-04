@@ -124,8 +124,9 @@
   max-width: calc(var(--vr-fw) * 1.6);
   min-width: min(var(--vr-fw), 100%);
 }
-/* Email: once verified it shows the badge and "Change". Account number: an icon button. */
-.vr-screen .form-grid .field.vr-has-action[data-field="vendorEmail"] {
+/* Email and phone (verified on WhatsApp): the same Verify button, and once verified the same
+   badge and "Change", so both get the same room. Account number: an icon button. */
+.vr-screen .form-grid .field.vr-has-action:is([data-field="vendorEmail"], [data-field="vendorPhone"]) {
   --vr-action-w: 150px;
 }
 .vr-screen .form-grid .field.vr-has-action[data-field="accountNumber"] {
@@ -203,6 +204,11 @@
 .vr-phone-code {
   width: 96px;
   flex: none;
+}
+/* Beside its WhatsApp Verify button (PhoneField `action`): the code and number take the rest of the row. */
+.vr-inline > .vr-phone {
+  flex: 1;
+  min-width: 0;
 }
 .vr-phone input {
   flex: 1;

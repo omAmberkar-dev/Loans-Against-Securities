@@ -287,6 +287,20 @@ test("each document is the customer's PDF; another customer's or an unissued one
   assert.equal((await call("/documents/sanction/1000-12?portalId=84")).status, 404);
   assert.equal((await call("/documents/drawdown/1000-502?portalId=84")).status, 404);
   assert.equal((await call("/documents/receipt/1000-11?portalId=84")).status, 404);
+  // Kestrel's invoice is Kestrel's alone: listed for 85, refused for 84.
+  const theirs = (await journey(85)).invoices[0];
+  assert.ok(theirs && !j.invoices.some((i) => i.id === theirs.id));
+  assert.equal((await call(`/documents/invoice/${theirs.id}?portalId=84`)).status, 404);
+  assert.equal((await call(`/documents/invoice/${theirs.id}?portalId=85`)).status, 200);
+});
+
+test("another customer's journey holds only their own rows", async () => {
+  const j = await journey(85);
+  assert.deepEqual(j.sanctions.map((s) => s.id), ["1000-21"]);
+  assert.deepEqual(j.drawdowns.map((d) => d.id), ["1000-601"]);
+  assert.ok(j.invoices.every((i) => i.drawdownNo === "23000099"));
+  const raw = JSON.stringify(j);
+  for (const leak of ["Osprey", "Heron", "23000068", "23000077", "100411", "100434"]) assert.ok(!raw.includes(leak), `leaked ${leak}`);
 });
 
 test("SAP's failure reaches the portal as a plain 503, without SAP's text", async (t) => {

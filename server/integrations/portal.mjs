@@ -6,7 +6,7 @@
  * this server only, never the browser.
  *
  *   GET  /las/applications?queue=maker|checker|all
- *   GET  /las/applications/{id}
+ *   GET  /las/applications/{id}            (with `history`: each round's submission, the returns and the audit trail)
  *   GET  /las/applications/{id}/documents/content?blob_name=…
  *   GET  /las/return-reasons
  *   POST /las/applications/{id}/actions   {role, action, by, remark, items, to}

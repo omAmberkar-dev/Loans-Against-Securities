@@ -20,6 +20,7 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pa
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
+import { applicationId } from "../utils/display.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
@@ -325,7 +326,7 @@ export function workflowForms(workspace) {
           .filter((p) => ![90, 99].includes(p.stage))
           .map((p) => ({
             value: p.id,
-            label: `${p.id} · ${customer(p.customerId)?.name}`,
+            label: `${applicationId(p.id)} · ${customer(p.customerId)?.name}`,
           })),
         default: pid,
       }),

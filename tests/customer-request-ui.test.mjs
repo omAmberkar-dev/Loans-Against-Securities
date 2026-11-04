@@ -24,7 +24,7 @@ const bundle = build({
   logLevel: "silent",
 }).then((r) => r.outputFiles[0].text);
 
-async function openApp(sendAnswer) {
+async function openApp(sendAnswer, phoneAnswers = {}) {
   const state = seed();
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#customers",
@@ -40,6 +40,12 @@ async function openApp(sendAnswer) {
     if (url === "/api/vendor-request/email-verification/send") {
       sent.push(JSON.parse(init.body));
       return sendAnswer();
+    }
+    // The portal's WhatsApp phone verification, relayed by LAS: `phoneAnswers[path]` or verified.
+    if (url.startsWith("/api/vendor-request/phone-verification/")) {
+      const path = url.replace("/api/vendor-request/phone-verification/", "").split("?")[0];
+      sent.push({ endpoint: path, ...(init?.body ? JSON.parse(init.body) : {}) });
+      return (phoneAnswers[path] || (() => ok({ success: true, status: "verified", verification_id: "p1", resend_available_at: new Date(Date.now() + 60000).toISOString() })))();
     }
     return ok({ records: [] });
   };
@@ -103,6 +109,37 @@ test("Verify sends the typed email to the verification endpoint and shows its an
   assert.equal(app.sent[0].email.toLowerCase(), "customer.test@example.com");
   assert.match(app.dialog().textContent, /customer\.test@example\.com/i);
   assert.ok(app.doc.querySelector('input[aria-label="6-digit verification code"]'));
+});
+
+test("WhatsApp: the phone's Verify sends the whole number to LAS, the code is confirmed, and a wrong code says how many attempts are left", async (t) => {
+  const app = await openApp(() => ({ ok: true, status: 200, json: async () => ({}) }), {
+    "verify-otp": (() => {
+      let tries = 0;
+      return () =>
+        ++tries === 1
+          ? { ok: false, status: 400, json: async () => ({ success: false, error: "That code is not correct.", status: "pending", attempts_remaining: 4 }) }
+          : { ok: true, status: 200, json: async () => ({ success: true, status: "verified" }) };
+    })(),
+  });
+  t.after(() => app.dom.window.close());
+  const verify = () => app.doc.querySelector('[aria-label="Send a verification code to this number on WhatsApp"]');
+  assert.ok(verify().disabled, "no number yet: nothing to verify");
+  app.type("#vendorPhone", "9876543210");
+  await app.until(() => !verify().disabled, "WhatsApp Verify enabled");
+  verify().click();
+  const code = () => app.doc.querySelector('input[aria-label="6-digit WhatsApp code"]');
+  await app.until(code, "WhatsApp code panel");
+  assert.match(app.dialog().textContent, /We sent a 6-digit code on WhatsApp to \+91 9876543210/);
+  assert.equal(app.sent.find((x) => x.endpoint === "send").phone, "+919876543210", "E.164, with its country code");
+  app.type('input[aria-label="6-digit WhatsApp code"]', "111111");
+  await app.until(() => !app.button("Confirm code").disabled, "confirm enabled");
+  app.button("Confirm code").click();
+  await app.until(() => /That code is not correct\. 4 attempts left\./.test(app.dialog().textContent), "wrong code");
+  app.type('input[aria-label="6-digit WhatsApp code"]', "222222");
+  app.button("Confirm code").click();
+  await app.until(() => !code(), "verified");
+  assert.match(app.doc.querySelector('[data-field="vendorPhone"]').getAttribute("data-tip") || app.dialog().textContent, /verified on WhatsApp|Verified/);
+  assert.ok(app.doc.getElementById("vendorPhone").readOnly, "a verified number is locked until Change");
 });
 
 test("a failed verification email is shown as an error, never as sent", async (t) => {

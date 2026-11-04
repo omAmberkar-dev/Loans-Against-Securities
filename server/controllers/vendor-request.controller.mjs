@@ -8,11 +8,12 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
+import * as phoneCheck from "../integrations/phone-verification.mjs";
 import { notifyRequestSent } from "../integrations/notifications.mjs";
 import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
-import { assertValidRequest, emailVerificationProblem } from "../services/vendor-request.mjs";
-import { EMAIL_PATTERN, PIN_PATTERN, aadhaarBirthMismatch } from "../services/vendor-request-rules.mjs";
+import { assertValidRequest, emailVerificationProblem, phoneVerificationProblem } from "../services/vendor-request.mjs";
+import { EMAIL_PATTERN, PIN_PATTERN, aadhaarBirthMismatch, joinPhone } from "../services/vendor-request-rules.mjs";
 import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
 import { callVerification } from "../integrations/identity-verification.mjs";
 
@@ -25,16 +26,17 @@ const allowed = (user) => {
 };
 
 /* The verification service's answer, passed straight back (status, body, Retry-After). A
-   failure carries the service's message as `error`, which is what the screen shows. */
-function relay(res, answer) {
+   failure carries the service's message as `error`, which is what the screen shows. `what`:
+   "Email" or "Phone", for the messages of a service that did not answer. */
+function relay(res, answer, what = "Email") {
   if (!answer)
-    return sendJson(res, 503, { error: "Email verification is unavailable right now. Please try again shortly." });
+    return sendJson(res, 503, { error: `${what} verification is unavailable right now. Please try again shortly.` });
   const { status, body } = answer;
   const retry = answer.headers.get("Retry-After");
   return sendJson(
     res,
     status,
-    status >= 400 ? { ...body, error: body.message || body.error || "Email verification failed." } : body,
+    status >= 400 ? { ...body, error: body.message || body.error || `${what} verification failed.` } : body,
     retry ? { "Retry-After": retry } : {},
   );
 }
@@ -61,6 +63,42 @@ export async function emailVerificationStatus({ res, url }) {
   const id = url.searchParams.get("id");
   if (!id?.trim()) throw new DomainError("A verification id is required.");
   return relay(res, await outside.verificationStatus(id.trim()));
+}
+
+/* WhatsApp phone verification: the Customer Onboarding portal's API, relayed
+   (integrations/phone-verification.mjs). The phone is sent whole, E.164: "+919876543210". */
+const E164 = /^\+[1-9]\d{7,14}$/;
+
+/* POST /api/vendor-request/phone-verification/send { phone } — a 6-digit code over WhatsApp. */
+export async function sendPhoneVerification({ req, res }) {
+  const { phone } = await readJsonBody(req);
+  const number = String(phone ?? "").replace(/[\s-]/g, "");
+  if (!E164.test(number)) throw new DomainError("Enter a valid phone number with its country code.");
+  return relay(res, await phoneCheck.sendPhoneCode(number), "Phone");
+}
+
+/* POST /api/vendor-request/phone-verification/verify-otp { verification_id, otp } */
+export async function verifyPhoneOtp({ req, res }) {
+  const { verification_id: id, otp } = await readJsonBody(req);
+  if (typeof id !== "string" || !id.trim() || typeof otp !== "string")
+    throw new DomainError("verification_id and otp are required.");
+  return relay(res, await phoneCheck.verifyPhoneCode(id.trim(), otp.trim()), "Phone");
+}
+
+/* GET /api/vendor-request/phone-verification/status?id= */
+export async function phoneVerificationStatus({ res, url }) {
+  const id = url.searchParams.get("id");
+  if (!id?.trim()) throw new DomainError("A verification id is required.");
+  return relay(res, await phoneCheck.phoneVerificationStatus(id.trim()), "Phone");
+}
+
+/* Throws unless `verificationId` is a verified WhatsApp verification of the request's phone. */
+async function assertPhoneVerified(verificationId, values) {
+  const id = typeof verificationId === "string" ? verificationId.trim() : "";
+  if (!id) throw new DomainError("Verify the phone number on WhatsApp before submitting.", 403);
+  const phone = joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, ""));
+  const problem = phoneVerificationProblem(await phoneCheck.phoneVerificationStatus(id), phoneCheck.phoneSentTo(id), phone);
+  if (problem) throw new DomainError(problem.message, problem.status);
 }
 
 /* A PAN, GSTIN or Aadhaar number checked with the verification service
@@ -114,7 +152,9 @@ export async function submitVendorRequest({ req, res, user }) {
       const problem = emailVerificationProblem(await outside.verificationStatus(verificationId), values.vendorEmail);
       if (problem) throw new DomainError(problem.message, problem.status);
     };
-    const request = await resubmitInSap(requestId, values, user, verifyNewEmail);
+    // A changed phone number must be verified on WhatsApp again; an unchanged one was verified already.
+    const verifyNewPhone = () => assertPhoneVerified(body.phoneVerificationId, values);
+    const request = await resubmitInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
     let notificationError = "";
     try {
       await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `http://${req.headers.host}/#customers` });
@@ -141,6 +181,8 @@ export async function submitVendorRequest({ req, res, user }) {
       body.values.vendorEmail,
     );
     if (problem) throw new DomainError(problem.message, problem.status);
+    // The phone number too, on WhatsApp (human, 2026-11-04): onboarding goes on only once it is verified.
+    await assertPhoneVerified(body.phoneVerificationId, body.values);
   }
   /* The PAN is mandatory, so it must verify (human, 2026-10-16): checked again here, so a
      request cannot be sent with a PAN the screen did not verify. GSTIN and Aadhaar are

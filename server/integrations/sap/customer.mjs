@@ -561,10 +561,11 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
       throw e;
     }
   }
-  /* The maker's Resubmit of a drawdown the checker pushed back: its LasDrawdown row is
-     PATCHed with the corrected terms and Status 01, so the next read lists it as Pending for
-     the checker again (human, 2026-11-03). It sat inside the requestDecide branch above,
-     after that branch's return, so it never ran: SAP kept the row at 04 (Reversed). */
+  /* The maker's correction of a drawdown the checker returned (Status 04): the SAME LasDrawdown
+     row gets the corrected terms and Status 01 again, with its ETag, so it is back in the
+     checker's Pending queue (drawdown.mjs resubmitDrawdownRow). This sat inside the decision
+     block above, after its return, so it never ran: the maker's Resubmit answered OK while SAP
+     kept 04, and the drawdown stayed in the maker's Reversed tab (fixed 2026-11-04). */
   if (action === "drawdownResubmit")
     return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,

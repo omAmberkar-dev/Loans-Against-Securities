@@ -16,6 +16,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { unpadded } from "../forms/workflowForms.js";
 import { date, num } from "../utils/format.js";
 import { isPledged } from "../utils/pledging.js";
+import { applicationId } from "../utils/display.js";
 
 const RECENT_DAYS = 7;
 const day = (v) => String(v || "").slice(0, 10);
@@ -35,7 +36,7 @@ export function notificationsOf({ data, user, checker, maker }) {
   const drawdowns = (data?.requests || []).filter((r) => r.type === "Drawdown");
   const receipts = data?.receipts || [];
   const customers = data?.customerRequests || [];
-  const applicationName = (p) => `Application ${p.sapSrNo || p.id}`;
+  const applicationName = (p) => `Application ${applicationId(p.sapSrNo || p.id)}`;
   const facilityOf = (r) => proposals.find((p) => p.id === r.proposalId);
 
   for (const p of proposals) {

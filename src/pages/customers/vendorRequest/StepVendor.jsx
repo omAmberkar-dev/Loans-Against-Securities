@@ -1,10 +1,11 @@
 /*
- * Step 1 of Request customer account: the contact details (a verified email and a phone number)
+ * Step 1 of Request customer account: the contact details (a verified email and a phone number
+ * verified on WhatsApp)
  * and, once those are done, the customer information and, just after it (human, 2026-10-16),
  * the demat account details (all optional).
  */
 import React, { useEffect, useState } from "react";
-import { BadgeCheck, Lock, MailCheck, Search } from "lucide-react";
+import { BadgeCheck, Lock, MailCheck, MessageCircle, Search } from "lucide-react";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import {
@@ -17,16 +18,17 @@ import {
   VENDOR_TYPES,
   aadhaarBirthMismatch,
   cinApplies,
+  isValidPhone,
   isoDate,
 } from "../../../../server/services/vendor-request-rules.mjs";
 import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
 
 const CODE_PATTERN = /^\d{6}$/;
 
-/* Shown under the email field while a code is pending (or a verification just failed). The code
-   can be typed here, or the link in the email opened on any device: the status is polled, so
-   this panel disappears either way. */
-function EmailVerificationPanel({ email, verification }) {
+/* Shown under a field being verified while a code is pending (or a verification just failed):
+   the code is typed here (or, for an email, the link in it opened on any device: the status is
+   polled, so this panel disappears either way). `sent`: what was sent where. */
+function VerificationPanel({ sent, verification, label = "6-digit verification code" }) {
   const { pending, busy, error, attemptsRemaining, resendAt, send, submitCode } = verification;
   const [code, setCode] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -52,12 +54,7 @@ function EmailVerificationPanel({ email, verification }) {
     <div className="vr-verify" aria-live="polite">
       {pending && (
         <>
-          <p>
-            <MailCheck size={16} />
-            <span>
-              We sent a 6-digit code to <b>{email}</b>. Enter it below, or open the link in that email. It may take a minute and can land in spam.
-            </span>
-          </p>
+          <p>{sent}</p>
           <div className="vr-verify-row">
             <input
               className="vr-code"
@@ -65,7 +62,7 @@ function EmailVerificationPanel({ email, verification }) {
               autoComplete="one-time-code"
               maxLength={6}
               placeholder="000000"
-              aria-label="6-digit verification code"
+              aria-label={label}
               aria-invalid={Boolean(error)}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -108,13 +105,35 @@ function EmailVerificationPanel({ email, verification }) {
   );
 }
 
-/* The first thing filled in: a verified email and a valid phone number. Until both are done
-   the customer information below stays locked (see VendorRequestScreen). */
-export function ContactDetails({ form, verification }) {
+/* The Verify button beside a contact field, or, once verified, the badge and Change. */
+function ContactVerifyAction({ verification, canVerify, icon, label }) {
+  return verification.verified ? (
+    <>
+      <span className="vr-verified">
+        <BadgeCheck size={14} /> Verified
+      </span>
+      <button type="button" className="vr-link" onClick={verification.reset}>
+        Change
+      </button>
+    </>
+  ) : (
+    <button type="button" className="button secondary small" onClick={verification.send} disabled={!canVerify} aria-label={label}>
+      {verification.busy && !verification.pending ? <Loader /> : icon}
+      Verify
+    </button>
+  );
+}
+
+/* The first thing filled in: a verified email and a phone number verified on WhatsApp. Until
+   both are done the customer information below stays locked (see VendorRequestScreen). */
+export function ContactDetails({ form, verification, phoneVerification }) {
   const email = form.values.vendorEmail.trim();
   const canVerify = EMAIL_PATTERN.test(email) && !form.errors.vendorEmail && !verification.busy && !verification.pending;
+  const { vendorPhoneCode: phoneCode, vendorPhone: phone } = form.values;
+  const canVerifyPhone =
+    isValidPhone(phoneCode, phone) && !form.errors.vendorPhone && !phoneVerification.busy && !phoneVerification.pending;
   return (
-    <Section title="Contact details" subtitle="Verify your email and enter a phone number to unlock the rest of the form.">
+    <Section title="Contact details" subtitle="Verify your email and your phone number on WhatsApp to unlock the rest of the form.">
       <TextField
         form={form}
         name="vendorEmail"
@@ -125,21 +144,23 @@ export function ContactDetails({ form, verification }) {
         locked={verification.verified}
         hint={verification.verified ? "Email verified." : "Verify your email address to continue."}
         action={
-          verification.verified ? (
-            <>
-              <span className="vr-verified">
-                <BadgeCheck size={14} /> Verified
-              </span>
-              <button type="button" className="vr-link" onClick={verification.reset}>
-                Change
-              </button>
-            </>
-          ) : (
-            <button type="button" className="button secondary small" onClick={verification.send} disabled={!canVerify} aria-label="Send a verification code to this email address">
-              {verification.busy && !verification.pending ? <Loader /> : <MailCheck size={14} />}
-              Verify
-            </button>
-          )
+          <ContactVerifyAction
+            verification={verification}
+            canVerify={canVerify}
+            icon={<MailCheck size={14} />}
+            label="Send a verification code to this email address"
+          />
+        }
+      />
+      <VerificationPanel
+        verification={verification}
+        sent={
+          <>
+            <MailCheck size={16} />
+            <span>
+              We sent a 6-digit code to <b>{email}</b>. Enter it below, or open the link in that email. It may take a minute and can land in spam.
+            </span>
+          </>
         }
       />
       <PhoneField
@@ -149,9 +170,33 @@ export function ContactDetails({ form, verification }) {
         label="Phone number"
         required
         example={form.values.vendorPhoneCode === "+91" ? "9876543210" : undefined}
-        hint={form.values.vendorPhoneCode === "+91" ? "10-digit mobile number" : "Number without the country code"}
+        locked={phoneVerification.verified}
+        hint={
+          phoneVerification.verified
+            ? "Phone number verified on WhatsApp."
+            : `${phoneCode === "+91" ? "10-digit mobile number" : "Number without the country code"}. Verify it on WhatsApp to continue.`
+        }
+        action={
+          <ContactVerifyAction
+            verification={phoneVerification}
+            canVerify={canVerifyPhone}
+            icon={<MessageCircle size={14} />}
+            label="Send a verification code to this number on WhatsApp"
+          />
+        }
       />
-      <EmailVerificationPanel email={email} verification={verification} />
+      <VerificationPanel
+        verification={phoneVerification}
+        label="6-digit WhatsApp code"
+        sent={
+          <>
+            <MessageCircle size={16} />
+            <span>
+              We sent a 6-digit code on WhatsApp to <b>{`${phoneCode} ${phone}`}</b>. Enter it below. It is valid for 10 minutes.
+            </span>
+          </>
+        }
+      />
     </Section>
   );
 }
@@ -202,7 +247,7 @@ export function VendorInformation({ form, ids, disabled }) {
       {disabled && (
         <p role="status" className="vr-locked-note">
           <Lock size={14} />
-          Verify your email and enter a valid phone number above to fill in the customer information.
+          Verify your email and your phone number above to fill in the customer information.
         </p>
       )}
       {/* A disabled fieldset disables every control inside it, the pick lists included. */}

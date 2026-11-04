@@ -24,6 +24,7 @@ import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
 import { flagFieldSoon } from "../../utils/fieldFocus.js";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
+import { applicationId } from "../../utils/display.js";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -144,7 +145,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
             <Item label="Facility No">
               <FacilityLink number={d.sanctionNo} companyCode={d.companyCode} empty={DASH} />
             </Item>
-            {d.proposalId && <Item label="LAS application">{d.proposalId}</Item>}
+            {d.proposalId && <Item label="LAS application">{applicationId(d.proposalId)}</Item>}
             <Item label="Limit">{money(f.limit, d.currency)}</Item>
             <Item label="Utilised">{money(f.utilised, d.currency)}</Item>
             <Item label="Facility Start">{dmy(f.startDate)}</Item>
@@ -232,7 +233,7 @@ function DrawdownDecision({ d }) {
       // SAP's or the server's refusal, under the remarks where the checker is looking, not
       // only at the top of the dialog.
       .catch((e) => {
-        st.set({ error: `${decision === "Reject" ? "Not rejected" : "Not approved"}: ${e.message}` });
+        st.set({ error: `${decision === "Reject" ? "Not rejected" : decision === "Pushback" ? "Not pushed back" : "Not approved"}: ${e.message}` });
         toRemarks();
       })
       .finally(() => {

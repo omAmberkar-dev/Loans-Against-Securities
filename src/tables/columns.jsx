@@ -6,6 +6,7 @@ import { alphaOut } from "../utils/sapNumber.js";
 import React from "react";
 import { Badge } from "../components/Badge.jsx";
 import { date, day, num } from "../utils/format.js";
+import { applicationId } from "../utils/display.js";
 export function tableColumns(workspace) {
   const { customerName, data, security } = workspace;
   const mc = [
@@ -102,7 +103,7 @@ export function tableColumns(workspace) {
       label: "Customer",
       render: (r) => <b>{r.name}</b>,
     },
-    { key: "proposalId", label: "Application ID" },
+    { key: "proposalId", label: "Application ID", render: (r) => applicationId(r.proposalId), export: (r) => applicationId(r.proposalId) },
     { key: "customerCode", label: "Customer code" },
     { key: "product", label: "Product" },
     {
@@ -186,6 +187,8 @@ export function tableColumns(workspace) {
     {
       key: "proposalId",
       label: "Application ID",
+      render: (r) => applicationId(r.proposalId),
+      export: (r) => applicationId(r.proposalId),
     },
     { key: "customer", label: "Customer", render: (r) => customerName(r.proposalId), export: (r) => customerName(r.proposalId) },
     { key: "amount", label: "Amount (₹)", render: (r) => num(r.amount) },

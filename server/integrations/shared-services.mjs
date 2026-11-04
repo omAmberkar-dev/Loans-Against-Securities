@@ -9,7 +9,7 @@ import { sharedServicesAppId, sharedServicesUrl } from "../config.mjs";
 
 const PINCODE_URL = "https://api.postalpincode.in/pincode";
 
-async function call(url, { method = "GET", json, headers = {}, timeout = 15000 } = {}) {
+export async function call(url, { method = "GET", json, headers = {}, timeout = 15000 } = {}) {
   try {
     const r = await fetch(url, {
       method,

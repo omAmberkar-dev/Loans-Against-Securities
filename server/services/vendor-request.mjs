@@ -31,6 +31,19 @@ export function emailVerificationProblem(answer, email) {
   return null;
 }
 
+/* Why `phone` (E.164) does not count as verified, or null: the portal's status answer for the
+   verification must be "verified", and the code must have been sent to this very number by
+   LAS (`sentPhone`, integrations/phone-verification.mjs), since the answer does not name it. */
+const VERIFY_PHONE_FIRST = "Verify the phone number on WhatsApp before submitting.";
+export function phoneVerificationProblem(answer, sentPhone, phone) {
+  if (!answer) return { status: 503, message: "Phone verification is unavailable right now. Please try again shortly." };
+  if (answer.status === 400 || answer.status === 404) return { status: 403, message: VERIFY_PHONE_FIRST };
+  if (answer.status < 200 || answer.status > 299)
+    return { status: 502, message: "Phone verification could not be confirmed. Please try again." };
+  if (answer.body?.status !== "verified" || !sentPhone || sentPhone !== phone) return { status: 403, message: VERIFY_PHONE_FIRST };
+  return null;
+}
+
 /* The submit body may still name attached files ({ [SAP document type]: [{ name, size }] }); the
    files themselves go to SAP DMS on their own once the request is saved
    (controllers/customer-document.controller.mjs). Each type must look like one of SAP's codes

@@ -86,6 +86,10 @@ async function openScreen() {
   dom.window.fetch = async (url, init) => {
     const ok = (data, status = 200) => ({ ok: status < 400, status, headers: new dom.window.Headers(), json: async () => data });
     const body = init?.body ? JSON.parse(init.body) : {};
+    // The portal's WhatsApp phone verification, relayed by LAS.
+    if (url.endsWith("/phone-verification/send")) return ok({ verification_id: "p1", resend_available_at: new Date().toISOString() });
+    if (url.endsWith("/phone-verification/verify-otp")) return ok({ status: "verified" });
+    if (url.includes("/phone-verification/status")) return ok({ status: "verified" });
     if (url.endsWith("/email-verification/send")) return ok({ verification_id: "v1", resend_available_at: new Date().toISOString() });
     if (url.endsWith("/email-verification/verify-otp")) return ok({ status: "verified" });
     if (url.includes("/email-verification/status")) return ok({ status: "verified", email: "maker@example.com" });
@@ -133,7 +137,7 @@ async function openScreen() {
   return { dom, doc, checks, submits, until, pause, field, type, button, error, hint, pick };
 }
 
-/* Email verified and phone in: the customer information opens. */
+/* Email verified and phone verified on WhatsApp: the customer information opens. */
 async function contactDone(a) {
   await a.until(() => a.field("vendorEmail"), "screen");
   a.type("vendorEmail", "maker@example.com");
@@ -145,7 +149,18 @@ async function contactDone(a) {
   code.dispatchEvent(new a.dom.window.Event("input", { bubbles: true }));
   await a.until(() => a.button("Confirm code") && !a.button("Confirm code").disabled, "confirm enabled");
   a.button("Confirm code").click();
+  await a.until(() => !a.doc.querySelector('input[aria-label="6-digit verification code"]'), "email verified");
   a.type("vendorPhone", "9876543210");
+  // The phone number is verified on WhatsApp (human, 2026-11-04).
+  const whatsapp = "Send a verification code to this number on WhatsApp";
+  await a.until(() => a.button(whatsapp) && !a.button(whatsapp).disabled, "WhatsApp verify enabled");
+  a.button(whatsapp).click();
+  await a.until(() => a.doc.querySelector('input[aria-label="6-digit WhatsApp code"]'), "WhatsApp code box");
+  const phoneCode = a.doc.querySelector('input[aria-label="6-digit WhatsApp code"]');
+  Object.getOwnPropertyDescriptor(a.dom.window.HTMLInputElement.prototype, "value").set.call(phoneCode, "654321");
+  phoneCode.dispatchEvent(new a.dom.window.Event("input", { bubbles: true }));
+  await a.until(() => a.button("Confirm code") && !a.button("Confirm code").disabled, "phone confirm enabled");
+  a.button("Confirm code").click();
   await a.until(() => !a.doc.querySelector(".vr-fieldset").disabled, "customer information open");
 }
 

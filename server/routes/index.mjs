@@ -16,6 +16,9 @@ import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
   emailVerificationStatus,
+  phoneVerificationStatus,
+  sendPhoneVerification,
+  verifyPhoneOtp,
   verifyIdentity,
   lookupPincode,
   sendEmailVerification,
@@ -107,6 +110,9 @@ export const routes = [
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },
   { method: "POST", path: "/api/vendor-request/email-verification/verify-otp", handler: verifyEmailOtp },
   { method: "GET", path: "/api/vendor-request/email-verification/status", handler: emailVerificationStatus },
+  { method: "POST", path: "/api/vendor-request/phone-verification/send", handler: sendPhoneVerification },
+  { method: "POST", path: "/api/vendor-request/phone-verification/verify-otp", handler: verifyPhoneOtp },
+  { method: "GET", path: "/api/vendor-request/phone-verification/status", handler: phoneVerificationStatus },
   // PAN, GSTIN and Aadhaar checks (config/verification-services.json): read only.
   { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },

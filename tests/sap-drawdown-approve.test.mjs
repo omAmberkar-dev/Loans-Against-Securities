@@ -8,6 +8,7 @@ import { FREQUENCY_STRATEGY, buildConditionPatch, firstPeriodEnd } from "../serv
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { command, localStamp } from "../server/services/index.mjs";
+import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../server/services/commands/loans.mjs";
 
 /*
  * The checker's Approve on a drawdown in live mode: API 1 creates the Interest Rate
@@ -457,4 +458,77 @@ test("a facility still a contract in SAP: refused in words before anything is cr
     },
     { facility: "10" },
   );
+});
+
+/* Return for correction and resubmission (human, 2026-11-04): the checker's Pushback writes 04
+   and the remark on the row; the maker's Resubmit PATCHes the SAME row with the corrected terms
+   and 01 (never a POST), so it is back in the checker's Pending queue and can be approved. The
+   Resubmit used to answer OK without writing to SAP (its branch sat after a return), so SAP kept
+   04 and the drawdown never left the maker's queue. */
+test("Pushback → maker Resubmit: one SAP row, 04 then 01 with the corrected terms, remark kept; then back in the checker's Pending queue", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const row = { CompanyCode: "9990", SrNo: "20000007", Status: "01", Remark: "" };
+  let etag = 1;
+  const at = "LasDrawdown(CompanyCode='9990',SrNo='20000007')";
+  const fake = await startFakeSap({
+    sets: { [at]: () => ({ status: 200, body: { ...row, "@odata.etag": `W/"dd-${etag}"` } }) },
+    respond: (payload, url, method) => {
+      if (method === "PATCH" && decodeURIComponent(url.pathname).endsWith(at)) {
+        Object.assign(row, payload);
+        etag++;
+        return { status: 204, body: {} };
+      }
+      return { status: 404, body: { error: { message: "not expected" } } };
+    },
+  });
+  try {
+    const cfg = config(fake);
+    const file = JSON.parse(fs.readFileSync(cfg, "utf8"));
+    file.services.lasDrawdown.defaults = { StatusProperty: "Status", RemarksProperty: "Remark" };
+    fs.writeFileSync(cfg, JSON.stringify(file));
+    const s = seed();
+    pending(s);
+    const maker = { username: "maker2", role: "maker" };
+
+    // 1 The checker returns it: SAP's row 04 with the remark; LAS shows it Reversed to the maker.
+    const back = { id: "REQ-1", decision: "Pushback", reason: "Correct the end date" };
+    const pushed = await prepareCommand(s, checker, "requestDecide", back, cfg);
+    assert.deepEqual(pushed.lasDrawdownStatus, { srNo: "20000007", companyCode: "9990", status: "04" });
+    command(s, checker, "requestDecide", back);
+    assert.deepEqual([row.Status, row.Remark, s.requests[0].status], ["04", "Correct the end date", "Reversed"]);
+
+    // 2 Any maker corrects and resubmits: the same row, read for its ETag then PATCHed to 01 with the new terms.
+    const before = fake.state.requests.length;
+    // The maker's form as the screen sends it (loanService.js resubmitDrawdown): SAP's codes.
+    const code = (map, label) => Object.keys(map).find((k) => map[k] === label);
+    const t = s.requests[0].terms;
+    const fix = {
+      id: "REQ-1",
+      amount: 900,
+      productType: t.productType,
+      startDate: t.startDate,
+      endDate: t.endDate,
+      interestCategory: code(INTEREST_CATEGORIES, t.interestCategory),
+      rate: t.rate,
+      frequency: code(DRAWDOWN_FREQUENCIES, t.frequency),
+      interestCalc: code(CALC_METHODS, t.interestCalc),
+      monthEnd: code(MONTH_END, t.monthEnd),
+    };
+    const resubmitted = await prepareCommand(s, maker, "drawdownResubmit", fix, cfg);
+    assert.deepEqual(resubmitted.drawdownResubmission, { srNo: "20000007", companyCode: "9990", status: "01" });
+    const calls = fake.state.requests.slice(before);
+    // (The fake records writes only.) One PATCH of that row, with the ETag it was read with; no POST.
+    assert.deepEqual(calls.map((r) => `${r.method} ${decodeURIComponent(r.path).split("/").pop()}`), [`PATCH ${at}`]);
+    assert.equal(calls[0].ifMatch, 'W/"dd-2"', "with the row's own ETag");
+    assert.equal(calls[0].payload.Status, "01");
+    assert.equal(row.Status, "01");
+    assert.equal(row.Remark, "Correct the end date", "the checker's remark is kept with the row");
+    command(s, maker, "drawdownResubmit", fix);
+    assert.deepEqual([s.requests.length, s.requests[0].id, s.requests[0].status, s.requests[0].amount], [1, "REQ-1", "Pending", 900]);
+
+    // 3 A second Resubmit is refused: the row is no longer 04 (no stuck or doubled resubmission).
+    await assert.rejects(prepareCommand(s, maker, "drawdownResubmit", fix, cfg), /Only a drawdown returned by the checker can be resubmitted/);
+  } finally {
+    await fake.close();
+  }
 });

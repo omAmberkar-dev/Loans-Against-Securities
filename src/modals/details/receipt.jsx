@@ -39,8 +39,9 @@ export function receiptDetail(workspace) {
   title = "Receipt " + (r.srNo || r.id);
   sub = r.customerName ? `${r.customerName} (${r.customerCode})` : customerName(r.proposalId);
   const dash = (v) => v || "—";
+  // .receipt-preview: the same fields, packed tighter (human, 2026-11-04; uniform.css).
   body = (
-    <>
+    <div className="receipt-preview">
       <Badge>{statusLabel(r.status)}</Badge>
       {details(
         [
@@ -86,7 +87,7 @@ export function receiptDetail(workspace) {
             {historyNote(r) && <p className="panel-note rc-history-note">{historyNote(r)}</p>}
           </>,
         )}
-    </>
+    </div>
   );
   // Maker and checker must be different people; the server enforces it, the button says so.
   const own = r.createdBy === user.username;

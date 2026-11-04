@@ -2,6 +2,8 @@
  * Everything derived from the workspace snapshot and the signed-in user: role flags,
  * record lookups, facility lists and portfolio totals.
  */
+import { applicationId } from "../utils/display.js";
+
 export function workspaceModel(workspace) {
   const { data, user } = workspace;
   const maker = ["maker", "admin"].includes(user.role),
@@ -24,7 +26,7 @@ export function workspaceModel(workspace) {
   const facilities = data.proposals.filter((p) => [70, 80].includes(p.stage));
   const facilityOptions = facilities.map((p) => ({
     value: p.id,
-    label: `${p.id} · ${customer(p.customerId)?.name}`,
+    label: `${applicationId(p.id)} · ${customer(p.customerId)?.name}`,
   }));
   // Mirrors drawable in server/services/commands/loans.mjs: any approved sanction.
   const drawableSanctions = data.proposals.filter(

@@ -10,7 +10,8 @@ import { snapshot } from "../server/services/index.mjs";
  * /api/portal endpoints stubbed: the maker's tab lists queue=maker, the application opens with
  * its Demat section, Submit for Approval sends the maker's action, a refused action shows the
  * portal's message, and a return to the customer sends the flagged reason and demat field. The
- * checker's tab lists queue=checker and returns to the maker. Not a visual check.
+ * checker's tab lists queue=checker and returns to the maker. A resubmitted application is marked
+ * "Resubmitted · round N" in the list and the dialog, which lists the earlier correction remarks. Not a visual check.
  */
 const bundle = build({
   entryPoints: ["src/main.jsx"],
@@ -33,7 +34,7 @@ const APP = {
   submitted_at: "2026-10-27T10:00:00",
 };
 
-async function openApp(role, { actionAnswer } = {}) {
+async function openApp(role, { actionAnswer, round = 1, history } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#customers",
     runScripts: "outside-only",
@@ -42,7 +43,7 @@ async function openApp(role, { actionAnswer } = {}) {
   });
   const state = seed();
   const queue = role === "maker" ? "maker" : "checker";
-  const app = { ...APP, status: queue === "maker" ? "Pending" : "01", queue };
+  const app = { ...APP, submission_round: round, status: queue === "maker" ? "Pending" : "01", queue };
   const calls = [];
   dom.window.fetch = async (url, init) => {
     const ok = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
@@ -50,7 +51,7 @@ async function openApp(role, { actionAnswer } = {}) {
     if (url === "/api/state") return ok(snapshot(state));
     if (url.startsWith("/api/portal/")) calls.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
     if (url.startsWith("/api/portal/applications?")) return ok([app]);
-    if (url.startsWith("/api/portal/application?")) return ok({ ...app, details: { vendor_legal_name: app.legal_name, demat_id: "IN30012345678901", depository: "NSDL" }, documents: [] });
+    if (url.startsWith("/api/portal/application?")) return ok({ ...app, details: { vendor_legal_name: app.legal_name, demat_id: "IN30012345678901", depository: "NSDL" }, documents: [], ...(history ? { history } : {}) });
     if (url === "/api/portal/return-reasons")
       return ok([{ reason_code: "PAN_MISMATCH", section: "KYC", field_key: "pan", field_label: "PAN", reason_label: "PAN does not match" }]);
     if (url === "/api/portal/action") return actionAnswer ? actionAnswer(ok) : ok({ ...app, status: "01" });
@@ -98,7 +99,8 @@ test("a refused action shows the portal's message", async (t) => {
 test("the maker returns an application to the customer with a reason and a demat field", async (t) => {
   const ui = await openApp("maker");
   t.after(() => ui.dom.window.close());
-  ui.button("Return to Customer", ui.dialog()).click();
+  // The maker's return reads "Return for Correction" (2026-11-04); the pop-up confirms it as a return to the customer.
+  ui.button("Return for Correction", ui.dialog()).click();
   await ui.until(() => /PAN does not match/.test(ui.dialog().textContent), "the return reasons");
   const check = (text) => [...ui.dialog().querySelectorAll("label")].find((l) => l.textContent.includes(text)).querySelector("input").click();
   check("PAN does not match");
@@ -131,4 +133,35 @@ test("the checker sees queue=checker and can return an application to the maker"
   const body = ui.calls.find((c) => c.url === "/api/portal/action").body;
   assert.equal(body.role, "checker");
   assert.equal(body.to, "maker");
+});
+
+test("a resubmitted application is marked with its round and shows the earlier correction remarks", async (t) => {
+  const history = {
+    current_round: 2,
+    resubmitted: true,
+    returns: [
+      {
+        round_no: 1,
+        role: "maker",
+        by: "maker1",
+        remark: "Please correct the PAN.",
+        rejected_at: "2026-11-01T10:00:00",
+        resubmitted_at: "2026-11-02T09:00:00",
+        items: [{ reason_code: "PAN_MISMATCH", field_key: "pan", field_label: "PAN", reason_label: "PAN does not match", remark: "Typo", fixed: true }],
+      },
+    ],
+    rounds: [],
+    events: [],
+    unavailable: [],
+  };
+  const ui = await openApp("maker", { round: 2, history });
+  t.after(() => ui.dom.window.close());
+  assert.match(ui.doc.querySelector('[aria-label="Open Osprey Security Solutions"]').textContent, /Resubmitted · round 2/);
+  const text = ui.dialog().textContent;
+  assert.match(text, /Resubmitted · round 2/);
+  assert.match(text, /Earlier Correction Remarks/);
+  assert.match(text, /Round 1 · returned by the maker \(maker1\)/);
+  assert.match(text, /Please correct the PAN\./);
+  assert.match(text, /PAN: PAN does not match \(Typo\) · changed by the customer/);
+  assert.ok(ui.button("Return for Correction", ui.dialog()));
 });

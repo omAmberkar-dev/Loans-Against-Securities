@@ -170,7 +170,12 @@ export function PortalReturnDialog({ app, role, pending, error, onConfirm, onClo
   );
 
   return (
-    <Frame title="Return Application" label={`Return application: ${app.legal_name}`} onClose={onClose} wide>
+    <Frame
+      title={role === "maker" ? "Return for Correction" : "Return Application"}
+      label={`Return application: ${app.legal_name}`}
+      onClose={onClose}
+      wide
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();

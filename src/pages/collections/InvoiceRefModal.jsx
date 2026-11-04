@@ -12,6 +12,7 @@ import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { details } from "../../modals/details/detailsGrid.jsx";
 import { date, money } from "../../utils/format.js";
 import { disbursementInfo, sanctionInfo, stageText } from "./invoiceRefs.js";
+import { applicationId } from "../../utils/display.js";
 
 const join = (...parts) => parts.filter(Boolean).join(" – ");
 const pct = (v) => (v === null || v === undefined || v === "" ? "" : `${v}%`);
@@ -45,7 +46,7 @@ function sanctionBody(i) {
           ["Customer", join(i.customer, i.customerName)],
           ["Status", p && stageText(p)],
           ["Approved on", p?.approvedOn && date(p.approvedOn)],
-          ["LAS application", p && `${p.id}`],
+          ["LAS application", p && applicationId(p.id)],
           ["Loan type", p?.loanType],
           ["Sanctioned amount", p && money(p.sanction)],
           ["Currency", p?.currency],

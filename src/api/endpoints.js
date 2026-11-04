@@ -64,6 +64,13 @@ export const verifyEmailOtp = (verificationId, otp) =>
   request(`${VENDOR}/email-verification/verify-otp`, { verification_id: verificationId, otp });
 export const getEmailVerificationStatus = (verificationId) =>
   request(`${VENDOR}/email-verification/status?id=${encodeURIComponent(verificationId)}`);
+// WhatsApp phone verification: the Customer Onboarding portal's, relayed by LAS's server.
+export const sendPhoneVerification = (phone) =>
+  request(`${VENDOR}/phone-verification/send`, { phone });
+export const verifyPhoneOtp = (verificationId, otp) =>
+  request(`${VENDOR}/phone-verification/verify-otp`, { verification_id: verificationId, otp });
+export const getPhoneVerificationStatus = (verificationId) =>
+  request(`${VENDOR}/phone-verification/status?id=${encodeURIComponent(verificationId)}`);
 /* A PAN, GSTIN or Aadhaar number checked by the verification service: { verified, message, fill, hidden, masked }. */
 export const verifyIdentity = (type, value) =>
   request("/verification", { type, value });

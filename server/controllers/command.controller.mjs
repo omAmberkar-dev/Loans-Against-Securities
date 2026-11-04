@@ -250,13 +250,25 @@ export async function runCommand({ req, res, user: u }) {
   }
   /* The checker's decision named as it was (human, 2026-11-03): a Reject or a Pushback was
      announced as "approved". */
-  if (pre?.lasDrawdownStatus)
+  /* The checker's decision on a drawdown request, as SAP now holds it: the message says which. */
+  if (pre?.lasDrawdownStatus) {
+    const no = pre.lasDrawdownStatus.srNo;
+    const said = {
+      Approve: `Successfully approved — Drawdown Request No. ${no}`,
+      Reject: `Drawdown Request No. ${no} rejected`,
+      Pushback: `Drawdown Request No. ${no} returned to the maker for correction`,
+    };
+    return sendJson(res, 200, { ok: true, ...result, message: said[payload?.decision] || said.Approve });
+  }
+  /* The maker's correction, back in SAP as Pending for the checker. */
+  if (pre?.drawdownResubmission)
     return sendJson(res, 200, {
       ok: true,
       ...result,
+      srNo: pre.drawdownResubmission.srNo,
       message: `${
-        { Approve: "Successfully approved", Reject: "Rejected", Pushback: "Pushed back to the maker" }[payload.decision] || "Saved"
-      } — Drawdown Request No. ${pre.lasDrawdownStatus.srNo}`,
+        { Approve: "Successfully resubmitted", Reject: "Rejected", Pushback: "Pushed back to the maker" }[payload.decision] || "Saved"
+      } — Drawdown Request No. ${pre.drawdownResubmission.srNo}`,
     });
   /* A pushed-back drawdown corrected by the maker: Pending again, with the checker. */
   if (pre?.drawdownResubmission)

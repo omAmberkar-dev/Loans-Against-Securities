@@ -7,7 +7,8 @@
  * "active", Reversed the ones returned to the customer, Rejected and All. One waiting for the
  * other role shows under All only. The user acts as whichever queue an application is in.
  * Laid out as the Customer Onboarding Approvals panel (styles/customerQueue.css, .cq); a
- * name opens the application (PortalApplicationDialog.jsx).
+ * name opens the application (PortalApplicationDialog.jsx). One the customer corrected and
+ * resubmitted after a return carries "Resubmitted · round N" under its name.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { localDate } from "../../utils/format.js";
@@ -24,7 +25,9 @@ import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import {
   PortalApplicationDialog,
   portalStatus,
+  resubmittedLabel,
 } from "./PortalApplicationDialog.jsx";
+import { Badge } from "../../components/Badge.jsx";
 import { StatusBadge, initials } from "./cqShared.jsx";
 
 import {
@@ -272,6 +275,9 @@ export function PortalApplications() {
                                 {initials(r.legal_name || "?")}
                               </span>
                               <span>{r.legal_name}</span>
+                              {r.submission_round > 1 && (
+                                <Badge tone="blue">{resubmittedLabel(r.submission_round)}</Badge>
+                              )}
                             </button>
                           ) : c.key === "status" ? (
                             <StatusBadge value={portalStatus(r.status)} />

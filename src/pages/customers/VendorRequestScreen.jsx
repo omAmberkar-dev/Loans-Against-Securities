@@ -2,7 +2,7 @@
  * Request customer account: the dialog behind Customer onboarding → + Customer, a four-step
  * form (contact, customer information and demat account, address, bank and documents, review). It opens in
  * the same dialog frame as the workflow forms (components/Modal.jsx); closing it asks before
- * discarding what was entered. Email verification, the PAN / GSTIN / Aadhaar checks
+ * discarding what was entered. Email and WhatsApp phone verification, the PAN / GSTIN / Aadhaar checks
  * (useIdentityChecks.js), the PIN-code lookup and the Send request go through the server
  * (api/endpoints.js), which saves it as a Pending request for the checker. The PAN is
  * mandatory and must verify: Continue and Send request refuse an unverified one, and the
@@ -33,6 +33,7 @@ import {
   VendorInformation,
 } from "./vendorRequest/StepVendor.jsx";
 import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
+import { usePhoneVerification } from "./vendorRequest/usePhoneVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 import { SCREEN_STEP_FIELDS as STEP_FIELDS, validateOnScreen, withoutConfirmation } from "./vendorRequest/accountConfirm.js";
@@ -60,10 +61,13 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   const [uploads, setUploads] = useState(null);
   // Lives here (not in step 1) so the verified email survives moving between steps.
   const verification = useEmailVerification(values.vendorEmail, request?.email);
-  // The customer information stays locked until a verified email and a valid phone number are in.
+  // The phone number is verified on WhatsApp (human, 2026-11-04); a returned request's, as sent, counts.
+  const phoneVerification = usePhoneVerification(values.vendorPhoneCode, values.vendorPhone, request?.phone);
+  // The customer information stays locked until a verified email and a verified phone number are in.
   const contactReady =
     verification.verified &&
-    isValidPhone(values.vendorPhoneCode, values.vendorPhone);
+    isValidPhone(values.vendorPhoneCode, values.vendorPhone) &&
+    phoneVerification.verified;
   const declarationsComplete =
     values.accurateDeclaration && values.termsDeclaration;
   const currentFields = STEP_FIELDS[step - 1] || [];
@@ -106,6 +110,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       form.setError("vendorEmail", "Verify your email address to continue.");
       return;
     }
+    if (step === 1 && !phoneVerification.verified) {
+      form.setError("vendorPhone", "Verify the phone number on WhatsApp to continue.");
+      return;
+    }
     if (panUnverified) {
       setTimeout(() => document.querySelector('[data-field="pan"] input')?.focus(), 0);
       return;
@@ -122,6 +130,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     if (!declarationsComplete || submitting) return;
     if (!verification.verified) {
       setSubmitError("Verify your email address before submitting.");
+      return goTo(1);
+    }
+    if (!phoneVerification.verified) {
+      setSubmitError("Verify the phone number on WhatsApp before submitting.");
       return goTo(1);
     }
     // Everything is checked once more, so a step reached by Edit cannot slip through.
@@ -159,6 +171,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         // The confirmation is checked above and never sent: SAP keeps the one account number.
         values: withoutConfirmation(values),
         verificationId: verification.verificationId,
+        phoneVerificationId: phoneVerification.verificationId,
         ...(editing && { requestId: request.id }),
       });
       setResult(sent);
@@ -203,6 +216,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     ids.reset();
     demat.reset();
     verification.restart();
+    phoneVerification.restart();
     setResult(null);
     goTo(1);
   };
@@ -211,7 +225,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     if (step === 1)
       return (
         <>
-          <ContactDetails form={form} verification={verification} />
+          <ContactDetails form={form} verification={verification} phoneVerification={phoneVerification} />
           <VendorInformation form={form} ids={ids} disabled={!contactReady} />
           <DematDetails form={form} demat={demat} disabled={!contactReady} />
         </>
@@ -331,7 +345,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
                 <Button
                   type="button"
                   onClick={next}
-                  disabled={step === 1 && !verification.verified}
+                  disabled={step === 1 && !(verification.verified && phoneVerification.verified)}
                 >
                   {step === 3 ? "Review request" : "Continue"}{" "}
                   <ArrowRight size={16} />

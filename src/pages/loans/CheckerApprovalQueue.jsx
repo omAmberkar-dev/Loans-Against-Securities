@@ -16,6 +16,7 @@ import { getDrawdowns } from "../../api/endpoints.js";
 import { unpadded } from "../../forms/workflowForms.js";
 import { date, num } from "../../utils/format.js";
 import { facilityNoCol } from "../../tables/facilityNo.jsx";
+import { applicationId } from "../../utils/display.js";
 
 /* The drawdowns from the API: { loading } → { records } or { records: [], error }.
    Keyed on the workspace's content, not its object: the 10-second poll hands over a new
@@ -86,7 +87,7 @@ const COLS = [
   { key: "companyCode", label: "Company code", render: (r) => r.record?.companyCode || "", export: (r) => r.record?.companyCode || "" },
   { key: "type", label: "Type" },
   facilityNoCol(),
-  { key: "applicationId", label: "Application ID" },
+  { key: "applicationId", label: "Application ID", render: (r) => applicationId(r.applicationId), export: (r) => applicationId(r.applicationId) },
   { key: "party", label: "Business partner" },
   { key: "amount", label: "Amount", render: (r) => (r.amount == null ? "–" : num(r.amount)) },
   { key: "createdAt", label: "Raised", render: (r) => date(r.createdAt), export: (r) => date(r.createdAt) },

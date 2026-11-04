@@ -11,7 +11,10 @@
  *                (valuation.mjs, as GET /api/sap/drawdowns): Utilised is the drawn total of the
  *                approved drawdowns, Available the drawing power net of pending drawdowns
  *   drawdowns    LasDrawdown rows on those facilities; Disbursed is the deal's paid-out flow
- *                (category 10) once SAP shows it posted, with its date
+ *                (category 10) once SAP shows it posted, with its date. Each carries the journey's
+ *                approval stage and dated steps (customer-journey.mjs drawdownStages), and where
+ *                the approval stands: with the maker (returned), the checker, approved or rejected
+ *                (LAS has no authorizer step for a drawdown)
  *   dues         ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each deal's flows when the deal
  *                is made; Zamt is scheduled, ZaAmt paid so far, and what is left is the
  *                difference (allocation.mjs). The disbursement's own flow is never a due
@@ -19,7 +22,12 @@
  *                screen reads them: interest is flow 1200, principal 1110 / 1140 / 1120, GST
  *                the GST flow types, every other flow a fee
  *   payments     ZFS_LAS_WEB_T007 receipts of the partner; what each paid, due by due, is
- *                ZFS_LAS_WEB_T013 (allocation history)
+ *                ZFS_LAS_WEB_T013 (allocation history); its allocation state (pending approval,
+ *                unallocated, partially allocated, allocated) is the receipt's status and what
+ *                SAP still holds on it (ZbAmt), as the Allocations screen reads them
+ *   transactions money paid out, the customer's receipts (split by what they paid), and the
+ *                interest, fees and GST SAP has posted to their deals (charges: billed, not cash,
+ *                so never in the inflow and outflow totals)
  *
  * What never leaves: a SAP user, a checker's remark, an FI accounting document number, an
  * Allocation No. or SAP's error text. A source SAP could not answer is null with its flag
@@ -38,6 +46,7 @@ import { DUES_FLOWS, INTEREST_FLOW, lasDeals, latestActivity, POSTED_STATUS, rea
 import { readLasSanctionRows } from "./sap/loan-sanction.mjs";
 import { readReceiptRows } from "./sap/receipt.mjs";
 import { readAll } from "./sap/security-class.mjs";
+import { purposeLabel, utrTypeLabel } from "../../src/pages/collections/receiptCodes.js";
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -88,6 +97,29 @@ export function paymentStatus(r) {
 }
 const CONFIRMED = new Set(["confirmed", "allocated"]);
 
+/*
+ * Where a receipt's money stands, as the Allocations screen words it: pending approval until the
+ * checker approves it, then unallocated (nothing applied yet), partially allocated (some applied,
+ * some still held, SAP's ZbAmt) or allocated (nothing left). Rejected and cancelled stay as they are.
+ */
+export function allocationStatus({ status, amount, unapplied }) {
+  if (status === "pending") return "pending_approval";
+  if (!CONFIRMED.has(status)) return status;
+  if (status === "allocated" || paise(unapplied) <= 0) return "allocated";
+  return paise(unapplied) < paise(amount) ? "partially_allocated" : "unallocated";
+}
+
+/* A drawdown's approval as the customer follows it, from its journey stage: LAS has a maker and a checker, no authorizer. */
+export const APPROVAL_OF_STAGE = {
+  returned_to_maker: "maker",
+  with_checker: "checker",
+  approved: "approved",
+  disbursed: "approved",
+  settled: "approved",
+  not_approved: "rejected",
+};
+const CHARGE_TYPE = { interest: "interest_charge", fee: "fee_charge", tax: "fee_charge" };
+
 /* Which drawdown a receipt, due or flow belongs to: the customer's own deals only. */
 const dealKey = (companyCode, deal) => `${text(companyCode)}/${unpadded(deal)}`;
 
@@ -95,7 +127,7 @@ const dealKey = (companyCode, deal) => `${text(companyCode)}/${unpadded(deal)}`;
  * The pure half (for the tests): everything from rows already read and filtered to the
  * partner. `flows`, `dues` and `history` may be null (SAP could not answer); `receipts` too.
  */
-export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues, receipts, history, today = localStamp().date }) {
+export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues, receipts, history, today = localStamp().date, journey = null }) {
   const own = new Map(); // company/deal → the drawdown
   for (const r of s.requests) if (r.sapInstrument?.number) own.set(dealKey(r.sapInstrument.companyCode, r.sapInstrument.number), r);
   const proposalOf = (r) => s.proposals.find((p) => p.id === r.proposalId);
@@ -115,14 +147,21 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
       posted: prev.posted && posted(f),
     });
   }
+  // Each deal's progress as the journey reads it (disbursed, settled), for the drawdown's stage. `journey` is
+  // customer-journey.mjs's { drawdownStages, dealProgress }; without it a drawdown carries no stage.
+  const progress = new Map(); // company/deal → { disbursed, settled, disbursedOn, settledOn }
+  for (const companyCode of journey ? new Set(flowRows.map((f) => text(f.CompanyCode))) : [])
+    for (const [deal, p] of journey.dealProgress(flowRows.filter((f) => text(f.CompanyCode) === companyCode), types, today)) progress.set(dealKey(companyCode, deal), p);
 
   const drawdowns = s.requests
     .map((r) => {
       const p = proposalOf(r);
-      const out = r.sapInstrument?.number ? paidOut.get(dealKey(r.sapInstrument.companyCode, r.sapInstrument.number)) : null;
+      const deal = r.sapInstrument?.number ? dealKey(r.sapInstrument.companyCode, r.sapInstrument.number) : "";
+      const out = deal ? paidOut.get(deal) : null;
       const disbursed = !!out && out.posted && out.amount > 0;
       const status =
         r.status === "Rejected" ? "rejected" : r.status === "Approved" ? (disbursed ? "disbursed" : "approved") : r.status === "Pending" ? "pending_approval" : "submitted";
+      const stages = journey ? journey.drawdownStages(r, deal ? progress.get(deal) : null) : {};
       return {
         id: dealKey(p?.companyCode || r.sapInstrument?.companyCode, r.sapSrNo).replace("/", "-"),
         applicationNo: r.sapSrNo,
@@ -139,6 +178,10 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
         rate: r.terms?.rate ?? null,
         maturityDate: r.terms?.endDate || "",
         status,
+        approval: APPROVAL_OF_STAGE[stages.stage],
+        ...stages,
+        // The Drawdown Memo's id in the journey's documents (customer-journey.mjs), once it is approved.
+        documentId: r.status === "Approved" ? `${text(p?.companyCode || r.sapInstrument?.companyCode)}-${text(r.sapSrNo)}` : "",
       };
     })
     .sort((a, b) => b.appliedOn.localeCompare(a.appliedOn) || b.applicationNo.localeCompare(a.applicationNo));
@@ -193,28 +236,39 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
       .filter((r) => unpadded(r.customerCode) === partner)
       .map((r) => {
         const status = paymentStatus(r);
-        const lines = (history ? r.allocationHistory || [] : null)?.map((h) => ({
-          disbursementNo: unpadded(h.disbursementNo),
-          dueDate: h.payDate,
-          kind: kind(h.flowType, ""),
-          description: h.flowName || types.get(h.flowType)?.name || h.flowType,
-          amount: h.amount,
-          appliedOn: h.date,
-        }));
+        // A line naming a deal that is not the customer's is left out: nothing of another customer's leaves LAS.
+        const lines = (history ? r.allocationHistory || [] : null)
+          ?.filter((h) => !unpadded(h.disbursementNo) || own.has(dealKey(h.companyCode || r.companyCode, h.disbursementNo)))
+          .map((h) => ({
+            disbursementNo: unpadded(h.disbursementNo),
+            sanctionNo: (unpadded(h.disbursementNo) && sanctionOfDeal(h.companyCode || r.companyCode, h.disbursementNo)) || unpadded(h.sanctionNo),
+            dueDate: h.payDate,
+            kind: kind(h.flowType, ""),
+            description: h.flowName || types.get(h.flowType)?.name || h.flowType,
+            amount: h.amount,
+            appliedOn: h.date,
+          }));
+        const unapplied = CONFIRMED.has(status) ? r.remaining : 0;
         return {
           id: `${r.companyCode}-${r.srNo}`,
           receiptNo: r.srNo,
           paymentDate: r.date,
           reference: r.utrNo,
-          referenceType: r.utrType,
+          // The payment mode and purpose as LAS's receipt screens word them (receiptCodes.js).
+          referenceType: r.utrType ? utrTypeLabel(r.utrType) : "",
+          purpose: r.purpose ? purposeLabel(r.purpose) : "",
           disbursementNo: unpadded(r.disbursementNo),
           sanctionNo: unpadded(r.sanctionNo),
           amount: r.amount,
           currency: r.currency || "INR",
           status,
+          allocationStatus: allocationStatus({ status, amount: r.amount, unapplied }),
+          recordedOn: r.createdOn || "",
+          confirmedOn: CONFIRMED.has(status) ? r.approvedOn || "" : "",
+          allocatedOn: CONFIRMED.has(status) ? r.allocatedOn || "" : "",
           applied: lines ? sum(lines, (l) => l.amount) : null,
           // Confirmed money not yet applied to a due (SAP's ZbAmt on the receipt).
-          unapplied: CONFIRMED.has(status) ? r.remaining : 0,
+          unapplied,
           allocations: lines,
         };
       })
@@ -269,6 +323,28 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
       });
     }
   }
+  // Charges: interest, fees and GST SAP has posted to the customer's deals (the Invoicing screen's invoiced flows). Billed,
+  // not money moved, so `charged` carries the amount and inflow and outflow stay 0: the cash totals never count them.
+  flowRows.forEach((f, i) => {
+    const k = kind(f.FinTransFlowType, f.FinTransFlowCategory);
+    if (!posted(f) || !CHARGE_TYPE[k]) return;
+    const deal = unpadded(f.FinancialTransaction);
+    transactions.push({
+      id: `chg-${dealKey(f.CompanyCode, deal).replace("/", "-")}-${i}`,
+      date: text(f.FinTransFlowPaymentDueDate),
+      reference: deal,
+      disbursementNo: disbursementOf(f.CompanyCode, deal),
+      sanctionNo: sanctionOfDeal(f.CompanyCode, deal),
+      type: CHARGE_TYPE[k],
+      description: types.get(text(f.FinTransFlowType))?.name || text(f.FinTransFlowType),
+      inflow: 0,
+      outflow: 0,
+      charged: rupees(paise(f.FinTransFlowPaytAmt)),
+      currency: text(f.FinTransFlowPaytAmtCrcy) || "INR",
+      status: "posted",
+      paymentReference: "",
+    });
+  });
   transactions.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 
   // Facilities: approved sanctions with LAS's own utilisation and availability.
@@ -276,6 +352,9 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
     .filter((p) => p.stage === APPROVED_STAGE)
     .map((p) => {
       const mine = schedule?.filter((l) => l.sanctionNo && l.sanctionNo === unpadded(p.sanctionNo));
+      // A disbursed drawdown whose principal SAP has not written to T008 yet: what is left can't be worked out, so null, never 0.
+      const unscheduled =
+        mine && drawdowns.some((d) => d.sanctionNo === unpadded(p.sanctionNo) && d.status === "disbursed" && !mine.some((l) => l.kind === "principal" && l.disbursementNo === d.disbursementNo));
       return {
         id: `${p.companyCode}-${p.sapSrNo}`,
         sanctionNo: unpadded(p.sanctionNo),
@@ -288,7 +367,7 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
         validUntil: p.endDate,
         utilised: valuation(s, p.id).outstanding,
         available: Math.max(0, drawingPower(s, p) - pendingDrawdowns(s, p.id)),
-        outstandingPrincipal: mine ? sum(mine.filter((l) => l.kind === "principal"), (l) => l.outstanding) : null,
+        outstandingPrincipal: mine && !unscheduled ? sum(mine.filter((l) => l.kind === "principal"), (l) => l.outstanding) : null,
         status: p.endDate && p.endDate < today ? "expired" : "active",
         drawdowns: drawdowns.filter((d) => d.sanctionNo && d.sanctionNo === unpadded(p.sanctionNo)).length,
       };
@@ -415,7 +494,10 @@ export async function customerFinance(portalId) {
     flows.push(...read);
   }
   const dues = allocationRows && allocationRows.filter((r) => unpadded(r.Zcustomer) === partner).map(dueRow);
-  const finance = financeOf({ partner, s, flows, types, gst: gstTypesOf(optionalService("lasAllocation")), dues, receipts: receiptRows && s.receipts, history: historyRows });
+  // The journey's stage rules, loaded here rather than at the top: customer-journey.mjs pulls in the mailer and with it
+  // server/config.mjs, which must not be read before the server (or a test) has set its environment.
+  const journey = await import("./customer-journey.mjs");
+  const finance = financeOf({ partner, s, flows, types, gst: gstTypesOf(optionalService("lasAllocation")), dues, receipts: receiptRows && s.receipts, history: historyRows, journey });
   return {
     onboarded: true,
     customerNo: partner,

@@ -5,6 +5,7 @@ import { Badge } from "./Badge.jsx";
 import { Panel } from "./Panel.jsx";
 import { Table } from "./Table.jsx";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
+import { applicationId } from "../utils/display.js";
 /*
  * Portfolio stress and concentration.
  *
@@ -86,7 +87,7 @@ export function StressPanel({
               name={`Stress ${shock}%`}
               cols={[
                 facilityNoCol(),
-                { key: "applicationId", label: "Application ID" },
+                { key: "applicationId", label: "Application ID", render: (r) => applicationId(r.applicationId), export: (r) => applicationId(r.applicationId) },
                 {
                   key: "customerId",
                   label: "Customer",

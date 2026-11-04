@@ -275,10 +275,11 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         requestId: r?.id || "",
         proposalId: r?.proposalId || "",
         maker: r?.createdBy || "",
-        // SAP's status when it holds one; LAS's decision for a row from before the field. Read
-        // by the service's own property name ("Status"; human, 2026-11-03): reading `status`
-        // found nothing and left the list on LAS's copy, never SAP's own value.
-        status: statusText(rowStatus(d)) || rowStatus(d) || r?.status || "Not in LAS",
+        // The LAS request's status (sap-workspace.mjs reads it off this same row: SAP's Status, and
+        // Approved once the row has its TRM deal). A row LAS did not match goes by SAP's Status
+        // (the service's StatusProperty): this read `d.status`, which SAP never sends, so such a
+        // row showed "Not in LAS" whatever SAP held (2026-11-04).
+        status: r?.status || statusText(d[statusPropertyOf(drawdown)]) || "Not in LAS",
         checker: r?.approvedBy || "",
         reason: r?.reason || "",
         // The maker's Fee/Charges (ZFS_LAS_WEB_T005), posted on the deal at the checker's Approve.

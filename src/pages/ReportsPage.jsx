@@ -20,6 +20,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
 import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
+import { applicationId } from "../utils/display.js";
 import { LimitMonitoringReport } from "./reports/LimitMonitoringReport.jsx";
 import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
 import { CollateralListReport, DrawdownListReport, SanctionListReport } from "./reports/SapLists.jsx";
@@ -334,7 +335,7 @@ export function Reports({
         "Customer exposure against both the drawing power and the maintenance value",
       cols: [
         facilityNoCol(),
-        { key: "applicationId", label: "Application ID" },
+        { key: "applicationId", label: "Application ID", render: (r) => applicationId(r.applicationId), export: (r) => applicationId(r.applicationId) },
         { key: "customer", label: "Customer" },
         { key: "customerCode", label: "Customer code" },
         amount("market", "Market value"),
@@ -366,7 +367,7 @@ export function Reports({
         { key: "customerCode", label: "Customer code" },
         { key: "pan", label: "PAN" },
         facilityNoCol(),
-        { key: "applicationId", label: "Application ID" },
+        { key: "applicationId", label: "Application ID", render: (r) => applicationId(r.applicationId), export: (r) => applicationId(r.applicationId) },
         { key: "quantity", label: "Quantity pledged" },
         amount("value", "Market value"),
         { key: "depository", label: "Depository" },

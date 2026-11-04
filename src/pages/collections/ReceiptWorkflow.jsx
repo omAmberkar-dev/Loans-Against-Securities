@@ -20,6 +20,7 @@ import { CreateReceiptTab } from "./CreateReceiptTab.jsx";
 import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "./receiptCodes.js";
 import "./collections.css";
+import { applicationId } from "../../utils/display.js";
 
 /* The receipt's columns, as far as the record holds them: a receipt from before this
    workflow (a bank presentation's) has no company code, sanction or UTR. */
@@ -37,7 +38,7 @@ function useReceiptColumns() {
       export: (r) => r.customerName || customerName(r.proposalId),
     },
     customerCode: { key: "customerCode", label: "Customer code" },
-    proposalId: { key: "proposalId", label: "Application ID" },
+    proposalId: { key: "proposalId", label: "Application ID", render: (r) => applicationId(r.proposalId), export: (r) => applicationId(r.proposalId) },
     sanctionNo: { key: "sanctionNo", label: "Sanction", render: (r) => dash(r.sanctionNo) },
     disbursementNo: { key: "disbursementNo", label: "Disbursement", render: (r) => dash(r.disbursementNo) },
     purpose: {

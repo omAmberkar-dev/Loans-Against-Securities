@@ -8,6 +8,7 @@ import { details } from "./detailsGrid.jsx";
 import { drawdownApprovalDetail } from "../../pages/loans/DrawdownApproval.jsx";
 import { DrawdownMemoButton } from "../../pages/loans/DrawdownMemo.jsx";
 import { drawdownOfRequest } from "../../pages/loans/drawdownMemo.js";
+import { applicationId } from "../../utils/display.js";
 export function requestDetail(workspace) {
   const { approveRequest, checker, customerName, data, modal } = workspace;
   let title = "",
@@ -28,7 +29,7 @@ export function requestDetail(workspace) {
         [
           ["Customer", customerName(r.proposalId)],
           ["Facility No", facilityNo || "No facility no. yet"],
-          ["LAS application", r.proposalId],
+          ["LAS application", applicationId(r.proposalId)],
           ["Amount", money(r.amount)],
           ["Reference", r.reference],
         ],

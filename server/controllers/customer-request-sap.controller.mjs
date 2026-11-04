@@ -20,7 +20,7 @@ import {
   setStatus,
 } from "../integrations/sap/customer-requests.mjs";
 import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
-import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../services/vendor-request-rules.mjs";
+import { CORRECTION_AREAS, MIN_REASON_LENGTH, joinPhone } from "../services/vendor-request-rules.mjs";
 import { LAS_STATUS } from "../../src/utils/lasStatus.js";
 import { DomainError, permissions } from "../services/index.mjs";
 
@@ -59,10 +59,10 @@ export async function createInSap(values, user) {
 /*
  * The maker's correction of a reversed request with no SAP customer (human, 2026-10-19): the SAME
  * row gets the corrected values, Status 01 again and the remark cleared. Only its maker may reapply;
- * an approved customer whose approval was reversed cannot be resubmitted. A changed email is
- * verified first (`verifyNewEmail`), before SAP is written.
+ * an approved customer whose approval was reversed cannot be resubmitted. A changed email or
+ * phone number is verified first (`verifyNewEmail`, `verifyNewPhone`), before SAP is written.
  */
-export async function resubmitInSap(id, values, user, verifyNewEmail = async () => {}) {
+export async function resubmitInSap(id, values, user, verifyNewEmail = async () => {}, verifyNewPhone = async () => {}) {
   const row = await getRequest(store(), id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
@@ -77,6 +77,7 @@ export async function resubmitInSap(id, values, user, verifyNewEmail = async () 
   const emailHolder = await emailTaken(store(), values.vendorEmail, id);
   if (emailHolder) throw emailTakenError(emailHolder);
   if (String(values.vendorEmail || "").trim().toLowerCase() !== String(request.email || "").trim().toLowerCase()) await verifyNewEmail();
+  if (joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, "")) !== String(request.phone || "").trim()) await verifyNewPhone();
   const resubmitted = await decideRequest(store(), id, { etag: request.etag, code: LAS_STATUS.pending, remark: "", by: user.username, values });
   auditLog(user, "Resubmitted", id);
   return resubmitted;

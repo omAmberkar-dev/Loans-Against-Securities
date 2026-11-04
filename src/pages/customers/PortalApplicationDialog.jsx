@@ -3,8 +3,10 @@
  * Request record (CustomerRequestDialog.jsx): the header band, the label / value sections of
  * every detail the portal returns (the Demat section included) one under another, its
  * documents (each opened in the app through the portal's content endpoint) and a footer with
- * the actions of the queue it is in: the maker's Reject, Return to Customer and Submit for Approval; the checker's Reject,
- * Return and Approve. `role` is the queue the application is in, when this user may act there.
+ * the actions of the queue it is in: the maker's Reject, Return for Correction (to the customer) and Submit for Approval;
+ * the checker's Reject, Return and Approve. `role` is the queue the application is in, when this user may act there.
+ * A resubmitted application (round 2 on) says so, and lists the earlier returns with their remarks and flagged fields and
+ * when the customer resubmitted, from the portal's history (las_integration.py, application_history.las_history).
  * The portal's own message is shown when an action is refused (409: it moved meanwhile).
  * An approved application shows its SAP customer (found by its portal id); one approved
  * without it gets Create SAP Customer, for a checker (`canCreateSap`).
@@ -20,6 +22,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
 import { PortalRejectDialog, PortalReturnDialog } from "./PortalActionDialogs.jsx";
 import { RecordId, StatusBadge } from "./cqShared.jsx";
+import { Badge } from "../../components/Badge.jsx";
 import { localDate } from "../../utils/format.js";
 
 const maskAccount = (n = "") => (n ? `•••• •••• ${String(n).slice(-4)}` : "");
@@ -35,6 +38,40 @@ export const portalStatus = (status) =>
   ({ pending: "Waiting for maker", "01": "Waiting for checker", active: "Approved", returned: "Returned to customer", rejected: "Rejected" })[
     String(status || "").toLowerCase()
   ] || status;
+
+/* "Resubmitted · round N" from round 2 on: the customer corrected it after a return. */
+export const resubmittedLabel = (round) => (Number(round) > 1 ? `Resubmitted · round ${round}` : "");
+
+/* The returns the customer has already answered, newest first: who returned it (role and LAS user), the remark, each
+   flagged field with its remark and whether the customer changed it, and when it was resubmitted. */
+function EarlierReturns({ history }) {
+  const done = (history?.returns || []).filter((r) => r.resubmitted_at).reverse();
+  if (!done.length) return null;
+  return section(
+    "Earlier Correction Remarks",
+    <ul className="record-docs">
+      {done.map((r) => (
+        <li key={`${r.round_no}-${r.rejected_at}`}>
+          <span>
+            Round {r.round_no} · returned by the {r.role}
+            {r.by ? ` (${r.by})` : ""} on {stamp(r.rejected_at)} · resubmitted {stamp(r.resubmitted_at)}
+          </span>
+          {r.remark && <p className="muted">{r.remark}</p>}
+          {r.items.length > 0 && (
+            <ul>
+              {r.items.map((i) => (
+                <li key={`${i.field_key}-${i.reason_label}`}>
+                  {i.field_label}: {i.reason_label}
+                  {i.remark ? ` (${i.remark})` : ""} · {i.fixed ? "changed by the customer" : "kept as it was"}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>,
+  );
+}
 
 /* [label, value, kind] by tab and section; kind "wide" spans the row, "mono" is a code. */
 function tabs(a, d, sap) {
@@ -209,6 +246,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           <span className="record-sub">
             <RecordId label="Portal Application" value={`#${app.id}`} />
             {app.submission_round > 1 && <RecordId label="Round" value={app.submission_round} />}
+            {app.submission_round > 1 && <Badge tone="blue">{resubmittedLabel(app.submission_round)}</Badge>}
             {sap && <RecordId label="Customer Id" value={alphaOut(sap)} />}
             <StatusBadge value={portalStatus(app.status)} />
           </span>
@@ -237,6 +275,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
             )
           : (
             <>
+              <EarlierReturns history={app.history} />
               {sections.map((s) => (
                 <React.Fragment key={s.title}>{details(s.fields.map(([label, value]) => [label, value]), s.title)}</React.Fragment>
               ))}
@@ -288,7 +327,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
             <XCircle size={14} /> Reject
           </Button>
           <Button warning disabled={!!busy} onClick={() => setReturning(true)}>
-            <RotateCcw size={14} /> {role === "maker" ? "Return to Customer" : "Pushback"}
+            <RotateCcw size={14} /> {role === "maker" ? "Return for Correction" : "Pushback"}
           </Button>
           <Button loading={busy === "submit" || busy === "approve"} disabled={!!busy} onClick={() => act(role === "maker" ? "submit" : "approve")}>
             {busy === "submit" || busy === "approve" ? (

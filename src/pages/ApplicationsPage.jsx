@@ -25,6 +25,7 @@ import { LAS_STATUS, lasStatusLabel } from "../utils/lasStatus.js";
 import { isPledged, pledgingOf } from "../utils/pledging.js";
 import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
+import { applicationId } from "../utils/display.js";
 /*
  * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
  * checker), Approved (02), Reversed (04, pushed back to the maker to edit and resubmit) and
@@ -332,7 +333,7 @@ export function SanctionDetail({ s, onClose }) {
         {details([
           ["Company code", s.CompanyCode && <CompanyCode code={s.CompanyCode} />],
           ["Request Id", s.SrNo],
-          ["LAS application", s.ApplicationId],
+          ["LAS application", applicationId(s.ApplicationId)],
           ["Facility No", s.SanctionNumber && <FacilityLink number={s.SanctionNumber} companyCode={s.CompanyCode} />],
           ["LAN", s.LAN],
           [

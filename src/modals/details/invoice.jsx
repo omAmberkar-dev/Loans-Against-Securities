@@ -7,6 +7,7 @@ import { Button } from "../../components/Button.jsx";
 import { download } from "../../utils/export.js";
 import { date, money } from "../../utils/format.js";
 import { details } from "./detailsGrid.jsx";
+import { applicationId } from "../../utils/display.js";
 export function invoiceDetail(workspace) {
   const { customerName, data, modal } = workspace;
   let title = "",
@@ -41,7 +42,7 @@ export function invoiceDetail(workspace) {
       onClick={() =>
         download(
           i.id + ".txt",
-          `LAS CENTRAL — INTEREST INVOICE\nSIMULATION\n${i.id}\nCustomer: ${customerName(i.proposalId)}\nFacility: ${i.proposalId}\nDate: ${date(i.date)}\nDue: ${date(i.due)}\nInterest: ${money(i.amount)}\nBalance: ${money(i.balance)}`,
+          `LAS CENTRAL — INTEREST INVOICE\nSIMULATION\n${i.id}\nCustomer: ${customerName(i.proposalId)}\nFacility: ${applicationId(i.proposalId)}\nDate: ${date(i.date)}\nDue: ${date(i.due)}\nInterest: ${money(i.amount)}\nBalance: ${money(i.balance)}`,
         )
       }
     >

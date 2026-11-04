@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
-import { dueStatus, kindOf, paymentStatus } from "../server/integrations/customer-finance.mjs";
+import { allocationStatus, dueStatus, kindOf, paymentStatus } from "../server/integrations/customer-finance.mjs";
 
 /*
  * The customer finance API (GET /api/customer-portal/finance, integrations/customer-finance.mjs)
@@ -15,6 +15,7 @@ import { dueStatus, kindOf, paymentStatus } from "../server/integrations/custome
  */
 const KEY = "test-finance-key";
 let duesFailure = null;
+let duesWithout = null; // a flow type T008 leaves out, for a due SAP has not written yet
 
 const sanction = (srNo, status, customer, name, extra = {}) => ({
   CompanyCode: "1000",
@@ -122,6 +123,7 @@ const DRAWDOWNS = [
   drawdown("502", "100411", "", "01", { CreatedDate: "2026-10-01" }),
   drawdown("503", "100411", "", "03", { Remark: "Checker: margin shortfall, internal only" }),
   drawdown("504", "100413", "23000070", "02", { DrawdownAmount: "500000.00", CreatedDate: "2026-10-20" }),
+  drawdown("505", "100413", "", "04", { DrawdownAmount: "200000.00", CreatedDate: "2026-10-22", ChangedDate: "2026-10-23", Remark: "Checker: wrong rate, internal" }),
   drawdown("601", "100421", "23000099", "02"),
 ];
 const FLOWS = [
@@ -144,12 +146,14 @@ const DUES = [
 ];
 const RECEIPTS = [
   receipt("7001", "0000100440", "12000.00", "02", { ZbAmt: "1397.26" }),
-  receipt("7002", "0000100440", "5000.00", "01", { ZrecDate: "2026-10-28" }),
+  receipt("7002", "0000100440", "5000.00", "01", { ZrecDate: "2026-10-28", UtrType: "N", Zpurpose: "08" }),
   receipt("8001", "0000100500", "9999.00", "02"),
 ];
 const HISTORY = [
   { Zbukrs: "1000", ReceiptID: "7001", ZallcNo: "9001", ZallcDate: "2026-10-06", ZdisbNo: "23000068", ZpayDate: "2026-09-30", Zflow: "1200", ZaAmt: "7602.74", ZdocNo: "5100000999", CreatedBy: "FS_DEV" },
   { Zbukrs: "1000", ReceiptID: "7001", ZallcNo: "9001", ZallcDate: "2026-10-06", ZdisbNo: "23000068", ZpayDate: "2026-10-31", Zflow: "1200", ZaAmt: "3000.00", ZdocNo: "5100000999", CreatedBy: "FS_DEV" },
+  // A line on 84's receipt naming 85's deal (bad data in SAP): never shown to 84.
+  { Zbukrs: "1000", ReceiptID: "7001", ZallcNo: "9003", ZallcDate: "2026-10-06", ZdisbNo: "23000099", ZpayDate: "2026-09-30", Zflow: "1200", ZaAmt: "1.00", CreatedBy: "FS_DEV" },
   { Zbukrs: "1000", ReceiptID: "8001", ZallcNo: "9002", ZallcDate: "2026-10-06", ZdisbNo: "23000099", ZpayDate: "2026-09-30", Zflow: "1200", ZaAmt: "7602.74", CreatedBy: "FS_DEV" },
 ];
 const v4 = (value) => ({ status: 200, body: { value } });
@@ -170,7 +174,7 @@ const sap = await startFakeSap({
         { FlowType: "1200", FlowTypeName: "Interest", FlowCategory: "30" },
         { FlowType: "1300", FlowTypeName: "Processing fee", FlowCategory: "40" },
       ]),
-    AllocationItem: () => duesFailure || v4(DUES),
+    AllocationItem: () => duesFailure || v4(DUES.filter((d) => d.Zflow !== duesWithout)),
     LasWebReceipt: () => v4(RECEIPTS),
     LasAllocationHistory: () => v4(HISTORY),
   },
@@ -263,6 +267,7 @@ test("facilities and drawdowns are the customer's own, with LAS's utilised and a
       502: ["pending_approval", null, ""],
       503: ["rejected", null, ""],
       504: ["approved", null, ""], // approved, the payout not yet posted
+      505: ["submitted", null, ""], // returned to the maker
     },
   );
 });
@@ -283,7 +288,8 @@ test("the schedule is T008 as SAP holds it: paid, partly paid and overdue, the p
 
 test("transactions: posted money apart from pending and scheduled; a payment split by what it paid", async () => {
   const { transactions, payments } = await finance(84);
-  const posted = transactions.filter((t) => t.status === "posted");
+  // Cash only: charges are billed, never money moved (their inflow and outflow are 0).
+  const posted = transactions.filter((t) => t.status === "posted" && !t.charged);
   assert.deepEqual(
     posted.map((t) => [t.type, t.inflow, t.outflow]).sort(),
     [
@@ -346,4 +352,92 @@ test("dues SAP cannot read are unavailable, never zero, and the rest still shows
   assert.equal(f.summary.overdue, null);
   assert.equal(f.summary.disbursed, 1000000);
   assert.equal(f.facilities[0].outstandingPrincipal, null);
+});
+
+test("charges are the interest, fees and GST SAP posted to the customer's own deals, never cash", async () => {
+  const { transactions, summary } = await finance(84);
+  const charges = transactions.filter((t) => t.charged);
+  assert.deepEqual(
+    charges.map((t) => [t.type, t.date, t.charged, t.disbursementNo, t.sanctionNo, t.inflow, t.outflow]).sort(),
+    [
+      ["fee_charge", "2026-09-01", 450, "23000068", "100411", 0, 0],
+      ["fee_charge", "2026-09-01", 5000, "23000068", "100411", 0, 0],
+      ["interest_charge", "2026-09-30", 7602.74, "23000068", "100411", 0, 0],
+      ["interest_charge", "2026-10-31", 7857.53, "23000068", "100411", 0, 0],
+    ].sort(),
+  );
+  // The posted interest is what the summary says was charged; the future interest flow is not charged yet.
+  assert.equal(charges.filter((t) => t.type === "interest_charge").reduce((a, t) => a + Math.round(t.charged * 100), 0) / 100, summary.interestCharged);
+  assert.ok(!charges.some((t) => t.date === "2099-01-31"));
+  assert.ok(!transactions.some((t) => t.disbursementNo === "23000099"));
+});
+
+test("each drawdown carries its approval: maker, checker, approved or rejected, with its steps and memo id", async () => {
+  const { drawdowns } = await finance(84);
+  const by = Object.fromEntries(drawdowns.map((d) => [d.applicationNo, d]));
+  assert.deepEqual(
+    Object.fromEntries(drawdowns.map((d) => [d.applicationNo, [d.approval, d.stage, d.documentId]])),
+    {
+      501: ["approved", "disbursed", "1000-501"],
+      502: ["checker", "with_checker", ""],
+      503: ["rejected", "not_approved", ""],
+      504: ["approved", "approved", "1000-504"],
+      505: ["maker", "returned_to_maker", ""],
+    },
+  );
+  assert.deepEqual(
+    by[501].stageHistory.map((s) => s.key),
+    ["raised", "with_checker", "approved", "disbursed"],
+  );
+  assert.equal(by[505].stageLabel, "Returned to your relationship manager for correction");
+  // The steps are the portal's own words: never the checker's remark.
+  assert.ok(!JSON.stringify(drawdowns).includes("wrong rate"));
+});
+
+test("a receipt's allocation status, and which drawdown and due each part paid", async () => {
+  const { payments } = await finance(84);
+  const by = Object.fromEntries(payments.map((p) => [p.receiptNo, p]));
+  assert.equal(by[7001].allocationStatus, "partially_allocated");
+  assert.equal(by[7002].allocationStatus, "pending_approval");
+  assert.deepEqual([by[7002].referenceType, by[7002].purpose, by[7002].confirmedOn], ["NEFT", "Overdue", ""]);
+  assert.equal(by[7001].confirmedOn, "2026-10-06");
+  assert.equal(by[7001].allocatedOn, "2026-10-06");
+  assert.deepEqual(
+    by[7001].allocations.map((l) => [l.sanctionNo, l.disbursementNo, l.dueDate, l.kind, l.amount]),
+    [
+      ["100411", "23000068", "2026-09-30", "interest", 7602.74],
+      ["100411", "23000068", "2026-10-31", "interest", 3000],
+    ],
+  );
+  // The line naming another customer's deal is left out, and does not count as applied.
+  assert.equal(by[7001].applied, 10602.74);
+});
+
+test("allocation status follows the receipt's status and what SAP still holds on it", () => {
+  assert.equal(allocationStatus({ status: "pending", amount: 10, unapplied: 0 }), "pending_approval");
+  assert.equal(allocationStatus({ status: "confirmed", amount: 10, unapplied: 10 }), "unallocated");
+  assert.equal(allocationStatus({ status: "confirmed", amount: 10, unapplied: 4 }), "partially_allocated");
+  assert.equal(allocationStatus({ status: "confirmed", amount: 10, unapplied: 0 }), "allocated");
+  assert.equal(allocationStatus({ status: "allocated", amount: 10, unapplied: 0 }), "allocated");
+  assert.equal(allocationStatus({ status: "rejected", amount: 10, unapplied: 0 }), "rejected");
+  assert.equal(allocationStatus({ status: "cancelled", amount: 10, unapplied: 0 }), "cancelled");
+});
+
+test("a facility whose disbursed principal SAP has not scheduled yet has no outstanding figure, never 0", async (t) => {
+  duesWithout = "1120";
+  t.after(() => (duesWithout = null));
+  const f = await finance(84);
+  assert.equal(f.facilities.find((x) => x.sanctionNo === "100411").outstandingPrincipal, null);
+  // Nothing disbursed under 100413 yet: nothing owed there.
+  assert.equal(f.facilities.find((x) => x.sanctionNo === "100413").outstandingPrincipal, 0);
+});
+
+test("the other customer sees only their own drawdowns, charges, receipts and allocations", async () => {
+  const f = await finance(85);
+  assert.deepEqual(f.drawdowns.map((d) => d.applicationNo), ["601"]);
+  assert.ok(f.transactions.every((t) => t.disbursementNo === "23000099" || t.reference === "8001"), JSON.stringify(f.transactions));
+  assert.deepEqual(f.payments.map((p) => p.receiptNo), ["8001"]);
+  assert.deepEqual(f.payments[0].allocations.map((l) => l.disbursementNo), ["23000099"]);
+  const raw = JSON.stringify(f);
+  for (const leak of ["Osprey", "23000068", "100411", "7001", "7002", "UTR700"]) assert.ok(!raw.includes(leak), `leaked ${leak}`);
 });

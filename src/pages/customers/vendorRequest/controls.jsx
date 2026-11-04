@@ -227,7 +227,8 @@ export function SelectField({ form, name, label, options, required, hint, locked
 
 /* Country code and number as one field. The number is digits only, capped to the country's
    length; a number pasted with its country prefix is tidied. */
-export function PhoneField({ form, name, codeName, label, required, hint, example }) {
+/* `action`: a button beside it (Verify); `locked`: verified, so neither part can be edited. */
+export function PhoneField({ form, name, codeName, label, required, hint, example, action, locked }) {
   const error = form.errors[name];
   const code = form.values[codeName] || DEFAULT_COUNTRY_CODE;
   const { max } = phoneRuleFor(code);
@@ -254,7 +255,8 @@ export function PhoneField({ form, name, codeName, label, required, hint, exampl
   };
 
   return (
-    <Fld name={name} label={label} required={required} hint={hint} error={error} group>
+    <Fld name={name} label={label} required={required} hint={hint} error={error} group action={Boolean(action)}>
+      <div className={action ? "vr-inline" : undefined}>
       <div className="vr-phone">
         <div className="vr-phone-code">
           <Combo
@@ -263,6 +265,7 @@ export function PhoneField({ form, name, codeName, label, required, hint, exampl
             value={code}
             display={(v) => v}
             invalid={Boolean(error)}
+            disabled={locked}
             onChange={pickCode}
           />
         </div>
@@ -279,9 +282,13 @@ export function PhoneField({ form, name, codeName, label, required, hint, exampl
           onChange={(e) => form.set(name, e.target.value.replace(/\D/g, "").slice(0, max))}
           onBlur={() => form.blur(name)}
           onPaste={paste}
+          readOnly={locked}
+          aria-readonly={locked || undefined}
           aria-invalid={Boolean(error)}
           aria-required={required}
         />
+      </div>
+      {action}
       </div>
     </Fld>
   );

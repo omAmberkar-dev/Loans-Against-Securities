@@ -1,3 +1,4 @@
+import "./helpers/portal-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
@@ -7,6 +8,7 @@ import { mask, verificationRequest, verificationResult } from "../server/service
 import { callVerification, serviceUrl } from "../server/integrations/identity-verification.mjs";
 import { submitVendorRequest, verifyIdentity } from "../server/controllers/vendor-request.controller.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
+import { sendPhoneCode } from "../server/integrations/phone-verification.mjs";
 
 /*
  * PAN, GSTIN and Aadhaar verification (human, 2026-10-16): the TPI sandbox's answers, as the
@@ -141,6 +143,9 @@ test("not verified: the service's reason; no answer, or a server error: 502", ()
 });
 
 /* A config file of its own, and fetch answering from `answers` by URL (the requests kept). */
+/* A WhatsApp verification of the request's phone, asked for through LAS as the screen does. */
+const phoneVerified = async (values) => (await sendPhoneCode(`${values.vendorPhoneCode || "+91"}${values.vendorPhone}`)).body.verification_id;
+
 function sandbox(answers) {
   const dir = mkdtempSync(join(tmpdir(), "verification-"));
   const file = join(dir, "verification-services.json");
@@ -150,6 +155,10 @@ function sandbox(answers) {
   const before = process.env.VERIFICATION_SERVICES_CONFIG;
   process.env.VERIFICATION_SERVICES_CONFIG = file;
   globalThis.fetch = async (url, init) => {
+    // The portal's WhatsApp phone verification answers verified; it is not what these tests look at.
+    if (String(url).includes("/vendors/phone-verification/send"))
+      return { status: 200, json: async () => ({ success: true, verification_id: `p-${JSON.parse(init.body).phone}` }) };
+    if (String(url).includes("/vendors/phone-verification/")) return { status: 200, json: async () => ({ success: true, status: "verified" }) };
     sent.push({ url: String(url), method: init?.method, body: init?.body && JSON.parse(init.body) });
     const answer = answers(String(url), init?.body && JSON.parse(init.body));
     if (!answer) throw new Error("unreachable");
@@ -257,7 +266,7 @@ test("Send request: a PAN that does not verify is refused (422), before anything
       termsDeclaration: true,
     };
     await assert.rejects(
-      submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1" }), res: reply().res, user: { role: "maker", username: "maker" } }),
+      submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } }),
       (e) => e.status === 422 && /The PAN could not be verified: No active record found for this PAN/.test(e.message),
     );
     // The email was checked, then the PAN, and nothing more was sent (no SAP call).
@@ -304,7 +313,7 @@ const individualSubmit = async (aadhaarAnswer, values = INDIVIDUAL) => {
         : { body: PAN_OK },
   );
   try {
-    await submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1" }), res: reply().res, user: { role: "maker", username: "maker" } });
+    await submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } });
   } finally {
     s.restore();
   }

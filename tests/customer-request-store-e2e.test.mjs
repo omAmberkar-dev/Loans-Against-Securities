@@ -55,6 +55,9 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
         return json(200, { success: true });
       }
       if (req.url.startsWith("/api/email-verification/")) return json(200, { status: "verified", email: "customer@acme.example" });
+      // The Customer Onboarding portal's WhatsApp phone verification (PORTAL_API_URL points here too).
+      if (req.url === "/vendors/phone-verification/send") return json(200, { success: true, verification_id: `p-${JSON.parse(body).phone}`, resend_available_at: new Date().toISOString() });
+      if (req.url.startsWith("/vendors/phone-verification/")) return json(200, { success: true, status: "verified" });
       json(404, {});
     });
   });
@@ -98,6 +101,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
       SHARED_SERVICES_URL: `http://127.0.0.1:${shared.address().port}`,
+      PORTAL_API_URL: `http://127.0.0.1:${shared.address().port}`,
       NOTIFY_CHECKER_EMAILS: "",
       NOTIFY_MAKER_EMAILS: "",
     },
@@ -115,6 +119,11 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
   if (!log.join("").includes("running at")) throw new Error("server did not start: " + log.join(""));
   const base = `http://127.0.0.1:${port}`;
   async function call(method, url, body, cookie) {
+    // A submit carries a WhatsApp verification of its phone, asked for through LAS as the screen does.
+    if (url === "/api/vendor-request/submit" && body?.values && body.phoneVerificationId === undefined) {
+      const sent = await call("POST", "/api/vendor-request/phone-verification/send", { phone: `${body.values.vendorPhoneCode || "+91"}${body.values.vendorPhone}` }, cookie);
+      body = { ...body, phoneVerificationId: sent.json.verification_id };
+    }
     const r = await fetch(base + url, { method, headers: { "Content-Type": "application/json", ...(cookie && { Cookie: cookie }) }, body: body && JSON.stringify(body) });
     return { r, json: await r.json() };
   }
