@@ -34,6 +34,9 @@ import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, dateText, num, pctText } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
+import { SecurityClassLink } from "../CollateralMasterPage.jsx";
+import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
+import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import { LimitActionModal } from "./LimitActionModal.jsx";
 import { STATUS, STATUS_LABEL, compareValuation, summarise } from "./limitMonitoring/model.js";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
@@ -42,14 +45,6 @@ const TONE = { action: "amber", none: "green" };
 // None: the dash, as the other reports; a figure of 0 reads blank (human, 2026-11-03).
 const amount = (v) => (v == null ? "—" : num(v));
 const qty = (v) => (v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
-
-/* A value with a smaller line under it (the partner under the facility, a run's date under its value). */
-const Stacked = ({ main, sub, strong = true }) => (
-  <span className="lm-stack">
-    {strong ? <b>{main || "—"}</b> : <span>{main}</span>}
-    {sub && <small title={sub}>{sub}</small>}
-  </span>
-);
 
 /* The updated value with its change from the previous one: a chip with an arrow and the
    difference, red when it fell, green when it rose, "No change" when equal. */
@@ -80,8 +75,10 @@ function UpdatedValue({ r }) {
             </>
           )}
         </span>
-      ) : (
-        r.updatedOn && <small className="lm-on">{date(r.updatedOn)}</small>
+      ) : null}
+      {/* When FSDB priced it (human, 2026-11-04: the dates shown). */}
+      {(r.valuedAt || r.updatedOn) && (
+        <small className="lm-on">FSDB {r.valuedAt ? dateText(r.valuedAt) : date(r.updatedOn)}</small>
       )}
     </span>
   );
@@ -91,13 +88,40 @@ const columns = (onAction) => [
   {
     key: "classId",
     label: "Class ID",
-    render: (r) => <Stacked main={r.classId} sub={r.securityName} />,
+    // Each class opens its collateral master record, as the other tables' numbers do (human, 2026-11-04).
+    render: (r) => (
+      <span className="lm-stack">
+        <b className="lm-links">
+          {r.classId
+            ? r.classId.split(", ").map((c, i) => (
+                <React.Fragment key={c}>
+                  {i > 0 && ", "}
+                  <SecurityClassLink securityClass={c} />
+                </React.Fragment>
+              ))
+            : "—"}
+        </b>
+        {r.securityName && <small title={r.securityName}>{r.securityName}</small>}
+      </span>
+    ),
     export: (r) => r.classId,
   },
   {
     key: "facilityId",
     label: "Facility ID",
-    render: (r) => <Stacked main={r.facilityId} sub={r.customerName} />,
+    // The Facility No opens SAP's facility, the customer SAP's business partner (human, 2026-11-04).
+    render: (r) => (
+      <span className="lm-stack">
+        <b>
+          <FacilityLink number={r.facilityId} companyCode={r.companyCode} />
+        </b>
+        {(r.customerName || r.customerNo) && (
+          <small title={r.customerName}>
+            {r.customerNo ? <PartnerLink partner={r.customerNo}>{r.customerName || r.customerNo}</PartnerLink> : r.customerName}
+          </small>
+        )}
+      </span>
+    ),
     export: (r) => r.facilityId,
   },
   // Not totals: a sum of collateral values across facilities answers no question here.
@@ -114,7 +138,14 @@ const columns = (onAction) => [
       ) : (
         <span className="lm-value">
           <span>{amount(r.previousCollateralValue)}</span>
-          <small className="lm-on">{r.previousBasis === "run" ? `Run ${date(r.previousOn)}` : "At sanction"}</small>
+          {/* At sanction: only the sanction's creation date, the basis is in the heading (human, 2026-11-04). */}
+          <small className="lm-on">
+            {r.previousBasis === "run"
+              ? `Run ${date(r.previousOn)}`
+              : r.createdOn
+                ? date(r.createdOn)
+                : "At sanction"}
+          </small>
         </span>
       ),
     export: (r) => r.previousCollateralValue ?? "",
@@ -166,16 +197,36 @@ const columns = (onAction) => [
   },
 ];
 
+/* The receipts that can fund a prepayment of this facility now (human, 2026-11-04: a prepayment
+   is paid from a receipt's balance): approved, not cancelled or written off, with a balance
+   (ZbAmt), of the facility's company code and customer, for its sanction or for none. */
+const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
+export const fundingReceipts = (row, receipts = []) =>
+  receipts.filter(
+    (r) =>
+      ["Approved", "Allocated"].includes(r.status) &&
+      !r.cancelled &&
+      !r.writtenOff &&
+      Number(r.balance) > 0 &&
+      r.companyCode === row.companyCode &&
+      unpad(r.customerCode) === unpad(row.customerNo) &&
+      (!unpad(r.sanctionNo) || unpad(r.sanctionNo) === unpad(row.facilityId)),
+  );
+
 /* What each option can do for this facility and this user, said under it in the pop-up. */
-function availabilityOf(row, { maker, checker, proposal }) {
+function availabilityOf(row, { maker, checker, proposal, receipts }) {
   const p = row.applicationId ? proposal(row.applicationId) : null;
   // The Prepayment maker screen is a maker's; a checker-only user has the approval workbench.
   const prepays = maker || !checker;
   const editable = p && (p.returned || ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo));
   return {
-    prepayment: prepays
-      ? { note: "Opens Prepayment with this facility selected." }
-      : { disabled: true, note: "A maker raises prepayments." },
+    prepayment: !prepays
+      ? { disabled: true, note: "A maker raises prepayments." }
+      : fundingReceipts(row, receipts).length
+        ? { note: "Opens Prepayment with this facility filled in, paid from the customer's receipt balance." }
+        : {
+            note: "No approved receipt with a balance can fund it yet: opens Create Receipt, filled in, to record the customer's payment first.",
+          },
     pledge: !maker
       ? { disabled: true, note: "A maker adds collateral to a sanction." }
       : !p
@@ -185,7 +236,8 @@ function availabilityOf(row, { maker, checker, proposal }) {
           : {
               note: `Sanction ${row.facilityId} is approved: LAS edits a sanction's collateral only before approval or once the checker returns it. Opens application ${p.id}.`,
             },
-    sell: { note: "Not connected yet: your choice is noted on this screen only." },
+    // Kept off until the sale workflow exists (human, 2026-11-04).
+    sell: { disabled: true, note: "Not available yet." },
   };
 }
 
@@ -238,12 +290,25 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
   /* The chosen option's workflow (unless the caller gives its own). */
   const workflow = (option, row) => {
     if (option.id === "prepayment") {
+      // Nothing received to pay it from yet: the receipt comes first (human, 2026-11-04).
+      if (!fundingReceipts(row, data?.receipts).length) {
+        handOff("receipt", {
+          companyCode: row.companyCode,
+          sanctionNo: row.facilityId,
+          customerName: row.customerName,
+          amount: row.difference != null ? Math.abs(row.difference) : 0,
+        });
+        go("collections");
+        return;
+      }
       handOff("prepayment", {
         companyCode: row.companyCode,
         sanctionNo: row.facilityId,
         customerNo: row.customerNo,
         customerName: row.customerName,
         difference: row.difference,
+        previous: row.previousCollateralValue,
+        updated: row.updatedCollateralValue,
       });
       go("prepayment");
       return;
@@ -351,7 +416,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect }) 
       {target && (
         <LimitActionModal
           row={target}
-          availability={availabilityOf(target, { maker, checker, proposal })}
+          availability={availabilityOf(target, { maker, checker, proposal, receipts: data?.receipts })}
           onClose={() => setTarget(null)}
           onSelect={select}
         />

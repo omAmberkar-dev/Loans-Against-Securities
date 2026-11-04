@@ -44,6 +44,7 @@ import {
   CUSTOM,
   DEFAULT_METHOD,
   FULL,
+  PARTIAL,
   PREPAYMENT_TYPES,
   customKey,
   eligible,
@@ -272,6 +273,28 @@ export function Prepayment() {
     const bySanction = known.find((k) => same(k.sanctionNo, prefill.sanctionNo));
     const customer = bySanction?.customer || known.find((k) => same(k.customer, prefill.customerNo))?.customer || "";
     setF((x) => ({ ...x, customer, sanction: bySanction?.sanctionNo || "", disbursement: "" }));
+    /* Create Prepayment opened at once (human, 2026-11-04: "some data already filled"): the
+       facility's receipt with the most balance that can pay one of its disbursements, the
+       disbursement with the most principal outstanding, Partial Prepayment, and as the amount the
+       fall in the facility's eligible collateral value, no more than the receipt's balance and the
+       principal outstanding. A suggestion the maker changes; nothing is saved until Confirm. */
+    if (!maker || !f.keyDate || !bySanction) return;
+    const options = all
+      .filter((r) => r.customer === customer)
+      .flatMap((r) => r.choices.filter((d) => same(d.sanctionNo, prefill.sanctionNo)).map((d) => ({ r, d })))
+      .sort((a, b) => b.r.remaining - a.r.remaining || b.d.osPrincipal - a.d.osPrincipal);
+    const pick = options[0];
+    if (!pick) return;
+    const fall = prefill.difference != null ? paise(Math.abs(prefill.difference)) : 0;
+    const suggested = Math.min(...[fall, pick.r.remaining, pick.d.osPrincipal].filter((p) => p > 0));
+    setRepay({
+      ...pick.r,
+      prefer: pick.d.disbursementNo,
+      start: {
+        prepaymentType: PARTIAL,
+        prepay: Number.isFinite(suggested) && suggested > 0 ? num(suggested / 100) : "",
+      },
+    });
   }, [ready]);
   const listed = (values) => [...new Set(values.filter(Boolean))].sort();
   const names = new Map(
@@ -372,8 +395,13 @@ export function Prepayment() {
         <p className="notice info pp-handoff" role="status">
           Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo || "—"}
           {prefill.customerName ? ` (${prefill.customerName})` : ""}: its collateral value fell
-          {prefill.difference != null ? ` by ₹${num(Math.abs(prefill.difference))}` : ""}. Select Repay on its
-          request to create the prepayment.
+          {prefill.difference != null ? ` by ₹${num(Math.abs(prefill.difference))}` : ""}
+          {prefill.previous != null && prefill.updated != null
+            ? ` (from ₹${num(prefill.previous)} to ₹${num(prefill.updated)})`
+            : ""}
+          . Create Prepayment opens with its disbursement and a suggested amount (the fall, within the
+          receipt's balance and the principal outstanding); check it before Submit. If it does not open,
+          no receipt with a balance can pay this facility yet: select Repay on a request once one can.
         </p>
       )}
       <div className="ra-kpis" aria-label="Totals">
@@ -883,9 +911,10 @@ export function Prepayment() {
           choices={repay.choices}
           initial={
             repay.choices.find(
-              (d) => d.disbursementNo === repay.disbursementNo,
+              (d) => d.disbursementNo === (repay.prefer || repay.disbursementNo),
             ) || repay.choices[0]
           }
+          start={repay.start}
           base={base}
           onClose={() => setRepay(null)}
           onDone={() => (setRepay(null), load())}
@@ -1264,12 +1293,14 @@ export function PrepaymentForm({
   request: saved,
   decide,
   resubmit,
+  // Values a new request opens with (the Limit Monitoring Report's suggestion).
+  start,
 }) {
   const { act } = useWorkspace();
   const ctx = { ...base, disbursement: d };
   const ro = !!saved && !resubmit;
   const [form, setForm] = useState(() =>
-    saved ? formOfRequest(saved) : EMPTY_FORM,
+    saved ? formOfRequest(saved) : { ...EMPTY_FORM, ...start },
   );
   // The checker's decision that needs remarks: "reject" or "pushBack".
   const [deciding, setDeciding] = useState(null);

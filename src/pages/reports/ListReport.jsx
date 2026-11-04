@@ -177,7 +177,7 @@ export function ListReport({
                 <dl className="dpd-facts">
                   {kpis(kept).map(([label, value]) => (
                     <div key={label}>
-                      <dt>{label}</dt>
+                      <dt title={label}>{label}</dt>
                       <dd title={String(value)}>{value === "" || value == null ? "—" : value}</dd>
                     </div>
                   ))}

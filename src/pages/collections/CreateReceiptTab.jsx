@@ -53,6 +53,8 @@ import {
   sanctionOptions,
 } from "./receiptOptions.js";
 import { defaultCompanyCode } from "../../utils/companyCode.js";
+import { takeHandoff } from "../../utils/handoff.js";
+import { alphaOut } from "../../utils/sapNumber.js";
 import { indian } from "../../utils/amount.js";
 import "./collections.css";
 
@@ -140,6 +142,11 @@ export function CreateReceiptTab() {
     [problems, setProblems] = useState([]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
+  /* A facility handed over by the Limit Monitoring Report's Do Prepayment when no receipt can fund
+     a prepayment yet (human, 2026-11-04): the first row opens with its company code, customer,
+     sanction and the suggested amount. UTR, date and purpose are the maker's (the bank's). */
+  const [prefill] = useState(() => takeHandoff("receipt") || null);
+  const prefilled = useRef(false);
 
   function load() {
     setLookups({ loading: true });
@@ -178,6 +185,22 @@ export function CreateReceiptTab() {
     if (!companyCode && !editing && lookups.companies?.length)
       pickCompany(defaultCompanyCode(lookups.companies));
   }, [lookups.companies]);
+  useEffect(() => {
+    if (!prefill || prefilled.current || !lookups.sanctions) return;
+    prefilled.current = true;
+    const same = (a, b) => !!a && !!b && alphaOut(String(a)) === alphaOut(String(b));
+    const s = lookups.sanctions.find((x) => x.companyCode === prefill.companyCode && same(x.value, prefill.sanctionNo));
+    if (!s) return;
+    setCompanyCode(s.companyCode);
+    setRows([
+      {
+        ...newRow(),
+        customer: s.customer,
+        sanctionNo: s.value,
+        amount: prefill.amount > 0 ? groupAmount(prefill.amount.toFixed(2)) : "",
+      },
+    ]);
+  }, [lookups.sanctions]);
   const customers = useMemo(
     () => customerOptions(pools.partners, pools.sanctions, companyCode),
     [pools, companyCode],
@@ -351,6 +374,14 @@ export function CreateReceiptTab() {
 
   return (
     <>
+      {prefill && (
+        <p className="notice info rc-handoff" role="status">
+          Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo}
+          {prefill.customerName ? ` (${prefill.customerName})` : ""}: no approved receipt with a balance can fund
+          a prepayment yet. Record the customer's payment here (the amount suggested is the fall in
+          collateral value); once the checker approves it, make the prepayment on Prepayment.
+        </p>
+      )}
       <Panel
         className="rc-card"
         title={

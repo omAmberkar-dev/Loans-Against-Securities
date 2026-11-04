@@ -305,6 +305,52 @@ export function CollateralMasterPage() {
 /* One record's details, opened from its security class in the list: what SAP holds
    for the class and its ISIN and LTV from ZFS_LAS_WEB_T002. Read-only: Edit and Delete stay on
    the record's row. */
+/*
+ * A security class (Class ID) that opens its collateral master record, as a Facility No opens its
+ * facility (human, 2026-11-04: the Limit Monitoring Report's numbers are links). The master is read
+ * on the click; a class it does not hold says so.
+ */
+export function SecurityClassLink({ securityClass, empty = "—" }) {
+  const [state, setState] = useState(null);
+  const shown = String(securityClass ?? "").trim();
+  if (!shown) return <>{empty}</>;
+  const open = (e) => {
+    e.stopPropagation();
+    setState({ loading: true });
+    Promise.all([collateralMasterRecords(), productTypeOptions().catch(() => [])])
+      .then(([records, types]) => {
+        const record = records.find((x) => String(x.securityClass).trim() === shown);
+        setState(record ? { record, productType: types.find((t) => t.value === record.productType) } : { missing: true });
+      })
+      .catch((err) => setState({ error: err.message || String(err) }));
+  };
+  const close = () => setState(null);
+  return (
+    <>
+      <button type="button" className="table-link" aria-label={`Display security class ${shown}`} onClick={open}>
+        {shown}
+      </button>
+      {state?.record && <CollateralDetail record={state.record} productType={state.productType} onClose={close} />}
+      {state && !state.record && !state.loading && (
+        <Modal title={`Security class ${shown}`} onClose={close} band={false}>
+          <div className="modal-body">
+            <p className={state.error ? "error" : "panel-note"} role={state.error ? "alert" : "status"}>
+              {state.error
+                ? `The collateral master could not be read: ${state.error}`
+                : `SAP's collateral master holds no security class ${shown}.`}
+            </p>
+          </div>
+          <footer className="modal-foot">
+            <Button secondary onClick={close}>
+              Close
+            </Button>
+          </footer>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function CollateralDetail({ record: r, productType, onClose }) {
   return (
     <Modal

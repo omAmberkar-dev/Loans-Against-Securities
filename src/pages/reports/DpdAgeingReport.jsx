@@ -528,7 +528,7 @@ export function DpdAgeingReport() {
                   <dl className="dpd-facts">
                     {facts.map(([label, value]) => (
                       <div key={label}>
-                        <dt>{label}</dt>
+                        <dt title={label}>{label}</dt>
                         <dd title={String(value)}>{value}</dd>
                       </div>
                     ))}

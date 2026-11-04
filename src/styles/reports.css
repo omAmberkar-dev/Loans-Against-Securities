@@ -1055,3 +1055,172 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
 }
+
+/*
+ * Compact reports (human, 2026-11-04): smaller summary cards and headings in every report
+ * (DPD, the lists, Limit Monitoring), so the table has more of the screen as the data grows.
+ */
+.report-layout.single .report-body .panel-head {
+  padding-block: 6px;
+}
+.report-layout.single .report-body .panel-head h3 {
+  font-size: var(--text-md);
+}
+.report-layout.single .report-body .panel-head h3::before {
+  height: 13px;
+}
+.report-layout.single .report-body .panel-head p {
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.report-crumb {
+  margin-bottom: var(--space-2);
+}
+/* The column headings: a size smaller, so long labels take less width. */
+.report-layout.single .report-body thead th,
+.report-layout.single .report-body thead th button {
+  font-size: var(--text-xs);
+}
+/* The KPI tiles of DPD and the list reports: tighter still. */
+.report-layout.single .dpd-facts > div {
+  padding: 5px 10px;
+}
+.report-layout.single .dpd-facts dd {
+  margin-top: 1px;
+  font-size: min(14px, 9cqi);
+}
+/* Limit Monitoring: a slim heading band and one-line KPI cards. */
+.lm-head {
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.lm-head-icon {
+  width: 32px;
+  height: 32px;
+}
+.lm-head-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.lm-head h2 {
+  margin-bottom: 1px;
+  font-size: var(--text-lg);
+}
+.lm-head p {
+  font-size: var(--text-sm);
+}
+.lm-head .lm-meta {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+}
+.lm-stats {
+  gap: var(--space-2);
+}
+.lm-stats .stat {
+  padding: 8px 12px 10px;
+  box-shadow: none;
+}
+.lm-stats .stat::after {
+  height: 2px;
+}
+.lm-stats .stat > div {
+  margin-bottom: 2px;
+}
+.lm-stats .stat .tone-icon {
+  width: 24px;
+  height: 24px;
+}
+.lm-stats .stat .tone-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.lm-stats .stat strong {
+  font-size: 18px;
+}
+.lm-stats .stat > small {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+}
+/* Each Limit Monitoring card on one line (human, 2026-11-04): "• Action Required  2  Facilities to
+   act on", the caption clipped with "…" when the card is narrow. */
+.lm-stats .stat {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 12px 8px;
+  white-space: nowrap;
+}
+.lm-stats .stat > div {
+  flex: none;
+  margin: 0;
+}
+.lm-stats .stat .tone-icon {
+  display: none;
+}
+.lm-stats .stat strong {
+  flex: none;
+  font-size: 16px;
+}
+.lm-stats .stat > small {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The other reports' KPI tiles (DPD and the lists' Report Summary) styled as Limit Monitoring's
+ * (human, 2026-11-04): a white card on one line, the blue dot before the label, the figure
+ * right after it, a thin blue rail along the foot. A long label is clipped with "…" before the figure
+ * is; both read in full on hover (the figure's title, the label's below).
+ */
+.report-layout.single .dpd-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.report-layout.single .dpd-facts > div {
+  position: relative;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: 7px 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.report-layout.single .dpd-facts > div::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--primary-blue);
+}
+.report-layout.single .dpd-facts dt {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.report-layout.single .dpd-facts dt::before {
+  content: "";
+  display: inline-block;
+  margin-right: var(--space-2);
+  vertical-align: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary-blue);
+}
+.report-layout.single .dpd-facts dd {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}

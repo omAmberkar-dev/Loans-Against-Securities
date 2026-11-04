@@ -139,7 +139,8 @@ const LIVE = {
   })),
 };
 
-async function openApp(hash = "reports", role = "checker", { sanctions = LIST_SANCTIONS, live = () => LIVE } = {}) {
+const EMPTY_PREPAYMENT_BOOK = { disbursements: [], flows: [], receipts: [], requests: [], pending: [] };
+async function openApp(hash = "reports", role = "checker", { sanctions = LIST_SANCTIONS, live = () => LIVE, book = EMPTY_PREPAYMENT_BOOK, receipts = [] } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (e) => errors.push(String(e?.message || e)));
@@ -166,14 +167,14 @@ async function openApp(hash = "reports", role = "checker", { sanctions = LIST_SA
         companyCode: "1000",
         collateralLines: [{ productType: "23C", entitySet: "EQ", securityClass: "TEST-CLASS-1", quantity: 10, unitValue: 1000, ltvPercent: 50 }],
       });
-      return ok({ ...s, sanctions: { records: sanctions } });
+      return ok({ ...s, receipts: [...(s.receipts || []), ...receipts], sanctions: { records: sanctions } });
     }
     if (url === "/api/sap/drawdowns") return ok({ records: DRAWDOWNS });
     if (url.startsWith("/api/collateral-monitoring/live")) {
       const answer = await live(url);
       return answer?.status ? answer : ok(answer);
     }
-    if (url.startsWith("/api/sap/prepayment-book")) return ok({ disbursements: [], flows: [], receipts: [], requests: [], pending: [] });
+    if (url.startsWith("/api/sap/prepayment-book")) return ok(book);
     if (url === "/api/sap/company-codes") return ok({ records: [{ code: "1000", name: "Test Co" }] });
     return ok({ records: [] });
   };
@@ -468,8 +469,8 @@ test("Drawdown List: SAP's drawdowns; KPIs by status, the amount totalled; filte
 /* ── Limit Monitoring Report ──────────────────────────────────────────────────────────── */
 
 const LM = "Limit monitoring";
-const openLm = async (t, role = "checker", { all = true } = {}) => {
-  const a = await openApp("reports/limit-monitoring", role, { sanctions: MONITORED });
+const openLm = async (t, role = "checker", { all = true, book, receipts } = {}) => {
+  const a = await openApp("reports/limit-monitoring", role, { sanctions: MONITORED, book, receipts });
   t.after(a.close);
   await a.until(() => a.rows(LM).length, "rows");
   // The table's first effects (its page reset) run before a reader could click.
@@ -525,7 +526,12 @@ test("Limit Monitoring Report: heading, the run's dates, the cards and the colum
   assert.equal(first[0], "TEST-CLASS-1Test Security One");
   assert.equal(first[1], "100601Customer 1");
   assert.equal(first[2], "1,00,000.00Run 03-11-2026");
-  assert.match(r["100607"].td[2].textContent, /At sanction$/);
+  // At sanction: the sanction's creation date alone (human, 2026-11-04).
+  assert.match(r["100607"].td[2].textContent, /\d\.\d{2}\d{2}-\d{2}-\d{4}$/);
+  assert.doesNotMatch(r["100607"].td[2].textContent, /At sanction/);
+  // The numbers are links, as in the other tables: the class, the facility and its customer.
+  assert.ok(r["100601"].td[0].querySelector("button.table-link"), "Class ID link");
+  assert.equal(r["100601"].td[1].querySelectorAll("button.table-link").length, 2, "Facility ID and customer links");
   assert.equal(first[6], "11-10-2026");
   // Every Action cell holds its button alone, so the buttons line up down the column.
   for (const { td } of Object.values(r)) {
@@ -572,7 +578,7 @@ const choose = async (a, facility, title) => {
   a.button("Continue", a.dialog()).click();
 };
 
-test("Limit Monitoring Report: the pop-up's three options; Cancel, the close button and Esc close it; Authority to Sell is noted only", async (t) => {
+test("Limit Monitoring Report: the pop-up's three options; Cancel, the close button and Esc close it; Authority to Sell is disabled", async (t) => {
   const a = await openLm(t, "maker");
   action(a, "100609").click();
   await a.until(() => a.dialog(), "the pop-up");
@@ -589,11 +595,14 @@ test("Limit Monitoring Report: the pop-up's three options; Cancel, the close but
   assert.equal(options[1].disabled, true);
   assert.match(options[1].textContent, /no LAS application/);
   assert.equal(a.button("Continue", d).disabled, true, "nothing chosen yet");
+  // Authority to Sell is kept off for now (human, 2026-11-04).
+  assert.equal(options[2].disabled, true);
+  assert.match(options[2].textContent, /Not available yet/);
   options[0].click();
   await a.pause();
   options[2].click();
   await a.pause();
-  assert.deepEqual(options.map((o) => o.getAttribute("aria-pressed")), ["false", "false", "true"], "one choice at a time");
+  assert.deepEqual(options.map((o) => o.getAttribute("aria-pressed")), ["true", "false", "false"], "a disabled option cannot be chosen");
   a.button("Cancel", d).click();
   await a.until(() => !a.dialog(), "Cancel closes");
   action(a, "100609").click();
@@ -604,20 +613,72 @@ test("Limit Monitoring Report: the pop-up's three options; Cancel, the close but
   await a.until(() => a.dialog(), "again");
   a.doc.dispatchEvent(new a.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await a.until(() => !a.dialog(), "Esc closes");
-  await choose(a, "100609", "Authority to Sell the Collateral");
-  await a.until(() => a.doc.querySelector(".lm-chosen"), "noted");
-  assert.match(a.doc.querySelector(".lm-chosen").textContent, /Authority to Sell the Collateral chosen for facility 100609\. This action is not connected yet/);
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
   assert.deepEqual(a.errors, []);
 });
 
-test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility's company code and a note", async (t) => {
+/* An approved receipt of facility 100607's customer with ₹3,000 of balance: what a prepayment is paid from. */
+const RECEIPT_100607 = {
+  id: "1000/10000001",
+  srNo: "10000001",
+  companyCode: "1000",
+  customerCode: "0700002007",
+  customerName: "Customer 7",
+  sanctionNo: "100607",
+  disbursementNo: "",
+  date: "2026-01-01",
+  amount: 3000,
+  balance: 3000,
+  remaining: 3000,
+  unallocated: 3000,
+  status: "Approved",
+  allocations: [],
+};
+
+test("Limit Monitoring Report: Do Prepayment with no receipt to pay from opens Create Receipt filled in", async (t) => {
+  // 100606 fell by ₹20,000; its customer has no approved receipt with a balance.
   const a = await openLm(t, "maker");
+  action(a, "100606").click();
+  await a.until(() => a.dialog(), "the pop-up");
+  assert.match(a.dialog().textContent, /No approved receipt with a balance can fund it yet: opens Create Receipt/);
+  a.button("Cancel", a.dialog()).click();
+  await a.until(() => !a.dialog(), "closed");
+  await choose(a, "100606", "Do Prepayment");
+  await a.until(() => a.dom.window.location.hash === "#collections" && a.doc.querySelector(".rc-handoff"), "Create Receipt");
+  assert.match(a.doc.querySelector(".rc-handoff").textContent, /Facility 100606 \(Customer 6\): no approved receipt with a balance/);
+  await a.until(() => a.field("Receipt Amount, row 1")?.value === "20,000.00", "the suggested amount");
+  assert.equal(a.field("UTR No., row 1").value, "", "the UTR is the maker's");
+  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+});
+
+test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility's company code and a note", async (t) => {
+  const a = await openLm(t, "maker", { receipts: [RECEIPT_100607] });
   await choose(a, "100607", "Do Prepayment");
   await a.until(() => a.dom.window.location.hash === "#prepayment" && a.doc.querySelector(".pp-handoff"), "Prepayment");
   assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its collateral value fell by ₹5,000\.00/);
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
   assert.ok(a.asked.some(([, url]) => url === "/api/sap/prepayment-book?companyCode=1000"));
+  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+});
+
+/* Facility 100607 (customer 0700002007, its value down ₹5,000): one disbursement with ₹2,00,000 of
+   principal ahead and one receipt with ₹3,000 of balance for its sanction. Amounts in paise. */
+const BOOK_100607 = {
+  disbursements: [{ companyCode: "1000", customer: "0700002007", customerName: "Customer 7", sanctionNo: "100607", disbursementNo: "7000001" }],
+  flows: [{ companyCode: "1000", disbursementNo: "7000001", flowType: "1110", dueDate: "2099-12-31", balance: 20000000, amount: 20000000, posted: false }],
+  receipts: [{ id: "R-1", srNo: "10000001", companyCode: "1000", customer: "0700002007", customerName: "Customer 7", sanctionNo: "100607", disbursementNo: "", date: "2026-01-01", amount: 300000, remaining: 300000 }],
+  requests: [],
+  pending: [],
+};
+
+test("Limit Monitoring Report: Do Prepayment opens Create Prepayment filled in: the facility's disbursement, Partial, the fall within the receipt's balance", async (t) => {
+  const a = await openLm(t, "maker", { book: BOOK_100607, receipts: [RECEIPT_100607] });
+  await choose(a, "100607", "Do Prepayment");
+  await a.until(() => a.field("Prepayment Amount"), "Create Prepayment opened");
+  assert.equal(a.field("Prepayment Type").value, "03", "Partial Prepayment");
+  // The fall is ₹5,000, the receipt holds ₹3,000: the suggestion is the smaller.
+  assert.equal(a.field("Prepayment Amount").value, "3,000.00");
+  assert.match(a.doc.querySelector(".pp-handoff").textContent, /suggested amount/);
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
 });
 
