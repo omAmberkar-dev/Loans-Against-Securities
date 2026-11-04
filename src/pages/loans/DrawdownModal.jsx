@@ -296,7 +296,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               {request ? (
                 <FeeSummary fees={fees} highlightTotals />
               ) : (
-                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals />
+                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals principal={amount.value} />
               )}
             </section>
           </div>

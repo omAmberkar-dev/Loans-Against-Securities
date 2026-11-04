@@ -249,7 +249,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   feeButton("Delete Marked").click();
   await until(() => feeRows().length === 1 && !feeRows()[0].querySelector('input[type="checkbox"]').checked, "row cleared, still there");
   // Only Flow Type, Amount and Date are typed: no direction or currency input.
-  assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Amount (₹) *", "Date *"]);
+  assert.deepEqual([...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim()), ["", "Flow Type *", "Basis", "Rate (%)", "Amount (₹) *", "Date *"]);
   // Code and SAP's description shown ("1901 - Loan: Processing Fees"), only the code kept.
   const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
   await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");

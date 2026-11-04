@@ -184,8 +184,8 @@ test("the pledging body: buildTpiCollateralRequest's rules, with the SAP SrNo as
     CustomerName: "Osprey Security Solutions",
     Collateral: [{ CollateralType: "23C", Security: "400007", ISIN: "INE397D01024", DematNumber: "1208160001234567", Quantity: 100, CollateralValue: 1250.5, TotalValue: 125050, LTV: 60, MaxLoanAmount: 75030 }],
   });
-  // Every other rule still holds: no demat, no body.
-  assert.throws(() => buildPledgingRequest(app()), (e) => e.status === 422 && /demat number/.test(e.message));
+  // No demat: still a body, its demat number blank (human, 2026-11-04: not needed).
+  assert.equal(buildPledgingRequest(app()).body.Collateral[0].DematNumber, "");
   assert.throws(() => buildPledgingRequest({ ...app(), sapSrNo: "" }, { dematOf: () => "X" }), (e) => e.status === 422 && /no SAP request number/.test(e.message));
 });
 
@@ -278,11 +278,9 @@ test("Save and Initiate Pledging checks the TPI body and TPI itself before SAP i
     post: async (body) => (posted.push(body), { status: 201, answer: null }),
   });
   assert.deepEqual([out.initiated, out.confirmed, posted[0].SanctionNo, posted[0].Collateral[0].DematNumber], [true, true, "10000004", "1208160001234567"]);
-  // No demat for the customer: refused, saying where it was looked for and that nothing was saved.
-  await assert.rejects(
-    pledgingPreflight(s, u, b, { demat: async () => null, read: async () => list([]) })(pre),
-    (e) => e.status === 422 && /demat number.*No customer request in SAP \(LasWebTP\) holds a Demat ID for customer 1000000042\. Nothing was saved\.$/.test(e.message),
-  );
+  // No demat for the customer: not needed (human, 2026-11-04), the save goes ahead.
+  const noDemat = await pledgingPreflight(s, u, b, { demat: async () => null, read: async () => list([]) })(pre);
+  assert.equal(noDemat.account, null);
   // TPI down: refused before the save as well.
   await assert.rejects(
     pledgingPreflight(s, u, b, {

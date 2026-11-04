@@ -42,12 +42,13 @@ const sanctionNoOf = (v) => (/^0*$/.test(text(v)) ? "" : text(v));
 
 /* The header properties that must be there, and how a message names each. */
 const HEADER = { CompanyCode: "company code", CustomerNo: "customer number", CustomerName: "customer name" };
-/* A line's: present (text) or above zero (numbers). */
+/* A line's: present (text) or above zero (numbers). The demat number is not among them (human,
+   2026-11-04: "the demat details are not necessary for further processing"): sent when SAP's
+   customer table holds one, blank otherwise, never a refusal. */
 const LINE = {
   CollateralType: "collateral type",
   Security: "security",
   ISIN: "ISIN",
-  DematNumber: "demat number",
   Quantity: "quantity",
   CollateralValue: "market rate",
   LTV: "LTV",

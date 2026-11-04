@@ -35,8 +35,6 @@ export function checkedCollateral(p, account, options = {}) {
   try {
     return buildTpiCollateralRequest(p, { ...options, dematOf: () => account?.dematId || "" });
   } catch (e) {
-    if (e.status === 422 && !account)
-      e.message += ` No customer request in SAP (LasWebTP) holds a Demat ID for customer ${unpadded(p.partner) || "(none)"}.`;
     throw e;
   }
 }

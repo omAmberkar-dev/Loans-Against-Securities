@@ -11,6 +11,12 @@
  * deleting every row leaves one blank row rather than none. A row left wholly blank is not
  * a fee: it is not submitted (serializeFees) and does not block the save; a row partly
  * filled must be completed (feeProblem). + Row adds rows up to what SAP can keep (MAX_FEES).
+ *
+ * Each fee is a flat amount or a percentage of the principal (human, 2026-11-04: "if he wants to go
+ * with percent on principal he can do that too"): the principal is the form's (the Sanction Amount,
+ * the drawdown amount: `principal`, or `principalOf(values)` on a Form), the amount is worked out
+ * from the rate as either changes, and SAP's T005 keeps the amount, as for a flat fee (it has no
+ * percentage field).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
@@ -26,9 +32,28 @@ let next = 0;
 export const newFee = () => ({
   key: `fee-${++next}`,
   flowType: "",
+  // "flat": the amount typed; "percent": rate % of the principal.
+  basis: "flat",
+  rate: "",
   amount: "",
   date: "",
 });
+export const FEE_BASES = [
+  { value: "flat", label: "Flat amount" },
+  { value: "percent", label: "% of principal" },
+];
+const round2 = (v) => Math.round(v * 100) / 100;
+/* A rate typed as "1.5" or "1.5%": the number, or null. */
+const rateOf = (v) => {
+  const n = Number(String(v ?? "").replace("%", "").trim());
+  return String(v ?? "").trim() !== "" && Number.isFinite(n) ? n : null;
+};
+/* A percentage fee's amount: rate % of the principal, to the paisa; "" when either is missing. */
+export const percentAmount = (rate, principal) => {
+  const r = rateOf(rate),
+    p = Number(principal);
+  return r != null && r > 0 && Number.isFinite(p) && p > 0 ? indian(round2((p * r) / 100)) : "";
+};
 /* SAP's fee table (ZFS_LAS_WEB_T005) holds one fee per sanction or drawdown. */
 export const MAX_FEES = 1;
 
@@ -48,7 +73,7 @@ export const loadFeeFlowTypes = () =>
     }));
 
 /* A row nothing has been entered in: the default entry row, untouched. */
-export const blankFee = (r) => !r.flowType && String(r.amount ?? "").trim() === "" && !r.date;
+export const blankFee = (r) => !r.flowType && String(r.amount ?? "").trim() === "" && String(r.rate ?? "").trim() === "" && !r.date;
 /* A new fee table: one blank entry row. */
 export const initialFees = () => [newFee()];
 
@@ -59,6 +84,8 @@ export const serializeFees = (rows) =>
     flowType: r.flowType,
     amount: parseAmount(r.amount).value,
     date: r.date,
+    // For the form's own check only: SAP keeps the amount (the server reads no rate).
+    ...(r.basis === "percent" && { rate: rateOf(r.rate) }),
   }));
 
 /* The first problem with the submitted rows (serializeFees), or "": the server's rules. */
@@ -66,6 +93,9 @@ export function feeProblem(fees) {
   for (const [i, f] of fees.entries()) {
     const n = `Fee/Charges row ${i + 1}: `;
     if (!f.flowType) return n + "select a flow type.";
+    if ("rate" in f && !(f.rate > 0)) return n + "enter the percentage, e.g. 1.5.";
+    if ("rate" in f && !(f.amount > 0)) return n + "enter the principal first: the fee is its percentage.";
+    if ("rate" in f && f.rate > 100) return n + "the percentage cannot be above 100.";
     if (!(f.amount > 0))
       return n + "enter an amount above zero, e.g. 10,000 or 10K.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || ""))
@@ -74,7 +104,7 @@ export function feeProblem(fees) {
   return "";
 }
 
-export function FeeCharges({ value: rows, onChange, error, highlightTotals = false }) {
+export function FeeCharges({ value: rows, onChange, error, highlightTotals = false, principal, principalOf, values }) {
   /* Every change builds on the latest rows, not those of the last render: two quick clicks
      on + Row add two rows. */
   const latest = useRef(rows);
@@ -105,6 +135,13 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
   }, []);
   const set = (key, patch) =>
     change(latest.current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  /* The principal a percentage applies to; its fees' amounts follow it and their rates. */
+  const base = principal ?? (principalOf ? principalOf(values || {}) : null);
+  const principalValue = typeof base === "number" ? base : parseAmount(base ?? "").value;
+  useEffect(() => {
+    const next = latest.current.map((r) => (r.basis === "percent" ? { ...r, amount: percentAmount(r.rate, principalValue) } : r));
+    if (next.some((r, i) => r.amount !== latest.current[i].amount)) change(next);
+  }, [principalValue, rows.map((r) => `${r.basis}:${r.rate}`).join("|")]);
   const toggle = (key) =>
     setMarked((m) =>
       m.includes(key) ? m.filter((k) => k !== key) : [...m, key],
@@ -121,13 +158,17 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
         style={{ border: "1px solid var(--line)", borderRadius: 6 }}
       >
         <table
-          style={{ tableLayout: "fixed", minWidth: 560 }}
+          style={{ tableLayout: "fixed", minWidth: 800 }}
           aria-label="Fee/Charges"
         >
           <thead>
             <tr>
               <th style={{ ...cell, width: 34 }} />
               <th style={cell}>Flow Type *</th>
+              <th style={{ ...cell, width: 150 }}>Basis</th>
+              <th style={{ ...cell, width: 100 }} className="numeric" data-tip="The percentage of the principal, e.g. 1.5">
+                Rate (%)
+              </th>
               <th
                 style={{ ...cell, width: 170 }}
                 className="numeric"
@@ -168,13 +209,50 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                     />
                   </td>
                   <td style={cell}>
+                    <select
+                      aria-label={`Basis, fee ${i + 1}`}
+                      value={r.basis || "flat"}
+                      onChange={(e) =>
+                        set(r.key, e.target.value === "percent" ? { basis: "percent", amount: percentAmount(r.rate, principalValue) } : { basis: "flat", rate: "" })
+                      }
+                    >
+                      {FEE_BASES.map((b) => (
+                        <option key={b.value} value={b.value}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td style={cell}>
+                    {r.basis === "percent" ? (
+                      <input
+                        className="amount"
+                        inputMode="decimal"
+                        aria-label={`Rate (%), fee ${i + 1}`}
+                        placeholder="e.g. 1.5"
+                        value={r.rate}
+                        onChange={(e) => set(r.key, { rate: e.target.value.replace(/[^\d.%]/g, "") })}
+                      />
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                  <td style={cell}>
                     <input
                       className="amount"
                       inputMode="decimal"
                       aria-label={`Amount, fee ${i + 1}`}
-                      placeholder="e.g. 10,000 or 10K"
+                      placeholder={r.basis === "percent" ? "Rate × principal" : "e.g. 10,000 or 10K"}
                       value={r.amount}
-                      onChange={(e) => set(r.key, { amount: e.target.value })}
+                      readOnly={r.basis === "percent"}
+                      title={
+                        r.basis === "percent"
+                          ? principalValue > 0
+                            ? `${r.rate || 0}% of ₹${indian(principalValue)}`
+                            : "Enter the principal first"
+                          : undefined
+                      }
+                      onChange={(e) => r.basis !== "percent" && set(r.key, { amount: e.target.value })}
                       // Leaving the field rewrites a readable amount as its figure.
                       onBlur={() => {
                         const a = parseAmount(r.amount);
@@ -195,7 +273,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
               ))
             ) : (
               <tr>
-                <td style={cell} colSpan={4} className="muted">
+                <td style={cell} colSpan={6} className="muted">
                   No fees or charges. Use + Row to add one.
                 </td>
               </tr>
@@ -205,6 +283,8 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
             highlight={highlightTotals}
             rows={rows}
             columns={[
+              null,
+              null,
               null,
               null,
               { key: "amount", export: (r) => parseAmount(r.amount).value },

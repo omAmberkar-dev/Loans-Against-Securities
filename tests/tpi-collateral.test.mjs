@@ -100,10 +100,10 @@ test("a missing field is refused before sending: 422, naming every one", () => {
       assert.equal(e.status, 422);
       assert.deepEqual(e.missing, [
         "customer name",
-        "collateral line 1 (400007): demat number, quantity, market rate",
-        "collateral line 2 (499999): collateral type, ISIN, demat number, LTV",
+        "collateral line 1 (400007): quantity, market rate",
+        "collateral line 2 (499999): collateral type, ISIN, LTV",
       ]);
-      assert.match(e.message, /^The collateral cannot be sent to TPI\. Missing or zero: customer name; collateral line 1 \(400007\): demat number, quantity, market rate; collateral line 2/);
+      assert.match(e.message, /^The collateral cannot be sent to TPI\. Missing or zero: customer name; collateral line 1 \(400007\): quantity, market rate; collateral line 2/);
       return true;
     },
   );
@@ -131,8 +131,16 @@ test("the customer's demat: its LasWebTP row by BusinessPartner, either ALPHA fo
     const row = (RequestID, BusinessPartner, demat_id) => ({ RequestID, BusinessPartner, demat_id, dp_id: demat_id && "12081600", bo_id: demat_id, depository: demat_id && "CDSL", __v: 1 });
     // The fake lists the newest (last pushed) first, as SAP's $orderby does.
     sap.state.rows.push(row("CR00000001", "700000461", "1208160000000001"), row("CR00000002", "700000461", DEMAT.dematId), row("CR00000003", "700000461", ""), row("CR00000009", "700000999", "1208160000000999"));
-    assert.deepEqual(await readCustomerDemat(sap.service, "0700000461"), { ...DEMAT, requestId: "CR00000002" });
+    assert.deepEqual(await readCustomerDemat(sap.service, "0700000461"), { ...DEMAT, requestId: "CR00000002", requests: ["CR00000003", "CR00000002", "CR00000001"] });
     assert.equal(await readCustomerDemat(sap.service, "0700000777"), null);
+    // A CDSL account: no Demat ID but a BO ID, which is its demat number (human, 2026-11-04).
+    sap.state.rows.push({ RequestID: "CR00000010", BusinessPartner: "700000715", demat_id: "", dp_id: "12081600", bo_id: "1208160000000715", depository: "CDSL", __v: 1 });
+    assert.equal((await readCustomerDemat(sap.service, "700000715")).dematId, "1208160000000715");
+    // A row with neither: found, its demat number blank, so the refusal can name it.
+    sap.state.rows.push({ RequestID: "CR00000011", BusinessPartner: "700000716", demat_id: "", dp_id: "", bo_id: "", depository: "", __v: 1 });
+    const empty = await readCustomerDemat(sap.service, "700000716");
+    assert.equal(empty.dematId, "");
+    assert.deepEqual(empty.requests, ["CR00000011"]);
     assert.equal(await readCustomerDemat(sap.service, ""), null);
   } finally {
     await sap.close();
@@ -149,8 +157,9 @@ test("the request for one application: found by its SAP key, the demat read for 
   assert.deepEqual(out.sources, { rate: RATE_SOURCE, dematRequest: "CR1A2B3C4D" });
   await assert.rejects(tpiCollateralFor({ companyCode: "9990", srNo: "77" }, { workspace, demat }), (e) => e.status === 404);
   await assert.rejects(tpiCollateralFor({ companyCode: "", srNo: "42" }, { workspace, demat }), (e) => e.status === 400);
-  // No demat for the customer: the 422 says where it was looked for.
-  const none = await tpiCollateralFor({ companyCode: "9990", srNo: "42" }, { workspace, demat: async () => null }).catch((e) => e);
-  assert.equal(none.status, 422);
-  assert.match(none.message, /demat number.*No customer request in SAP \(LasWebTP\) holds a Demat ID for customer 700000461\./);
+  // No demat for the customer: not needed (human, 2026-11-04), so the body goes with a blank demat number.
+  for (const demat of [async () => null, async () => ({ dematId: "", requestId: "CR9", requests: ["CR9"] })]) {
+    const none = await tpiCollateralFor({ companyCode: "9990", srNo: "42" }, { workspace, demat });
+    assert.equal(none.body.Collateral[0].DematNumber, "");
+  }
 });
