@@ -51,6 +51,9 @@ export const getCollateralMonitoring = () => request("/collateral-monitoring", u
 export const runCollateralMonitoring = () => request("/collateral-monitoring/run", {});
 // Limit Monitoring's valuation now (read only; the server keeps it 60 s, fresh reads again):
 // { date, valuedAt, loans: [{ loanKey, …, previous, updated }], errors }.
+// Limit monitoring's end-of-day alerts (server/controllers/limit-monitoring.controller.mjs).
+export const getLimitMonitoringEod = () => request("/limit-monitoring/eod", undefined, { fresh: true });
+export const runLimitMonitoringEod = () => request("/limit-monitoring/eod/run", {});
 export const getLiveCollateralValuation = ({ fresh = false } = {}) =>
   request(`/collateral-monitoring/live${fresh ? "?fresh=1" : ""}`, undefined, { fresh: true });
 export const getFsdbRate = (isin) => request(`/fsdb/rate?${new URLSearchParams({ isin })}`, undefined, { fresh: true });

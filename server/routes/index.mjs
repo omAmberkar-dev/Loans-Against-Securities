@@ -12,6 +12,7 @@ import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates } from "../controllers/fsdb.controller.mjs";
 import { getCollateralMonitoring, getLiveValuation, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
+import { getLimitMonitoringEod, postLimitMonitoringEodRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
@@ -105,6 +106,10 @@ export const routes = [
   // Limit Monitoring's valuation now: read only (no email, nothing stored), kept 60 s.
   { method: "GET", path: "/api/collateral-monitoring/live", handler: getLiveValuation },
   { method: "POST", path: "/api/collateral-monitoring/run", handler: postCollateralMonitoringRun },
+  // Limit monitoring's end-of-day alerts (limit-monitoring.controller.mjs): the EOD days and alerts
+  // kept, and Run EOD check (checker only, after the run time, under the run's lock).
+  { method: "GET", path: "/api/limit-monitoring/eod", handler: getLimitMonitoringEod },
+  { method: "POST", path: "/api/limit-monitoring/eod/run", handler: postLimitMonitoringEodRun },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },

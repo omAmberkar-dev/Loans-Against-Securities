@@ -1,3 +1,4 @@
+import { disbursementCharges } from "../server/services/dpd-charges.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
@@ -15,7 +16,7 @@ import { snapshot } from "../server/services/index.mjs";
  * (sortable, with its record count, hotspots and the chart filter), Analysis (the DPD bucket comparison, the ageing donut, the loan distribution by customer,
  * the classification table); validation, loading, empty and error states. Penal Charges
  * (human, 2026-11-03) are worked out on the screen from each row's dues and the receipts'
- * allocation history (src/utils/penalCharges.js; tests/penal-charges.test.mjs).
+ * allocation history, worked out by the server (server/services/dpd-charges.mjs; tests/dpd-charges.test.mjs).
  */
 const bundle = build({
   entryPoints: ["src/main.jsx"],
@@ -131,8 +132,17 @@ const BANDS = [
   ["SMA-2", "61–90"],
   ["NPA", "Above 90"],
 ];
-/* A report of these rows, its analysis summed from them as the server sums it. */
-function reportOf(rows, extra = {}) {
+/* A report of these rows, each with its DPD amounts as the server works them out (the
+   sanction's penal rate, the receipts' history), its analysis summed from them as the server
+   sums it. */
+const RATES = { 70000010: 18, 70000012: 18, 70000011: null };
+const charged = (row) => {
+  const c = disbursementCharges({ dues: row.dues, receipts: RECEIPTS, companyCode: row.companyCode, disbursementNo: row.disbursementNo, keyDate: "2026-10-31", rate: RATES[row.disbursementNo] });
+  return { ...row, penalRate: RATES[row.disbursementNo], penalMonth: c.monthAmount, penalToDate: c.toDateAmount, penalAvailable: c.available, penalReason: c.reason, penalIncomplete: c.incomplete, instalments: c.instalments };
+};
+function reportOf(plain, extra = {}) {
+  const rows = plain.map(charged);
+  const known = rows.filter((r) => r.penalAvailable);
   const sum = (list, k) => Math.round(list.reduce((s, r) => s + r[k] * 100, 0)) / 100;
   return {
     source: "sap",
@@ -161,6 +171,9 @@ function reportOf(rows, extra = {}) {
         overdueAmount: Math.round(rows.reduce((s, r) => s + (r.overduePrincipal + r.interest) * 100, 0)) / 100,
         overdueAccounts: rows.filter((r) => r.dpd > 0).length,
         maxDpd: rows.reduce((m, r) => Math.max(m, r.dpd), 0),
+        penalMonth: known.length ? known.reduce((s, r) => s + r.penalMonth, 0) : null,
+        penalToDate: known.length ? known.reduce((s, r) => s + r.penalToDate, 0) : null,
+        penalMissing: rows.length - known.length,
       },
     },
     ...extra,
@@ -388,13 +401,14 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
     "Outstanding Principal (₹)",
     "Overdue Principal (₹)",
     "Overdue Interest (₹)",
-    "Penal Charges (₹)",
+    "DPD Amount, Month (₹)",
+    "DPD Amount, To Date (₹)",
   ]);
   assert.deepEqual(a.cells(), [
-    ["700001001", "Anil Gupta", "70000010", "15", "SMA-0", "12,50,000.00", "50,000.00", "600.25", "11.34"],
-    ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00", "295.89"],
+    ["700001001", "Anil Gupta", "70000010", "15", "SMA-0", "12,50,000.00", "50,000.00", "600.25", "10.85", "10.85"],
+    ["700001001", "Anil Gupta", "70000012", "107", "NPA", "15,000.00", "15,000.00", "250.00", "152.88", "295.89"],
     // A figure of 0 reads blank (human, 2026-11-03): DPD 0 and the zero amounts.
-    ["700000122", "—", "70000011", "", "Standard", "", "", "", "—"],
+    ["700000122", "—", "70000011", "", "Standard", "", "", "", "—", "—"],
   ]);
   assert.equal(a.doc.querySelector(".table-count").textContent, "3 Records");
   assert.match(a.body(), /Month end 31-10-2026 · All customers and disbursements · Test run, nothing saved · amounts in ₹/);
@@ -514,41 +528,46 @@ test("DPD / Ageing Report: changing the selection after generating says the repo
   a.dom.window.close();
 });
 
-test("DPD / Ageing Report Penal Charges: per disbursement from its dues and the receipts' history, the KPI total, the periods on a click; — without a penal rate", async () => {
+test("DPD / Ageing Report DPD Amount: the server's, for the month and to date, the KPI totals, the dues and periods on a click; — without a penal rate", async () => {
   const a = await openApp(() => json(200, REPORT));
   await generated(a);
   const penal = () => [...a.table().querySelectorAll(".dpd-penal")];
-  // 70000010: the example (200, 300 and 500 paid on 15, 20 and 30-10 at 18%); 70000012 unpaid;
-  // 70000011's sanction has no penal rate.
-  assert.deepEqual(penal().map((b) => b.textContent), ["11.34", "295.89", "—"]);
-  assert.match(penal()[2].title, /no penal interest rate/);
-  // The total leaves the unavailable one out, and says so.
+  // 70000010: 200, 300 and 500 paid on 15, 20 and 30-10 at 18%; 70000012 unpaid; 70000011's
+  // sanction has no penal rate. Each row: the month, then to date.
+  assert.deepEqual(penal().map((b) => b.textContent), ["10.85", "10.85", "152.88", "295.89", "—", "—"]);
+  assert.match(penal()[4].title, /no penal interest rate/);
+  // The totals leave the unavailable one out, and say so.
   const facts = Object.fromEntries([...a.doc.querySelectorAll(".dpd-facts > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]));
-  assert.equal(facts["Total Penal Charges (₹)"], "307.23");
-  assert.match(a.doc.querySelector(".dpd-penal-note").textContent, /leaves out 1 disbursement whose penal charge is unavailable/);
-  assert.match(a.table().querySelector("tfoot").textContent, /307\.23/);
-  // The breakdown: the due, then its periods.
+  assert.equal(facts["DPD Amount, Month (₹)"], "163.73");
+  assert.equal(facts["DPD Amount, To Date (₹)"], "306.74");
+  assert.match(a.doc.querySelector(".dpd-penal-note").textContent, /leave out 1 disbursement whose DPD amount is unavailable/);
+  assert.match(a.table().querySelector("tfoot").textContent, /163\.73/);
+  assert.match(a.table().querySelector("tfoot").textContent, /306\.74/);
+  // The breakdown: the due, then its periods, the payment date never charged on what it paid.
   penal()[0].click();
-  await a.until(() => a.doc.querySelector('[role=dialog][aria-label="Penal Charges · Disbursement 70000010"]'), "breakdown");
+  await a.until(() => a.doc.querySelector('[role=dialog][aria-label="DPD Amount · Disbursement 70000010"]'), "breakdown");
   const dialog = a.doc.querySelector("[role=dialog]");
   assert.match(dialog.textContent, /18% p\.a\./);
-  assert.match(dialog.textContent, /ACT\/365/);
+  assert.match(dialog.textContent, /Actual days ÷ 365/);
   const rows = (name) => [...dialog.querySelectorAll(`table[aria-label="${name}"] tbody tr`)].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
-  assert.deepEqual(rows("Penal charge dues"), [["01-10-2026", "1200 – Interest", "1,000.00", "1,000.00", "", "11.34"]]);
-  assert.deepEqual(rows("Penal charge periods"), [
-    ["01-10-2026", "1200 – Interest", "01-10-2026", "15-10-2026", "14", "1,000.00", "6.90"],
-    ["01-10-2026", "1200 – Interest", "15-10-2026", "20-10-2026", "5", "800.00", "1.97"],
-    ["01-10-2026", "1200 – Interest", "20-10-2026", "30-10-2026", "10", "500.00", "2.47"],
+  assert.deepEqual(rows("DPD amount dues"), [
+    ["—", "01-10-2026", "1200 – Interest", "1,000.00", "1,000.00", "", "15-10-2026, 20-10-2026, 30-10-2026", "28", "28", "10.85", "10.85", "Paid"],
+  ]);
+  assert.deepEqual(rows("DPD amount periods"), [
+    ["01-10-2026", "1200 – Interest", "02-10-2026", "14-10-2026", "13", "1,000.00", "6.41"],
+    ["01-10-2026", "1200 – Interest", "15-10-2026", "19-10-2026", "5", "800.00", "1.97"],
+    ["01-10-2026", "1200 – Interest", "20-10-2026", "29-10-2026", "10", "500.00", "2.47"],
   ]);
   dialog.querySelector('button[aria-label="Close dialog"]').click();
   await a.until(() => !a.doc.querySelector("[role=dialog]"), "closed");
-  // Unavailable: why, and the periods without a charge.
-  penal()[2].click();
+  // Unavailable: why, and the periods without an amount.
+  penal()[4].click();
   await a.until(() => a.doc.querySelector("[role=dialog]"), "unavailable breakdown");
-  assert.match(a.doc.querySelector("[role=dialog]").textContent, /The penal charge is unavailable: The sanction has no penal interest rate in SAP\./);
+  assert.match(a.doc.querySelector("[role=dialog]").textContent, /The DPD amount is unavailable: The sanction has no penal interest rate in SAP\./);
   assert.deepEqual(
-    [...a.doc.querySelectorAll('[role=dialog] table[aria-label="Penal charge periods"] tbody tr')].map((tr) => tr.lastElementChild.textContent),
-    ["—"],
+    // Its September and October periods, each read on its own month.
+    [...a.doc.querySelectorAll('[role=dialog] table[aria-label="DPD amount periods"] tbody tr')].map((tr) => tr.lastElementChild.textContent),
+    ["—", "—"],
   );
   a.dom.window.close();
 });
@@ -570,7 +589,8 @@ test("DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing don
       ["Total Overdue Principal (₹)", "65,000.00"],
       ["Total Overdue Interest (₹)", "850.25"],
       ["Total Overdue Amount (₹)", "65,850.25"],
-      ["Total Penal Charges (₹)", "307.23"],
+      ["DPD Amount, Month (₹)", "163.73"],
+      ["DPD Amount, To Date (₹)", "306.74"],
       ["Overdue Disbursements", "2"],
       ["Highest DPD", "107"],
     ],
@@ -785,7 +805,7 @@ test("DPD / Ageing Report: amounts in more than one currency are not added up", 
   const mixed = ROWS.map((r, i) => (i === 2 ? { ...r, currency: "USD" } : r));
   const a = await openApp(() => json(200, reportOf(mixed)));
   await generated(a);
-  assert.deepEqual(a.heads().slice(5), ["Currency", "Outstanding Principal", "Overdue Principal", "Overdue Interest", "Penal Charges"]);
+  assert.deepEqual(a.heads().slice(5), ["Currency", "Outstanding Principal", "Overdue Principal", "Overdue Interest", "DPD Amount, Month", "DPD Amount, To Date"]);
   assert.deepEqual(
     a.cells().map((c) => c[5]),
     ["INR", "INR", "USD"],

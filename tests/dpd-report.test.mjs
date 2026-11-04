@@ -145,7 +145,8 @@ test("the report: listed once the first due has come; DPD from the oldest due un
       ["NPA", "Above 90", 1, 20000, 5000, 250],
     ],
   );
-  assert.deepEqual(r.analysis.total, { accounts: 4, principal: 129000, overduePrincipal: 5000, interest: 850.25, overdueAmount: 5850.25, overdueAccounts: 2, maxDpd: 107 });
+  // No penal rate is given here: no DPD amount, never a 0 (tests/dpd-charges.test.mjs has them).
+  assert.deepEqual(r.analysis.total, { accounts: 4, principal: 129000, overduePrincipal: 5000, interest: 850.25, overdueAmount: 5850.25, overdueAccounts: 2, maxDpd: 107, penalMonth: null, penalToDate: null, penalMissing: 4 });
   const sum = (k) => r.analysis.byClass.reduce((s, c) => s + c[k], 0);
   assert.deepEqual(
     [sum("accounts"), sum("principal"), sum("overduePrincipal"), sum("interest")],
@@ -211,7 +212,7 @@ test("the report: one Customer No. and one Disbursement No. (each as SAP matches
   const none = report(FLOWS, { disbursement: "80000000" });
   assert.deepEqual(
     [none.rows.length, none.analysis.total, none.currencies],
-    [0, { accounts: 0, principal: 0, overduePrincipal: 0, interest: 0, overdueAmount: 0, overdueAccounts: 0, maxDpd: 0 }, []],
+    [0, { accounts: 0, principal: 0, overduePrincipal: 0, interest: 0, overdueAmount: 0, overdueAccounts: 0, maxDpd: 0, penalMonth: null, penalToDate: null, penalMissing: 0 }, []],
   );
 });
 
@@ -263,9 +264,9 @@ test("the report: each row lists its overdue dues, read-only, for the penal char
   // Principal and interest only, dated strictly before the key date, oldest first; the
   // disbursement (1106) and the fee (1901) are neither.
   assert.deepEqual(dues("70000012"), [
-    { dueDate: "2026-06-30", payDate: "2026-06-30", flowType: "1200", kind: "interest", amount: 250, paid: 0 },
+    { dueDate: "2026-06-30", payDate: "2026-06-30", flowType: "1200", kind: "interest", instalment: "", amount: 250, paid: 0 },
     // Paid in full (ZaFull) after the key date: all of it is recorded as paid now.
-    { dueDate: "2026-07-31", payDate: "2026-07-31", flowType: "1110", kind: "principal", amount: 5000, paid: 5000 },
+    { dueDate: "2026-07-31", payDate: "2026-07-31", flowType: "1110", kind: "principal", instalment: "", amount: 5000, paid: 5000 },
   ]);
   assert.deepEqual(dues("70000010").map((d) => [d.flowType, d.amount, d.paid]), [["1200", 1000.5, 400.25]]);
   // A due on the key date is not overdue: not listed.

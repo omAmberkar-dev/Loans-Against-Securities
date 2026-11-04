@@ -37,6 +37,14 @@ export async function getDpdReport({ res, url }) {
     categoryOf: (flowType) => types.get(flowType)?.category || "",
     nameOf: (customer) => s.customers.find((c) => unpadded(c.sapCustomer) === customer)?.name || "",
     sanctionOf: (deal) => dealSanction(s, deal).sanctionNo,
+    // The DPD amounts: what approved receipts paid by allocation (T013), at the sanction's penal rate.
+    receipts: s.receipts,
+    rateOf: ({ companyCode, disbursementNo, sanctionNo }) => {
+      const p =
+        dealSanction(s, disbursementNo).proposal ||
+        s.proposals.find((x) => x.sanctionNo && unpadded(x.sanctionNo) === unpadded(sanctionNo) && (!companyCode || !x.companyCode || x.companyCode === companyCode));
+      return p?.penalCharges ?? null;
+    },
   });
   return sendJson(res, 200, {
     source: "sap",

@@ -15,6 +15,7 @@ import { handleRequest } from "./app.mjs";
 import { port } from "./config.mjs";
 import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
+import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
 
 const server = http.createServer(handleRequest);
 server.listen(port, "127.0.0.1", () => {
@@ -25,4 +26,6 @@ server.listen(port, "127.0.0.1", () => {
   // The daily collateral shortfall run, at config/collateral-monitoring.json's time (IST), with a
   // catch-up shortly after start when today's is due (collateral-monitor.mjs).
   startCollateralMonitor();
+  // Limit monitoring's end-of-day check and alert e-mail, after the market's close (limit-monitor.mjs).
+  startLimitMonitor();
 });

@@ -46,17 +46,21 @@
  * SAP matches such a number: the same characters, or, when both are digits, the same after
  * SAP's leading zeros (0700000121 is 700000121). They are identifiers, never amounts or ranges.
  *
- * Each row also lists its overdue dues, read-only, for the penal charges the screen works out
- * (src/utils/penalCharges.js, human 2026-11-03): every principal and interest due dated
- * strictly before the key date, with its due date, pay date and flow type (the key SAP's
- * allocation history ZFS_LAS_WEB_T013 names a due by), its kind, its scheduled Zamt and what
- * T008 records as paid on it now (ZaAmt, or all of it once ZaFull). Nothing above is
- * worked out from them: DPD, the amounts and the classification are as they were.
+ * Each row also lists its overdue dues: every principal and interest due dated strictly before
+ * the key date, with its due date, pay date and flow type (the key SAP's allocation history
+ * ZFS_LAS_WEB_T013 names a due by), its TRM flow (the instalment), its kind, its scheduled Zamt
+ * and what T008 records as paid on it now (ZaAmt, or all of it once ZaFull). From them and the
+ * receipts' allocation history, each row's DPD amounts (penal charges) as Book1.xlsx works them
+ * out (dpd-charges.mjs, human 2026-11-04): due by due (`instalments`), the key date's month
+ * (`penalMonth`) and every day since each due (`penalToDate`), at the sanction's penal rate
+ * (`rateOf`). Nothing above is worked out from them: DPD, the amounts and the classification
+ * are as they were.
  *
  * Pure: the controller reads SAP and passes the rows in. Money in paise inside, rupees out.
  * It writes nothing; a final run (Test Run off) is refused by the controller (FINAL_RUN).
  */
 import { DomainError } from "./errors.mjs";
+import { disbursementCharges } from "./dpd-charges.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const un = (v) => text(v).replace(/^0+(?=\d)/, "");
@@ -117,10 +121,12 @@ export function classify(dpd, bands) {
 /*
  * The report. `flows` are T008 rows (SAP's shape); `categoryOf(flowType)` gives a flow
  * type's category (ZFS_SD_TRMMASTER); `nameOf(customerNo)` and `sanctionOf(deal)` name the
- * customer and the sanction. Returns { keyDate, rows, analysis } with amounts in rupees;
- * the analysis is built from the rows themselves, so it always reconciles with them.
+ * customer and the sanction; `receipts` are the workspace's (with their allocation history) and
+ * `rateOf(row)` a row's penal rate (% p.a.), for its DPD amounts. Returns { keyDate, rows,
+ * analysis } with amounts in rupees (the DPD amounts exact, for the screen to round); the
+ * analysis is built from the rows themselves, so it always reconciles with them.
  */
-export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () => "", sanctionOf = () => "" }) {
+export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () => "", sanctionOf = () => "", receipts = [], rateOf = () => null }) {
   const { keyDate } = query;
   const key = Date.parse(keyDate);
   const set = (list) => new Set((list || []).map(String));
@@ -152,6 +158,7 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       unpaid: unpaidAsOf(f, keyDate),
       payDate: isoOf(f.ZpayDate),
       flowType: text(f.Zflow),
+      instalment: un(f.ZtransFlow),
       amount: Math.max(0, paise(f.Zamt)),
       paid: f.ZaFull === true ? Math.max(0, paise(f.Zamt)) : Math.max(0, paise(f.ZaAmt)),
     });
@@ -177,12 +184,19 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       if (overdue && (!oldest || x.due < oldest)) oldest = x.due;
     }
     const dpd = oldest ? Math.max(0, Math.round((key - Date.parse(oldest)) / DAY)) : 0;
+    const overdueDues = dated
+      .filter((x) => x.due < keyDate)
+      .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : x.flowType.localeCompare(y.flowType)))
+      .map((x) => ({ dueDate: x.due, payDate: x.payDate, flowType: x.flowType, kind: x.kind, instalment: x.instalment, amount: rupees(x.amount), paid: rupees(x.paid) }));
+    const sanctionNo = d.sanction || sanctionOf(d.deal) || "";
+    const rate = rateOf({ companyCode: d.companyCode, disbursementNo: d.deal, sanctionNo });
+    const charges = disbursementCharges({ dues: overdueDues, receipts, companyCode: d.companyCode, disbursementNo: d.deal, keyDate, rate });
     rows.push({
       companyCode: d.companyCode,
       customerNo: d.customer,
       customerName: nameOf(d.customer) || "",
       disbursementNo: d.deal,
-      sanctionNo: d.sanction || sanctionOf(d.deal) || "",
+      sanctionNo,
       oldestDueDate: oldest,
       dpd,
       classification: classify(dpd, policy.bands),
@@ -190,11 +204,16 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       principal: rupees(principal),
       overduePrincipal: rupees(overduePrincipal),
       interest: rupees(interest),
-      // Read-only detail for the penal charges (see the header): the overdue dues, oldest first.
-      dues: dated
-        .filter((x) => x.due < keyDate)
-        .sort((x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : x.flowType.localeCompare(y.flowType)))
-        .map((x) => ({ dueDate: x.due, payDate: x.payDate, flowType: x.flowType, kind: x.kind, amount: rupees(x.amount), paid: rupees(x.paid) })),
+      // Read-only detail (see the header): the overdue dues, oldest first.
+      dues: overdueDues,
+      // The DPD amounts (dpd-charges.mjs): null when they cannot be worked out (`penalReason`).
+      penalRate: charges.instalments[0]?.rate ?? null,
+      penalMonth: charges.monthAmount,
+      penalToDate: charges.toDateAmount,
+      penalAvailable: charges.available,
+      penalReason: charges.reason,
+      penalIncomplete: charges.incomplete,
+      instalments: charges.instalments,
     });
   }
   rows.sort(
@@ -233,6 +252,10 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
     overdueAmount: rupees(rows.reduce((s, r) => s + paise(r.overduePrincipal) + paise(r.interest), 0)),
     overdueAccounts: rows.filter((r) => r.dpd > 0).length,
     maxDpd: rows.reduce((m, r) => Math.max(m, r.dpd), 0),
+    // The DPD amounts of the rows that have them (exact); null when no row has; how many lack one.
+    penalMonth: rows.some((r) => r.penalAvailable) ? rows.filter((r) => r.penalAvailable).reduce((s, r) => s + r.penalMonth, 0) : null,
+    penalToDate: rows.some((r) => r.penalAvailable) ? rows.filter((r) => r.penalAvailable).reduce((s, r) => s + r.penalToDate, 0) : null,
+    penalMissing: rows.filter((r) => !r.penalAvailable).length,
   };
   const currencies = [...new Set(rows.map((r) => r.currency))].sort();
   return { keyDate, testRun: query.testRun, currencies, rows, analysis: { byClass, total } };

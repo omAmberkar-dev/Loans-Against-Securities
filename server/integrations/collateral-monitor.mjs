@@ -423,7 +423,7 @@ function valueSanctionLines(p, { masterOf, prices }) {
     else if (!rate) problems.push(prices.unavailable.get(isin) || `Valuation unavailable for ${isin}.`);
     if (!Number.isFinite(ltv) || ltv <= 0) problems.push(`${cls}: no LTV on the sanction line or in the collateral master`);
     if (rate && Number.isFinite(ltv) && Number.isFinite(q)) total += Math.round(((q * rate.price * ltv) / 100) * 100);
-    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, price: rate?.price ?? null, priceTimeIst: rate?.timeIst || "" };
+    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, price: rate?.price ?? null, priceTimeIst: rate?.timeIst || "", priceDate: rate?.valuationDate || "" };
   });
   if (!lines.length) problems.push("The sanction has no collateral lines.");
   if (prices.error) problems.unshift(`FSDB market prices could not be read: ${prices.error}`);
@@ -484,6 +484,8 @@ export async function liveValuation(deps = {}) {
           ltvPercent: l.ltvPercent,
           price: l.price ?? null,
           priceTimeIst: l.priceTimeIst || "",
+          // The IST day FSDB's price is of (its valuationDate): the EOD limit check's "priced that day".
+          priceDate: l.priceDate || "",
           creationPrice: at?.unitValue ?? null,
           creationQuantity: at?.quantity ?? null,
           creationLtv: at?.ltvPercent ?? null,

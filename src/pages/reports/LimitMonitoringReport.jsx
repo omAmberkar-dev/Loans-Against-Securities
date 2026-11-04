@@ -34,6 +34,7 @@ import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { dateText } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
 import { LimitActionModal } from "./LimitActionModal.jsx";
+import { LimitEodAlerts } from "./LimitEodAlerts.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
@@ -255,6 +256,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           >
             <LimitTree rows={rows} onAction={openAction} />
           </Panel>
+          {/* The end-of-day check's captured values and its alert e-mails (limit-monitor.mjs). */}
+          {standalone && <LimitEodAlerts />}
         </>
       ) : null}
       {target && (
