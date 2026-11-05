@@ -5,8 +5,8 @@
  * a note under it; once one is generated, a dashboard in this order (human, 2026-10-16:
  * selection, KPI cards, the detailed table, then the charts):
  *
- *   Selection Criteria  Month (required, the only date: the key date is its last day, the
- *                       month-end DPD; a later month shows the dues as they will stand then,
+ *   Selection Criteria  Key Date (required, any date, human 2026-11-05: "as per date and not
+ *                       month end"; a later date shows the dues as they will stand then,
  *                       on what is paid so far). Optional: Customer No. and Disbursement No.,
  *                       picked from the customers and disbursements LAS holds, blank for all
  *                       (human, 2026-11-02). Run Options: Generate Report and
@@ -72,19 +72,21 @@ import {
   UNCLASSIFIED,
 } from "./DpdCharts.jsx";
 
-/* Month basis (human, 2026-11-02): the one date is a month, and the key date its last day,
-   so the report is the month-end DPD. "2027-01" → "2027-01-31". */
+/* A real calendar date "YYYY-MM-DD", or "". The report is as of any date (human, 2026-11-05),
+   no longer only a month end. */
+const keyDateOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") && !Number.isNaN(Date.parse(v)) ? v : "");
+/* "2027-01" → "2027-01-31" (kept for callers of the former month basis). */
 export const monthEnd = (ym) => {
   if (!/^\d{4}-\d{2}$/.test(ym || "")) return "";
   const [y, m] = ym.split("-").map(Number);
   return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 };
-/* The starting selection: no month, every customer and disbursement. */
-const initial = () => ({ month: "", customer: "", disbursement: "" });
-/* What the server is asked for: the month's last day and the numbers picked. */
+/* The starting selection: no key date, every customer and disbursement. */
+const initial = () => ({ keyDate: "", customer: "", disbursement: "" });
+/* What the server is asked for: the key date and the numbers picked. */
 // Always a test run (see the header): GET /api/reports/dpd refuses any other.
 const queryOf = (f) => ({
-  keyDate: monthEnd(f.month),
+  keyDate: keyDateOf(f.keyDate),
   customer: f.customer.trim(),
   disbursement: f.disbursement.trim(),
   testRun: true,
@@ -131,7 +133,7 @@ const COLUMNS = [
 /* What is wrong with the selection, or [] (the server checks the same). */
 export function selectionProblems(f) {
   const problems = [];
-  if (!monthEnd(f.month)) problems.push("Month is mandatory.");
+  if (!keyDateOf(f.keyDate)) problems.push("Key Date is mandatory.");
   if (f.customer.trim() && !/^[A-Za-z0-9]{1,10}$/.test(f.customer.trim()))
     problems.push("Customer No. must be letters and digits only, at most 10.");
   if (
@@ -306,8 +308,7 @@ export function DpdAgeingReport() {
         [`Total Overdue Interest (${unit})`, num(t.interest)],
         [`Total Overdue Amount (${unit})`, num(t.overdueAmount)],
         // The server's (see the header): "—" when no row's can be worked out.
-        [`DPD Amount, Month (${unit})`, amountOrDash(t.penalMonth)],
-        [`DPD Amount, To Date (${unit})`, amountOrDash(t.penalToDate)],
+        [`Total Penal Charges (${unit})`, amountOrDash(t.penalToDate)],
         t.overdueAccounts != null && [
           "Overdue Disbursements",
           t.overdueAccounts,
@@ -349,7 +350,7 @@ export function DpdAgeingReport() {
     </div>
   ) : (
     <EmptyState compact title="No Report Generated">
-      Select the Month above, then Generate Report.
+      Select the Key Date above, then Generate Report.
     </EmptyState>
   );
 
@@ -372,14 +373,14 @@ export function DpdAgeingReport() {
             >
               <label className="field" data-size="sm">
                 <span>
-                  Month<em> *</em>
+                  Key Date<em> *</em>
                 </span>
                 <input
-                  type="month"
-                  aria-label="Month"
-                  value={f.month}
-                  onChange={set("month")}
-                  aria-invalid={problems.some((p) => /^Month/.test(p)) || undefined}
+                  type="date"
+                  aria-label="Key Date"
+                  value={f.keyDate}
+                  onChange={set("keyDate")}
+                  aria-invalid={problems.some((p) => /^Key Date/.test(p)) || undefined}
                 />
               </label>
               <label className="field" data-size="md">
@@ -439,7 +440,7 @@ export function DpdAgeingReport() {
           <div className="dpd-results" aria-busy={updating || undefined}>
             <Panel
               title="Report Summary"
-              subtitle={`Month end ${date(r.keyDate)} · ${scope.length ? scope.join(" · ") : "All customers and disbursements"} · ${r.testRun ? "Test run" : "Final run"}, nothing saved${mixed ? "" : ` · amounts in ${unit}`}${r.generatedAt ? ` · read from SAP at ${clock(r.generatedAt)}` : ""}`}
+              subtitle={`As of ${date(r.keyDate)} · ${scope.length ? scope.join(" · ") : "All customers and disbursements"} · ${r.testRun ? "Test run" : "Final run"}, nothing saved${mixed ? "" : ` · amounts in ${unit}`}${r.generatedAt ? ` · read from SAP at ${clock(r.generatedAt)}` : ""}`}
               action={
                 checker && (
                   <Button
@@ -502,9 +503,9 @@ export function DpdAgeingReport() {
                 )}
                 {!mixed && penalMissing > 0 && penalKnown.length > 0 && (
                   <p className="panel-note dpd-note dpd-penal-note">
-                    The DPD Amount totals leave out{" "}
-                    {plural(penalMissing, "disbursement")} whose DPD amount
-                    is unavailable (— in the report).
+                    Total Penal Charges leaves out{" "}
+                    {plural(penalMissing, "disbursement")} whose penal charges
+                    are unavailable (— in the report).
                   </p>
                 )}
               </div>
@@ -634,27 +635,8 @@ export function DpdAgeingReport() {
                           render: (row) => num(row.interest),
                         },
                         {
-                          key: "penalMonth",
-                          label: head("DPD Amount, Month", "num"),
-                          amount: true,
-                          keep: true,
-                          // Null when unavailable: blank in the totals and the export, never 0.
-                          value: (row) => row.penalMonth,
-                          render: (row) => (
-                            <button
-                              type="button"
-                              className="dpd-hotspot dpd-penal"
-                              title={row.penalAvailable ? "See how the DPD amount was worked out" : row.penalReason || "The DPD amount is unavailable"}
-                              onClick={() => setPenalOf(row.disbursementNo)}
-                            >
-                              {amountOrDash(row.penalMonth)}
-                              {row.penalIncomplete ? "*" : ""}
-                            </button>
-                          ),
-                        },
-                        {
                           key: "penalToDate",
-                          label: head("DPD Amount, To Date", "num"),
+                          label: head("Penal Charges", "num"),
                           amount: true,
                           keep: true,
                           // Null when unavailable: blank in the totals and the export, never 0.
@@ -663,7 +645,7 @@ export function DpdAgeingReport() {
                             <button
                               type="button"
                               className="dpd-hotspot dpd-penal"
-                              title={row.penalAvailable ? "See how the DPD amount was worked out" : row.penalReason || "The DPD amount is unavailable"}
+                              title={row.penalAvailable ? "See the dues behind the penal charges" : row.penalReason || "The penal charges are unavailable"}
                               onClick={() => setPenalOf(row.disbursementNo)}
                             >
                               {amountOrDash(row.penalToDate)}
@@ -688,15 +670,14 @@ export function DpdAgeingReport() {
                   A payment counts from its receipt date in SAP.
                 </p>
                 <p className="panel-note dpd-note">
-                  DPD Amount: each overdue due's outstanding × the sanction's
+                  Penal Charges: each overdue due's outstanding × the sanction's
                   penal interest rate (% p.a.) × days ÷ 365. A day counts after
                   the due date, up to the key date, while something is
                   outstanding; a payment lowers the outstanding from its receipt
                   date, as approved receipts paid the due by allocation in SAP.
-                  Month is the key date's month, To Date every day since the due.
                   — means it cannot be worked out (no penal rate on the sanction,
                   or no allocation history); * that SAP records more paid on a due
-                  than its history shows. Click a figure for its dues and periods.
+                  than its history shows. Click a figure for its dues.
                 </p>
               </div>
             </Panel>
@@ -823,14 +804,11 @@ const STATUS_TONE = { Paid: "green", "Partially Paid": "amber", Overdue: "red" }
    out (dpd-charges.mjs): shown to the paisa, never recalculated here. */
 function PenalBreakdown({ row, keyDate, unit, onClose }) {
   const dues = row.instalments || [];
-  const periods = dues.flatMap((d) =>
-    d.periods.map((x, i) => ({ ...x, id: `${d.payDate}|${d.flowType}|${i}`, dueDate: d.dueDate, flow: flowOf(d) })),
-  );
   const money = (v) => (v === null || v === undefined ? "—" : num(v));
   const rate = row.penalRate;
   return (
     <Modal
-      title={`DPD Amount · Disbursement ${alphaOut(row.disbursementNo)}`}
+      title={`Penal Charges · Disbursement ${alphaOut(row.disbursementNo)}`}
       subtitle={`As of ${date(keyDate)}${row.customerName ? ` · ${row.customerName}` : ""}`}
       onClose={onClose}
       wide="full"
@@ -838,38 +816,35 @@ function PenalBreakdown({ row, keyDate, unit, onClose }) {
       <div className="modal-body dpd-penal-body">
         {details(
           [
-            [`DPD Amount, Month (${unit})`, money(row.penalMonth), "is-total"],
-            [`DPD Amount, To Date (${unit})`, money(row.penalToDate), "is-total"],
-            ["Annual rate", rate === null || rate === undefined ? "Not in SAP" : `${rate}% p.a.`],
+            [`Penal Charges (${unit})`, money(row.penalToDate), "is-total"],
+            ["Penal rate", rate === null || rate === undefined ? "Not in SAP" : `${rate}% p.a.`],
             ["Customer", [alphaOut(row.customerNo), row.customerName].filter(Boolean).join(" – ")],
             ["Sanction No", alphaOut(row.sanctionNo)],
-            ["Drawdown (Disbursement No)", alphaOut(row.disbursementNo)],
-            ["Day count", "Actual days ÷ 365"],
+            ["Disbursement No", alphaOut(row.disbursementNo)],
           ],
-          "DPD amount",
+          "Penal charges",
         )}
         {row.penalReason && (
           <p className="notice amber dpd-notice" role="status">
-            The DPD amount is unavailable: {row.penalReason}
+            The penal charges are unavailable: {row.penalReason}
           </p>
         )}
         {row.penalIncomplete && (
           <p className="notice amber dpd-notice" role="status">
             SAP records more paid on {dues.filter((d) => d.incomplete).length === 1 ? "a due" : "some dues"} than
-            its allocation history shows (marked below), so the amount is on the history's payments
-            only and may be too high.
+            its allocation history shows (marked *), so the charges are on the history's payments only and may
+            be too high.
           </p>
         )}
-        {dues.length > 0 &&
+        {dues.length > 0 ? (
           section(
-            "Dues before the key date",
+            "Dues",
             <Table
-              name="DPD amount dues"
+              name="Penal charge dues"
               plain
               showSearch={false}
               rows={dues.map((d) => ({ ...d, id: `${d.payDate}|${d.flowType}` }))}
               cols={[
-                { key: "instalment", label: "Instalment", render: (d) => d.instalment || "—" },
                 { key: "dueDate", label: "Due Date", render: (d) => date(d.dueDate) },
                 { key: "flowType", label: "Flow Type", render: flowOf },
                 { key: "amount", label: `Due (${unit})`, amount: true, render: (d) => num(d.amount) },
@@ -877,17 +852,15 @@ function PenalBreakdown({ row, keyDate, unit, onClose }) {
                 { key: "outstanding", label: `Outstanding (${unit})`, amount: true, render: (d) => money(d.outstanding) },
                 {
                   key: "payments",
-                  label: "Payment Date",
+                  label: "Paid On",
                   value: (d) => d.payments.map((p) => p.date).join(", "),
                   render: (d) => d.payments.map((p) => date(p.date)).join(", ") || "—",
                   export: (d) => d.payments.map((p) => date(p.date)).join(", "),
                 },
-                { key: "dpdDays", label: "DPD Days", numeric: true, amount: false, total: false },
-                { key: "monthDays", label: "Days (Month)", numeric: true, amount: false, total: false },
-                { key: "monthAmount", label: `DPD Amount, Month (${unit})`, amount: true, render: (d) => money(d.monthAmount) },
+                { key: "dpdDays", label: "Days Overdue", numeric: true, amount: false, total: false },
                 {
                   key: "toDateAmount",
-                  label: `DPD Amount, To Date (${unit})`,
+                  label: `Penal Charges (${unit})`,
                   amount: true,
                   keep: true,
                   render: (d) => (
@@ -900,33 +873,13 @@ function PenalBreakdown({ row, keyDate, unit, onClose }) {
                 { key: "status", label: "Status", render: (d) => <Badge tone={STATUS_TONE[d.status]}>{d.status}</Badge>, export: (d) => d.status },
               ]}
             />,
-          )}
-        {periods.length > 0 &&
-          section(
-            "Periods",
-            <Table
-              name="DPD amount periods"
-              plain
-              showSearch={false}
-              rows={periods}
-              cols={[
-                { key: "dueDate", label: "Due Date", render: (x) => date(x.dueDate) },
-                { key: "flow", label: "Flow Type" },
-                { key: "from", label: "From", render: (x) => date(x.from) },
-                { key: "to", label: "To", render: (x) => date(x.to) },
-                { key: "days", label: "Days", numeric: true, amount: false, total: false },
-                { key: "outstanding", label: `Outstanding (${unit})`, amount: true, total: false, render: (x) => num(x.outstanding) },
-                { key: "amount", label: `DPD Amount (${unit})`, amount: true, keep: true, render: (x) => money(x.amount) },
-              ]}
-            />,
-          )}
-        {!dues.length && !row.penalReason && <p className="panel-note">Nothing was overdue on this disbursement before the key date.</p>}
+          )
+        ) : (
+          !row.penalReason && <p className="panel-note">Nothing was overdue on this disbursement before the key date.</p>
+        )}
         <p className="panel-note dpd-note">
-          Each period: outstanding × {rate ?? "the penal rate"}% × days ÷ 365. A period runs from its first
-          charged day to its last, both counted: days after the due date, up to the key date, while
-          something is outstanding; a payment lowers the outstanding from its receipt date. Payments of
-          receipts not approved, money not allocated to the due, and payments after the key date do not
-          count. Figures are exact and shown to the paisa.
+          Penal charges: outstanding × {rate ?? "the penal rate"}% × days overdue ÷ 365, to the key date; a payment
+          lowers the outstanding from its receipt date.
         </p>
       </div>
     </Modal>

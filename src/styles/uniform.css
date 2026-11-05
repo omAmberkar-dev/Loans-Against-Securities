@@ -785,9 +785,35 @@ code {
 .modal.wide.preview :is(.proposal-preview, .sanction-record, .pledging-preview) .table-wrap {
   max-height: none;
 }
-/* The facility display's summary and term fields share the row, as the previews' do. */
+/* The facility display's summary and term fields share the row, as the previews' do. Compact
+   (human, 2026-11-05): narrower, tighter fields, sections and tabs. */
 .modal.wide.deal .fac .details-grid {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px 12px;
+  padding: 8px 10px;
+}
+.modal.wide.deal:has(.fac) {
+  --modal-max: 880px;
+  width: min(880px, 100%);
+}
+.modal.wide.deal .modal-body.fac {
+  padding: 12px 16px;
+}
+.modal.wide.deal .fac .detail-section {
+  margin: 0 0 8px;
+}
+.modal.wide.deal .fac .detail-section > h3 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+.modal.wide.deal .fac .details-grid dt {
+  font-size: 11px;
+}
+.modal.wide.deal .fac .details-grid dd {
+  font-size: 12.5px;
+}
+.modal.wide.deal .fac [role="tablist"] {
+  margin: 4px 0 8px;
 }
 /* At the compact width a long address wraps in its field rather than run past the box. */
 .modal.wide.compact .ftr-val.wide {

@@ -117,21 +117,17 @@ export function FacilityDialog({ target, onClose }) {
             <div className="fac-panel" role="tabpanel" aria-label={tab}>
               {tab === "structure" && (
                 <>
+                  {/* Term and position in one compact block (human, 2026-11-05). */}
                   {details(
                     [
                       ["Contract Date", date(f.contractDate)],
                       ["Start of Term", date(f.startTerm)],
                       ["End of Term", date(f.endTerm)],
                       ["Currency", f.currency],
-                    ],
-                    "Term",
-                  )}
-                  {details(
-                    [
                       ["Valuation Class", f.valuationClass],
                       ["Portfolio", f.portfolio],
                     ],
-                    "Position Assignment",
+                    "Term and position",
                   )}
                 </>
               )}
@@ -174,15 +170,10 @@ function CreditLine({ f, drawdowns }) {
           ["Valid From", date(f.creditLineValidFrom)],
           ["Credit Line Amount", amount(f.creditLineAmount, f.currency)],
           ["Number of Credit Lines", f.creditLineCount ?? ""],
-        ],
-        "Credit Line",
-      )}
-      {details(
-        [
-          ["Drawn", drawdowns ? amount(drawn, f.currency) : "…"],
+          ["Drawn (approved drawdowns)", drawdowns ? amount(drawn, f.currency) : "…"],
           ["Still Available", drawdowns ? amount(free, f.currency) : "…"],
         ],
-        "Utilisation (approved drawdowns)",
+        "Credit line and utilisation",
       )}
     </>
   );

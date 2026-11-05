@@ -18,7 +18,8 @@ const ErrorBox = ({ error }) =>
       {error}
     </div>
   ) : null;
-const CAPTCHA_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+// Upper and lower case, so the code is case-sensitive (human, 2026-11-05); no look-alikes (I l 1, O o 0).
+const CAPTCHA_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
 const newCaptcha = () =>
   Array.from(
     { length: 5 },
@@ -100,7 +101,8 @@ export function LoginPage({ onLogin }) {
     if (!username.trim()) return fail("username", "Enter your username.");
     if (!password) return fail("password", "Enter your password.");
     if (!captchaInput.trim()) return fail("captcha", "Enter the captcha code shown in the picture.");
-    if (captchaInput.trim().toUpperCase() !== captcha) {
+    // Exactly as shown: case-sensitive.
+    if (captchaInput.trim() !== captcha) {
       refreshCaptcha();
       return fail("captcha", "The captcha code does not match. Type the new code shown.");
     }
@@ -235,7 +237,7 @@ export function LoginPage({ onLogin }) {
           </Field>
           <div className={"field" + (bad === "captcha" ? " has-error" : "")} data-field="captcha">
             <span>
-              Captcha<b> *</b>
+              Captcha (case-sensitive)<b> *</b>
             </span>
             <div className="captcha-row">
               <Captcha code={captcha} onRefresh={refreshCaptcha} />
@@ -247,6 +249,8 @@ export function LoginPage({ onLogin }) {
                 aria-label="Captcha code"
                 autoComplete="off"
                 spellCheck="false"
+                autoCapitalize="off"
+                autoCorrect="off"
                 maxLength={5}
                 required
               />

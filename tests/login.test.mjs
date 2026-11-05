@@ -85,15 +85,21 @@ test("DSA-style login preserves role selection, password toggle and sign-in beha
     await until(() => doc.querySelector("[role=alert]"));
     assert.equal(request, null);
     // Unit-test the locally authored visual demo challenge; no external CAPTCHA service is involved.
-    const code = [...doc.querySelectorAll(".captcha-art text")]
-      .map((t) => t.textContent)
-      .join("");
+    const shown = () => [...doc.querySelectorAll(".captcha-art text")].map((t) => t.textContent).join("");
     const input = doc.querySelector('input[aria-label="Captcha code"]');
-    Object.getOwnPropertyDescriptor(
-      dom.window.HTMLInputElement.prototype,
-      "value",
-    ).set.call(input, code);
-    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    const type = (v) => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, v);
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    };
+    // Case-sensitive (human, 2026-11-05): the code in the other case is refused, nothing sent.
+    for (let tries = 0; tries < 20 && !/[a-z]/i.test(shown()); tries++) doc.querySelector(".captcha-refresh").click(), await pause();
+    const first = shown();
+    type(first.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())));
+    await pause();
+    submit();
+    await until(() => /does not match/.test(doc.querySelector("[role=alert]")?.textContent || ""));
+    assert.equal(request, null);
+    type(shown());
     await pause();
     submit();
     await until(() => dom.window.signedIn);

@@ -4,6 +4,10 @@
  * with its pledging status in TPI. TPI is the store and TPI pledges: there is no approval here.
  * The Sanction Checker sees an application only once TPI holds every line Pledged.
  *
+ * An approved sanction stays on the page while TPI holds lines for it (human, 2026-11-05: "why
+ * can't I see the pledged and initiated"): its pledged collateral, and collateral added after
+ * approval that TPI has Initiated or Pledged. The Stage column says which.
+ *
  * Not the "Collateral & pledges" page (CollateralPage.jsx), which is the register of a
  * sanctioned facility's pledged securities.
  *
@@ -23,10 +27,10 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
 import { InitiatePledgingButton, PledgingBadge, mayInitiate, pledgingNote } from "../modals/details/pledging.jsx";
-import { pendingApproval } from "../modals/details/proposal.jsx";
+import { isApproved, pendingApproval } from "../modals/details/proposal.jsx";
 import { CompanyCode } from "../components/SapName.jsx";
 import { date, dateTime, isZero, num, pctText } from "../utils/format.js";
-import { lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
+import { keyOfApplication, keyOfRecord, lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
 import { alphaOut } from "../utils/sapNumber.js";
 
 // None: the dash; 0: blank (human, 2026-11-03).
@@ -59,9 +63,11 @@ const lasLine = (l) => ({
   maxLoanAmount: l.maxLoanAmount,
 });
 
-/* One row per collateral line of each pending application: TPI's line once TPI holds it. */
+/* One row per collateral line of each pending application, and of each approved sanction TPI
+   holds lines for: TPI's line once TPI holds it. */
 export function pledgingRows(proposals, pledging) {
-  return proposals.filter(pendingApproval).flatMap((p) => {
+  const listed = (p) => pendingApproval(p) || (isApproved(p) && pledgingOf(p, pledging).lines.length > 0);
+  return proposals.filter(listed).flatMap((p) => {
     const view = pledgingOf(p, pledging);
     const lines = view.lines.length ? view.lines.map((l) => ({ ...l, fromTpi: true })) : (p.collateralLines || []).map(lasLine);
     const base = {
@@ -73,8 +79,48 @@ export function pledgingRows(proposals, pledging) {
       customerNo: alphaOut(view.records[0]?.customerNo || p.partner || ""),
       customerName: view.records[0]?.customerName || p.partnerDesc || "",
       pledgingLabel: view.label,
+      stage: pendingApproval(p) ? "Waiting for checker" : "Approved",
     };
     return (lines.length ? lines : [{}]).map((l, i) => ({ ...base, ...l, id: `${p.id}#${i}`, line: i + 1 }));
+  });
+}
+
+/* TPI's records that match no LAS application (human, 2026-11-05: "the collateral list that is
+   there in TPI"): pledged or initiated in TPI under a SanctionNo that is no Request Id LAS holds
+   (entered in TPI itself, or an application LAS no longer lists). Shown as TPI holds them,
+   read only. */
+export function tpiOnlyRows(proposals, pledging) {
+  if (pledging?.error) return [];
+  const known = new Set(proposals.map(keyOfApplication).filter(Boolean));
+  const seen = new Set();
+  return (pledging?.records || []).flatMap((r) => {
+    const key = keyOfRecord(r);
+    if (known.has(key) || seen.has(key)) return [];
+    seen.add(key);
+    // TPI's own lines stand in for the application's, so its status reads as TPI's.
+    const p = {
+      id: `tpi:${key}`,
+      companyCode: r.companyCode,
+      sapSrNo: r.sanctionNo,
+      collateralLines: (r.lines || []).map((l) => ({ securityClass: l.security, quantity: l.quantity })),
+    };
+    const view = pledgingOf(p, pledging);
+    return view.lines.map((l, i) => ({
+      p,
+      view,
+      tpiOnly: true,
+      companyCode: r.companyCode,
+      srNo: r.sanctionNo,
+      sanctionNo: "",
+      customerNo: alphaOut(r.customerNo || ""),
+      customerName: r.customerName || "",
+      pledgingLabel: view.label,
+      stage: "Only in TPI",
+      ...l,
+      fromTpi: true,
+      id: `${p.id}#${i}`,
+      line: i + 1,
+    }));
   });
 }
 
@@ -82,6 +128,7 @@ const COLS = [
   { key: "companyCode", label: "Company code" },
   { key: "srNo", label: "Application Ref (Request Id)", render: (r) => <b>{r.srNo || r.p.id}</b>, export: (r) => r.srNo || r.p.id },
   { key: "sanctionNo", label: "Sanction No", render: (r) => r.sanctionNo || "—" },
+  { key: "stage", label: "Stage", render: (r) => <StatusBadge tone={r.stage === "Approved" ? "green" : r.tpiOnly ? "grey" : "amber"}>{r.stage}</StatusBadge> },
   { key: "customerNo", label: "Customer No" },
   { key: "customerName", label: "Customer name", render: (r) => <b>{r.customerName}</b> },
   { key: "collateralType", label: "Collateral type" },
@@ -110,7 +157,7 @@ export function CollateralPledgingPage() {
     [refreshing, setRefreshing] = useState(false),
     [failure, setFailure] = useState("");
   const pledging = data.pledging;
-  const rows = pledgingRows(data.proposals, pledging);
+  const rows = [...pledgingRows(data.proposals, pledging), ...tpiOnlyRows(data.proposals, pledging)];
   async function refresh() {
     setRefreshing(true);
     setFailure("");
@@ -127,7 +174,7 @@ export function CollateralPledgingPage() {
     <>
       <Panel
         title="Collateral pledging"
-        subtitle={`Applications waiting for the Sanction Checker, by collateral line, as TPI holds them. ${counts.map(([l, n]) => `${l}: ${n}`).join(" · ")}`}
+        subtitle={`Applications waiting for the Sanction Checker, approved sanctions TPI holds collateral for, and TPI's records LAS has no application for (Only in TPI), by collateral line, as TPI holds them. ${counts.map(([l, n]) => `${l}: ${n}`).join(" · ")}`}
         action={
           <Button secondary onClick={refresh} loading={refreshing} aria-busy={refreshing || undefined} tip="Read TPI's pledging records again now">
             <RefreshCw size={14} />
@@ -153,7 +200,7 @@ export function CollateralPledgingPage() {
           filterKey="pledgingLabel"
           filters={["Not initiated", "Initiated", "Pledged"]}
           exportLabel
-          onRow={(r) => setOpen(r.p.id)}
+          onRow={(r) => !r.tpiOnly && setOpen(r.p.id)}
         />
         {pledging?.checkedAt && <p className="muted">TPI read at {dateTime(pledging.checkedAt)}.</p>}
       </Panel>
