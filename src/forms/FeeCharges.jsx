@@ -17,6 +17,12 @@
  * the drawdown amount: `principal`, or `principalOf(values)` on a Form), the amount is worked out
  * from the rate as either changes, and SAP's T005 keeps the amount, as for a flat fee (it has no
  * percentage field).
+ *
+ * The Date defaults to the start date of what the fee is on: the Sanction Start Date on the
+ * sanction form, the Drawdown Start Date on the drawdown forms (`defaultDate`, or
+ * `defaultDateOf(values)` on a Form). A row's date follows that start date until the maker types
+ * a date of their own (`dateManual`); a saved fee keeps its saved date. An entry row holding only
+ * the default date is still blank: the default alone is no fee.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
@@ -37,7 +43,13 @@ export const newFee = () => ({
   rate: "",
   amount: "",
   date: "",
+  // true while `date` is the default (the start date), not one the maker chose.
+  dateAuto: false,
+  // true once the maker has edited the date: the default never replaces it after that.
+  dateManual: false,
 });
+/* Whether a row's date still follows the default: never edited, and empty or the default. */
+const followsDefault = (r) => !r.dateManual && (!r.date || r.dateAuto);
 export const FEE_BASES = [
   { value: "flat", label: "Flat amount" },
   { value: "percent", label: "% of principal" },
@@ -72,8 +84,10 @@ export const loadFeeFlowTypes = () =>
       throw e;
     }));
 
-/* A row nothing has been entered in: the default entry row, untouched. */
-export const blankFee = (r) => !r.flowType && String(r.amount ?? "").trim() === "" && String(r.rate ?? "").trim() === "" && !r.date;
+/* A row nothing has been entered in: the default entry row, untouched. Its default date is not
+   an entry: only a date the maker typed is. */
+export const blankFee = (r) =>
+  !r.flowType && String(r.amount ?? "").trim() === "" && String(r.rate ?? "").trim() === "" && (!r.date || (r.dateAuto && !r.dateManual));
 /* A new fee table: one blank entry row. */
 export const initialFees = () => [newFee()];
 
@@ -104,7 +118,7 @@ export function feeProblem(fees) {
   return "";
 }
 
-export function FeeCharges({ value: rows, onChange, error, highlightTotals = false, principal, principalOf, values }) {
+export function FeeCharges({ value: rows, onChange, error, highlightTotals = false, principal, principalOf, defaultDate, defaultDateOf, values }) {
   /* Every change builds on the latest rows, not those of the last render: two quick clicks
      on + Row add two rows. */
   const latest = useRef(rows);
@@ -138,10 +152,19 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
   /* The principal a percentage applies to; its fees' amounts follow it and their rates. */
   const base = principal ?? (principalOf ? principalOf(values || {}) : null);
   const principalValue = typeof base === "number" ? base : parseAmount(base ?? "").value;
+  /* The start date a row's Date defaults to (ISO), or "" while there is none. */
+  const startDate = String((defaultDate ?? (defaultDateOf ? defaultDateOf(values || {}) : "")) || "");
+  const fallbackDate = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : "";
+  /* What follows from the inputs: a percentage fee's amount from its rate and the principal, and
+     a row's date from the start date while the maker has not chosen one. One change for both. */
   useEffect(() => {
-    const next = latest.current.map((r) => (r.basis === "percent" ? { ...r, amount: percentAmount(r.rate, principalValue) } : r));
-    if (next.some((r, i) => r.amount !== latest.current[i].amount)) change(next);
-  }, [principalValue, rows.map((r) => `${r.basis}:${r.rate}`).join("|")]);
+    const next = latest.current.map((r) => {
+      let row = r.basis === "percent" ? { ...r, amount: percentAmount(r.rate, principalValue) } : r;
+      if (followsDefault(row) && row.date !== fallbackDate) row = { ...row, date: fallbackDate, dateAuto: !!fallbackDate };
+      return row;
+    });
+    if (next.some((r, i) => r !== latest.current[i] && (r.amount !== latest.current[i].amount || r.date !== latest.current[i].date))) change(next);
+  }, [principalValue, fallbackDate, rows.map((r) => `${r.key}:${r.basis}:${r.rate}:${r.date}:${r.dateManual ? 1 : 0}`).join("|")]);
   /* The Rate column only while a fee is a percentage (human, 2026-11-04): with every fee a flat
      amount it is not there. */
   const showRate = rows.some((r) => r.basis === "percent");
@@ -277,7 +300,9 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                       style={{ width: "100%", minWidth: 0 }}
                       aria-label={`Date, fee ${i + 1}`}
                       value={r.date}
-                      onChange={(e) => set(r.key, { date: e.target.value })}
+                      title={r.dateAuto && !r.dateManual ? "The start date, by default. Change it if the fee falls on another date." : undefined}
+                      // The maker's own date: the start date no longer replaces it.
+                      onChange={(e) => set(r.key, { date: e.target.value, dateAuto: false, dateManual: true })}
                     />
                   </td>
                 </tr>
@@ -371,7 +396,10 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
  * approval pop-ups): flow type with SAP's description, amount, date, and whether the
  * checker's Approve has posted it yet (ZFS_LAS_WEB_T005 names the deal once it has).
  */
-export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = false }) {
+/* `compact`: shorter rows, for a pop-up that shows the fees beside something else (the drawdown
+   approval's remarks). */
+export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = false, compact = false }) {
+  const cell = compact ? compactCell : baseCell;
   const [names, setNames] = useState(new Map());
   useEffect(() => {
     let open = true;
@@ -386,7 +414,7 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
   if (!fees?.length) return <p className="muted">No fees or charges.</p>;
   return (
     <div
-      className="table-wrap"
+      className={"table-wrap" + (compact ? " fee-summary-compact" : "")}
       style={{ border: "1px solid var(--line)", borderRadius: 6 }}
     >
       <table aria-label="Fees and charges" style={{ minWidth: 0 }}>
@@ -425,6 +453,8 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
     </div>
   );
 }
+const baseCell = { padding: "7px 8px", verticalAlign: "middle" };
+const compactCell = { padding: "4px 8px", verticalAlign: "middle", fontSize: 12.5 };
 /* "2026-10-14" → "14-10-2026". */
 const shownDate = (iso) =>
   /^\d{4}-\d{2}-\d{2}/.test(iso || "")

@@ -141,6 +141,15 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     assert.ok(!text.includes(gone), `${gone} is gone`);
   // Month End is back (LasDrawdown has it): the one tick box.
   assert.equal(dialog().querySelectorAll('[role="tabpanel"][aria-label="Basic Details"] input[type="checkbox"]').length, 1);
+  // Company Code, Business Partner and Facility No: in the header only, not read-only fields in the form.
+  const header = [...dialog().querySelectorAll(".ld-facility-id > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]);
+  assert.deepEqual(header, [
+    ["Facility No", "100449"],
+    ["Business Partner", "700000461 - UTI Mutual Fund House"],
+    ["Company Code", "1000"],
+  ]);
+  for (const gone of ["Co. Code", "Company Code", "Business Partner", "Facility No"])
+    assert.equal(field(gone), undefined, `${gone} is not a field in the form`);
 
   // The first product type request fails: its error and Retry, no values made up.
   await until(() => /SAP could not be reached/.test(field("Product Type").textContent), "product type error");
@@ -232,6 +241,22 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // The table opens with one blank entry row (2026-10-29); + Row adds no second while SAP
   // keeps one fee per drawdown.
   await until(() => feeRows().length === 1, "the default entry row");
+  // Its Date defaults to the Drawdown Start Date, and follows it while the maker has not chosen one.
+  const feeDate = () => dialog().querySelector('[aria-label="Date, fee 1"]').value;
+  await until(() => feeDate() === p.startDate, "the fee date defaulted to the start date");
+  const startTab = async (i) => {
+    tabs()[i].click();
+    await until(() => tabs()[i].getAttribute("aria-selected") === "true", `tab ${i}`);
+  };
+  const nextDay = new Date(Date.parse(p.startDate) + 86400000).toISOString().slice(0, 10);
+  await startTab(0);
+  type("Start Date", nextDay);
+  await startTab(1);
+  await until(() => feeDate() === nextDay, "the fee date following the start date");
+  await startTab(0);
+  type("Start Date", p.startDate);
+  await startTab(1);
+  await until(() => feeDate() === p.startDate, "the fee date back with the start date");
   feeButton("Row").click();
   await pause();
   assert.equal(feeRows().length, 1);
@@ -282,6 +307,22 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   feeInput("Amount, fee 1").dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true }));
   typeInto(feeInput("Date, fee 1"), p.startDate);
   await until(() => feeInput("Amount, fee 1").value === "10,000", "fee amount converted");
+  // A date the maker typed is theirs: a later change of the start date leaves it.
+  typeInto(feeInput("Date, fee 1"), nextDay);
+  await until(() => feeDate() === nextDay, "the maker's own date");
+  const twoDaysOn = new Date(Date.parse(p.startDate) + 2 * 86400000).toISOString().slice(0, 10);
+  await startTab(0);
+  type("Start Date", twoDaysOn);
+  await startTab(1);
+  await pause();
+  assert.equal(feeDate(), nextDay, "the maker's date is kept when the start date changes");
+  await startTab(0);
+  type("Start Date", p.startDate);
+  await startTab(1);
+  await pause();
+  assert.equal(feeDate(), nextDay, "still the maker's date");
+  typeInto(feeInput("Date, fee 1"), p.startDate);
+  await until(() => feeDate() === p.startDate, "the maker's date set back");
   // Back to Basic Details: its values are still there; the fee rows stay too.
   tabs()[0].click();
   await until(() => tabs()[0].getAttribute("aria-selected") === "true", "basic tab");

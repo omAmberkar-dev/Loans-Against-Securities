@@ -120,6 +120,9 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   assert.deepEqual(value("Month End"), ["Yes"]);
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
   assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 1);
+  // No fee: the remarks alone, full width, not in the fees' row.
+  assert.equal(dialog().querySelector(".dd-bottom"), null);
+  assert.ok(dialog().querySelector(".dd-approval > .dd-remarks"));
   for (const gone of ["Repayment", "Fees", "Reference", "Beneficiary"])
     assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
   // No blank value: a missing one reads "–". Only a figure of 0 reads blank (human, 2026-11-03).
@@ -149,6 +152,12 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   const fees = () => [...dialog().querySelectorAll('table[aria-label="Fees and charges"] tbody tr')].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   await until(() => fees()[0]?.[0] === "1901 - Loan: Processing Fees", "fee shown");
   assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", dmy(p.startDate), "Posted on approval"]]);
+  // Fees & Charges and the Checker Remarks on one row, the fees first; the fees table compact.
+  const bottom = dialog().querySelector(".dd-approval > .dd-bottom");
+  assert.ok(bottom, "fees and remarks share a row");
+  assert.deepEqual([...bottom.children].map((c) => c.classList.contains("dd-fees") ? "fees" : c.classList.contains("dd-remarks") ? "remarks" : c.className), ["fees", "remarks"]);
+  assert.ok(bottom.querySelector(".fee-summary-compact"), "compact fees table");
+  assert.equal(bottom.querySelectorAll("textarea").length, 1);
   button("Approve").click();
   await until(() => !dialog(), "closed after approve");
   assert.deepEqual(sent[1], { action: "requestDecide", payload: { id: toApprove, decision: "Approve", reason: "" } });

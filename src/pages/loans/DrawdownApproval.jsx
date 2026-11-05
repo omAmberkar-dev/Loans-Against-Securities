@@ -107,6 +107,30 @@ function DrawdownApprovalBody({ d, canDecide }) {
   const bp = d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || DASH}` : DASH;
   // Only a checker decides; anyone else (the maker opening it from the List of Drawdowns) reads.
   const pending = canDecide && d.status === "Pending" && d.requestId;
+  // The checker's remarks box while it can decide; otherwise the decision as made.
+  const remarks = pending ? (
+    <label className={"field dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`} data-size="full">
+      <span>Checker Remarks</span>
+      <textarea
+        rows="3"
+        value={st.remarks}
+        aria-invalid={!!st.error || undefined}
+        placeholder="Required to reject or push back"
+        onChange={(e) => st.set({ remarks: e.target.value, error: "" })}
+      />
+      {st.error && (
+        <small className="ld-err" role="alert">
+          {st.error}
+        </small>
+      )}
+    </label>
+  ) : canDecide && !d.requestId ? (
+    <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
+  ) : (
+    <Card title="Decision">
+      <Item label="Checker Remarks">{shown(d.reason)}</Item>
+    </Card>
+  );
   return (
     <div className="dd-approval">
       {/* What the checker decides on, first and at a glance (human, 2026-10-29: no blank
@@ -170,37 +194,20 @@ function DrawdownApprovalBody({ d, canDecide }) {
           </Card>
         </div>
       </div>
-      {d.fees?.length > 0 && (
-        <section className="detail-section">
-          <h3>Fees &amp; Charges</h3>
-          <div className="detail-section-body">
-            <FeeSummary fees={d.fees} />
-          </div>
-        </section>
-      )}
-
-      {pending ? (
-        <label className={"field dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`} data-size="full">
-          <span>Checker Remarks</span>
-          <textarea
-            rows="3"
-            value={st.remarks}
-            aria-invalid={!!st.error || undefined}
-            placeholder="Required to reject or push back"
-            onChange={(e) => st.set({ remarks: e.target.value, error: "" })}
-          />
-          {st.error && (
-            <small className="ld-err" role="alert">
-              {st.error}
-            </small>
-          )}
-        </label>
-      ) : canDecide && !d.requestId ? (
-        <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
+      {/* Fees & Charges and the remarks side by side (one column on a narrow screen); with no
+          fee, the remarks take the full width. */}
+      {d.fees?.length > 0 ? (
+        <div className="dd-bottom">
+          <section className="detail-section dd-fees">
+            <h3>Fees &amp; Charges</h3>
+            <div className="detail-section-body">
+              <FeeSummary fees={d.fees} compact />
+            </div>
+          </section>
+          {remarks}
+        </div>
       ) : (
-        <Card title="Decision">
-          <Item label="Checker Remarks">{shown(d.reason)}</Item>
-        </Card>
+        remarks
       )}
       {dealOpen && (
         <DealDialog target={{ companyCode: d.companyCode, deal: d.transactionNo }} onClose={() => setDealOpen(false)} />

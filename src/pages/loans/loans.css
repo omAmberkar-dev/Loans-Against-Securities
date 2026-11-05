@@ -300,12 +300,34 @@
   display: grid;
   gap: 8px;
 }
+/* Fees & Charges and the checker's remarks on one row: the fees table the wider part, the
+   remarks box as tall as the fees beside it. */
+.dd-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: stretch;
+}
+.dd-bottom .dd-fees .detail-section-body {
+  padding: 6px 8px;
+}
+.dd-bottom .dd-remarks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.dd-bottom .dd-remarks textarea {
+  flex: 1 1 auto;
+  min-height: 64px;
+}
 @media (max-width: 760px) {
   .dd-strip,
   .dd-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .dd-cols {
+  .dd-cols,
+  .dd-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -336,7 +358,12 @@
   padding: 12px 16px;
 }
 .modal:has(.dd-approval) > .modal-body {
-  padding: 12px 16px;
+  padding: 10px 14px;
+}
+/* The approval is two columns of short label / value cards: narrower than the shared preview
+   width, so the values sit near their labels rather than across a wide gap. */
+.modal.wide.preview:has(.dd-approval) {
+  --modal-max: min(var(--preview-wide), 1040px);
 }
 .ld-modal .ld-facility {
   margin: 0;
@@ -344,6 +371,23 @@
 }
 .ld-modal .ld-facility-top {
   margin-bottom: 8px;
+}
+/* Facility No, Business Partner and Company Code in the header, label over value. */
+.ld-facility-top .ld-facility-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 0;
+  min-width: 0;
+}
+.ld-facility-id dt {
+  font-size: var(--text-xs, 11px);
+  color: var(--muted);
+}
+.ld-facility-id dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .ld-modal .ld-facts {
   grid-template-columns: repeat(5, minmax(0, 1fr));

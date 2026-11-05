@@ -147,14 +147,23 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
           <div className="ld-facility">
+            {/* The facility's identity, in the header only (not repeated as read-only fields in
+                the form): what the drawdown is created under, from `facility` as before. */}
             <div className="ld-facility-top">
-              <div>
-                <small>Selected Facility</small>
-                <b>{facility.facilityNo || NO_FACILITY}</b>
-                <span>
-                  BP {facility.bp} - {facility.bpName}
-                </span>
-              </div>
+              <dl className="ld-facility-id" aria-label="Selected Facility">
+                <div>
+                  <dt>Facility No</dt>
+                  <dd>{facility.facilityNo || NO_FACILITY}</dd>
+                </div>
+                <div>
+                  <dt>Business Partner</dt>
+                  <dd>{facility.bp ? `${facility.bp} - ${facility.bpName || ""}`.replace(/ - $/, "") : "–"}</dd>
+                </div>
+                <div>
+                  <dt>Company Code</dt>
+                  <dd>{facility.coCode || "–"}</dd>
+                </div>
+              </dl>
               <span className="ld-pill blue">{facility.currency} FACILITY</span>
             </div>
             <div className="ld-facts">
@@ -188,8 +197,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <div className="ld-col">
           <section className="ld-section">
           <h3>Transaction Details</h3>
+          {/* Company Code, Business Partner and Facility No are in the header above. */}
           <div className="ld-grid four">
-            <Field size="sm" label="Co. Code" value={facility.coCode} readOnly />
             <Field size="md" label="Product Type" required>
               <Combo
                 label="Product Type"
@@ -216,8 +225,6 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                 err("productType")
               )}
             </Field>
-            <Field size="lg" label="Business Partner" value={`${facility.bp} - ${facility.bpName}`} readOnly />
-            <Field size="sm" label="Facility No" value={facility.facilityNo} readOnly />
           </div>
           </section>
 
@@ -296,7 +303,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               {request ? (
                 <FeeSummary fees={fees} highlightTotals />
               ) : (
-                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals principal={amount.value} />
+                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals principal={amount.value} defaultDate={form.startDate} />
               )}
             </section>
           </div>

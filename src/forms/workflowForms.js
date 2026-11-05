@@ -280,8 +280,9 @@ export function workflowForms(workspace) {
         nf("fees", "Fees & Charges", {
           tab: "Fees & Charges",
           component: FeeCharges,
-          // A percentage fee is of the Sanction Amount (human, 2026-11-04).
-          props: { highlightTotals: true, principalOf: (v) => v.requested },
+          // A percentage fee is of the Sanction Amount (human, 2026-11-04); the Date defaults to
+          // the Sanction Start Date.
+          props: { highlightTotals: true, principalOf: (v) => v.requested, defaultDateOf: (v) => v.startDate },
           // One blank entry row to start with; left blank, it is no fee.
           default: initialFees(),
           serialize: serializeFees,
@@ -624,8 +625,9 @@ export function workflowForms(workspace) {
         nf("fees", "Fees & Charges", {
           tab: "Fees & Charges",
           component: FeeCharges,
-          // A percentage fee is of the drawdown amount (human, 2026-11-04).
-          props: { highlightTotals: true, principalOf: (v) => v.amount },
+          // A percentage fee is of the drawdown amount (human, 2026-11-04); the Date defaults to
+          // the Drawdown Start Date.
+          props: { highlightTotals: true, principalOf: (v) => v.amount, defaultDateOf: (v) => v.startDate },
           default: initialFees(),
           serialize: serializeFees,
           check: (v) => feeProblem(v.fees),

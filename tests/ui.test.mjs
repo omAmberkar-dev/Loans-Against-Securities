@@ -315,6 +315,9 @@ test("React screens render and application form persists through the API boundar
   formTabs[1].click();
   await pause();
   assert.ok(panel("Basic Details").hidden && !panel("Fees & Charges").hidden);
+  // The fee's Date defaults to the Sanction Start Date (today, by default).
+  assert.match(control("Start date").value, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(panel("Fees & Charges").querySelector('[aria-label="Date, fee 1"]').value, control("Start date").value);
   formTabs[0].click();
   await pause();
   assert.ok(!panel("Basic Details").hidden && panel("Fees & Charges").hidden);
@@ -515,6 +518,8 @@ test("React screens render and application form persists through the API boundar
   assert.equal(sent.loanType, "LAS");
   assert.equal(sent.customerId, undefined);
   assert.equal(sent.productId, undefined);
+  // The untouched entry row, holding only its default date, is no fee: nothing sent, no block.
+  assert.deepEqual(sent.fees, []);
   // Each security by its SAP key, with the master's LTV and FSDB's price as its value.
   assert.deepEqual(sent.collateralLines, [
     // SAP's codes are what a line saves: Mutual Fund is 23B, Equity is 23C.
