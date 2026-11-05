@@ -370,7 +370,7 @@ for (const role of ["maker", "checker"]) {
     assert.equal(a.tile("limit-monitoring"), null, "Limit monitoring is in the sidebar, not here");
     assert.equal(a.doc.querySelector(".report-crumb"), null, "no breadcrumb on the landing");
     const opens = {
-      dpd: () => a.doc.querySelector('input[aria-label="Month"]'),
+      dpd: () => a.doc.querySelector('input[aria-label="Key Date"]'),
       "collateral-list": () => a.table("Collateral List"),
       "sanction-list": () => a.table("Sanction List"),
       "drawdown-list": () => a.table("Drawdown List"),

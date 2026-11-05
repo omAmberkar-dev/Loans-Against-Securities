@@ -11,42 +11,94 @@ import {
   storageKey,
   UNITS,
 } from "../tables/layout.js";
+import { loadServerLayouts, onServerLayouts, saveServerTable, serverReady, serverTable } from "../tables/layoutStore.js";
 import "../styles/tableLayouts.css";
+
+/* The layout last chosen on a table, in this browser (the server keeps it per user too). */
+const selectedKey = (id) => `las-table-layout-selected-v1:${id}`;
+const storage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+/* Writes the browser's copy of a table's layouts and choice; never throws. */
+function keepLocal(id, layouts, selected) {
+  try {
+    storage()?.setItem(storageKey(id), JSON.stringify(layouts));
+    if (selected !== undefined) storage()?.setItem(selectedKey(id), selected || "");
+  } catch {
+    // Storage full or blocked: the server's copy remains.
+  }
+}
 
 export function useTableLayout(id, cols, defaults = {}) {
   const key = `${id}:${cols.map((c) => c.key).join("|")}`;
+  /* The table's layouts and the one to open with: the user's on the server once read (human,
+     2026-11-05: layouts must stay saved), else the browser's copy. It opens with the layout last
+     chosen, else the one marked default. */
   const load = () => {
+    const server = serverTable(id);
+    let local = [],
+      error = "";
     try {
-      return { saved: readLayouts(window.localStorage, id), error: "" };
+      local = storage() ? readLayouts(storage(), id) : [];
     } catch (e) {
-      return {
-        saved: [],
-        error: e.message || "Browser storage is unavailable.",
-      };
+      error = e.message || "Browser storage is unavailable.";
     }
+    const saved = server ? server.layouts || [] : local;
+    let chosen = server ? server.selected : null;
+    if (chosen == null) {
+      try {
+        chosen = storage()?.getItem(selectedKey(id));
+      } catch {
+        chosen = null;
+      }
+    }
+    const entry = (chosen && saved.find((x) => x.name === chosen)) || saved.find((x) => x.isDefault);
+    // Layouts this browser kept before the server did: copied up once, so none is lost.
+    if (serverReady() && !server && local.length) saveServerTable(id, local, entry?.name || "").catch(() => {});
+    return { saved, error, entry };
   };
   const initial = useRef(null);
   if (!initial.current) initial.current = load();
   const [saved, setSaved] = useState(initial.current.saved);
   const [error, setError] = useState(initial.current.error);
-  const defaultEntry = initial.current.saved.find((x) => x.isDefault);
-  const [selected, setSelected] = useState(defaultEntry?.name || "");
+  const [selected, setSelected] = useState(initial.current.entry?.name || "");
   const [value, setValue] = useState(() =>
-    normalizeLayout(defaultEntry?.layout, cols, defaults),
+    normalizeLayout(initial.current.entry?.layout, cols, defaults),
   );
-  const [custom, setCustom] = useState(!!defaultEntry);
+  const [custom, setCustom] = useState(!!initial.current.entry);
+  const touched = useRef(false);
+  const reset = () => {
+    const data = load();
+    setSaved(data.saved);
+    setError(data.error);
+    setSelected(data.entry?.name || "");
+    setValue(normalizeLayout(data.entry?.layout, cols, defaults));
+    setCustom(!!data.entry);
+  };
   const previous = useRef(id);
   useEffect(() => {
     if (previous.current === id) return;
     previous.current = id;
-    const data = load(),
-      entry = data.saved.find((x) => x.isDefault);
-    setSaved(data.saved);
-    setError(data.error);
-    setSelected(entry?.name || "");
-    setValue(normalizeLayout(entry?.layout, cols, defaults));
-    setCustom(!!entry);
+    touched.current = false;
+    reset();
   }, [id]);
+  // The server's layouts, once read: applied unless the user has already changed this table.
+  useEffect(() => {
+    const off = onServerLayouts(() => {
+      if (!touched.current) reset();
+    });
+    if (!serverReady()) loadServerLayouts();
+    return off;
+  }, [id]);
+  /* Saves the table's layouts and choice: the browser's copy and the user's on the server. */
+  const persist = (layouts, chosen) => {
+    keepLocal(id, layouts, chosen);
+    saveServerTable(id, layouts, chosen).catch((e) => setError(`Layout was saved in this browser only: ${e.message}`));
+  };
   const standard = normalizeLayout(null, cols, defaults);
   const layout = normalizeLayout(custom ? value : null, cols, defaults);
   const baseline = selected
@@ -58,10 +110,14 @@ export function useTableLayout(id, cols, defaults = {}) {
     : standard;
   const changed = JSON.stringify(layout) !== JSON.stringify(baseline);
   const apply = (next) => {
+    touched.current = true;
     setCustom(true);
     setValue(normalizeLayout(next, cols, defaults));
   };
-  const choose = (name) => {
+  const choose = (name, { keep = true } = {}) => {
+    touched.current = true;
+    // The choice is remembered: the table opens with it next time.
+    if (keep) persist(saved, name);
     setSelected(name);
     setCustom(!!name);
     setValue(
@@ -75,15 +131,19 @@ export function useTableLayout(id, cols, defaults = {}) {
   const save = (entry) => {
     try {
       // Read immediately before writing so another open table/tab's saves are preserved.
+      // Saved on the latest list: the server's once read, else this browser's.
+      const current = serverTable(id)?.layouts || (storage() ? readLayouts(storage(), id) : saved);
+      const memory = { setItem() {} };
       const next = saveLayout(
-        window.localStorage,
+        memory,
         id,
-        readLayouts(window.localStorage, id),
+        current,
         {
           ...entry,
           layout: normalizeLayout(entry.layout || layout, cols, defaults),
         },
       );
+      persist(next, entry.name.trim());
       setSaved(next);
       setSelected(entry.name.trim());
       apply(entry.layout || layout);
@@ -96,12 +156,12 @@ export function useTableLayout(id, cols, defaults = {}) {
   };
   const remove = () => {
     try {
-      const next = readLayouts(window.localStorage, id).filter(
+      const next = (serverTable(id)?.layouts || saved).filter(
         (x) => x.name !== selected,
       );
-      window.localStorage.setItem(storageKey(id), JSON.stringify(next));
+      persist(next, "");
       setSaved(next);
-      choose("");
+      choose("", { keep: false });
       setError("");
       return true;
     } catch (e) {
