@@ -32,7 +32,7 @@ import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
-import { FlowTable, amountText, invoicedFlow, shownFlow, signed } from "./FlowTable.jsx";
+import { FlowTable, amountText, shownFlow, signed } from "./FlowTable.jsx";
 import { date, num } from "../../utils/format.js";
 import {
   COLLECTION_PURPOSES,
@@ -767,8 +767,8 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
   const flowsOf = (list) =>
     list.flatMap((d) =>
       (byDeal[d.transactionNo]?.flows || [])
-        // Only the invoiced dues (human, 2026-11-05), and prepayments.
-        .filter((f) => shownFlow(f) && invoicedFlow(f))
+        // Invoiced or not (human, 2026-11-06): one not yet invoiced is tagged Not invoiced (FlowTable).
+        .filter(shownFlow)
         .map((f) => ({ ...f, drawdown: d.transactionNo || d.label })),
     );
   const loadingOf = (list) => list.some((d) => d.transactionNo && byDeal[d.transactionNo]?.loading);
@@ -889,7 +889,7 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
               empty={
                 shown.every((d) => !d.transactionNo)
                   ? "No SAP deal number yet, so SAP holds no cashflow for it."
-                  : "Nothing is invoiced for this yet: only invoiced dues are listed."
+                  : "SAP holds no cashflow for this yet."
               }
             />
           )}

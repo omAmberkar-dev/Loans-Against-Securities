@@ -32,22 +32,25 @@ const flowInfo = (f) =>
 /* Only the flows with a priority, and prepayments (human, 2026-11-04: "the one with no priority
    don't show, those would be misleading"). */
 export const shownFlow = (f) => !!CASHFLOW_TYPES[String(f.flowType || "").trim()] || isPrepayment(f);
-/* Invoiced: SAP has posted the flow (TRM posting status 2, as the Invoicing screen reads it). The
-   cashflow beside Submit lists only the invoiced dues (human, 2026-11-05); a prepayment is money
-   received, not a due that is invoiced, so it stays listed. */
+/* Invoiced: SAP has posted the flow (TRM posting status 2, as the Invoicing screen reads it). A
+   prepayment is money received, not a due that is invoiced, so it counts as invoiced. Every flow
+   is listed, invoiced or not (human, 2026-11-06); one not yet invoiced is tagged Not invoiced. */
 export const INVOICED_STATUS = "2";
 export const invoicedFlow = (f) => isPrepayment(f) || String(f.postingStatus ?? "").trim() === INVOICED_STATUS;
-/* Its tag, from what approved receipts have paid of its due (the server's settlement, SAP's
-   T008; human, 2026-11-04): Prepayment; Paid (knocked off); Part paid; Pending (nothing paid,
-   not yet due); Unpaid (nothing paid, past its due date). None when the dues could not be read. */
-const tagOf = (f) => {
+/* Its status, by the stages a due goes through (human, 2026-11-06): Not Invoiced → Invoiced →
+   Pending → Partly Paid → Paid; the furthest one reached is shown. Paid and Partly Paid come from
+   what approved receipts have paid of it (the server's settlement, SAP's T008); Not Invoiced
+   while SAP has not posted it; Invoiced once posted, nothing paid, before its due date; Pending
+   once its due date has passed unpaid. A prepayment is money received, not a due: its own tag. */
+export const flowStatus = (f) => {
   if (isPrepayment(f)) return { text: "Prepayment", tone: "prepay" };
   if (f.settlement === "paid") return { text: "Paid", tone: "paid" };
-  if (f.settlement === "partial") return { text: "Part paid", tone: "partial" };
-  if (f.settlement !== "unpaid") return null;
+  if (f.settlement === "partial") return { text: "Partly Paid", tone: "partial" };
+  if (!invoicedFlow(f)) return { text: "Not Invoiced", tone: "not-invoiced" };
   const due = String(f.dueDate || f.paymentDate || "").slice(0, 10);
-  return due && due < day() ? { text: "Unpaid", tone: "unpaid" } : { text: "Pending", tone: "pending" };
+  return due && due < day() ? { text: "Pending", tone: "pending" } : { text: "Invoiced", tone: "invoiced" };
 };
+const tagOf = flowStatus;
 
 /* What approved receipts have paid of a flow and what is left (the server's, from SAP's T008;
    human, 2026-11-05: "add 2 more columns paid and balance"): null for a prepayment, which is

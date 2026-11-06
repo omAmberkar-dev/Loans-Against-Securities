@@ -1690,12 +1690,19 @@
   line-height: 1.4;
   white-space: nowrap;
 }
-.rc-flow-tag.paid {
-  border-color: var(--status-success-border);
-  background: var(--status-success-soft);
-  color: var(--status-success);
+/* The stages of a due (human, 2026-11-06, FlowTable.jsx flowStatus): Not Invoiced (grey),
+   Invoiced (blue), Pending: past due, unpaid (red), Partly Paid (amber), Paid (green). */
+.rc-flow-tag.not-invoiced {
+  border-color: var(--status-neutral-border);
+  background: var(--status-neutral-soft);
+  color: var(--status-neutral);
 }
-.rc-flow-tag.unpaid {
+.rc-flow-tag.invoiced {
+  border-color: var(--status-info-border);
+  background: var(--status-info-soft);
+  color: var(--status-info);
+}
+.rc-flow-tag.pending {
   border-color: var(--status-error-border);
   background: var(--status-error-soft);
   color: var(--status-error);
@@ -1705,10 +1712,10 @@
   background: var(--status-warning-soft);
   color: var(--status-warning);
 }
-.rc-flow-tag.pending {
-  border-color: var(--status-neutral-border);
-  background: var(--status-neutral-soft);
-  color: var(--status-neutral);
+.rc-flow-tag.paid {
+  border-color: var(--status-success-border);
+  background: var(--status-success-soft);
+  color: var(--status-success);
 }
 .rc-flow-tag.prepay {
   border-color: #c9b8f0;
