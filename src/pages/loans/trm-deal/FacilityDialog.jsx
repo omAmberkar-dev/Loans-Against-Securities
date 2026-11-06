@@ -8,11 +8,13 @@
  * Drawn as LAS's other display pop-ups (human, 2026-11-03): a summary card, the shared tabs,
  * titled detail sections and tables. The tabs follow SAP's FTR_DISPLAY: Structure, Credit
  * Line, Other Flows (the facility's flows, e.g. 1901 Loan: Processing Fees, with SAP's
- * columns), Drawdowns, Status.
+ * columns), Cash Flow (human, 2026-11-05: the facility's and its drawdowns' flows with Paid,
+ * Balance and status, as the Collections cashflow shows them), Drawdowns, Status.
  */
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import { getDrawdowns, getTrmFacility } from "../../../api/endpoints.js";
+import { getDrawdowns, getTreasuryFlows, getTrmFacility } from "../../../api/endpoints.js";
+import { FlowTable, shownFlow } from "../../collections/FlowTable.jsx";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
@@ -72,6 +74,7 @@ export function FacilityDialog({ target, onClose }) {
     ["structure", "Structure"],
     ["creditline", "Credit Line"],
     ["otherflows", `Other Flows${otherFlows ? ` (${otherFlows.length})` : ""}`],
+    ["cashflow", "Cash Flow"],
     ["drawdowns", `Drawdowns${drawdowns ? ` (${drawdowns.length})` : ""}`],
     ["status", "Status"],
   ];
@@ -133,6 +136,9 @@ export function FacilityDialog({ target, onClose }) {
               )}
               {tab === "creditline" && <CreditLine f={f} drawdowns={drawdowns} />}
               {tab === "otherflows" && <OtherFlows rows={otherFlows} error={read.flowsError} />}
+              {tab === "cashflow" && (
+                <FacilityCashFlow companyCode={f.companyCode || target.companyCode} facility={f.facility || target.facility} drawdowns={drawdowns} />
+              )}
               {tab === "drawdowns" && <FacilityDrawdowns rows={drawdowns} currency={f.currency} onDeal={setDeal} />}
               {tab === "status" &&
                 details(
@@ -207,6 +213,43 @@ function OtherFlows({ rows, error }) {
       ]}
       rows={rows.map((r) => ({ ...r, id: `${r.FinancialInstrumentActivity}|${r.FinTransFlowNumber}` }))}
     />,
+  );
+}
+
+/*
+ * The facility's cashflow (human, 2026-11-05: "add the cashflow in the facility pop up also"):
+ * its own flows (the processing fee) and every drawdown deal's, from SAP's TRM flows with what
+ * approved receipts have paid (GET /api/sap/treasury-flows, one read per deal), in the
+ * Collections cashflow's table: allocation order, Paid, Balance and a status tag.
+ */
+function FacilityCashFlow({ companyCode, facility, drawdowns }) {
+  // deal → { loading } | { flows } | { error }
+  const [byDeal, setByDeal] = useState({});
+  const deals = useMemo(() => {
+    const own = alphaOut(facility);
+    const drawn = (drawdowns || []).map((d) => alphaOut(d.transactionNo)).filter(Boolean);
+    return [...new Set([own, ...drawn].filter(Boolean))];
+  }, [facility, drawdowns]);
+  useEffect(() => {
+    if (!drawdowns) return undefined;
+    let live = true;
+    setByDeal(Object.fromEntries(deals.map((n) => [n, { loading: true }])));
+    deals.forEach((deal) =>
+      getTreasuryFlows({ companyCode, deal }).then(
+        ({ flows }) => live && setByDeal((m) => ({ ...m, [deal]: { flows: Array.isArray(flows) ? flows : [] } })),
+        (e) => live && setByDeal((m) => ({ ...m, [deal]: { error: e.message } })),
+      ),
+    );
+    return () => {
+      live = false;
+    };
+  }, [deals, companyCode, drawdowns]);
+  const flows = deals.flatMap((n) => (byDeal[n]?.flows || []).filter(shownFlow).map((x) => ({ ...x, drawdown: n })));
+  const loading = !drawdowns || deals.some((n) => byDeal[n]?.loading);
+  const errors = deals.filter((n) => byDeal[n]?.error).map((n) => `${n}: ${byDeal[n].error}`);
+  return section(
+    "Cash Flow",
+    <FlowTable flows={flows} loading={loading} errors={errors} empty="SAP holds no cashflow for this facility or its drawdowns yet." />,
   );
 }
 

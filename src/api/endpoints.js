@@ -115,7 +115,8 @@ export const postTreasuryFlows = ({ companyCode, deal, dueDate = "", postingDate
 export const postJournalEntry = ({ testRun = true, ...entry }) => request("/sap/journal-entry", { ...entry, testRun });
 // A company code's disbursements, dues (T008), receipts with excess (T007) and pending
 // requests, for the Prepayment screen.
-export const getPrepaymentBook = (companyCode) => request(`/sap/prepayment-book?${new URLSearchParams({ companyCode })}`);
+export const getPrepaymentBook = (companyCode, asOf) =>
+  request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 

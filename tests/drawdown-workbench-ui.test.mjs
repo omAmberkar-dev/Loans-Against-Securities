@@ -203,6 +203,9 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   submit().click();
   await pause();
   assert.equal(commands.length, 0, "nothing sent while the amount is invalid");
+  // A new drawdown opens with a Start Date (today, or the facility's start if later), so the fee's Date has one to default to (human, 2026-11-05).
+  const local = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  assert.equal(field("Start Date").querySelector("input").value, p.startDate > local ? p.startDate : local);
   type("Start Date", p.startDate);
   type("End Date", dayBefore(p.startDate));
   type("Drawdown Amount", "10K");

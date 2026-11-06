@@ -269,7 +269,7 @@
 .rc-drawer {
   display: flex;
   flex-direction: column;
-  width: min(620px, 94vw);
+  width: min(780px, 96vw);
   height: 100%;
   background: var(--surface-elevated);
   box-shadow: -16px 0 42px rgb(8 24 44 / 0.24);
@@ -430,6 +430,11 @@
 }
 .rc-flow-table td.positive {
   color: var(--status-success);
+  font-weight: 650;
+}
+/* What is still owed on a flow (Balance above zero). */
+.rc-flow-table td.rc-flow-due {
+  color: var(--status-warning, #b45309);
   font-weight: 650;
 }
 .rc-flow-table td.negative {
@@ -1564,16 +1569,6 @@
   background: var(--sunk);
   color: var(--ink, inherit);
   opacity: 1;
-}
-.pp-reject {
-  padding: 10px 22px 0;
-  border-top: 1px solid var(--line);
-}
-.pp-reject textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 6px;
-  resize: vertical;
 }
 /* The request being viewed, among all prepayments of its disbursement. */
 .pp-current td {

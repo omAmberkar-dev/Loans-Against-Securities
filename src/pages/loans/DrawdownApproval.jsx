@@ -3,10 +3,11 @@
  * drawn only from GET /api/sap/drawdowns: SAP's LasDrawdown row, its facility and partner
  * from SAP, its coded terms shown as their values. Reject and Approve send the same requestDecide { id,
  * decision, reason } the review form sent, on the LAS request SAP's SrNo belongs to;
- * Reject needs the checker's remarks, which the server already requires as its reason.
+ * Reject and Pushback ask for the checker's remarks in their own pop-up (the server requires
+ * them as its reason); the view itself has two sub-tabs, Drawdown Details and Fees & Charges.
  * A row raised outside LAS has no request, so it can only be read here. The maker opens
- * the same view from the List of Drawdowns (its Drawdown Request ID link), read-only: no remarks
- * box and no decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
+ * the same view from the List of Drawdowns (its Drawdown Request ID link), read-only: no
+ * decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
  */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "../../components/Badge.jsx";
@@ -21,7 +22,8 @@ import { loadProductTypes } from "./loanService.js";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { DrawdownMemoButton } from "./DrawdownMemo.jsx";
-import { flagFieldSoon } from "../../utils/fieldFocus.js";
+import { RemarksDialog } from "../../components/RemarksDialog.jsx";
+import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
@@ -42,19 +44,18 @@ const STATUS = {
   "Not in LAS": ["NOT IN LAS", "blue"],
 };
 
-/* The remarks the body's text area holds and the footer's Reject reads, per drawdown. */
+/* An Approve refused by SAP or the server, per drawdown: the footer's Approve sets it, the body
+   shows it at the top, where the checker is looking. Reject and Pushback show theirs in their
+   own remarks pop-up (components/RemarksDialog.jsx). */
 const stores = new Map();
-function remarksOf(id) {
+function decisionOf(id) {
   let st = stores.get(id);
   if (!st) {
     const subs = new Set();
     st = {
-      remarks: "",
       error: "",
-      snapshot: "",
       set(patch) {
         Object.assign(st, patch);
-        st.snapshot = `${st.remarks}\u0000${st.error}`;
         subs.forEach((f) => f());
       },
       subscribe(f) {
@@ -66,8 +67,8 @@ function remarksOf(id) {
   }
   return st;
 }
-const useRemarks = (st) => {
-  useSyncExternalStore(st.subscribe, () => st.snapshot);
+const useDecision = (st) => {
+  useSyncExternalStore(st.subscribe, () => st.error);
   return st;
 };
 
@@ -90,7 +91,7 @@ const Card = ({ title, children }) => (
 );
 
 function DrawdownApprovalBody({ d, canDecide }) {
-  const st = useRemarks(remarksOf(d.id));
+  const st = useDecision(decisionOf(d.id));
   const f = d.facility || {};
   // The product type's description, from SAP's product type list (cached).
   const [productName, setProductName] = useState("");
@@ -105,32 +106,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
   // SAP's display of the drawdown's deal, opened from its Drawdown No.
   const [dealOpen, setDealOpen] = useState(false);
   const bp = d.businessPartner ? `${unpadded(d.businessPartner)} – ${d.bpName || DASH}` : DASH;
-  // Only a checker decides; anyone else (the maker opening it from the List of Drawdowns) reads.
-  const pending = canDecide && d.status === "Pending" && d.requestId;
-  // The checker's remarks box while it can decide; otherwise the decision as made.
-  const remarks = pending ? (
-    <label className={"field dd-remarks" + (st.error ? " has-error" : "")} data-field={`dd-remarks-${d.id}`} data-size="full">
-      <span>Checker Remarks</span>
-      <textarea
-        rows="3"
-        value={st.remarks}
-        aria-invalid={!!st.error || undefined}
-        placeholder="Required to reject or push back"
-        onChange={(e) => st.set({ remarks: e.target.value, error: "" })}
-      />
-      {st.error && (
-        <small className="ld-err" role="alert">
-          {st.error}
-        </small>
-      )}
-    </label>
-  ) : canDecide && !d.requestId ? (
-    <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
-  ) : (
-    <Card title="Decision">
-      <Item label="Checker Remarks">{shown(d.reason)}</Item>
-    </Card>
-  );
+  const fees = d.fees || [];
   return (
     <div className="dd-approval">
       {/* What the checker decides on, first and at a glance (human, 2026-10-29: no blank
@@ -141,74 +117,95 @@ function DrawdownApprovalBody({ d, canDecide }) {
         <Item label="Business Partner">{bp}</Item>
         <Item label="Available">{money(f.available, d.currency)}</Item>
       </dl>
-      <div className="dd-cols">
-        <div className="dd-col">
-          <Card title="Drawdown">
-            <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
-            {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
-            <Item label="Drawdown No">
-              {d.transactionNo ? (
-                <button
-                  type="button"
-                  className="table-link"
-                  aria-label={`Display SAP transaction ${d.transactionNo}`}
-                  onClick={() => setDealOpen(true)}
-                >
-                  {shown(d.transactionNo)}
-                </button>
-              ) : (
-                DASH
-              )}
-            </Item>
-            <Item label="LAS request">{shown(d.requestId)}</Item>
-            <Item label="Maker / Created by">{shown(d.maker)}</Item>
-            <Item label="Submitted on">{dmy(d.createdOn)}</Item>
-            {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
-          </Card>
-          <Card title="Facility Summary">
-            <Item label="Facility No">
-              <FacilityLink number={d.sanctionNo} companyCode={d.companyCode} empty={DASH} />
-            </Item>
-            {d.proposalId && <Item label="LAS application">{applicationId(d.proposalId)}</Item>}
-            <Item label="Limit">{money(f.limit, d.currency)}</Item>
-            <Item label="Utilised">{money(f.utilised, d.currency)}</Item>
-            <Item label="Facility Start">{dmy(f.startDate)}</Item>
-            <Item label="Facility End">{dmy(f.endDate)}</Item>
-          </Card>
-        </div>
-        <div className="dd-col">
-          <Card title="Terms">
-            <Item label="Company Code">
-              <CompanyCode code={d.companyCode} fallback={DASH} />
-            </Item>
-            <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
-            <Item label="Start Date">{dmy(d.startDate)}</Item>
-            <Item label="End Date">{dmy(d.endDate)}</Item>
-          </Card>
-          <Card title="Interest Details">
-            <Item label="Interest Category">{shown(d.interestCategory)}</Item>
-            <Item label="Interest Rate">{d.rate == null ? DASH : Number(d.rate) === 0 ? "" : `${d.rate}%`}</Item>
-            <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
-            <Item label="Interest Frequency">{shown(d.frequency)}</Item>
-            <Item label="Month End">{shown(d.monthEnd)}</Item>
-          </Card>
-        </div>
-      </div>
-      {/* Fees & Charges and the remarks side by side (one column on a narrow screen); with no
-          fee, the remarks take the full width. */}
-      {d.fees?.length > 0 ? (
-        <div className="dd-bottom">
-          <section className="detail-section dd-fees">
-            <h3>Fees &amp; Charges</h3>
-            <div className="detail-section-body">
-              <FeeSummary fees={d.fees} compact />
-            </div>
-          </section>
-          {remarks}
-        </div>
-      ) : (
-        remarks
+      {st.error && (
+        <p className="dd-error" role="alert">
+          {st.error}
+        </p>
       )}
+      {canDecide && !d.requestId && (
+        <p className="ld-err">Raised outside LAS: this drawdown has no LAS request, so it cannot be approved or rejected here.</p>
+      )}
+      {/* Two sub-tabs, as every approval pop-up (components/ApprovalTabs.jsx; human, 2026-11-05):
+          Drawdown Details first, Fees & Charges second; no remarks box in the body (Reject and
+          Pushback ask for theirs). */}
+      <ApprovalTabs
+        label="Drawdown Details"
+        feeCount={fees.length}
+        details={
+        <div className="dd-cols">
+          <div className="dd-col">
+            <Card title="Drawdown">
+              <Item label="Drawdown Request ID">{shown(d.srNo)}</Item>
+              {/* The drawdown's TRM deal (Interest Rate Instrument), made on approval. */}
+              <Item label="Drawdown No">
+                {d.transactionNo ? (
+                  <button
+                    type="button"
+                    className="table-link"
+                    aria-label={`Display SAP transaction ${d.transactionNo}`}
+                    onClick={() => setDealOpen(true)}
+                  >
+                    {shown(d.transactionNo)}
+                  </button>
+                ) : (
+                  DASH
+                )}
+              </Item>
+              <Item label="LAS request">{shown(d.requestId)}</Item>
+              <Item label="Maker / Created by">{shown(d.maker)}</Item>
+              <Item label="Submitted on">{dmy(d.createdOn)}</Item>
+              {d.status !== "Pending" && d.checker && <Item label="Checker">{d.checker}</Item>}
+            </Card>
+            <Card title="Facility Summary">
+              <Item label="Facility No">
+                <FacilityLink number={d.sanctionNo} companyCode={d.companyCode} empty={DASH} />
+              </Item>
+              {d.proposalId && <Item label="LAS application">{applicationId(d.proposalId)}</Item>}
+              <Item label="Limit">{money(f.limit, d.currency)}</Item>
+              <Item label="Utilised">{money(f.utilised, d.currency)}</Item>
+              <Item label="Facility Start">{dmy(f.startDate)}</Item>
+              <Item label="Facility End">{dmy(f.endDate)}</Item>
+            </Card>
+          </div>
+          <div className="dd-col">
+            <Card title="Terms">
+              <Item label="Company Code">
+                <CompanyCode code={d.companyCode} fallback={DASH} />
+              </Item>
+              <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
+              <Item label="Start Date">{dmy(d.startDate)}</Item>
+              <Item label="End Date">{dmy(d.endDate)}</Item>
+              <Item label="Principal Repayment Type">{shown(d.repaymentType)}</Item>
+            </Card>
+            <Card title="Interest Details">
+              <Item label="Interest Category">{shown(d.interestCategory)}</Item>
+              <Item label="Interest Rate">{d.rate == null ? DASH : Number(d.rate) === 0 ? "" : `${d.rate}%`}</Item>
+              <Item label="Calculation Method">{shown(d.interestCalc)}</Item>
+              <Item label="Interest Frequency">{shown(d.frequency)}</Item>
+              <Item label="Month End">{shown(d.monthEnd)}</Item>
+            </Card>
+            {/* A decided drawdown: the checker's remarks as given. */}
+            {d.status !== "Pending" && (
+              <Card title="Decision">
+                <Item label="Checker Remarks">{shown(d.reason)}</Item>
+              </Card>
+            )}
+          </div>
+        </div>
+        }
+        fees={
+        <section className="detail-section dd-fees">
+          <h3>Fees &amp; Charges</h3>
+          <div className="detail-section-body">
+            {fees.length ? (
+              <FeeSummary fees={fees} compact highlightTotals defaultDate={d.startDate} />
+            ) : (
+              <p className="panel-note">No fees or charges on this drawdown.</p>
+            )}
+          </div>
+        </section>
+        }
+      />
       {dealOpen && (
         <DealDialog target={{ companyCode: d.companyCode, deal: d.transactionNo }} onClose={() => setDealOpen(false)} />
       )}
@@ -216,37 +213,30 @@ function DrawdownApprovalBody({ d, canDecide }) {
   );
 }
 
-/* Reject and Approve: the existing requestDecide on the LAS request, through act(). */
+/* Reject, Pushback and Approve: the existing requestDecide on the LAS request, through act().
+   Approve needs no remarks; Reject and Pushback open the remarks pop-up and send from there
+   (human, 2026-10-26: a remark is required for those, and the maker sees it). */
 function DrawdownDecision({ d }) {
   const { act, busy } = useWorkspace();
-  const st = useRemarks(remarksOf(d.id));
+  const st = useDecision(decisionOf(d.id));
   const [doing, setDoing] = useState("");
+  const [asking, setAsking] = useState(null); // "reject" | "pushback" while its pop-up is open
   const processing = useRef(false);
-  const decide = (decision) => {
-    // The remarks box is taken to (scrolled to, focused, flashed) when it is what is wrong.
-    const toRemarks = () => flagFieldSoon(`dd-remarks-${d.id}`);
-    if (decision !== "Approve" && !st.remarks.trim()) {
-      // Approve needs no remark; Reject and Push Back do (human, 2026-10-26).
-      st.set({
-        error: `Enter the checker remarks to ${decision === "Reject" ? "reject" : "push back"} this drawdown: a remark is required, and the maker will see it.`,
-      });
-      return toRemarks();
-    }
-    if (processing.current) return;
-    st.set({ error: "" });
+  /* One decision at a time; resolves when done, rejects with the reason it was refused. */
+  const send = async (decision, reason = "") => {
+    if (processing.current) throw new Error("A decision is already being sent.");
     processing.current = true;
     setDoing(decision);
-    act("requestDecide", { id: d.requestId, decision, reason: st.remarks.trim() })
-      // SAP's or the server's refusal, under the remarks where the checker is looking, not
-      // only at the top of the dialog.
-      .catch((e) => {
-        st.set({ error: `${decision === "Reject" ? "Not rejected" : decision === "Pushback" ? "Not pushed back" : "Not approved"}: ${e.message}` });
-        toRemarks();
-      })
-      .finally(() => {
-        processing.current = false;
-        setDoing("");
-      });
+    try {
+      await act("requestDecide", { id: d.requestId, decision, reason });
+    } finally {
+      processing.current = false;
+      setDoing("");
+    }
+  };
+  const approve = () => {
+    st.set({ error: "" });
+    send("Approve").catch((e) => st.set({ error: `Not approved: ${e.message}` }));
   };
   const label = (decision) =>
     doing === decision ? (
@@ -257,17 +247,27 @@ function DrawdownDecision({ d }) {
     ) : (
       decision
     );
+  const record = d.srNo ? `drawdown ${alphaOut(d.srNo)}` : "drawdown";
   return (
     <>
-      <Button danger disabled={busy || !!doing} onClick={() => decide("Reject")}>
+      <Button danger disabled={busy || !!doing} onClick={() => (st.set({ error: "" }), setAsking("reject"))}>
         {label("Reject")}
       </Button>
-      <Button warning disabled={busy || !!doing} onClick={() => decide("Pushback")}>
+      <Button warning disabled={busy || !!doing} onClick={() => (st.set({ error: "" }), setAsking("pushback"))}>
         {label("Pushback")}
       </Button>
-      <Button disabled={busy || !!doing} onClick={() => decide("Approve")}>
+      <Button disabled={busy || !!doing} onClick={approve}>
         {label("Approve")}
       </Button>
+      {asking && (
+        <RemarksDialog
+          kind={asking}
+          record={record}
+          label="Checker Remarks"
+          onSubmit={(reason) => send(asking === "reject" ? "Reject" : "Pushback", reason)}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </>
   );
 }

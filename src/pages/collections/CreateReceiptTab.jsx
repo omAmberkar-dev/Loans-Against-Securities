@@ -32,7 +32,8 @@ import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
-import { date, day, num } from "../../utils/format.js";
+import { FlowTable, amountText, invoicedFlow, shownFlow, signed } from "./FlowTable.jsx";
+import { date, num } from "../../utils/format.js";
 import {
   COLLECTION_PURPOSES,
   RECEIPT_STATUS,
@@ -764,7 +765,12 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
 
   const sanctionDeals = (no) => deals.filter((d) => d.sanctionNo === no);
   const flowsOf = (list) =>
-    list.flatMap((d) => (byDeal[d.transactionNo]?.flows || []).filter(shownFlow).map((f) => ({ ...f, drawdown: d.transactionNo || d.label })));
+    list.flatMap((d) =>
+      (byDeal[d.transactionNo]?.flows || [])
+        // Only the invoiced dues (human, 2026-11-05), and prepayments.
+        .filter((f) => shownFlow(f) && invoicedFlow(f))
+        .map((f) => ({ ...f, drawdown: d.transactionNo || d.label })),
+    );
   const loadingOf = (list) => list.some((d) => d.transactionNo && byDeal[d.transactionNo]?.loading);
   const errorsOf = (list) =>
     list.filter((d) => byDeal[d.transactionNo]?.error).map((d) => `${d.label}: ${byDeal[d.transactionNo].error}`);
@@ -883,7 +889,7 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
               empty={
                 shown.every((d) => !d.transactionNo)
                   ? "No SAP deal number yet, so SAP holds no cashflow for it."
-                  : "SAP holds no cashflow for this yet."
+                  : "Nothing is invoiced for this yet: only invoiced dues are listed."
               }
             />
           )}
@@ -936,123 +942,6 @@ function PickTable({ head, count, rows, empty }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-/* A flow's amount with its sign: SAP's direction "-" is money out. */
-const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
-const amountText = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(n))}`;
-
-/*
- * The flow types the cashflow names, with their allocation priority (human, 2026-11-04: "only
- * show drawdown number, due date, flow type, flow type description, amount, priority (as per
- * table provided)"). A flow type not in the table shows its code, no description, no priority.
- */
-export const CASHFLOW_TYPES = {
-  1120: { description: "Final Repayment", priority: 4 },
-  1200: { description: "Loan Interest Due", priority: 2 },
-  1901: { description: "Loan: Processing Fees", priority: 1 },
-};
-/* A prepayment's flow (SAP's PrepaymentFlowType, 1108 by default): shown, tagged Prepayment. */
-export const PREPAYMENT_FLOW = "1108";
-const isPrepayment = (f) => String(f.flowType || "").trim() === PREPAYMENT_FLOW;
-const flowInfo = (f) =>
-  CASHFLOW_TYPES[String(f.flowType || "").trim()] || (isPrepayment(f) ? { description: "Prepayment" } : {});
-/* Only the flows with a priority, and prepayments (human, 2026-11-04: "the one with no priority
-   don't show, those would be misleading"). */
-const shownFlow = (f) => !!CASHFLOW_TYPES[String(f.flowType || "").trim()] || isPrepayment(f);
-/* Its tag, from what approved receipts have paid of its due (the server's settlement, SAP's
-   T008; human, 2026-11-04): Prepayment; Paid (knocked off); Part paid; Pending (nothing paid,
-   not yet due); Unpaid (nothing paid, past its due date). None when the dues could not be read. */
-const tagOf = (f) => {
-  if (isPrepayment(f)) return { text: "Prepayment", tone: "prepay" };
-  if (f.settlement === "paid") return { text: "Paid", tone: "paid" };
-  if (f.settlement === "partial") return { text: "Part paid", tone: "partial" };
-  if (f.settlement !== "unpaid") return null;
-  const due = String(f.dueDate || f.paymentDate || "").slice(0, 10);
-  return due && due < day() ? { text: "Unpaid", tone: "unpaid" } : { text: "Pending", tone: "pending" };
-};
-
-/* The cashflow lines: one per SAP flow, by due date; the drawdown is its TRM deal number. */
-function FlowTable({ flows, loading, errors, empty }) {
-  /* In the order allocation pays them (human, 2026-11-04): priority, then due date, then the
-     drawdown number (the older deal first); a prepayment, with no priority, last. */
-  const dealNo = (f) => Number(String(f.drawdown || "").replace(/D/g, "")) || 0;
-  const rows = [...flows].sort(
-    (a, b) =>
-      (flowInfo(a).priority ?? 99) - (flowInfo(b).priority ?? 99) ||
-      String(a.dueDate || a.paymentDate || "").localeCompare(String(b.dueDate || b.paymentDate || "")) ||
-      dealNo(a) - dealNo(b) ||
-      String(a.drawdown || "").localeCompare(String(b.drawdown || "")),
-  );
-  const total = rows.reduce((a, f) => a + signed(f), 0);
-  const cols = 7;
-  return (
-    <>
-      {errors.length > 0 && (
-        <div className="rc-cashflow-note rc-cashflow-error" role="alert">
-          Some cashflows could not be loaded: {errors.join("; ")}
-        </div>
-      )}
-      <div className="rc-flow-scroll">
-        <table className="rc-flow-table">
-          <thead>
-            <tr>
-              <th>Drawdown No</th>
-              <th>Due Date</th>
-              <th>Flow Type</th>
-              <th>Flow Type Description</th>
-              <th className="num">Amount</th>
-              <th className="mid">Priority</th>
-              <th className="mid">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !rows.length ? (
-              <tr>
-                <td colSpan={cols} className="rc-flow-empty">
-                  <Loader label="Loading cashflows" /> Loading cashflows…
-                </td>
-              </tr>
-            ) : !rows.length ? (
-              <tr>
-                <td colSpan={cols} className="rc-flow-empty">
-                  {empty}
-                </td>
-              </tr>
-            ) : (
-              rows.map((f, i) => (
-                <tr key={`${f.drawdown}-${f.flowNumber}-${f.flowType}-${f.dueDate}-${i}`}>
-                  <td>{f.drawdown || ""}</td>
-                  <td>{f.dueDate || f.paymentDate ? date(f.dueDate || f.paymentDate) : ""}</td>
-                  <td>{f.flowType || ""}</td>
-                  <td>{flowInfo(f).description || ""}</td>
-                  <td className={`num ${signed(f) < 0 ? "negative" : "positive"}`}>
-                    {f.amount == null ? "" : amountText(signed(f))}
-                  </td>
-                  <td className="mid">{flowInfo(f).priority ?? ""}</td>
-                  <td className="mid">
-                    {tagOf(f) ? <span className={`rc-flow-tag ${tagOf(f).tone}`}>{tagOf(f).text}</span> : ""}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-          {rows.length > 0 && (
-            <tfoot>
-              <tr>
-                <td colSpan={4}>
-                  Net of {rows.length} line{rows.length === 1 ? "" : "s"}
-                  {loading ? " (more still loading)" : ""}
-                </td>
-                <td className="num">{amountText(total)}</td>
-                <td colSpan={2} />
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
-    </>
   );
 }
 

@@ -42,6 +42,6 @@ export function PledgedLines({ lines = [], companyCode }) {
 }
 
 /* The sanction's Fees & Charges, read only, in the same form. */
-export function SanctionFees({ fees = [] }) {
-  return fees.length ? <FeeSummary fees={fees} postedOn="the facility" highlightTotals /> : <p className="panel-note">No fees or charges on this sanction.</p>;
+export function SanctionFees({ fees = [], startDate }) {
+  return fees.length ? <FeeSummary fees={fees} postedOn="the facility" highlightTotals defaultDate={startDate} /> : <p className="panel-note">No fees or charges on this sanction.</p>;
 }

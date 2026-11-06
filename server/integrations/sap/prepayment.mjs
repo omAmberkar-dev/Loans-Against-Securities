@@ -40,7 +40,9 @@ import {
   requestOf,
   workOut,
 } from "../../services/prepayment.mjs";
-import { ALLOCATION_SET, flowAllocated, flowId, flowKeyOf, flowRemaining, readFlowTypes } from "./allocation.mjs";
+import { ALLOCATION_SET, flowAllocated, flowId, flowKeyOf, flowRemaining, queueFlows, readFlowTypes } from "./allocation.mjs";
+import { previewAllocation } from "../../services/allocation-queue.mjs";
+import { RECEIPT_STATUS } from "../../services/receipts.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { receiptPath } from "./receipt.mjs";
 import { readAll } from "./security-class.mjs";
@@ -76,12 +78,46 @@ export function disbursementsOf(s, companyCode) {
     .filter((d) => d.companyCode === companyCode);
 }
 
-/* The receipts of the company code whose balance amount (T007 ZbAmt) is not initial (human,
-   2026-10-15): the maker's first screen, and what a prepayment draws on. */
-export const receiptsOf = (s, companyCode) =>
-  s.receipts
-    .filter((r) => r.companyCode === companyCode && paise(r.balance) > 0)
-    .map((r) => ({
+/*
+ * The receipts a prepayment can draw on, each with its Balance Amount (`remaining`), worked out
+ * from SAP's data (human, 2026-11-05: "populate the Balance Amount using the actual
+ * outstanding/unallocated amount remaining after payment allocation"; "when an approved receipt
+ * amount exceeds the total amount due, the excess amount must automatically become available"):
+ *
+ *   which    approved receipts only (Zstatus 02; a rejected, reversed or pending one never), that
+ *            still hold money in SAP: their T007 ZbAmt once allocation began, the whole Amount
+ *            while never allocated (ZbAmt initial); none once ZaFull (Allocated)
+ *   held     what the receipt holds in SAP (`held`): ZbAmt, or the Amount if never allocated
+ *   dues     what an allocation run as of `asOf` (the Prepayment Date; today in India when none)
+ *            would take of it first: SAP's queue (allocation-queue.mjs previewAllocation), the
+ *            receipts oldest first, each against what the ones before it left open, after the
+ *            advances already held on dues, so a due is never counted twice
+ *   balance  held − dues: the excess, the only part a prepayment may use (`remaining`)
+ *
+ * The dues' part stays on the receipt in SAP (the checker's Approve lowers ZbAmt by what the
+ * prepayment takes, never below it), so the allocation pays them later. An excess SAP already
+ * parked as an advance on a due (T008 ZbAmt > 0) is not here: LAS cannot write T008
+ * (docs/abap/ZBP_FS_LAS_WEB_T007-signed-balance.md, "Prepayment from an advance").
+ */
+export const todayIndia = (ms = Date.now()) => new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+export function receiptsOf(s, companyCode, dues = [], asOf = todayIndia()) {
+  const open = s.receipts
+    .filter((r) => r.companyCode === companyCode && r.status === RECEIPT_STATUS.approved)
+    .map((r) => {
+      const unallocated = !(paise(r.balance) > 0);
+      return { r, unallocated, held: unallocated ? paise(r.amount) : paise(r.balance) };
+    })
+    .filter((x) => x.held > 0)
+    .sort((a, b) => String(a.r.date).localeCompare(String(b.r.date)) || String(a.r.srNo).localeCompare(String(b.r.srNo)));
+  const plans = previewAllocation(
+    open.map(({ r, held }) => ({ companyCode: r.companyCode, sanctionNo: un(r.sanctionNo), customer: un(r.customerCode), date: r.date, amount: held / 100 })),
+    dues,
+    asOf,
+  );
+  return open.map(({ r, unallocated, held }, i) => {
+    // What SAP would apply to dues (an advance parked from this receipt is still its excess).
+    const toDues = Math.min(held, Math.max(0, paise(plans[i].allocated) - paise(plans[i].advance)));
+    return {
       id: r.id,
       srNo: r.srNo || r.id,
       companyCode: r.companyCode,
@@ -93,10 +129,15 @@ export const receiptsOf = (s, companyCode) =>
       utrNo: r.utrNo || "",
       status: r.status,
       amount: paise(r.amount),
-      remaining: paise(r.balance),
+      held,
+      dues: toDues,
+      remaining: held - toDues,
+      unallocated,
       // The row's key, to reduce its ZbAmt at the checker's Approve.
       sapKey: r.sapKey,
-    }));
+    };
+  });
+}
 
 /* ---------------- the request table: ZFS_LAS_WEB_T014 ---------------- */
 
@@ -227,7 +268,7 @@ export function requestsFromRows(rows, disbursements = [], flows = []) {
 const holding = (r) => ({ ...r, total: r.allocated });
 
 /* Everything the screens and the decisions work on, read from SAP now. */
-export async function readPrepaymentBook(s, { companyCode }, { allocation, master, request }) {
+export async function readPrepaymentBook(s, { companyCode, asOf }, { allocation, master, request }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
   const where = `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`;
   const [rows, types, prepays] = await Promise.all([
@@ -289,7 +330,16 @@ export async function readPrepaymentBook(s, { companyCode }, { allocation, maste
   const requests = requestsFromRows(prepays, disbursements, flows).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // The pending requests hold their receipts (what their approval takes).
   const pending = requests.filter((r) => r.status === PREPAY_STATUS.pending || r.status === "mixed").map(holding);
-  return { disbursements, flows, receipts: receiptsOf(s, companyCode), requests, pending };
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(text(asOf)) ? text(asOf) : todayIndia();
+  // The dues the queue pays, kept to work the receipts out again as of a request's own date.
+  const queue = queueFlows(s, rows);
+  return { disbursements, flows, receipts: receiptsOf(s, companyCode, queue, at), requests, pending, asOf: at, queue };
+}
+
+/* The book with its receipts worked out as of a request's own Prepayment Date. */
+function asOfDate(s, book, companyCode, date) {
+  const at = date || book.asOf;
+  return at === book.asOf ? book : { ...book, asOf: at, receipts: receiptsOf(s, companyCode, book.queue, at) };
 }
 
 /* The form as the screen sends it (rupees) → as the rules take it (paise). */
@@ -400,7 +450,7 @@ const submitting = new Set();
 export async function submitPrepayment(s, u, b, services) {
   // The role and the request's shape, on a throwaway copy, before SAP is read.
   command(structuredClone(s), u, "prepaymentSubmit", b);
-  const book = await readPrepaymentBook(s, { companyCode: text(b.companyCode) }, services);
+  const book = await readPrepaymentBook(s, { companyCode: text(b.companyCode), asOf: text(b.prepaymentDate) }, services);
   const { ctx, d, f, w } = checkedPrepayment(book, b);
   // A request pushed back to the maker is edited and resubmitted, not raised again.
   const back = book.requests.find((p) => p.status === PREPAY_STATUS.pushedBack && p.disbursementNo === d.disbursementNo);
@@ -524,8 +574,10 @@ function requestToDecide(book, u, id, approving) {
 const deciding = new Set();
 export async function approvePrepayment(s, u, b, services) {
   command(structuredClone(s), u, "prepaymentApprove", b);
-  const book = await readPrepaymentBook(s, { companyCode: text(String(b.id).split("/")[0]) }, services);
-  const r = requestToDecide(book, u, b.id, true);
+  const companyCode = text(String(b.id).split("/")[0]);
+  const read = await readPrepaymentBook(s, { companyCode }, services);
+  const r = requestToDecide(read, u, b.id, true);
+  const book = asOfDate(s, read, companyCode, r.prepaymentDate);
   if (deciding.has(r.id)) throw new DomainError(`Prepayment ${r.prepaymentNo} is already being decided. Wait for it to finish.`, 409);
   deciding.add(r.id);
   try {
@@ -611,9 +663,12 @@ export const pushBackPrepayment = (s, u, b, services) => decideWithRemarks(s, u,
  */
 export async function resubmitPrepayment(s, u, b, services) {
   command(structuredClone(s), u, "prepaymentResubmit", b);
-  const book = await readPrepaymentBook(s, { companyCode: text(String(b.id).split("/")[0]) }, services);
-  const r = book.requests.find((x) => x.id === text(b.id));
+  const companyCode = text(String(b.id).split("/")[0]);
+  const read = await readPrepaymentBook(s, { companyCode }, services);
+  const r = read.requests.find((x) => x.id === text(b.id));
   if (!r) throw new DomainError(`Prepayment ${b.id} was not found.`, 404);
+  // Its Prepayment Date is fixed: the receipts' excess as of it.
+  const book = asOfDate(s, read, companyCode, r.prepaymentDate);
   if (r.status !== PREPAY_STATUS.pushedBack) throw new DomainError(`Prepayment ${r.prepaymentNo} is not pushed back to the maker, so it cannot be resubmitted. Refresh the list.`, 409);
   const { ctx, d, f, w } = checkedPrepayment(book, { ...b, companyCode: r.companyCode, disbursementNo: r.disbursementNo, prepaymentDate: r.prepaymentDate, prepaymentType: r.prepaymentType });
 
@@ -819,8 +874,13 @@ async function postPrepayment({ dealItem, receipt: receiptService }, d, request,
     const path = receiptPath(r.sapKey);
     const read = await sapRequest(receiptService, "GET", path);
     if (read.status !== 200) await fail(`SAP did not return receipt ${r.srNo}: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`, read.status === 502 ? 503 : 502);
-    if (cents(read.body.ZbAmt) !== cents(use.balanceBefore)) await fail(`receipt ${r.srNo}'s balance changed in SAP since it was read. Try again.`, 409);
-    const left = Math.round((use.balanceBefore - use.amount) * 100) / 100;
+    /* What it holds in SAP must still be what the excess was worked out on: its ZbAmt, or, never
+       allocated, ZbAmt initial (all of the Amount). It keeps the dues' part: ZbAmt becomes what it
+       held less what the prepayment takes, so a later allocation still pays the dues from it. */
+    const sapHeld = r.unallocated ? (cents(read.body.ZbAmt) === 0 && read.body.ZaFull !== true ? r.held : -1) : read.body.ZaFull === true ? -1 : cents(read.body.ZbAmt);
+    if (sapHeld !== r.held) await fail(`receipt ${r.srNo}'s balance changed in SAP since it was read (it may have been allocated meanwhile). Try again.`, 409);
+    if (cents(use.amount) > r.remaining) await fail(`receipt ${r.srNo} has only ${(r.remaining / 100).toFixed(2)} left after its dues, less than the ${Number(use.amount).toFixed(2)} this prepayment takes.`, 409);
+    const left = (r.held - cents(use.amount)) / 100;
     const res = await sapRequest(receiptService, "PATCH", path, "", { ZbAmt: left, ZaFull: left <= 0 }, { "if-match": read.body["@odata.etag"] || "*" });
     if (res.status < 200 || res.status > 299) await fail(`SAP did not reduce receipt ${r.srNo}'s balance: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 412 ? 409 : 502);
     reduced.push({ path, srNo: r.srNo, before: read.body });

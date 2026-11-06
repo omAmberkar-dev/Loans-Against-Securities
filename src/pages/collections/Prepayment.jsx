@@ -33,6 +33,7 @@ import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
+import { RemarksDialog } from "../../components/RemarksDialog.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -182,11 +183,13 @@ export function Prepayment() {
         }),
       );
   }, []);
+  /* The book as of the Prepayment Date (human, 2026-11-05): each receipt's Balance Amount is its
+     excess once the dues on or before that date are kept for (server: receiptsOf). */
   async function load(companyCode = f.companyCode) {
     if (!companyCode) return setBook({ ...EMPTY_BOOK, loading: false });
     setBook((b) => ({ ...b, loading: true, error: "" }));
     try {
-      const r = await getPrepaymentBook(companyCode);
+      const r = await getPrepaymentBook(companyCode, f.keyDate);
       setBook({
         disbursements: r.disbursements || [],
         flows: r.flows || [],
@@ -202,7 +205,7 @@ export function Prepayment() {
   }
   useEffect(() => {
     load();
-  }, [f.companyCode]);
+  }, [f.companyCode, f.keyDate]);
 
   const ready = !book.loading && !book.error && book.for === f.companyCode;
   const base = {
@@ -243,6 +246,8 @@ export function Prepayment() {
      (its disbursements, i.e. approved drawdowns, with their customer and sanction, and any
      number a receipt names), every one usable at once: a customer chosen narrows the
      sanctions and disbursements offered, a sanction chosen the disbursements. */
+  /* Every approved receipt is listed (human, 2026-11-05), its Balance Amount the excess after
+     its dues (0 when all of it is kept for them); only one with an excess can Repay. */
   const rows = all.filter(
     (r) =>
       (!f.customer || r.customer === f.customer) &&
@@ -617,6 +622,8 @@ export function Prepayment() {
                     ? "A maker raises a prepayment."
                     : !f.keyDate
                       ? "Select the Prepayment Date first."
+                      : !(r.remaining > 0)
+                        ? "Nothing left to prepay: all of this receipt is kept for its dues on or before the Prepayment Date."
                       : !r.choices.length
                         ? "No disbursement this receipt can pay has principal due after the Prepayment Date."
                         : "";
@@ -672,6 +679,14 @@ export function Prepayment() {
                 numeric: true,
                 render: (r) => money(r.amount),
                 export: (r) => r.amount / 100,
+              },
+              {
+                // What SAP's allocation takes of it first: the dues on or before the Prepayment Date.
+                key: "dues",
+                label: head("Kept for Dues"),
+                numeric: true,
+                render: (r) => (r.dues ? money(r.dues) : ""),
+                export: (r) => (r.dues || 0) / 100,
               },
               {
                 key: "remaining",
@@ -1305,7 +1320,6 @@ export function PrepaymentForm({
   );
   // The checker's decision that needs remarks: "reject" or "pushBack".
   const [deciding, setDeciding] = useState(null);
-  const [reason, setReason] = useState("");
   // A saved Custom Allocation: the maker's amount on each due, from its T014 rows.
   const [custom, setCustom] = useState(
     () =>
@@ -1509,19 +1523,11 @@ export function PrepaymentForm({
       sending.current = false;
     }
   }
-  /* Reject or Push Back: the remarks are required; SAP saves them with the status in one
-     PATCH, so a failure changes neither. */
-  async function decideWithRemarks() {
-    const why = reason.trim();
-    if (why.length < 10)
-      return setState((s) => ({
-        ...s,
-        error:
-          deciding === "pushBack"
-            ? "Give push back remarks of at least 10 characters - they tell the maker what to change."
-            : "Give a reason of at least 10 characters - it is the only record of why it was rejected.",
-      }));
-    if (sending.current) return;
+  /* Reject or Push Back, from the remarks pop-up (RemarksDialog: 10 to 200 characters, as the
+     server checks them); SAP saves them with the status in one PATCH, so a failure changes
+     neither. A refusal is thrown back to the pop-up, which shows it and keeps the remarks. */
+  async function decideWithRemarks(why) {
+    if (sending.current) throw new Error("A decision is already being sent.");
     sending.current = true;
     setState({ busy: true, error: "", notice: "" });
     try {
@@ -1532,7 +1538,8 @@ export function PrepaymentForm({
       );
       onDone();
     } catch (e) {
-      setState({ busy: false, error: e.message, notice: "" });
+      setState({ busy: false, error: "", notice: "" });
+      throw e;
     } finally {
       sending.current = false;
     }
@@ -2102,42 +2109,23 @@ export function PrepaymentForm({
           </>
         )}
       </div>
+      {/* Reject and Pushback ask for their remarks in their own pop-up (human, 2026-11-05),
+          over this view; SAP saves them with the status in one PATCH. */}
       {deciding && (
-        <div className="pp-reject">
-          <label className="field">
-            <span>
-              {deciding === "pushBack"
-                ? "Pushback Remarks"
-                : "Rejection Reason"}
-              <em> *</em>
-            </span>
-            <textarea
-              aria-label={
-                deciding === "pushBack"
-                  ? "Pushback Remarks"
-                  : "Rejection Reason"
-              }
-              maxLength={200}
-              rows={3}
-              placeholder={
-                deciding === "pushBack"
-                  ? "What the maker should change before resubmitting (10 to 200 characters)"
-                  : "Reason for rejecting this prepayment (10 to 200 characters)"
-              }
-              value={reason}
-              onChange={(e) => (
-                setReason(e.target.value),
-                setState((s) => ({ ...s, error: "" }))
-              )}
-            />
-            <small className="ra-muted">{reason.length} / 200</small>
-          </label>
-          {state.error && (
-            <p className="pp-warn" role="alert">
-              {state.error}
-            </p>
-          )}
-        </div>
+        <RemarksDialog
+          kind={deciding === "pushBack" ? "pushback" : "reject"}
+          record={`prepayment ${saved.prepaymentNo || ""}`.trim()}
+          label={deciding === "pushBack" ? "Pushback Remarks" : "Rejection Reason"}
+          placeholder={
+            deciding === "pushBack"
+              ? "What the maker should change before resubmitting (10 to 200 characters)"
+              : "Reason for rejecting this prepayment (10 to 200 characters)"
+          }
+          minLength={10}
+          maxLength={200}
+          onSubmit={decideWithRemarks}
+          onClose={() => setDeciding(null)}
+        />
       )}
       <footer className="modal-foot ra-foot">
         <small />
@@ -2153,35 +2141,7 @@ export function PrepaymentForm({
           {ro ? (
             pendingReview &&
             decide &&
-            (deciding ? (
-              <>
-                <Button
-                  type="button"
-                  secondary
-                  onClick={() => (
-                    setDeciding(null),
-                    setReason(""),
-                    setState((s) => ({ ...s, error: "" }))
-                  )}
-                  disabled={state.busy}
-                >
-                  No, go back
-                </Button>
-                <Button
-                  type="button"
-                  onClick={decideWithRemarks}
-                  loading={state.busy}
-                >
-                  {deciding === "pushBack"
-                    ? state.busy
-                      ? "Pushing back…"
-                      : "Yes, Pushback"
-                    : state.busy
-                      ? "Rejecting…"
-                      : "Yes, Reject"}
-                </Button>
-              </>
-            ) : (
+            (
               <>
                 <Button
                   type="button"
@@ -2222,7 +2182,7 @@ export function PrepaymentForm({
                   {state.busy ? "Approving…" : "Approve"}
                 </Button>
               </>
-            ))
+            )
           ) : review ? (
             <>
               <Button

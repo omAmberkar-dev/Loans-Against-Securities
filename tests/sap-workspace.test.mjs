@@ -178,3 +178,18 @@ test("a cashflow line is Paid once its T008 due has nothing left, Unpaid otherwi
   assert.equal(flowSettlement(flow, []), "unpaid");
   assert.equal(flowSettlement(flow, null), null);
 });
+
+test("a cashflow line's Paid and Balance come from its T008 due (human, 2026-11-05)", async () => {
+  const { flowPayment } = await import("../server/integrations/sap/allocation.mjs");
+  const flow = { companyCode: "9990", deal: "70000008", flowType: "1200", paymentDate: "2026-11-30", dueDate: "2026-11-30", amount: 1500 };
+  const due = (paid, over = {}) => ({ Zbukrs: "9990", ZdisburseRfha: "0070000008", Zflow: "1200", ZpayDate: "2026-11-30", Zamt: 1500, ZaAmt: paid, ...over });
+  assert.deepEqual(flowPayment(flow, [due(1500)]), { settlement: "paid", paid: 1500, balance: 0 });
+  assert.deepEqual(flowPayment(flow, [due(500.25)]), { settlement: "partial", paid: 500.25, balance: 999.75 });
+  assert.deepEqual(flowPayment(flow, [due(0)]), { settlement: "unpaid", paid: 0, balance: 1500 });
+  // Paid: the whole amount, balance 0, even when SAP marked it full on less or holds an advance.
+  assert.deepEqual(flowPayment(flow, [due(1800, { ZaFull: true })]), { settlement: "paid", paid: 1500, balance: 0 });
+  assert.deepEqual(flowPayment(flow, [due(1400, { ZaFull: true })]), { settlement: "paid", paid: 1500, balance: 0 });
+  // No due in T008: nothing paid, all of it left; T008 unreadable: nothing claimed.
+  assert.deepEqual(flowPayment(flow, []), { settlement: "unpaid", paid: 0, balance: 1500 });
+  assert.deepEqual(flowPayment(flow, null), { settlement: null, paid: null, balance: null });
+});

@@ -241,13 +241,47 @@
   align-items: center;
   gap: 8px;
 }
-/* The body is the shared detail sections (.detail-section / .details-grid), and the
-   checker's remarks a shared .field: nothing drawn only for this pop-up. */
-.dd-remarks textarea {
-  resize: vertical;
+/* The body is the shared detail sections (.detail-section / .details-grid) under two sub-tabs,
+   Drawdown Details and Fees & Charges (human, 2026-11-05); the checker's remarks are asked for
+   in their own pop-up (components/RemarksDialog.jsx), never in the body. */
+/* The fees are a titled card, as the details' cards are, with short rows (FeeSummary compact)
+   and columns sized to their content; on this tab the whole pop-up shrinks to them (below). */
+.modal.wide .dd-approval .dd-fees {
+  align-self: start;
 }
-/* Compact (human, 2026-10-29: no blank space): a summary strip, then two columns of cards,
-   each card two label / value columns, so no section leaves a row half empty. */
+.modal.wide .dd-approval .dd-fees > h3 {
+  margin: 0;
+  padding: 7px 12px;
+  font-size: var(--text-sm, 13px);
+  letter-spacing: 0.02em;
+}
+.dd-approval .dd-fees .detail-section-body {
+  padding: 10px 12px;
+}
+.dd-approval .dd-fees .fee-summary-compact table {
+  width: 100%;
+  table-layout: auto;
+}
+.dd-approval .dd-fees .fee-summary-compact :is(th, td):nth-child(1) {
+  width: 45%;
+}
+.dd-approval .dd-fees .fee-summary-compact :is(th, td):nth-child(2) {
+  width: 16%;
+  white-space: nowrap;
+}
+/* An Approve SAP or the server refused, at the top of the body. */
+.dd-error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--red, #c62828);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--red-soft, #fdecea);
+  color: var(--red-ink, var(--red, #c62828));
+  font-size: var(--text-sm, 13px);
+}
+/* Compact (human, 2026-10-29: no blank space; 2026-11-05: "a good view"): a summary strip, the
+   two sub-tabs, then two columns of cards, each card three label / value columns, so every card
+   is two even rows and the columns end level; slim card headings. */
 .dd-approval {
   display: grid;
   gap: 8px;
@@ -255,14 +289,21 @@
 .dd-approval .detail-section {
   margin: 0;
 }
-.dd-approval .details-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
+/* Scoped under the preview dialog so the shared preview grid (uniform.css, auto-fit 150px) does not win. */
+.modal.wide .dd-approval .detail-section .details-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
-.dd-approval .detail-section > h3 {
-  margin-bottom: 4px;
+.modal.wide .dd-approval .dd-cols .detail-section > h3 {
+  margin: 0;
+  padding: 7px 12px;
+  font-size: var(--text-sm, 13px);
+  letter-spacing: 0.02em;
+}
+.dd-approval .details-grid dt {
+  margin-bottom: 2px;
 }
 .dd-strip {
   display: grid;
@@ -300,34 +341,16 @@
   display: grid;
   gap: 8px;
 }
-/* Fees & Charges and the checker's remarks on one row: the fees table the wider part, the
-   remarks box as tall as the fees beside it. */
-.dd-bottom {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 8px 12px;
-  align-items: stretch;
-}
-.dd-bottom .dd-fees .detail-section-body {
-  padding: 6px 8px;
-}
-.dd-bottom .dd-remarks {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-}
-.dd-bottom .dd-remarks textarea {
-  flex: 1 1 auto;
-  min-height: 64px;
-}
 @media (max-width: 760px) {
   .dd-strip,
   .dd-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dd-cols,
-  .dd-bottom {
+  .modal.wide .dd-approval .detail-section .details-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .dd-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -364,6 +387,11 @@
    width, so the values sit near their labels rather than across a wide gap. */
 .modal.wide.preview:has(.dd-approval) {
   --modal-max: min(var(--preview-wide), 1040px);
+}
+/* On Fees & Charges the pop-up shrinks (styles/uniform.css .approval-fees): the strip tighter. */
+.modal.wide.preview:has(.dd-approval .approval-fees:not([hidden])) .dd-strip {
+  grid-template-columns: 1fr 0.6fr 1.8fr 1fr;
+  gap: 10px;
 }
 .ld-modal .ld-facility {
   margin: 0;

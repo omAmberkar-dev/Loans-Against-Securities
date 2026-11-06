@@ -133,9 +133,8 @@ export const partnerOf = (d) => ({
 export const activeFlowsOf = (d) =>
   (d._Flow || [])
     .filter(
-      (f) =>
-        !d.ActiveActivity ||
-        String(f.FinancialInstrumentActivity) === String(d.ActiveActivity),
+      (f, _, all) =>
+        String(f.FinancialInstrumentActivity ?? "") === activeActivityOf(d, all),
     )
     .toSorted(
       (a, b) =>
@@ -143,6 +142,46 @@ export const activeFlowsOf = (d) =>
           String(b.FinTransFlowPaymentDate),
         ) || Number(a.FinTransFlowNumber) - Number(b.FinTransFlowNumber),
     );
+/** The active activity: the deal's own, else (a deal read from LAS's services, which do not
+    name it) the latest activity its flows carry, so a replaced activity's flows are not listed twice. */
+function activeActivityOf(d, flows) {
+  if (d.ActiveActivity) return String(d.ActiveActivity);
+  const numbers = flows.map((f) => Number(f.FinancialInstrumentActivity)).filter(Number.isFinite);
+  return numbers.length ? String(Math.max(...numbers)) : String(flows[0]?.FinancialInstrumentActivity ?? "");
+}
+
+/*
+ * The Cash Flow tab's rows (human, 2026-11-05: "the cash flow tab ... should be filled"). SAP's
+ * Transaction set carries every column; the TreasuryFlow service a drawdown is read from has no
+ * calculation period or rate, so for an interest flow they are worked out as FTR_DISPLAY shows
+ * them: the period runs from the previous interest payment (the first from the start of term,
+ * else the disbursement) to this one, at the deal's interest rate. A value SAP gave is kept.
+ */
+const INTEREST_CATEGORY = "20";
+const isInterestFlow = (f) =>
+  String(f.FinTransFlowCategory ?? "").trim() === INTEREST_CATEGORY ||
+  String(f.FinTransFlowType ?? "").trim() === "1200";
+export function cashFlowRowsOf(d) {
+  const flows = activeFlowsOf(d);
+  const paidOut = flows.find((f) => String(f.FinTransFlowCategory ?? "").trim() === "10");
+  let from = d.TermStartDate || paidOut?.FinTransFlowPaymentDate || "";
+  return flows.map((f) => {
+    if (!isInterestFlow(f)) return f;
+    const row = {
+      ...f,
+      CalculationPeriodStartDate: f.CalculationPeriodStartDate || from,
+      CalculationPeriodEndDate: f.CalculationPeriodEndDate || f.FinTransFlowPaymentDate || "",
+      ConditionPercentageRate:
+        f.ConditionPercentageRate ?? (d.InterestRate == null || d.InterestRate === "" ? undefined : d.InterestRate),
+    };
+    from = row.CalculationPeriodEndDate || from;
+    return row;
+  });
+}
+/** A rate as SAP prints it, blank when there is none (never 0.0000000 on a flow with no rate). */
+export const rateText = (value) =>
+  value == null || value === "" || !Number.isFinite(Number(value)) ? "" : percent(value);
+
 /** Other Flows tab: additional flows (flow category 90). */
 export const otherFlowsOf = (d) =>
   activeFlowsOf(d).filter((f) => f.FinTransFlowCategory === "90");

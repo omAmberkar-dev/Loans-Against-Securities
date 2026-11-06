@@ -94,10 +94,11 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdrawdown_o4_api/srvd_a2x/sap/zfs_sd_lasdrawdown/0001",
-      "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No. StatusProperty: the service's status field name, empty while it has none (removed 2026-10-08); set it (e.g. \"status\") when it is back",
+      "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No. StatusProperty: the service's status field name, empty while it has none (removed 2026-10-08); set it (e.g. \"status\") when it is back. RepaymentTypeProperty: the Principal Repayment Type field (keys 01 Installment, 02 Bullet, 03 EMI, 04 User Defined); empty while LasDrawdown has none ($metadata 2026-11-06), so it is not sent; set it to SAP's field name once the ABAP team adds it",
       "defaults": {
         "StatusProperty": "Status",
-        "RemarksProperty": "Remark"
+        "RemarksProperty": "Remark",
+        "RepaymentTypeProperty": ""
       }
     },
     "trmIrate": {

@@ -45,6 +45,10 @@ export const INTEREST_CATEGORIES = { 1: "Fixed", 2: "Variable" };
 export const DRAWDOWN_FREQUENCIES = { "01": "Monthly", "02": "Quarterly", "03": "Semi-Annually", "04": "Annually", "05": "End of Term" };
 export const CALC_METHODS = { 3: "ACT/365", 4: "ACT/366", 6: "ACT/ACTY" };
 export const MONTH_END = { "01": "Yes", "02": "No" };
+/* Principal Repayment Type (human, 2026-11-06), required on every drawdown. The keys are
+   what LasDrawdown is sent once SAP has the field (lasDrawdown.defaults.RepaymentTypeProperty,
+   empty until then). Recorded only: the TRM deal is created as before, whatever is chosen. */
+export const REPAYMENT_TYPES = { "01": "Installment", "02": "Bullet", "03": "EMI", "04": "User Defined" };
 const isKey = (map, v) => typeof v === "string" && Object.hasOwn(map, v);
 /* A stored value → its key for SAP; undefined for anything not in the list. */
 export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === value);
@@ -53,8 +57,8 @@ export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === val
  * the rate within the bounds a sanction's rate has, the interest category, frequency,
  * calculation method and month end as SAP's codes, and SAP's loan product type
  * (ZFS_SD_TRMMASTER, 3 characters) when one is sent. LAS itself still accrues on its
- * own day basis whatever the calculation method. The loan keeps its sanction's
- * repayment type: the popup has none.
+ * own day basis whatever the calculation method. The Principal Repayment Type is recorded
+ * on the drawdown; LAS's own schedule still follows its sanction's repayment type.
  *
  * As in SAP, every drawdown is its own TRM deal on its own terms (irate.mjs): a credit
  * line's further drawdown may carry a different rate or frequency from the ones before it
@@ -72,6 +76,7 @@ function drawdownTerms(s, p, b) {
   check(isKey(DRAWDOWN_FREQUENCIES, b.frequency), "Select an interest frequency.");
   check(isKey(CALC_METHODS, b.interestCalc), "Select the interest calculation method.");
   check(isKey(MONTH_END, b.monthEnd), "Say whether the drawdown is month end.");
+  check(isKey(REPAYMENT_TYPES, b.repaymentType), "Select the principal repayment type.");
   const productType = String(b.productType ?? "").trim().toUpperCase();
   check(!productType || /^[A-Z0-9]{1,3}$/.test(productType), "Select a product type from SAP's list.");
   const terms = {
@@ -83,6 +88,7 @@ function drawdownTerms(s, p, b) {
     frequency: DRAWDOWN_FREQUENCIES[b.frequency],
     interestCalc: CALC_METHODS[b.interestCalc],
     monthEnd: MONTH_END[b.monthEnd],
+    repaymentType: REPAYMENT_TYPES[b.repaymentType],
   };
   return terms;
 }

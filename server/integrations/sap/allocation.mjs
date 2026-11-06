@@ -76,19 +76,41 @@ export const flowRemaining = (r) => Math.max(0, -flowBalance(r));
  * approved receipt is allocated): "paid" with nothing left, "partial" with some paid and some
  * left, else "unpaid"; null when the dues could not be read (`rows` null), so nothing is claimed.
  */
-export function flowSettlement(flow, rows) {
-  if (!Array.isArray(rows)) return null;
+/* The T008 due of a TRM flow: same deal, flow type and pay or due date (and company code). */
+function dueOfFlow(flow, rows) {
   const day = (v) => text(v).slice(0, 10);
-  const due = rows.find(
+  return rows.find(
     (r) =>
       unpadded(r.ZdisburseRfha) === unpadded(flow.deal) &&
       text(r.Zflow) === text(flow.flowType) &&
       (!flow.companyCode || text(r.Zbukrs) === text(flow.companyCode)) &&
       ((day(r.ZpayDate) && day(r.ZpayDate) === day(flow.paymentDate)) || (day(r.ZdueDate) && day(r.ZdueDate) === day(flow.dueDate))),
   );
+}
+export function flowSettlement(flow, rows) {
+  if (!Array.isArray(rows)) return null;
+  const due = dueOfFlow(flow, rows);
   if (!due || !(paise(due.Zamt) > 0)) return "unpaid";
   if (flowRemaining(due) === 0) return "paid";
   return flowAllocated(due) > 0 ? "partial" : "unpaid";
+}
+/*
+ * What approved receipts have paid of a TRM flow and what is left of it, in rupees (human,
+ * 2026-11-05: the cashflow's Paid and Balance columns), by its status from T008 against the
+ * flow's Amount: Paid shows the whole amount and a balance of 0; Part paid shows the allocated
+ * amount and the amount less it; Unpaid (or no due in T008) nothing paid and the whole amount
+ * left. All null when the dues could not be read (`rows` null), so nothing is claimed.
+ */
+export function flowPayment(flow, rows) {
+  if (!Array.isArray(rows)) return { settlement: null, paid: null, balance: null };
+  const settlement = flowSettlement(flow, rows);
+  const amount = Math.abs(paise(flow.amount));
+  if (settlement === "paid") return { settlement, paid: amount / 100, balance: 0 };
+  if (settlement === "partial") {
+    const paid = Math.min(Math.max(0, flowAllocated(dueOfFlow(flow, rows))), amount);
+    return { settlement, paid: paid / 100, balance: (amount - paid) / 100 };
+  }
+  return { settlement, paid: 0, balance: amount / 100 };
 }
 /* A company code's dues (T008), for flowSettlement; null when SAP cannot be read. */
 export const readCompanyDues = (allocation, companyCode) =>
@@ -163,6 +185,10 @@ export async function readBook(s, { companyCode }, { allocation }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
   const filter = `Zbukrs eq '${quote(companyCode)}'`;
   const rows = await readAll(allocation, ALLOCATION_SET, `$filter=${encodeURIComponent(filter)}`, "dues");
+  return queueFlows(s, rows);
+}
+/* T008 rows → the dues the allocation queue pays (a T012 priority; open, or holding an advance). */
+export function queueFlows(s, rows) {
   const firstDates = new Map();
   for (const r of rows) {
     const d = unpadded(r.ZdisburseRfha),

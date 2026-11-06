@@ -6,8 +6,8 @@
  *                allocates future dues, L-782/L-786); Customer, then
  *                Sanction No., then Disbursement No., each narrowing the next. Every change
  *                applies at once to both tabs and to the header totals.
- *   To Be Allocated  approved receipts dated on or before the allocation date with something
- *                left (T007), not cancelled or written off. A receipt with no open due of its
+ *   To Be Allocated  every approved receipt (human, 2026-11-05), not cancelled or written off;
+ *                one dated after the allocation date or with nothing left (T007) says why. A receipt with no open due of its
  *                own scope on or before the allocation date cannot be picked (it says why);
  *                its balance stays on it (ZbAmt) for a later date. Allocate (one receipt)
  *                or Allocate selected (several) shows SAP's queue and asks to confirm.
@@ -272,15 +272,14 @@ export function ReceiptAllocation() {
     (!f.sanction || un(x.sanctionNo) === f.sanction) &&
     (!f.disbursement || un(x.disbursementNo) === f.disbursement);
   const why = (r) =>
-    bookReady ? blockReason(queueReceipt(r), flows, asOf) : "";
+    !(paise(r.remaining) > 0)
+      ? "Nothing left to allocate"
+      : bookReady
+        ? blockReason(queueReceipt(r), flows, asOf)
+        : "";
+  // Every approved receipt (human, 2026-11-05); one dated after the allocation date says so.
   const pending = receipts
-    .filter(
-      (r) =>
-        r.status === RECEIPT_STATUS.approved &&
-        paise(r.remaining) > 0 &&
-        inCriteria(r) &&
-        String(r.date) <= asOf,
-    )
+    .filter((r) => r.status === RECEIPT_STATUS.approved && inCriteria(r))
     .map((r) => {
       const blocked = why(r);
       return {

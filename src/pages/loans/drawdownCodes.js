@@ -21,6 +21,14 @@ export const CALC_METHODS = [
   { value: "6", label: "ACT/ACTY" },
 ];
 export const MONTH_END = { yes: "01", no: "02" };
+/* Principal Repayment Type (human, 2026-11-06): required, no default. Mirrors REPAYMENT_TYPES
+   in server/services/commands/loans.mjs. */
+export const REPAYMENT_TYPES = [
+  { value: "01", label: "Installment" },
+  { value: "02", label: "Bullet" },
+  { value: "03", label: "EMI" },
+  { value: "04", label: "User Defined" },
+];
 
 /* A key → its value; a stored value ("Monthly") is shown as it is. */
 export const labelOf = (list, v) => list.find((o) => o.value === v)?.label || v;

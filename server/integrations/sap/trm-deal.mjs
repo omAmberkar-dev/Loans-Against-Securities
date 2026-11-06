@@ -101,6 +101,37 @@ async function readSecurityDeal(service, { companyCode, deal }) {
   return null;
 }
 
+/*
+ * A purchase deal's Cash Flow tab (human, 2026-11-05: "in the application and sanction ... the
+ * cash flow when i click on the transaction number it is empty"): SecurityDeal carries no flows,
+ * so they are read from TreasuryFlow (trmFlowPost) by the number as given, then zero-padded.
+ * When SAP holds none there, or refuses, the purchase payment the deal itself carries is listed
+ * as its one flow (money out on the payment date), so the tab shows what SAP holds of the deal.
+ */
+async function securityDealFlows(services, { companyCode, deal }, record) {
+  if (services.flows) {
+    const types = services.master ? await readFlowTypes(services.master).catch(() => new Map()) : new Map();
+    for (const number of new Set([deal, padded(deal), record.FinancialTransaction])) {
+      const rows = await readTransactionFlows(services.flows, { companyCode, deal: number }, types).catch(() => null);
+      if (rows?.length) return rows;
+    }
+  }
+  if (record.PaymentAmount == null || record.PaymentAmount === "") return [];
+  return [
+    {
+      FinancialInstrumentActivity: "1",
+      FinTransFlowNumber: "1",
+      FinTransFlowCategory: "10",
+      FinTransFlowType: "",
+      FinTransFlowTypeName: "Purchase payment",
+      FinTransFlowPaytAmt: Math.abs(Number(record.PaymentAmount) || 0),
+      FinTransFlowPaytAmtDirection: "-",
+      FinTransFlowPaytAmtCrcy: record.PaymentCurrency || "",
+      FinTransFlowPaymentDate: record.FinTransFlowPaymentDate || record.FinTransPositionValueDate || record.ContractDate || "",
+    },
+  ];
+}
+
 /* The deal from the services LAS made it with, under the Transaction set's names. */
 async function readFromLasServices(services, { companyCode, deal }) {
   const res = await sapRequest(services.instrument, "GET", instrumentPath(companyCode, deal));
@@ -164,7 +195,7 @@ export async function readTrmDeal(services, input) {
   } catch (e) {
     if (e.status !== 404 || !services.securityDeal) throw e;
     const deal = await readSecurityDeal(services.securityDeal, key);
-    if (deal) return { source: "securityDeal", deal };
+    if (deal) return { source: "securityDeal", deal: { ...deal, _Flow: await securityDealFlows(services, key, deal) } };
     throw e;
   }
 }

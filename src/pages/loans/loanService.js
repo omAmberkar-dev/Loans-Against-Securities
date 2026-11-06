@@ -99,6 +99,7 @@ export async function createDrawdown(facility, form) {
     frequency: form.frequency,
     interestCalc: form.calcMethod,
     monthEnd: form.monthEnd,
+    repaymentType: form.repaymentType,
     // Fee/Charges rows (flow type code, plain amount, date); none is an empty list.
     fees: form.fees || [],
   });
@@ -117,6 +118,7 @@ export async function resubmitDrawdown(request, form) {
     frequency: form.frequency,
     interestCalc: form.calcMethod,
     monthEnd: form.monthEnd,
+    repaymentType: form.repaymentType,
   });
   return { requestId: request.requestId || request.id, message: r.message || "" };
 }

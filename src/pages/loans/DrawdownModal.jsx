@@ -8,8 +8,8 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
-import { date } from "../../utils/format.js";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "./drawdownCodes.js";
+import { date, localDay } from "../../utils/format.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_TYPES } from "./drawdownCodes.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
@@ -33,7 +33,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     [types, setTypes] = useState({ loading: true, list: [], error: "" }),
     [form, setForm] = useState(() => ({
       productType: request?.productType || "",
-      startDate: request?.startDate || "",
+      /* A new drawdown starts today, or on the facility's start if that is later (as the drawdown
+         form does), so the Fees & Charges Date defaults to it at once (human, 2026-11-05). */
+      startDate: request?.startDate || (facility.startDate && facility.startDate > localDay() ? facility.startDate : localDay()),
       endDate: request?.endDate || "",
       amountText: request ? formatDrawdownAmount(request.amount, request.currency || facility.currency) : "",
       interestCategory: optionValue(INTEREST_CATEGORIES, request?.interestCategory) || INTEREST_CATEGORIES[0].value,
@@ -41,6 +43,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       calcMethod: optionValue(CALC_METHODS, request?.interestCalc) || CALC_METHODS[0].value,
       frequency: optionValue(FREQUENCIES, request?.frequency) || FREQUENCIES[0].value,
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
+      // No default: the maker picks one (a correction keeps its own, when known).
+      repaymentType: optionValue(REPAYMENT_TYPES, request?.repaymentType) || "",
     }));
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
   // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
@@ -99,6 +103,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (!has(INTEREST_CATEGORIES, form.interestCategory)) e.interestCategory = "Required";
     if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
     if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
+    if (!has(REPAYMENT_TYPES, form.repaymentType)) e.repaymentType = "Required";
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
@@ -196,8 +201,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <div className="ld-cols">
           <div className="ld-col">
           <section className="ld-section">
-          <h3>Transaction Details</h3>
-          {/* Company Code, Business Partner and Facility No are in the header above. */}
+          {/* One section, two fields a row (human, 2026-11-05: compact, no half-empty row):
+              Product Type and the amount, then the term, then the currency. Company Code,
+              Business Partner and Facility No are in the header above. */}
+          <h3>Transaction, Amount and Term</h3>
           <div className="ld-grid four">
             <Field size="md" label="Product Type" required>
               <Combo
@@ -225,20 +232,6 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                 err("productType")
               )}
             </Field>
-          </div>
-          </section>
-
-          <section className="ld-section">
-          <h3>Amount and Term</h3>
-          <div className="ld-grid four">
-            <Field size="sm" label="Start Date" required>
-              <input type="date" value={form.startDate} onChange={set("startDate")} />
-              {err("startDate")}
-            </Field>
-            <Field size="sm" label="End Date" required>
-              <input type="date" value={form.endDate} onChange={set("endDate")} />
-              {err("endDate")}
-            </Field>
             <Field size="md" label="Drawdown Amount" required>
               <input
                 className="amount"
@@ -260,7 +253,19 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               {amountLeft && amount.error ? <small className="ld-err">{amount.error}</small> : err("amount")}
               {!errors.amount && overAvailable && <small className="ld-warn">Amount exceeds the facility's available amount.</small>}
             </Field>
+            <Field size="sm" label="Start Date" required>
+              <input type="date" value={form.startDate} onChange={set("startDate")} />
+              {err("startDate")}
+            </Field>
+            <Field size="sm" label="End Date" required>
+              <input type="date" value={form.endDate} onChange={set("endDate")} />
+              {err("endDate")}
+            </Field>
             <Field size="xs" label="Currency" value={facility.currency} readOnly />
+            <Field size="md" label="Principal Repayment Type" required>
+              <Combo label="Principal Repayment Type" options={REPAYMENT_TYPES} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
+              {err("repaymentType")}
+            </Field>
           </div>
           </section>
           </div>
@@ -301,7 +306,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             <section className="ld-section">
               <h3>Fees &amp; Charges</h3>
               {request ? (
-                <FeeSummary fees={fees} highlightTotals />
+                <FeeSummary fees={fees} highlightTotals defaultDate={form.startDate} />
               ) : (
                 <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals principal={amount.value} defaultDate={form.startDate} />
               )}

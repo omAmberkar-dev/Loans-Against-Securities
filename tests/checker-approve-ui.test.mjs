@@ -112,10 +112,16 @@ test("checker Approve: one request, SAP's error keeps it pending, success shows 
   assert.match(review.textContent, /Pending sanction approval/);
   // A little narrower than a detail view: the review width.
   assert.ok(review.classList.contains("wide") && review.classList.contains("preview"));
+  // Two sub-tabs (human, 2026-11-05): Application Details open, Fees & Charges (with its count) beside it.
+  assert.deepEqual([...review.querySelectorAll('.approval-tabs [role="tab"]')].map((t) => t.textContent), ["Application Details", "Fees & Charges1"]);
+  assert.ok(!review.querySelector('[role="tabpanel"][aria-label="Application Details"]').hidden);
+  assert.ok(review.querySelector('[role="tabpanel"][aria-label="Fees & Charges"]').hidden);
+  assert.ok(review.querySelector('[role="tabpanel"][aria-label="Fees & Charges"] table[aria-label="Fees and charges"]'), "the fees on their own tab");
+  assert.equal(review.querySelectorAll("textarea").length, 0, "no remarks box in the view");
   // The maker's Fee/Charge, shown to the checker before approving.
   const feeRow = () => [...review.querySelectorAll('table[aria-label="Fees and charges"] tbody tr td')].map((td) => td.textContent);
   await until(() => feeRow()[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000", "14-10-2026", "Posted on approval"]);
+  assert.deepEqual(feeRow(), ["1901 - Loan: Processing Fees", "15,000.00", "14-10-2026", "Posted on approval"]);
   const approve = button(review, "Approve");
   assert.ok(approve, "Approve shown at stage 30 to a checker");
   // The third decision reads Pushback (it still returns the application to the maker).

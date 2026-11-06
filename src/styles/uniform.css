@@ -744,14 +744,16 @@ code {
    Every data-entry form (Modal wide="form": the sanction form, both drawdown forms, customer
    onboarding…) opens at one width, the sanction form's, never wider than the window; the
    collateral creation form and short reason forms keep their own sizes. On the Fees &
-   Charges tab the dialog narrows to that table, and widens again on Basic Details. */
+   Charges tab the dialog narrows to that table, wide enough that its Flow Type, Basis, Rate,
+   Amount and Date never overlap (human, 2026-11-05: 780px was too narrow), and widens again
+   on Basic Details. */
 .modal.wide.form {
   --modal-max: var(--form-wide);
   width: min(var(--form-wide), 100%);
 }
 .modal.wide.form:has([role="tabpanel"][aria-label="Fees & Charges"]:not([hidden])) {
-  --modal-max: 780px;
-  width: min(780px, 100%);
+  --modal-max: 1000px;
+  width: min(1000px, 100%);
 }
 
 /* ── Sanction pop-ups, each sized to its content (human, 2026-11-03) ──────────────
@@ -909,11 +911,12 @@ code {
   padding-bottom: 4px;
   font-size: var(--text-sm);
 }
-/* The Drawdown Management pop-up a little wider for its two columns (human, 2026-11-03;
-   pages/loans/loans.css .ld-cols); its Fees & Charges tab still narrows to the fee table. */
+/* The Drawdown Management pop-up: two balanced columns of three rows, two fields a row
+   (pages/loans/loans.css .ld-cols), compact (human, 2026-11-05: 1240px left wide gaps); its
+   Fees & Charges tab is the fee table's width (above). */
 .modal.wide.form:has(.ld-modal) {
-  --modal-max: 1240px;
-  width: min(1240px, 100%);
+  --modal-max: 1040px;
+  width: min(1040px, 100%);
 }
 .ld-modal > .modal-body {
   gap: 8px;
@@ -1003,4 +1006,31 @@ code {
   max-width: none;
   overflow: visible;
   text-overflow: clip;
+}
+
+/* ── Approval pop-ups' two sub-tabs (components/ApprovalTabs.jsx; human, 2026-11-05) ──────────
+   The record's details, then its Fees & Charges. A slim tab bar at the left; each panel a grid.
+   On Fees & Charges the whole pop-up shrinks to the fee table: narrower, and only as tall as the
+   fees; back to its own size on the details. */
+.approval-tabs {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.approval-tabs > .tabs.sub.approval-tab-bar {
+  justify-self: start;
+  margin: 0;
+  padding: 3px;
+}
+.approval-tabs > .tabs.sub.approval-tab-bar button {
+  padding: 6px 16px;
+}
+.approval-tabs > .approval-panel:not([hidden]) {
+  display: block;
+  min-width: 0;
+}
+.modal.wide:has(.approval-fees:not([hidden])),
+.modal.wide.preview:has(.approval-fees:not([hidden])) {
+  --modal-max: 760px;
+  width: min(760px, 100%);
 }

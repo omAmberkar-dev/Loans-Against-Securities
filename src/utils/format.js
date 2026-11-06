@@ -42,6 +42,12 @@ export const compact = (n) =>
       ? `${(n / 1e5).toFixed(2)} L`
       : money(n);
 export const day = () => new Date().toISOString().slice(0, 10);
+/* Today on the user's clock: the UTC date (day) is still yesterday before 05:30 in India. A new
+   sanction or drawdown starts on it, and its fees default to it (human, 2026-11-05). */
+export const localDay = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 /*
  * Dates are DISPLAYED as DD-MM-YYYY (human, 2026-11-03: one format across the application)
  * and stored, sent and compared as ISO YYYY-MM-DD.

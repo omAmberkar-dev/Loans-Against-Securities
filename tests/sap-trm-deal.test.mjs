@@ -166,3 +166,32 @@ test("SAP out of reach is said so at once, without trying the other services", a
     (e) => e.status === 503 && /could not be reached/.test(e.message),
   );
 });
+
+test("a purchase deal's Cash Flow tab: its TreasuryFlow rows, else the purchase payment it carries (human, 2026-11-05)", async () => {
+  const NO = { status: 404, body: { error: { message: "Not found" } } };
+  const deal = { CompanyCode: "9990", FinancialTransaction: "0000071000016", ProductCategory: "010", TransactionType: "100", PaymentAmount: 150000, PaymentCurrency: "INR", PaymentDate: "2026-11-05", ContractDate: "2026-11-03" };
+  let flows = [];
+  const sets = {
+    Transaction: () => v4([]),
+    "InterestRateInstrument(CompanyCode='9990',FinancialTransaction='71000016')": () => NO,
+    SecurityDeal: (url) => v4(/0000071000016/.test(filterOf(url)) ? [deal] : []),
+    TreasuryFlow: (url) => v4(/'71000016'/.test(filterOf(url)) ? flows : []),
+  };
+  const sap = await startFakeSap({ sets });
+  const service = (key) => ({ ...sap.service, key });
+  const services = { position: service("pos"), instrument: service("irate"), securityDeal: service("sec"), flows: service("flow") };
+  try {
+    flows = [{ FinancialInstrumentActivity: "1", FinTransFlowNumber: "1", FinTransFlowType: "1300", FinTransFlowCategory: "10", FinTransFlowPaytAmt: 150000, FinTransFlowPaytAmtDirection: "-", FinTransFlowPaytAmtCrcy: "INR", FinTransFlowPaymentDate: "2026-11-05" }];
+    let read = await readTrmDeal(services, { companyCode: "9990", deal: "71000016" });
+    assert.deepEqual(read.deal._Flow.map((x) => [x.FinTransFlowType, x.FinTransFlowPaytAmt]), [["1300", 150000]]);
+    // SAP holds no flows for it: the deal's own purchase payment, money out on its payment date.
+    flows = [];
+    read = await readTrmDeal(services, { companyCode: "9990", deal: "71000016" });
+    assert.deepEqual(
+      read.deal._Flow.map((x) => [x.FinTransFlowTypeName, x.FinTransFlowPaytAmt, x.FinTransFlowPaytAmtDirection, x.FinTransFlowPaytAmtCrcy, x.FinTransFlowPaymentDate]),
+      [["Purchase payment", 150000, "-", "INR", "2026-11-05"]],
+    );
+  } finally {
+    await sap.close();
+  }
+});

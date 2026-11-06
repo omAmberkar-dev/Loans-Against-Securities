@@ -20,12 +20,12 @@ import {
   structureOf,
   adminOf,
   statusOf,
-  activeFlowsOf,
+  cashFlowRowsOf,
   otherFlowsOf,
   flowTotals,
   postingText,
   signed,
-  percent,
+  rateText,
   date,
   moneyMarketHeaderOf,
   moneyMarketOf,
@@ -159,7 +159,7 @@ export function DealDialog({ target, onClose }) {
               {current.id === "otherflows" && <OtherFlows deal={deal} />}
               {current.id === "payment" && <PaymentDetails deal={deal} />}
               {current.id === "cashflow" && (
-                <CashFlow rows={activeFlowsOf(deal)} />
+                <CashFlow rows={cashFlowRowsOf(deal)} />
               )}
               {current.id === "status" &&
                 (money ? (
@@ -179,7 +179,7 @@ export function DealDialog({ target, onClose }) {
         )}
         {read?.source === "securityDeal" && (
           <span className="td-muted ftr-source">
-            From the collateral's purchase deal service: SAP's name texts and flows are not shown.
+            From the collateral's purchase deal service: SAP's name texts are not shown.
           </span>
         )}
         <Button secondary onClick={onClose}>
@@ -729,27 +729,43 @@ function PaymentDetails({ deal }) {
   );
 }
 
-/** SAP "Flows" grid of the Cash Flow tab: the active activity's flows, SAP's columns and total line. */
+/*
+ * SAP "Flows" grid of the Cash Flow tab: the active activity's flows, SAP's columns and total
+ * line. A column no flow has a value in (human, 2026-11-05: the tab was not filled; the
+ * TreasuryFlow service has no fixing date or document number until SAP posts) is left out, so
+ * the grid fills the panel with what SAP holds.
+ */
+const CASH_FLOW_COLUMNS = [
+  { label: "Pmnt Date", keep: true, value: (f) => date(f.FinTransFlowPaymentDate) },
+  { label: "FTyp", keep: true, value: (f) => f.FinTransFlowType },
+  { label: "D", keep: true, value: (f) => f.FinTransFlowPaytAmtDirection },
+  { label: "Flow Type (Name)", keep: true, value: (f) => f.FinTransFlowTypeName },
+  { label: "PmntAmtPyC", keep: true, num: true, total: true, value: (f) => signed(f.FinTransFlowPaytAmt, f.FinTransFlowPaytAmtDirection) },
+  { label: "PmntCurr.", keep: true, value: (f) => f.FinTransFlowPaytAmtCrcy },
+  { label: "Cal.from", value: (f) => date(f.CalculationPeriodStartDate) },
+  { label: "Calc. To", value: (f) => date(f.CalculationPeriodEndDate) },
+  { label: "Int.Fx.Dte", value: (f) => date(f.FinTransFlowIntrstRateFixDate) },
+  { label: "DocumentNo", value: (f) => f.AccountingDocument },
+  { label: "PS", value: (f) => f.FinTransFlowPostingStatus },
+  { label: "Post.Stat.", value: (f) => postingText(f) },
+  { label: "Percent", num: true, value: (f) => rateText(f.ConditionPercentageRate) },
+];
 function CashFlow({ rows }) {
+  const columns = CASH_FLOW_COLUMNS.filter(
+    (c) => c.keep || rows.some((f) => String(c.value(f) ?? "").trim()),
+  );
+  const totalAt = columns.findIndex((c) => c.total);
   return (
     <div className="td-scroll">
-      <table className="ftr-grid">
+      <table className="ftr-grid ftr-cashflow">
         <caption>Flows</caption>
         <thead>
           <tr>
-            <th>Pmnt Date</th>
-            <th>FTyp</th>
-            <th>D</th>
-            <th>Flow Type (Name)</th>
-            <th className="num">PmntAmtPyC</th>
-            <th>PmntCurr.</th>
-            <th>Cal.from</th>
-            <th>Calc. To</th>
-            <th>Int.Fx.Dte</th>
-            <th>DocumentNo</th>
-            <th>PS</th>
-            <th>Post.Stat.</th>
-            <th className="num">Percent</th>
+            {columns.map((c) => (
+              <th key={c.label} className={c.num ? "num" : undefined}>
+                {c.label}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -758,29 +774,16 @@ function CashFlow({ rows }) {
               <tr
                 key={`${f.FinancialInstrumentActivity}|${f.FinTransFlowCreationDate}|${f.FinTransFlowCreationTime}|${f.FinTransFlowNumber}`}
               >
-                <td>{date(f.FinTransFlowPaymentDate)}</td>
-                <td>{f.FinTransFlowType}</td>
-                <td>{f.FinTransFlowPaytAmtDirection}</td>
-                <td>{f.FinTransFlowTypeName}</td>
-                <td className="num">
-                  {signed(
-                    f.FinTransFlowPaytAmt,
-                    f.FinTransFlowPaytAmtDirection,
-                  )}
-                </td>
-                <td>{f.FinTransFlowPaytAmtCrcy}</td>
-                <td>{date(f.CalculationPeriodStartDate)}</td>
-                <td>{date(f.CalculationPeriodEndDate)}</td>
-                <td>{date(f.FinTransFlowIntrstRateFixDate)}</td>
-                <td>{f.AccountingDocument}</td>
-                <td>{f.FinTransFlowPostingStatus}</td>
-                <td>{postingText(f)}</td>
-                <td className="num">{percent(f.ConditionPercentageRate)}</td>
+                {columns.map((c) => (
+                  <td key={c.label} className={c.num ? "num" : undefined}>
+                    {c.value(f)}
+                  </td>
+                ))}
               </tr>
             ))
           ) : (
             <tr>
-              <td colSpan={13} className="td-muted">
+              <td colSpan={columns.length} className="td-muted">
                 No flows.
               </td>
             </tr>
@@ -789,10 +792,10 @@ function CashFlow({ rows }) {
         <tfoot>
           {flowTotals(rows).map((t) => (
             <tr key={t.currency} className="ftr-total">
-              <td colSpan={4}>Total</td>
+              <td colSpan={totalAt}>Total</td>
               <td className="num">{t.text}</td>
               <td>{t.currency}</td>
-              <td colSpan={7} />
+              {columns.length > totalAt + 2 && <td colSpan={columns.length - totalAt - 2} />}
             </tr>
           ))}
         </tfoot>

@@ -160,12 +160,14 @@ export async function getPrepaymentBook({ res, url }) {
   const s = await loadWorkspace();
   const book = await readPrepaymentBook(
     s,
-    { companyCode: url.searchParams.get("companyCode") },
+    // asOf: the Prepayment Date, the dues a receipt's balance is kept for (today when none).
+    { companyCode: url.searchParams.get("companyCode"), asOf: url.searchParams.get("asOf") },
     { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay") },
   );
-  // The receipts' SAP keys stay on the server.
+  // The receipts' SAP keys and the dues queue stay on the server.
   const bare = ({ sapKey, sapKeys, ...r }) => r;
-  return sendJson(res, 200, { source: "sap", ...book, receipts: book.receipts.map(bare), requests: book.requests.map(bare), pending: book.pending.map(bare) });
+  const { queue, ...shown } = book;
+  return sendJson(res, 200, { source: "sap", ...shown, receipts: book.receipts.map(bare), requests: book.requests.map(bare), pending: book.pending.map(bare) });
 }
 
 /*

@@ -10,9 +10,10 @@ import { drawingPower, valuation } from "../server/services/valuation.mjs";
 
 /*
  * The checker's drawdown approval popup (Loan & Drawdowns → Approval Queue), in an
- * in-memory DOM: read-only cards with "–" for what is missing and DD MMM YYYY dates,
- * remarks required to reject, and Reject / Approve sending the same requestDecide the
- * review form sent. Not a visual check.
+ * in-memory DOM: read-only cards with "–" for what is missing and DD-MM-YYYY dates, two
+ * sub-tabs (Drawdown Details, Fees & Charges), remarks asked for in their own pop-up only when
+ * Reject or Pushback is clicked, and Reject / Approve sending the same requestDecide the review
+ * form sent. Not a visual check.
  */
 const appBundle = () =>
   build({
@@ -78,6 +79,9 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
     throw new Error(`Not reached ${what}: ` + doc.body.textContent.slice(0, 400));
   }
   const dialog = () => doc.querySelector("[role=dialog]");
+  const remarksDialog = () => [...doc.querySelectorAll("[role=dialog]")].find((d) => d.querySelector(".remarks-dialog"));
+  const tab = (name) => [...dialog().querySelectorAll('[role="tab"]')].find((t) => t.textContent.replace(/\d+$/, "").trim() === name);
+  const panel = (name) => dialog().querySelector(`[role="tabpanel"][aria-label="${name}"]`);
   const button = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   const value = (label) =>
     [...dialog().querySelectorAll(".dd-approval dt")].filter((dt) => dt.textContent === label).map((dt) => dt.nextElementSibling.textContent);
@@ -118,12 +122,18 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   assert.deepEqual(value("Calculation Method"), ["ACT/366"]);
   assert.deepEqual(value("Interest Category"), ["Fixed"]);
   assert.deepEqual(value("Month End"), ["Yes"]);
+  // Read-only, and no remarks box in the view (human, 2026-11-05): it is asked for on Reject / Pushback.
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
-  assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 1);
-  // No fee: the remarks alone, full width, not in the fees' row.
-  assert.equal(dialog().querySelector(".dd-bottom"), null);
-  assert.ok(dialog().querySelector(".dd-approval > .dd-remarks"));
-  for (const gone of ["Repayment", "Fees", "Reference", "Beneficiary"])
+  assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 0);
+  // Two sub-tabs: Drawdown Details (open) and Fees & Charges (hidden until chosen).
+  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges"]);
+  assert.equal(tab("Drawdown Details").getAttribute("aria-selected"), "true");
+  assert.ok(!panel("Drawdown Details").hidden && panel("Fees & Charges").hidden);
+  assert.ok(panel("Drawdown Details").textContent.includes("Interest Details"));
+  assert.ok(!panel("Drawdown Details").textContent.includes("Fees"), "no fees on the details tab");
+  // No fee: its tab says so.
+  assert.match(panel("Fees & Charges").textContent, /No fees or charges on this drawdown/);
+  for (const gone of ["Repayment", "Reference", "Beneficiary"])
     assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
   // No blank value: a missing one reads "–". Only a figure of 0 reads blank (human, 2026-11-03).
   for (const dd of dialog().querySelectorAll(".dd-approval dd"))
@@ -132,15 +142,28 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // Footer: Close | Drawdown memo | Reject | Pushback | Approve.
   assert.deepEqual([...dialog().querySelectorAll(".modal-foot button")].map((b) => b.textContent.trim()), ["Close", "Drawdown memo", "Reject", "Pushback", "Approve"]);
 
-  // Reject without remarks: an inline error, nothing sent.
+  // Reject opens the remarks pop-up over the view; nothing is sent yet.
   button("Reject").click();
-  await until(() => /Enter the checker remarks/.test(dialog().textContent), "remarks error");
+  await until(() => remarksDialog(), "remarks pop-up");
+  assert.match(remarksDialog().querySelector(".modal-head").textContent, /Reject drawdown/);
   assert.equal(sent.length, 0);
-  const remarks = dialog().querySelector(".dd-approval textarea");
+  const inPopup = (text) => [...remarksDialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  // Cancel closes it alone; the view stays, nothing sent.
+  inPopup("Cancel").click();
+  await until(() => !remarksDialog(), "remarks pop-up closed");
+  assert.ok(dialog(), "the drawdown view stays open");
+  assert.equal(sent.length, 0);
+  button("Reject").click();
+  await until(() => remarksDialog(), "remarks pop-up again");
+  // Submitted empty: required, said in the pop-up, nothing sent.
+  inPopup("Reject").click();
+  await until(() => /Enter the remarks to reject/.test(remarksDialog().textContent), "remarks required");
+  assert.equal(sent.length, 0);
+  const remarks = remarksDialog().querySelector("textarea");
   Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set.call(remarks, "Collateral to be re-checked");
   remarks.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   await pause();
-  button("Reject").click();
+  inPopup("Reject").click();
   await until(() => !dialog(), "closed after reject");
   assert.deepEqual(sent[0], { action: "requestDecide", payload: { id: toReject, decision: "Reject", reason: "Collateral to be re-checked" } });
   assert.equal(state.requests.find((r) => r.id === toReject).status, "Rejected");
@@ -148,17 +171,19 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // Approve needs no remarks; legacy-style terms without a product type show "–".
   await open(toApprove);
   assert.deepEqual(value("Product Type"), ["–"]);
-  // The maker's Fee/Charge, shown to the checker: code and SAP's name, amount, date, not yet posted.
+  // The maker's Fee/Charge, on its own tab (counted on it): code and SAP's name, amount, date, not yet posted.
+  assert.equal(tab("Fees & Charges").textContent, "Fees & Charges1");
+  assert.ok(panel("Fees & Charges").hidden);
+  tab("Fees & Charges").click();
+  await until(() => !panel("Fees & Charges").hidden && panel("Drawdown Details").hidden, "fees tab");
   const fees = () => [...dialog().querySelectorAll('table[aria-label="Fees and charges"] tbody tr')].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   await until(() => fees()[0]?.[0] === "1901 - Loan: Processing Fees", "fee shown");
-  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500", dmy(p.startDate), "Posted on approval"]]);
-  // Fees & Charges and the Checker Remarks on one row, the fees first; the fees table compact.
-  const bottom = dialog().querySelector(".dd-approval > .dd-bottom");
-  assert.ok(bottom, "fees and remarks share a row");
-  assert.deepEqual([...bottom.children].map((c) => c.classList.contains("dd-fees") ? "fees" : c.classList.contains("dd-remarks") ? "remarks" : c.className), ["fees", "remarks"]);
-  assert.ok(bottom.querySelector(".fee-summary-compact"), "compact fees table");
-  assert.equal(bottom.querySelectorAll("textarea").length, 1);
+  assert.deepEqual(fees(), [["1901 - Loan: Processing Fees", "2,500.00", dmy(p.startDate), "Posted on approval"]]);
+  // The tab is compact: short rows, not stretched across the dialog.
+  assert.ok(panel("Fees & Charges").querySelector(".fee-summary-compact"), "compact fees table");
+  // Approve needs no remarks: no pop-up, sent at once.
   button("Approve").click();
+  assert.equal(remarksDialog(), undefined);
   await until(() => !dialog(), "closed after approve");
   assert.deepEqual(sent[1], { action: "requestDecide", payload: { id: toApprove, decision: "Approve", reason: "" } });
   assert.equal(state.requests.find((r) => r.id === toApprove).status, "Approved");

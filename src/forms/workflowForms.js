@@ -4,7 +4,7 @@
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
 import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
-import { date, day } from "../utils/format.js";
+import { date, day, localDay } from "../utils/format.js";
 import {
   CollateralLines,
   collateralMaster,
@@ -17,7 +17,7 @@ import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
 import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END } from "../pages/loans/drawdownCodes.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_TYPES } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
@@ -141,7 +141,7 @@ export function workflowForms(workspace) {
         ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine()] : [])]
         : [newLine()],
       requested: existing.requested > 0 ? indian(existing.requested) : "",
-      startDate: existing.startDate || "",
+      startDate: existing.startDate || localDay(),
       penalCharges: existing.penalCharges ? existing.penalCharges + "%" : "",
       fees: (existing.fees || []).length
         ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: f.amount > 0 ? indian(f.amount) : "", date: f.date }))
@@ -265,7 +265,7 @@ export function workflowForms(workspace) {
         }),
         /* No end date (human, 2026-11-04): SAP keeps the sanction open-ended, 31-12-2999 (the
            server's SANCTION_END_DATE); each drawdown has its own end date. */
-        nf("startDate", "Start date", { type: "date", default: day(), row: "terms" }),
+        nf("startDate", "Start date", { type: "date", default: localDay(), row: "terms" }),
         // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
           tip: "Extra interest charged on overdue amounts, up to 50%",
@@ -392,7 +392,7 @@ export function workflowForms(workspace) {
         nf("fees", "Fees & Charges", {
           tab: "Fees & Charges",
           component: SanctionFees,
-          props: { fees: p.fees || [] },
+          props: { fees: p.fees || [], startDate: p.startDate },
           default: [],
           submit: false,
         }),
@@ -471,7 +471,7 @@ export function workflowForms(workspace) {
     const available = (v) => data.drawingPower?.[v.proposalId] ?? null;
     // The drawdown terms a sanction starts the form with.
     const termsFrom = (p) => ({
-      startDate: p?.startDate && p.startDate > day() ? p.startDate : day(),
+      startDate: p?.startDate && p.startDate > localDay() ? p.startDate : localDay(),
       // An open-ended sanction (31-12-2999) gives the drawdown no end date: the maker enters it.
       endDate: p?.endDate && p.endDate < "2999-12-31" ? p.endDate : "",
       // SAP's sanction holds no rate: then the maker enters it.
@@ -490,7 +490,7 @@ export function workflowForms(workspace) {
           ...termsFrom(picked),
         }
       : {
-          startDate: day(),
+          startDate: localDay(),
           // 9990 when a drawable sanction is booked there; the rest is picked under it.
           companyCode: drawableSanctions.some((p) => codeOf(p) === DEFAULT_COMPANY_CODE) ? DEFAULT_COMPANY_CODE : "",
         };
@@ -590,6 +590,8 @@ export function workflowForms(workspace) {
           ],
           default: MONTH_END.no,
         }),
+        // Required, no default (human, 2026-11-06), as in the + Drawdown popup.
+        nf("repaymentType", "Principal repayment type", { options: REPAYMENT_TYPES }),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateral", "Collateral", {
           component: DrawdownCollateral,

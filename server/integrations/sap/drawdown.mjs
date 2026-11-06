@@ -38,6 +38,7 @@ import {
   DRAWDOWN_FREQUENCIES,
   INTEREST_CATEGORIES,
   MONTH_END,
+  REPAYMENT_TYPES,
   keyOf,
 } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
@@ -55,10 +56,14 @@ export const statusPropertyOf = (service) => String(service?.defaults?.StatusPro
 /* The service's remarks property (config: defaults.RemarksProperty; "Remark" since
    2026-10-19): the checker's Reject reason, written with the status. */
 export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksProperty ?? "").trim();
+/* The service's Principal Repayment Type property (config: defaults.RepaymentTypeProperty).
+   Empty while LasDrawdown has no such field ($metadata, 2026-11-06): then it is not sent,
+   as SAP refuses a property it does not know. */
+export const repaymentTypePropertyOf = (service) => String(service?.defaults?.RepaymentTypeProperty ?? "").trim();
 
 /* The request as LAS saves it (amount and terms already checked; terms stored as their
    values) → the create body, each coded term passed as its key. */
-export function buildLasDrawdownPayload(p, r, statusProperty = "") {
+export function buildLasDrawdownPayload(p, r, statusProperty = "", repaymentTypeProperty = "") {
   const t = r.terms;
   return {
     CompanyCode: p.companyCode,
@@ -77,6 +82,7 @@ export function buildLasDrawdownPayload(p, r, statusProperty = "") {
     InterestCalculationMethod: keyOf(CALC_METHODS, t.interestCalc),
     InterestFrequency: keyOf(DRAWDOWN_FREQUENCIES, t.frequency),
     MonthEnd: keyOf(MONTH_END, t.monthEnd),
+    ...(repaymentTypeProperty && { [repaymentTypeProperty]: keyOf(REPAYMENT_TYPES, t.repaymentType) }),
     // Pending, as a new application's row in T001 is, when the service has a status.
     ...(statusProperty && { [statusProperty]: CREATE_STATUS }),
   };
@@ -150,7 +156,7 @@ export async function resubmitDrawdownRow(s, u, b, service) {
     if (read.status !== 200 || !etag) throw failed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so it cannot be resubmitted safely.`, 502);
     if (String(read.body[statusProperty] ?? "") !== RETURNED_STATUS)
       throw new DomainError(`Drawdown ${r.sapSrNo} is no longer returned by the checker. Refresh the list.`, 409);
-    const body = buildLasDrawdownPayload(p, r, statusProperty);
+    const body = buildLasDrawdownPayload(p, r, statusProperty, repaymentTypePropertyOf(service));
     delete body.CompanyCode;
     // Pending again: the checker's pushback remark is answered, so it no longer stands on the row.
     const remarksProperty = remarksPropertyOf(service);
@@ -189,7 +195,7 @@ export async function createDrawdownRow(s, u, b, service) {
   if (inFlight.has(claim)) throw new DomainError("This drawdown is already being sent to SAP. Wait for it to finish.", 409);
   inFlight.add(claim);
   try {
-    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r, statusPropertyOf(service)));
+    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r, statusPropertyOf(service), repaymentTypePropertyOf(service)));
     if (res.status === 502)
       throw new DomainError(
         `SAP could not be reached, so the drawdown was not confirmed. ${odataErrorMessage(res.body)} SAP may still have saved it: check LasDrawdown for company code ${p.companyCode} before submitting again.`,
@@ -225,6 +231,7 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
   // The row's status code under the service's status property (none while it has none).
   const statusProperty = statusPropertyOf(drawdown);
   const rowStatus = (d) => String((statusProperty ? d[statusProperty] : d.status) ?? "").trim();
+  const repaymentTypeProperty = repaymentTypePropertyOf(drawdown);
   const sanctions = [...new Map(rows.filter((r) => r.SanctionNo).map((r) => [`${r.CompanyCode}/${r.SanctionNo}`, r])).values()];
   const filter = sanctions
     .map((r) => `(CompanyCode eq '${quote(r.CompanyCode)}' and FinancialTransaction eq '${quote(r.SanctionNo)}')`)
@@ -269,6 +276,8 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         interestCalc: CALC_METHODS[d.InterestCalculationMethod] || d.InterestCalculationMethod || "",
         frequency: DRAWDOWN_FREQUENCIES[d.InterestFrequency] || d.InterestFrequency || "",
         monthEnd: MONTH_END[d.MonthEnd] || d.MonthEnd || "",
+        // SAP's field once it has one; until then what LAS holds on the request, if anything.
+        repaymentType: (repaymentTypeProperty && (REPAYMENT_TYPES[d[repaymentTypeProperty]] || d[repaymentTypeProperty])) || r?.terms?.repaymentType || "",
         createdOn: created.date,
         createdAt: created.time,
         // The LAS side: who raised it in LAS, and the checker's decision on it.

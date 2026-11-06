@@ -49,7 +49,8 @@ export const newFee = () => ({
   dateManual: false,
 });
 /* Whether a row's date still follows the default: never edited, and empty or the default. */
-const followsDefault = (r) => !r.dateManual && (!r.date || r.dateAuto);
+/* A saved date SAP holds as initial (0000-00-00) is no date: it follows the start date too. */
+const followsDefault = (r) => !r.dateManual && (!r.date || r.dateAuto || /^0000/.test(r.date));
 export const FEE_BASES = [
   { value: "flat", label: "Flat amount" },
   { value: "percent", label: "% of principal" },
@@ -398,7 +399,9 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
  */
 /* `compact`: shorter rows, for a pop-up that shows the fees beside something else (the drawdown
    approval's remarks). */
-export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = false, compact = false }) {
+/* `defaultDate`: the sanction's or drawdown's start date, shown for a fee saved without a date of
+   its own (human, 2026-11-05: the fee date is the start date by default). */
+export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = false, compact = false, defaultDate = "" }) {
   const cell = compact ? compactCell : baseCell;
   const [names, setNames] = useState(new Map());
   useEffect(() => {
@@ -433,9 +436,9 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
             <tr key={f.srNo ? `${f.srNo}-${i}` : i}>
               <td style={cell}>{names.get(f.flowType) || f.flowType}</td>
               <td style={cell} className="numeric">
-                {isZero(f.amount) ? "" : indian(f.amount)}
+                {isZero(f.amount) ? "" : paisa(f.amount)}
               </td>
-              <td style={cell}>{shownDate(f.date)}</td>
+              <td style={cell}>{shownDate(validDate(f.date) ? f.date : validDate(defaultDate) ? defaultDate : f.date)}</td>
               <td style={cell}>
                 {f.posted
                   ? `Posted on ${f.transactionNo || postedOn}`
@@ -453,8 +456,11 @@ export function FeeSummary({ fees, postedOn = "the deal", highlightTotals = fals
     </div>
   );
 }
+/* An amount to the paisa, as the Total under it is: 500.00, 15,000.00. */
+const paisa = (n) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0);
 const baseCell = { padding: "7px 8px", verticalAlign: "middle" };
 const compactCell = { padding: "4px 8px", verticalAlign: "middle", fontSize: 12.5 };
+const validDate = (iso) => /^\d{4}-\d{2}-\d{2}/.test(iso || "") && !/^0000/.test(iso);
 /* "2026-10-14" → "14-10-2026". */
 const shownDate = (iso) =>
   /^\d{4}-\d{2}-\d{2}/.test(iso || "")

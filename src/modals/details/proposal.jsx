@@ -13,6 +13,7 @@ import { alphaOut } from "../../utils/sapNumber.js";
 import { details, section } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
+import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
@@ -235,6 +236,13 @@ export function proposalDetail(workspace) {
   const c = customer(p.customerId);
   body = (
     <div className="proposal-preview">
+      {/* Two sub-tabs, as every approval pop-up (human, 2026-11-05): the application first, its
+          Fees & Charges second; the remarks for Reject / Pushback are asked in their own pop-up. */}
+      <ApprovalTabs
+        label="Application Details"
+        feeCount={p.fees?.length || 0}
+        details={
+          <>
       {details(
         [
           ["Request Id", p.sapSrNo],
@@ -402,8 +410,18 @@ export function proposalDetail(workspace) {
       {/* Collateral pledging in TPI (human, 2026-11-03): with the checker before the decision,
           with the maker until it is pledged. */}
       {(pendingApproval(p) || pledgingOf(p, data.pledging).lines.length > 0) && <PledgingSection p={p} error={modal.pledgingError} />}
-      {/* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */}
-      {p.fees?.length > 0 && section("Fees & Charges", <FeeSummary fees={p.fees} postedOn="the facility" highlightTotals />)}
+          </>
+        }
+        /* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */
+        fees={section(
+          "Fees & Charges",
+          p.fees?.length > 0 ? (
+            <FeeSummary fees={p.fees} postedOn="the facility" compact highlightTotals defaultDate={p.startDate} />
+          ) : (
+            <p className="panel-note">No fees or charges on this application.</p>
+          ),
+        )}
+      />
     </div>
   );
   actions = (

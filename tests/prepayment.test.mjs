@@ -116,6 +116,8 @@ const flowRow = (date, amount, over = {}) => ({
   Zamt: amount,
   ZaAmt: 0,
   ZaFull: false,
+  // The flow type's allocation priority (T012): every due SAP's allocation pays has one.
+  Zpriority: "4",
   ...over,
 });
 function config(fake) {
@@ -131,8 +133,8 @@ function workspace() {
   Object.assign(p, { companyCode: "1000", partner: "0700000606", partnerDesc: "Sterling National", sanctionNo: "100438" });
   s.requests.push({ id: "1000/10000035", type: "Drawdown", proposalId: p.id, status: "Approved", amount: 1000000, terms: { startDate: "2026-09-01", endDate: "2030-12-01", productType: "LAS" }, sapInstrument: { number: "160496", companyCode: "1000" } });
   s.receipts = [{ id: "1000/1000000125", srNo: "1000000125", sapKey: RECEIPT_KEY, companyCode: "1000", customerCode: "700000606", sanctionNo: "100438", disbursementNo: "160496", date: "2026-09-26", amount: 2000, remaining: 2000, balance: 2000, status: "Approved" },
-    // ZbAmt initial: not listed, and not drawn on.
-    { id: "1000/1000000126", srNo: "1000000126", companyCode: "1000", customerCode: "700000606", sanctionNo: "100438", disbursementNo: "160496", date: "2026-09-27", amount: 90000, remaining: 90000, balance: 0, status: "Approved" },
+    // Not approved yet: not listed, and not drawn on (an approved one never allocated is: see receiptsOf below).
+    { id: "1000/1000000126", srNo: "1000000126", companyCode: "1000", customerCode: "700000606", sanctionNo: "100438", disbursementNo: "160496", date: "2026-09-27", amount: 90000, remaining: 90000, balance: 0, status: "Pending" },
   ];
   return s;
 }
@@ -158,8 +160,8 @@ const order = {
  * POST with an error instead; `refuseDecision(payload, method, path)` answers the T014 PATCH
  * (or DELETE) with an error.
  */
-async function gateway({ refusePost = () => null, refuseDecision = () => null } = {}) {
-  const db = { receipt: { ...RECEIPT_KEY, ZbAmt: 2000, ZaFull: false, "@odata.etag": 'W/"r1"' }, requests: [], mainFlows: [] };
+async function gateway({ refusePost = () => null, refuseDecision = () => null, receipt = {} } = {}) {
+  const db = { receipt: { ...RECEIPT_KEY, ZbAmt: 2000, ZaFull: false, "@odata.etag": 'W/"r1"', ...receipt }, requests: [], mainFlows: [] };
   let posts = 0,
     keys = 0,
     numbers = 0;
@@ -617,6 +619,56 @@ test("a resubmitted Custom Allocation rewrites its rows in place: fewer dues del
     const done = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
     assert.deepEqual(done.prepayment.mainFlows.map((f) => [f.date, f.amount]), [["2026-11-01", 500], ["2026-12-01", 1000]]);
     assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "02"]);
+  } finally {
+    await fake.close();
+  }
+});
+
+/* An approved receipt SAP never allocated (T007 ZbAmt initial): its excess after the dues on or
+   before the Prepayment Date can prepay (human, 2026-11-05); Approve keeps the dues' part on it. */
+const neverAllocated = () => {
+  const s = workspace();
+  s.receipts = [{ ...s.receipts[0], amount: 1500, balance: 0, remaining: 1500 }];
+  return s;
+};
+
+test("an approved receipt never allocated prepays its excess; Approve leaves the dues' part on it in SAP", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway({ receipt: { ZbAmt: 0 } });
+  try {
+    const s = neverAllocated();
+    // 02-11-2026: the principal due of 01-11-2026 (1,000) is open, so 1,000 of the 1,500 is kept for it: 500 can prepay.
+    const dated = { ...order, prepaymentDate: "2026-11-02" };
+    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...dated, prepaymentAmount: 800, total: 800 }, cfg), /exceeds Available Excess Amount/);
+    await prepareCommand(s, maker, "prepaymentSubmit", { ...dated, prepaymentAmount: 500, total: 500 }, cfg);
+    const before = fake.state.requests.length;
+    await prepareCommand(s, checker, "prepaymentApprove", { id: "1000/1000000001" }, cfg);
+    const writes = writesOf(fake).slice(before);
+    // ZbAmt: the 1,500 it held less the 500 taken, the 1,000 left for the due; not fully used.
+    assert.deepEqual(writes[0], ["PATCH", "LasWebReceipt", { ZbAmt: 1000, ZaFull: false }]);
+    assert.deepEqual(
+      writes.filter(([m, set]) => m === "POST" && set === "MainFlow").map(([, , b]) => [b.PaymentDate, b.PaymentAmount]),
+      [["2026-12-01", 500]],
+    );
+    assert.equal(db.receipt.ZbAmt, 1000);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a receipt allocated in SAP after the request was raised is not reduced: Approve stops, nothing posted", async () => {
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  const { fake, db, cfg } = await gateway({ receipt: { ZbAmt: 0 } });
+  try {
+    const s = neverAllocated();
+    await prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 1000, total: 1000 }, cfg);
+    // Meanwhile SAP allocated it (LAS reads the receipt again from SAP when it refreshes).
+    db.receipt.ZbAmt = 300;
+    const before = fake.state.requests.length;
+    await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id: "1000/1000000001" }, cfg), /balance changed in SAP since it was read/);
+    assert.deepEqual(writesOf(fake).slice(before), []);
+    assert.equal(db.mainFlows.length, 0);
+    assert.equal(db.requests[0].Zstatus, "01");
   } finally {
     await fake.close();
   }

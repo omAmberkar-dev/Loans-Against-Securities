@@ -790,7 +790,8 @@ test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility'
   await a.until(() => a.dom.window.location.hash === "#prepayment" && a.doc.querySelector(".pp-handoff"), "Prepayment");
   assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by 5,000\.00/);
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
-  assert.ok(a.asked.some(([, url]) => url === "/api/sap/prepayment-book?companyCode=1000"));
+  // Read as of the Prepayment Date (today by default): the receipts' excess after their dues.
+  assert.ok(a.asked.some(([, url]) => /^\/api\/sap\/prepayment-book\?companyCode=1000&asOf=\d{4}-\d{2}-\d{2}$/.test(url)));
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
 });
 

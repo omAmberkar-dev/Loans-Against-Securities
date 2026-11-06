@@ -1977,3 +1977,30 @@ tfoot tr.total-row td {
 .details-grid > div.is-total :is(dt, dd) {
   color: #1d2433;
 }
+
+/* The Reject / Pushback remarks pop-up (components/RemarksDialog.jsx; human, 2026-11-05): the
+   narrow dialog, the remarks box full width, the count and any refusal under it. */
+.remarks-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.remarks-dialog .field {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.remarks-dialog textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+}
+.remarks-dialog .remarks-count {
+  justify-self: end;
+  color: var(--muted);
+  font-size: var(--text-xs, 11px);
+}
+.remarks-dialog .remarks-error {
+  color: var(--red, #c62828);
+  font-size: var(--text-sm, 13px);
+}
