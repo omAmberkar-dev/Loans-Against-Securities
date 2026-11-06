@@ -56,9 +56,9 @@ export const statusPropertyOf = (service) => String(service?.defaults?.StatusPro
 /* The service's remarks property (config: defaults.RemarksProperty; "Remark" since
    2026-10-19): the checker's Reject reason, written with the status. */
 export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksProperty ?? "").trim();
-/* The service's Principal Repayment Type property (config: defaults.RepaymentTypeProperty).
-   Empty while LasDrawdown has no such field ($metadata, 2026-11-06): then it is not sent,
-   as SAP refuses a property it does not know. */
+/* The service's Principal Repayment Type property (config: defaults.RepaymentTypeProperty):
+   PrincipleRepaymentType, String 2, keys 01-04 (added to LasDrawdown 2026-11-06). Empty
+   means it is not sent, as SAP refuses a property it does not know. */
 export const repaymentTypePropertyOf = (service) => String(service?.defaults?.RepaymentTypeProperty ?? "").trim();
 
 /* The request as LAS saves it (amount and terms already checked; terms stored as their
