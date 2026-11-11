@@ -1,5 +1,6 @@
-/* The "+ Drawdown" popup for one facility: two tabs, Basic Details and Fees & Charges,
-   both kept mounted (only hidden) so switching never clears them; one Create sends both. */
+/* The "+ Drawdown" popup for one facility: three tabs, Basic Details, Fees & Charges and
+   Repayment Schedule, all kept mounted (only hidden) so switching never clears them; one Create
+   sends them all. */
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -9,7 +10,9 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
 import { date, localDay } from "../../utils/format.js";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_TYPES } from "./drawdownCodes.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, labelOf } from "./drawdownCodes.js";
+import { RepaymentScheduleEditor, scheduleEntries, scheduleProblem, serializeSchedule } from "./RepaymentSchedule.jsx";
+import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
 import { loadProductTypes } from "./loanService.js";
@@ -45,13 +48,18 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
       // No default: the maker picks one (a correction keeps its own, when known).
       repaymentType: optionValue(REPAYMENT_TYPES, request?.repaymentType) || "",
+      // Installment and EMI only (human, 2026-11-06); no default either.
+      repaymentFreq: optionValue(REPAYMENT_FREQUENCIES, request?.repaymentFreq) || "",
     }));
+  // A User Defined schedule's rows (a correction keeps its saved ones, from T018).
+  const [scheduleRows, setScheduleRows] = useState(() => scheduleEntries(request?.schedule));
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
   // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
   const [fees, setFees] = useState(() => (request ? request.fees || [] : initialFees()));
   // Both tabs always (human, 2026-10-29: the Fees & Charges tab in drawdown creation, as on the
   // sanction form); a correction shows its saved fees there, read-only (a resubmission keeps them).
-  const TABS = ["Basic Details", "Fees & Charges"];
+  // Repayment Schedule last (human, 2026-11-06), so the first two stay where makers know them.
+  const TABS = ["Basic Details", "Fees & Charges", "Principal Repayment Schedule"];
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
@@ -68,11 +76,23 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   }
   useEffect(fetchTypes, []);
   // From the latest state, so two quick changes never undo each other.
+  /* A field's message goes as soon as it is entered again (human, 2026-11-09: "instant error
+     reaction"), and SAP's refusal with it; the next Create checks everything again. */
+  const ERROR_OF = { amountText: "amount" };
+  const clearError = (k) => {
+    const key = ERROR_OF[k] || k;
+    setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+    setFailure("");
+  };
   const set = (k) => (e) => {
     const v = e.target.value;
     setForm((f) => ({ ...f, [k]: v }));
+    clearError(k);
   };
-  const pick = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const pick = (k) => (v) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    clearError(k);
+  };
   // The same figure the server checks against (LoanDrawdownsMaker.jsx rows).
   const available = facility.available ?? facility.limit - facility.utilised;
   const amount = parseDrawdownAmount(form.amountText);
@@ -87,6 +107,19 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   }
   /* Amount above Available is a warning, not an error: facilities can be over-utilised. */
   const overAvailable = amount.value > available;
+  // The repayment type's name ("EMI"), and whether it repays on a frequency.
+  const repayment = labelOf(REPAYMENT_TYPES, form.repaymentType);
+  const periodic = repayment === REPAYMENT.installment || repayment === REPAYMENT.emi;
+  const rateValue = Number(form.rate.trim().replace(/%$/, "")) || 0;
+  const scheduleTerms = {
+    type: repayment,
+    frequency: periodic ? labelOf(REPAYMENT_FREQUENCIES, form.repaymentFreq) : "",
+    amount: amount.value,
+    rate: rateValue,
+    startDate: form.startDate,
+    endDate: form.endDate,
+    entries: scheduleRows,
+  };
 
   function validate() {
     const e = {};
@@ -104,6 +137,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
     if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
     if (!has(REPAYMENT_TYPES, form.repaymentType)) e.repaymentType = "Required";
+    if (periodic && !has(REPAYMENT_FREQUENCIES, form.repaymentFreq)) e.repaymentFreq = "Required";
+    // The schedule, once the amount and the term it depends on are right.
+    const schedule = !e.amount && !e.startDate && !e.endDate && scheduleProblem(scheduleTerms);
+    if (schedule) e.schedule = schedule;
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
@@ -120,8 +157,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) {
-      // The tab with the first problem, so it is in view: the details first, then the fees.
-      setTab(Object.keys(e).some((k) => k !== "fees") ? TABS[0] : TABS[1]);
+      // The tab with the first problem, so it is in view: the details, the fees, the schedule.
+      const keys = Object.keys(e);
+      setTab(keys.some((k) => k !== "fees" && k !== "schedule") ? TABS[0] : keys.includes("fees") ? TABS[1] : TABS[2]);
       return;
     }
     sending.current = true;
@@ -135,6 +173,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
         amount: amount.value,
         rate: Number(form.rate.trim().replace(/%$/, "")),
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
+        // Only what the type uses: a frequency for Installment / EMI, rows for User Defined.
+        repaymentFreq: periodic ? form.repaymentFreq : "",
+        schedule: repayment === REPAYMENT.userDefined ? serializeSchedule(scheduleRows) : undefined,
         fees: request ? undefined : serializeFees(fees),
       }, request);
     } catch (err) {
@@ -266,6 +307,12 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               <Combo label="Principal Repayment Type" options={REPAYMENT_TYPES} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
               {err("repaymentType")}
             </Field>
+            {periodic && (
+              <Field size="sm" label="Principal Repayment Frequency" required>
+                <Combo label="Principal Repayment Frequency" options={REPAYMENT_FREQUENCIES} value={form.repaymentFreq} onChange={pick("repaymentFreq")} invalid={!!errors.repaymentFreq} placeholder="Select…" />
+                {err("repaymentFreq")}
+              </Field>
+            )}
           </div>
           </section>
           </div>
@@ -300,6 +347,22 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           </div>
           </div>
 
+          {/* The principal repayment (human, 2026-11-06): what SAP will build for Installment /
+              EMI, the maker's own rows for User Defined (RepaymentSchedule.jsx). */}
+          <div role="tabpanel" aria-label={TABS[2]} hidden={tab !== TABS[2]}>
+            <section className="ld-section">
+              <h3>Principal Repayment Schedule{repayment ? ` (${repayment})` : ""}</h3>
+              <RepaymentScheduleEditor
+                {...scheduleTerms}
+                onChange={(rows) => {
+                  setScheduleRows(rows);
+                  clearError("schedule");
+                }}
+                error={errors.schedule}
+              />
+            </section>
+          </div>
+
           {/* The same Fees & Charges as the sanction form's tab: one blank row to start, + Row,
               the totals on the total colour; a correction's saved fees, read-only. */}
           <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
@@ -308,7 +371,17 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               {request ? (
                 <FeeSummary fees={fees} highlightTotals defaultDate={form.startDate} />
               ) : (
-                <FeeCharges value={fees} onChange={setFees} error={errors.fees} highlightTotals principal={amount.value} defaultDate={form.startDate} />
+                <FeeCharges
+                  value={fees}
+                  onChange={(next) => {
+                    setFees(next);
+                    clearError("fees");
+                  }}
+                  error={errors.fees}
+                  highlightTotals
+                  principal={amount.value}
+                  defaultDate={form.startDate}
+                />
               )}
             </section>
           </div>

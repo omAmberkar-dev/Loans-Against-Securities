@@ -124,6 +124,8 @@ function sanctionTerms(s, pid) {
     frequency: { Monthly: "01", Quarterly: "02" }[p.frequency],
     interestCalc: "3",
     monthEnd: "02",
+    // Bullet: the principal at the end, no frequency or schedule (required since 2026-11-06).
+    repaymentType: "02",
     repayment: p.repayment,
   };
 }

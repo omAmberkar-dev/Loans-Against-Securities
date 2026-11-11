@@ -928,9 +928,11 @@ code {
 
 /* A receipt's preview (modals/details/receipt.jsx; human, 2026-11-04): the same fields and
    sections, less air. A little narrower than the shared preview width, the sections and their
-   fields closer together, and the appropriation table's rows shorter. Spacing only. */
+   fields closer together, and the appropriation table's rows shorter. Smaller again (human,
+   2026-11-09: "too large"): at most 780px, the short sections two to a row, the appropriation
+   table across both. */
 .modal.wide.preview:has(.receipt-preview) {
-  --modal-max: min(var(--preview-wide), 1060px);
+  --modal-max: min(var(--preview-wide), 780px);
 }
 .modal.wide.preview:has(.receipt-preview) .modal-body {
   padding: 8px 10px;
@@ -938,9 +940,15 @@ code {
 .modal.wide.preview .receipt-preview {
   display: grid;
   gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
 }
 .modal.wide.preview .receipt-preview > .badge {
   justify-self: start;
+  grid-column: 1 / -1;
+}
+/* The appropriation table (a section holding a table) keeps the full width. */
+.modal.wide.preview .receipt-preview > .detail-section:has(table) {
+  grid-column: 1 / -1;
 }
 .modal.wide.preview .receipt-preview > .detail-section {
   margin: 0;
@@ -953,7 +961,7 @@ code {
 .modal.wide.preview .receipt-preview .details-grid {
   padding: 6px 10px;
   gap: 6px 12px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 .modal.wide.preview .receipt-preview .details-grid > div {
   padding-left: 8px;

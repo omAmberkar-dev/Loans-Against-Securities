@@ -520,7 +520,7 @@ export function DpdAgeingReport() {
               <div className="dpd-body">
                 {r.rows.length ? (
                   <>
-                    <Table
+                    <Table refresh={false}
                       name="DPD report"
                       layoutId="dpd-ageing"
                       cycleSort
@@ -839,7 +839,7 @@ function PenalBreakdown({ row, keyDate, unit, onClose }) {
         {dues.length > 0 ? (
           section(
             "Dues",
-            <Table
+            <Table refresh={false}
               name="Penal charge dues"
               plain
               showSearch={false}

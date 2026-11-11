@@ -49,7 +49,7 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   const state = seed();
   const maker = { username: "maker", role: "maker" };
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
   const requestId = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 10000, productType: "23A", ...terms }).id;
   const figures = { utilisation: () => 0, available: () => 0 };
   // In simulation the LAS request, with no SAP number; then two rows as SAP's list gives them.

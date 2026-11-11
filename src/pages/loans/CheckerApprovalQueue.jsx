@@ -95,9 +95,9 @@ const COLS = [
   { key: "status", label: "Status", render: (r) => <Badge>{r.status}</Badge> },
 ];
 
-/* By status (Tabs.jsx StatusTabs): Pending first, the requests waiting for a decision. */
+/* By status (Tabs.jsx StatusTabs): All first, as every page (human, 2026-11-09). */
 export function CheckerApprovalQueue({ queue, rows, setModal }) {
-  const [status, setStatus] = useState("pending");
+  const [status, setStatus] = useState("all");
   return (
     <Panel title="Drawdown approvals" subtitle="Disbursement requests awaiting credit sign-off">
       {queue.loading ? (

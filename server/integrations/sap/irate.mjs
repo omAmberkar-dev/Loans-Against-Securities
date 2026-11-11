@@ -39,9 +39,10 @@ import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { addMonths } from "../../services/schedule.mjs";
 import { CALC_METHODS, keyOf } from "../../services/commands/loans.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { postFees } from "./fees.mjs";
+import { postFees, readFeeFlowTypes } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
 import { disburseDeal, documentsText } from "./disbursement.mjs";
+import { REPAYMENT, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
 export const SETTLE_ACTION = "com.sap.gateway.srvd_a2x.zfs_sd_trmirate.v0001.Settle";
@@ -100,6 +101,43 @@ export function buildInstrumentPayload(p, r, defaults) {
     ...(defaults.ValuationClass ? { ValuationClass: defaults.ValuationClass } : {}),
     // Persist the facility link on the deal so it is available in FTR_EDIT.
     ...(linksFacility(defaults) && { FacilityCompanyCode: p.companyCode, Facility: String(p.sanctionNo ?? "").trim() }),
+    ...repaymentFields(r, defaults),
+  };
+}
+
+/*
+ * The drawdown's principal repayment on the deal's create (trmIrate.defaults.Repayment; ABAP in
+ * docs/abap/ZFS_SD_LASDRAWDOWN-repayment-schedule.md). Off (Enabled false, until those fields
+ * are active in ZFS_CE_TrmIrateTP): nothing, the deal as before. On:
+ *   Installment / EMI  the Repay* fields: SAP's instalment (1130) or annuity (1140) repayment,
+ *                      the instalment as src/utils/repaymentSchedule.js works it out (the
+ *                      schedule the maker saw), every N months from the first due date.
+ *   User Defined       ScheduleSrNo: SAP reads the drawdown's rows in ZFS_LAS_WEB_T018 into
+ *                      1110 principal flows, and refuses a schedule that is missing or does not
+ *                      add up to the nominal amount (ZFS_TRM_MSG 176 / 177).
+ *   Bullet             nothing: SAP's final repayment.
+ */
+export function repaymentFields(r, defaults) {
+  const cfg = defaults?.Repayment;
+  if (cfg?.Enabled !== true) return {};
+  const t = r.terms || {};
+  if (t.repaymentType === REPAYMENT.userDefined) {
+    if (!r.sapSrNo) throw failed("Drawdown / Interest Rate Instrument creation failed.", "The User Defined drawdown has no Drawdown Request ID (SrNo) in SAP, so its schedule cannot be found.", 400);
+    return { ScheduleSrNo: String(r.sapSrNo).trim() };
+  }
+  const codes = t.repaymentType === REPAYMENT.installment ? cfg.Installment : t.repaymentType === REPAYMENT.emi ? cfg.EMI : null;
+  if (!codes) return {};
+  const plan = plannedSchedule({ type: t.repaymentType, frequency: t.repaymentFreq, amount: r.amount, rate: t.rate, startDate: t.startDate, endDate: t.endDate });
+  if (plan.error) throw failed("Drawdown / Interest Rate Instrument creation failed.", `The ${t.repaymentType} schedule cannot be worked out: ${plan.error}`, 400);
+  return {
+    RepayStructure: codes.Structure,
+    RepayConditionType: codes.ConditionType,
+    RepayAmount: plan.instalment,
+    RepayFrequencyCat: cfg.FrequencyCategory,
+    RepayFrequency: String(plan.months),
+    RepayFrequencyUnit: cfg.FrequencyUnit,
+    RepayEffectiveFrom: t.startDate,
+    RepayFirstDueDate: plan.firstDueDate,
   };
 }
 /* Whether the deal is linked to its facility (trmIrate.defaults.LinkFacility). */
@@ -214,6 +252,35 @@ async function settleOnce(p, number, service, lostAt) {
   throw settleFailed(odataErrorMessage(res.body, `HTTP ${res.status}.`));
 }
 
+/*
+ * The fees the disbursement posts are invoiced automatically (disbursement.mjs): the invoice
+ * register (service "lasInvoice") numbers them, named by SAP's fee flow types. null without a
+ * register: the disbursement posts as before. A name SAP cannot give leaves the flow type code.
+ */
+async function feeInvoicing(p, r, number, services) {
+  const register = services.register;
+  if (!register) return null;
+  let names = new Map();
+  try {
+    const codes = services.dealItem?.defaults?.FeeFlowTypes || [];
+    if (services.master) names = new Map((await readFeeFlowTypes(services.master, codes)).map((x) => [x.code, x.name]));
+  } catch (e) {
+    console.error(`SAP_FEE_FLOW_TYPES_READ_FAILED ${e.message}`);
+  }
+  return {
+    register,
+    names,
+    productType: r.terms?.productType || "",
+    deal: {
+      deal: String(number).trim(),
+      sanctionNo: String(p.sanctionNo ?? "").trim(),
+      customer: String(p.partner ?? "").trim().replace(/^0+(?=\d)/, ""),
+      rate: r.terms?.rate ?? null,
+      calcMethod: r.terms?.interestCalc || "",
+    },
+  };
+}
+
 /* Approvals at SAP right now, by request, so a double click cannot make two deals. */
 const inFlight = new Set();
 
@@ -303,7 +370,7 @@ export async function createDrawdownInstrument(s, u, b, services) {
     let disbursement, disburseError = "";
     if (progress.settled && services.flowPost) {
       try {
-        disbursement = await disburseDeal(p.companyCode, progress.number, services.flowPost);
+        disbursement = await disburseDeal(p.companyCode, progress.number, services.flowPost, undefined, await feeInvoicing(p, r, progress.number, services));
         if (disbursement.documents) console.log(`SAP_DRAWDOWN_DISBURSED deal=${p.companyCode}/${progress.number} documents=${documentsText(disbursement.documents) || "none"}`);
       } catch (e) {
         disburseError = e.message;

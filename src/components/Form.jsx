@@ -185,6 +185,8 @@ export function Form({
        only when Submit is clicked). */
     [quiet, setQuiet] = useState({}),
     [error, setError] = useState(""),
+    /* The field the banner above the buttons is about ("" for a server message naming none). */
+    [errorField, setErrorField] = useState(""),
     [busy, setBusy] = useState(false),
     [asking, setAsking] = useState(false),
     /* Set synchronously on submit: `busy` disables the button only after a render,
@@ -232,7 +234,16 @@ export function Form({
   useEffect(() => setProblem(null), [values]);
   /* What the user typed or picked into a field (never a component's own update, such as the
      collateral lines filling a price): its error is hidden until the next Submit. */
-  const edited = (name) => setQuiet((q) => (q[name] ? q : { ...q, [name]: true }));
+  /* The banner goes with it (human, 2026-11-09: "as soon as I do the entry in the mandatory field
+     the error pop up must go"): editing the field it names clears it, and any edit clears a
+     message that names no field. The next Submit checks everything again. */
+  const edited = (name) => {
+    setQuiet((q) => (q[name] ? q : { ...q, [name]: true }));
+    if (error && (!errorField || errorField === name)) {
+      setError("");
+      setErrorField("");
+    }
+  };
   /* Seconds the save has waited. SAP can take minutes (a new security class: up to 2 min,
      then about 1 min of checking whether it saved it anyway), so the wait is told, not hidden. */
   const [waited, setWaited] = useState(0);
@@ -262,6 +273,15 @@ export function Form({
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";
     else if (r.error) errors[name] = r.error;
+  /* The banner's field is right now (typed, picked, or a component's lines corrected): the banner
+     goes at once. A server message stays until its field (or, naming none, any field) changes. */
+  const bannerSettled = !!error && !!errorField && !errors[errorField] && problem?.name !== errorField;
+  useEffect(() => {
+    if (bannerSettled) {
+      setError("");
+      setErrorField("");
+    }
+  }, [bannerSettled]);
   async function save(e) {
     e.preventDefault();
     if (saving.current) return;
@@ -272,6 +292,7 @@ export function Form({
     if (bad) {
       // The problem's own tab, then the field itself, so its message is in view.
       goTo(bad.name);
+      setErrorField(bad.name);
       return setError(`${bad.label}: ${errors[bad.name]}`);
     }
     if (confirm) return setAsking(true);
@@ -292,6 +313,7 @@ export function Form({
       setError(e.message);
       // The field the server's message is about (named by the server, or by its label).
       const name = fieldOfError(e, fields);
+      setErrorField(name || "");
       if (name) {
         setProblem({ name, message: e.message });
         goTo(name);

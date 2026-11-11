@@ -7,20 +7,19 @@
  *
  *   Sanction List     GET /api/sanctions (SAP's sanction records), Applications & sanctions'
  *                     columns; Approved by default, any status by the criteria.
- *   Collateral List   the collateral lines of the approved sanctions, one row per line, as SAP
- *                     holds them on the sanction (the sanction detail's Collateral columns).
+ *   Collateral List   GET /api/sap/collateral-master: the collateral master (ZFS_LAS_WEB_T002),
+ *                     one row per security class, the Collateral Master screen's columns.
  *   Drawdown List     GET /api/sap/drawdowns (SAP's LasDrawdown rows), the List of Drawdowns'
  *                     columns; each drawdown's detail opened read-only, for a checker too.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { collateralMasterRecords, productTypeText, securityName } from "../../forms/collateralMaster.js";
 import { unpadded } from "../../forms/workflowForms.js";
-import { compact, num } from "../../utils/format.js";
+import { compact, date, num } from "../../utils/format.js";
 import { lasStatusLabel } from "../../utils/lasStatus.js";
 import {
   SanctionDetail,
-  collateralLineCols,
-  isApprovedSanction,
   sanctionCols,
   useSanctions,
 } from "../ApplicationsPage.jsx";
@@ -28,6 +27,7 @@ import { useApiDrawdowns } from "../loans/CheckerApprovalQueue.jsx";
 import { drawdownTableCols } from "../loans/DrawdownList.jsx";
 import { drawdownRows, loadProductTypes } from "../loans/loanService.js";
 import { DealDialog } from "../loans/trm-deal/DealDialog.jsx";
+import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import "../loans/loans.css";
 import { ListReport } from "./ListReport.jsx";
 
@@ -82,67 +82,77 @@ export function SanctionListReport() {
 
 /* ── Collateral List ───────────────────────────────────────────────────────────────────── */
 
-/* Each approved sanction's collateral lines, with the sanction they secure. Value is SAP's value
-   of one unit (T003 CollateralValue); Total value is quantity × that. */
-export const collateralListRows = (records) =>
-  records.filter(isApprovedSanction).flatMap((s) =>
-    (s.CollateralLines || []).map((l, i) => ({
-      ...l,
-      id: `${s.id || `${s.CompanyCode}/${s.SrNo}`}#${i + 1}`,
-      SrNo: s.SrNo,
-      SanctionNumber: s.SanctionNumber,
-      CompanyCode: s.CompanyCode,
-      BusinessPartner: s.BusinessPartner,
-      BusinessPartnerDescription: s.BusinessPartnerDescription,
-      CreatedOn: s.CreatedOn,
-      TotalValue: l.Quantity == null || l.CollateralValue == null ? null : Math.round(l.Quantity * l.CollateralValue * 100) / 100,
-      sanction: s,
-    })),
-  );
-/* The sanction's own columns (Request Id, the link; Facility No; the partner), then the line's,
-   with its total value after its unit value. */
-const SANCTION_KEYS = ["SrNo", "SanctionNumber", "BusinessPartnerDescription", "BusinessPartner"];
-const lineCols = collateralLineCols((l) => l.CompanyCode, true);
-const at = lineCols.findIndex((c) => c.key === "CollateralValue") + 1;
+/*
+ * The collateral master, ZFS_LAS_WEB_T002 (human, 2026-11-06: "we only want collaterals details
+ * from T002"): one row per security class SAP keeps a T002 row for, as GET /api/sap/collateral-
+ * master answers it (security-class.mjs readCollateralMaster), the Collateral Master screen's
+ * columns, read-only. T002 has no company code, quantity, value or sanction: none is shown.
+ */
 const collateralCols = [
-  ...SANCTION_KEYS.map((k) => sanctionCols.find((c) => c.key === k)),
-  ...lineCols.slice(0, at),
-  { key: "TotalValue", label: "Total value (₹)", total: true, render: (l) => (l.TotalValue == null ? "" : num(l.TotalValue)) },
-  ...lineCols.slice(at),
+  { key: "securityClass", label: "Security class", render: (r) => <b>{r.securityClass}</b> },
+  { key: "entityLabel", label: "Security type" },
+  { key: "productType", label: "Product type", render: (r) => productTypeText(r.productType), export: (r) => productTypeText(r.productType) },
+  { key: "longName", label: "Long name", wrap: true, render: (r) => <b>{securityName(r) || "—"}</b>, export: (r) => securityName(r) },
+  { key: "issuerName", label: "Issuer", render: (r) => <b>{r.issuerName || "—"}</b> },
+  // The issuer is an SAP business partner: its code opens SAP's display of it.
+  { key: "issuer", label: "Issuer code", render: (r) => <PartnerLink partner={r.issuer} />, export: (r) => unpadded(String(r.issuer || "")) },
+  { key: "issueStart", label: "Issue start", render: (r) => (r.issueStart ? date(r.issueStart) : ""), export: (r) => (r.issueStart ? date(r.issueStart) : "") },
+  { key: "nominalValue", label: "Nominal value (₹)", render: (r) => num(r.nominalValue) },
+  { key: "isin", label: "ISIN", render: (r) => r.isin || "—" },
+  { key: "ltvPercent", label: "LTV (%)", numeric: true, render: (r) => (r.ltvPercent == null ? "—" : `${r.ltvPercent}%`) },
 ];
+/* Lendable: SAP holds an LTV for the class, so a loan may be raised against it. */
+export const LENDABLE = { yes: "Yes", no: "No (no LTV)" };
+
+/* T002's classes: { records } once read, { error } when SAP could not give them. */
+function useCollateralMaster() {
+  const [state, setState] = useState({ records: null, error: "" });
+  useEffect(() => {
+    let current = true;
+    collateralMasterRecords().then(
+      (records) => current && setState({ records: Array.isArray(records) ? records : [], error: "" }),
+      (e) => current && setState({ records: null, error: e.message }),
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return state;
+}
 
 export function CollateralListReport() {
-  const { data } = useWorkspace();
-  const { result, error } = useSanctions(data);
-  const [open, setOpen] = useState(null);
-  const rows = result ? collateralListRows(result.records || []) : null;
-  const readAt = useReadAt(result);
+  const { records, error } = useCollateralMaster();
+  const readAt = useReadAt(records);
   return (
-    <>
-      <ListReport
-        title="Collateral List"
-        description="Collateral pledged against each approved sanction, line by line, as SAP holds it."
-        name="Collateral List"
-        rows={rows}
-        error={error}
-        readAt={readAt}
-        cols={collateralCols}
-        onRow={(r) => setOpen(r.sanction)}
-        dateLabel="Sanction date"
-        dateOf={(r) => r.CreatedOn}
-        companyOf={(r) => r.CompanyCode || ""}
-        customerOf={(r) => partner(r.BusinessPartner, r.BusinessPartnerDescription)}
-        picks={[{ key: "security", label: "Security class", of: (r) => String(r.Security || "") }]}
-        kpis={(rs) => [
-          ["Collateral Lines", count(rs.length)],
-          ["Total Quantity", sumOf(rs, (r) => r.Quantity).toLocaleString("en-IN", { maximumFractionDigits: 3 })],
-          ["Total Collateral Value", rupees(sumOf(rs, (r) => r.TotalValue))],
-          ["Total Max Eligible Loan", rupees(sumOf(rs, (r) => r.MaxLoanAmount))],
-          ["Distinct Securities", count(distinct(rs, (r) => r.Security))],
-        ]}
-      />
-      {open && <SanctionDetail s={open} onClose={() => setOpen(null)} />}
-    </>
+    <ListReport
+      title="Collateral List"
+      description="The collateral master as SAP holds it (ZFS_LAS_WEB_T002): each security class with its ISIN, issuer and LTV."
+      name="Collateral List"
+      rows={records}
+      error={error}
+      readAt={readAt}
+      cols={collateralCols}
+      dateLabel="Issue start"
+      dateOf={(r) => r.issueStart}
+      companyOf={null}
+      customerLabel="Issuer"
+      customerOf={(r) => partner(r.issuer, r.issuerName)}
+      picks={[
+        { key: "entity", label: "Security type", of: (r) => r.entityLabel || "" },
+        { key: "productType", label: "Product type", of: (r) => productTypeText(r.productType) },
+        { key: "lendable", label: "Lendable", of: (r) => (r.lendable ? LENDABLE.yes : LENDABLE.no) },
+      ]}
+      kpis={(rs) => {
+        const ltv = rs.map((r) => r.ltvPercent).filter((v) => v != null);
+        return [
+          ["Security Classes", count(rs.length)],
+          ["Lendable (with LTV)", count(rs.filter((r) => r.lendable).length)],
+          ["Without LTV", count(rs.filter((r) => !r.lendable).length)],
+          ["Issuers", count(distinct(rs, (r) => unpadded(String(r.issuer || ""))))],
+          ["Average LTV", ltv.length ? `${(ltv.reduce((a, b) => a + Number(b), 0) / ltv.length).toFixed(2)}%` : ""],
+        ];
+      }}
+    />
   );
 }
 

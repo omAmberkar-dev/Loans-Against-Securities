@@ -30,12 +30,14 @@ import "./collections.css";
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
 const DEFAULT_COMPANY = DEFAULT_COMPANY_CODE;
+/* All, Approved, Pending, Pushed Back (a reversal) and Rejected, as every page's tabs (human,
+   2026-11-09), and All to start with. */
 const STATUS_OPTIONS = [
   ["ALL", "All Status"],
-  ["01", "Pending"],
   ["02", "Approved"],
-  ["03", "Rejected"],
+  ["01", "Pending"],
   ["04", "Pushed Back"],
+  ["03", "Rejected"],
 ];
 /* A part-approved request (an Approve that stopped part-way) still waits for the checker. */
 const waiting = (r) => r.status === "01" || r.status === "mixed";
@@ -45,7 +47,7 @@ export function PrepaymentApproval() {
   const hot = useHotspots();
   const [companyCode, setCompanyCode] = useState("");
   const [companies, setCompanies] = useState([]);
-  const [status, setStatus] = useState("01");
+  const [status, setStatus] = useState("ALL");
   const [type, setType] = useState("ALL");
   const [dateMode, setDateMode] = useState("all");
   const [dateValue, setDateValue] = useState("");
@@ -104,10 +106,10 @@ export function PrepaymentApproval() {
       {/* Each total is also a filter: a click lists those requests, a second click all of them. */}
       <div className="ra-kpis pa-kpis" role="group" aria-label="Totals - click to filter the list">
         {[
-          ["01", "Pending", counts["01"]],
           ["02", "Approved", counts["02"]],
-          ["03", "Rejected", counts["03"]],
+          ["01", "Pending", counts["01"]],
           ["04", "Pushed Back", counts["04"]],
+          ["03", "Rejected", counts["03"]],
         ].map(([code, label, value]) => (
           <button
             key={code}

@@ -27,6 +27,8 @@ import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
+import { REPAYMENT } from "../../utils/repaymentSchedule.js";
+import { RepaymentScheduleEditor, scheduleEntries } from "./RepaymentSchedule.jsx";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -130,7 +132,32 @@ function DrawdownApprovalBody({ d, canDecide }) {
           Pushback ask for theirs). */}
       <ApprovalTabs
         label="Drawdown Details"
-        feeCount={fees.length}
+        // The principal repayment (human, 2026-11-06): what SAP will build, or the maker's rows.
+        extra={{
+          title: "Principal Repayment Schedule",
+          content: (
+            <section className="detail-section">
+              <h3>Principal Repayment Schedule{d.repaymentType ? ` (${d.repaymentType})` : ""}</h3>
+              <div className="detail-section-body">
+                {d.repaymentType ? (
+                  <RepaymentScheduleEditor
+                    type={d.repaymentType}
+                    frequency={d.repaymentFreq}
+                    amount={Number(d.amount) || 0}
+                    rate={Number(d.rate) || 0}
+                    startDate={d.startDate}
+                    endDate={d.endDate}
+                    entries={scheduleEntries(d.schedule)}
+                    onChange={() => {}}
+                    readOnly
+                  />
+                ) : (
+                  <p className="panel-note">No principal repayment type is recorded on this drawdown.</p>
+                )}
+              </div>
+            </section>
+          ),
+        }}
         details={
         <div className="dd-cols">
           <div className="dd-col">
@@ -176,6 +203,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
               <Item label="Start Date">{dmy(d.startDate)}</Item>
               <Item label="End Date">{dmy(d.endDate)}</Item>
               <Item label="Principal Repayment Type">{shown(d.repaymentType)}</Item>
+              {[REPAYMENT.installment, REPAYMENT.emi].includes(d.repaymentType) && (
+                <Item label="Principal Repayment Frequency">{shown(d.repaymentFreq)}</Item>
+              )}
             </Card>
             <Card title="Interest Details">
               <Item label="Interest Category">{shown(d.interestCategory)}</Item>

@@ -19,7 +19,7 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { postJournalEntry } from "../integrations/sap/accounting-document.mjs";
-import { sapService } from "../integrations/sap/customer.mjs";
+import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
 import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs";
 import { lasDeals, postInvoiceFlows, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
@@ -61,6 +61,8 @@ const invoiceServices = () => ({
   master: sapService("trmMaster"),
   allocation: sapService("lasAllocation"),
   fi: sapService("fiAccDoc"),
+  // The invoice register (ZFS_LAS_WEB_T010): SAP's invoice numbers, when configured.
+  register: optionalSapService("lasInvoice"),
 });
 
 export async function getInvoiceReport({ res, url, user }) {

@@ -2,7 +2,7 @@
    the signed-in role may take on it. */
 import React, { useRef, useState } from "react";
 import { runCommand } from "../../api/endpoints.js";
-import { Badge } from "../../components/Badge.jsx";
+import { Badge, StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf, remarks } from "../../forms/fields.js";
@@ -18,8 +18,8 @@ import { productTypeText } from "../../forms/collateralMaster.js";
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
-import { pledgingOf } from "../../utils/pledging.js";
-import { PledgingSection } from "./pledging.jsx";
+import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
+import { PledgingSummary, tpiLineOf } from "./pledging.jsx";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -213,7 +213,6 @@ function additionPledging(p, pledging) {
 
 export function proposalDetail(workspace) {
   const {
-    addCollateral,
     advance,
     checker,
     customer,
@@ -234,13 +233,16 @@ export function proposalDetail(workspace) {
   title = p.sapSrNo ? `Application ${alphaOut(p.sapSrNo)}` : p.id;
   sub = [customer(p.customerId)?.name, p.companyCode && `Company code ${p.companyCode}`].filter(Boolean).join(" · ");
   const c = customer(p.customerId);
+  // TPI's pledging, in the collateral section: with the checker before the decision, with the
+  // maker until it is pledged.
+  const pledging = pledgingOf(p, data.pledging);
+  const showPledging = pendingApproval(p) || pledging.lines.length > 0;
   body = (
     <div className="proposal-preview">
       {/* Two sub-tabs, as every approval pop-up (human, 2026-11-05): the application first, its
           Fees & Charges second; the remarks for Reject / Pushback are asked in their own pop-up. */}
       <ApprovalTabs
         label="Application Details"
-        feeCount={p.fees?.length || 0}
         details={
           <>
       {details(
@@ -291,10 +293,13 @@ export function proposalDetail(workspace) {
           {p.rejectionReason || "none recorded"}
         </div>
       )}
-      {/* In the form's order: collateral above the loan terms. */}
+      {/* In the form's order: collateral above the loan terms. One section with TPI's pledging
+          (human, 2026-11-09: "merge and have a compact no scroll view"): TPI's status above the
+          lines, each line's own TPI status and demat number as columns. */}
       {section(
-        "Collateral",
+        showPledging ? "Collateral & pledging (TPI)" : "Collateral",
         <>
+          {showPledging && <PledgingSummary p={p} error={modal.pledgingError} />}
           <Table
             cols={[
               /* Lines from the collateral master carry its product type and SAP security
@@ -306,13 +311,20 @@ export function proposalDetail(workspace) {
                 render: (r) => productTypeText(r.productType || r.collateralType),
                 export: (r) => productTypeText(r.productType || r.collateralType),
               },
+              // Security, class and ISIN in one cell, so the line fits without scrolling.
               {
                 key: "name",
                 label: "Security",
-                render: (r) => <b>{r.name}</b>,
+                render: (r) => (
+                  <>
+                    <b>{r.name}</b>
+                    <small className="muted" style={{ display: "block" }}>
+                      {[r.securityClass || r.securityId, r.isin].filter(Boolean).join(" · ")}
+                    </small>
+                  </>
+                ),
+                export: (r) => [r.name, r.securityClass || r.securityId, r.isin].filter(Boolean).join(" · "),
               },
-              { key: "securityClass", label: "Security class", render: (r) => r.securityClass || r.securityId, export: (r) => r.securityClass || r.securityId },
-              { key: "isin", label: "ISIN" },
               { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
               ...(p.collateralLines || []).some((l) => l.price != null)
                 ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
@@ -349,6 +361,22 @@ export function proposalDetail(workspace) {
                 ),
                 export: (r) => purchaseTransactionText([r.transaction]),
               },
+              // TPI's own line: its pledging status and demat number.
+              ...(showPledging && pledging.lines.length
+                ? [
+                    {
+                      key: "tpiStatus",
+                      label: "TPI pledging",
+                      keep: true,
+                      render: (r) => {
+                        const l = tpiLineOf(pledging, r);
+                        return l ? <StatusBadge tone={lineTone(l)}>{lineStatusText(l)}</StatusBadge> : "Not in TPI";
+                      },
+                      export: (r) => (tpiLineOf(pledging, r) ? lineStatusText(tpiLineOf(pledging, r)) : "Not in TPI"),
+                    },
+                    { key: "demat", label: "Demat number", render: (r) => tpiLineOf(pledging, r)?.dematNumber || "—", export: (r) => tpiLineOf(pledging, r)?.dematNumber || "" },
+                  ]
+                : []),
             ]}
             rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
             name="Collateral details"
@@ -407,9 +435,6 @@ export function proposalDetail(workspace) {
         ],
         "Loan terms",
       )}
-      {/* Collateral pledging in TPI (human, 2026-11-03): with the checker before the decision,
-          with the maker until it is pledged. */}
-      {(pendingApproval(p) || pledgingOf(p, data.pledging).lines.length > 0) && <PledgingSection p={p} error={modal.pledgingError} />}
           </>
         }
         /* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */
@@ -438,13 +463,9 @@ export function proposalDetail(workspace) {
           {"Complete " + data.stages[p.stage]}
         </Button>
       )}
-      {/* Not beside Edit (human, 2026-10-29): before approval the collateral is changed in
-          the Edit form itself; Add collateral stays for a sanctioned facility. */}
-      {maker && p.stage >= 31 && p.stage < 90 && !(p.pendingCollateralLines || []).length && (
-        <Button secondary onClick={() => addCollateral(p.id)}>
-          Add collateral
-        </Button>
-      )}
+      {/* No Add collateral here (human, 2026-11-09): before approval the collateral is changed in
+          the Edit form; after it, more collateral is pledged only from the Limit Monitoring
+          Report's Pledge Extra Collateral (LimitMonitoringReport.jsx). */}
       {maker && [70, 80].includes(p.stage) && (
         <Button onClick={() => drawdown(p.id)}>Request drawdown</Button>
       )}

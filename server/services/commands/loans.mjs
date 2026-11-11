@@ -26,6 +26,7 @@ import {
 import { termMonths } from "../loan-application.mjs";
 import { feesOf } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
+import { REPAYMENT, checkSchedule, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
 
 /* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
    rejected, returned or closed (human, 2026-10-06: any approved sanction, without waiting
@@ -49,6 +50,9 @@ export const MONTH_END = { "01": "Yes", "02": "No" };
    what LasDrawdown is sent once SAP has the field (lasDrawdown.defaults.RepaymentTypeProperty,
    empty until then). Recorded only: the TRM deal is created as before, whatever is chosen. */
 export const REPAYMENT_TYPES = { "01": "Installment", "02": "Bullet", "03": "EMI", "04": "User Defined" };
+/* Principal Repayment Frequency (human, 2026-11-06), for Installment and EMI only:
+   LasDrawdown.PrincipleRepaymentFreq (lasDrawdown.defaults.RepaymentFreqProperty). */
+export const REPAYMENT_FREQUENCIES = { "01": "Monthly", "02": "Quarterly", "03": "Semi-Annually", "04": "Annually" };
 const isKey = (map, v) => typeof v === "string" && Object.hasOwn(map, v);
 /* A stored value → its key for SAP; undefined for anything not in the list. */
 export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === value);
@@ -57,8 +61,9 @@ export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === val
  * the rate within the bounds a sanction's rate has, the interest category, frequency,
  * calculation method and month end as SAP's codes, and SAP's loan product type
  * (ZFS_SD_TRMMASTER, 3 characters) when one is sent. LAS itself still accrues on its
- * own day basis whatever the calculation method. The Principal Repayment Type is recorded
- * on the drawdown; LAS's own schedule still follows its sanction's repayment type.
+ * own day basis whatever the calculation method. The Principal Repayment Type (and, for
+ * Installment / EMI, its frequency) is SAP's to apply on the deal (irate.mjs); LAS's own
+ * schedule still follows its sanction's repayment type.
  *
  * As in SAP, every drawdown is its own TRM deal on its own terms (irate.mjs): a credit
  * line's further drawdown may carry a different rate or frequency from the ones before it
@@ -77,6 +82,9 @@ function drawdownTerms(s, p, b) {
   check(isKey(CALC_METHODS, b.interestCalc), "Select the interest calculation method.");
   check(isKey(MONTH_END, b.monthEnd), "Say whether the drawdown is month end.");
   check(isKey(REPAYMENT_TYPES, b.repaymentType), "Select the principal repayment type.");
+  // A repayment frequency belongs to Installment and EMI only; Bullet and User Defined have none.
+  const periodic = [REPAYMENT.installment, REPAYMENT.emi].includes(REPAYMENT_TYPES[b.repaymentType]);
+  if (periodic) check(isKey(REPAYMENT_FREQUENCIES, b.repaymentFreq), "Select the principal repayment frequency.");
   const productType = String(b.productType ?? "").trim().toUpperCase();
   check(!productType || /^[A-Z0-9]{1,3}$/.test(productType), "Select a product type from SAP's list.");
   const terms = {
@@ -89,8 +97,29 @@ function drawdownTerms(s, p, b) {
     interestCalc: CALC_METHODS[b.interestCalc],
     monthEnd: MONTH_END[b.monthEnd],
     repaymentType: REPAYMENT_TYPES[b.repaymentType],
+    ...(periodic && { repaymentFreq: REPAYMENT_FREQUENCIES[b.repaymentFreq] }),
   };
   return terms;
+}
+/*
+ * The drawdown's principal repayment schedule, checked against its amount and term
+ * (src/utils/repaymentSchedule.js, the same rules the popup shows): User Defined → the maker's
+ * rows with their running balance, kept on the request and written to ZFS_LAS_WEB_T018;
+ * Installment / EMI → only checked here (at least two instalments in the term), as SAP works
+ * them out itself; Bullet → none. Returns the User Defined rows, else undefined.
+ */
+function repaymentScheduleOf(terms, amount, b) {
+  if (terms.repaymentType === REPAYMENT.userDefined) {
+    const entries = (Array.isArray(b.schedule) ? b.schedule : []).map((e) => ({ dueDate: e?.dueDate, principal: e?.principal }));
+    const { rows, error } = checkSchedule(entries, { amount, startDate: terms.startDate, endDate: terms.endDate });
+    check(!error, error);
+    return rows;
+  }
+  if (terms.repaymentFreq) {
+    const { error } = plannedSchedule({ type: terms.repaymentType, frequency: terms.repaymentFreq, amount, rate: terms.rate, startDate: terms.startDate, endDate: terms.endDate });
+    check(!error, error);
+  }
+  return undefined;
 }
 function servicingRequest(s, u, b, { action }) {
   let entity;
@@ -142,6 +171,7 @@ export const loanCommands = {
       );
     const amount = number(b.amount, 1);
     const terms = drawdownTerms(s, p, b);
+    const schedule = repaymentScheduleOf(terms, amount, b);
     check(
       amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),
       "Amount exceeds available drawing power, including pending requests.",
@@ -153,6 +183,8 @@ export const loanCommands = {
       amount,
       // The drawdown's own terms; the loan it makes runs on them (requestDecide).
       terms,
+      // A User Defined drawdown's schedule (ZFS_LAS_WEB_T018 in live mode).
+      ...(schedule && { schedule }),
       // Fee/Charges: posted on the drawdown's TRM deal when the checker's Approve creates it.
       fees: feesOf(b.fees),
       // SAP's serial number of its LasDrawdown row (live mode), the Drawdown No; "" otherwise.
@@ -365,6 +397,9 @@ export const loanCommands = {
     check(drawable(p), "Facility is not available for drawing.");
     r.amount = number(b.amount, 1);
     r.terms = drawdownTerms(s, p, b);
+    const schedule = repaymentScheduleOf(r.terms, r.amount, b);
+    if (schedule) r.schedule = schedule;
+    else delete r.schedule;
     // The other drawdowns waiting for the checker count too, as on a new request (this one is Reversed, so not among them).
     check(
       r.amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),

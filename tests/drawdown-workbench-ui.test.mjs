@@ -132,9 +132,9 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
 
   // Basic details only: none of the removed tab or repayment fields.
   const text = dialog().textContent;
-  // Two tabs, Basic Details open first.
+  // Three tabs, Basic Details open first; Repayment Schedule last (human, 2026-11-06).
   const tabs = () => [...dialog().querySelectorAll('[role="tab"]')];
-  assert.deepEqual(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"]]);
+  assert.deepEqual(tabs().map((t) => [t.textContent, t.getAttribute("aria-selected")]), [["Basic Details", "true"], ["Fees & Charges", "false"], ["Principal Repayment Schedule", "false"]]);
   // At the sanction form's width, as every data-entry form (Modal wide="form").
   assert.ok(dialog().classList.contains("wide") && dialog().classList.contains("form"));
   for (const gone of ["Repayment Structure", "Repayment Method"])
@@ -344,6 +344,12 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "23A").click();
   type("End Date", p.endDate);
   type("Interest Rate (%)", "8.5");
+  // The Principal Repayment Type has no default: Bullet, so no frequency and no schedule.
+  trigger("Principal Repayment Type").click();
+  await until(() => doc.querySelector(".combo-panel [role=option]"), "repayment type list");
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "02").click();
+  await until(() => !doc.querySelector(".combo-panel"), "repayment type picked");
+  assert.ok(!field("Principal Repayment Frequency"), "Bullet has no repayment frequency");
   await pause();
   submit().click();
   submit().click();
@@ -364,6 +370,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
       frequency: "03",
       interestCalc: "6",
       monthEnd: "01",
+      repaymentType: "02",
+      repaymentFreq: "",
       // The two rows: SAP's flow type codes, plain amounts, the dates.
       fees: [
         { flowType: "1901", amount: 10000, date: p.startDate },

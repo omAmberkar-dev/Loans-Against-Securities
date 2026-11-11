@@ -92,7 +92,7 @@ export function PortalApplications() {
   const queue = maker && checker ? "all" : maker ? "maker" : "checker";
   const layoutControl = useTableLayout("portal-applications", COLUMNS);
   const displayedColumns = layoutControl.shown;
-  const [tab, setTab] = useState("pending");
+  const [tab, setTab] = useState("all");
   /* The role this user acts as on an application: the queue it is in, when it is theirs. */
   const roleFor = (r) =>
     (r?.queue === "maker" && maker) || (r?.queue === "checker" && checker)

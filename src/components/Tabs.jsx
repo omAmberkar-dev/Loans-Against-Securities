@@ -25,20 +25,23 @@ export function Tabs({ items, active, onSelect, sub = false }) {
 }
 
 /*
- * A stage's records by their maker–checker status (human, 2026-10-27): Pending, Approved,
- * Reversed, Rejected and All, each with its count, the same row on every stage (customer
- * onboarding, sanction, drawdown) so the application reads as one. STATUS_TABS[key] is the
+ * A stage's records by their maker–checker status (human, 2026-10-27), each with its count, the
+ * same row on every stage (customer onboarding, sanction, drawdown) so the application reads as
+ * one: All, Approved, Pending, Reversed and Rejected, in that order, and every page opens on All
+ * (human, 2026-11-09). STATUS_TABS[key] is the
  * record statuses a tab lists ("Reversed" takes "Returned" too: the same SAP status 04,
  * named either way; All, every one). Counts come from `count(key)`; `keys` (optional) is the
  * tabs a stage offers, when it has fewer.
  */
 export const STATUS_TABS = [
-  ["pending", "Pending", ["Pending"]],
+  ["all", "All", null],
   ["approved", "Approved", ["Approved"]],
+  ["pending", "Pending", ["Pending"]],
   ["reversed", "Reversed", ["Reversed", "Returned"]],
   ["rejected", "Rejected", ["Rejected"]],
-  ["all", "All", null],
 ];
+/* The tab every page opens on. */
+export const DEFAULT_STATUS_TAB = "all";
 export const inStatusTab = (key, status) => {
   const statuses = STATUS_TABS.find(([k]) => k === key)?.[2];
   return statuses === null || !!statuses?.includes(status);

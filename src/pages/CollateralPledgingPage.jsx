@@ -193,7 +193,7 @@ export function CollateralPledgingPage() {
             TPI says its list is truncated: it may not include every record, so an application shown as Not initiated may already be in TPI.
           </p>
         )}
-        <Table
+        <Table refresh={false}
           cols={COLS}
           rows={rows}
           name="Collateral pledging"
@@ -313,12 +313,12 @@ function PreviewOf({ p, onClose }) {
         )}
         {section(
           view.lines.length ? "Collateral details (as TPI holds them)" : preview.body ? "Collateral details (as they would be sent)" : "Collateral details",
-          <Table cols={collateralCols} rows={rows} name="Collateral details" plain />,
+          <Table refresh={false} cols={collateralCols} rows={rows} name="Collateral details" plain />,
         )}
         {section(
           "Valuation details",
           <>
-            <Table cols={valuationCols} rows={rows} name="Valuation details" plain />
+            <Table refresh={false} cols={valuationCols} rows={rows} name="Valuation details" plain />
             {details([
               ["Total value (₹)", sum(lines, "totalValue") != null && num(sum(lines, "totalValue")), "is-total"],
               ["Max loan amount (₹)", sum(lines, "maxLoanAmount") != null && num(sum(lines, "maxLoanAmount")), "is-total"],

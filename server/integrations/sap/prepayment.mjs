@@ -17,7 +17,7 @@
  *   disbursements  the approved drawdowns of the company code (LasDrawdown), their TRM deal
  *                  being the Disbursement No.; customer and sanction from the application
  *   dues           every row of the company code in ZFS_LAS_WEB_T008 (AllocationItem,
- *                  service lasAllocation) of a principal (1110 / 1120 / 1140) or interest
+ *                  service lasAllocation) of a principal (1110 / 1120 / 1130 / 1140) or interest
  *                  (1200) flow; an interest due's period runs from the deal's previous
  *                  interest due (the first: from the disbursement's start date) to its own
  *   receipts       the rows of ZFS_LAS_WEB_T007 whose balance amount (ZbAmt) is not initial:

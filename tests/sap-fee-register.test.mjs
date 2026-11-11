@@ -50,7 +50,7 @@ function sanction(s) {
   Object.assign(p, { companyCode: "9990", partner: "0700000461", sanctionNo: "100451", currency: "INR" });
   return p;
 }
-const request = (p, fees) => ({ proposalId: p.id, productType: "23A", startDate: p.startDate, endDate: p.endDate, amount: 25000, interestCategory: "2", rate: 8.5, frequency: "05", interestCalc: "4", monthEnd: "01", fees });
+const request = (p, fees) => ({ proposalId: p.id, productType: "23A", startDate: p.startDate, endDate: p.endDate, amount: 25000, interestCategory: "2", rate: 8.5, frequency: "05", interestCalc: "4", monthEnd: "01", repaymentType: "02", fees });
 const FEE = { flowType: "1901", amount: 2500, date: "2026-10-14" };
 
 test("a drawdown's Fee/Charge is saved in T005 under its Drawdown Request ID, with its sanction", async () => {

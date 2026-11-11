@@ -175,7 +175,7 @@ async function openApp(user) {
   };
   const state = seed();
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
   const requestId = command(state, { username: "maker", role: "maker" }, "drawdownRequest", { proposalId: p.id, amount: 25000, productType: "23A", ...terms }).id;
   const [simulated] = lasDrawdownRecords(state, { utilisation: () => 0, available: () => 0 });
   const sapRow = (srNo, over) => ({ ...simulated, id: `9990/${srNo}`, source: "sap", srNo, companyCode: "9990", sanctionNo: "100440", businessPartner: "0700000461", bpName: "UTI Mutual Fund House", ...over });

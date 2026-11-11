@@ -5,7 +5,7 @@ import {
   sapLasSanctionService,
   sapService,
 } from "../integrations/sap/customer.mjs";
-import { customerMail, mailDrawdownApproved, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
+import { customerMail, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
@@ -249,11 +249,40 @@ export async function runCommand({ req, res, user: u }) {
         { bp: sapService("bp"), master: sapService("trmMaster") },
       ),
     );
+    /* The fees the disbursement posted are invoiced automatically: the customer is emailed their
+       invoice PDF too, with SAP's invoice number (human, 2026-11-09; disbursement.mjs). Its
+       outcome is told, and never undoes the approval. */
+    const d = pre.instrument.disbursement;
+    const p = s.proposals.find((x) => x.id === r?.proposalId);
+    const feeEmail = d?.feeInvoices?.length
+      ? await customerMail(() =>
+          mailInvoicePosted(
+            {
+              posting: { deal: pre.instrument.number, dueDate: d.dueDate, picked: d.feeInvoices, alsoDue: [] },
+              deal: {
+                deal: pre.instrument.number,
+                sanctionNo: String(p?.sanctionNo ?? "").trim(),
+                customer: String(p?.partner ?? "").trim().replace(/^0+(?=\d)/, ""),
+                customerName: p?.partnerDesc || "",
+                rate: r?.terms?.rate ?? null,
+              },
+            },
+            { bp: sapService("bp") },
+          ),
+        )
+      : null;
+    const feeNote = [
+      feeEmail && mailNote(feeEmail, "fee invoice PDF"),
+      d?.invoiceErrors?.length && `Fee invoice: ${d.invoiceErrors.join("; ")}.`,
+    ].filter(Boolean).join(" ");
     return sendJson(res, 200, {
       ok: true,
       ...result,
       transactionNo: pre.instrument.number,
       email: { ...email, note: mailNote(email, "Drawdown Memo") },
+      ...(feeEmail && { feeInvoiceEmail: { ...feeEmail, note: mailNote(feeEmail, "fee invoice PDF") } }),
+      ...(feeNote && { feeInvoiceNote: feeNote }),
+      ...(d?.feeInvoices?.length && { feeInvoices: d.feeInvoices.map((f) => ({ flowType: f.flowType, dueDate: f.dueDate, amount: f.amount, invoiceNo: f.invoiceNo })) }),
       message: `Successfully approved — Drawdown No. ${pre.instrument.number}`,
       // The deal's settlement and disbursement: a failure is a warning (red); the rest a note.
       ...(!pre.instrument.settled

@@ -2004,3 +2004,17 @@ tfoot tr.total-row td {
   color: var(--red, #c62828);
   font-size: var(--text-sm, 13px);
 }
+
+/* The Refresh of every list and report (components/RefreshButton.jsx): icon, label and the
+   time the data was last read, in the table's toolbar. */
+.refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.refresh-button .refresh-read {
+  color: var(--muted, #6b7280);
+  font-weight: 400;
+  font-size: 0.85em;
+}

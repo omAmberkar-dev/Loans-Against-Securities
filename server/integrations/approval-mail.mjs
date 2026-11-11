@@ -182,9 +182,10 @@ export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
  * deal due up to the date, so the posted flows are the picked ones and those also due.
  * Grouped as the Invoicing screen groups them: a due month's dues (1200, 1110, 1140, 1120)
  * are one invoice; each fee is its own, with the GST flows (1915, 1916, 1917) of its due
- * date. Money paid out is no invoice line. Each invoice's lines are the invoice PDF's.
+ * date. Money paid out is no invoice line. Each invoice's lines are the invoice PDF's, and its
+ * number the one SAP gave its flows (invoice-register.mjs, ZFS_LAS_WEB_T010), "" without one.
  */
-const DUE_FLOWS = new Set(["1200", "1110", "1140", "1120"]);
+const DUE_FLOWS = new Set(["1200", "1110", "1130", "1140", "1120"]);
 const GST_FLOWS = new Set(["1915", "1916", "1917"]);
 export function postedInvoices(posting, deal) {
   const flows = [...(posting.picked || []), ...(posting.alsoDue || [])].filter((f) => !f.paidOut);
@@ -199,26 +200,30 @@ export function postedInvoices(posting, deal) {
   const invoices = new Map();
   for (const f of flows.filter((x) => DUE_FLOWS.has(x.flowType))) {
     const k = `D|${String(f.dueDate).slice(0, 7)}`;
-    if (!invoices.has(k)) invoices.set(k, { kind: "Due", month: String(f.dueDate).slice(0, 7), lines: [] });
-    invoices.get(k).lines.push(line(f));
+    if (!invoices.has(k)) invoices.set(k, { kind: "Due", month: String(f.dueDate).slice(0, 7), invoiceNo: "", lines: [] });
+    const inv = invoices.get(k);
+    inv.lines.push(line(f));
+    if (!inv.invoiceNo && f.invoiceNo) inv.invoiceNo = f.invoiceNo;
   }
   for (const f of flows.filter((x) => !DUE_FLOWS.has(x.flowType) && !GST_FLOWS.has(x.flowType)))
-    invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, lines: [line(f)] });
+    invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
   // Each GST flow on the fee of its due date (the first such fee), else an invoice of its own.
   for (const f of flows.filter((x) => GST_FLOWS.has(x.flowType))) {
     const fee = [...invoices.values()].find((i) => i.kind === "Fee" && i.dueDate === f.dueDate);
     if (fee) fee.lines.push(line(f));
-    else invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, lines: [line(f)] });
+    else invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
   }
   return [...invoices.values()].map((i) => ({ ...i, amount: Math.round(i.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0) * 100) / 100 }));
 }
-export const invoiceFileName = (customer, inv) => `Invoice_${customer}_${inv.month}${inv.kind === "Due" ? "" : `_${inv.flowType}`}.pdf`.replace(/[^\w.-]+/g, "_");
+/* By SAP's invoice number when it has one (as the Invoicing screen names it), else customer and month. */
+export const invoiceFileName = (customer, inv) =>
+  `Invoice_${inv.invoiceNo || `${customer}_${inv.month}${inv.kind === "Due" ? "" : `_${inv.flowType}`}`}.pdf`.replace(/[^\w.-]+/g, "_");
 
 /*
  * Invoices posted to Finance (TBB1 done for a deal): the customer is emailed each invoice's
  * PDF, the Invoicing screen's layout, with its address and GSTIN from SAP. `posting` is what
  * postInvoiceFlows answered; `deal` is the deal as lasDeals has it (customer, sanction, rate).
- * SAP issues no invoice number yet, so the PDFs say so, as on the screen.
+ * Each PDF carries SAP's invoice number (ZFS_LAS_WEB_T010); one without says so, as the screen does.
  */
 export async function mailInvoicePosted({ posting, deal }, { bp }) {
   const today = localStamp().date;
@@ -228,7 +233,7 @@ export async function mailInvoicePosted({ posting, deal }, { bp }) {
   if (!invoices.length) throw new Error(`deal ${posting.deal}: SAP posted nothing to invoice.`);
   const attachments = invoices.map((inv) =>
     pdf(
-      invoicePdf({ date: today, invoiceNo: "", currency: "INR", customer: { ...c, partner: c.partner || deal.customer, name: c.name || deal.customerName }, lines: inv.lines }),
+      invoicePdf({ date: today, invoiceNo: inv.invoiceNo || "", currency: "INR", customer: { ...c, partner: c.partner || deal.customer, name: c.name || deal.customerName }, lines: inv.lines }),
       invoiceFileName(c.partner || deal.customer, inv),
     ),
   );

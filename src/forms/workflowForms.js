@@ -17,7 +17,7 @@ import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
 import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_TYPES } from "../pages/loans/drawdownCodes.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
@@ -232,18 +232,25 @@ export function workflowForms(workspace) {
           tip: "The total of each line's quantity × collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n),
+          // The three totals on one compact line (human, 2026-11-09: "too large").
+          size: "sm",
+          row: "totals",
         }),
         nf("totalQuantity", "Total quantity", {
           tip: "The total of the collateral lines' quantities",
           compute: (v) => quantityTotal(v.collateralLines),
           format: (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 }),
           submit: false,
+          size: "xs",
+          row: "totals",
         }),
         nf("collateralCount", "No. of collaterals", {
           tip: "How many collateral lines the application has",
           compute: (v) => v.collateralLines.length || null,
           format: String,
           submit: false,
+          size: "xs",
+          row: "totals",
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
         /* The amount, the dates and the penal interest on one line, the dates narrow
@@ -257,6 +264,7 @@ export function workflowForms(workspace) {
           tip: "Filled with the max loan amount. Type a lower amount to change it; clear it to use the max loan amount again.",
           follow: (v) => v.maxLoanAmount,
           row: "terms",
+          size: "sm",
           // Never more than the collateral allows (the server checks the same).
           check: (v) =>
             v.maxLoanAmount != null && v.requested > v.maxLoanAmount
@@ -265,12 +273,13 @@ export function workflowForms(workspace) {
         }),
         /* No end date (human, 2026-11-04): SAP keeps the sanction open-ended, 31-12-2999 (the
            server's SANCTION_END_DATE); each drawdown has its own end date. */
-        nf("startDate", "Start date", { type: "date", default: localDay(), row: "terms" }),
+        nf("startDate", "Start date", { type: "date", default: localDay(), row: "terms", size: "sm" }),
         // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
           tip: "Extra interest charged on overdue amounts, up to 50%",
           type: "percent",
           row: "terms",
+          size: "xs",
           placeholder: "e.g. 2%",
           check: (v) =>
             v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
@@ -591,7 +600,21 @@ export function workflowForms(workspace) {
           default: MONTH_END.no,
         }),
         // Required, no default (human, 2026-11-06), as in the + Drawdown popup.
-        nf("repaymentType", "Principal repayment type", { options: REPAYMENT_TYPES }),
+        // User Defined needs its own schedule grid, which only the + Drawdown popup has
+        // (RepaymentSchedule.jsx): it is not offered here (human, 2026-11-06).
+        nf("repaymentType", "Principal repayment type", {
+          options: REPAYMENT_TYPES.filter((o) => o.label !== "User Defined"),
+          tip: "For a User Defined schedule, use + Drawdown on Loan & Drawdowns.",
+          // A new type starts its frequency afresh (Bullet has none).
+          then: () => ({ repaymentFreq: "" }),
+        }),
+        // Installment ("01") and EMI ("03") only: offered and required for those, empty otherwise.
+        nf("repaymentFreq", "Principal repayment frequency", {
+          options: (v) => (v.repaymentType === "01" || v.repaymentType === "03" ? REPAYMENT_FREQUENCIES : []),
+          required: false,
+          tip: "Installment and EMI only: how often principal is repaid.",
+          check: (v) => ((v.repaymentType === "01" || v.repaymentType === "03") && !v.repaymentFreq ? "Select one." : undefined),
+        }),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateral", "Collateral", {
           component: DrawdownCollateral,

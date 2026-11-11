@@ -6,7 +6,7 @@ import { ensureSiAuthorizations } from "./si-authorizations.mjs";
 import { DomainError, checkOpsApprovalAllowed, command, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createDrawdownRow, decideDrawdownRow, drawdownRowPath, resubmitDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction, updateApplicationLines } from "./loan-sanction.mjs";
@@ -265,6 +265,11 @@ export function sapService(key, configPath) {
     throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
   return service;
 }
+/* A service a read can do without: undefined when config/sap-services.json does not define it. */
+export function optionalSapService(key, configPath) {
+  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  return services.has(key) ? sapService(key, configPath) : undefined;
+}
 export const COLLATERAL_MASTER_ACTIONS = [
   "collateralMasterCreate",
   "collateralMasterUpdate",
@@ -512,13 +517,18 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   if (action === "drawdownRequest") {
     checkOneFee(b.fees);
     const service = sapService("lasDrawdown", configPath);
-    const lasDrawdown = await createDrawdownRow(s, u, b, service);
+    // A User Defined schedule goes to ZFS_LAS_WEB_T018 with the row (drawdown.mjs).
+    const scheduleService = optionalSapService("lasRepaySch", configPath);
+    const lasDrawdown = await createDrawdownRow(s, u, b, service, scheduleService);
     // Its Fee/Charge, kept in T005 under the Drawdown Request ID until the checker's Approve.
     const p = s.proposals.find((x) => x.id === b.proposalId);
     const fee = await saveFee(
       feesOf(b.fees),
       buildFeeRow({ srNo: lasDrawdown.srNo, belongsTo: BELONGS_TO.drawdown, sanctionNo: p?.sanctionNo, fee: feesOf(b.fees)[0] || {}, user: u }),
-      () => deleteSapRow(service, drawdownRowPath(lasDrawdown.companyCode, lasDrawdown.srNo)),
+      async () => {
+        if (lasDrawdown.scheduleRows) await deleteSchedule(scheduleService, lasDrawdown.companyCode, lasDrawdown.srNo);
+        await deleteSapRow(service, drawdownRowPath(lasDrawdown.companyCode, lasDrawdown.srNo));
+      },
       configPath,
     );
     return { lasDrawdown, ...(fee && { feeRegistered: fee }) };
@@ -542,6 +552,14 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
         // Only looked up when there is a fee to post.
         get feeRegister() {
           return sapService("lasFee", configPath);
+        },
+        // The invoice register and the fee flow types' names: the disbursement's fees are
+        // invoiced automatically (disbursement.mjs). Without a register, posted as before.
+        get register() {
+          return optionalSapService("lasInvoice", configPath);
+        },
+        get master() {
+          return optionalSapService("trmMaster", configPath);
         },
       });
     try {
@@ -567,7 +585,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
      block above, after its return, so it never ran: the maker's Resubmit answered OK while SAP
      kept 04, and the drawdown stayed in the maker's Reversed tab (fixed 2026-11-04). */
   if (action === "drawdownResubmit")
-    return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath)) };
+    return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */

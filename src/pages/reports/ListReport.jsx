@@ -16,7 +16,9 @@
  * Props: `title`, `description`, `name` (the table's), `rows` (null while loading), `error`,
  * `readAt` (a Date), `cols`, `onRow`, `dateLabel` and `dateOf(row)` (ISO), `companyOf(row)`,
  * `customerOf(row)` → { code, name }, `picks` ([{ key, label, of(row), defaults }]: more
- * selects), `kpis(rows)` → [[label, value]], `tableProps` (more Table props).
+ * selects), `kpis(rows)` → [[label, value]], `tableProps` (more Table props). `companyOf={null}`
+ * leaves out Company Code for rows that have none; `customerLabel` names the Customer criterion
+ * otherwise (e.g. "Issuer").
  */
 import React, { useMemo, useState } from "react";
 import { Button } from "../../components/Button.jsx";
@@ -39,12 +41,16 @@ export function ListReport({
   onRow,
   dateLabel = "Date",
   dateOf = () => "",
-  companyOf = () => "",
+  companyOf: companyOfProp,
   customerOf = () => ({ code: "", name: "" }),
+  customerLabel = "Customer",
   picks = [],
   kpis = () => [],
   tableProps = {},
 }) {
+  // null: the rows have no company code, so the criterion is not offered.
+  const hasCompany = companyOfProp !== null,
+    companyOf = companyOfProp || (() => "");
   const defaults = useMemo(
     () => ({ companyCode: "", customer: "", from: "", to: "", ...Object.fromEntries(picks.map((p) => [p.key, p.defaults ?? ""])) }),
     [picks],
@@ -82,7 +88,7 @@ export function ListReport({
   // What the criteria keep, in a line under the Report Summary's title.
   const scope = [
     applied.companyCode && `Company code ${applied.companyCode}`,
-    applied.customer && `Customer ${applied.customer}${customerNames.get(applied.customer) ? ` – ${customerNames.get(applied.customer)}` : ""}`,
+    applied.customer && `${customerLabel} ${applied.customer}${customerNames.get(applied.customer) ? ` – ${customerNames.get(applied.customer)}` : ""}`,
     (applied.from || applied.to) && `${dateLabel} ${applied.from ? date(applied.from) : "…"} to ${applied.to ? date(applied.to) : "…"}`,
     ...picks.filter((p) => applied[p.key]).map((p) => `${p.label} ${applied[p.key]}`),
   ].filter(Boolean);
@@ -93,19 +99,21 @@ export function ListReport({
         <Panel title={title} subtitle={description} action={stamp && <span className="list-asof">As of {stamp}</span>}>
           <div className="dpd-body">
             <form className="dpd-criteria" onSubmit={apply} aria-label={`${title} selection`} noValidate>
-              <label className="field" data-size="sm">
-                <span>Company Code</span>
-                <select aria-label="Company Code" value={f.companyCode} onChange={set("companyCode")}>
-                  <option value="">All company codes</option>
-                  {companies.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
+              {hasCompany && (
+                <label className="field" data-size="sm">
+                  <span>Company Code</span>
+                  <select aria-label="Company Code" value={f.companyCode} onChange={set("companyCode")}>
+                    <option value="">All company codes</option>
+                    {companies.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="field" data-size="md">
-                <span>Customer</span>
-                <select aria-label="Customer" value={f.customer} onChange={set("customer")}>
-                  <option value="">All customers</option>
+                <span>{customerLabel}</span>
+                <select aria-label={customerLabel} value={f.customer} onChange={set("customer")}>
+                  <option value="">All {customerLabel === "Customer" ? "customers" : `${customerLabel.toLowerCase()}s`}</option>
                   {customers.map((c) => (
                     <option key={c} value={c}>
                       {customerNames.get(c) ? `${c} – ${customerNames.get(c)}` : c}

@@ -100,6 +100,9 @@ export async function createDrawdown(facility, form) {
     interestCalc: form.calcMethod,
     monthEnd: form.monthEnd,
     repaymentType: form.repaymentType,
+    // Installment / EMI: how often principal is repaid; User Defined: its rows (T018).
+    repaymentFreq: form.repaymentFreq || "",
+    ...(form.schedule && { schedule: form.schedule }),
     // Fee/Charges rows (flow type code, plain amount, date); none is an empty list.
     fees: form.fees || [],
   });
@@ -119,6 +122,9 @@ export async function resubmitDrawdown(request, form) {
     interestCalc: form.calcMethod,
     monthEnd: form.monthEnd,
     repaymentType: form.repaymentType,
+    // Installment / EMI: how often principal is repaid; User Defined: its rows (T018).
+    repaymentFreq: form.repaymentFreq || "",
+    ...(form.schedule && { schedule: form.schedule }),
   });
   return { requestId: request.requestId || request.id, message: r.message || "" };
 }

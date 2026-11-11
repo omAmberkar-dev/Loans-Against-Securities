@@ -142,11 +142,12 @@ export function InvoiceReportTab() {
     loading: false,
     error: "",
     documentsError: "",
+    registerError: "",
   });
   useEffect(() => {
     setSelected(new Set());
     if (!selection) {
-      setReport({ rows: null, loading: false, error: "", documentsError: "" });
+      setReport({ rows: null, loading: false, error: "", documentsError: "", registerError: "" });
       return undefined;
     }
     let live = true;
@@ -159,6 +160,7 @@ export function InvoiceReportTab() {
           loading: false,
           error: "",
           documentsError: r.documentsError || "",
+          registerError: r.registerError || "",
         }),
       (e) =>
         live &&
@@ -167,6 +169,7 @@ export function InvoiceReportTab() {
           loading: false,
           error: e.message || "The report could not be read from SAP.",
           documentsError: "",
+          registerError: "",
         }),
     );
     return () => {
@@ -316,7 +319,10 @@ export function InvoiceReportTab() {
       { label: "Int Calc Method", key: "calcMethod" },
       { label: "Currency", key: "currency" },
       ...(tab === "invoiced"
-        ? [{ label: "FI Document", key: "documents", export: docsText }]
+        ? [
+            { label: "Invoice No", key: "invoiceNo", export: (r) => r.invoiceNo || "" },
+            { label: "FI Document", key: "documents", export: docsText },
+          ]
         : []),
       { label: "Status", key: "invoiced", export: postingStatusText },
     ];
@@ -712,6 +718,11 @@ export function InvoiceReportTab() {
             The FI documents could not be read from SAP: {report.documentsError}
           </p>
         )}
+        {tab === "invoiced" && report.registerError && (
+          <p className="rc-err rc-criteria-note" role="alert">
+            The invoice numbers could not be read from SAP (ZFS_LAS_WEB_T010): {report.registerError}
+          </p>
+        )}
       </Panel>
 
       {detail && <DetailModal {...detail} onClose={() => setDetail(null)} />}
@@ -829,7 +840,11 @@ function InvoiceTable({
     { key: "calcMethod", label: "Int Calc Method" },
     { key: "currency", label: "Currency" },
     ...(invoiced
-      ? [{ key: "documents", label: "FI Document", export: docsText }]
+      ? [
+          // SAP's invoice number (ZFS_LAS_WEB_T010), given at Post to Finance.
+          { key: "invoiceNo", label: "Invoice No", export: (r) => r.invoiceNo || "" },
+          { key: "documents", label: "FI Document", export: docsText },
+        ]
       : []),
     { key: "invoiced", label: "Status", export: postingStatusText },
   ];
@@ -1315,6 +1330,9 @@ function PostModal({ batches, onCancel, onDone }) {
           documents: r.documents || [],
           alsoDue: r.alsoDue || [],
           email: r.email,
+          // SAP's invoice numbers for the flows posted, and what the register could not complete.
+          invoiceNos: [...new Set([...(r.picked || []), ...(r.alsoDue || [])].map((f) => f.invoiceNo).filter(Boolean))],
+          registerErrors: r.invoiceRegister?.errors || [],
         });
       } catch (e) {
         results.push({
@@ -1533,12 +1551,13 @@ function ResultModal({ results, onClose, onInvoiced }) {
                 <th>Posted up to</th>
                 <th>Flows</th>
                 <th className="r">Amount (₹)</th>
+                <th>Invoice No</th>
                 <th>FI Documents</th>
                 <th>Customer email</th>
               </tr>
             </thead>
             <tbody>
-              {ok.map(({ batch: b, documents, email }) => (
+              {ok.map(({ batch: b, documents, email, invoiceNos = [], registerErrors = [] }) => (
                 <tr key={b.companyCode + b.deal}>
                   <td>
                     <b>{b.rows[0].customer}</b>{" "}
@@ -1549,6 +1568,14 @@ function ResultModal({ results, onClose, onInvoiced }) {
                   <td>{date(b.dueDate)}</td>
                   <td>{b.rows.map((r) => r.flowType).join(", ")}</td>
                   <td className="r ra-alloc">{num(b.amount)}</td>
+                  <td>
+                    {invoiceNos.length ? invoiceNos.join(", ") : <span className="ra-muted">—</span>}
+                    {registerErrors.length > 0 && (
+                      <div className="rc-err" role="alert">
+                        Posted, but the invoice register was not completed for {registerErrors.join("; ")}.
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {documents.length ? (
                       documents
@@ -1600,6 +1627,7 @@ function ResultModal({ results, onClose, onInvoiced }) {
                   export: (r) => r.batch.amount,
                   currency: (r) => r.batch.rows[0]?.currency || "INR",
                 },
+                null,
                 null,
                 null,
               ]}

@@ -50,6 +50,7 @@ const request = (p, extra = {}) => ({
   frequency: "05",
   interestCalc: "4",
   monthEnd: "01",
+  repaymentType: "02",
   ...extra,
 });
 
