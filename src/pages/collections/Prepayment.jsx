@@ -37,7 +37,7 @@ import { RemarksDialog } from "../../components/RemarksDialog.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { date, num } from "../../utils/format.js";
+import { date, figure, num } from "../../utils/format.js";
 import { takeHandoff } from "../../utils/handoff.js";
 import { alphaOut } from "../../utils/sapNumber.js";
 import {
@@ -413,15 +413,15 @@ export function Prepayment() {
       <div className="ra-kpis" aria-label="Totals">
         <div>
           <span>Principal Outstanding</span>
-          <b>{ready ? kpiMoney(kpi.principal) : "—"}</b>
+          <b>{ready ? figure(kpiMoney(kpi.principal)) : "—"}</b>
         </div>
         <div>
           <span>Excess Amount</span>
-          <b>{ready ? kpiMoney(kpi.excess) : "—"}</b>
+          <b>{ready ? figure(kpiMoney(kpi.excess)) : "—"}</b>
         </div>
         <div>
           <span>Total Prepayment</span>
-          <b>{ready ? kpiMoney(kpi.total) : "—"}</b>
+          <b>{ready ? figure(kpiMoney(kpi.total)) : "—"}</b>
         </div>
       </div>
 

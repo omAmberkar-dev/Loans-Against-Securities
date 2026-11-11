@@ -5,6 +5,7 @@
  * can be `featured` (a blue card with white type) for the one figure a page leads with.
  */
 import React from "react";
+import { figure } from "../utils/format.js";
 /* The tones LAS pages used before the reference palette, as its nearest tone. */
 const TONE = { teal: "green", purple: "navy" };
 export function KpiCard({ title, value, caption, icon: Icon, tone = "blue", featured = false }) {
@@ -20,7 +21,8 @@ export function KpiCard({ title, value, caption, icon: Icon, tone = "blue", feat
           <Icon size={18} aria-hidden="true" />
         </i>
       </div>
-      <strong>{value}</strong>
+      {/* A zero figure reads blank (utils/format.js figure). */}
+      <strong>{figure(value)}</strong>
       <small>{caption}</small>
     </div>
   );

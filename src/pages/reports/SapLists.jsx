@@ -16,7 +16,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { collateralMasterRecords, productTypeText, securityName } from "../../forms/collateralMaster.js";
 import { unpadded } from "../../forms/workflowForms.js";
-import { compact, date, num } from "../../utils/format.js";
+import { compact, countText, date, num } from "../../utils/format.js";
 import { lasStatusLabel } from "../../utils/lasStatus.js";
 import {
   SanctionDetail,
@@ -32,7 +32,8 @@ import "../loans/loans.css";
 import { ListReport } from "./ListReport.jsx";
 
 const sumOf = (rows, of) => rows.reduce((t, r) => t + (Number(of(r)) || 0), 0);
-const count = (n) => n.toLocaleString("en-IN");
+// A KPI's count, blank for none (utils/format.js countText).
+const count = countText;
 // A KPI's money: the rupee figure in lakhs and crores as the Overview reads it; blank for none.
 const rupees = (v) => (v ? compact(v) : "");
 const distinct = (rows, of) => new Set(rows.map(of).filter(Boolean)).size;

@@ -1,9 +1,11 @@
 import React from "react";
 /*
  * Card: the one surface every page is built from — white (light) or a raised dark
- * surface (dark), a 1px border, a header with its title, a line of context and its
- * action, then its content. Panel is the same component under the name the screens
- * already use.
+ * surface (dark), a 1px border, a header with its title and its action, then its content.
+ * Panel is the same component under the name the screens already use.
+ *
+ * No line under the title (human, 2026-11-11: "remove the sublines ... which we should not
+ * show to the customer"): a `subtitle` the screens still pass is not shown.
  */
 export function Card({ title, subtitle, action, children, className = "" }) {
   return (
@@ -12,7 +14,6 @@ export function Card({ title, subtitle, action, children, className = "" }) {
         <header className="panel-head">
           <div>
             <h3>{title}</h3>
-            {subtitle && <p>{subtitle}</p>}
           </div>
           {action}
         </header>

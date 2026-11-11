@@ -22,7 +22,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { date, num } from "../../utils/format.js";
+import { date, figure, num } from "../../utils/format.js";
 import { ALLOCATION_METHODS, FULL, PREPAYMENT_TYPES, labelOf } from "../../../server/services/prepayment.mjs";
 import { EMPTY_BOOK, REQUEST_STATUS, RequestReview, STATUS_PILL, useHotspots } from "./Prepayment.jsx";
 import "./collections.css";
@@ -120,7 +120,7 @@ export function PrepaymentApproval() {
             onClick={() => setStatus(status === code ? "ALL" : code)}
           >
             <span>{label}</span>
-            <b>{ready ? value : "—"}</b>
+            <b>{ready ? figure(value) : "—"}</b>
           </button>
         ))}
       </div>
@@ -174,7 +174,7 @@ export function PrepaymentApproval() {
               <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 {STATUS_OPTIONS.map(([v, label]) => (
                   <option key={v} value={v}>
-                    {label} ({counts[v] || 0})
+                    {counts[v] ? `${label} (${counts[v]})` : label}
                   </option>
                 ))}
               </select>

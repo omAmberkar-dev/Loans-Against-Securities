@@ -18,13 +18,13 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { ModalHost } from "../modals/ModalHost.jsx";
 import { VpnStatus } from "../components/VpnStatus.jsx";
 import { Navbar } from "./Navbar.jsx";
-import { DESC, NAV } from "./navigation.js";
+import { NAV } from "./navigation.js";
 import { Sidebar } from "./Sidebar.jsx";
 
-/* The picture beside a page title, on the main workflow pages only. */
-/* A picture beside every page's heading (human, 2026-10-29: illustrations in the heading
-   sections), each from the shared set (components/Illustration.jsx). */
+/* A small picture at the right of each page's heading (human, 2026-11-11: "add some simple
+   illustrations"), from the shared set (components/Illustration.jsx). */
 const PAGE_ART = {
+  overview: "bank",
   lifecycle: "processing",
   customers: "onboarding",
   collateralmaster: "collateral",
@@ -61,7 +61,7 @@ export function AppShell({ children }) {
           <main className="content">
             <div className="surface-arches" aria-hidden="true" />
             <PageHeader
-              icon={overview ? undefined : current[2]}
+              icon={current[2]}
               breadcrumb={["Workspace", current[1]]}
               title={
                 overview
@@ -70,14 +70,9 @@ export function AppShell({ children }) {
                     ? "Customer Onboarding Approval"
                     : current[1]
               }
-              description={approvalsHeading ? undefined : DESC[page] || DESC.overview}
-              illustration={
-                overview ? (
-                  <Illustration name="bank" size={110} />
-                ) : PAGE_ART[page] ? (
-                  <Illustration name={PAGE_ART[page]} size={88} />
-                ) : undefined
-              }
+              /* The compact heading (human, 2026-11-11): icon, breadcrumb and title on one band
+                 with a small picture, and no description line, so the page's data starts higher. */
+              illustration={PAGE_ART[page] && <Illustration name={PAGE_ART[page]} size={72} />}
               actions={
                 overview ? (
                   // No New application here (human, 2026-10-27): it is on Applications & sanctions.

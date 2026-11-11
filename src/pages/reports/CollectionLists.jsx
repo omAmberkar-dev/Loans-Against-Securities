@@ -15,14 +15,15 @@
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { compact, date, num } from "../../utils/format.js";
+import { compact, countText, date, num } from "../../utils/format.js";
 import { allocatedOf } from "../collections/ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "../collections/receiptCodes.js";
 import { ListReport } from "./ListReport.jsx";
 
 const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
-const count = (n) => n.toLocaleString("en-IN");
+// A KPI's count, blank for none (utils/format.js countText).
+const count = countText;
 const sumOf = (rows, of) => Math.round(rows.reduce((t, r) => t + (Number(of(r)) || 0), 0) * 100) / 100;
 // A KPI's money in lakhs and crores, as the other reports; blank for none.
 const rupees = (v) => (v ? compact(v) : "");

@@ -140,7 +140,9 @@ function useCountUp(target, duration = 650) {
   return shown;
 }
 function CountUp({ value, format = (n) => Math.round(n) }) {
-  return <>{format(useCountUp(value))}</>;
+  const shown = useCountUp(value);
+  // A zero figure reads blank (utils/format.js figure).
+  return <>{value ? format(shown) : ""}</>;
 }
 
 /* A record's place in the journey: four segments, one per phase, filled up to where it

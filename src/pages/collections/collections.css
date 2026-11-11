@@ -1608,6 +1608,11 @@
   border-radius: 5px;
   font-size: 11px;
 }
+/* The table's search keeps room for its icon: the rule above is as specific as the table's own
+   search padding and comes later, so the icon sat on the placeholder. */
+:is(.pp-page, .pp-dialog) .search input {
+  padding-left: 26px;
+}
 :is(.pp-page, .pp-dialog) textarea {
   padding: 5px 7px;
   font-size: 11px;

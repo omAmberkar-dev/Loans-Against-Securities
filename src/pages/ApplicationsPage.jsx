@@ -53,28 +53,26 @@ export function ApplicationsPage() {
   const ofStatus = (code) => records.filter((r) => (code === APPROVED ? isApprovedSanction(r) : r.Status === code));
   const count = (key) =>
     ({ pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
+  /* New application in the table's toolbar row on every tab (human, 2026-11-11), as Add New
+     Customer is on every Customer onboarding tab. A maker's (an admin's too) only. */
+  const newApplication = maker && (
+    <Button onClick={newProposal}>
+      <Plus size={16} />
+      New application
+    </Button>
+  );
   const applications = (rows, title, subtitle, name) => (
-    <Panel
-      title={title}
-      subtitle={subtitle}
-      action={
-        maker && (
-          <Button onClick={newProposal}>
-            <Plus size={16} />
-            New application
-          </Button>
-        )
-      }
-    >
+    <Panel title={title} subtitle={subtitle}>
       <Table
         cols={mc}
         rows={rows}
         name={name}
+        toolsAction={newApplication}
         onRow={(r) => setModal({ type: "proposal", id: r.id })}
       />
     </Panel>
   );
-  /* Pending (human, 2026-10-28): no title (the tab names it); New application sits in the table's toolbar row. */
+  /* Pending (human, 2026-10-28): no title (the tab names it). */
   const pending = () => (
     <Panel>
       {data.pledging?.error && (
@@ -86,14 +84,7 @@ export function ApplicationsPage() {
         cols={pendingCols}
         rows={applied}
         name="Applications"
-        toolsAction={
-          maker && (
-            <Button onClick={newProposal}>
-              <Plus size={16} />
-              New application
-            </Button>
-          )
-        }
+        toolsAction={newApplication}
         onRow={(r) => setModal({ type: "proposal", id: r.id })}
       />
     </Panel>
@@ -115,6 +106,7 @@ export function ApplicationsPage() {
           : (
             <Sanctions
               {...sanctions}
+              toolsAction={newApplication}
               {...{
                 approved: {
                   records: ofStatus(APPROVED),
@@ -261,7 +253,7 @@ export const collateralLineCols = (companyCode, keepTransaction) => [
 ];
 
 /* The sanction records of one status, from GET /api/sanctions (useSanctions). */
-export function Sanctions({ result, error, records, title, subtitle, keepTransactions = false }) {
+export function Sanctions({ result, error, records, title, subtitle, keepTransactions = false, toolsAction = null }) {
   const { data } = useWorkspace();
   const [open, setOpen] = useState(null);
   // Each record with its Purchase Transaction Nos as text, for search, sort and export.
@@ -282,6 +274,7 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
             name={title}
             filterKey="ProductCategory"
             filters={data.productCategories}
+            toolsAction={toolsAction}
             onRow={setOpen}
           />
         )}

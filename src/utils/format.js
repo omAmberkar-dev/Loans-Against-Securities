@@ -33,6 +33,13 @@ export const num = (n) =>
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       }).format(n);
+/* A count or a KPI figure as read (human, 2026-11-11: "don't show 0, keep blank in the entire
+   application"): blank for 0, "0.00", "0.00 Cr" or "0 L"; anything else as given. Unlike isZero,
+   text that is not a number ("1.20 Cr", "—") is kept. */
+export const figure = (v) =>
+  v === 0 || /^[₹\s]*0(?:\.0+)?\s*(?:Cr|L)?$/.test(typeof v === "string" ? v.trim() : "") ? "" : v;
+/* A count as read: Indian grouping, blank for 0. */
+export const countText = (n) => (Number(n) ? Number(n).toLocaleString("en-IN") : "");
 /* A percentage as read: "8.5%", blank for none or 0. */
 export const pctText = (v) => (isZero(v) ? "" : `${v}%`);
 export const compact = (n) =>

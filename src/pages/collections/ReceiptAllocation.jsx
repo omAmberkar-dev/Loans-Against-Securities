@@ -43,7 +43,7 @@ import { DisplayValue } from "../../components/DisplayValue.jsx";
 import { displayIdentifier } from "../../utils/display.js";
 import { receiptKpiCols, kpiAmount, kpiDate } from "../../tables/kpi.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { date, num } from "../../utils/format.js";
+import { countText, date, figure, num } from "../../utils/format.js";
 import {
   blockReason,
   eligibleDues,
@@ -449,7 +449,7 @@ export function ReceiptAllocation() {
           }}
         >
           <span>Total Receipts</span>
-          <b>{kpi.count || "—"}</b>
+          <b>{countText(kpi.count)}</b>
         </KpiButton>
         <KpiButton
           title="Total Received Amount"
@@ -461,7 +461,7 @@ export function ReceiptAllocation() {
           }}
         >
           <span>Total Received Amount</span>
-          <b>{kpi.count ? total(kpi.total) : "—"}</b>
+          <b>{kpi.count ? figure(total(kpi.total)) : ""}</b>
         </KpiButton>
         <KpiButton
           title="Unallocated Amount"
@@ -473,7 +473,7 @@ export function ReceiptAllocation() {
           }}
         >
           <span>Unallocated Amount</span>
-          <b>{kpi.count ? total(kpi.unallocated) : "—"}</b>
+          <b>{kpi.count ? figure(total(kpi.unallocated)) : ""}</b>
         </KpiButton>
       </div>
 
@@ -938,7 +938,7 @@ function Cards({ items, disabled = false }) {
           className={"ra-card" + (tone ? " " + tone : "")}
         >
           <span>{label}</span>
-          <b>{value}</b>
+          <b>{figure(value)}</b>
           <small>{sub}</small>
         </KpiButton>
       ))}

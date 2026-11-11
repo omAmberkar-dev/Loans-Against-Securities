@@ -128,7 +128,6 @@ function ChartHead({ title, subtitle, children }) {
     <header className="dpd-chart-head">
       <div>
         <h4>{title}</h4>
-        {subtitle && <p>{subtitle}</p>}
       </div>
       {children && <div className="dpd-chart-tools">{children}</div>}
     </header>

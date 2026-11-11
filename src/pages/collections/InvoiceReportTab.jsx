@@ -51,7 +51,7 @@ import {
   totalText,
 } from "../../tables/layout.js";
 import { csv } from "../../utils/export.js";
-import { date, num } from "../../utils/format.js";
+import { countText, date, figure, num } from "../../utils/format.js";
 import {
   EMPTY,
   KINDS,
@@ -340,15 +340,15 @@ export function InvoiceReportTab() {
       <div className="ra-kpis" aria-label="Totals">
         <div>
           <span>Total Invoices</span>
-          <b>{report.rows ? invoiceCount(active) : "—"}</b>
+          <b>{report.rows ? countText(invoiceCount(active)) : "—"}</b>
         </div>
         <div>
           <span>Total Invoice Amount</span>
-          <b>{report.rows ? cr(totalOf(active)) : "—"}</b>
+          <b>{report.rows ? figure(cr(totalOf(active))) : "—"}</b>
         </div>
         <div>
           <span>Flows</span>
-          <b>{report.rows ? active.length : "—"}</b>
+          <b>{report.rows ? countText(active.length) : "—"}</b>
         </div>
       </div>
 
