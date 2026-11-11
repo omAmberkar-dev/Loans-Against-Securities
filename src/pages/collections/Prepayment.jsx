@@ -1333,7 +1333,10 @@ export function PrepaymentForm({
   const [mtab, setMtab] = useState("details");
   const [review, setReview] = useState(false);
   const [state, setState] = useState({ busy: false, error: "", notice: "" });
-  const auto = useRef({ prepay: "", endTouched: false });
+  // `followTotal`: a new request's Total Prepayment Amount follows the remaining excess
+  // until the maker types a Total or a Prepayment Amount (Limit Monitoring's `start`
+  // already names an amount, so it does not follow).
+  const auto = useRef({ prepay: "", endTouched: false, followTotal: !saved && !start });
   const sending = useRef(false);
 
   const rules = {
@@ -1349,6 +1352,20 @@ export function PrepaymentForm({
   const w = workOut(rules, ctx);
   const full = form.prepaymentType === FULL;
   const shown = (p) => (p ? num(p / 100) : "");
+
+  /* The remaining amount: all of the available excess, but no more than the principal that
+     can still be prepaid plus the charges and their GST. Full Early Repayment keeps its own
+     rule (the Prepayment Amount follows the settlement), so it is not filled there. */
+  const remaining = Math.max(0, Math.min(w.excess, w.cap + w.charges + w.gst));
+  useEffect(() => {
+    if (!auto.current.followTotal || full) return;
+    const total = shown(remaining);
+    setForm((x) =>
+      x.driver === "total" && x.total === total
+        ? x
+        : { ...x, driver: "total", total },
+    );
+  }, [remaining, full]);
 
   function edit(patch) {
     setState((s) => ({ ...s, error: "", notice: "" }));
@@ -1373,6 +1390,9 @@ export function PrepaymentForm({
   function onType(e) {
     const v = e.target.value;
     let next = { ...form, prepaymentType: v };
+    // The auto-filled Total gives way to the settlement rule; it comes back on Partial.
+    if (v === FULL && auto.current.followTotal)
+      next = { ...next, driver: "prepay", total: "" };
     if (v === FULL) {
       if (!auto.current.endTouched || !next.revisedEnd)
         next.revisedEnd = base.keyDate;
@@ -1700,9 +1720,10 @@ export function PrepaymentForm({
                   inputMode="decimal"
                   placeholder="e.g. 10L, 1.5Cr"
                   value={form.driver === "total" ? form.total : shown(w.total)}
-                  onChange={(e) =>
-                    edit({ driver: "total", total: e.target.value })
-                  }
+                  onChange={(e) => {
+                    auto.current.followTotal = false;
+                    edit({ driver: "total", total: e.target.value });
+                  }}
                   onBlur={commit("total")}
                 />
               </label>
@@ -1738,9 +1759,10 @@ export function PrepaymentForm({
                   value={
                     form.driver === "total" ? shown(w.prepay) : form.prepay
                   }
-                  onChange={(e) =>
-                    edit({ driver: "prepay", prepay: e.target.value })
-                  }
+                  onChange={(e) => {
+                    auto.current.followTotal = false;
+                    edit({ driver: "prepay", prepay: e.target.value });
+                  }}
                   onBlur={() => form.driver === "prepay" && commit("prepay")()}
                 />
               </label>

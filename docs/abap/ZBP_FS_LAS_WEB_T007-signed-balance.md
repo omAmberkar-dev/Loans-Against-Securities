@@ -15,7 +15,7 @@ LAS already shows the new rules. Its Confirm dialog (`server/services/allocation
 |---|--------|-----|
 | 1 | `ZFS_LAS_WEB_T008-ZB_AMT` is **signed**: `ZB_AMT = ZA_AMT − ZAMT` | One column shows where every due stands: negative means still owed, positive means paid ahead |
 | 2 | `ZA_FULL = 'X'` exactly when `ZA_AMT ≥ ZAMT`, i.e. `ZB_AMT ≥ 0` | A due paid in full or beyond is closed; a short due is open |
-| 3 | What a receipt has left after its eligible dues goes onto **the last due it paid in this run** (`ZA_AMT` and `ZB_AMT` go up). The receipt is then used up: T007 `ZB_AMT = 0`, `ZA_FULL = 'X'`. A receipt that paid no due keeps its money on T007, as today | The excess is held as an advance on a due, which makes it traceable, instead of on the receipt |
+| 3 | ~~What a receipt has left after its eligible dues goes onto the last due it paid in this run.~~ **Dropped (business, 2026-11-06): do not implement step 3 (PARK) below.** What a receipt has left after its eligible dues stays on the receipt, T007 `ZB_AMT`, as today; LAS shows it as the Remaining Amount and the Prepayment screen can spend it | The receipt's remaining amount stays visible and usable for a prepayment |
 | 4 | **Carry**: before a receipt pays, every advance (`ZB_AMT > 0`) in the receipt's scope pays the open eligible dues **of its own sanction**, in sanction order. The oldest advance goes first | The advance is reused automatically for the next dues |
 | 5 | The same carry runs **daily** as a background job, as of today, for every company code | Dues falling due while an advance exists are paid on their due date even if no new receipt comes in, so DPD stays correct |
 | 6 | Every carry movement is written to T013 | The register still tells, per receipt, what it paid |
@@ -61,8 +61,7 @@ For receipt `R` as of allocation date `D` (one LUW, all or nothing, as today):
            carry_advances( bukrs, scope, D, N )
 2  PAY     queue = R's eligible open dues as of D, in queue order (lcl_allocation_queue, unchanged)
            pay each: x = MIN( open, R's balance ); ZA_AMT += x; remember the last due paid
-3  PARK    IF last_paid IS BOUND AND R's balance > 0:
-             last_paid-ZA_AMT += R's balance;  R's balance = 0
+3  (PARK dropped 2026-11-06: R keeps whatever balance it has left on T007)
 4  WRITE   every T008 row changed in 1–3: ZB_AMT = ZA_AMT − ZAMT, ZA_FULL, ZALL_NO = N, …
            T007: ZB_AMT = R's balance, ZA_FULL = boolc( R's balance = 0 ), ZALLC_NO = N
            T013: the rows above
@@ -149,9 +148,9 @@ ignores them.
 | Case | Data | Expected |
 |---|---|---|
 | Short | Due 1,000, `ZA_AMT` 100; receipt 600 | `ZA_AMT` 700, `ZB_AMT` −300, `ZA_FULL` blank; T007 `ZB_AMT` 0 |
-| Excess | Due 300 on 01-10; receipt 500 as of 01-10 | `ZA_AMT` 500, `ZB_AMT` +200, `ZA_FULL` X; T007 `ZB_AMT` 0, `ZA_FULL` X |
-| Carry | The above, plus due 200 on 12-10; receipt 50 as of 12-10 | First due `ZA_AMT` 300, `ZB_AMT` 0; second `ZA_AMT` 200, `ZB_AMT` 0, X, `ZREC_DATE` 12-10; receipt 50 keeps 50; T013 −200 / +200 under the run's number |
-| Carry order | Advance 150 on C1; open C2 100 (priority 2), C3 200 (priority 4), same date; receipt 500 | Carry C1→C2 100, C1→C3 50; the receipt pays C3 150 and parks 350 on C3 (`ZB_AMT` +350) |
+| Excess | Due 300 on 01-10; receipt 500 as of 01-10 | `ZA_AMT` 300, `ZB_AMT` 0, `ZA_FULL` X; T007 `ZB_AMT` 200, `ZA_FULL` blank |
+| Carry | Due 300 on 01-10 already holding an advance (`ZA_AMT` 500, `ZB_AMT` +200), plus due 200 on 12-10; receipt 50 as of 12-10 | First due `ZA_AMT` 300, `ZB_AMT` 0; second `ZA_AMT` 200, `ZB_AMT` 0, X, `ZREC_DATE` 12-10; receipt 50 keeps 50; T013 −200 / +200 under the run's number |
+| Carry order | Advance 150 on C1; open C2 100 (priority 2), C3 200 (priority 4), same date; receipt 500 | Carry C1→C2 100, C1→C3 50; the receipt pays C3 150 and keeps 350 (T007 `ZB_AMT` 350) |
 | Other sanction | Advance on sanction A, open due on sanction B, customer-wise receipt | No carry to B; the receipt pays B |
 | Daily job | Advance 200 on due 1; due 2 (200) falls due today; no receipt | Job carries 200; due 2 X, not overdue in DPD |
 

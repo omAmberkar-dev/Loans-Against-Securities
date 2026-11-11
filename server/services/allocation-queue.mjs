@@ -14,10 +14,11 @@
  *   balance   T008 ZB_AMT is signed (human, 2026-11-03; docs/abap/ZBP_FS_LAS_WEB_T007-signed-balance.md):
  *             ZA_AMT − ZAMT, negative while a due is short (ZA_FULL blank), 0 or positive once
  *             paid (ZA_FULL X). A positive balance is an advance held on that due
- *   advance   what a receipt has left after its eligible dues goes onto the last due it paid
- *             (the receipt is then used up); a receipt that paid no due keeps it. Before a
- *             receipt pays, each advance in its scope pays its own sanction's open eligible dues
- *             in sanction order (carry), oldest advance first
+ *   remaining what a receipt has left after its eligible dues stays on the receipt (human,
+ *             2026-11-06; it is no longer parked on the last due paid as an advance)
+ *   advance   an advance a due already holds (positive balance): before a receipt pays, each
+ *             advance in its scope pays its own sanction's open eligible dues in sanction
+ *             order (carry), oldest advance first
  * Pure, shared by the browser and the server; amounts in rupees.
  */
 const un = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
@@ -98,8 +99,8 @@ export function carryAdvances(flows, inScope, asOf, open, adv) {
  * and its Sanction Wise / Customer Wise examples): what each receipt pays, due by due, and what it
  * leaves. Receipts are taken in the order given (SAP's: oldest receipt first), each against what
  * the ones before it left open. The advances in a receipt's scope are carried first; then a due
- * gets MIN(open, MAX(0, receipt − dues ahead in queue)), and what the receipt has left goes onto
- * the last due it paid as an advance. Computed in paise, returned in rupees. SAP posts its own
+ * gets MIN(open, MAX(0, receipt − dues ahead in queue)), and what the receipt has left stays on
+ * it as its remaining amount. Computed in paise, returned in rupees. SAP posts its own
  * split; the result dialog shows that.
  *
  *   receipts  [{ companyCode, sanctionNo, customer, date, amount }]  amount: what is left to allocate
@@ -131,15 +132,10 @@ export function previewAllocation(receipts, flows, asOf) {
       return row;
     });
     const eligible = ahead;
-    const toDues = Math.min(amount, eligible);
-    // What is left goes onto the last due the receipt paid; with none paid it stays on the receipt.
-    const last = dues.filter((d) => d.allocated > 0).at(-1);
-    const parked = last ? amount - toDues : 0;
-    if (parked > 0) {
-      last.advance = rupees(parked);
-      adv.set(last.id, (adv.get(last.id) || 0) + parked);
-    }
-    const allocated = toDues + parked;
+    // Only the eligible dues are allocated; what the receipt has beyond them stays on it as its
+    // Remaining Amount (human, 2026-11-06), not parked as an advance on the last due paid.
+    const allocated = Math.min(amount, eligible);
+    const parked = 0;
     const byDisb = new Map();
     for (const d of dues) {
       const key = un(d.disbursementNo);
