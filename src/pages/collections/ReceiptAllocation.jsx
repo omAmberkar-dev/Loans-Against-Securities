@@ -686,7 +686,7 @@ export function ReceiptAllocation() {
             </div>
           }
         >
-          <Table
+          <Table refresh={false}
             cols={[
               {
                 key: "select",
@@ -815,7 +815,7 @@ export function ReceiptAllocation() {
           title="Allocated"
           subtitle="Dues paid from receipts, as SAP's T008 holds them: each due's total allocated and the latest receipt that paid it"
         >
-          <Table
+          <Table refresh={false}
             cols={[
               { key: "custNo", label: "Customer Number" },
               {

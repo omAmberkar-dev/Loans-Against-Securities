@@ -156,7 +156,7 @@ export function DrawdownList({
     ...r,
     productDesc: r.productDesc || types?.get(r.productType) || "",
   }));
-  const [status, setStatus] = useState("pending");
+  const [status, setStatus] = useState("all");
   // The deal whose SAP display is open ({ companyCode, deal }), from a Drawdown No.
   const [deal, setDeal] = useState(null);
   const drawdowns = all.filter((r) => inStatusTab(status, r.status));

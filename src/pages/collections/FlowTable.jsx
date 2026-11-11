@@ -20,7 +20,13 @@ export const amountText = (n) => `${n < 0 ? "−" : ""}${num(Math.abs(n))}`;
  * table provided)"). A flow type not in the table shows its code, no description, no priority.
  */
 export const CASHFLOW_TYPES = {
+  /* The principal repayments by repayment type (human, 2026-11-09: "in the view cashflow we need
+     to even show the principle repayment also"): User Defined (1110), Installment (1130), EMI
+     (1140) and Bullet's final repayment (1120). Priority 4, as SAP's T012 ranks principal. */
+  1110: { description: "Principal Repayment", priority: 4 },
   1120: { description: "Final Repayment", priority: 4 },
+  1130: { description: "Instalment Repayment", priority: 4 },
+  1140: { description: "Annuity Repayment", priority: 4 },
   1200: { description: "Loan Interest Due", priority: 2 },
   1901: { description: "Loan: Processing Fees", priority: 1 },
 };

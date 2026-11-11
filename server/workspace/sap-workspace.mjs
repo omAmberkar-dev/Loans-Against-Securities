@@ -28,9 +28,9 @@
 import { lasStatusLabel } from "../../src/utils/lasStatus.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
-import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_TYPES } from "../services/commands/loans.mjs";
+import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES } from "../services/commands/loans.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
-import { LAS_DRAWDOWN_SET, repaymentTypePropertyOf } from "../integrations/sap/drawdown.mjs";
+import { LAS_DRAWDOWN_SET, repaymentFreqPropertyOf, repaymentTypePropertyOf } from "../integrations/sap/drawdown.mjs";
 import {
   APPROVED_STATUS,
   REJECTED_STATUS,
@@ -142,8 +142,9 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
 
 /* One LasDrawdown row → the drawdown request the rules work on, on the application
    whose facility (SanctionNo) it draws. Approved once SAP holds its TRM deal.
-   `repaymentTypeProperty`: LasDrawdown's Principal Repayment Type field, once SAP has one. */
-export function drawdownFromSap(d, proposals, { repaymentTypeProperty = "" } = {}) {
+   `repaymentTypeProperty` / `repaymentFreqProperty`: LasDrawdown's Principal Repayment Type and
+   Frequency fields (lasDrawdown.defaults). */
+export function drawdownFromSap(d, proposals, { repaymentTypeProperty = "", repaymentFreqProperty = "" } = {}) {
   const companyCode = text(d.CompanyCode),
     sanctionNo = text(d.SanctionNo);
   const p = proposals.find((x) => x.companyCode === companyCode && x.sanctionNo && x.sanctionNo === sanctionNo);
@@ -166,6 +167,8 @@ export function drawdownFromSap(d, proposals, { repaymentTypeProperty = "" } = {
       interestCalc: CALC_METHODS[text(d.InterestCalculationMethod)] || text(d.InterestCalculationMethod),
       monthEnd: MONTH_END[text(d.MonthEnd)] || text(d.MonthEnd),
       ...(repaymentTypeProperty && { repaymentType: REPAYMENT_TYPES[text(d[repaymentTypeProperty])] || text(d[repaymentTypeProperty]) }),
+      // Blank (Bullet, User Defined, or a row from before the field) is left out.
+      ...(repaymentFreqProperty && text(d[repaymentFreqProperty]) && { repaymentFreq: REPAYMENT_FREQUENCIES[text(d[repaymentFreqProperty])] || text(d[repaymentFreqProperty]) }),
     },
     fees: [],
     sapSrNo: text(d.SrNo),
@@ -293,7 +296,7 @@ export const allocationHistoryFromSap = (h) => ({
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). `history` is null
    when SAP's allocation history could not be read: then no receipt claims to have none. */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, remarksProperty = "", repaymentTypeProperty = "" }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, remarksProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "" }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -301,7 +304,7 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   s.proposals = applications.map((r) =>
     applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)), remarksProperty }),
   );
-  s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals, { repaymentTypeProperty }));
+  s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals, { repaymentTypeProperty, repaymentFreqProperty }));
   // The maker's Fee/Charges (ZFS_LAS_WEB_T005), by the request's own number (fee-register.mjs).
   const feeRows = fees.map(feeFromSap);
   for (const p of s.proposals) p.fees = feeRows.filter((f) => f.belongsTo === BELONGS_TO.sanction && f.srNo === p.sapSrNo);
@@ -371,7 +374,7 @@ export async function loadWorkspace() {
         return null;
       }),
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")) });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")), repaymentFreqProperty: repaymentFreqPropertyOf(sapService("lasDrawdown")) });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab), and for
     // a command's SAP half, so it does not read them a second time (customer.mjs prepareCommand,
     // security-class.mjs); securities is null when it could not be read. Not enumerable, so

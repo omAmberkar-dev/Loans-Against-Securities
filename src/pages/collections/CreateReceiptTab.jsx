@@ -56,12 +56,14 @@ import {
 import { defaultCompanyCode } from "../../utils/companyCode.js";
 import { takeHandoff } from "../../utils/handoff.js";
 import { alphaOut } from "../../utils/sapNumber.js";
-import { indian } from "../../utils/amount.js";
+import { indian, parseAmount } from "../../utils/amount.js";
 import "./collections.css";
 
-/* The Receipt Amount as typed: digits and one decimal point only, grouped the Indian way
-   as it is typed ("1000000" shows as "10,00,000"), like the app's other amount inputs.
-   The row keeps the grouped text; `amountOf` turns it back into the plain number sent. */
+/* The Receipt Amount as typed: plain digits are grouped the Indian way as they are typed
+   ("1000000" shows as "10,00,000"); an amount with a unit ("2k", "1.5L", "1 crore") is left as
+   typed and becomes its figure on leaving the field (human, 2026-11-09: "2k" was refused), as
+   the app's other amount inputs read it (utils/amount.js parseAmount). `amountOf` turns the row's
+   text into the plain number sent. */
 const groupAmount = (text) => {
   const clean = String(text ?? "").replace(/[^\d.]/g, "");
   const dot = clean.indexOf(".");
@@ -70,13 +72,15 @@ const groupAmount = (text) => {
   const grouped = whole ? indian(Number(whole)) : dot < 0 ? "" : "0";
   return paise == null ? grouped : `${grouped}.${paise}`;
 };
-const amountOf = (text) => {
-  const raw = String(text ?? "").replace(/,/g, "");
-  return raw === "" ? NaN : Number(raw);
-};
-/* Regroups the field and keeps the caret after the same digit it followed. */
+const amountOf = (text) => parseAmount(text).value ?? NaN;
+/* Why the typed amount cannot be read, or "" (none typed is "Required", elsewhere). */
+const amountProblem = (text) => (String(text ?? "").trim() ? parseAmount(text).error || "" : "");
+const hasUnit = (text) => /[a-z]/i.test(String(text ?? ""));
+/* Regroups the field and keeps the caret after the same digit it followed; a unit being typed
+   is left alone. */
 function onAmountInput(e, setAmount) {
   const el = e.target;
+  if (hasUnit(el.value)) return setAmount(el.value);
   const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^\d.]/g, "").length;
   const next = groupAmount(el.value);
   setAmount(next);
@@ -298,7 +302,8 @@ export function CreateReceiptTab() {
       // Any date, past or future (human, 2026-10-13).
       if (!r.date) f.date = "Required";
       const amount = amountOf(r.amount);
-      if (r.amount === "" || !Number.isFinite(amount)) f.amount = "Required";
+      if (amountProblem(r.amount)) f.amount = amountProblem(r.amount);
+      else if (r.amount === "" || !Number.isFinite(amount)) f.amount = "Required";
       else if (!(amount > 0)) f.amount = "Must be above 0";
       if (Object.keys(f).length) e[r.key] = f;
     }
@@ -610,10 +615,15 @@ export function CreateReceiptTab() {
                             className="amount"
                             type="text"
                             inputMode="decimal"
-                            placeholder="e.g. 10,00,000"
+                            placeholder="e.g. 10,00,000 or 2k"
                             autoComplete="off"
                             value={r.amount}
                             onChange={(e) => onAmountInput(e, set(r.key, "amount"))}
+                            // "2k" → "2,000" once the field is left; what cannot be read stays as typed.
+                            onBlur={(e) => {
+                              const a = parseAmount(e.target.value);
+                              if (hasUnit(e.target.value) && !a.error && a.value != null) set(r.key, "amount")(indian(a.value));
+                            }}
                             aria-invalid={!!errors[r.key]?.amount}
                           />
                           {err(r.key, "amount")}

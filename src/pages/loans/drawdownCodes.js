@@ -29,6 +29,15 @@ export const REPAYMENT_TYPES = [
   { value: "03", label: "EMI" },
   { value: "04", label: "User Defined" },
 ];
+/* Principal Repayment Frequency (human, 2026-11-06), for Installment and EMI only. Mirrors
+   REPAYMENT_FREQUENCIES in server/services/commands/loans.mjs; the labels are the keys of
+   REPAY_FREQUENCY_MONTHS in src/utils/repaymentSchedule.js. */
+export const REPAYMENT_FREQUENCIES = [
+  { value: "01", label: "Monthly" },
+  { value: "02", label: "Quarterly" },
+  { value: "03", label: "Semi-Annually" },
+  { value: "04", label: "Annually" },
+];
 
 /* A key → its value; a stored value ("Monthly") is shown as it is. */
 export const labelOf = (list, v) => list.find((o) => o.value === v)?.label || v;

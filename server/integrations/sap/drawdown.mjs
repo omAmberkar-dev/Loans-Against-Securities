@@ -38,6 +38,7 @@ import {
   DRAWDOWN_FREQUENCIES,
   INTEREST_CATEGORIES,
   MONTH_END,
+  REPAYMENT_FREQUENCIES,
   REPAYMENT_TYPES,
   keyOf,
 } from "../../services/commands/loans.mjs";
@@ -60,10 +61,14 @@ export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksP
    PrincipleRepaymentType, String 2, keys 01-04 (added to LasDrawdown 2026-11-06). Empty
    means it is not sent, as SAP refuses a property it does not know. */
 export const repaymentTypePropertyOf = (service) => String(service?.defaults?.RepaymentTypeProperty ?? "").trim();
+/* Its Principal Repayment Frequency property (config: defaults.RepaymentFreqProperty):
+   PrincipleRepaymentFreq, String 2, keys 01-04 (added 2026-11-09); blank for Bullet and User
+   Defined. Empty config means it is not sent. */
+export const repaymentFreqPropertyOf = (service) => String(service?.defaults?.RepaymentFreqProperty ?? "").trim();
 
 /* The request as LAS saves it (amount and terms already checked; terms stored as their
    values) → the create body, each coded term passed as its key. */
-export function buildLasDrawdownPayload(p, r, statusProperty = "", repaymentTypeProperty = "") {
+export function buildLasDrawdownPayload(p, r, statusProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "") {
   const t = r.terms;
   return {
     CompanyCode: p.companyCode,
@@ -83,6 +88,8 @@ export function buildLasDrawdownPayload(p, r, statusProperty = "", repaymentType
     InterestFrequency: keyOf(DRAWDOWN_FREQUENCIES, t.frequency),
     MonthEnd: keyOf(MONTH_END, t.monthEnd),
     ...(repaymentTypeProperty && { [repaymentTypeProperty]: keyOf(REPAYMENT_TYPES, t.repaymentType) }),
+    // Always sent, blank when the type has none, so a resubmit that drops it clears it.
+    ...(repaymentFreqProperty && { [repaymentFreqProperty]: keyOf(REPAYMENT_FREQUENCIES, t.repaymentFreq) || "" }),
     // Pending, as a new application's row in T001 is, when the service has a status.
     ...(statusProperty && { [statusProperty]: CREATE_STATUS }),
   };
@@ -139,14 +146,17 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
 }
 
 /* Reopens the same SAP row for its maker; it is never POSTed as a duplicate. */
-export async function resubmitDrawdownRow(s, u, b, service) {
+export async function resubmitDrawdownRow(s, u, b, service, scheduleService) {
   const draft = structuredClone(s);
   command(draft, u, "drawdownResubmit", b);
   const r = draft.requests.find((x) => x.id === b.id),
     p = draft.proposals.find((x) => x.id === r.proposalId),
     statusProperty = statusPropertyOf(service);
   if (!statusProperty) throw new DomainError("Drawdown resubmission is unavailable: SAP's LasDrawdown service has no status field.");
+  if (r.schedule?.length && !scheduleService)
+    throw new DomainError('A User Defined schedule cannot be saved: SAP service "lasRepaySch" (ZFS_SD_LASREPAYSCH) is not configured.', 503);
   const path = drawdownRowPath(p.companyCode, r.sapSrNo);
+  let scheduleReplaced = false;
   const failed = (message, code) => Object.assign(new DomainError(message, code), { audit: "SAP_LAS_DRAWDOWN_FAILED" });
   for (let attempt = 1; ; attempt++) {
     const read = await sapRequest(service, "GET", path);
@@ -156,7 +166,13 @@ export async function resubmitDrawdownRow(s, u, b, service) {
     if (read.status !== 200 || !etag) throw failed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so it cannot be resubmitted safely.`, 502);
     if (String(read.body[statusProperty] ?? "") !== RETURNED_STATUS)
       throw new DomainError(`Drawdown ${r.sapSrNo} is no longer returned by the checker. Refresh the list.`, 409);
-    const body = buildLasDrawdownPayload(p, r, statusProperty, repaymentTypePropertyOf(service));
+    // The schedule first, while the row is still returned: a resubmit that fails after this
+    // only has to be sent again, and replaces it again.
+    if (scheduleService && !scheduleReplaced) {
+      await replaceSchedule(scheduleService, p.companyCode, r.sapSrNo, r.schedule || []);
+      scheduleReplaced = true;
+    }
+    const body = buildLasDrawdownPayload(p, r, statusProperty, repaymentTypePropertyOf(service), repaymentFreqPropertyOf(service));
     delete body.CompanyCode;
     // Pending again: the checker's pushback remark is answered, so it no longer stands on the row.
     const remarksProperty = remarksPropertyOf(service);
@@ -169,6 +185,97 @@ export async function resubmitDrawdownRow(s, u, b, service) {
   }
 }
 
+/*
+ * A User Defined drawdown's repayment schedule in SAP: ZFS_LAS_WEB_T018 through
+ * ZFS_SD_LASREPAYSCH (service "lasRepaySch"), entity LasRepaySchedule, keyed by the drawdown's
+ * CompanyCode and SrNo plus Seq (NUMC 8: sent zero-padded, which SAP accepts, and answered
+ * without the zeros, so a row is addressed with the Seq SAP gave). The log fields are SAP's
+ * (SetLogStamps). The checker's Approve has SAP read these rows itself (irate.mjs ScheduleSrNo).
+ */
+export const REPAY_SCHEDULE_SET = "LasRepaySchedule";
+const scheduleFailed = (message, code = 502) => Object.assign(new DomainError(message, code), { audit: "SAP_LAS_REPAY_SCHEDULE_FAILED" });
+const scheduleRowPath = (row) =>
+  `${REPAY_SCHEDULE_SET}(CompanyCode='${quote(row.CompanyCode)}',SrNo='${quote(row.SrNo)}',Seq='${quote(row.Seq)}')`;
+
+/* The schedule as LAS checked it ([{ seq, dueDate, principal, outBefore, outAfter }]) → its rows. */
+export const buildScheduleRows = (companyCode, srNo, rows, currency = "INR") =>
+  rows.map((x) => ({
+    CompanyCode: companyCode,
+    SrNo: srNo,
+    Seq: String(x.seq).padStart(8, "0"),
+    DueDate: x.dueDate,
+    PrincipalAmount: x.principal,
+    OutstandingBefore: x.outBefore,
+    OutstandingAfter: x.outAfter,
+    Currency: currency,
+  }));
+
+/* SAP's rows of one drawdown, in Seq order. */
+export async function readScheduleRows(service, companyCode, srNo) {
+  const filter = encodeURIComponent(`CompanyCode eq '${quote(companyCode)}' and SrNo eq '${quote(srNo)}'`);
+  const res = await sapRequest(service, "GET", REPAY_SCHEDULE_SET, `$filter=${filter}`);
+  if (res.status !== 200)
+    throw scheduleFailed(`SAP did not return the repayment schedule of drawdown ${srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+  return (res.body?.value || []).sort((a, b) => Number(a.Seq) - Number(b.Seq));
+}
+
+/* Removes every schedule row of one drawdown (none is fine), each with its ETag. */
+export async function deleteSchedule(service, companyCode, srNo) {
+  for (const row of await readScheduleRows(service, companyCode, srNo)) {
+    const res = await sapRequest(service, "DELETE", scheduleRowPath(row), "", undefined, { "if-match": row["@odata.etag"] || "*" });
+    if (res.status !== 204 && res.status !== 200 && res.status !== 404)
+      throw scheduleFailed(`SAP did not remove instalment ${Number(row.Seq)} of drawdown ${srNo}'s repayment schedule: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`);
+  }
+}
+
+/*
+ * Writes a drawdown's schedule, one POST per instalment. All or nothing: if SAP refuses one,
+ * the rows already written are removed again and the refusal says what is left. Returns the
+ * number of rows written.
+ */
+export async function writeSchedule(service, companyCode, srNo, rows) {
+  const body = buildScheduleRows(companyCode, srNo, rows);
+  for (const [i, row] of body.entries()) {
+    const res = await sapRequest(service, "POST", REPAY_SCHEDULE_SET, "", row);
+    if (res.status === 201 || res.status === 200) continue;
+    const why = res.status === 502 ? `SAP could not be reached. ${odataErrorMessage(res.body)}` : odataErrorMessage(res.body, `HTTP ${res.status}.`);
+    const undone = i
+      ? await deleteSchedule(service, companyCode, srNo).then(
+          () => "",
+          (e) => ` Removing the ${i} instalment(s) already saved failed too (${e.message}): remove drawdown ${srNo}'s rows in ZFS_LAS_WEB_T018 before saving again.`,
+        )
+      : "";
+    throw scheduleFailed(`SAP did not save instalment ${i + 1} of the repayment schedule: ${why}${undone}`, res.status === 502 ? 503 : 502);
+  }
+  return body.length;
+}
+
+/* A resubmit's schedule: the drawdown's old rows go, its new ones (if any) are written. */
+export async function replaceSchedule(service, companyCode, srNo, rows) {
+  await deleteSchedule(service, companyCode, srNo);
+  return rows?.length ? writeSchedule(service, companyCode, srNo, rows) : 0;
+}
+
+/* SAP's schedule rows → the drawdown record's schedule, as the popup and approval view show it. */
+export const scheduleFromSap = (rows) =>
+  rows.map((x) => ({
+    seq: Number(x.Seq) || 0,
+    dueDate: x.DueDate || "",
+    principal: x.PrincipalAmount ?? null,
+    outBefore: x.OutstandingBefore ?? null,
+    outAfter: x.OutstandingAfter ?? null,
+  }));
+
+/* Removes a drawdown's own row (undoing a create whose schedule SAP refused), with its ETag. */
+export async function deleteDrawdownRow(service, companyCode, srNo) {
+  const path = drawdownRowPath(companyCode, srNo);
+  const read = await sapRequest(service, "GET", path);
+  if (read.status === 404) return;
+  if (read.status !== 200) throw new DomainError(`SAP did not return drawdown ${srNo}: HTTP ${read.status}.`);
+  const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": read.body?.["@odata.etag"] || "*" });
+  if (res.status !== 204 && res.status !== 200) throw new DomainError(`SAP did not delete drawdown ${srNo}: HTTP ${res.status}.`);
+}
+
 /* Requests being sent to SAP, by what was asked, so a double click cannot number two rows. */
 const inFlight = new Set();
 
@@ -179,7 +286,7 @@ const inFlight = new Set();
  * and the row is made from what LAS will save, never from the browser. Never retried:
  * SAP numbers the row, so a blind repost could make two. Returns { srNo, companyCode }.
  */
-export async function createDrawdownRow(s, u, b, service) {
+export async function createDrawdownRow(s, u, b, service, scheduleService) {
   const draft = structuredClone(s);
   const { id } = command(draft, u, "drawdownRequest", b);
   const r = draft.requests.find((x) => x.id === id);
@@ -191,11 +298,13 @@ export async function createDrawdownRow(s, u, b, service) {
   ].filter(Boolean);
   if (missing.length)
     throw new DomainError(`${p.sanctionNo ? `Facility ${p.sanctionNo}` : `Application ${p.id}`} has no ${missing.join(", ")}, so SAP cannot record a drawdown on it.`);
+  if (r.schedule?.length && !scheduleService)
+    throw new DomainError('A User Defined schedule cannot be saved: SAP service "lasRepaySch" (ZFS_SD_LASREPAYSCH) is not configured. Nothing was saved.', 503);
   const claim = `${u.username}|${JSON.stringify(b)}`;
   if (inFlight.has(claim)) throw new DomainError("This drawdown is already being sent to SAP. Wait for it to finish.", 409);
   inFlight.add(claim);
   try {
-    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r, statusPropertyOf(service), repaymentTypePropertyOf(service)));
+    const res = await sapRequest(service, "POST", LAS_DRAWDOWN_SET, "", buildLasDrawdownPayload(p, r, statusPropertyOf(service), repaymentTypePropertyOf(service), repaymentFreqPropertyOf(service)));
     if (res.status === 502)
       throw new DomainError(
         `SAP could not be reached, so the drawdown was not confirmed. ${odataErrorMessage(res.body)} SAP may still have saved it: check LasDrawdown for company code ${p.companyCode} before submitting again.`,
@@ -206,7 +315,22 @@ export async function createDrawdownRow(s, u, b, service) {
     const srNo = String(res.body?.SrNo ?? "").trim();
     if (!srNo)
       throw new DomainError(`SAP answered HTTP ${res.status} without a serial number (SrNo). Check LasDrawdown for company code ${p.companyCode} before submitting again.`, 502);
-    return { srNo, companyCode: String(res.body.CompanyCode || p.companyCode) };
+    const companyCode = String(res.body.CompanyCode || p.companyCode);
+    // A User Defined drawdown's schedule (T018), under the SrNo SAP just gave. Saved with the
+    // drawdown or not at all: a refusal removes the drawdown row again.
+    let scheduleRows = 0;
+    if (r.schedule?.length) {
+      try {
+        scheduleRows = await writeSchedule(scheduleService, companyCode, srNo, r.schedule);
+      } catch (e) {
+        const undone = await deleteDrawdownRow(service, companyCode, srNo).then(
+          () => "The drawdown was not saved either. Nothing was saved.",
+          (x) => `Removing drawdown ${srNo}, which SAP had already saved, failed too (${x.message}): remove it in LasDrawdown before saving again.`,
+        );
+        throw Object.assign(new DomainError(`${e.message} ${undone}`, e.status || 502), { audit: "SAP_LAS_REPAY_SCHEDULE_FAILED" });
+      }
+    }
+    return { srNo, companyCode, ...(scheduleRows && { scheduleRows }) };
   } finally {
     inFlight.delete(claim);
   }
@@ -226,22 +350,31 @@ const missing = (what) => (e) => {
   console.error(`Drawdowns: the ${what} could not be read from SAP: ${e.message}`);
   return [];
 };
-export async function readDrawdowns(s, { drawdown, facility, partners }, { utilisation, available }) {
+export async function readDrawdowns(s, { drawdown, facility, partners, repaySchedule }, { utilisation, available }) {
   const rows = s.sapRows?.drawdowns ?? await readAll(drawdown, LAS_DRAWDOWN_SET, "", "drawdown list");
   // The row's status code under the service's status property (none while it has none).
   const statusProperty = statusPropertyOf(drawdown);
   const rowStatus = (d) => String((statusProperty ? d[statusProperty] : d.status) ?? "").trim();
-  const repaymentTypeProperty = repaymentTypePropertyOf(drawdown);
+  const repaymentTypeProperty = repaymentTypePropertyOf(drawdown),
+    repaymentFreqProperty = repaymentFreqPropertyOf(drawdown);
   const sanctions = [...new Map(rows.filter((r) => r.SanctionNo).map((r) => [`${r.CompanyCode}/${r.SanctionNo}`, r])).values()];
   const filter = sanctions
     .map((r) => `(CompanyCode eq '${quote(r.CompanyCode)}' and FinancialTransaction eq '${quote(r.SanctionNo)}')`)
     .join(" or ");
-  const [facilities, bps] = await Promise.all([
+  const [facilities, bps, scheduleRows] = await Promise.all([
     filter
       ? readAll(facility, "Facility", `$filter=${encodeURIComponent(filter)}`, "facility list").catch(missing("facility list"))
       : [],
     s.sapRows?.partners ?? readBusinessPartners(partners).catch(missing("business partner list")),
+    // The User Defined schedules (ZFS_LAS_WEB_T018), when the service is configured.
+    repaySchedule ? readAll(repaySchedule, REPAY_SCHEDULE_SET, "", "repayment schedules").catch(missing("repayment schedules")) : [],
   ]);
+  const scheduleOf = new Map();
+  for (const x of [...scheduleRows].sort((a, b) => Number(a.Seq) - Number(b.Seq))) {
+    const key = `${x.CompanyCode}/${unpadded(x.SrNo)}`;
+    if (!scheduleOf.has(key)) scheduleOf.set(key, []);
+    scheduleOf.get(key).push(x);
+  }
   const facilityOf = new Map(facilities.map((f) => [`${f.CompanyCode}/${f.FinancialTransaction}`, f]));
   const nameOf = new Map(bps.map((b) => [unpadded(b.partner), b.name]));
   const requestOf = new Map(
@@ -278,6 +411,9 @@ export async function readDrawdowns(s, { drawdown, facility, partners }, { utili
         monthEnd: MONTH_END[d.MonthEnd] || d.MonthEnd || "",
         // SAP's field once it has one; until then what LAS holds on the request, if anything.
         repaymentType: (repaymentTypeProperty && (REPAYMENT_TYPES[d[repaymentTypeProperty]] || d[repaymentTypeProperty])) || r?.terms?.repaymentType || "",
+        repaymentFreq: (repaymentFreqProperty && (REPAYMENT_FREQUENCIES[d[repaymentFreqProperty]] || d[repaymentFreqProperty])) || r?.terms?.repaymentFreq || "",
+        // A User Defined drawdown's instalments, as SAP holds them (T018); [] for the rest.
+        schedule: scheduleFromSap(scheduleOf.get(`${d.CompanyCode}/${unpadded(d.SrNo)}`) || []),
         createdOn: created.date,
         createdAt: created.time,
         // The LAS side: who raised it in LAS, and the checker's decision on it.

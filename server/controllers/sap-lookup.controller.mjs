@@ -1,6 +1,6 @@
 import { sendJson } from "../http/response.mjs";
 import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
-import { sapService } from "../integrations/sap/customer.mjs";
+import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readTrmDeal } from "../integrations/sap/trm-deal.mjs";
 import { readTrmFacility } from "../integrations/sap/trm-facility.mjs";
@@ -134,7 +134,8 @@ export async function getDrawdowns({ res }) {
   };
   const records = await readDrawdowns(
     s,
-    { drawdown: sapService("lasDrawdown"), facility: sapService("trmFac"), partners: lasSancService() },
+    // The User Defined schedules too, when ZFS_SD_LASREPAYSCH is configured.
+    { drawdown: sapService("lasDrawdown"), facility: sapService("trmFac"), partners: lasSancService(), repaySchedule: optionalSapService("lasRepaySch") },
     figures,
   );
   return sendJson(res, 200, { source: "sap", records });

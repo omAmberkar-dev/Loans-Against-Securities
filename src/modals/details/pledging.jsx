@@ -8,33 +8,16 @@ import { Send } from "lucide-react";
 import { initiatePledging } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
-import { dateTime, isZero, num, pctText } from "../../utils/format.js";
-import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
-import { details, section } from "./detailsGrid.jsx";
+import { dateTime } from "../../utils/format.js";
+import { pledgingOf } from "../../utils/pledging.js";
 
 /* The application's pledging status as a pill: amber Initiated, green Pledged, grey Not initiated. */
 export const PledgingBadge = ({ view }) => <StatusBadge tone={view.tone}>{view.label}</StatusBadge>;
 
 /* Whether the maker may initiate: nothing in TPI under the application's key. */
 export const mayInitiate = (view) => view.code === "none";
-
-/* TPI's collateral lines, as TPI holds them. */
-export const tpiLineCols = [
-  { key: "collateralType", label: "Collateral type" },
-  { key: "security", label: "Security" },
-  { key: "isin", label: "ISIN" },
-  { key: "dematNumber", label: "Demat number" },
-  { key: "quantity", label: "Quantity", render: (l) => (l.quantity == null ? "—" : isZero(l.quantity) ? "" : l.quantity.toLocaleString("en-IN", { maximumFractionDigits: 3 })) },
-  { key: "collateralValue", label: "Collateral value (₹)", render: (l) => (l.collateralValue == null ? "—" : num(l.collateralValue)) },
-  { key: "totalValue", label: "Total value (₹)", render: (l) => (l.totalValue == null ? "—" : num(l.totalValue)) },
-  { key: "ltv", label: "LTV (%)", render: (l) => (l.ltv == null ? "—" : pctText(l.ltv)) },
-  { key: "maxLoanAmount", label: "Max loan (₹)", render: (l) => (l.maxLoanAmount == null ? "—" : num(l.maxLoanAmount)) },
-  { key: "status", label: "Pledging status", render: (l) => <StatusBadge tone={lineTone(l)}>{lineStatusText(l)}</StatusBadge>, export: lineStatusText },
-  { key: "updatedAt", label: "Updated", render: (l) => dateTime(l.updatedAt || l.createdAt), export: (l) => dateTime(l.updatedAt || l.createdAt) },
-];
 
 /* What a status means for the user, one line. */
 export function pledgingNote(view) {
@@ -96,35 +79,43 @@ export function InitiatePledgingButton({ p, onDone }) {
   );
 }
 
-/* The pledging section of an application's preview (maker and checker alike). */
-export function PledgingSection({ p, error }) {
+/* A collateral line's TPI line: matched on the security class (TPI's `security`), as
+   utils/pledging.js compares holdings. */
+export const tpiLineOf = (view, line) =>
+  view.lines.find((l) => String(l.security ?? "").trim().replace(/^0+(?=\d)/, "") === String(line.securityClass || line.securityId || "").trim().replace(/^0+(?=\d)/, ""));
+
+/*
+ * The pledging summary inside the application's merged "Collateral & pledging (TPI)" section
+ * (human, 2026-11-09: "collateral and collateral pledging (TPI) can we merge and have a compact no
+ * scroll view"): TPI's status for the application and what it means, when it was submitted and
+ * pledged, and the maker's Initiate Pledging. The lines' own TPI status and demat number are
+ * columns of the collateral table (proposal.jsx), so no second table repeats the collateral.
+ */
+export function PledgingSummary({ p, error }) {
   const { data, maker } = useWorkspace();
   const view = pledgingOf(p, data.pledging);
-  return section(
-    "Collateral pledging (TPI)",
+  const when = [
+    view.submittedAt && `Submitted to TPI ${dateTime(view.submittedAt)}`,
+    view.pledgedAt && `Pledged ${dateTime(view.pledgedAt)}`,
+    data.pledging?.checkedAt && `TPI read ${dateTime(data.pledging.checkedAt)}`,
+  ].filter(Boolean);
+  return (
     <>
       <div className="detail-heading">
         <PledgingBadge view={view} />
         <span>{pledgingNote(view)}</span>
       </div>
+      {when.length > 0 && <p className="muted pledging-when">{when.join(" · ")}</p>}
       {error && (
         <div className="error" role="alert">
           The application is saved in SAP (Request Id {alphaOut(p.sapSrNo)}), but collateral pledging was not initiated: {error}
         </div>
       )}
-      {view.lines.length > 0 && (
-        <Table cols={tpiLineCols} rows={view.lines.map((l, i) => ({ ...l, id: `${l.id ?? i}-${l.security}` }))} name="TPI pledging lines" plain />
-      )}
-      {details([
-        ["Submitted to TPI", view.submittedAt && dateTime(view.submittedAt)],
-        ["Pledged at", view.pledgedAt && dateTime(view.pledgedAt)],
-        ["TPI read at", data.pledging?.checkedAt && dateTime(data.pledging.checkedAt)],
-      ])}
       {maker && mayInitiate(view) && [10, 20, 30].includes(p.stage) && !p.returned && (
         <div className="button-row">
           <InitiatePledgingButton p={p} />
         </div>
       )}
-    </>,
+    </>
   );
 }

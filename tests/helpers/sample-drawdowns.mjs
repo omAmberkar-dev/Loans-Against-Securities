@@ -31,6 +31,10 @@ export function lasDrawdownRecords(s, { utilisation, available }) {
         interestCalc: t.interestCalc || "",
         frequency: t.frequency || "",
         monthEnd: t.monthEnd || "",
+        // As readDrawdowns gives them: the repayment type and frequency, a User Defined schedule.
+        repaymentType: t.repaymentType || "",
+        repaymentFreq: t.repaymentFreq || "",
+        schedule: r.schedule || [],
         createdOn: r.createdAt || "",
         createdAt: "",
         requestId: r.id,

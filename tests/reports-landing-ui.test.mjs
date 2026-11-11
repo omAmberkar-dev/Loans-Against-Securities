@@ -68,6 +68,19 @@ const LIST_SANCTIONS = [
     CreatedOn: "2026-10-15",
   }),
 ];
+/* GET /api/sap/collateral-master, the collateral master (ZFS_LAS_WEB_T002) as the server shapes
+   it (security-class.mjs readCollateralMaster): two issuers, three classes with an LTV, one without. */
+const cls = (securityClass, entitySet, entityLabel, issuer, issuerName, ltvPercent, issueStart, over = {}) => ({
+  id: `${entitySet}/${securityClass}`, entitySet, entityLabel, securityClass, productCategory: "", productType: "23C",
+  shortName: `Short ${securityClass}`, longName: `Security ${securityClass}`, issuer, issuerName, issueStart, nominalValue: 1000,
+  currency: "INR", status: "", isin: `INE${securityClass}01`, ltvPercent, lendable: ltvPercent != null, ...over,
+});
+const T002 = [
+  cls("400117", "Stock", "Stock", "0700003001", "Issuer A", 50, "2026-01-10"),
+  cls("400118", "Stock", "Stock", "0700003001", "Issuer A", 40, "2026-03-01"),
+  cls("200300", "Bond", "Bond", "0700003002", "Issuer B", 60, "2025-06-01", { productType: "23D" }),
+  cls("200301", "Bond", "Bond", "0700003002", "Issuer B", null, "2026-05-01", { productType: "23D" }),
+];
 /* GET /api/sap/drawdowns: pending and approved, two customers and two value dates. */
 const drawdown = (srNo, over) => ({
   id: `1000/${srNo}`,
@@ -189,6 +202,7 @@ async function openApp(hash = "reports", role = "checker", { sanctions = LIST_SA
       return ok({ ...s, receipts: [...(s.receipts || []), ...receipts], sanctions: { records: sanctions } });
     }
     if (url === "/api/sap/drawdowns") return ok({ records: DRAWDOWNS });
+    if (url === "/api/sap/collateral-master") return ok({ records: T002 });
     if (url.startsWith("/api/collateral-monitoring/live")) {
       const answer = await live(url);
       return answer?.status ? answer : ok(answer);
@@ -459,14 +473,14 @@ test("Receipt, Collection and Allocation Lists: every receipt, the money collect
 });
 
 /* Each list report: the DPD layout's panels in order, an As of stamp, Apply and Reset. */
-function assertReportLayout(a, title) {
+function assertReportLayout(a, title, criteria = ["Company Code", "Customer"]) {
   assert.deepEqual(
     [...a.doc.querySelectorAll(".list-report > div > .panel > .panel-head h3")].map((h) => h.textContent),
     [title, "Report Summary", "Generated Report"],
   );
   assert.match(a.doc.querySelector(".list-asof").textContent, /^As of \d{2}-\d{2}-\d{4} \d{2}:\d{2}$/);
   assert.ok(a.button("Apply") && a.button("Reset"));
-  for (const label of ["Company Code", "Customer"]) assert.ok(a.field(label), label);
+  for (const label of criteria) assert.ok(a.field(label), label);
   for (const b of a.doc.querySelectorAll(".list-report button")) assert.doesNotMatch(b.textContent, /^(Approve|Reject|Edit|Resubmit|New application)/);
 }
 
@@ -513,30 +527,35 @@ test("Sanction List: Approved by default; criteria by company code, customer, da
   assert.deepEqual(a.errors, []);
 });
 
-test("Collateral List: one row per line of the approved sanctions; KPIs, total value and max loan totalled; filter by security", async (t) => {
+test("Collateral List: the collateral master from T002, one row per security class; KPIs; no company code; filter by issuer and lendable", async (t) => {
   const a = await openApp("reports/collateral-list");
   t.after(a.close);
   await a.until(() => a.rows("Collateral List").length, "rows");
-  assertReportLayout(a, "Collateral List");
+  assert.ok(a.asked.some(([m, u]) => m === "GET" && u === "/api/sap/collateral-master"), "read from T002");
+  // T002 has no company code; its partner is the issuer.
+  assertReportLayout(a, "Collateral List", ["Issuer"]);
   const heads = a.heads("Collateral List");
-  for (const h of ["Request Id", "Facility No", "Business partner", "Security class", "Quantity", "Value (₹)", "Total value (₹)", "LTV", "Max loan (₹)"])
+  for (const h of ["Security class", "Security type", "Product type", "Long name", "Issuer", "Issuer code", "Issue start", "Nominal value (₹)", "ISIN", "LTV (%)"])
     assert.ok(heads.some((x) => x.startsWith(h)), h);
-  assert.equal(a.rows("Collateral List").length, 3, "lines of 101 and 104 only");
-  // 100 × 2,500 + 40 × 3,000 + 20 × 2,500 = 4,20,000; max loan half of it.
+  for (const h of ["Request Id", "Quantity", "Total value (₹)", "Max loan (₹)"]) assert.ok(!heads.some((x) => x.startsWith(h)), `no ${h}: T002 has none`);
+  assert.equal(a.rows("Collateral List").length, 4, "every class T002 holds");
   assert.deepEqual(a.facts(), {
-    "Collateral Lines": "3",
-    "Total Quantity": "160",
-    "Total Collateral Value": "4.20 L",
-    "Total Max Eligible Loan": "2.10 L",
-    "Distinct Securities": "2",
+    "Security Classes": "4",
+    "Lendable (with LTV)": "3",
+    "Without LTV": "1",
+    Issuers: "2",
+    "Average LTV": "50.00%",
   });
-  const foot = a.totals("Collateral List").join("|");
-  assert.match(foot, /4,20,000\.00/);
-  assert.match(foot, /2,10,000\.00/);
-  a.type("Security class", "TEST-CLASS-2");
+  assert.equal(a.doc.querySelector('select[aria-label="Company Code"]'), null, "T002 has no company code");
+  a.type("Issuer", "700003002");
   a.button("Apply").click();
-  await a.until(() => a.rows("Collateral List").length === 1, "by security");
-  assert.equal(a.facts()["Total Collateral Value"], "1.20 L");
+  await a.until(() => a.rows("Collateral List").length === 2, "by issuer");
+  assert.equal(a.facts()["Lendable (with LTV)"], "1");
+  a.button("Reset").click();
+  a.type("Lendable", "No (no LTV)");
+  a.button("Apply").click();
+  await a.until(() => a.rows("Collateral List").length === 1, "the class without an LTV");
+  assert.ok(a.rows("Collateral List")[0].textContent.includes("200301"));
   assert.deepEqual(a.errors, []);
 });
 

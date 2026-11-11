@@ -105,7 +105,7 @@ test("a drawdown is checked against the SAP facility: within its Max Loan Amount
     partners: [{ partner: "0700000461", name: "UTI Mutual Fund House", customerType: "Organization" }],
   });
   const maker = { username: "maker", role: "maker" };
-  const terms = { startDate: "2026-10-10", endDate: "2027-10-09", interestCategory: "1", rate: 9.5, frequency: "01", interestCalc: "3", monthEnd: "02", productType: "23A" };
+  const terms = { startDate: "2026-10-10", endDate: "2027-10-09", interestCategory: "1", rate: 9.5, frequency: "01", interestCalc: "3", monthEnd: "02", productType: "23A", repaymentType: "02" };
   assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 150000, ...terms }), /exceeds available drawing power/);
   command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 100000, ...terms });
 });

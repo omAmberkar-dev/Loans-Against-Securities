@@ -9,7 +9,7 @@ import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
-import { STATUS_TABS, StatusTabs } from "../components/Tabs.jsx";
+import { DEFAULT_STATUS_TAB, STATUS_TABS, StatusTabs } from "../components/Tabs.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
@@ -35,7 +35,7 @@ import { applicationId } from "../utils/display.js";
 export function ApplicationsPage() {
   const { checker, data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
-  const status = STATUS_TABS.some(([k]) => k === tab) ? tab : "pending";
+  const status = STATUS_TABS.some(([k]) => k === tab) ? tab : DEFAULT_STATUS_TAB;
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
      TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
   const applied = proposalRows.filter((p) => pendingApproval(p) && (maker || !checker || isPledged(p, data.pledging)));
@@ -294,7 +294,7 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
 /* An approved sanction. One raised from LAS opens its application, where the maker
    carries it on (fee collection, KYC, agreement, pledges, drawdown). */
 export function SanctionDetail({ s, onClose }) {
-  const { proposal, maker, addCollateral, setModal } = useWorkspace();
+  const { proposal, maker, setModal } = useWorkspace();
   const p = s.ApplicationId ? proposal(s.ApplicationId) : null;
   const approved = !s.Status || s.Status === APPROVED;
   // Collateral added after approval, waiting for TPI and the checker (human, 2026-11-04).
@@ -362,8 +362,7 @@ export function SanctionDetail({ s, onClose }) {
           // The LAS product master's SAP code, kept apart from the product type above.
           ["LAS product (SAP code)", s.ProductType],
           ["Term", s.Term ? s.Term + " months" : ""],
-        ], "Product / loan details")}
-        {details([
+          // The financial details in the same column (human, 2026-11-09).
           ["Limit amount", amount(s.LimitAmount)],
           ["Limit currency", s.LimitCurrency],
           ["Currency", s.Currency],
@@ -371,7 +370,7 @@ export function SanctionDetail({ s, onClose }) {
           ["Additional interest", pct(s.AdditionalInterest)],
           ["Incremental", yesNo(s.Incremental)],
           ["GST applicable", yesNo(s.GST)],
-        ], "Financial details")}
+        ], "Product, loan & financial details")}
         {details([
           ["ISIN", s.ISIN],
           ["Issue start", s.IssueStart && date(s.IssueStart)],
@@ -431,17 +430,8 @@ export function SanctionDetail({ s, onClose }) {
               Added collateral awaiting approval ({adding})
             </Button>
           )}
-          {approved && p && maker && !adding && (
-            <Button
-              secondary
-              onClick={() => {
-                onClose?.();
-                addCollateral(p.id);
-              }}
-            >
-              Add collateral
-            </Button>
-          )}
+          {/* No Add collateral on an approved sanction (human, 2026-11-09): more collateral is
+              pledged from the Limit Monitoring Report's Pledge Extra Collateral only. */}
           {/* The Sanction Memo with SAP's Sanction No (human, 2026-10-15). */}
           <SanctionMemoButton p={applicationOfSanction(s, p)} />
         </div>

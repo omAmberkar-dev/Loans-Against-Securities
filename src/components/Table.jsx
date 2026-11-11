@@ -14,6 +14,7 @@ import { csv } from "../utils/export.js";
 /* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD-MM-YYYY. */
 const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
+import { RefreshButton } from "./RefreshButton.jsx";
 import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";
 import {
   additive,
@@ -91,6 +92,10 @@ export function Table({
   toolsAction = null,
   /* A screen's own filters (pick lists, a date, a search), placed in the same toolbar row. */
   toolsFilters = null,
+  /* Refresh in the toolbar of every list and report (human, 2026-11-09; RefreshButton.jsx):
+     `onRefresh` the page's own re-read, else the workspace's; false where a page has its own. */
+  refresh = true,
+  onRefresh,
 }) {
   const [columnFilters, setColumnFilters] = useState({}),
     [search, setSearch] = useState(""),
@@ -409,6 +414,7 @@ export function Table({
               <Download size={16} />
               {exportLabel && "Export"}
             </button>
+            {refresh && <RefreshButton onRefresh={onRefresh} />}
             {toolsAction}
           </div>
           {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} />}

@@ -88,7 +88,7 @@
       "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them. DS4 can take over 30 s to save a class, hence the 120 s timeout"
     },
     "lasDrawdown": {
-      "table": "LasDrawdown: the LAS drawdown table. Table number not recorded in LAS yet: confirm it (ZFS_LAS_WEB_T0??) and write it here.",
+      "table": "ZFS_LAS_WEB_T004 (LasDrawdown: the LAS drawdown table; ZFS_R_LASDRAWDOWNTP / ZFS_C_LASDRAWDOWNTP, read in SAP 2026-11-06)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
@@ -98,8 +98,27 @@
       "defaults": {
         "StatusProperty": "Status",
         "RemarksProperty": "Remark",
-        "RepaymentTypeProperty": "PrincipleRepaymentType"
+        "RepaymentTypeProperty": "PrincipleRepaymentType",
+        "RepaymentFreqProperty": "PrincipleRepaymentFreq"
       }
+    },
+    "lasInvoice": {
+      "table": "ZFS_LAS_WEB_T010 (LasInvoice: the invoice register, one row per invoiced flow; ZFS_R_LASINVOICETP / ZFS_C_LASINVOICETP)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasinvoice_o4_api/srvd_a2x/sap/zfs_sd_lasinvoice/0001",
+      "description": "ZFS_SD_LASINVOICE (OData V4, published 2026-11-09) — the invoice register (integrations/sap/invoice-register.mjs; ABAP in docs/abap/ZFS_LAS_WEB_T010-invoice-register.md): the checker's Post to Finance creates each flow's row before TBB1 (PostStatus 01) and SAP numbers it from ZFS_LAS05 in R019's format FY:yy-yy/n (Dues: one number per customer and month; GST: its fee's; each fee its own); after TBB1 LAS sets PostStatus 02 on the flows SAP posted and SAP fills the FI document, year and calc fields from VTBFHAPO. The Invoice Report shows each row's number. Leave the service out to post without numbers, as before"
+    },
+    "lasRepaySch": {
+      "table": "ZFS_LAS_WEB_T018 (LasRepaySchedule: a User Defined drawdown's principal repayment schedule, one row per instalment; ZFS_R_LASREPAYSCHTP / ZFS_C_LASREPAYSCHTP)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasrepaysch_o4_api/srvd_a2x/sap/zfs_sd_lasrepaysch/0001",
+      "description": "ZFS_SD_LASREPAYSCH (OData V4, published 2026-11-09) — the User Defined repayment schedule (LasRepaySchedule, keys CompanyCode, SrNo = the drawdown's SrNo, Seq): the maker's submit POSTs one row per instalment after SAP numbers the drawdown (and removes them again if the request is not saved); a resubmit replaces them; the checker's Approve has SAP read them itself (ZFS_SD_TRMIRATE ScheduleSrNo → 1110 main flows). Log fields are SAP's (SetLogStamps)"
     },
     "trmIrate": {
       "table": "SAP standard: TRM Interest Rate Instrument, the drawdown deal (financial transaction, VTBFHA). No LAS table.",
@@ -109,12 +128,19 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
-      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP refuses a deal linked to a facility in status Contract; the sanction's Approve settles its facility through ZFS_SD_TRMFAC (action Settle, 2026-10-28). After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval",
+      "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP refuses a deal linked to a facility in status Contract; the sanction's Approve settles its facility through ZFS_SD_TRMFAC (action Settle, 2026-10-28). After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval. Repayment (2026-11-06; docs/abap/ZFS_SD_LASDRAWDOWN-repayment-schedule.md): Enabled sends the drawdown's principal repayment with the create — Installment / EMI as the Repay* fields (structure and condition type per type, as AT11 allows on 23A; frequency category 3, unit 2 months), User Defined as ScheduleSrNo (SAP reads ZFS_LAS_WEB_T018 into 1110 main flows); false (until those fields are active in ZFS_CE_TrmIrateTP) creates every deal as before",
       "defaults": {
         "AutoDisburseFrom": { "9990": "70000022" },
         "TransactionType": "100",
         "ValuationClass": "006",
-        "LinkFacility": true
+        "LinkFacility": true,
+        "Repayment": {
+          "Enabled": true,
+          "Installment": { "Structure": "2", "ConditionType": "1130" },
+          "EMI": { "Structure": "3", "ConditionType": "1140" },
+          "FrequencyCategory": "3",
+          "FrequencyUnit": "2"
+        }
       }
     },
     "trmPosVal": {

@@ -39,6 +39,7 @@ import { gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
 import { FLOW_SET, postFlows } from "./flow-posting.mjs";
 import { JOURNAL_ENTRY_SET } from "./accounting-document.mjs";
 import { readAll, readDrawdownProductTypes } from "./security-class.mjs";
+import { completeInvoices, invoiceKeyOf, readInvoiceRegister, registerInvoices } from "./invoice-register.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -47,7 +48,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const cents = (v) => Math.round(Math.abs(Number(v) || 0) * 100);
 
 /* The prototype's Dues flows (c_dues_flow): repayment, annuity, final repayment, interest. */
-export const DUES_FLOWS = ["1110", "1140", "1120", "1200"];
+/* + 1130, Installment's instalment repayment (condition 1130, human 2026-11-09). */
+export const DUES_FLOWS = ["1110", "1130", "1140", "1120", "1200"];
 export const INTEREST_FLOW = "1200";
 /* FinTransFlowPostingStatus of a posted flow (VTBFHAPO-SBEWEBE '2'). */
 export const POSTED_STATUS = "2";
@@ -284,7 +286,7 @@ async function productNames(master) {
  * Invoiced ones with their FI documents. A failed document read does not fail the report:
  * the rows come back with documentsError saying so.
  */
-export async function readInvoiceReport(s, selection, { flows: flowService, master, allocation, fi }) {
+export async function readInvoiceReport(s, selection, { flows: flowService, master, allocation, fi, register }) {
   const q = invoiceQuery(selection);
   const deals = lasDeals(s, q.companyCode);
   if (!deals.size) return { ...q, rows: [], deals: 0, documentsError: "" };
@@ -299,7 +301,21 @@ export async function readInvoiceReport(s, selection, { flows: flowService, mast
       if (!(e instanceof DomainError)) throw e;
       documentsError = e.message;
     }
-  return { ...q, rows, deals: deals.size, documentsError };
+  // Each row's invoice number from the register (ZFS_LAS_WEB_T010), when it is configured. A
+  // failed read does not fail the report: the rows come back without numbers, registerError says so.
+  let registerError = "";
+  if (register)
+    try {
+      const held = await readInvoiceRegister(register, q);
+      for (const r of rows) {
+        const row = held.get(invoiceKeyOf(r));
+        if (row) Object.assign(r, { invoiceNo: text(row.InvoiceNo), invoiceDate: text(row.InvoiceDate), invoiceStatus: text(row.PostStatus) });
+      }
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e;
+      registerError = e.message;
+    }
+  return { ...q, rows, deals: deals.size, documentsError, ...(register && { registerError }) };
 }
 
 /* Postings at SAP right now, by company code and deal: a second click is refused. */
@@ -317,7 +333,7 @@ const busy = new Set();
  * unposted flows due up to the date (`alsoDue`), which TBB1 may post with them, money paid
  * out included.
  */
-export async function postInvoiceFlows(s, body = {}, { flows: flowService, master, allocation }) {
+export async function postInvoiceFlows(s, body = {}, { flows: flowService, master, allocation, register }) {
   const companyCode = text(body.companyCode),
     deal = unpadded(body.deal),
     dueDate = text(body.dueDate);
@@ -359,14 +375,51 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
       amount: cents(f.FinTransFlowPaytAmt) / 100,
       paidOut: text(f.FinTransFlowCategory) === PAID_OUT_CATEGORY || types.get(text(f.FinTransFlowType))?.category === PAID_OUT_CATEGORY,
       blocked: blockOf(f),
+      productType: text(f.FinancialInstrumentProductType),
+      currency: text(f.FinTransFlowPaytAmtCrcy) || "INR",
     });
     const picked = ids.map((id) => flowOf(byId.get(id)));
     const alsoDue = live
       .filter((f) => !ids.includes(treasuryFlowId(f)) && !isPosted(f) && text(f.FinTransFlowPaymentDueDate) <= dueDate)
       .map(flowOf)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.flowType.localeCompare(b.flowType));
+    // A real posting: every flow TBB1 will post (picked, and the deal's other unposted flows due
+    // by the date; money paid out is no invoice) gets its invoice row and SAP's number first
+    // (invoice-register.mjs). No number, no posting.
+    const numbering = !testRun && register;
+    const toInvoice = numbering ? [...picked, ...alsoDue].filter((f) => !f.paidOut) : [];
+    const invoices = numbering ? await registerInvoices(register, companyCode, deals.get(deal), toInvoice) : [];
     const result = await postFlows(flowService, { companyCode, deal, dueDate, testRun });
-    return { companyCode, deal, dueDate, testRun, picked, alsoDue, documents: result.documents };
+    // Then the flows SAP now shows posted are marked so (SAP completes their rows). The posting
+    // stands whatever happens here; what could not be marked is told.
+    let invoiceRegister;
+    if (numbering && invoices.length) {
+      const errors = [];
+      let postedFlows = [];
+      try {
+        const after = latestActivity(await readDealsFlows(flowService, companyCode, [deal]));
+        // The deal's activity can move on with the posting: a flow is matched by type and due date.
+        const posted = new Set(after.filter(isPosted).map((f) => `${text(f.FinTransFlowType)}|${text(f.FinTransFlowPaymentDueDate)}`));
+        postedFlows = toInvoice.filter((f) => posted.has(`${f.flowType}|${f.dueDate}`));
+      } catch (e) {
+        errors.push(`the deal's flows could not be read again to see what SAP posted (${e.message})`);
+      }
+      const done = postedFlows.length ? await completeInvoices(register, companyCode, deals.get(deal), postedFlows) : { completed: 0, errors: [] };
+      invoiceRegister = { numbered: invoices.length, completed: done.completed, notPosted: toInvoice.length - postedFlows.length, errors: [...errors, ...done.errors] };
+      if (invoiceRegister.errors.length) console.error(`SAP_LAS_INVOICE_COMPLETE_FAILED deal=${companyCode}/${deal}: ${invoiceRegister.errors.join("; ")}`);
+    }
+    const numberOf = new Map(invoices.map((i) => [i.flowId, i.invoiceNo]));
+    const withNo = (f) => (numberOf.has(f.id) ? { ...f, invoiceNo: numberOf.get(f.id) } : f);
+    return {
+      companyCode,
+      deal,
+      dueDate,
+      testRun,
+      picked: picked.map(withNo),
+      alsoDue: alsoDue.map(withNo),
+      documents: result.documents,
+      ...(invoiceRegister && { invoiceRegister }),
+    };
   } finally {
     if (!testRun) busy.delete(key);
   }

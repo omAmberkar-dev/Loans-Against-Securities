@@ -41,7 +41,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   const maker = { username: "maker", role: "maker" },
     checker = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
   // Two requests from the maker: one to reject, one to approve.
   const toReject = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 10000, productType: "23A", ...terms }).id;
   const toApprove = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 20000, ...terms, fees: [{ flowType: "1901", amount: 2500, date: p.startDate }] }).id;
@@ -125,16 +125,22 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // Read-only, and no remarks box in the view (human, 2026-11-05): it is asked for on Reject / Pushback.
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
   assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 0);
-  // Two sub-tabs: Drawdown Details (open) and Fees & Charges (hidden until chosen).
-  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges"]);
+  // Three sub-tabs: Drawdown Details (open), Fees & Charges and Repayment Schedule (human, 2026-11-06).
+  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges", "Principal Repayment Schedule"]);
+  assert.ok(panel("Principal Repayment Schedule").hidden);
+  assert.match(panel("Principal Repayment Schedule").textContent, /Principal Repayment Schedule \(Bullet\)Bullet: the whole principal of 10,000 is repaid on the end date/);
   assert.equal(tab("Drawdown Details").getAttribute("aria-selected"), "true");
   assert.ok(!panel("Drawdown Details").hidden && panel("Fees & Charges").hidden);
   assert.ok(panel("Drawdown Details").textContent.includes("Interest Details"));
   assert.ok(!panel("Drawdown Details").textContent.includes("Fees"), "no fees on the details tab");
   // No fee: its tab says so.
   assert.match(panel("Fees & Charges").textContent, /No fees or charges on this drawdown/);
-  for (const gone of ["Repayment", "Reference", "Beneficiary"])
-    assert.ok(!dialog().textContent.includes(gone), `${gone} is not shown`);
+  // The fields removed from this view stay gone (the Principal Repayment Type is a new one).
+  const labels = [...dialog().querySelectorAll(".dd-approval dt")].map((dt) => dt.textContent.trim());
+  for (const gone of ["Repayment", "Repayment Mode", "Reference", "Beneficiary"])
+    assert.ok(!labels.includes(gone), `${gone} is not shown`);
+  assert.ok(!dialog().textContent.includes("Beneficiary") && !dialog().textContent.includes("Reference"));
+  assert.ok(labels.includes("Principal Repayment Type"));
   // No blank value: a missing one reads "–". Only a figure of 0 reads blank (human, 2026-11-03).
   for (const dd of dialog().querySelectorAll(".dd-approval dd"))
     if (!/^(Drawdown Amount|Available|Limit|Utilised)$/.test(dd.previousElementSibling?.textContent.trim() || ""))

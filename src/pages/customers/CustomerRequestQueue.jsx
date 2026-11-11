@@ -217,7 +217,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       (key !== "rejected" || canReject) &&
       (key !== "reversed" || canReverse || canReturn),
   );
-  const [tab, setTab] = useState(canAct ? "pending" : "all");
+  const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
   const layoutControl = useTableLayout("customer-request-queue", COLUMNS);

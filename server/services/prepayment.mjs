@@ -58,7 +58,8 @@ export const ALLOCATION_METHODS = [
 export const DEFAULT_METHOD = "2";
 export const CUSTOM = "3";
 export const MAX_CUSTOM_LINES = 50;
-export const PRINCIPAL_FLOW_TYPES = ["1110", "1120", "1140"];
+/* + 1130, Installment's instalment repayment (human, 2026-11-09). */
+export const PRINCIPAL_FLOW_TYPES = ["1110", "1120", "1130", "1140"];
 export const INTEREST_FLOW_TYPE = "1200";
 export const CHARGES_GST_PERCENT = 18;
 export const labelOf = (list, v) => list.find((x) => x.value === v)?.label || "";
