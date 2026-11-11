@@ -167,7 +167,7 @@ test("a receipt must name a real approved sanction of its customer and one of it
   submit(s, [row(d, { customer: "700000121" })]);
 });
 
-test("Sanction and Disbursement are optional; a receipt without a sanction is approved but not allocated", () => {
+test("Sanction is required and Disbursement optional; a receipt stored without a sanction is approved but not allocated", () => {
   const s = seed();
   const { d } = facility(s);
   // A sanction with no disbursement: allocated on the sanction as before.
@@ -178,17 +178,16 @@ test("Sanction and Disbursement are optional; a receipt without a sanction is ap
   tx(s, checker, "receiptAllocate", { id: onSanction });
   assert.equal(s.receipts.find((r) => r.id === onSanction).status, "Allocated");
 
-  // Neither: stored for the customer, named from its LAS application.
-  const bare = submit(s, [row(d, { utrNo: "S-2", sanctionNo: "", disbursement: undefined })]).id;
-  const r2 = s.receipts.find((r) => r.id === bare);
-  assert.deepEqual([r2.proposalId, r2.sanctionNo, r2.disbursementNo, r2.customerName, r2.status], [null, "", "", "Acme Infra Limited", "Pending"]);
-  tx(s, checker, "receiptApprove", { id: bare });
-  assert.throws(() => tx(s, checker, "receiptAllocate", { id: bare }), /has no sanction, so it cannot be allocated/);
-  assert.equal(s.receipts.find((r) => r.id === bare).status, "Approved");
+  // No sanction: refused (human, 2026-11-11: receipts are taken against a sanction's invoiced dues).
+  assert.throws(() => submit(s, [row(d, { utrNo: "S-2", sanctionNo: "", disbursement: undefined })]), /Receipt 1: Sanction is required/);
+  assert.throws(() => submit(s, [row(d, { utrNo: "S-3", sanctionNo: "" })]), /Sanction is required/);
 
-  // A disbursement still needs its sanction; the customer must still be one LAS holds.
-  assert.throws(() => submit(s, [row(d, { utrNo: "S-3", sanctionNo: "" })]), /A Disbursement needs its Sanction/);
-  assert.throws(() => submit(s, [row(d, { utrNo: "S-4", sanctionNo: "", disbursement: "", customer: "0700000999" })]), /has no LAS application in company code 1000/);
+  // One stored before the rule, with no sanction, is approved but cannot be allocated.
+  const legacy = submit(s, [row(d, { utrNo: "S-4", disbursement: "" })]).id;
+  Object.assign(s.receipts.find((r) => r.id === legacy), { proposalId: null, sanctionNo: "" });
+  tx(s, checker, "receiptApprove", { id: legacy });
+  assert.throws(() => tx(s, checker, "receiptAllocate", { id: legacy }), /has no sanction, so it cannot be allocated/);
+  assert.equal(s.receipts.find((r) => r.id === legacy).status, "Approved");
 });
 
 test("only a maker submits; only a checker decides; only a checker allocates", () => {
@@ -321,3 +320,22 @@ test("the dropdown lists: eligibility, dependencies and clearing a parent's chil
   assert.equal(reconcile({ ...full, companyCode: "" }, pools).customer, "");
 });
 
+
+test("the invoice rule: which purposes need an invoiced due, and which flows are one", async () => {
+  const { INVOICE_EXEMPT_PURPOSES, needsInvoice, openInvoicedDue } = await import("../src/utils/invoicedDues.js");
+  const { COLLECTION_PURPOSES } = await import("../server/services/receipts.mjs");
+  // Every exempt purpose is a listed one; the rest of the list needs an invoice.
+  assert.ok(INVOICE_EXEMPT_PURPOSES.every((c) => COLLECTION_PURPOSES.some((p) => p.value === c)));
+  assert.deepEqual(COLLECTION_PURPOSES.filter((p) => needsInvoice(p.value)).map((p) => p.value), ["01", "02", "03", "08"]);
+  const due = { flowType: "1200", direction: "+", amount: 1000, postingStatus: "2", settlement: "unpaid" };
+  assert.equal(openInvoicedDue(due), true);
+  assert.equal(openInvoicedDue({ ...due, settlement: "partial" }), true);
+  // T008 unreadable: invoiced, paid or not cannot be told, so it still counts.
+  assert.equal(openInvoicedDue({ ...due, settlement: null }), true);
+  assert.equal(openInvoicedDue({ ...due, settlement: "paid" }), false);
+  assert.equal(openInvoicedDue({ ...due, postingStatus: "1" }), false);
+  // Money paid out (the disbursement) and a prepayment are never dues.
+  assert.equal(openInvoicedDue({ ...due, flowType: "1100", direction: "-" }), false);
+  assert.equal(openInvoicedDue({ ...due, flowType: "1108" }), false);
+  assert.equal(openInvoicedDue({ ...due, amount: 0 }), false);
+});

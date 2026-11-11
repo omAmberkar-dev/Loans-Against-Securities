@@ -91,7 +91,15 @@ function allocateInSap(user, b) {
   });
   return { allocationRun: { results }, message: "Allocation posted." };
 }
-const drawdown = { id: "DRW-1", companyCode: "1000", srNo: "10000035", businessPartner: "0700000121", sanctionNo: "100352", status: "Approved", proposalId: "P2026-001", amount: 1000000 };
+const drawdown = { id: "DRW-1", companyCode: "1000", srNo: "10000035", businessPartner: "0700000121", sanctionNo: "100352", status: "Approved", proposalId: "P2026-001", amount: 1000000, transactionNo: "70000008" };
+/* SAP's flows of deal 70000008 (GET /api/sap/treasury-flows): the disbursement, paid out, and
+   an interest due. A receipt that pays a due is taken only once that due is invoiced
+   (src/utils/invoicedDues.js); `interestInvoiced` false leaves it at posting status 1. */
+let interestInvoiced = true;
+const dealFlows = () => [
+  { deal: "70000008", flowType: "1100", direction: "-", amount: 1000000, postingStatus: "2", settlement: "unpaid" },
+  { deal: "70000008", flowType: "1200", direction: "+", amount: 1000, postingStatus: interestInvoiced ? "2" : "1", settlement: "unpaid", dueDate: "2026-01-31" },
+];
 
 /* Every window opened, closed when the file's tests end: the app refreshes from SAP every
    10 s (App.jsx), and a window left open would keep the run alive. */
@@ -118,6 +126,7 @@ async function openApp(user) {
       return ok({ records: [{ partner: "0700000121", name: "Acme Infra Limited", category: "2", customerType: "Organization" }, { partner: "0700000777", name: "No Sanction Ltd", category: "2", customerType: "Organization" }] });
     if (url === "/api/sanctions") return ok({ records: [sanction] });
     if (url === "/api/sap/drawdowns") return ok({ records: [drawdown] });
+    if (url.startsWith("/api/sap/treasury-flows?")) return ok({ source: "sap", flows: new URLSearchParams(url.split("?")[1]).get("deal") === "70000008" ? dealFlows() : [] });
     if (url.startsWith("/api/sap/allocation-book?")) {
       const q = new URLSearchParams(url.split("?")[1]);
       bookCalls.push([...q]);
@@ -254,12 +263,13 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await m.until(() => /Select Customer/.test(m.cellOf("Customer, row 1").textContent), "cell errors");
   assert.match(m.cellOf("UTR No., row 1").textContent, /Required/);
   assert.match(m.cellOf("Receipt Amount, row 1").textContent, /Required/);
-  // Sanction and Disbursement No. are optional: no asterisk, no error.
-  assert.equal(m.cellOf("Sanction, row 1").querySelector(".rc-err"), null);
+  // Sanction is required (receipts are taken against its invoiced dues); Disbursement No. is
+  // optional: no asterisk, no error.
+  assert.match(m.cellOf("Sanction, row 1").textContent, /Select Sanction/);
   assert.equal(m.cellOf("Disbursement No., row 1").querySelector(".rc-err"), null);
   assert.deepEqual(
     [...m.doc.querySelectorAll(".rc-rows thead th")].slice(1).filter((th) => !th.querySelector("em")).map((th) => th.textContent),
-    ["Sanction", "Disbursement No."],
+    ["Disbursement No."],
   );
   assert.equal(m.commands.length, 0);
 
@@ -564,4 +574,33 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   stateFails = false;
   c.button("Retry").click();
   await c.until(() => raTabs().length === 2, "recovered");
+});
+
+test("a receipt that pays a due waits for its invoice; a prepayment, settlement or sale does not", async () => {
+  interestInvoiced = false;
+  try {
+    const m = await openApp({ username: "maker", role: "maker" });
+    await m.until(() => m.trigger("Company code") && m.trigger("Customer, row 1"), "grid");
+    await m.choose("Company code", "1000");
+    await m.choose("Customer, row 1", "0700000121");
+    await m.choose("Sanction, row 1", "100352");
+    await m.choose("Purpose of Collection, row 1", "08");
+    // Deal 70000008's interest is not invoiced: said under the Sanction as the row is filled.
+    await m.until(() => /No invoiced due outstanding/.test(m.cellOf("Sanction, row 1").textContent), "invoice note");
+    m.type("UTR No., row 1", "UTR-INV-1");
+    m.type("Receipt Date, row 1", today());
+    m.type("Receipt Amount, row 1", "1000");
+    await m.pause();
+    m.button("Submit for Approval").click();
+    await m.until(() => /Row 1: No invoiced due is outstanding on sanction 100352/.test(m.doc.body.textContent), "invoice problem");
+    assert.equal(m.commands.length, 0);
+    // Full prepayment needs no invoice: the note goes and the receipt is sent.
+    await m.choose("Purpose of Collection, row 1", "06");
+    await m.until(() => !/No invoiced due outstanding/.test(m.cellOf("Sanction, row 1").textContent), "note cleared");
+    m.button("Submit for Approval").click();
+    await m.until(() => m.commands.length === 1, "submitted");
+    assert.deepEqual(m.commands[0].payload.receipts.map((r) => [r.purpose, r.sanctionNo]), [["06", "100352"]]);
+  } finally {
+    interestInvoiced = true;
+  }
 });

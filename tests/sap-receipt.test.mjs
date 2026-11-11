@@ -6,7 +6,7 @@ import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
-import { buildReceiptPayload, receiptFromSap, receiptPath } from "../server/integrations/sap/receipt.mjs";
+import { buildReceiptPayload, checkInvoicedDues, receiptFromSap, receiptPath } from "../server/integrations/sap/receipt.mjs";
 import { command } from "../server/services/index.mjs";
 
 /*
@@ -22,13 +22,45 @@ const ETAG = 'W/"SADL-202610140900"';
 function config(fake, fiDefaults = { DocumentType: "FI" }) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-rcpt-test-")), "sap-services.json");
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 500, base: fake.base, defaults: { ProductType: "LAS" } };
-  const services = { lasReceipt: svc, ...(fiDefaults && { fiAccDoc: { ...svc, defaults: fiDefaults } }) };
+  // trmFlowPost and lasAllocation: the flows and dues the invoice check reads (receipt.mjs
+  // checkInvoicedDues); `fiDefaults` null leaves the FI service out.
+  const services = { lasReceipt: svc, trmFlowPost: svc, lasAllocation: svc, ...(fiDefaults && { fiAccDoc: { ...svc, defaults: fiDefaults } }) };
   writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services }));
   return file;
 }
+/*
+ * SAP's TRM flows (TreasuryFlow) and dues (T008, AllocationItem) as the fake serves them unless a
+ * test sets its own: deal 70000008 has an invoiced interest due (posting status 2) that nothing
+ * has paid, so a receipt on sanction 100352 passes the invoice check. `flowReads` counts the
+ * TreasuryFlow reads.
+ */
+const flowReads = [];
+const sapFlow = (over = {}) => ({
+  CompanyCode: "1000",
+  FinancialTransaction: "70000008",
+  FinTransFlowType: "1200",
+  FinTransFlowPaytAmt: 1000,
+  FinTransFlowPaytAmtDirection: "+",
+  FinTransFlowPaymentDate: "2026-01-31",
+  FinTransFlowPaymentDueDate: "2026-01-31",
+  FinTransFlowPostingStatus: "2",
+  ...over,
+});
+let dealFlows = () => [sapFlow({ FinTransFlowType: "1100", FinTransFlowPaytAmtDirection: "-", FinTransFlowPaytAmt: 1000000 }), sapFlow()];
+let dues = () => [];
+const invoiceSets = {
+  TreasuryFlow: (url) => {
+    flowReads.push(url.searchParams.get("$filter"));
+    return { status: 200, body: { value: dealFlows() } };
+  },
+  AllocationItem: () => ({ status: 200, body: { value: dues() } }),
+};
 async function live(options, fn, fiDefaults) {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
-  const fake = await startFakeSap(options);
+  // The same `sets` object the test holds: some add to it while the fake runs.
+  const sets = options.sets || {};
+  for (const [k, v] of Object.entries(invoiceSets)) sets[k] ??= v;
+  const fake = await startFakeSap({ ...options, sets });
   try {
     await fn(fake, config(fake, fiDefaults));
   } finally {
@@ -146,13 +178,13 @@ test("a submission POSTs one row per receipt and returns SAP's numbers", async (
   await live({ respond: (payload) => ({ status: 201, body: saved(payload, String(10000000 + ++n)) }) }, async (fake, cfg) => {
     const s = seed();
     facility(s);
-    const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2", sanctionNo: "", disbursement: "", amount: 100 })] }, cfg);
+    const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2", disbursement: "", amount: 100 })] }, cfg);
     assert.deepEqual(pre.receipts, [
       { companyCode: "1000", srNo: "10000001" },
       { companyCode: "1000", srNo: "10000002" },
     ]);
     assert.deepEqual(fake.state.requests.map((r) => [r.method, r.path.split("/").pop()]), [["POST", "LasWebReceipt"], ["POST", "LasWebReceipt"]]);
-    assert.deepEqual(fake.state.posts.map((b) => [b.DisbursementNo, b.SanctionNo, b.Amount, b.CreatedBy]), [["70000008", "100352", 2500.5, "maker"], ["", "", 100, "maker"]]);
+    assert.deepEqual(fake.state.posts.map((b) => [b.DisbursementNo, b.SanctionNo, b.Amount, b.CreatedBy]), [["70000008", "100352", 2500.5, "maker"], ["", "100352", 100, "maker"]]);
   });
 });
 
@@ -191,6 +223,102 @@ test("a submission is checked whole before SAP sees it, and SAP keeps all of it 
       assert.deepEqual(writes, [["POST", undefined], ["POST", undefined], ["DELETE", ETAG]]);
     },
   );
+});
+
+/*
+ * Receipts against invoiced dues (src/utils/invoicedDues.js, human, 2026-11-11): a receipt that
+ * pays a due needs, on its disbursement's deal (or any approved drawdown of its sanction), a flow
+ * SAP has invoiced and approved receipts have not fully paid; nothing reaches SAP otherwise.
+ */
+test("a receipt that pays a due is refused unless a due on its sanction is invoiced and not fully paid", async () => {
+  const keep = { dealFlows, dues };
+  try {
+    // Not invoiced yet (posting status 1): refused, nothing POSTed.
+    dealFlows = () => [sapFlow({ FinTransFlowPostingStatus: "1" })];
+    await live({ respond: () => ({ status: 201, body: {} }) }, async (fake, cfg) => {
+      const s = seed();
+      facility(s);
+      await assert.rejects(
+        prepareCommand(s, maker, "receiptSubmit", { receipts: [row()] }, cfg),
+        /Receipt 1: No invoiced due is outstanding on disbursement 1000\/10000035 of sanction 100352\. Ask the checker to invoice the due first/,
+      );
+      // On the sanction alone, its approved drawdown's deal is read: still nothing invoiced.
+      await assert.rejects(
+        prepareCommand(s, maker, "receiptSubmit", { receipts: [row({ disbursement: "" })] }, cfg),
+        /Receipt 1: No invoiced due is outstanding on sanction 100352\./,
+      );
+      // Every failing row is named together.
+      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2", purpose: "01" })] }, cfg), (e) =>
+        /Receipt 1: No invoiced due/.test(e.message) && /Receipt 2: No invoiced due/.test(e.message),
+      );
+      assert.equal(fake.state.requests, undefined);
+    });
+    // Invoiced, but approved receipts have paid all of it (T008: allocated = amount, full).
+    dealFlows = () => [sapFlow()];
+    dues = () => [{ Zbukrs: "1000", ZdisburseRfha: "70000008", Zflow: "1200", ZdueDate: "2026-01-31", ZpayDate: "2026-01-31", Zamt: 1000, ZaAmt: 1000, ZaFull: true }];
+    await live({ respond: () => ({ status: 201, body: {} }) }, async (fake, cfg) => {
+      const s = seed();
+      facility(s);
+      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row()] }, cfg), /No invoiced due is outstanding/);
+      assert.equal(fake.state.requests, undefined);
+    });
+    // Partly paid: something is still owed on the invoice, so the receipt is taken.
+    dues = () => [{ Zbukrs: "1000", ZdisburseRfha: "70000008", Zflow: "1200", ZdueDate: "2026-01-31", ZpayDate: "2026-01-31", Zamt: 1000, ZaAmt: 400, ZaFull: false }];
+    await live({ respond: (payload) => ({ status: 201, body: saved(payload, "10000001") }) }, async (fake, cfg) => {
+      const s = seed();
+      facility(s);
+      const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts: [row()] }, cfg);
+      assert.deepEqual(pre.receipts, [{ companyCode: "1000", srNo: "10000001" }]);
+    });
+  } finally {
+    ({ dealFlows, dues } = keep);
+  }
+});
+
+test("Asset Sold, Settlement, Full prepayment and Balance Transfer need no invoice, and SAP's flows are not read for them", async () => {
+  const keep = dealFlows;
+  dealFlows = () => [];
+  try {
+    let n = 0;
+    await live({ respond: (payload) => ({ status: 201, body: saved(payload, String(10000000 + ++n)) }) }, async (fake, cfg) => {
+      const s = seed();
+      facility(s);
+      const reads = flowReads.length;
+      const receipts = ["04", "05", "06", "07"].map((purpose, i) => row({ purpose, utrNo: `UTR-EX-${i}` }));
+      const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts }, cfg);
+      assert.equal(pre.receipts.length, 4);
+      assert.equal(flowReads.length, reads);
+    });
+  } finally {
+    dealFlows = keep;
+  }
+});
+
+test("without SAP's flow or dues service the invoice check refuses rather than letting a receipt through", async () => {
+  const receipts = [{ purpose: "08", companyCode: "1000", sanctionNo: "100352", disbursementDeal: "70000008" }];
+  await assert.rejects(checkInvoicedDues({ receipts, requests: [] }, {}), /cashflow or dues service is not configured/);
+  // Only exempt receipts: nothing to check, nothing needed.
+  await checkInvoicedDues({ receipts: [{ ...receipts[0], purpose: "06" }], requests: [] }, {});
+});
+
+test("a returned receipt corrected to a purpose that pays a due is checked against the invoiced dues too", async () => {
+  const keep = dealFlows;
+  dealFlows = () => [sapFlow({ FinTransFlowPostingStatus: "1" })];
+  try {
+    await live({ respond: () => ({ status: 200, body: {} }) }, async (fake, cfg) => {
+      const s = seed();
+      facility(s);
+      const key = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001" };
+      s.receipts.push({ id: "1000/10000001", sapKey: key, srNo: "10000001", proposalId: "P2026-001", companyCode: "1000", customerCode: "700000121", sanctionNo: "100352", disbursementNo: "70000008", purpose: "06", utrType: "N", utrNo: "UTR-1", amount: 100, date: "2026-10-14", status: "Reversed", createdBy: "maker", allocations: [] });
+      await assert.rejects(
+        prepareCommand(s, maker, "receiptResubmit", { id: "1000/10000001", purpose: "08", utrType: "N", utrNo: "UTR-1", amount: 100 }, cfg),
+        (e) => /^No invoiced due is outstanding on disbursement 70000008 of sanction 100352/.test(e.message),
+      );
+      assert.equal(fake.state.requests, undefined);
+    });
+  } finally {
+    dealFlows = keep;
+  }
 });
 
 test("the checker's Approve posts the accounting document, then PATCHes Zstatus and DocumentNo with the row's ETag; Reject only PATCHes", async () => {

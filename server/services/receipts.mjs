@@ -73,17 +73,17 @@ const optional = (v) => (typeof v === "string" ? v.trim() : "");
  * One submitted entry → the receipt record to store, or a DomainError saying what is
  * wrong with it. `seen` holds the UTR numbers earlier entries of the same submission use.
  *
- * Sanction and Disbursement are optional (human, 2026-10-12). When given, they are
- * checked against the LAS records they will be allocated on: a sanction with no LAS
- * application cannot be allocated, and a disbursement must be an approved drawdown of
- * that sanction. A receipt without a sanction is stored with no proposalId: it can be
- * approved but not allocated (receiptAllocate says so), since allocation pays a
- * sanction's dues — VERIFY REQUIRED: how such a receipt is to be allocated.
+ * Sanction is required (human, 2026-11-11: a receipt is accepted only against the
+ * sanction's invoiced dues, integrations/sap/receipt.mjs); Disbursement stays optional.
+ * Both are checked against the LAS records they will be allocated on: a sanction with no
+ * LAS application cannot be allocated, and a disbursement must be an approved drawdown of
+ * that sanction. (Until 2026-11-11 the sanction was optional too; receipts stored then
+ * without one have no proposalId and cannot be allocated, receiptAllocate says so.)
  */
 export function buildReceipt(s, u, row, batchId, seen) {
   const companyCode = required(row?.companyCode, "Company Code");
   const customer = required(row?.customer, "Customer");
-  const sanctionNo = optional(row?.sanctionNo);
+  const sanctionNo = required(row?.sanctionNo, "Sanction");
   const disbursementId = optional(row?.disbursement);
   const purpose = oneOf(COLLECTION_PURPOSES, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");

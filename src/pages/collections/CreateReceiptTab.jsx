@@ -53,6 +53,7 @@ import {
   sameNumber,
   sanctionOptions,
 } from "./receiptOptions.js";
+import { needsInvoice, noInvoicedDueMessage, openInvoicedDue } from "../../utils/invoicedDues.js";
 import { defaultCompanyCode } from "../../utils/companyCode.js";
 import { takeHandoff } from "../../utils/handoff.js";
 import { alphaOut } from "../../utils/sapNumber.js";
@@ -107,8 +108,9 @@ const newRow = () => ({
   amount: "",
 });
 
-/* The grid's columns, in the reference's order; all but Sanction and Disbursement No. are
-   required (human, 2026-10-12). */
+/* The grid's columns, in the reference's order; all but Disbursement No. are required
+   (human, 2026-10-12; Sanction since 2026-11-11, as receipts are taken against its invoiced
+   dues). */
 const COLUMNS = [
   "Customer",
   "Sanction",
@@ -129,7 +131,7 @@ const COLUMN_CLASS = [
   "rc-c-date",
   "rc-c-amount",
 ];
-const OPTIONAL = ["Sanction", "Disbursement No."];
+const OPTIONAL = ["Disbursement No."];
 
 export function CreateReceiptTab() {
   const { data, reload, setNotice, user } = useWorkspace();
@@ -155,6 +157,8 @@ export function CreateReceiptTab() {
 
   function load() {
     setLookups({ loading: true });
+    // Invoices posted since are read again.
+    setDealDues({});
     Promise.all([
       getCompanyCodes(),
       getBusinessPartners(),
@@ -202,6 +206,8 @@ export function CreateReceiptTab() {
         ...newRow(),
         customer: s.customer,
         sanctionNo: s.value,
+        // A shortfall payment is a prepayment, not an invoiced due (utils/invoicedDues.js).
+        purpose: "06",
         amount: prefill.amount > 0 ? groupAmount(prefill.amount.toFixed(2)) : "",
       },
     ]);
@@ -210,6 +216,45 @@ export function CreateReceiptTab() {
     () => customerOptions(pools.partners, pools.sanctions, companyCode),
     [pools, companyCode],
   );
+
+  /* Receipts against invoiced dues (utils/invoicedDues.js, human, 2026-11-11): a row whose
+     purpose needs an invoice must find, on its disbursement's TRM deal or on any of its
+     sanction's, a due SAP has invoiced and receipts have not fully paid. Each deal's flows are
+     read once (GET /api/sap/treasury-flows, with what is paid of each) and kept by
+     "companyCode|deal" as { loading } | { open } | { error }. The server checks again on submit. */
+  const [dealDues, setDealDues] = useState({});
+  const dealsOf = (r) => {
+    if (!r.sanctionNo) return [];
+    const list = disbursementOptions(pools.disbursements, companyCode, r.sanctionNo);
+    const chosen = r.disbursement ? list.filter((d) => d.value === r.disbursement) : list;
+    return [...new Set(chosen.map((d) => d.transactionNo).filter(Boolean))];
+  };
+  useEffect(() => {
+    if (!companyCode) return;
+    const wanted = [...new Set(rows.flatMap(dealsOf))].filter((deal) => !dealDues[`${companyCode}|${deal}`]);
+    if (!wanted.length) return;
+    setDealDues((m) => ({ ...m, ...Object.fromEntries(wanted.map((d) => [`${companyCode}|${d}`, { loading: true }])) }));
+    wanted.forEach((deal) =>
+      getTreasuryFlows({ companyCode, deal }).then(
+        ({ flows }) =>
+          setDealDues((m) => ({ ...m, [`${companyCode}|${deal}`]: { open: (Array.isArray(flows) ? flows : []).some(openInvoicedDue) } })),
+        (e) => setDealDues((m) => ({ ...m, [`${companyCode}|${deal}`]: { error: e.message } })),
+      ),
+    );
+  }, [rows, companyCode, pools.disbursements]);
+  /* A row's invoice check: null when it does not apply (no sanction yet, or a purpose that
+     needs no invoice), else "open", "checking", "error" (SAP unreadable: the server decides)
+     or "none". */
+  const invoiceState = (r) => {
+    if (!r.sanctionNo || !needsInvoice(r.purpose)) return null;
+    const states = dealsOf(r).map((d) => dealDues[`${companyCode}|${d}`] || { loading: true });
+    if (states.some((x) => x.open)) return "open";
+    if (states.some((x) => x.loading)) return "checking";
+    if (states.some((x) => x.error)) return "error";
+    return "none";
+  };
+  const disbursementLabel = (r) =>
+    r.disbursement ? pools.disbursements.find((d) => d.value === r.disbursement)?.label.split(" · ")[0] || r.disbursement : "";
 
   /* A parent's change clears every child choice it makes invalid, row by row. */
   const fit = (row, code = companyCode) => {
@@ -228,8 +273,12 @@ export function CreateReceiptTab() {
     setRows((list) =>
       list.map((r) => (r.key === key ? fit({ ...r, [field]: v }) : r)),
     );
+    // The purpose and disbursement decide the invoice check shown under the sanction too.
+    const cleared = ["purpose", "disbursement"].includes(field) ? [field, "sanctionNo"] : [field];
     setErrors((e) =>
-      e[key]?.[field] ? { ...e, [key]: { ...e[key], [field]: undefined } } : e,
+      cleared.some((f) => e[key]?.[f])
+        ? { ...e, [key]: { ...e[key], ...Object.fromEntries(cleared.map((f) => [f, undefined])) } }
+        : e,
     );
   };
   const typed = (key, field) => (e) => set(key, field)(e.target.value);
@@ -293,6 +342,10 @@ export function CreateReceiptTab() {
     for (const r of rows) {
       const f = {};
       if (!r.customer) f.customer = "Select Customer";
+      // A returned receipt keeps its own sanction; one raised before it was required has none.
+      if (!r.sanctionNo && !editing) f.sanctionNo = "Select Sanction";
+      else if (r.purpose && invoiceState(r) === "none") f.sanctionNo = "No invoiced due outstanding";
+      else if (r.purpose && invoiceState(r) === "checking") f.sanctionNo = "Still checking invoiced dues";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
       const utr = r.utrNo.trim().toUpperCase();
@@ -314,7 +367,14 @@ export function CreateReceiptTab() {
     if (sending.current || !rows.length) return;
     const e = validate();
     setErrors(e);
-    setProblems([]);
+    // The invoice check's full reason, which the Sanction cell has no room for.
+    setProblems(
+      rows
+        .map((r, i) =>
+          r.purpose && invoiceState(r) === "none" ? `Row ${i + 1}: ${noInvoicedDueMessage(r.sanctionNo, disbursementLabel(r))}` : "",
+        )
+        .filter(Boolean),
+    );
     if (Object.keys(e).length) return;
     sending.current = true;
     setBusy(true);
@@ -366,6 +426,24 @@ export function CreateReceiptTab() {
         {errors[key][field]}
       </small>
     );
+  /* What the row's invoice check says under its Sanction while no error is shown there. */
+  const invoiceNote = (r) => {
+    const state = invoiceState(r);
+    if (state === "checking") return <small className="rc-invoice-note">Checking invoiced dues…</small>;
+    if (state === "error")
+      return (
+        <small className="rc-invoice-note" title="SAP will check the invoiced dues when you submit.">
+          Could not check invoiced dues
+        </small>
+      );
+    if (state === "none")
+      return (
+        <small className="rc-err" role="alert" title={noInvoicedDueMessage(r.sanctionNo, disbursementLabel(r))}>
+          No invoiced due outstanding
+        </small>
+      );
+    return null;
+  };
   // A dependent list's placeholder: its parent first, then its own prompt, or nothing to offer.
   const hint = (parent, parentName, list, self) =>
     !parent
@@ -547,7 +625,7 @@ export function CreateReceiptTab() {
                               "Sanction",
                             )}
                           />
-                          {err(r.key, "sanctionNo")}
+                          {err(r.key, "sanctionNo") || invoiceNote(r)}
                         </td>
                         <td className="rc-c-disb">
                           <Combo

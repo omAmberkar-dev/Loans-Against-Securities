@@ -589,7 +589,10 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
-  if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
+  /* A receipt is accepted only against an invoiced due (receipt.mjs checkInvoicedDues): SAP's
+     flows say what is invoiced, its dues (T008) what is paid. Read only when a receipt needs it. */
+  const receiptDues = () => ({ flows: optionalSapService("trmFlowPost", configPath), allocation: optionalSapService("lasAllocation", configPath) });
+  if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath), receiptDues()) };
   if (action === "receiptApprove" || action === "receiptReject" || action === "receiptReturn")
     return {
       receiptDecision: await decideReceiptRow(
@@ -602,7 +605,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
       ),
     };
   if (action === "receiptResubmit")
-    return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };
+    return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath), receiptDues()) };
   /* The checker's allocation: SAP's action `allocate` on each chosen receipt (allocation.mjs). */
   if (action === "allocationPost")
     return {
