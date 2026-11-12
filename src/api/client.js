@@ -8,9 +8,27 @@ import { TAB_HEADER, TAB_ID } from "../sap/tab.js";
 // Share only reads that are still running. Completed data is never cached, and a
 // mutation separates reads made before it from its post-save refresh.
 const pendingReads = new Map();
+/* The pick lists' SAP reference data, kept in this tab (human, 2026-11-12: "fetching faster"): a
+   list read once is reused for ttlMs, and any save clears them all, so what was just saved shows at
+   once. The server keeps its own shared copy (server/services/lookup-cache.mjs). */
+const lookups = new Map(); // path → { at, promise }
+export function requestLookup(path, ttlMs) {
+  const hit = lookups.get(path);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = request(path).catch((e) => {
+    if (lookups.get(path)?.promise === promise) lookups.delete(path);
+    throw e;
+  });
+  lookups.set(path, { at: Date.now(), promise });
+  return promise;
+}
+export const clearLookups = () => lookups.clear();
+
 export function request(path, payload, { fresh = false } = {}) {
   if (payload) {
     pendingReads.clear();
+    // A save may change SAP's master data: the pick lists are read again.
+    lookups.clear();
     return sendRequest(path, payload).finally(() => pendingReads.clear());
   }
   if (fresh) pendingReads.delete(path);

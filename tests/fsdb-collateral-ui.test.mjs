@@ -120,7 +120,8 @@ async function formPage(t, { existing } = {}) {
     await until(() => line(what, n) && !line(what, n).disabled, `${what} ${n} enabled`);
     line(what, n).click();
     await until(() => doc.querySelector(".combo-panel [role=option]"), `${what} list`);
-    const option = [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent.startsWith(text));
+    // By its text, or for a security by its class in the value (the list shows the name and ticker only, human 2026-11-11).
+    const option = [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent.startsWith(text) || o.dataset.value === text || String(o.dataset.value || "").endsWith("/" + text));
     assert.ok(option, `${what}, line ${n}: no option ${text}`);
     option.click();
     await until(() => !doc.querySelector(".combo-panel"), "list closed");

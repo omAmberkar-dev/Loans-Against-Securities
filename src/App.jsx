@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   getCurrentUser,
   getWorkspace,
+  prefetchLookups,
   runCommand,
   signOut as endSession,
 } from "./api/endpoints.js";
@@ -149,6 +150,14 @@ export function App() {
   useEffect(() => {
     if (user && sap.ready) reload();
   }, [user, sap.ready]);
+  /* Once the workspace is in, the pick lists are read in the background (endpoints.js), so the
+     sanction and drawdown forms open without waiting on SAP (human, 2026-11-12). */
+  const prefetched = useRef("");
+  useEffect(() => {
+    if (!user || !data || prefetched.current === user.username) return;
+    prefetched.current = user.username;
+    prefetchLookups();
+  }, [user, data]);
   /* Refresh visible screens on the normal polling interval. Clicks and returning to the
      tab only refresh when that interval has elapsed, rather than rereading SAP for every
      filter or tab. Hidden browser tabs pause their polling. Saves always reload. */

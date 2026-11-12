@@ -1,4 +1,5 @@
 import { sendJson } from "../http/response.mjs";
+import { cachedLookup } from "../services/lookup-cache.mjs";
 import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
@@ -78,25 +79,28 @@ export async function getTrmFacility({ res, url }) {
 }
 
 /* GET /api/sap/company-codes — SAP companyCodeSet, for the loan application. */
+/* The pick lists below are SAP master data, shared for a few minutes (services/lookup-cache.mjs). */
 export async function getCompanyCodes({ res }) {
-  return sendJson(res, 200, { records: await readCompanyCodes() });
+  return sendJson(res, 200, { records: await cachedLookup("companyCodes", () => readCompanyCodes()) });
 }
 
 /* GET /api/sap/business-partners — SAP businessPartnerSet, the Customer list. */
 export async function getBusinessPartners({ res }) {
-  return sendJson(res, 200, { records: await readBusinessPartners() });
+  return sendJson(res, 200, { records: await cachedLookup("businessPartners", () => readBusinessPartners()) });
 }
 
 /* GET /api/sap/product-types — SAP's product types (ZFS_SD_TRMMASTER ProductType) a
    collateral master record can be created with. */
 export async function getProductTypes({ res }) {
-  return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster")) });
+  return sendJson(res, 200, { records: await cachedLookup("productTypes", () => readProductTypes(sapService("trmMaster"))) });
 }
 
 /* GET /api/sap/sanction-collateral-types — SAP's product types of the categories the loan
    application's Collateral type picks from (the form keeps Equity and MF's). */
 export async function getSanctionCollateralTypes({ res }) {
-  return sendJson(res, 200, { records: await readProductTypes(sapService("trmMaster"), SANCTION_COLLATERAL_CATEGORIES) });
+  return sendJson(res, 200, {
+    records: await cachedLookup("sanctionCollateralTypes", () => readProductTypes(sapService("trmMaster"), SANCTION_COLLATERAL_CATEGORIES)),
+  });
 }
 
 /* GET /api/sap/fee-flow-types — the Fee/Charges flow types: SAP's (FlowType, contract
@@ -116,7 +120,7 @@ export async function getDrawdownProductTypes({ res }) {
    (ZFS_LAS_WEB_T002). A read, like the pick lists. */
 export async function getCollateralMaster({ res }) {
   return sendJson(res, 200, {
-    records: await readCollateralMaster(null, sapService("trmSecClass"), lasSancService()),
+    records: await cachedLookup("collateralMaster", () => readCollateralMaster(null, sapService("trmSecClass"), lasSancService())),
   });
 }
 

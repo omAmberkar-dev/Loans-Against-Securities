@@ -3,7 +3,10 @@
  * than building URLs, so the API surface is readable in one file (server/routes/index.mjs
  * is its other half).
  */
-import { request, requestFile } from "./client.js";
+import { request, requestFile, requestLookup } from "./client.js";
+
+/* The pick lists' reuse in this tab (client.js requestLookup); the server keeps its own copy too. */
+const MIN = 60 * 1000;
 
 // Session
 export const getHealth = () => request("/health");
@@ -29,11 +32,11 @@ export const refreshPledging = () => request("/pledging?fresh=1", undefined, { f
 export const getPledgingPreview = ({ companyCode, srNo }) => request(`/pledging/preview?${new URLSearchParams({ companyCode, srNo })}`, undefined, { fresh: true });
 export const initiatePledging = ({ companyCode, srNo }) => request("/pledging/initiate", { companyCode, srNo });
 // SAP pick lists for the loan application (ZFS_LAS_SANC_2026_SRV).
-export const getCompanyCodes = () => request("/sap/company-codes");
-export const getBusinessPartners = () => request("/sap/business-partners");
+export const getCompanyCodes = () => requestLookup("/sap/company-codes", 30 * MIN);
+export const getBusinessPartners = () => requestLookup("/sap/business-partners", 5 * MIN);
 // Collateral master maintenance (ZFS_SD_TRMSECCLASS); writes go through runCommand.
-export const getProductTypes = () => request("/sap/product-types");
-export const getSanctionCollateralTypes = () => request("/sap/sanction-collateral-types");
+export const getProductTypes = () => requestLookup("/sap/product-types", 30 * MIN);
+export const getSanctionCollateralTypes = () => requestLookup("/sap/sanction-collateral-types", 30 * MIN);
 export const getDrawdownProductTypes = () => request("/sap/drawdown-product-types");
 export const getDrawdowns = () => request("/sap/drawdowns");
 // A drawdown's TRM deal as FTR_DISPLAY shows it, for the Drawdown No pop-up.
@@ -41,7 +44,11 @@ export const getTrmDeal = ({ companyCode, deal }) => request(`/sap/trm-deal?${ne
 // A sanction's TRM facility, for the Facility No / Sanction No pop-up.
 export const getTrmFacility = ({ companyCode, facility }) => request(`/sap/trm-facility?${new URLSearchParams({ companyCode, facility })}`);
 export const getFeeFlowTypes = () => request("/sap/fee-flow-types");
-export const getCollateralMaster = () => request("/sap/collateral-master");
+export const getCollateralMaster = () => requestLookup("/sap/collateral-master", 2 * MIN);
+/* After sign-in, the sanction form's lists are read in the background, so the form opens at once.
+   A failure is quiet here: the form reads again, and says why, when it opens. */
+export const prefetchLookups = () =>
+  Promise.allSettled([getCompanyCodes(), getBusinessPartners(), getSanctionCollateralTypes(), getCollateralMaster()]);
 // FSDB market prices of securities by ISIN, a collateral line's per-unit value: one
 // ({ isin, symbol, name, price, time, timeIst, valuationDate, source }, 404 when FSDB has
 // none), or several with Refresh rates ({ rates, unavailable: [{ isin, error }] }).
