@@ -2050,3 +2050,31 @@ tfoot tr.total-row td {
   margin: 6px 0 0;
   padding-left: 22px;
 }
+
+/* Settings → SAP connection (src/sap/SapConnectionPanel.jsx). */
+.sap-conn {
+  display: grid;
+  gap: 10px;
+}
+.sap-conn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+.sap-conn-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sap-conn-area {
+  font-size: var(--text-sm);
+}
+.sap-conn-ok {
+  color: var(--status-success, #1f7a3f);
+}
+.sap-conn-msg {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}

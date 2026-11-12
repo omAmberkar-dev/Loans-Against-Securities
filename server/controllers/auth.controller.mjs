@@ -7,6 +7,12 @@ import { credentialsValid, newSessionToken, ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const SESSION_HOURS = 8;
+/* "; Secure" when the browser came over https (human, 2026-11-12: the screens and API served from
+   Azure; its front end hands this server plain http and says the scheme in x-forwarded-proto), so
+   the session cookie never travels over plain http. Not locally (http://127.0.0.1), where a Secure
+   cookie would never come back. */
+export const secureFlag = (req) =>
+  String(req?.headers?.["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() === "https" ? "; Secure" : "";
 
 /* POST /api/login — issues an eight-hour HttpOnly, SameSite=Strict session cookie. */
 export async function login({ req, res }) {
@@ -28,7 +34,7 @@ export async function login({ req, res }) {
     200,
     { user: { username, role: username } },
     {
-      "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
+      "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${secureFlag(req)}`,
     },
   );
 }
@@ -41,14 +47,14 @@ export function me({ res, user }) {
 }
 
 /* POST /api/logout */
-export function logout({ res, user }) {
+export function logout({ req, res, user }) {
   deleteSession(user.token);
   return sendJson(
     res,
     200,
     { ok: true },
     {
-      "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`,
+      "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureFlag(req)}`,
     },
   );
 }

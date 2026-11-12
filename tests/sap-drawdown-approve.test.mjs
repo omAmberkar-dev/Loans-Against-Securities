@@ -513,6 +513,8 @@ test("Pushback → maker Resubmit: one SAP row, 04 then 01 with the corrected te
       frequency: code(DRAWDOWN_FREQUENCIES, t.frequency),
       interestCalc: code(CALC_METHODS, t.interestCalc),
       monthEnd: code(MONTH_END, t.monthEnd),
+      // Required since 2026-11-06: Bullet ("02"), which needs no frequency.
+      repaymentType: "02",
     };
     const resubmitted = await prepareCommand(s, maker, "drawdownResubmit", fix, cfg);
     assert.deepEqual(resubmitted.drawdownResubmission, { srNo: "20000007", companyCode: "9990", status: "01" });
@@ -522,7 +524,8 @@ test("Pushback → maker Resubmit: one SAP row, 04 then 01 with the corrected te
     assert.equal(calls[0].ifMatch, 'W/"dd-2"', "with the row's own ETag");
     assert.equal(calls[0].payload.Status, "01");
     assert.equal(row.Status, "01");
-    assert.equal(row.Remark, "Correct the end date", "the checker's remark is kept with the row");
+    // Pending again: the pushback remark is answered and cleared on the row (drawdown.mjs, since 2026-11-03).
+    assert.equal(row.Remark, "", "the answered pushback remark no longer stands on the row");
     command(s, maker, "drawdownResubmit", fix);
     assert.deepEqual([s.requests.length, s.requests[0].id, s.requests[0].status, s.requests[0].amount], [1, "REQ-1", "Pending", 900]);
 

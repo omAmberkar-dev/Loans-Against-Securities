@@ -21,6 +21,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
 import { money } from "../utils/format.js";
 import { alphaOut } from "../utils/sapNumber.js";
+import { SapConnectionPanel } from "../sap/SapConnectionPanel.jsx";
 
 /* The external services: what each covers and how far it is connected. */
 const SERVICES = [
@@ -255,6 +256,9 @@ export function SettingsPage() {
             ]}
           />
         </Panel>
+
+        {/* The SAP local relay and the user's own SAP sign-in (human, 2026-11-12). */}
+        <SapConnectionPanel />
 
         <Panel
           className="bento-wide"

@@ -37,6 +37,7 @@ import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
 import { tableRows } from "./tables/rows.js";
 import { PageErrorBoundary } from "./components/PageErrorBoundary.jsx";
+import { useSapTunnel } from "./sap/useSapTunnel.js";
 import { NAV } from "./layout/navigation.js";
 import { successMessage } from "./utils/messages.js";
 
@@ -142,16 +143,19 @@ export function App() {
       if (n === reads.current) setError(e.message);
     }
   }
+  /* Relay mode (human, 2026-11-12): this tab's line to SAP is opened before the workspace is read
+     (src/sap/useSapTunnel.js); in server mode `ready` comes at once. */
+  const sap = useSapTunnel(user);
   useEffect(() => {
-    if (user) reload();
-  }, [user]);
+    if (user && sap.ready) reload();
+  }, [user, sap.ready]);
   /* Refresh visible screens on the normal polling interval. Clicks and returning to the
      tab only refresh when that interval has elapsed, rather than rereading SAP for every
      filter or tab. Hidden browser tabs pause their polling. Saves always reload. */
   const busyNow = useRef(false);
   busyNow.current = busy;
   useEffect(() => {
-    if (!user) return;
+    if (!user || !sap.ready) return;
     let running = false;
     const refresh = () => {
       if (running || busyNow.current || document.visibilityState === "hidden" || Date.now() - lastRead.current < POLL_MS) return;
@@ -178,7 +182,7 @@ export function App() {
       document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
     };
-  }, [user]);
+  }, [user, sap.ready]);
   useEffect(() => {
     if (notice) {
       // Long enough to read (and copy) an SAP number when the message carries one.
@@ -218,6 +222,7 @@ export function App() {
   const run = (a, p) => act(a, p, false).catch(() => {});
   if (checking) return <Splash step="Opening LAS Central…" />;
   if (!user) return <LoginPage onLogin={setUser} />;
+  if (!sap.ready && !data) return <Splash step="Connecting to SAP through the relay…" />;
   if (!data)
     return (
       <Splash
@@ -250,7 +255,7 @@ export function App() {
     });
   const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
   async function signOut() {
-    await endSession();
+    await endSession().catch(() => {});
     setUser(null);
     setData(null);
   }

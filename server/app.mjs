@@ -11,6 +11,7 @@ import { requirePortalKey } from "./middleware/portal-key.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
+import { runInTab } from "./integrations/sap/tunnel.mjs";
 
 export async function handleRequest(req, res) {
   try {
@@ -26,7 +27,9 @@ export async function handleRequest(req, res) {
     if (route.startsWith("/api/")) {
       const user = requireUser(req);
       if (!match) throw new DomainError("API route not found.", 404);
-      return await match.handler({ req, res, url, user });
+      // The SAP calls this request causes go through the browser tab that made it (x-las-tab) when
+      // SAP_TRANSPORT=relay (integrations/sap/tunnel.mjs); otherwise this changes nothing.
+      return await runInTab(req, user, () => match.handler({ req, res, url, user }));
     }
     return serveFrontend(req, res, route);
   } catch (e) {

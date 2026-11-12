@@ -1,15 +1,21 @@
 import { sendJson } from "../http/response.mjs";
 import { sapConnection } from "../integrations/sap/connection.mjs";
+import { relayMode } from "../integrations/sap/client.mjs";
 
-/* GET /api/health — unauthenticated. */
+/* GET /api/health — unauthenticated: the LAS server is up, and how it reaches SAP ("relay": through
+   the users' browsers and the SAP local relay; "server": straight). It checks nothing in SAP. */
 export function health({ res }) {
   return sendJson(res, 200, {
     status: "ok",
+    sap: relayMode() ? "relay" : "server",
   });
 }
 
 /* GET /api/sap/connection — whether SAP (behind the VPN) can be reached right now, for the
    screens' "VPN is down" banner (integrations/sap/connection.mjs). */
 export async function sapConnectionStatus({ res }) {
+  // Relay mode: this server never reaches SAP, not even to test a connection; each browser tab
+  // checks through its relay (src/sap/relayHealth.js).
+  if (relayMode()) return sendJson(res, 200, { mode: "relay", configured: false, checkedBy: "browser" });
   return sendJson(res, 200, await sapConnection());
 }

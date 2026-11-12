@@ -160,7 +160,8 @@ test("React screens render and application form persists through the API boundar
   for (const hash of [
     "customers",
     "proposals",
-    "collateral",
+    // Collateral is two pages since e9b5f9d: Collateral master maintenance and Collateral pledging.
+    "collateralmaster",
     "loans",
     "collections",
     "risk",
@@ -176,7 +177,7 @@ test("React screens render and application form persists through the API boundar
         {
           customers: "Customer onboarding",
           proposals: "Applications",
-          collateral: "Collateral",
+          collateralmaster: "Collateral master",
           loans: "Loans",
           collections: "Collections",
           // #risk opens Limit monitoring, a sidebar page of its own (human, 2026-11-04).

@@ -16,6 +16,7 @@ import { port, portProblem } from "./config.mjs";
 import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
+import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
 
 const server = http.createServer(handleRequest);
 // Azure Functions custom handler: the host names the port to listen on (and forwards requests to it).
@@ -29,6 +30,12 @@ if (!functionsPort && portProblem()) {
 server.listen(listenPort, "127.0.0.1", () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
   console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
+  if (relayMode())
+    console.log(
+      `SAP through the browser and the SAP local relay (SAP_TRANSPORT=relay): users' calls go through their own browser tab; scheduled jobs ${jobRelayUrl() ? `through the job runner's relay ${jobRelayUrl()}` : "are OFF: no SAP_JOB_RELAY_URL"}`,
+    );
+  // The schedulers call SAP without a user: in relay mode only through a job runner's relay.
+  if (!jobsCanReachSap()) return;
   // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
   startDrawdownSettler();
   // The daily collateral shortfall run, at config/collateral-monitoring.json's time (IST), with a

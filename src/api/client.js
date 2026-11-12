@@ -3,6 +3,7 @@
  * a non-2xx response throws an Error carrying the server's message.
  */
 import { httpFailureMessage } from "../utils/messages.js";
+import { TAB_HEADER, TAB_ID } from "../sap/tab.js";
 
 // Share only reads that are still running. Completed data is never cached, and a
 // mutation separates reads made before it from its post-save refresh.
@@ -22,15 +23,17 @@ export function request(path, payload, { fresh = false } = {}) {
 }
 
 async function sendRequest(path, payload) {
+  // Every call names this tab, so in relay mode the SAP calls it causes come back to this tab
+  // to carry (src/sap/tunnel.js); otherwise the server ignores it.
   const r = await fetch("/api" + path, {
     credentials: "same-origin",
     ...(payload
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
           body: JSON.stringify(payload),
         }
-      : {}),
+      : { headers: { [TAB_HEADER]: TAB_ID } }),
   });
   /* An empty or non-JSON body (the LAS server down behind the dev proxy, or a gateway
      error page) must surface as a readable message, not a JSON parse error. */
@@ -63,7 +66,7 @@ async function sendRequest(path, payload) {
 /* A file the server passes through (a portal application's document), as a Blob; a failure
    throws an Error with the server's message, as request() does. */
 export async function requestFile(path) {
-  const r = await fetch("/api" + path, { credentials: "same-origin" });
+  const r = await fetch("/api" + path, { credentials: "same-origin", headers: { [TAB_HEADER]: TAB_ID } });
   if (!r.ok) {
     const d = await r.json().catch(() => null);
     const e = new Error(d?.error || httpFailureMessage(r.status));

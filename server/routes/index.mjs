@@ -7,6 +7,7 @@
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { health, sapConnectionStatus } from "../controllers/health.controller.mjs";
+import { getSapConfig, getSapTunnel, postSapTunnelReply } from "../controllers/sap-config.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
@@ -96,6 +97,11 @@ export const routes = [
   { method: "GET", path: "/api/sap/trm-deal", handler: getTrmDeal },
   // A sanction's TRM facility for the Facility No / Sanction No pop-up (read only).
   { method: "GET", path: "/api/sap/trm-facility", handler: getTrmFacility },
+  // What the browser needs to reach SAP through the local relay (no host, user or password).
+  { method: "GET", path: "/api/sap-config", handler: getSapConfig },
+  // SAP through the browser (SAP_TRANSPORT=relay): the tab's line (Server-Sent Events) and its answers.
+  { method: "GET", path: "/api/sap-tunnel", handler: getSapTunnel },
+  { method: "POST", path: "/api/sap-tunnel/reply", handler: postSapTunnelReply },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
   // FSDB market prices, a collateral line's per-unit value (fsdb.controller.mjs): read only.
