@@ -4,7 +4,7 @@
  * collateral lines (collateral type, security and LTV). Both go through the same two
  * endpoints, so they always show the same SAP data: there is no second list.
  */
-import { getCollateralMaster, getProductTypes, getSanctionCollateralTypes } from "../api/endpoints.js";
+import { getCollateralMaster, getFsdbTickers, getProductTypes, getSanctionCollateralTypes } from "../api/endpoints.js";
 
 /* SAP's product types (ZFS_SD_TRMMASTER) as pick-list options; the code is submitted. */
 export const productTypeOptions = () =>
@@ -37,13 +37,19 @@ export const productTypeText = (code, description = "") => {
   const d = SANCTION_COLLATERAL_TYPES.find((t) => t.code === c)?.label || String(description ?? "").trim();
   return c && d ? `${c} – ${d}` : c || d;
 };
+/* The sanction form's Collateral type pick list shows the description alone (human,
+   2026-11-11: "Equity", "Mutual Fund", never 23C / 23B); the SAP code is still the value a
+   line saves and sends. */
 export const sanctionCollateralTypeOptions = () =>
   getSanctionCollateralTypes().then((r) =>
     SANCTION_COLLATERAL_TYPES.filter((t) => r.records.some((p) => p.code === t.code)).map((t) => ({
       value: t.code,
-      label: productTypeText(t.code),
+      label: t.label,
     })),
   );
+/* A new collateral line starts as Equity (human, 2026-11-11): SAP's code for it, from the list
+   above. A line can still be changed to any other type SAP offers. */
+export const DEFAULT_COLLATERAL_TYPE = SANCTION_COLLATERAL_TYPES.find((t) => t.label === "Equity").code;
 
 export const collateralMasterRecords = () =>
   getCollateralMaster().then((r) => r.records);
@@ -57,6 +63,28 @@ export const securityName = (r) => r.longName || r.shortName || "";
 /* "200300 – Prime Industries 8.5% NCD 2029 – INE002A01018": class, name, ISIN. */
 export const securityLabel = (r) =>
   [r.securityClass, securityName(r), r.isin].filter(Boolean).join(" – ");
+
+/* The Security pick list's text (human, 2026-11-11): the name and its exchange ticker,
+   "Zomato (NSE: ETERNAL)", never the ISIN or the security class (the line still keeps and
+   sends both). Without a ticker from FSDB, the name alone; without a name, the class. */
+export const securityOptionLabel = (r, ticker) => {
+  const name = securityName(r) || r.securityClass;
+  if (!ticker?.symbol) return name;
+  return `${name} (${ticker.exchange ? `${ticker.exchange}: ` : ""}${ticker.symbol})`;
+};
+/* FSDB's tickers of the securities' ISINs, 100 at a time: Map ISIN → { symbol, exchange }.
+   FSDB unavailable: an empty map, and the list shows names alone. */
+export async function securityTickers(records) {
+  const isins = [...new Set(records.map((r) => String(r.isin ?? "").trim().toUpperCase()).filter(Boolean))];
+  const pages = [];
+  for (let i = 0; i < isins.length; i += 100) pages.push(isins.slice(i, i + 100));
+  try {
+    const answers = await Promise.all(pages.map((p) => getFsdbTickers(p)));
+    return new Map(answers.flatMap((a) => a.tickers || []).map((t) => [t.isin, t]));
+  } catch {
+    return new Map();
+  }
+}
 
 /* Why a security cannot be lent against: it has no LTV in the collateral master. The
    LTV is never assumed, so the line cannot be saved until one is set there. */

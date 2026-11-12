@@ -17,7 +17,7 @@ import { missingLtv, securityName } from "./collateralMaster.js";
 import { DrawdownCollateral, drawdownLine } from "./DrawdownCollateral.jsx";
 import { FeeCharges, feeProblem, initialFees, newFee, serializeFees } from "./FeeCharges.jsx";
 import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES } from "../pages/loans/drawdownCodes.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPE_OPTIONS } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
@@ -125,7 +125,9 @@ export function workflowForms(workspace) {
      proposalResubmit), never a new one. */
   /* `extraLine`: the saved lines and one empty line after them, for collateral to add (the Limit
      Monitoring Report's Pledge Extra Collateral, human 2026-11-04). */
-  const proposalForm = (existing = null, resubmit = false, { extraLine = false } = {}) => {
+  /* `shortfall` (₹, with extraLine): the facility's shortfall, whose line opens to bring 2 × it in
+     collateral value (human, 2026-11-11; CollateralLines.jsx coverQuantity). */
+  const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0 } = {}) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
@@ -138,7 +140,7 @@ export function workflowForms(workspace) {
        it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. */
     const saved = editing && {
       collateralLines: (existing.collateralLines || []).length
-        ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine()] : [])]
+        ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine(shortfall > 0 ? { coverValue: 2 * shortfall } : {})] : [])]
         : [newLine()],
       requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || localDay(),
@@ -333,7 +335,8 @@ export function workflowForms(workspace) {
      value, its LTV), for securities not on the sanction yet. Saving writes the lines to SAP
      (T003) and sends them to TPI for pledging; the checker approves them once TPI has pledged
      them, which makes their purchase deals (collateral-addition.controller.mjs). */
-  const addCollateral = (pid = "") => {
+  /* `shortfall` (₹): opened for a facility's shortfall (Limit Monitoring), the line brings 2 × it. */
+  const addCollateral = (pid = "", { shortfall = 0 } = {}) => {
     const p = data.proposals.find((x) => x.id === pid);
     if (!p) return;
     const { master, serializeLines, collateralProblem } = collateralKit();
@@ -409,7 +412,7 @@ export function workflowForms(workspace) {
         nf("hCollateral", "Collateral to add", { type: "heading" }),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
-          default: [newLine()],
+          default: [newLine(shortfall > 0 ? { coverValue: 2 * shortfall } : {})],
           props: { master },
           wide: true,
           serialize: serializeLines,
@@ -486,10 +489,12 @@ export function workflowForms(workspace) {
       // SAP's sanction holds no rate: then the maker enters it.
       rate: p?.rate ? `${p.rate}%` : "",
       // The sanction's frequency as SAP's code ("Monthly" → "01").
-      // Stored as its name ("Monthly") or, from before, as SAP's code ("01").
-      frequency: FREQUENCIES.find((o) => o.label === p?.frequency || o.value === p?.frequency)?.value || "",
+      // Stored as its name ("Monthly") or, from before, as SAP's code ("01"). A sanction without
+      // one starts at Monthly (human, 2026-11-11); the maker can pick another.
+      frequency: FREQUENCIES.find((o) => o.label === p?.frequency || o.value === p?.frequency)?.value || MONTHLY,
     });
     const picked = sanction(pid);
+    const MONTHLY = FREQUENCIES.find((o) => o.label === "Monthly").value;
     const initial = picked
       ? {
           companyCode: codeOf(picked),
@@ -500,6 +505,7 @@ export function workflowForms(workspace) {
         }
       : {
           startDate: localDay(),
+          frequency: MONTHLY,
           // 9990 when a drawable sanction is booked there; the rest is picked under it.
           companyCode: drawableSanctions.some((p) => codeOf(p) === DEFAULT_COMPANY_CODE) ? DEFAULT_COMPANY_CODE : "",
         };
@@ -603,16 +609,17 @@ export function workflowForms(workspace) {
         // User Defined needs its own schedule grid, which only the + Drawdown popup has
         // (RepaymentSchedule.jsx): it is not offered here (human, 2026-11-06).
         nf("repaymentType", "Principal repayment type", {
-          options: REPAYMENT_TYPES.filter((o) => o.label !== "User Defined"),
-          tip: "For a User Defined schedule, use + Drawdown on Loan & Drawdowns.",
+          // Bullet, EMI, Repayment (human, 2026-11-11); Maturity (User Defined, "04") is not offered.
+          options: REPAYMENT_TYPE_OPTIONS.filter((o) => o.value !== "04"),
+          tip: "For a Maturity schedule of your own, use + Drawdown on Loan & Drawdowns.",
           // A new type starts its frequency afresh (Bullet has none).
           then: () => ({ repaymentFreq: "" }),
         }),
-        // Installment ("01") and EMI ("03") only: offered and required for those, empty otherwise.
+        // Repayment (Installment, "01") and EMI ("03") only: offered and required for those, empty otherwise.
         nf("repaymentFreq", "Principal repayment frequency", {
           options: (v) => (v.repaymentType === "01" || v.repaymentType === "03" ? REPAYMENT_FREQUENCIES : []),
           required: false,
-          tip: "Installment and EMI only: how often principal is repaid.",
+          tip: "Repayment and EMI only: how often principal is repaid.",
           check: (v) => ((v.repaymentType === "01" || v.repaymentType === "03") && !v.repaymentFreq ? "Select one." : undefined),
         }),
         nf("hCollateral", "Collateral details", { type: "heading" }),

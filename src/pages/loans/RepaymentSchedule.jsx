@@ -10,6 +10,11 @@
  *                 drawdown amount; saved to ZFS_LAS_WEB_T018 with the drawdown.
  *
  * `ScheduleTable` is the read-only table, also used by the checker's view (DrawdownApproval.jsx).
+ *
+ * Above the principal, the interest the drawdown carries (human, 2026-11-11: "display the interest
+ * details alongside the principal repayment structure"): rate, frequency, day count and the
+ * interest due dates the frequency gives. No interest amount is worked out here: SAP charges it
+ * on the deal (View Cashflow shows it once approved); only EMI's own estimate stays in its table.
  */
 import React, { useRef, useState } from "react";
 import { Plus, Trash2, Upload, Download } from "lucide-react";
@@ -17,7 +22,7 @@ import { Button } from "../../components/Button.jsx";
 import { indian, parseAmount } from "../../utils/amount.js";
 import { download } from "../../utils/export.js";
 import { date, num } from "../../utils/format.js";
-import { REPAYMENT, checkSchedule, plannedSchedule } from "../../utils/repaymentSchedule.js";
+import { REPAYMENT, REPAY_FREQUENCY_MONTHS, checkSchedule, dueDates, plannedSchedule } from "../../utils/repaymentSchedule.js";
 import { SAMPLE_SCHEDULE_FILE, readSheet, sampleScheduleXlsx, scheduleFromSheet } from "../../utils/xlsx.js";
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
@@ -91,8 +96,87 @@ export function ScheduleTable({ rows, interest = false, label = "Repayment sched
   );
 }
 
-/* The tab's content for the type chosen. `entries`/`onChange`: the User Defined grid's rows. */
-export function RepaymentScheduleEditor({ type, frequency, amount, rate, startDate, endDate, entries, onChange, error, readOnly = false }) {
+/* The interest due dates an interest frequency gives between the start and end dates: every
+   `months` from the start, the end date last; "End of Term" the end date alone. [] without dates
+   or a frequency LAS has no months for. */
+export function interestDueDates(frequency, startDate, endDate) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(startDate || "") || !iso.test(endDate || "") || endDate <= startDate) return [];
+  if (frequency === "End of Term") return [endDate];
+  const months = REPAY_FREQUENCY_MONTHS[frequency];
+  return months ? dueDates(startDate, endDate, months) : [];
+}
+
+/* The interest the drawdown carries, shown with its principal structure. `interest`: { rate (a
+   year, %), frequency ("Monthly"), calcMethod ("ACT/365"), category ("Fixed") }. */
+export function InterestDetails({ interest, startDate, endDate, emi = false }) {
+  if (!interest) return null;
+  const { rate, frequency, calcMethod, category } = interest;
+  const dates = interestDueDates(frequency, startDate, endDate);
+  const shown = (v) => (v === "" || v == null ? "—" : v);
+  return (
+    <section className="interest-details" aria-label="Interest details">
+      <h4>Interest</h4>
+      <dl>
+        <div>
+          <dt>Interest Rate</dt>
+          <dd>{rate > 0 ? `${rate}% a year` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Interest Frequency</dt>
+          <dd>{shown(frequency)}</dd>
+        </div>
+        {category && (
+          <div>
+            <dt>Interest Category</dt>
+            <dd>{category}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Calc. Method</dt>
+          <dd>{shown(calcMethod)}</dd>
+        </div>
+        <div>
+          <dt>Interest Due Dates</dt>
+          <dd>
+            {dates.length
+              ? `${dates.length} · first ${date(dates[0])}${dates.length > 1 ? ` · last ${date(dates.at(-1))}` : ""}`
+              : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt>Interest Amount</dt>
+          <dd>{emi ? "In each EMI below (an estimate); SAP charges the exact interest" : "Charged by SAP on the deal; shown in View Cashflow once approved"}</dd>
+        </div>
+      </dl>
+      {dates.length > 1 && (
+        <details>
+          <summary>Interest due dates ({dates.length})</summary>
+          <ol className="interest-dates">
+            {dates.map((d) => (
+              <li key={d}>{date(d)}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
+  );
+}
+
+/* The tab's content for the type chosen, under the drawdown's interest details (`interest`, see
+   InterestDetails). `entries`/`onChange`: the User Defined grid's rows. */
+export function RepaymentScheduleEditor(props) {
+  const { interest, startDate, endDate, type } = props;
+  return (
+    <>
+      <InterestDetails interest={interest} startDate={startDate} endDate={endDate} emi={type === REPAYMENT.emi} />
+      {interest && <h4 className="principal-heading">Principal</h4>}
+      <PrincipalSchedule {...props} />
+    </>
+  );
+}
+
+function PrincipalSchedule({ type, frequency, amount, rate, startDate, endDate, entries, onChange, error, readOnly = false }) {
   const latest = useRef(entries);
   latest.current = entries;
   const change = (next) => {

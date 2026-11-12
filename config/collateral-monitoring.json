@@ -28,19 +28,20 @@
     "minIncreasePercent": null
   },
   "email": {
-    "companyName": "",
-    "contactDetails": ""
+    "companyName": "Fourth Signal",
+    "contactDetails": "om.a@fourthsignal.com"
   },
   "limitMonitoring": {
     "$comment": [
       "Limit monitoring end-of-day alert (human, 2026-11-04; server/integrations/limit-monitor.mjs): one e-mail to the customer when the",
       "facility's Sanctioned Amount is above its Updated Max Loan Amount at consecutiveDays consecutive EOD trading days. Captured once a day",
+      "consecutiveDays is 1 for testing (human, 2026-11-11: e-mail at EOD the day a facility is short); the business rule was 3. The Limit Monitoring Report run also e-mails the same day (notifyLimitReport).",
       "after runTimeIst (IST), after the market's close. E-mails leave only while LIMIT_MONITOR_EMAILS is on (its own switch) and the email footer above is set.",
       "A failed e-mail is tried again after retryMinutes, at most maxEmailAttempts times. LIMIT_MONITOR=off stops the scheduler."
     ],
     "enabled": true,
     "runTimeIst": "18:30",
-    "consecutiveDays": 3,
+    "consecutiveDays": 1,
     "maxEmailAttempts": 3,
     "retryMinutes": 30,
     "checkEverySeconds": 300,

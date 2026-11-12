@@ -51,6 +51,7 @@ import {
   eligible,
   labelOf,
   outstandingPrincipal,
+  prepaymentTypeOf,
   paise,
   parseAmount,
   recLevel,
@@ -1387,6 +1388,23 @@ export function PrepaymentForm({
     }
     return next;
   }
+  /* The Prepayment Type follows the amount (human, 2026-11-11): Full when it covers the
+     disbursement's outstanding principal, Partial when less. A pushed-back request keeps its
+     own (it is part of its key in T014), and says so when the amount no longer fits it. */
+  const outstanding = outstandingPrincipal(base.flows || [], d);
+  const enteredPrepay =
+    form.driver === "total"
+      ? Math.max(0, paise(parseAmount(form.total)) - paise(parseAmount(form.charges)) - w.gst)
+      : paise(parseAmount(form.prepay));
+  const derivedType = prepaymentTypeOf(enteredPrepay, outstanding);
+  const typeMismatch =
+    resubmit && derivedType && derivedType !== form.prepaymentType
+      ? `This amount makes it a ${labelOf(PREPAYMENT_TYPES, derivedType)}, but a pushed-back request keeps its type (${labelOf(PREPAYMENT_TYPES, form.prepaymentType)}). Enter an amount for that type, or reject it and raise a new request.`
+      : "";
+  useEffect(() => {
+    if (ro || resubmit || !derivedType || derivedType === form.prepaymentType) return;
+    onType({ target: { value: derivedType } });
+  }, [derivedType, ro, resubmit]);
   function onType(e) {
     const v = e.target.value;
     let next = { ...form, prepaymentType: v };
@@ -1430,8 +1448,8 @@ export function PrepaymentForm({
     });
   }
   function submit() {
-    if (w.problems.length) {
-      setState((s) => ({ ...s, error: w.problems[0] }));
+    if (w.problems.length || typeMismatch) {
+      setState((s) => ({ ...s, error: w.problems[0] || typeMismatch }));
       return setMtab("details");
     }
     setReview(true);
@@ -1684,23 +1702,29 @@ export function PrepaymentForm({
             <fieldset className="pp-grid pp-fieldset" disabled={ro}>
               {picker}
               <label className="field">
-                <span>
-                  Prepayment Type<em> *</em>
-                </span>
-                {/* A pushed-back request keeps its type: it is part of its key in T014. */}
-                <select
+                <span>Prepayment Type</span>
+                {/* Worked out from the amount, never picked (human, 2026-11-11). A pushed-back
+                    request keeps its type: it is part of its key in T014. */}
+                <input
+                  readOnly
+                  aria-readonly="true"
+                  tabIndex={-1}
                   aria-label="Prepayment Type"
-                  value={form.prepaymentType}
-                  onChange={onType}
-                  disabled={resubmit}
-                >
-                  <option value="">Select type</option>
-                  {PREPAYMENT_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
+                  data-type={form.prepaymentType || undefined}
+                  placeholder="Set by the amount"
+                  value={labelOf(PREPAYMENT_TYPES, form.prepaymentType)}
+                  aria-invalid={!!typeMismatch || undefined}
+                  data-tip={
+                    outstanding > 0
+                      ? `Full Early Repayment when the amount covers the outstanding principal of ${num(outstanding / 100)}; Partial Prepayment when it is less.`
+                      : "This disbursement has no outstanding principal."
+                  }
+                />
+                {typeMismatch && (
+                  <small role="alert" className="pp-type-note">
+                    {typeMismatch}
+                  </small>
+                )}
               </label>
               <label className="field">
                 <span>Available Excess</span>

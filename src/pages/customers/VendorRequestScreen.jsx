@@ -10,7 +10,7 @@
  * stay in the browser until SAP has saved the request; each is then uploaded to SAP DMS on its
  * own (CustomerDocuments.jsx), and one that fails is reported, never failing the request.
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { submitVendorRequest } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
@@ -37,7 +37,8 @@ import { usePhoneVerification } from "./vendorRequest/usePhoneVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 import { SCREEN_STEP_FIELDS as STEP_FIELDS, validateOnScreen, withoutConfirmation } from "./vendorRequest/accountConfirm.js";
-import { applyDocumentChanges, pendingChanges, useDocumentDraft } from "./CustomerDocuments.jsx";
+import { applyDocumentChanges, pendingChanges, shownEntries, useDocumentDraft } from "./CustomerDocuments.jsx";
+import { mandatoryMessage, missingMandatory } from "../../../server/services/customer-document-rules.mjs";
 import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, onSent, request }) {
@@ -90,6 +91,26 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     const mismatch = !validateVendorRequest(values).dateOfBirth && aadhaarBirthMismatch(values.dateOfBirth, ids.aadhaarBirthDate());
     return mismatch ? { field: "dateOfBirth", message: mismatch } : null;
   };
+  /* The mandatory documents (PAN card and Aadhaar card, human 2026-11-11): why the request cannot
+     go on without them, or "". SAP's types not loaded: they cannot be checked, so it waits. */
+  const [docsTried, setDocsTried] = useState(false);
+  const missingDocs = docs.types ? missingMandatory(docs.types, docs.documents) : [];
+  const documentsProblem = () => {
+    if (docs.error) return "The document types could not be loaded from SAP, so the mandatory documents cannot be attached. Retry loading them.";
+    if (!docs.types) return "The document types are still loading from SAP. Wait for them, then attach the mandatory documents.";
+    return missingDocs.length ? mandatoryMessage(missingDocs) : "";
+  };
+  // Once the last mandatory document is attached, its message goes at once (human, 2026-11-09).
+  useEffect(() => {
+    if (docsTried && docs.types && !missingDocs.length) setSubmitError("");
+  }, [docsTried, docs.types, missingDocs.length]);
+  /* What the server checks the mandatory documents against: each type's files by name and size. */
+  const documentNames = () =>
+    Object.fromEntries(
+      Object.entries(docs.documents)
+        .map(([code, entries]) => [code, shownEntries(entries).map((e) => ({ name: e.file?.name || e.saved?.fileName, size: e.file?.size ?? e.saved?.size }))])
+        .filter(([, files]) => files.length),
+    );
   const goTo = (n) => {
     setAttempted(false);
     setStep(n);
@@ -120,6 +141,12 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     }
     if (birth) {
       setTimeout(() => document.querySelector(`[data-field="${birth.field}"] input`)?.focus(), 0);
+      return;
+    }
+    if (step === 3 && documentsProblem()) {
+      setDocsTried(true);
+      setSubmitError(documentsProblem());
+      setTimeout(() => document.querySelector(".vr-doc-missing")?.scrollIntoView?.({ block: "center" }), 0);
       return;
     }
     goTo(Math.min(step + 1, 4));
@@ -163,6 +190,13 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setTimeout(() => form.setError(birth.field, birth.message), 0);
       return;
     }
+    if (documentsProblem()) {
+      const message = documentsProblem();
+      goTo(3);
+      setDocsTried(true);
+      setSubmitError(message);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     let sent;
@@ -170,6 +204,9 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       sent = await submitVendorRequest({
         // The confirmation is checked above and never sent: SAP keeps the one account number.
         values: withoutConfirmation(values),
+        // The files' names only (they go to SAP DMS once the request is saved): the server checks
+        // the mandatory types are there.
+        documents: documentNames(),
         verificationId: verification.verificationId,
         phoneVerificationId: phoneVerification.verificationId,
         ...(editing && { requestId: request.id }),
@@ -234,7 +271,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       return <AddressDetails form={form} ids={ids} />;
     if (step === 3)
       return (
-        <BankStep form={form} docs={docs} />
+        <BankStep form={form} docs={docs} missing={docsTried ? missingDocs.map((t) => t.code) : []} />
       );
     return (
       <ReviewRequest

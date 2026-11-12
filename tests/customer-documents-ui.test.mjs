@@ -102,9 +102,10 @@ async function open({ request = "", records = [], props, failing = [] } = {}) {
 test("step 3: one slot per SAP type; files stay in the browser, then each goes to SAP on its own and a failed one is kept for Retry", async () => {
   const a = await open({ failing: ["other-2.pdf"] });
   await a.until(() => a.slot("D06"), "the six slots");
-  assert.deepEqual([...a.doc.querySelectorAll(".vr-doc > b")].map((b) => b.textContent), TYPES.map((t) => t.label));
+  // A mandatory type is marked * (human, 2026-11-11: PAN card and Aadhaar card; here SAP's D01).
+  assert.deepEqual([...a.doc.querySelectorAll(".vr-doc > b")].map((b) => b.textContent), TYPES.map((t) => t.label + (t.required ? " *" : "")));
   assert.match(a.slot("D06").textContent, /Up to 3 files/);
-  assert.match(a.doc.body.textContent, /All are optional/);
+  assert.match(a.doc.body.textContent, /Those marked \* are mandatory; the rest are optional/);
   // Nothing is sent while files are picked.
   a.pick(a.slot("D01").querySelector("input[type=file]"), "pan.pdf");
   a.pick(a.slot("D06").querySelector("input[type=file]"), "other-1.pdf", "other-2.pdf");

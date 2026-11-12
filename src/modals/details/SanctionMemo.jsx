@@ -12,6 +12,10 @@ import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { memoFileName, memoOf, sanctionMemoPdf } from "./sanctionMemo.js";
+import { SANCTION_COLLATERAL_TYPES, securityTickers } from "../../forms/collateralMaster.js";
+
+/* A collateral type by its name ("Equity"), as the sanction form shows it; another code as is. */
+const typeName = (code) => SANCTION_COLLATERAL_TYPES.find((t) => t.code === code)?.label || code || "";
 
 const typeNames = new Map();
 async function productTypeName(code) {
@@ -37,7 +41,10 @@ export function SanctionMemoButton({ p }) {
   async function show() {
     setBusy(true);
     try {
-      const memo = memoOf(p, { productName: product(p.productId)?.name || "", productTypeName: await productTypeName(p.loanType), today: today() });
+      // FSDB's tickers of the collateral's ISINs (names alone when FSDB cannot say).
+      const lines = p.collateralLines || [];
+      const tickers = lines.length ? await securityTickers(lines) : new Map();
+      const memo = memoOf(p, { productName: product(p.productId)?.name || "", productTypeName: await productTypeName(p.loanType), today: today(), typeName, tickers });
       const url = URL.createObjectURL(new Blob([sanctionMemoPdf(memo)], { type: "application/pdf" }));
       setOpen({ url, name: memoFileName(memo), approved: !!memo.sanctionNo, sanctionNo: memo.sanctionNo });
     } finally {

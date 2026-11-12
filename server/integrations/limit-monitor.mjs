@@ -34,10 +34,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { rootDir } from "../config.mjs";
+import { appUrl, rootDir } from "../config.mjs";
+import { actionLinks } from "../../src/pages/reports/limitMonitoring/actionLinks.js";
 import { DomainError } from "../services/errors.mjs";
 import { DELIVERY, configGaps, validEmail } from "../services/collateral-monitoring.mjs";
 import { alertDue, eodSnapshot, facilityKeyOf } from "../services/limit-monitoring.mjs";
+import { limitCheck } from "../../src/pages/reports/limitMonitoring/model.js";
 import { limitAlertEmail, limitAlertMissing } from "../services/limit-alert-email.mjs";
 import { valuation } from "../services/valuation.mjs";
 import { acquireLock, readStore, writeStore } from "../workspace/collateral-monitoring-store.mjs";
@@ -115,7 +117,9 @@ async function notify(alert, { deps, footer, date, runId, stamp }) {
   }
   if (!limitEmailsEnabled(deps.env)) reasons.push(LIMIT_EMAILS_OFF);
   else if (!(deps.transportReady || transportReady)()) reasons.push("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
-  const fields = { ...alert, companyName: footer.companyName, contactDetails: footer.contactDetails };
+  // The report's three options as links to the facility in LAS (human, 2026-11-11).
+  const actions = actionLinks((deps.appUrl || appUrl)(), alert.companyCode, alert.facilityId);
+  const fields = { ...alert, actions, companyName: footer.companyName, contactDetails: footer.contactDetails };
   const missing = limitAlertMissing(fields).filter((f) => !["Company Name", "Contact Details"].includes(f));
   if (missing.length) reasons.push(`the alert would have no ${missing.join(", ")}`);
   const attempt = { id: randomUUID().slice(0, 8), at: stamp(), date, runId, recipient: email, status: "", messageId: "", reason: "", error: "" };
@@ -200,7 +204,7 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
           const result = { facilityKey: key, facilityId: snap.facilityId, sanctionAmount: snap.sanctionAmount, updatedMaxLoan: snap.updatedMaxLoan, due: a.due, reason: a.reason || "" };
           if (a.due) {
             // One alert per breach: an alert of this facility whose first day is in the breach.
-            const held = data.alerts.find((x) => x.facilityKey === key && a.run.some((d) => d.date === x.windowStart));
+            const held = data.alerts.find((x) => x.kind !== SAME_DAY && x.facilityKey === key && a.run.some((d) => d.date === x.windowStart));
             if (held) result.alertId = held.id;
             else {
               const last = a.window[a.window.length - 1];
@@ -215,6 +219,8 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
                 customerNo: snap.customerNo,
                 customerName: snap.customerName,
                 sanctionAmount: last.sanctionAmount,
+                // The days it stands on, as configured now (the e-mail says so).
+                consecutiveDays: cfg.consecutiveDays,
                 windowStart: a.window[0].date,
                 windowEnd: last.date,
                 window: a.window.map((d) => ({ date: d.date, sanctionAmount: d.sanctionAmount, updatedMaxLoan: d.updatedMaxLoan })),
@@ -239,7 +245,8 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
     }
     // 3. The alerts owed, each on its own, saved after each so an accepted one is never forgotten.
     for (const alert of data.alerts) {
-      if (!attemptDue(alert, cfg, date, now())) continue;
+      // A report run's same-day alert is that run's (and that day's) alone: never sent by EOD.
+      if (alert.kind === SAME_DAY || !attemptDue(alert, cfg, date, now())) continue;
       try {
         const attempt = await notify(alert, { deps, footer, date, runId: run.runId, stamp });
         alert.attempts.unshift(attempt);
@@ -257,6 +264,94 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
     return { run };
   } finally {
     current = null;
+    lock.release();
+  }
+}
+
+/*
+ * The Limit Monitoring Report's same-day alert (human, 2026-11-11: "as soon as the user executes
+ * the Limit Report, automatically trigger the email for that day ... prevent duplicate triggers").
+ * When the report is run, every facility whose Updated Max Loan Amount is below its Sanctioned
+ * Amount now (the report's own rule, model.js limitCheck, on the same figures: readFacilities) gets
+ * one alert for today, sent at once to the customer's registered e-mail, by the same notify() as
+ * the EOD alert and under the same switches (LIMIT_MONITOR_EMAILS, SMTP, the footer).
+ *
+ *   once     one alert per facility per IST day: running the report again the same day sends
+ *            nothing new; only an attempt that failed is tried again, after retryMinutes, at most
+ *            maxEmailAttempts times. A "Not sent" (e-mails off, no address) is not retried that day
+ *   lock     the store's lock, as the EOD run; while the EOD run is under way the report's
+ *            trigger waits for the next run of the report (409)
+ *   apart    kind "sameDay": never counted as the EOD three-day breach's alert, never sent by EOD
+ *
+ * Resolves with { date, facilities, raised, sent: [{ alertId, facilityId, status, reason }] }.
+ * `deps` as runLimitMonitoring's.
+ */
+export const SAME_DAY = "sameDay";
+export async function notifyLimitReport({ by = "system" } = {}, deps = {}) {
+  const now = deps.now || Date.now;
+  const cfg = deps.config || readLimitConfig();
+  const footer = deps.footer || readMonitoringConfig();
+  const file = deps.file || limitStoreFile();
+  const date = istDay(now());
+  if (!cfg.enabled) return { date, facilities: 0, raised: 0, sent: [], skipped: "limit monitoring is off (config/collateral-monitoring.json)" };
+  if (current) throw new DomainError(`A limit monitoring run is already under way (${current.runId}). The report's alerts are sent on its next run.`, 409);
+  const read = await (deps.readFacilities || readFacilities)({ now });
+  const lock = acquireLock(file, { owner: `limit report by ${by}`, staleMs: cfg.lockStaleMs, now });
+  const stamp = () => new Date(now()).toISOString();
+  const runId = `LMS-${date.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`;
+  const out = { date, runId, facilities: read.facilities.length, raised: 0, sent: [] };
+  try {
+    const data = readStore(file);
+    data.alerts ||= [];
+    for (const f of read.facilities) {
+      const rule = limitCheck(f.sanctionAmount, f.maxLoanNow);
+      if (rule.status !== "action") continue;
+      const key = facilityKeyOf(f);
+      let alert = data.alerts.find((x) => x.kind === SAME_DAY && x.facilityKey === key && x.raisedOn === date);
+      if (!alert) {
+        const snap = eodSnapshot(f, date);
+        alert = {
+          id: `LMA-${randomUUID().slice(0, 8).toUpperCase()}`,
+          kind: SAME_DAY,
+          sameDay: true,
+          facilityKey: key,
+          facilityId: snap.facilityId,
+          sanctionNo: snap.sanctionNo,
+          companyCode: snap.companyCode,
+          srNo: snap.srNo,
+          customerNo: snap.customerNo,
+          customerName: snap.customerName,
+          sanctionAmount: snap.sanctionAmount,
+          windowStart: date,
+          windowEnd: date,
+          window: [{ date, sanctionAmount: snap.sanctionAmount, updatedMaxLoan: snap.updatedMaxLoan }],
+          raisedOn: date,
+          raisedAt: stamp(),
+          runId,
+          by,
+          status: ALERT_STATUS.owed,
+          attempts: [],
+        };
+        data.alerts.unshift(alert);
+        out.raised++;
+      }
+      // Today's own: first try now; one "Not sent" (nothing left LAS: a setting was missing) on
+      // every run of the report, so a fixed setting sends it at once; a failed one again after
+      // retryMinutes. An accepted one is never sent twice.
+      if (alert.status !== ALERT_STATUS.owed) continue;
+      const lastTry = alert.attempts[0];
+      if (lastTry && lastTry.status === DELIVERY.failed && now() - Date.parse(lastTry.at) < cfg.retryMs) continue;
+      if (lastTry && lastTry.status !== DELIVERY.failed && lastTry.status !== DELIVERY.notSent) continue;
+      const attempt = await notify(alert, { deps, footer, date, runId, stamp });
+      alert.attempts.unshift(attempt);
+      if (attempt.status === DELIVERY.accepted) alert.status = ALERT_STATUS.accepted;
+      else if (attempt.status === DELIVERY.failed && alert.attempts.filter((x) => x.status === DELIVERY.failed).length >= cfg.maxEmailAttempts) alert.status = ALERT_STATUS.exhausted;
+      out.sent.push({ alertId: alert.id, facilityId: alert.facilityId, status: attempt.status, reason: attempt.reason || attempt.error });
+      await writeStore(data, file);
+    }
+    await writeStore(data, file);
+    return out;
+  } finally {
     lock.release();
   }
 }

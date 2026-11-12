@@ -36,7 +36,8 @@ export function Combo({
   const q = query.trim().toLowerCase();
   const shown = q
     ? options.filter((o) =>
-        [o.label, o.value].some((v) => String(v).toLowerCase().includes(q)),
+        // `search`: words an option is found by without showing them (a security's ISIN).
+        [o.label, o.value, o.search].some((v) => v != null && String(v).toLowerCase().includes(q)),
       )
     : options;
 

@@ -57,6 +57,8 @@ test("the memo's values: customer, sanction (pending or SAP's number), product, 
     startDate: "2026-04-01",
     endDate: "2027-03-31",
     additionalRate: "",
+    collateral: [],
+    collateralTotals: { quantity: null, value: null, maxLoan: null },
   });
   assert.equal(sanctionDetails(m), "Pending approval (Request Id 10000059)");
   assert.equal(sanctionDetails({ ...m, sanctionNo: "100440" }), "100440 - Grand Meridian International Capital");
@@ -64,6 +66,30 @@ test("the memo's values: customer, sanction (pending or SAP's number), product, 
   assert.deepEqual([dmy("2026-10-15"), dMonY("2026-04-01"), dMonY("2027-03-31")], ["15-10-2026", "01-04-2026", "31-03-2027"]);
   // No SAP name for the product type: its code alone.
   assert.equal(memoOf(APP).productType, "LAS");
+});
+
+test("the memo's Collateral Details (human, 2026-11-11): each SAP line, its ticker, and the totals", () => {
+  const lines = [
+    { productType: "23C", name: "Zomato Ltd", isin: "ine758t01015", quantity: 100, unitValue: 250.5, value: 25050, ltvPercent: 50, maxLoanAmount: 12525 },
+    { productType: "23B", name: "HDFC Liquid Fund", isin: "INF179K01VQ5", quantity: 10.5, unitValue: 1000, value: 10500, ltvPercent: 80, maxLoanAmount: 8400 },
+  ];
+  const tickers = new Map([["INE758T01015", { symbol: "ETERNAL", exchange: "NSE" }]]);
+  const typeName = (c) => ({ "23C": "Equity", "23B": "Mutual Fund" })[c] || c;
+  const m = memoOf({ ...APP, collateralLines: lines }, { today: "2026-11-11", typeName, tickers });
+  assert.deepEqual(
+    m.collateral.map((c) => [c.type, c.security, c.ticker, c.quantity, c.value, c.ltv, c.maxLoan]),
+    [
+      ["Equity", "Zomato Ltd", "NSE: ETERNAL", 100, 25050, 50, 12525],
+      // No ticker from FSDB: none made up.
+      ["Mutual Fund", "HDFC Liquid Fund", "", 10.5, 10500, 80, 8400],
+    ],
+  );
+  assert.deepEqual(m.collateralTotals, { quantity: 110.5, value: 35550, maxLoan: 20925 });
+  const s = shown(sanctionMemoPdf(m));
+  for (const v of ["3. Collateral Details", "Security", "Ticker", "Equity", "Zomato Ltd", "NSE: ETERNAL", "25,050.00", "50%", "12,525.00", "Total", "2 lines", "35,550.00", "20,925.00"])
+    assert.ok(s.includes(v), v);
+  // A line missing a figure: no total for it, never an understated one.
+  assert.equal(memoOf({ ...APP, collateralLines: [lines[0], { ...lines[1], value: null }] }).collateralTotals.value, null);
 });
 
 test("the memo PDF: the sample's sections, rows and wording", () => {
@@ -99,8 +125,9 @@ test("the memo PDF: the sample's sections, rows and wording", () => {
     "31-03-2027",
     "Additional Interest Rate",
     "2%",
-    "3. Recommendations",
-    "4. Terms and Conditions",
+    "3. Collateral Details",
+    "4. Recommendations",
+    "5. Terms and Conditions",
     "Prepared By",
     "Reviewed By",
     "Approved By",
@@ -178,8 +205,14 @@ async function openApp(user, app, sanctions = []) {
 test("maker and checker: the Sanction memo on the application and on the sanction, shown and downloadable; the Sanction No once approved", async () => {
   // An application pending approval: no Sanction No yet, the Request Id instead.
   const pending = { sapSrNo: "10000059", companyCode: "9990", partner: "0700000607", partnerDesc: "Grand Meridian International Capital", loanType: "LAS", sanctionNo: "", sanction: 1000000, startDate: "2026-04-01", endDate: "2027-03-31" };
-  for (const user of [{ username: "maker", role: "maker" }, { username: "checker", role: "checker" }]) {
+  /* The maker's Pending lists every pending application; the checker's only those TPI has pledged
+     (human, 2026-11-03), so the checker's memo is checked on the sanction below. */
+  for (const user of [{ username: "maker", role: "maker" }]) {
     const a = await openApp(user, pending);
+    // The page opens on All, SAP's sanction records (human, 2026-11-09); a pending application is on Pending.
+    const pendingTab = () => [...a.doc.querySelectorAll(".tabs button, [role=tab]")].find((b) => b.textContent.trim().startsWith("Pending"));
+    await a.until(pendingTab, "Pending tab");
+    pendingTab().click();
     const { viewer, pdf } = await a.memoOfRow("10000059");
     assert.equal(viewer.querySelector(".modal-head h2").textContent, "Sanction Memo");
     assert.match(viewer.textContent, /Pending approval: SAP gives the Sanction No when the checker approves/);
@@ -216,8 +249,8 @@ test("maker and checker: the Sanction memo on the application and on the sanctio
     // The sanction stage's Approved tab (its status tabs, human 2026-10-27).
     await c.until(() => c.tab("Approved (1)"), "Approved tab");
     c.tab("Approved (1)").click();
-    // The Sanctions list links the Facility No.
-    const { viewer, pdf } = await c.memoOfRow("100440");
+    // The Sanctions list links the Request Id (SrNo); the Facility No is SAP's own link beside it.
+    const { viewer, pdf } = await c.memoOfRow("10000060");
     assert.match(viewer.textContent, /Sanction No 100440/);
     assert.ok(pdf.includes("100440 - Grand Meridian International Capital"), user.role);
     assert.ok(pdf.includes("Credit Line · Regular"));

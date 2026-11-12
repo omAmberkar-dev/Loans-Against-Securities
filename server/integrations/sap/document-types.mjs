@@ -6,8 +6,9 @@
  * on the form without a code change. Read only: the tables are LMS customizing that other SAP
  * programs read, so LAS never changes them.
  *
- * IsRequired is read and passed on, but nothing in LAS holds a request back for it: every
- * customer document is optional (human, 2026-10-28).
+ * IsRequired is not what LAS goes by (human, 2026-10-28: optional, whatever it says). The
+ * mandatory types are the service's defaults.MandatoryDocTypes (human, 2026-11-11: D01 PAN card
+ * and D02 Aadhaar card): `required` on those, and a request cannot be sent without them.
  */
 import { DomainError } from "../../services/index.mjs";
 import { maxFiles } from "../../services/customer-document-rules.mjs";
@@ -23,13 +24,17 @@ export function customerCategory(service) {
   return category;
 }
 
+/* The codes of the types a request must have a file of (defaults.MandatoryDocTypes); [] when none. */
+export const mandatoryDocTypes = (service) =>
+  (Array.isArray(service?.defaults?.MandatoryDocTypes) ? service.defaults.MandatoryDocTypes : []).map((c) => String(c).trim()).filter(Boolean);
+
 /* A ZFS_T_018 row as the screens use it. ShortDescription is not shown: on DS4 every C67 type
    carries "LAS drawdown" there (seen 2026-10-28), which says nothing about the document. */
-export const toType = (t) => ({
+export const toType = (t, mandatory = []) => ({
   code: t.DocType,
   label: String(t.Description || "").trim() || t.DocType,
   hint: "",
-  required: t.IsRequired === "X",
+  required: mandatory.includes(t.DocType),
   max: maxFiles(t.DocType),
 });
 
@@ -37,5 +42,6 @@ export const toType = (t) => ({
 export async function readCustomerDocumentTypes(service) {
   const category = customerCategory(service);
   const rows = await readAll(service, "DmsDocType", `$filter=${encodeURIComponent(`Category eq '${quote(category)}'`)}`, "customer document types");
-  return { category, types: rows.map(toType).sort((a, b) => a.code.localeCompare(b.code)) };
+  const mandatory = mandatoryDocTypes(service);
+  return { category, types: rows.map((t) => toType(t, mandatory)).sort((a, b) => a.code.localeCompare(b.code)) };
 }

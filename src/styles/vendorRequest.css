@@ -347,6 +347,13 @@
   margin: 6px 0;
   padding-left: 18px;
 }
+.vr-doc-required {
+  color: var(--red-ink);
+  font-style: normal;
+}
+.vr-doc.vr-doc-missing {
+  border-color: var(--red-ink);
+}
 .vr-doc-error {
   display: flex;
   gap: 5px;

@@ -54,6 +54,10 @@ import { csv } from "../../utils/export.js";
 import { countText, date, figure, num } from "../../utils/format.js";
 import {
   EMPTY,
+  MONTH_OPTIONS,
+  monthOfRange,
+  monthRange,
+  yearOptions,
   KINDS,
   filterRows,
   gstOf,
@@ -208,6 +212,15 @@ export function InvoiceReportTab() {
     setF((x) => ({ ...x, dueFrom: fmt(first), dueTo: fmt(last) }));
   };
   const badRange = f.dueFrom && f.dueTo && f.dueFrom > f.dueTo;
+  /* Month and Year: the range is that month; a range typed otherwise shows them blank. Picking
+     one without the other takes this month's or this year's. */
+  const period = monthOfRange(f.dueFrom, f.dueTo);
+  const pickPeriod = (patch) => {
+    const now = new Date();
+    const next = { year: period.year || String(now.getFullYear()), month: period.month || String(now.getMonth() + 1), ...patch };
+    const r = monthRange(next.year, next.month);
+    if (r) setF((x) => ({ ...x, ...r }));
+  };
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
   useEffect(
     () => setPages({ tobe: 0, invoiced: 0 }),
@@ -404,6 +417,28 @@ export function InvoiceReportTab() {
               />
             </label>
             <label className="field" data-size="sm">
+              <span>Month</span>
+              <select aria-label="Month" value={period.month} onChange={(e) => e.target.value && pickPeriod({ month: e.target.value })}>
+                <option value="">{f.dueFrom || f.dueTo ? "Custom" : "Select…"}</option>
+                {MONTH_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" data-size="xs">
+              <span>Year</span>
+              <select aria-label="Year" value={period.year} onChange={(e) => e.target.value && pickPeriod({ year: e.target.value })}>
+                <option value="">{f.dueFrom || f.dueTo ? "Custom" : "Select…"}</option>
+                {yearOptions().map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" data-size="sm">
               <span>
                 Due Date From<em> *</em>
               </span>
@@ -553,7 +588,7 @@ export function InvoiceReportTab() {
         title={tab === "tobe" ? "To Be Invoiced" : "Invoiced"}
         subtitle={
           tab === "tobe"
-            ? "Dues and fees of LAS's disbursements falling due in the range that SAP has not posted yet, by customer and due month. Post to Finance runs TBB1 for each deal"
+            ? "Dues and fees of LAS's disbursements falling due in the range that SAP has not posted yet, by customer and due month. Approve Finance runs TBB1 for each deal"
             : "Dues and fees SAP shows posted (TBB1 done), with the FI document SAP made for each"
         }
       >
@@ -614,7 +649,8 @@ export function InvoiceReportTab() {
                   disabled={!picked.length || !!posting}
                   onClick={() => setPosting(postingBatches(picked))}
                 >
-                  Post to Finance{picked.length ? ` (${picked.length})` : ""}
+                  {/* "Approve Finance" (human, 2026-11-11: renamed from Post to Finance); the posting is unchanged. */}
+                  Approve Finance{picked.length ? ` (${picked.length})` : ""}
                 </Button>
               )}
             </>
@@ -1059,7 +1095,7 @@ function InvoiceTable({
                               className="rc-row-action"
                               aria-label={`Invoice PDF ${r0.customerName || r0.customer} ${monthLabel(r0.dueDate)}`}
                               disabled={!invoiced}
-                              title={invoiced ? undefined : "The invoice PDF is available once it is posted to Finance"}
+                              title={invoiced ? undefined : "The invoice PDF is available once Finance is approved"}
                               onClick={() => onPdf(g.rows)}
                             >
                               PDF
@@ -1347,7 +1383,7 @@ function PostModal({ batches, onCancel, onDone }) {
 
   return (
     <Modal
-      title="Post to Finance"
+      title="Approve Finance"
       subtitle={`TBB1 for ${plural(batches.length, "disbursement")} · ${plural(customers.size, "customer")}`}
       onClose={progress ? () => {} : onCancel}
       wide="full"

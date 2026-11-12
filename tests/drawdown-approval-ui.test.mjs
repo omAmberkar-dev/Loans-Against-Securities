@@ -116,7 +116,8 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   await until(() => value("Product Type")[0] === "23A – Loan Txn: LAS", "product type name");
   assert.deepEqual(value("Drawdown Amount"), ["10,000"]);
   assert.deepEqual(value("Start Date"), [dmy(p.startDate)]);
-  assert.deepEqual(value("Interest Rate"), ["9.25%"]);
+  // The card's, and the Principal Repayment Schedule tab's interest details (human, 2026-11-11).
+  assert.deepEqual(value("Interest Rate"), ["9.25%", "9.25% a year"]);
   // SAP's codes shown as their labels.
   assert.deepEqual(value("Interest Frequency"), ["Quarterly"]);
   assert.deepEqual(value("Calculation Method"), ["ACT/366"]);

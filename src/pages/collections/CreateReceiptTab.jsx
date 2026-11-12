@@ -58,6 +58,7 @@ import { defaultCompanyCode } from "../../utils/companyCode.js";
 import { takeHandoff } from "../../utils/handoff.js";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { indian, parseAmount } from "../../utils/amount.js";
+import { UTR_RULES, normalizeUtr, utrProblem } from "../../../server/services/utr-rules.mjs";
 import "./collections.css";
 
 /* The Receipt Amount as typed: plain digits are grouped the Indian way as they are typed
@@ -348,8 +349,10 @@ export function CreateReceiptTab() {
       else if (r.purpose && invoiceState(r) === "checking") f.sanctionNo = "Still checking invoiced dues";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
-      const utr = r.utrNo.trim().toUpperCase();
+      const utr = normalizeUtr(r.utrNo);
       if (!utr) f.utrNo = "Required";
+      // Its format by the UTR Type (human, 2026-11-11), as the server checks it.
+      else if (r.utrType && utrProblem(r.utrType, utr)) f.utrNo = utrProblem(r.utrType, utr);
       else if (seen.has(utr)) f.utrNo = `Same as row ${seen.get(utr)}`;
       else seen.set(utr, rows.indexOf(r) + 1);
       // Any date, past or future (human, 2026-10-13).
@@ -384,7 +387,7 @@ export function CreateReceiptTab() {
             id: editing.id,
             purpose: rows[0].purpose,
             utrType: rows[0].utrType,
-            utrNo: rows[0].utrNo.trim(),
+            utrNo: normalizeUtr(rows[0].utrNo),
             amount: amountOf(rows[0].amount),
           })
         : await runCommand("receiptSubmit", {
@@ -395,7 +398,7 @@ export function CreateReceiptTab() {
               disbursement: x.disbursement,
               purpose: x.purpose,
               utrType: x.utrType,
-              utrNo: x.utrNo.trim(),
+              utrNo: normalizeUtr(x.utrNo),
               date: x.date,
               amount: amountOf(x.amount),
             })),
@@ -669,6 +672,10 @@ export function CreateReceiptTab() {
                           <input
                             aria-label={`UTR No., row ${n}`}
                             placeholder="Reference no."
+                            // The format its UTR Type takes (utr-rules.mjs); typed in capitals.
+                            maxLength={22}
+                            data-tip={UTR_RULES[r.utrType]?.rule || "6 to 22 letters or digits"}
+                            style={{ textTransform: "uppercase" }}
                             value={r.utrNo}
                             onChange={typed(r.key, "utrNo")}
                             autoComplete="off"

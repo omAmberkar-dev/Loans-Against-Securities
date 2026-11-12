@@ -5,13 +5,15 @@
  *                                                     time, timeIst, valuationDate, source }
  *   GET /api/fsdb/rates?isin=A&isin=B (or isin=A,B)  several: { rates: [...], unavailable:
  *                                                     [{ isin, error }] }
+ *   GET /api/fsdb/tickers?isin=A,B                    exchange tickers: { tickers: [{ isin,
+ *                                                     symbol, exchange }] } (the Security pick list)
  *
  * refresh=1 reads today's prices again when the server's copy is older than 10 s (Refresh
  * rates). Read only; the price, the date fallback, the cache and the errors are
  * integrations/fsdb-rates.mjs's. The FSDB key is never in an answer.
  */
 import { sendJson } from "../http/response.mjs";
-import { fsdbRate, fsdbRates } from "../integrations/fsdb-rates.mjs";
+import { fsdbRate, fsdbRates, fsdbTickers } from "../integrations/fsdb-rates.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const MAX_ISINS = 50;
@@ -36,4 +38,14 @@ export async function getFsdbRates({ res, url }) {
   if (!isins.length) throw new DomainError("Name the securities by their ISINs (isin=...).", 400);
   if (isins.length > MAX_ISINS) throw new DomainError(`Ask for at most ${MAX_ISINS} ISINs at a time.`, 400);
   return sendJson(res, 200, await fsdbRates(isins, optionsOf(url.searchParams)));
+}
+
+/* GET /api/fsdb/tickers — the collateral master's ISINs, a page at a time; those FSDB does not
+   track are left out (the pick list then shows the security's name alone). */
+const MAX_TICKER_ISINS = 100;
+export async function getFsdbTickers({ res, url }) {
+  const isins = isinsOf(url.searchParams);
+  if (!isins.length) throw new DomainError("Name the securities by their ISINs (isin=...).", 400);
+  if (isins.length > MAX_TICKER_ISINS) throw new DomainError(`Ask for at most ${MAX_TICKER_ISINS} ISINs at a time.`, 400);
+  return sendJson(res, 200, await fsdbTickers(isins));
 }

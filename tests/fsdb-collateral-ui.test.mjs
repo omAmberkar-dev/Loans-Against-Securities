@@ -136,7 +136,8 @@ async function formPage(t, { existing } = {}) {
 
 test("picking a security fills its FSDB price, read-only with FSDB's time; another security empties it at once", async (t) => {
   const f = await formPage(t);
-  await f.pick("Collateral type", 1, "23C");
+  // Shown as its name only (human, 2026-11-11); the line saves 23C.
+  await f.pick("Collateral type", 1, "Equity");
   await f.pick("Security", 1, "400106");
   await f.until(() => f.value() === "721.55", "HDFC Bank's price");
   assert.ok(f.line("Collateral value").readOnly, "the price cannot be typed over");
@@ -176,7 +177,8 @@ test("picking a security fills its FSDB price, read-only with FSDB's time; anoth
 
 test("no valuation (not tracked, no ISIN, FSDB down) says why under the line and blocks the save; Retry reads it again", async (t) => {
   const f = await formPage(t);
-  await f.pick("Collateral type", 1, "23C");
+  // Shown as its name only (human, 2026-11-11); the line saves 23C.
+  await f.pick("Collateral type", 1, "Equity");
   await f.pick("Security", 1, "400108");
   await f.until(() => /Valuation unavailable/.test(f.note()), "untracked");
   assert.equal(f.note(), "Valuation unavailable: FSDB does not track this ISIN.Retry");

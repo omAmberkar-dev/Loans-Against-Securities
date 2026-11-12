@@ -10,9 +10,9 @@ import { health, sapConnectionStatus } from "../controllers/health.controller.mj
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
-import { getFsdbRate, getFsdbRates } from "../controllers/fsdb.controller.mjs";
+import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
 import { getCollateralMonitoring, getLiveValuation, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
-import { getLimitMonitoringEod, postLimitMonitoringEodRun } from "../controllers/limit-monitoring.controller.mjs";
+import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
@@ -101,6 +101,7 @@ export const routes = [
   // FSDB market prices, a collateral line's per-unit value (fsdb.controller.mjs): read only.
   { method: "GET", path: "/api/fsdb/rate", handler: getFsdbRate },
   { method: "GET", path: "/api/fsdb/rates", handler: getFsdbRates },
+  { method: "GET", path: "/api/fsdb/tickers", handler: getFsdbTickers },
   // Collateral shortfall monitoring (collateral-monitoring.controller.mjs): the events and runs
   // the daily run keeps, and Run now (checker only, under the scheduler's lock).
   { method: "GET", path: "/api/collateral-monitoring", handler: getCollateralMonitoring },
@@ -114,6 +115,8 @@ export const routes = [
   { method: "GET", path: "/api/table-layouts", handler: getTableLayouts },
   { method: "POST", path: "/api/table-layouts", handler: saveTableLayouts },
   { method: "POST", path: "/api/limit-monitoring/eod/run", handler: postLimitMonitoringEodRun },
+  // The report run's same-day alerts (human, 2026-11-11).
+  { method: "POST", path: "/api/limit-monitoring/report-run", handler: postLimitReportRun },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },

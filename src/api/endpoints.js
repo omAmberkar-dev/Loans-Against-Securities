@@ -54,11 +54,15 @@ export const runCollateralMonitoring = () => request("/collateral-monitoring/run
 // Limit monitoring's end-of-day alerts (server/controllers/limit-monitoring.controller.mjs).
 export const getLimitMonitoringEod = () => request("/limit-monitoring/eod", undefined, { fresh: true });
 export const runLimitMonitoringEod = () => request("/limit-monitoring/eod/run", {});
+/* The Limit Monitoring Report was run: today's alerts, once per facility per day. */
+export const limitReportRun = () => request("/limit-monitoring/report-run", {});
 export const getLiveCollateralValuation = ({ fresh = false } = {}) =>
   request(`/collateral-monitoring/live${fresh ? "?fresh=1" : ""}`, undefined, { fresh: true });
 export const getFsdbRate = (isin) => request(`/fsdb/rate?${new URLSearchParams({ isin })}`, undefined, { fresh: true });
 export const getFsdbRates = (isins, { refresh = false } = {}) =>
   request(`/fsdb/rates?${new URLSearchParams([...isins.map((i) => ["isin", i]), ...(refresh ? [["refresh", "1"]] : [])])}`, undefined, { fresh: true });
+/* FSDB's exchange tickers of up to 100 ISINs: { tickers: [{ isin, symbol, exchange }] }. */
+export const getFsdbTickers = (isins) => request(`/fsdb/tickers?${new URLSearchParams(isins.map((i) => ["isin", i]))}`);
 // Request customer account (Customer onboarding → New customer); Send request saves it in SAP.
 const VENDOR = "/vendor-request";
 export const sendEmailVerification = (email) =>

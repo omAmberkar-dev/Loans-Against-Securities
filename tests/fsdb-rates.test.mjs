@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { clearFsdbCache, fsdbRate, fsdbRateOf, fsdbRates, istDay } from "../server/integrations/fsdb-rates.mjs";
+import { clearFsdbCache, fsdbRate, fsdbRateOf, fsdbRates, fsdbTickers, istDay } from "../server/integrations/fsdb-rates.mjs";
 import { getFsdbRate, getFsdbRates } from "../server/controllers/fsdb.controller.mjs";
 
 /*
@@ -275,4 +275,14 @@ test("GET /api/fsdb/rate and /api/fsdb/rates: signed-in reads whose answers neve
   } finally {
     Date.now = realNow;
   }
+});
+
+test("tickers (human, 2026-11-11): each ISIN's exchange and symbol from today's answer, none made up", async () => {
+  clearFsdbCache();
+  // A holiday: no ticks, yet every tracked security is listed with its symbol.
+  const { fetch, calls } = stub({});
+  const r = await fsdbTickers([" ine040a01034", "INE999Z01011", "INE040A01034"], { fetch, now: () => NOON });
+  assert.deepEqual(r, { tickers: [{ isin: "INE040A01034", symbol: "HDFCBANK", exchange: "NSE" }] });
+  assert.equal(calls.length, 1, "one symbol=all read, no walking back");
+  await assert.rejects(fsdbTickers([], { fetch, now: () => NOON }), (e) => e.status === 400);
 });

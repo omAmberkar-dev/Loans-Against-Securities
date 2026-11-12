@@ -29,6 +29,18 @@ export const REPAYMENT_TYPES = [
   { value: "03", label: "EMI" },
   { value: "04", label: "User Defined" },
 ];
+/* What the screens call each type (human, 2026-11-11: the list is Bullet, EMI, Repayment and
+   Maturity, a rename only): Installment shows as "Repayment", User Defined as "Maturity". The
+   codes, the names LAS stores and compares (REPAYMENT in src/utils/repaymentSchedule.js) and
+   what SAP gets are unchanged, so a saved drawdown shows its own type under the new name. */
+const REPAYMENT_TYPE_NAMES = { Installment: "Repayment", "User Defined": "Maturity" };
+export const repaymentTypeName = (stored) => REPAYMENT_TYPE_NAMES[stored] || stored || "";
+const REPAYMENT_TYPE_ORDER = ["02", "03", "01", "04"];
+/* The pick list: Bullet, EMI, Repayment, Maturity; the value is still the code. */
+export const REPAYMENT_TYPE_OPTIONS = REPAYMENT_TYPE_ORDER.map((code) => {
+  const t = REPAYMENT_TYPES.find((o) => o.value === code);
+  return { value: t.value, label: repaymentTypeName(t.label) };
+});
 /* Principal Repayment Frequency (human, 2026-11-06), for Installment and EMI only. Mirrors
    REPAYMENT_FREQUENCIES in server/services/commands/loans.mjs; the labels are the keys of
    REPAY_FREQUENCY_MONTHS in src/utils/repaymentSchedule.js. */

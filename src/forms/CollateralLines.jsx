@@ -35,22 +35,45 @@ import {
   parseAmount,
 } from "../utils/amount.js";
 import {
+  DEFAULT_COLLATERAL_TYPE,
   collateralMasterRecords,
   missingLtv,
   sanctionCollateralTypeOptions,
-  securityLabel,
+  securityName,
+  securityOptionLabel,
+  securityTickers,
 } from "./collateralMaster.js";
 
 let seq = 0;
-export const newLine = () => ({
+/* `extra`: a line's own start, e.g. `coverValue` (below). */
+export const newLine = (extra = {}) => ({
   key: ++seq,
-  productType: "",
+  // Equity by default (human, 2026-11-11); any other type SAP offers can be chosen.
+  productType: DEFAULT_COLLATERAL_TYPE,
   securityId: "",
   quantity: "",
   collateralValue: "",
   // FSDB's valuation of the line's security: { for, status, ... } (valuate below).
   rate: null,
+  ...extra,
 });
+/* A shortfall's line (human, 2026-11-11, Limit Monitoring's Pledge Extra Collateral): the value
+   the added collateral must bring, 2 × the shortfall (`coverValue`, ₹). Once its security's FSDB
+   price is read, the quantity is that value ÷ the price, rounded up (whole shares for Equity, 3
+   decimals for a fund's units), until the maker types a quantity of their own. */
+export function coverQuantity(coverValue, price, productType) {
+  const v = Number(coverValue),
+    p = Number(price);
+  if (!(v > 0) || !(p > 0)) return "";
+  const step = productType === "23B" ? 1000 : 1;
+  return String(Math.ceil(Math.round((v / p) * 1e6) / 1e6 * step) / step);
+}
+/* The quantity a line's cover gives at a price, unless the maker typed one: a patch. */
+const coverPatch = (l, price) => {
+  if (!(l.coverValue > 0) || (l.quantity !== "" && l.quantity !== l.autoQuantity)) return {};
+  const quantity = coverQuantity(l.coverValue, price, l.productType);
+  return quantity ? { quantity, autoQuantity: quantity } : {};
+};
 /* A saved line (the application as SAP holds it) as the form holds it, for an edit: its
    security by the collateral master's id and the quantity as typed. The per-unit value is
    FSDB's again, read when the form opens; the saved one is kept to show beside it. */
@@ -165,8 +188,10 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     .find(Boolean);
   const types = useList(
     sanctionCollateralTypeOptions,
-    "SAP returned neither Equity (23C) nor Mutual Fund (23B).",
+    "SAP returned neither Equity nor Mutual Fund as a collateral type.",
   );
+  // FSDB's exchange tickers of the master's securities, for the Security pick list's text.
+  const [tickers, setTickers] = useState(new Map());
   // Every collateral master security; one without an LTV is flagged under its line.
   const records = useList(
     collateralMasterRecords,
@@ -174,6 +199,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     (items, problem) => {
       master.records = new Map(items.map((r) => [r.id, r]));
       master.problem = problem;
+      if (items.length) securityTickers(items).then(setTickers);
     },
   );
   /* Lines the form opened with (an edit) are valued from the master, which arrives after
@@ -241,7 +267,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
           const r = rates.find((x) => String(x.isin).toUpperCase() === w.isin);
           // Never 0, never without FSDB's time: such an answer is no valuation.
           if (r && Number.isFinite(r.price) && r.price > 0 && valuationStamp(r))
-            return { collateralValue: indian(r.price), rate: { ...r, for: l.securityId, status: "ok" } };
+            return { collateralValue: indian(r.price), rate: { ...r, for: l.securityId, status: "ok" }, ...coverPatch(l, r.price) };
           return failed(l, unavailable.find((x) => String(x.isin).toUpperCase() === w.isin)?.error);
         }),
       (e) => answer((w, l) => failed(l, e.message)),
@@ -405,10 +431,19 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                     <td style={cell}>
                       <Combo
                         label={`Security, line ${i + 1}`}
+                        // The name and ticker shown; the ISIN and class only searched by.
                         options={ofType(l.productType).map((r) => ({
                           value: r.id,
-                          label: securityLabel(r),
+                          label: securityOptionLabel(r, tickers.get(String(r.isin ?? "").trim().toUpperCase())),
+                          search: [r.isin, r.securityClass].filter(Boolean).join(" "),
                         }))}
+                        // Once chosen, the field shows the NSE name alone (human, 2026-11-11), e.g.
+                        // "ETERNAL"; without a ticker from FSDB, the security's name.
+                        display={(id) => {
+                          const r = master.records.get(id);
+                          const t = tickers.get(String(r?.isin ?? "").trim().toUpperCase());
+                          return t?.symbol || securityName(r || {}) || r?.securityClass || id;
+                        }}
                         value={l.securityId}
                         busy={records.loading}
                         disabled={
@@ -502,6 +537,22 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                       <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
                         <small className="muted" aria-label={`Purchase Transaction No., line ${i + 1}`}>
                           Purchase Transaction No. {alphaOut(l.transaction)} (SAP)
+                        </small>
+                      </td>
+                    </tr>
+                  )}
+                  {/* A shortfall's line: where its quantity comes from. */}
+                  {l.coverValue > 0 && (
+                    <tr>
+                      <td />
+                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
+                        <small className="muted" aria-label={`Shortfall cover, line ${i + 1}`}>
+                          To cover the shortfall: 2 × {indian(l.coverValue / 2)} = {indian(l.coverValue)} of collateral value
+                          {l.quantity !== "" && l.quantity === l.autoQuantity && rate?.status === "ok"
+                            ? `; ${l.quantity} units at ${indian(rate.price)} each.`
+                            : l.securityId
+                              ? "."
+                              : ". Choose the security: the quantity is worked out from its price."}
                         </small>
                       </td>
                     </tr>

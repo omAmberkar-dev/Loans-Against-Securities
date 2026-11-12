@@ -297,9 +297,10 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_dmscategory_o4_api/srvd_a2x/sap/zfs_sd_dmscategory/0001",
-      "description": "ZFS_SD_DMSCATEGORY (OData V4) - the document types a customer request's supporting documents are uploaded as: DmsDocType of category CustomerCategory (C67 Customer Documents: D01 PAN card .. D06 Other supporting documents). All optional in LAS, whatever IsRequired says",
+      "description": "ZFS_SD_DMSCATEGORY (OData V4) - the document types a customer request's supporting documents are uploaded as: DmsDocType of category CustomerCategory (C67 Customer Documents: D01 PAN card .. D06 Other supporting documents). MandatoryDocTypes must have a file before a request is sent (human, 2026-11-11: PAN card and Aadhaar card, for every customer); the rest are optional, whatever IsRequired says",
       "defaults": {
-        "CustomerCategory": "C67"
+        "CustomerCategory": "C67",
+        "MandatoryDocTypes": ["D01", "D02"]
       }
     },
     "bpSiAuth": {

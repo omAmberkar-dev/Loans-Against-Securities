@@ -157,6 +157,13 @@ const ofDisbursement = (flows, scope) => flows.filter((f) => f.companyCode === s
 /* Every open principal due of the disbursement (O/S Principal). */
 export const outstandingPrincipal = (flows, scope) => ofDisbursement(flows, scope).filter((f) => isPrincipal(f) && f.balance > 0).reduce((s, f) => s + f.balance, 0);
 
+/* The Prepayment Type an amount makes (human, 2026-11-11: no dropdown): Full Early Repayment
+   when it covers the disbursement's actual outstanding principal (every open principal due,
+   never the amount first drawn), Partial Prepayment when it is less; "" without an amount or
+   with nothing outstanding. Amounts in paise. */
+export const prepaymentTypeOf = (prepay, outstanding) =>
+  !(prepay > 0) || !(outstanding > 0) ? "" : prepay >= outstanding ? FULL : PARTIAL;
+
 /* The principal dues a partial prepayment may reduce: open, not posted, after the Prepayment Date. */
 export const prepayableDues = (flows, scope, keyDate) =>
   ofDisbursement(flows, scope)
@@ -306,7 +313,8 @@ export function workOut(f, ctx) {
   // What stops a submission, first first.
   const customLines = method === CUSTOM ? dues.filter((x) => x.allocating > 0) : [];
   const problems = [];
-  if (!f.prepaymentType) problems.push("Please select Prepayment Type.");
+  // The type is set by the amount (human, 2026-11-11): none means no amount, or nothing outstanding.
+  if (!f.prepaymentType) problems.push("Enter the Prepayment Amount: it sets the Prepayment Type (Full when it covers the outstanding principal, else Partial).");
   if (!keyDate) problems.push("Please select the Prepayment Date first.");
   if (!(prepay > 0)) problems.push("Please enter Prepayment Amount.");
   if (f.prepaymentType && dateError) problems.push(dateError);

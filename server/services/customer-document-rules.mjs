@@ -6,12 +6,25 @@
  *
  * The document types are SAP's: those of DMS category C67 "Customer Documents" in ZFS_T_018
  * (read through ZFS_SD_DMSCATEGORY, integrations/sap/document-types.mjs), never a list of LAS's
- * own. Every one is optional (human, 2026-10-28), even one SAP marks IsRequired: a request is
- * never held back for a document. The file rules are the form's (vendor-request-rules.mjs): PDF,
+ * own. Every one is optional (human, 2026-10-28), even one SAP marks IsRequired, except the
+ * mandatory ones (human, 2026-11-11: PAN card and Aadhaar card, for every customer): the types
+ * lasDocTypes.defaults.MandatoryDocTypes names, which a request cannot be sent without. The file rules are the form's (vendor-request-rules.mjs): PDF,
  * JPG or PNG, up to 5 MB each.
  * A type, as the server hands it to the screens: { code, label, hint, required, max }.
  */
 import { documentProblem } from "./vendor-request-rules.mjs";
+
+/* The mandatory types a request's documents leave without a file: the types themselves (the
+   screen names them by label). `documents`: { [code]: entries } as the screen's draft holds
+   them (an entry marked `remove` is no file), or { [code]: [{ name, size }] } as submitted. */
+export const missingMandatory = (types, documents) =>
+  (types || []).filter((t) => t.required && !(documents?.[t.code] || []).some((e) => e && !e.remove));
+/* "Attach the PAN card and the Aadhaar card before sending the request." */
+export const mandatoryMessage = (missing) => {
+  const names = missing.map((t) => `the ${t.label || t.code}`);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `Attach ${list} before sending the request: ${missing.length > 1 ? "they are" : "it is"} mandatory.`;
+};
 
 /* How many files a type takes: "Other supporting documents" (D06) up to 3, every other type 1
    (human, 2026-10-28: as the form's slots took them). */

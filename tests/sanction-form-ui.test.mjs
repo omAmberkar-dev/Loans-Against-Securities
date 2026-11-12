@@ -157,6 +157,10 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
   const button = (root, text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   // Shown as SAP's own screens show it: no ALPHA zeros.
   const link = () => [...doc.querySelectorAll(".table-link")].find((b) => b.querySelector("b")?.textContent === "100047");
+  // The page opens on All (SAP's sanctions, human 2026-11-09); a saved application is on Pending.
+  const pendingTab = () => [...doc.querySelectorAll(".tabs button, [role=tab]")].find((b) => b.textContent.trim().startsWith("Pending"));
+  await until(pendingTab, "Pending tab");
+  pendingTab().click();
   await until(link, "applications list");
   link().click();
   await until(() => dialogs().length === 1, "review dialog");

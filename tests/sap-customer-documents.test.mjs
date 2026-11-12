@@ -34,8 +34,10 @@ test("types: SAP's category C67, by code, D06 taking 3 files and every other typ
       ["D01", "PAN card", 1], ["D02", "Aadhaar card", 1], ["D03", "GST registration certificate", 1],
       ["D04", "Bank account proof", 1], ["D05", "CIN / certificate of incorporation", 1], ["D06", "Other supporting documents", 3],
     ]);
-    // IsRequired is passed on; nothing in LAS holds a request back for it.
-    assert.equal(types[0].required, true);
+    // Mandatory are the types MandatoryDocTypes names (human, 2026-11-11), not SAP's IsRequired.
+    assert.deepEqual(types.map((t) => t.required), [false, false, false, false, false, false]);
+    const configured = await readCustomerDocumentTypes({ ...services.docTypes, defaults: { ...services.docTypes.defaults, MandatoryDocTypes: ["D01", "D02"] } });
+    assert.deepEqual(configured.types.filter((t) => t.required).map((t) => t.label), ["PAN card", "Aadhaar card"]);
     // No category configured: a 503 naming the setting.
     await assert.rejects(readCustomerDocumentTypes({ ...services.docTypes, defaults: {} }), (e) => e.status === 503 && /CustomerCategory/.test(e.message));
   });

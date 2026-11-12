@@ -67,6 +67,16 @@ export const percentAmount = (rate, principal) => {
     p = Number(principal);
   return r != null && r > 0 && Number.isFinite(p) && p > 0 ? indian(round2((p * r) / 100)) : "";
 };
+/* A flat fee as a percentage of the same principal a percentage fee is of (human, 2026-11-11:
+   "when the user enters a Flat Value, also display the corresponding Percentage"): amount ÷
+   principal × 100, up to 4 decimals ("1", "0.0333"); "" while either is missing or not above 0.
+   Shown only: SAP's T005 keeps the amount, and the amount stays what was typed. */
+export const flatPercent = (amount, principal) => {
+  const a = parseAmount(amount ?? "").value,
+    p = Number(principal);
+  if (!(a > 0) || !Number.isFinite(p) || !(p > 0)) return "";
+  return String(Math.round(((a * 100) / p) * 10000) / 10000);
+};
 /* SAP's fee table (ZFS_LAS_WEB_T005) holds one fee per sanction or drawdown. */
 export const MAX_FEES = 1;
 
@@ -166,9 +176,9 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
     });
     if (next.some((r, i) => r !== latest.current[i] && (r.amount !== latest.current[i].amount || r.date !== latest.current[i].date))) change(next);
   }, [principalValue, fallbackDate, rows.map((r) => `${r.key}:${r.basis}:${r.rate}:${r.date}:${r.dateManual ? 1 : 0}`).join("|")]);
-  /* The Rate column only while a fee is a percentage (human, 2026-11-04): with every fee a flat
-     amount it is not there. */
-  const showRate = rows.some((r) => r.basis === "percent");
+  /* The Rate column is always there (human, 2026-11-11): typed for a percentage fee, worked out
+     from the amount for a flat one. */
+  const showRate = true;
   const toggle = (key) =>
     setMarked((m) =>
       m.includes(key) ? m.filter((k) => k !== key) : [...m, key],
@@ -196,7 +206,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
               <th style={cell}>Flow Type *</th>
               <th style={{ ...cell, width: "19%" }}>Basis</th>
               {showRate && (
-                <th style={{ ...cell, width: "11%" }} className="numeric" data-tip="The percentage of the principal, e.g. 1.5">
+                <th style={{ ...cell, width: "11%" }} className="numeric" data-tip="The percentage of the principal: typed for a percentage fee, worked out from the amount for a flat one">
                   Rate (%)
                 </th>
               )}
@@ -257,7 +267,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                   </td>
                   {showRate && (
                     <td style={cell}>
-                      {r.basis === "percent" && (
+                      {r.basis === "percent" ? (
                         <input
                           className="amount"
                           inputMode="decimal"
@@ -265,6 +275,23 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                           placeholder="e.g. 1.5"
                           value={r.rate}
                           onChange={(e) => set(r.key, { rate: e.target.value.replace(/[^\d.%]/g, "") })}
+                          style={{ width: "100%", minWidth: 0 }}
+                        />
+                      ) : (
+                        // A flat fee's percentage: worked out, never typed or saved.
+                        <input
+                          className="amount"
+                          aria-label={`Calculated rate (%), fee ${i + 1}`}
+                          readOnly
+                          aria-readonly="true"
+                          tabIndex={-1}
+                          placeholder="—"
+                          value={flatPercent(r.amount, principalValue) ? `${flatPercent(r.amount, principalValue)}%` : ""}
+                          title={
+                            principalValue > 0
+                              ? `Amount ÷ ${indian(principalValue)} × 100`
+                              : "Enter the principal first: the percentage is of it."
+                          }
                           style={{ width: "100%", minWidth: 0 }}
                         />
                       )}

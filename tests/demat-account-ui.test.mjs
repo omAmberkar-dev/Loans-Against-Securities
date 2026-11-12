@@ -342,7 +342,9 @@ test("step 1 has a Demat Account Details section just after the customer informa
   // One account number is sent; the confirmation never leaves the screen.
   assert.equal(values.accountNumber, VALID.accountNumber);
   assert.ok(!("confirmAccountNumber" in values), "the confirmation is not sent");
-  assert.equal(a.submits[0].documents, undefined, "no file goes with the request itself");
+  // Only the files' names and sizes go with the request, for the server's mandatory-document
+  // check (human, 2026-11-11); the files themselves go to SAP DMS once it is saved.
+  assert.deepEqual(a.submits[0].documents, { D01: [{ name: "pan.pdf", size: 12 }] }, "names only, no file content");
   // Once SAP has the request's id, the file is uploaded for it, and the confirmation says so.
   await a.until(() => a.uploads.length === 1, "the document uploaded");
   assert.deepEqual([a.uploads[0].requestId, a.uploads[0].docType, a.uploads[0].fileName], ["CR00000001", "D01", "pan.pdf"]);

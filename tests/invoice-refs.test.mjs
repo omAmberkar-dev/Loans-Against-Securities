@@ -269,7 +269,7 @@ test("Invoicing: blocked flows say why they cannot be picked; an invoiced group'
   // To Be Invoiced: the checkboxes are disabled, and the screen says why.
   await until(() => /2 flows of 2 cannot be selected: SAP blocks them for posting \(block reason 3/.test(doc.body.textContent), "blocked note");
   assert.ok([...doc.querySelectorAll(".inv-data tbody input[type=checkbox]")].every((c) => c.disabled));
-  assert.ok([...doc.querySelectorAll("button")].find((b) => /^Post to Finance/.test(b.textContent.trim())).disabled);
+  assert.ok([...doc.querySelectorAll("button")].find((b) => /^Approve Finance/.test(b.textContent.trim())).disabled);
 
   // Invoiced: PDF shows the group's invoices (its dues; the fee alone) in a viewer, with the
   // customer's details from SAP; nothing is downloaded until Download.

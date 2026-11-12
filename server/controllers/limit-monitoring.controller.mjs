@@ -8,12 +8,15 @@
  *                                        (refused before the run time; 409 while one is under
  *                                        way). Today's snapshot is captured once: running again
  *                                        sends only what is still owed, never a duplicate
+ *   POST /api/limit-monitoring/report-run  the Limit Monitoring Report was run: today's alert for
+ *                                        each facility below its sanctioned amount, sent at once,
+ *                                        once a day per facility (human, 2026-11-11)
  *
  * permissions.mjs, as collateral monitoring: collateralMonitorView reads, collateralMonitorRun
  * runs; only collateralMonitorEmails sees a customer's e-mail address (masked for the others).
  */
 import { sendJson } from "../http/response.mjs";
-import { limitMonitoringView, runLimitMonitoring } from "../integrations/limit-monitor.mjs";
+import { limitMonitoringView, notifyLimitReport, runLimitMonitoring } from "../integrations/limit-monitor.mjs";
 import { maskEmail } from "../services/collateral-monitoring.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 
@@ -37,4 +40,12 @@ export async function postLimitMonitoringEodRun({ res, user }) {
   const { run } = await runLimitMonitoring({ trigger: "manual", by: user.username });
   const { results, ...rest } = run;
   return sendJson(res, 200, { ok: true, run: { ...rest, due: results.filter((r) => r.due).length, facilities: results.length } });
+}
+
+/* POST /api/limit-monitoring/report-run — anyone who may see the report runs it; the e-mails go
+   once per facility per day whoever runs it (limit-monitor.mjs notifyLimitReport). */
+export async function postLimitReportRun({ res, user }) {
+  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see limit monitoring.`, 403);
+  const out = await notifyLimitReport({ by: user.username });
+  return sendJson(res, 200, { ok: true, ...out, sent: out.sent.map((x) => ({ ...x })) });
 }

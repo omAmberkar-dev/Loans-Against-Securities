@@ -278,18 +278,18 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   await until(() => feeRows().length === 1 && !feeRows()[0].querySelector('input[type="checkbox"]').checked, "row cleared, still there");
   // Only Flow Type, Amount and Date are typed: no direction or currency input.
   const feeHeads = () => [...dialog().querySelectorAll('table[aria-label="Fee/Charges"] th')].map((th) => th.textContent.trim());
-  // Rate (%) only while a fee is a percentage of the principal (human, 2026-11-04).
-  assert.deepEqual(feeHeads(), ["", "Flow Type *", "Basis", "Amount (₹) *", "Date *"]);
+  // Rate (%) always (human, 2026-11-11): typed for a percentage fee, worked out for a flat one.
+  assert.deepEqual(feeHeads(), ["", "Flow Type *", "Basis", "Rate (%)", "Amount (₹) *", "Date *"]);
+  assert.ok(dialog().querySelector('input[aria-label="Calculated rate (%), fee 1"]').readOnly, "a flat fee's rate is worked out");
   const basis = (v) => {
     const el = dialog().querySelector('select[aria-label="Basis, fee 1"]');
     Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, "value").set.call(el, v);
     el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   };
   basis("percent");
-  await until(() => feeHeads().includes("Rate (%)"), "the Rate column with a percentage fee");
-  assert.deepEqual(feeHeads(), ["", "Flow Type *", "Basis", "Rate (%)", "Amount (₹) *", "Date *"]);
+  await until(() => dialog().querySelector('input[aria-label="Rate (%), fee 1"]'), "the typed rate with a percentage fee");
   basis("flat");
-  await until(() => !feeHeads().includes("Rate (%)"), "no Rate column with flat fees only");
+  await until(() => dialog().querySelector('input[aria-label="Calculated rate (%), fee 1"]'), "the worked-out rate with a flat fee");
   // Code and SAP's description shown ("1901 - Loan: Processing Fees"), only the code kept.
   const feeType = (n) => dialog().querySelector(`.combo-trigger[aria-label="Flow Type, fee ${n}"]`);
   await until(() => feeType(1) && !feeType(1).disabled, "fee flow types loaded");

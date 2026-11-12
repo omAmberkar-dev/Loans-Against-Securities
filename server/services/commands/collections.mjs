@@ -8,6 +8,7 @@
  */
 import { businessDate } from "../calendar.mjs";
 import { DomainError } from "../errors.mjs";
+import { normalizeUtr, utrProblem } from "../utr-rules.mjs";
 import { accrue, allocate, issueInvoice, journal } from "../ledger.mjs";
 import {
   COLLECTION_PURPOSES,
@@ -203,7 +204,9 @@ export const collectionsCommands = {
     check(String(r.createdBy || "").toLowerCase() === String(u.username || "").toLowerCase(), "Only the maker who raised this receipt can edit and resubmit it.");
     r.purpose = oneOf(COLLECTION_PURPOSES, b.purpose, "Purpose of Collection");
     r.utrType = oneOf(UTR_TYPES, b.utrType, "UTR Type");
-    r.utrNo = required(b.utrNo, "UTR No.");
+    r.utrNo = normalizeUtr(required(b.utrNo, "UTR No."));
+    // The UTR's format by its type (human, 2026-11-11; utr-rules.mjs), as a new receipt's.
+    check(!utrProblem(r.utrType, r.utrNo), utrProblem(r.utrType, r.utrNo));
     check(r.utrNo.length <= MAX_UTR_LENGTH, `UTR No. may have at most ${MAX_UTR_LENGTH} characters.`);
     r.amount = round(number(b.amount, 0.01));
     check(r.amount <= MAX_RECEIPT_AMOUNT, `Receipt Amount may be at most ${MAX_RECEIPT_AMOUNT.toLocaleString("en-IN")}.`);
@@ -248,7 +251,7 @@ export const collectionsCommands = {
     check(typeof b.companyCode === "string" && b.companyCode.trim(), "Select the company code.");
     check(/^\d{4}-\d{2}-\d{2}$/.test(String(b.prepaymentDate || "")), "Select the prepayment date.");
     check(String(b.disbursementNo ?? "").trim(), "A prepayment needs its disbursement.");
-    check(["01", "03"].includes(b.prepaymentType), "Please select Prepayment Type.");
+    check(["01", "03"].includes(b.prepaymentType), "The Prepayment Type is missing: enter the Prepayment Amount, which sets it.");
     check(!b.allocations || Array.isArray(b.allocations), "The custom allocation is not a list.");
     return `Prepayment ${b.companyCode} ${b.disbursementNo}`;
   },

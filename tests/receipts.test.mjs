@@ -50,7 +50,7 @@ const row = (d, over = {}) => ({
   disbursement: d.id,
   purpose: "01",
   utrType: "R",
-  utrNo: "UTR0001",
+  utrNo: "HDFCR52026111100000001",
   date: today(),
   amount: 1000,
   ...over,
@@ -98,9 +98,9 @@ test("a maker submits several receipts at once: each its own awaiting record wit
   const { d } = facility(s);
   const before = s.receipts.length;
   const { id } = submit(s, [
-    row(d, { utrNo: "UTR-A", purpose: "01", utrType: "R", amount: 1000 }),
-    row(d, { utrNo: "UTR-B", purpose: "08", utrType: "F", amount: 2500.5 }),
-    row(d, { utrNo: "UTR-C", purpose: "02", utrType: "O", amount: 300 }),
+    row(d, { utrNo: "HDFCR52026111100000101", purpose: "01", utrType: "R", amount: 1000 }),
+    row(d, { utrNo: "UTRB0002", purpose: "08", utrType: "F", amount: 2500.5 }),
+    row(d, { utrNo: "UTRC0003", purpose: "02", utrType: "O", amount: 300 }),
   ]);
   const ids = id.split(", ");
   assert.equal(ids.length, 3);
@@ -124,13 +124,13 @@ test("a submission is whole or nothing, and every bad entry is named", () => {
   assert.throws(
     () =>
       submit(s, [
-        row(d, { utrNo: "GOOD-1" }),
-        row(d, { utrNo: "BAD-2", purpose: "1" }), // not the code "01"
-        row(d, { utrNo: "BAD-3", utrType: "RTGS" }), // a description, not the code
-        row(d, { utrNo: "BAD-4", amount: 0 }),
-        row(d, { utrNo: "BAD-5", date: "not-a-date" }),
+        row(d, { utrNo: "HDFCR52026111100000011" }),
+        row(d, { utrNo: "HDFCR52026111100000012", purpose: "1" }), // not the code "01"
+        row(d, { utrNo: "HDFCR52026111100000013", utrType: "RTGS" }), // a description, not the code
+        row(d, { utrNo: "HDFCR52026111100000014", amount: 0 }),
+        row(d, { utrNo: "HDFCR52026111100000015", date: "not-a-date" }),
         row(d, { utrNo: "" }),
-        row(d, { utrNo: "GOOD-1" }), // the same UTR twice in one submission
+        row(d, { utrNo: "HDFCR52026111100000011" }), // the same UTR twice in one submission
       ]),
     (e) =>
       /Receipt 2: Purpose of Collection "1" is not one of the listed values\./.test(e.message) &&
@@ -138,7 +138,7 @@ test("a submission is whole or nothing, and every bad entry is named", () => {
       /Receipt 4:/.test(e.message) &&
       /Receipt 5:/.test(e.message) &&
       /Receipt 6: UTR No\. is required\./.test(e.message) &&
-      /Receipt 7: UTR No\. GOOD-1 has already been recorded\./.test(e.message) &&
+      /Receipt 7: UTR No\. HDFCR52026111100000011 has already been recorded\./.test(e.message) &&
       !/Receipt 1:/.test(e.message),
   );
   // The valid first entry was not stored either.
@@ -150,7 +150,7 @@ test("a receipt may be dated in the future", () => {
   const s = seed();
   const { d } = facility(s);
   const later = new Date(Date.parse(today()) + 30 * 86400000).toISOString().slice(0, 10);
-  const { id } = submit(s, [row(d, { utrNo: "FUTURE-1", date: later })]);
+  const { id } = submit(s, [row(d, { utrNo: "HDFCR52026111100000021", date: later })]);
   assert.equal(s.receipts.find((r) => r.id === id).date, later);
 });
 
@@ -171,7 +171,7 @@ test("Sanction is required and Disbursement optional; a receipt stored without a
   const s = seed();
   const { d } = facility(s);
   // A sanction with no disbursement: allocated on the sanction as before.
-  const onSanction = submit(s, [row(d, { utrNo: "S-1", disbursement: "" })]).id;
+  const onSanction = submit(s, [row(d, { utrNo: "HDFCR52026111100000031", disbursement: "" })]).id;
   const r1 = s.receipts.find((r) => r.id === onSanction);
   assert.deepEqual([r1.proposalId, r1.sanctionNo, r1.disbursementId, r1.disbursementNo], ["P2026-001", "100352", "", ""]);
   tx(s, checker, "receiptApprove", { id: onSanction });
@@ -179,11 +179,11 @@ test("Sanction is required and Disbursement optional; a receipt stored without a
   assert.equal(s.receipts.find((r) => r.id === onSanction).status, "Allocated");
 
   // No sanction: refused (human, 2026-11-11: receipts are taken against a sanction's invoiced dues).
-  assert.throws(() => submit(s, [row(d, { utrNo: "S-2", sanctionNo: "", disbursement: undefined })]), /Receipt 1: Sanction is required/);
-  assert.throws(() => submit(s, [row(d, { utrNo: "S-3", sanctionNo: "" })]), /Sanction is required/);
+  assert.throws(() => submit(s, [row(d, { utrNo: "HDFCR52026111100000032", sanctionNo: "", disbursement: undefined })]), /Receipt 1: Sanction is required/);
+  assert.throws(() => submit(s, [row(d, { utrNo: "HDFCR52026111100000033", sanctionNo: "" })]), /Sanction is required/);
 
   // One stored before the rule, with no sanction, is approved but cannot be allocated.
-  const legacy = submit(s, [row(d, { utrNo: "S-4", disbursement: "" })]).id;
+  const legacy = submit(s, [row(d, { utrNo: "HDFCR52026111100000034", disbursement: "" })]).id;
   Object.assign(s.receipts.find((r) => r.id === legacy), { proposalId: null, sanctionNo: "" });
   tx(s, checker, "receiptApprove", { id: legacy });
   assert.throws(() => tx(s, checker, "receiptAllocate", { id: legacy }), /has no sanction, so it cannot be allocated/);
@@ -207,7 +207,7 @@ test("only a maker submits; only a checker decides; only a checker allocates", (
   assert.throws(() => tx(s, checker, "receiptAllocate", { id }), /already been allocated/);
   assert.throws(() => tx(s, maker, "receiptAllocate", { id }), /role cannot/);
   // Admin holds both roles, as for every other checker command.
-  const second = submit(s, [row(d, { utrNo: "UTR0002" })]).id;
+  const second = submit(s, [row(d, { utrNo: "HDFCR52026111100000002" })]).id;
   tx(s, checker, "receiptApprove", { id: second });
   tx(s, admin, "receiptAllocate", { id: second });
 });
@@ -215,7 +215,7 @@ test("only a maker submits; only a checker decides; only a checker allocates", (
 test("a pending or rejected receipt cannot be allocated; approval and rejection happen once", () => {
   const s = seed();
   const { d } = facility(s);
-  const pending = submit(s, [row(d, { utrNo: "P-1" })]).id;
+  const pending = submit(s, [row(d, { utrNo: "HDFCR52026111100000041" })]).id;
   assert.throws(() => tx(s, checker, "receiptAllocate", { id: pending }), /Only an approved receipt/);
   assert.equal(s.receipts.find((r) => r.id === pending).status, "Pending");
 
@@ -223,7 +223,7 @@ test("a pending or rejected receipt cannot be allocated; approval and rejection 
   assert.throws(() => tx(s, checker, "receiptApprove", { id: pending }), /already been processed/);
   assert.throws(() => tx(s, checker, "receiptReject", { id: pending, reason: "late" }), /already been processed/);
 
-  const bad = submit(s, [row(d, { utrNo: "R-1" })]).id;
+  const bad = submit(s, [row(d, { utrNo: "HDFCR52026111100000051" })]).id;
   assert.throws(() => tx(s, checker, "receiptReject", { id: bad, reason: "  " }), /Rejection reason is required/);
   tx(s, checker, "receiptReject", { id: bad, reason: "UTR not on the statement" });
   const rejected = s.receipts.find((r) => r.id === bad);
@@ -231,7 +231,7 @@ test("a pending or rejected receipt cannot be allocated; approval and rejection 
   assert.throws(() => tx(s, checker, "receiptAllocate", { id: bad }), /Only an approved receipt/);
   assert.throws(() => tx(s, checker, "receiptApprove", { id: bad }), /already been processed/);
   // A rejected receipt's UTR may be entered again.
-  submit(s, [row(d, { utrNo: "R-1" })]);
+  submit(s, [row(d, { utrNo: "HDFCR52026111100000051" })]);
 });
 
 test("maker and checker must be different people", () => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   base64Bytes, baseName, docNumberProblem, documentFileProblem, documentsLocked, maxFiles, mimeTypeOf, requestIdProblem, toSapBase64,
-  typeLabel, viewMode,
+  mandatoryMessage, missingMandatory, typeLabel, viewMode,
 } from "../server/services/customer-document-rules.mjs";
 import { assertValidRequest } from "../server/services/vendor-request.mjs";
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
@@ -72,4 +72,34 @@ test("Send request still accepts named files keyed by SAP's type codes, within e
   assert.throws(() => assertValidRequest({ values, documents: { D06: named(4) } }), /at most 3 file/);
   assert.throws(() => assertValidRequest({ values, documents: { pan: named(1) } }), /Unknown document type: pan/);
   assert.throws(() => assertValidRequest({ values, documents: { D02: [{ name: "x.exe", size: 10 }] } }), /only PDF, JPG or PNG/);
+});
+
+test("PAN card and Aadhaar card are mandatory (human, 2026-11-11): the form names what is missing, the server refuses it", () => {
+  const types = [
+    { code: "D01", label: "PAN card", required: true },
+    { code: "D02", label: "Aadhaar card", required: true },
+    { code: "D06", label: "Other supporting documents", required: false },
+  ];
+  // The screen's draft: an entry marked for removal is no file.
+  assert.deepEqual(missingMandatory(types, {}).map((t) => t.code), ["D01", "D02"]);
+  assert.deepEqual(missingMandatory(types, { D01: [{ key: 1, file: {} }] }).map((t) => t.code), ["D02"]);
+  assert.deepEqual(missingMandatory(types, { D01: [{ key: 1, saved: {}, remove: true }], D02: [{ key: 2, file: {} }] }).map((t) => t.code), ["D01"]);
+  assert.deepEqual(missingMandatory(types, { D01: [{ key: 1, file: {} }], D02: [{ key: 2, saved: {} }] }), []);
+  assert.equal(mandatoryMessage(types.slice(0, 2)), "Attach the PAN card and the Aadhaar card before sending the request: they are mandatory.");
+  assert.equal(mandatoryMessage(types.slice(1, 2)), "Attach the Aadhaar card before sending the request: it is mandatory.");
+
+  const values = {
+    ...emptyRequest(),
+    vendorLegalName: "Acme Industries Private Limited", vendorPhone: "9876543210", vendorEmail: "customer@acme.example",
+    vendorType: "Organization", yearEstablished: "2014", registrationNumber: "U12345MH2014PTC12", cin: "U12345MH2014PTC123456", pan: "ABCDE1234F",
+    registeredAddress1: "Plot 12, MIDC, Andheri East", registeredCity: "Mumbai", registeredState: "Maharashtra",
+    registeredPostalCode: "400093", accountHolderName: "Acme", bankName: "HDFC Bank", branchName: "Andheri East",
+    accountNumber: "123456789012", ifsc: "HDFC0001234", accurateDeclaration: true, termsDeclaration: true,
+  };
+  const one = [{ name: "f.pdf", size: 10 }];
+  const required = ["D01", "D02"];
+  assert.throws(() => assertValidRequest({ values }, { required }), (e) => e.status === 400 && /\(D01, D02\)/.test(e.message));
+  assert.throws(() => assertValidRequest({ values, documents: { D01: one } }, { required }), /\(D02\)/);
+  assert.throws(() => assertValidRequest({ values, documents: { D02: one } }, { required }), /\(D01\)/);
+  assert.doesNotThrow(() => assertValidRequest({ values, documents: { D01: one, D02: one } }, { required }));
 });

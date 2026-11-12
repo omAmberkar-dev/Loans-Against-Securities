@@ -21,6 +21,7 @@
  * tests/receipts.test.mjs checks the two agree.
  */
 import { DomainError } from "./errors.mjs";
+import { normalizeUtr, utrProblem } from "./utr-rules.mjs";
 import { date as isoDate, id, number, round, today } from "./validation.mjs";
 
 export const UTR_TYPES = [
@@ -87,7 +88,10 @@ export function buildReceipt(s, u, row, batchId, seen) {
   const disbursementId = optional(row?.disbursement);
   const purpose = oneOf(COLLECTION_PURPOSES, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
-  const utrNo = required(row.utrNo, "UTR No.");
+  const utrNo = normalizeUtr(required(row.utrNo, "UTR No."));
+  // The UTR's format by its type (human, 2026-11-11; utr-rules.mjs), within SAP's 22.
+  const utrBad = utrProblem(utrType, utrNo);
+  if (utrBad) throw new DomainError(utrBad);
   if (utrNo.length > MAX_UTR_LENGTH) throw new DomainError(`UTR No. may have at most ${MAX_UTR_LENGTH} characters.`);
   const when = isoDate(row.date);
   // A future Receipt Date is accepted (human, 2026-10-13): e.g. a post-dated cheque.

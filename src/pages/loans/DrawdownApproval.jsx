@@ -28,6 +28,7 @@ import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
+import { repaymentTypeName } from "./drawdownCodes.js";
 import { RepaymentScheduleEditor, scheduleEntries } from "./RepaymentSchedule.jsx";
 
 const DASH = "–";
@@ -137,10 +138,11 @@ function DrawdownApprovalBody({ d, canDecide }) {
           title: "Principal Repayment Schedule",
           content: (
             <section className="detail-section">
-              <h3>Principal Repayment Schedule{d.repaymentType ? ` (${d.repaymentType})` : ""}</h3>
+              <h3>Principal Repayment Schedule{d.repaymentType ? ` (${repaymentTypeName(d.repaymentType)})` : ""}</h3>
               <div className="detail-section-body">
                 {d.repaymentType ? (
                   <RepaymentScheduleEditor
+                    interest={{ rate: Number(d.rate) || 0, frequency: d.frequency, calcMethod: d.interestCalc, category: d.interestCategory }}
                     type={d.repaymentType}
                     frequency={d.repaymentFreq}
                     amount={Number(d.amount) || 0}
@@ -202,7 +204,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
               <Item label="Product Type">{d.productType ? `${d.productType}${productName ? ` – ${productName}` : ""}` : DASH}</Item>
               <Item label="Start Date">{dmy(d.startDate)}</Item>
               <Item label="End Date">{dmy(d.endDate)}</Item>
-              <Item label="Principal Repayment Type">{shown(d.repaymentType)}</Item>
+              <Item label="Principal Repayment Type">{shown(repaymentTypeName(d.repaymentType))}</Item>
               {[REPAYMENT.installment, REPAYMENT.emi].includes(d.repaymentType) && (
                 <Item label="Principal Repayment Frequency">{shown(d.repaymentFreq)}</Item>
               )}

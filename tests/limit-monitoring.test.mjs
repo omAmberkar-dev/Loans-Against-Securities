@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ALERT_STATUS, limitConfig, limitScheduleCheck, runLimitMonitoring } from "../server/integrations/limit-monitor.mjs";
+import { ALERT_STATUS, SAME_DAY, limitConfig, limitScheduleCheck, notifyLimitReport, runLimitMonitoring } from "../server/integrations/limit-monitor.mjs";
 import { alertDue, breached, eodSnapshot } from "../server/services/limit-monitoring.mjs";
 import { limitAlertEmail } from "../server/services/limit-alert-email.mjs";
 import { limitRecords } from "../src/pages/reports/limitMonitoring/records.js";
 import { facilitiesOf } from "../src/pages/reports/limitMonitoring/model.js";
+import { actionLinks, actionTab, parseActionTab } from "../src/pages/reports/limitMonitoring/actionLinks.js";
 
 /*
  * Limit monitoring's end-of-day alert (human, 2026-11-04): an e-mail when Sanctioned Amount >
@@ -86,6 +87,9 @@ function monitor({ emails = "on", send, emailOf, config = {} } = {}) {
       return m;
     },
     run: (date, time) => runLimitMonitoring({ trigger: "test", by: "tester" }, deps(at(date, time))),
+    // The Limit Monitoring Report run (human, 2026-11-11): today's alerts at once.
+    report: (date, time = "11:00") => notifyLimitReport({ by: "tester" }, deps(at(date, time))),
+    deps: (date, time = "11:00") => deps(at(date, time)),
     store: () => JSON.parse(readFileSync(file, "utf8")),
     close: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -315,4 +319,98 @@ test("the e-mail refuses to go with a field it cannot fill", () => {
   assert.equal(limitAlertEmail(d).subject, "Action Required: Collateral Value Monitoring Alert – Facility 100091");
   assert.throws(() => limitAlertEmail({ ...d, window: d.window.slice(0, 2) }), (e) => e.status === 422 && /three EOD/.test(e.message));
   assert.throws(() => limitAlertEmail({ ...d, customerName: "" }), (e) => e.status === 422 && /Customer Name/.test(e.message));
+});
+
+test("the report run (human, 2026-11-11): today's alert at once, before the EOD time, once per facility per day", async (t) => {
+  const m = monitor();
+  t.after(m.close);
+  m.on(MON, [["100091", SANCTION, BELOW], ["100092", SANCTION, ABOVE]]);
+  // 11:00 IST, long before the EOD run: sent now, only for the facility below its sanctioned amount.
+  const first = await m.report(MON);
+  assert.equal(first.raised, 1);
+  assert.deepEqual(first.sent.map((x) => [x.facilityId, x.status]), [["100091", "Accepted by mail server"]]);
+  assert.equal(m.sent.length, 1);
+  const mail = m.sent[0];
+  assert.equal(mail.to, "c70000100091@example.com");
+  assert.equal(mail.subject, "Action Required: Collateral Value Monitoring Alert – Facility 100091");
+  assert.match(mail.text, /as of the Limit Monitoring Report run on 02-11-2026, the updated maximum loan amount associated with your facility is below the sanctioned amount/);
+  assert.match(mail.text, /Monday 02-11-2026 Updated Max Loan Amount: ₹9,00,000\.00/);
+  // Run again the same day (another user, a Refresh): nothing new.
+  const again = await m.report(MON, "15:00");
+  assert.equal(again.raised, 0);
+  assert.deepEqual(again.sent, []);
+  assert.equal(m.sent.length, 1, "no duplicate");
+  // The next day is its own event.
+  m.on(TUE, [["100091", SANCTION, BELOW]]);
+  await m.report(TUE);
+  assert.equal(m.sent.length, 2);
+  const alerts = m.store().alerts.filter((a) => a.kind === SAME_DAY);
+  assert.deepEqual(alerts.map((a) => [a.facilityId, a.raisedOn, a.status]).sort(), [["100091", MON, ALERT_STATUS.accepted], ["100091", TUE, ALERT_STATUS.accepted]]);
+});
+
+test("the report run's alerts stay apart from the EOD three-day alert: neither stands in for the other", async (t) => {
+  const m = monitor();
+  t.after(m.close);
+  m.on(MON, [["100091", SANCTION, BELOW]]).on(TUE, [["100091", SANCTION, BELOW]]).on(WED, [["100091", SANCTION, BELOW]]);
+  for (const d of [MON, TUE, WED]) await m.report(d);
+  assert.equal(m.sent.length, 3, "one report alert a day");
+  for (const d of [MON, TUE, WED]) await m.run(d);
+  // The EOD breach of three days still raises and sends its own alert, once.
+  assert.equal(m.sent.length, 4);
+  assert.match(m.sent[3].text, /three consecutive End-of-Day monitoring cycles/);
+  // A report alert not sent (e-mails off) is never picked up by a later EOD run.
+  const off = monitor({ emails: "off" });
+  t.after(off.close);
+  off.on(MON, [["100093", SANCTION, BELOW]]).on(TUE, [["100093", SANCTION, ABOVE]]);
+  const r = await off.report(MON);
+  assert.equal(r.sent[0].status, "Not sent");
+  await off.run(TUE);
+  const alert = off.store().alerts.find((a) => a.kind === SAME_DAY);
+  assert.equal(alert.attempts.length, 1, "EOD did not try it");
+});
+
+test("consecutiveDays 1 (human, 2026-11-11, for testing): the EOD e-mail goes the first day a facility is short, once per shortfall", async (t) => {
+  const m = monitor({ config: { consecutiveDays: 1 } });
+  t.after(m.close);
+  m.on(MON, [["100094", SANCTION, BELOW]]).on(TUE, [["100094", SANCTION, BELOW]]);
+  await m.run(MON);
+  assert.equal(m.sent.length, 1, "on the first day");
+  assert.match(m.sent[0].text, /was below the sanctioned amount at the End-of-Day monitoring cycle of 02-11-2026/);
+  assert.match(m.sent[0].text, /Monday 02-11-2026 EOD Updated Max Loan Amount: ₹9,00,000\.00/);
+  await m.run(TUE);
+  assert.equal(m.sent.length, 1, "the same shortfall is not alerted again");
+});
+
+test("a report alert not sent for a missing setting goes on the next run of the report once it is set, still only once", async (t) => {
+  const m = monitor({ emails: "off" });
+  t.after(m.close);
+  m.on(MON, [["100095", SANCTION, BELOW]]);
+  assert.equal((await m.report(MON, "10:00")).sent[0].status, "Not sent");
+  assert.equal(m.sent.length, 0);
+  // The setting is fixed: the next run sends it, and a run after that sends nothing new.
+  const on = { ...m, report: (date, time) => notifyLimitReport({ by: "tester" }, { ...m.deps(date, time), env: { LIMIT_MONITOR_EMAILS: "on" } }) };
+  assert.equal((await on.report(MON, "10:05")).sent[0].status, "Accepted by mail server");
+  assert.equal(m.sent.length, 1);
+  assert.deepEqual((await on.report(MON, "10:10")).sent, []);
+  assert.equal(m.sent.length, 1, "never twice");
+});
+
+test("the alert e-mail carries the report's three options as links to the facility in LAS (human, 2026-11-11)", async (t) => {
+  // The format the report reads back: #limits/<action>.<company code>.<facility>.
+  assert.equal(actionTab("pledge", "9990", "100105"), "pledge.9990.100105");
+  assert.deepEqual(parseActionTab("prepayment.9990.100105"), { id: "prepayment", companyCode: "9990", facilityId: "100105" });
+  assert.equal(parseActionTab("delete.9990.100105"), null, "only the three actions");
+  assert.equal(actionTab("sell", "99/90", "1"), "", "nothing that could break out of the link");
+  assert.deepEqual(actionLinks("", "9990", "100105"), [], "no address, no links");
+
+  const m = monitor();
+  t.after(m.close);
+  m.on(MON, [["100096", SANCTION, BELOW]]);
+  await notifyLimitReport({ by: "tester" }, { ...m.deps(MON), appUrl: () => "https://las.example.com/" });
+  const mail = m.sent[0];
+  for (const [label, action] of [["Do Prepayment", "prepayment"], ["Pledge Extra Collateral", "pledge"], ["Authority to Sell the Collateral", "sell"]]) {
+    const url = `https://las.example.com/#limits/${action}.9990.100096`;
+    assert.ok(mail.text.includes(`${label}: ${url}`), label);
+    assert.ok(mail.html.includes(`href="${url}"`) && mail.html.includes(`>${label}</a>`), label + " button");
+  }
 });

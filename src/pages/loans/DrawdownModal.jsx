@@ -10,7 +10,7 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
 import { date, localDay } from "../../utils/format.js";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, labelOf } from "./drawdownCodes.js";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, REPAYMENT_TYPE_OPTIONS, labelOf } from "./drawdownCodes.js";
 import { RepaymentScheduleEditor, scheduleEntries, scheduleProblem, serializeSchedule } from "./RepaymentSchedule.jsx";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
@@ -112,6 +112,13 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const periodic = repayment === REPAYMENT.installment || repayment === REPAYMENT.emi;
   const rateValue = Number(form.rate.trim().replace(/%$/, "")) || 0;
   const scheduleTerms = {
+    // The drawdown's interest, shown with the principal (human, 2026-11-11).
+    interest: {
+      rate: rateValue,
+      frequency: labelOf(FREQUENCIES, form.frequency),
+      calcMethod: labelOf(CALC_METHODS, form.calcMethod),
+      category: labelOf(INTEREST_CATEGORIES, form.interestCategory),
+    },
     type: repayment,
     frequency: periodic ? labelOf(REPAYMENT_FREQUENCIES, form.repaymentFreq) : "",
     amount: amount.value,
@@ -304,7 +311,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             </Field>
             <Field size="xs" label="Currency" value={facility.currency} readOnly />
             <Field size="md" label="Principal Repayment Type" required>
-              <Combo label="Principal Repayment Type" options={REPAYMENT_TYPES} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
+              <Combo label="Principal Repayment Type" options={REPAYMENT_TYPE_OPTIONS} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
               {err("repaymentType")}
             </Field>
             {periodic && (

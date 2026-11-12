@@ -12,8 +12,12 @@ import {
   allocateDues,
   availableExcess,
   eligible,
+  FULL,
+  PARTIAL,
   gstOn,
+  outstandingPrincipal,
   parseAmount,
+  prepaymentTypeOf,
   receiptView,
   settlement,
   workOut,
@@ -90,6 +94,20 @@ test("the Prepayment Date cannot be before the last due receipts paid; Total dri
   assert.equal(w.prepay, 1018000 - 15254 - 2746);
   assert.match(w.warning, /already allocated to dues up to 01-11-2026/);
   assert.ok(w.problems.some((p) => /already allocated/.test(p)));
+});
+
+test("the Prepayment Type is the amount's (human, 2026-11-11): Full at the actual outstanding principal or more, Partial below", () => {
+  // Two of the twelve dues already part paid: outstanding is what is left, not the amount drawn.
+  const flows = twelve.map((f, i) => (i < 2 ? { ...f, allocated: 40000 * 100, balance: 60000 * 100 } : f));
+  const out = outstandingPrincipal(flows, D);
+  assert.equal(out, (12 * 100000 - 2 * 40000) * 100);
+  assert.equal(prepaymentTypeOf(out, out), FULL);
+  assert.equal(prepaymentTypeOf(out + 100, out), FULL);
+  assert.equal(prepaymentTypeOf(out - 1, out), PARTIAL);
+  // The original drawdown (12,00,000) is not the measure: 11,20,000 already clears it.
+  assert.equal(prepaymentTypeOf(1120000 * 100, out), FULL);
+  assert.equal(prepaymentTypeOf(0, out), "");
+  assert.equal(prepaymentTypeOf(100, 0), "", "nothing outstanding");
 });
 
 test("a disbursement is offered only with principal ahead and excess to fund it", () => {

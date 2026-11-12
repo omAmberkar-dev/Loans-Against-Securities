@@ -62,8 +62,10 @@ function assertValidDocuments(documents) {
   }
 }
 
-/* Throws a 400 DomainError naming the first thing wrong with the request. */
-export function assertValidRequest({ values, documents }) {
+/* Throws a 400 DomainError naming the first thing wrong with the request. `required`: the
+   document type codes the request must name a file of (lasDocTypes MandatoryDocTypes, human
+   2026-11-11), checked after the form's own fields. */
+export function assertValidRequest({ values, documents }, { required = [] } = {}) {
   if (!values || typeof values !== "object") throw new DomainError("Request body must contain the form values.");
   // Each refusal names its form field, so the screen can take the user to it.
   const [first] = Object.entries(validateVendorRequest(values));
@@ -75,4 +77,7 @@ export function assertValidRequest({ values, documents }) {
   if (!values.accurateDeclaration || !values.termsDeclaration)
     throw new DomainError("Confirm both declarations to submit this request.", 400, { field: values.accurateDeclaration ? "termsDeclaration" : "accurateDeclaration" });
   assertValidDocuments(documents);
+  const missing = required.filter((code) => !(documents?.[code] || []).length);
+  if (missing.length)
+    throw new DomainError(`Attach the mandatory documents (${missing.join(", ")}) before sending the request.`, 400, { field: "documents" });
 }

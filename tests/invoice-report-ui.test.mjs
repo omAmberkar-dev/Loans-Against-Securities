@@ -282,7 +282,7 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   assert.ok(c.heads().includes("FI Document") && !c.heads().includes(""));
   assert.match(c.table().textContent, /600000041\/2027/);
   assert.match(c.table().textContent, /Invoiced/);
-  assert.ok(!c.buttonLike(/^Post to Finance/));
+  assert.ok(!c.buttonLike(/^Approve Finance/));
 
   // A different range reads SAP again.
   c.date("Due date to", "2026-11-30");
@@ -320,10 +320,10 @@ test("Post to Finance: a SAP test run per deal first, the other flows TBB1 may p
   await c.until(() => c.shown().length === 7, "report read");
 
   // Nothing picked: nothing to post. Pick UTI's November group (two deals).
-  assert.ok(c.buttonLike(/^Post to Finance/).disabled);
+  assert.ok(c.buttonLike(/^Approve Finance/).disabled);
   c.table().querySelector('input[aria-label="Select UTI Mutual Fund House Nov 2026"]').click();
-  await c.until(() => c.buttonLike(/^Post to Finance \(3\)$/) && !c.buttonLike(/^Post to Finance/).disabled, "picked");
-  c.buttonLike(/^Post to Finance/).click();
+  await c.until(() => c.buttonLike(/^Approve Finance \(3\)$/) && !c.buttonLike(/^Approve Finance/).disabled, "picked");
+  c.buttonLike(/^Approve Finance/).click();
 
   // The dialog runs SAP's test run for each deal first.
   await c.until(() => c.dialog() && !/SAP test run…/.test(c.dialog().textContent), "test runs");

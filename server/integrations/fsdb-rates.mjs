@@ -78,7 +78,7 @@ export function fsdbConfig() {
 /* Anything FSDB says, with the key taken out should it ever be echoed. */
 const scrub = (s, code) => (code ? String(s).split(code).join("***") : String(s)).slice(0, 300);
 
-/* One IST day's answer, checked: [{ isin, symbol, name, rates }]. */
+/* One IST day's answer, checked: [{ isin, symbol, name, exchange, rates }]. */
 export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis.fetch } = {}) {
   const q = new URLSearchParams({ symbol: "all", interval: "intraday", from: day, to: day, code: cfg.code });
   const ctl = new AbortController();
@@ -113,7 +113,7 @@ export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis
   return body.data.map((s, i) => {
     if (!s || typeof s !== "object" || !isinKey(s.isin)) throw bad(`entry ${i + 1} has no ISIN`);
     if (s.rates != null && !Array.isArray(s.rates)) throw bad(`the rates of ${isinKey(s.isin)} are not a list`);
-    return { isin: isinKey(s.isin), symbol: text(s.symbol), name: text(s.name), rates: s.rates || [] };
+    return { isin: isinKey(s.isin), symbol: text(s.symbol), name: text(s.name), exchange: text(s.exchange), rates: s.rates || [] };
   });
 }
 const timedOut = (cfg) =>
@@ -185,6 +185,27 @@ export async function fsdbRates(isins, { refresh = false, fetch = globalThis.fet
   return {
     rates: asked.filter((i) => found.has(i)).map((i) => found.get(i)),
     unavailable: asked.filter((i) => missing.has(i)).map((isin) => ({ isin, error: missing.get(isin) })),
+  };
+}
+
+/*
+ * The exchange ticker of each ISIN (human, 2026-11-11: the Security pick list shows
+ * "Zomato (NSE: ETERNAL)", not the ISIN or the security class): { tickers: [{ isin, symbol,
+ * exchange }] } for those today's FSDB answer lists with a symbol. Today's answer lists every
+ * tracked security even on a holiday (no ticks), so no walking back. Read from the same
+ * cached symbol=all answer as the prices; nothing is made up for an ISIN FSDB does not track.
+ */
+export async function fsdbTickers(isins, { fetch = globalThis.fetch, now = Date.now } = {}) {
+  const asked = [...new Set((isins || []).map(isinKey).filter(Boolean))];
+  if (!asked.length) throw new DomainError("Name the securities by their ISINs.", 400);
+  const cfg = fsdbConfig();
+  const today = istDay(now());
+  const byIsin = new Map((await cachedDay(today, today, { cfg, fetch, now, refresh: false })).map((s) => [s.isin, s]));
+  return {
+    tickers: asked
+      .map((isin) => byIsin.get(isin))
+      .filter((s) => s?.symbol)
+      .map((s) => ({ isin: s.isin, symbol: s.symbol, exchange: s.exchange || "" })),
   };
 }
 

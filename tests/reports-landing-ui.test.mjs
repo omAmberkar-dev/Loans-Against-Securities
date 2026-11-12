@@ -8,6 +8,10 @@ import { snapshot } from "../server/services/index.mjs";
 import { STATUS, compareValuation, summarise } from "../src/pages/reports/limitMonitoring/model.js";
 import { loadLimitMonitoring } from "../src/pages/reports/limitMonitoring/source.js";
 
+/* What the Limit Monitoring Report sent besides its own run's same-day alerts (human, 2026-11-11:
+   running the report triggers them, POST /api/limit-monitoring/report-run). */
+const sentBesidesReport = (a) => a.asked.filter(([m, url]) => m !== "GET" && url !== "/api/limit-monitoring/report-run");
+
 /*
  * Reports & audit (human, 2026-11-04), in an in-memory DOM with a fake server (no SAP): the five
  * tiles and where each leads (#reports/<id>), the breadcrumb back, the other pages' links (the
@@ -765,7 +769,7 @@ test("Limit Monitoring Report: the pop-up's three options; Cancel, the close but
   await a.until(() => a.dialog(), "again");
   a.doc.dispatchEvent(new a.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await a.until(() => !a.dialog(), "Esc closes");
-  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+  assert.equal(sentBesidesReport(a).length, 0, "nothing sent");
   assert.deepEqual(a.errors, []);
 });
 
@@ -800,7 +804,7 @@ test("Limit Monitoring Report: Do Prepayment with no receipt to pay from opens C
   assert.match(a.doc.querySelector(".rc-handoff").textContent, /Facility 100606 \(Customer 6\): no approved receipt with a balance/);
   await a.until(() => a.field("Receipt Amount, row 1")?.value === "20,000.00", "the suggested amount");
   assert.equal(a.field("UTR No., row 1").value, "", "the UTR is the maker's");
-  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+  assert.equal(sentBesidesReport(a).length, 0, "nothing sent");
 });
 
 test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility's company code and a note", async (t) => {
@@ -811,7 +815,7 @@ test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility'
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
   // Read as of the Prepayment Date (today by default): the receipts' excess after their dues.
   assert.ok(a.asked.some(([, url]) => /^\/api\/sap\/prepayment-book\?companyCode=1000&asOf=\d{4}-\d{2}-\d{2}$/.test(url)));
-  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+  assert.equal(sentBesidesReport(a).length, 0, "nothing sent");
 });
 
 /* Facility 100607 (customer 0700002007, its value down ₹5,000): one disbursement with ₹2,00,000 of
@@ -828,11 +832,12 @@ test("Limit Monitoring Report: Do Prepayment opens Create Prepayment filled in: 
   const a = await openLm(t, "maker", { book: BOOK_100607, receipts: [RECEIPT_100607] });
   await choose(a, "100607", "Do Prepayment");
   await a.until(() => a.field("Prepayment Amount"), "Create Prepayment opened");
-  assert.equal(a.field("Prepayment Type").value, "03", "Partial Prepayment");
+  // Set by the amount (human, 2026-11-11): 3,000 against 2,00,000 outstanding is Partial.
+  assert.equal(a.field("Prepayment Type").value, "Partial Prepayment");
   // The fall is ₹5,000, the receipt holds ₹3,000: the suggestion is the smaller.
   assert.equal(a.field("Prepayment Amount").value, "3,000.00");
   assert.match(a.doc.querySelector(".pp-handoff").textContent, /suggested amount/);
-  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");
+  assert.equal(sentBesidesReport(a).length, 0, "nothing sent");
 });
 
 test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit with an empty line to add; an approved sanction opens Add collateral", async (t) => {
@@ -847,7 +852,7 @@ test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit wit
   await a.until(() => a.dom.window.location.hash === "#proposals" && a.dialog()?.getAttribute("aria-label") === "Edit & resubmit application", "the form");
   const quantities = [...a.dialog().querySelectorAll('input[aria-label^="Quantity, line"]')].map((i) => i.value);
   assert.deepEqual(quantities, ["10", ""], "the saved line and an empty one");
-  assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent until the maker saves");
+  assert.equal(sentBesidesReport(a).length, 0, "nothing sent until the maker saves");
   // 100606's sanction is approved: its application opens, as the pop-up says.
   a.dom.window.location.hash = "limits";
   a.doc.dispatchEvent(new a.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

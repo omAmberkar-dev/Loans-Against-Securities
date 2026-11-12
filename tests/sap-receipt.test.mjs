@@ -102,7 +102,7 @@ const row = (over = {}) => ({
   disbursement: "1000/10000035",
   purpose: "08",
   utrType: "N",
-  utrNo: "UTR-SAP-1",
+  utrNo: "N311260000000001",
   date: "2026-10-14",
   amount: 2500.5,
   ...over,
@@ -178,7 +178,7 @@ test("a submission POSTs one row per receipt and returns SAP's numbers", async (
   await live({ respond: (payload) => ({ status: 201, body: saved(payload, String(10000000 + ++n)) }) }, async (fake, cfg) => {
     const s = seed();
     facility(s);
-    const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2", disbursement: "", amount: 100 })] }, cfg);
+    const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "N311260000000002", disbursement: "", amount: 100 })] }, cfg);
     assert.deepEqual(pre.receipts, [
       { companyCode: "1000", srNo: "10000001" },
       { companyCode: "1000", srNo: "10000002" },
@@ -193,7 +193,7 @@ test("a submission is checked whole before SAP sees it, and SAP keeps all of it 
   await live({ respond: () => ({ status: 201, body: {} }) }, async (fake, cfg) => {
     const s = seed();
     facility(s);
-    await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "x".repeat(23) })] }, cfg), /Receipt 2: UTR No. may have at most 22 characters/);
+    await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "x".repeat(23) })] }, cfg), /Receipt 2: A NEFT UTR No\. must be 16 letters or digits/);
     assert.equal(fake.state.requests, undefined);
   });
   // SAP refuses the second row: the first is deleted again, with its ETag.
@@ -216,8 +216,8 @@ test("a submission is checked whole before SAP sees it, and SAP keeps all of it 
       const s = seed();
       facility(s);
       await assert.rejects(
-        prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2" })] }, cfg),
-        /Nothing was submitted. SAP did not save receipt 2 \(UTR UTR-SAP-2\): UTR type is invalid The 1 receipt SAP had already saved \(10000001\) was removed again/,
+        prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "N311260000000002" })] }, cfg),
+        /Nothing was submitted. SAP did not save receipt 2 \(UTR N311260000000002\): UTR type is invalid The 1 receipt SAP had already saved \(10000001\) was removed again/,
       );
       const writes = fake.state.requests.map((r) => [r.method, r.ifMatch]);
       assert.deepEqual(writes, [["POST", undefined], ["POST", undefined], ["DELETE", ETAG]]);
@@ -248,7 +248,7 @@ test("a receipt that pays a due is refused unless a due on its sanction is invoi
         /Receipt 1: No invoiced due is outstanding on sanction 100352\./,
       );
       // Every failing row is named together.
-      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "UTR-SAP-2", purpose: "01" })] }, cfg), (e) =>
+      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "N311260000000002", purpose: "01" })] }, cfg), (e) =>
         /Receipt 1: No invoiced due/.test(e.message) && /Receipt 2: No invoiced due/.test(e.message),
       );
       assert.equal(fake.state.requests, undefined);
@@ -284,7 +284,7 @@ test("Asset Sold, Settlement, Full prepayment and Balance Transfer need no invoi
       const s = seed();
       facility(s);
       const reads = flowReads.length;
-      const receipts = ["04", "05", "06", "07"].map((purpose, i) => row({ purpose, utrNo: `UTR-EX-${i}` }));
+      const receipts = ["04", "05", "06", "07"].map((purpose, i) => row({ purpose, utrNo: `N31126000000100${i}` }));
       const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts }, cfg);
       assert.equal(pre.receipts.length, 4);
       assert.equal(flowReads.length, reads);
@@ -311,7 +311,7 @@ test("a returned receipt corrected to a purpose that pays a due is checked again
       const key = { CompanyCode: "1000", CustomerNo: "700000121", ProductType: "LAS", SanctionNo: "100352", CollateralID: "", DisbursementNo: "70000008", ZrecDate: "2026-10-14", SrNo: "10000001" };
       s.receipts.push({ id: "1000/10000001", sapKey: key, srNo: "10000001", proposalId: "P2026-001", companyCode: "1000", customerCode: "700000121", sanctionNo: "100352", disbursementNo: "70000008", purpose: "06", utrType: "N", utrNo: "UTR-1", amount: 100, date: "2026-10-14", status: "Reversed", createdBy: "maker", allocations: [] });
       await assert.rejects(
-        prepareCommand(s, maker, "receiptResubmit", { id: "1000/10000001", purpose: "08", utrType: "N", utrNo: "UTR-1", amount: 100 }, cfg),
+        prepareCommand(s, maker, "receiptResubmit", { id: "1000/10000001", purpose: "08", utrType: "N", utrNo: "N311260000000011", amount: 100 }, cfg),
         (e) => /^No invoiced due is outstanding on disbursement 70000008 of sanction 100352/.test(e.message),
       );
       assert.equal(fake.state.requests, undefined);

@@ -23,7 +23,7 @@
  *               Authority to Sell         chosen only: not connected yet
  *             `onSelect(option, row)` replaces these when given.
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Gauge, RefreshCw, ShieldCheck, TrendingDown } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
@@ -31,9 +31,11 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { limitReportRun } from "../../api/endpoints.js";
 import { dateText } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
-import { LimitActionModal } from "./LimitActionModal.jsx";
+import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
+import { parseActionTab } from "./limitMonitoring/actionLinks.js";
 import { LimitEodAlerts } from "./LimitEodAlerts.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
@@ -105,13 +107,28 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     [reads, setReads] = useState(0);
   /* Read again on Refresh and when the sanctions change, not on every workspace poll. */
   const sanctionsKey = useMemo(() => JSON.stringify(data?.sanctions ?? null), [data]);
+  /* Each run of the report (opening it, Refresh) sends today's alerts at once (human, 2026-11-11):
+     the server sends each facility's once a day, so running it again sends nothing twice. One
+     trigger per run: `triggered` holds the run it was sent for. */
+  const [mail, setMail] = useState(null);
+  const triggered = useRef(-1);
   useEffect(() => {
     let live = true;
     setBusy(true);
     // A Refresh (reads > 0) values again now; opening the screen takes the server's last minute's.
     load(data, { fresh: reads > 0 })
       .then(
-        (r) => live && (setResult(r), setError("")),
+        (r) => {
+          if (!live) return;
+          setResult(r);
+          setError("");
+          if (triggered.current === reads) return;
+          triggered.current = reads;
+          limitReportRun().then(
+            (m) => live && setMail(m),
+            (e) => live && setMail({ error: e.message || String(e) }),
+          );
+        },
         (e) => live && setError(e.message || String(e)),
       )
       .finally(() => live && setBusy(false));
@@ -162,10 +179,12 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       const p = row.applicationId ? proposal(row.applicationId) : null;
       if (!p) return;
       go("proposals");
-      if (p.returned) editProposal(p, true, { extraLine: true });
-      else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true });
+      // The shortfall the added line must cover, 2 × in value (human, 2026-11-11).
+      const shortfall = row.facilityDifference != null && row.facilityDifference < 0 ? Math.abs(row.facilityDifference) : 0;
+      if (p.returned) editProposal(p, true, { extraLine: true, shortfall });
+      else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true, shortfall });
       else if ((p.pendingCollateralLines || []).length) setModal({ type: "proposal", id: p.id });
-      else addCollateral(p.id);
+      else addCollateral(p.id, { shortfall });
       return;
     }
     setChosen({ option, row });
@@ -174,6 +193,25 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     setTarget(null);
     (onSelect || workflow)(option, row);
   };
+  /* A link from the alert e-mail (human, 2026-11-11), #limits/<action>.<company code>.<facility>
+     (limitMonitoring/actionLinks.js): once the report is read, the facility's action runs as if
+     chosen here, once per link. A facility no longer short, or not on the report, is said instead. */
+  const linked = parseActionTab(workspace.tab);
+  const followed = useRef("");
+  const [linkNote, setLinkNote] = useState("");
+  useEffect(() => {
+    if (!linked || !result || followed.current === workspace.tab) return;
+    followed.current = workspace.tab;
+    const option = LIMIT_ACTIONS.find((o) => o.id === linked.id);
+    const row = rows.find((r) => String(r.companyCode) === linked.companyCode && String(r.facilityId) === linked.facilityId);
+    // The report stays the page; its address loses the link's action, so a reload does not run it again.
+    if (!row || row.status !== STATUS.action || linked.id === "sell") go("limits");
+    if (!row) return setLinkNote(`Facility ${linked.facilityId} (company code ${linked.companyCode}) from the e-mail is not on the report.`);
+    if (row.status !== STATUS.action)
+      return setLinkNote(`Facility ${linked.facilityId} no longer needs action: its Updated Max Loan Amount covers the Sanctioned Amount now.`);
+    setLinkNote("");
+    select(option, row);
+  }, [result, workspace.tab]);
   return (
     <div className="lm">
       <header className={"lm-head" + (standalone ? " standalone" : "")}>
@@ -206,6 +244,23 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       {error && (
         <p className="error" role="alert">
           SAP / FSDB could not be reached, so the collateral could not be valued: {error}
+        </p>
+      )}
+      {linkNote && (
+        <p className="notice amber" role="status">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{linkNote}</span>
+        </p>
+      )}
+      {/* This run's alert e-mails (human, 2026-11-11): what went, once a day per facility. */}
+      {mail && (mail.error || mail.sent?.length > 0) && (
+        <p className={"notice " + (mail.error || mail.sent.some((x) => x.status !== "Accepted by mail server") ? "amber" : "")} role="status">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>
+            {mail.error
+              ? `Today's alert e-mails could not be sent: ${mail.error}`
+              : `Alert e-mails: ${mail.sent.map((x) => `${x.facilityId} ${x.status}${x.reason ? ` (${x.reason})` : ""}`).join(" · ")}`}
+          </span>
         </p>
       )}
       {!result && !error ? (

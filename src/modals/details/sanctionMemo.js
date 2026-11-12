@@ -1,14 +1,16 @@
 /*
  * The Sanction Memo PDF, in the layout of the business's sample Sanction_Memo_100440.pdf
  * (human, 2026-10-15): the date, logo and "Sanction Memo" header with the customer's
- * name; 1. Sanction Overview; 2. Financial Terms; 3. Recommendations; 4. Terms and
- * Conditions; the three signature blocks (Prepared, Reviewed, Approved By), left blank to
+ * name; 1. Sanction Overview; 2. Financial Terms; 3. Collateral Details (human, 2026-11-11: each
+ * collateral line of the sanction, with totals); 4. Recommendations; 5. Terms and Conditions;
+ * the three signature blocks (Prepared, Reviewed, Approved By), left blank to
  * sign. Before the checker's approval SAP has given no Sanction No, so the maker's memo
  * says the sanction is pending approval and names the Request Id instead.
  * Pure: the tests run it without a browser.
  *
  *   sanctionMemoPdf({ date, customerNo, customerName, sanctionNo, requestNo, productCategory,
- *     productType, limit, currency, startDate, endDate, additionalRate }) → Uint8Array
+ *     productType, limit, currency, startDate, endDate, additionalRate, collateral,
+ *     collateralTotals }) → Uint8Array
  */
 import { clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
 
@@ -21,6 +23,9 @@ const iso = /^(\d{4})-(\d{2})-(\d{2})/;
 export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3-$2-$1").slice(0, 10) : "");
 export const dMonY = dmy;
 export const amount = (v) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+
+const units = (v) => (v == null ? "-" : new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(Number(v) || 0));
+const money = (v) => (v == null ? "-" : amount(v));
 
 export const RECOMMENDATION =
   "The sanction request has been reviewed and the proposed facility details, including the sanctioned amount and applicable terms, are in order. " +
@@ -37,7 +42,34 @@ export const TERMS = [
  * Category is LAS's loan product; Product Type is the row's LoanType (the TRM product type,
  * e.g. LAS) with SAP's name for it; Additional Interest Rate is its penal interest.
  */
-export function memoOf(p, { productName = "", productTypeName = "", today = "" } = {}) {
+/* The sanction's collateral lines as SAP holds them (T003, through sap-workspace.mjs: name,
+   quantity, unitValue, value, ltvPercent, maxLoanAmount) → the memo's table rows. `typeName`
+   names a collateral type ("Equity"), `tickers` (Map ISIN → { symbol, exchange }) gives FSDB's
+   ticker; nothing is made up for a line without one. */
+export function memoCollateral(lines, { typeName = (c) => c || "", tickers = new Map() } = {}) {
+  return (lines || []).map((l) => {
+    const t = tickers.get(String(l.isin ?? "").trim().toUpperCase());
+    return {
+      type: typeName(l.productType),
+      security: l.name || l.securityClass || "",
+      ticker: t?.symbol ? `${t.exchange ? `${t.exchange}: ` : ""}${t.symbol}` : "",
+      quantity: l.quantity ?? null,
+      unitValue: l.unitValue ?? null,
+      value: l.value ?? null,
+      ltv: l.ltvPercent ?? null,
+      maxLoan: l.maxLoanAmount ?? null,
+    };
+  });
+}
+/* The table's totals: quantity, total value and max loan, each only when every line has it. */
+export function collateralTotals(rows) {
+  const sum = (k, dp) =>
+    rows.length && rows.every((r) => r[k] != null) ? Math.round(rows.reduce((a, r) => a + Number(r[k]), 0) * 10 ** dp) / 10 ** dp : null;
+  return { quantity: sum("quantity", 3), value: sum("value", 2), maxLoan: sum("maxLoan", 2) };
+}
+
+export function memoOf(p, { productName = "", productTypeName = "", today = "", typeName, tickers } = {}) {
+  const collateral = memoCollateral(p.collateralLines, { typeName, tickers });
   return {
     date: today,
     customerNo: String(p.partner ?? "").replace(/^0+(?=\d)/, ""),
@@ -51,6 +83,8 @@ export function memoOf(p, { productName = "", productTypeName = "", today = "" }
     startDate: p.startDate,
     endDate: p.endDate,
     additionalRate: p.penalCharges ?? "",
+    collateral,
+    collateralTotals: collateralTotals(collateral),
   };
 }
 /*
@@ -70,6 +104,8 @@ export const applicationOfSanction = (s, p) => ({
   startDate: s.StartDate,
   endDate: s.EndDate,
   penalCharges: s.PenalCharges,
+  // The application's collateral lines (SAP's T003), for the memo's Collateral Details.
+  collateralLines: p?.collateralLines || [],
 });
 /* The file's name: the Sanction No once approved, else the Request Id */
 export const memoFileName = (m) => `Sanction_Memo_${m.sanctionNo || `Request_${m.requestNo || "draft"}`}.pdf`;
@@ -95,11 +131,44 @@ export function sanctionMemoPdf(m) {
     doc.line(L, y + 28, R, y + 28);
     y += 28;
   };
+  // A new page when what comes next would run past the foot of this one.
+  const room = (h) => {
+    if (y + h > 800) {
+      doc.page();
+      y = 40;
+    }
+  };
   const paragraph = (s, gap = 12) => {
     for (const t of wrap(s, R - L - 8, "F1", 10)) {
+      room(gap);
       doc.text(L + 4, y, t);
       y += gap;
     }
+  };
+  /* The collateral table: one row per line, then the totals. Columns fit the page's width. */
+  const COLS = [
+    { title: "Type", w: 52 },
+    { title: "Security", w: 128 },
+    { title: "Ticker", w: 70 },
+    { title: "Quantity", w: 52, right: true },
+    { title: "Value/unit", w: 62, right: true },
+    { title: "Total value", w: 70, right: true },
+    { title: "LTV %", w: 38, right: true },
+    { title: "Max loan", w: 63, right: true },
+  ];
+  const tableRow = (cells, { bold = false, fill = null } = {}) => {
+    room(18);
+    if (fill) doc.rect(L, y, R - L, 18, fill);
+    let x = L;
+    COLS.forEach((c, i) => {
+      const font = bold ? "F2" : "F1";
+      const t = clip(cells[i] ?? "", c.w - 8, font, 8);
+      if (c.right) doc.text(x + c.w - 4, y + 12, t, { font, size: 8, align: "right" });
+      else doc.text(x + 4, y + 12, t, { font, size: 8 });
+      x += c.w;
+    });
+    doc.line(L, y + 18, R, y + 18);
+    y += 18;
   };
 
   // Header: the logo, the template's title with the customer's name, the date.
@@ -130,16 +199,34 @@ export function sanctionMemoPdf(m) {
   row("Sanction End Date", dMonY(m.endDate));
   row("Additional Interest Rate", m.additionalRate === null || m.additionalRate === undefined || m.additionalRate === "" ? "-" : `${m.additionalRate}%`);
 
-  section("3. Recommendations");
+  section("3. Collateral Details");
+  const lines = m.collateral || [];
+  if (!lines.length) row("Collateral", "No collateral lines recorded");
+  else {
+    tableRow(COLS.map((c) => c.title), { bold: true, fill: [0.97, 0.97, 0.97] });
+    for (const c of lines)
+      tableRow([c.type, c.security, c.ticker || "-", units(c.quantity), money(c.unitValue), money(c.value), c.ltv == null ? "-" : `${c.ltv}%`, money(c.maxLoan)]);
+    const t = m.collateralTotals || collateralTotals(lines);
+    tableRow(["Total", `${lines.length} line${lines.length === 1 ? "" : "s"}`, "", units(t.quantity), "", money(t.value), "", money(t.maxLoan)], { bold: true, fill: [0.97, 0.97, 0.97] });
+  }
+  y += 8;
+
+  room(60);
+  section("4. Recommendations");
   y += 22;
   paragraph(RECOMMENDATION);
   y += 10;
-  section("4. Terms and Conditions");
+  room(60);
+  section("5. Terms and Conditions");
   y += 22;
   for (const t of TERMS) paragraph(t);
 
-  // The three signatures, left blank to sign.
-  const sign = Math.max(y + 150, 700);
+  // The three signatures, left blank to sign: on a page of their own when this one is full.
+  if (y + 60 > 800) {
+    doc.page();
+    y = 40;
+  }
+  const sign = Math.min(Math.max(y + 60, 700), 800);
   [
     [L + (R - L) / 6, "Prepared By"],
     [L + (R - L) / 2, "Reviewed By"],

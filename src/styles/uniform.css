@@ -22,7 +22,8 @@
   --field-xl: 400px;
   /* The sanction form's width: it opens as wide as its collateral table (1140px) with the
      dialog's padding. The drawdown form takes the same (human, 2026-10-29). */
-  --form-wide: 1170px;
+  /* 1040px since 2026-11-11 ("make the popups compact"): the collateral grid needs 936px. */
+  --form-wide: 1040px;
   /* The width a record's preview opens at (Modal wide="preview"): the sanction form's
      (human, 2026-10-29: every preview as wide as the sanction creation form). */
   --preview-wide: var(--form-wide);
@@ -118,17 +119,18 @@
    maximum: a small form or a confirmation stays small; a detail view or a form with a
    table opens wider. The body scrolls inside; the dialog never outgrows the window. */
 :is(.modal, .modal.wide, .modal.wide.full) {
-  --modal-max: 640px;
+  /* Compact (human, 2026-11-11): narrower and shorter than before (640 / 1060 / 980 / 1260, 90vh). */
+  --modal-max: 600px;
   width: max-content;
-  min-width: min(440px, 100%);
+  min-width: min(420px, 100%);
   max-width: min(var(--modal-max), 100%);
-  max-height: min(90vh, calc(100dvh - 32px));
+  max-height: min(86vh, calc(100dvh - 32px));
 }
 .modal.wide {
-  --modal-max: 1060px;
+  --modal-max: 960px;
 }
 .modal.wide.review {
-  --modal-max: 980px;
+  --modal-max: 920px;
 }
 /* A record's preview (Modal wide="preview": applications, drawdowns, customers, receipts,
    collateral…), human 2026-10-29: one width that uses the screen, not the narrowest its
@@ -142,23 +144,23 @@
   overflow-wrap: anywhere;
 }
 .modal.wide.full {
-  --modal-max: 1260px;
+  --modal-max: 1160px;
 }
 .overlay {
   padding: 16px;
 }
 .modal-body {
-  padding: 12px 14px;
+  padding: 10px 12px;
 }
 .modal-head {
-  padding: 10px 14px;
+  padding: 8px 12px;
 }
 .modal-head.band {
-  padding-top: 12px;
-  padding-bottom: 12px;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 .modal-foot {
-  padding: 8px 14px;
+  padding: 6px 12px;
   gap: 8px;
 }
 
@@ -1041,4 +1043,61 @@ code {
 .modal.wide.preview:has(.approval-fees:not([hidden])) {
   --modal-max: 760px;
   width: min(760px, 100%);
+}
+
+/* ── 8 One corner, one size, compact dialogs (human, 2026-11-11) ──────────
+   "move all the buttons search field at the same corner so that either of the side is
+   blank", "the box size is same for all the input fields in the entire application, the
+   button size is same", "make the popups compact too in the length and width".
+
+   Table tools: search, filters, the count, layout, Export, Refresh and the screen's own
+   action all sit together at the right; the left of the row stays empty. */
+.table-tools,
+.data-table.compact > .table-tools,
+.inv-data .table-tools,
+.cq-toolbar,
+.table-layoutbar {
+  justify-content: flex-end;
+}
+.table-tools .table-count,
+.cq-toolbar-end,
+.table-layoutbar .layout-unit {
+  margin-left: 0;
+}
+
+/* Controls: every text box, date, number, pick list and combo is the same box everywhere
+   (32px, 13px type, the one radius), and the same smaller box (28px, 12px) wherever buttons
+   are the small size: toolbars, filters, table cells and entry grids. Check boxes, radios and
+   file pickers keep their own size; the sign-in page keeps its own. */
+:is(.app, .overlay)
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]), select, .combo-trigger) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  font-size: var(--text-md) !important;
+  border-radius: var(--radius-sm) !important;
+  box-sizing: border-box;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar, .table-layoutbar, .ld-filters, .rc-entry, td)
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]), select, .combo-trigger) {
+  height: var(--control-height-sm) !important;
+  min-height: var(--control-height-sm) !important;
+  font-size: var(--text-sm) !important;
+}
+:is(.app, .overlay) textarea {
+  font-size: var(--text-md) !important;
+  border-radius: var(--radius-sm) !important;
+}
+/* Buttons: the two sizes of section 3 everywhere, whatever a screen's own sheet set; an icon
+   button is as tall as the buttons beside it. */
+:is(.app, .overlay) .button:not(.small) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+}
+:is(.app, .overlay) :is(.button.small, .table-tools .button, .cq-toolbar .button, td .button) {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar) .icon-button {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
 }

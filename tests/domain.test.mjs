@@ -145,7 +145,9 @@ function receiptRow(s, pid, { amount, reference }) {
   p.sanctionNo ||= "SN-" + pid;
   let d = s.requests.find((r) => r.type === "Drawdown" && r.proposalId === pid && r.status === "Approved");
   if (!d) s.requests.push((d = { id: "DRW-" + pid, type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker" }));
-  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "01", utrType: "R", utrNo: reference, date: today(), amount };
+  // An RTGS UTR of the reference (human, 2026-11-11: UTRs are checked by type): 22 characters.
+  const utrNo = ("HDFCR" + String(reference).toUpperCase().replace(/[^A-Z0-9]/g, "").padStart(17, "0")).slice(0, 22);
+  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "01", utrType: "R", utrNo, date: today(), amount };
 }
 /* Submitted and approved, not yet allocated; tds is set on the stored record (the
    workflow's form has no TDS field, the ledger still checks it). */

@@ -34,9 +34,13 @@ import {
   FULL,
   INTEREST_FLOW_TYPE,
   PRINCIPAL_FLOW_TYPES,
+  PREPAYMENT_TYPES,
   eligible,
+  labelOf,
+  outstandingPrincipal,
   paise,
   parseAmount,
+  prepaymentTypeOf,
   requestOf,
   workOut,
 } from "../../services/prepayment.mjs";
@@ -430,6 +434,17 @@ function checkedPrepayment(book, b, pending = book.pending) {
   const f = formOf(b);
   const w = workOut(f, ctx);
   if (w.problems.length) throw new DomainError(`Prepayment not saved - ${w.problems.join("\n")}`);
+  // The type is the amount's (human, 2026-11-11): Full when it covers the disbursement's
+  // outstanding principal on SAP's latest dues, Partial when less.
+  const outstanding = outstandingPrincipal(ctx.flows, d);
+  const expected = prepaymentTypeOf(w.prepay, outstanding);
+  if (expected && expected !== f.prepaymentType) {
+    const rs = (p) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    throw new DomainError(
+      `Prepayment not saved - an amount of ${rs(w.prepay)} against an outstanding principal of ${rs(outstanding)} makes it a ${labelOf(PREPAYMENT_TYPES, expected)}. Review the prepayment and confirm again.`,
+      409,
+    );
+  }
   if (paise(parseAmount(b.total)) !== w.total || paise(parseAmount(b.prepaymentAmount)) !== w.prepay)
     throw new DomainError("Prepayment not saved - the amounts changed in SAP since the screen read them. Review the prepayment and confirm again.", 409);
   // A Custom Allocation's line is known by its due date alone (ZnewEndate): two principal

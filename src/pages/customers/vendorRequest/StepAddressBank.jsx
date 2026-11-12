@@ -124,7 +124,9 @@ function BankDetails({ form }) {
    file for a new one (a document already in SAP gets a new version); "Other supporting documents"
    adds until it holds its `max`. A document in SAP that is removed shows until the request is
    sent, with Undo. */
-function DocumentSlot({ type, entries, onChange }) {
+/* `missing`: a mandatory type without a file once the maker tried to go on (human, 2026-11-11);
+   it says so under the slot until a file is added. */
+function DocumentSlot({ type, entries, onChange, missing = false }) {
   const input = useRef(null);
   const replacing = useRef(null);
   const [drag, setDrag] = useState(false);
@@ -154,8 +156,11 @@ function DocumentSlot({ type, entries, onChange }) {
   };
 
   return (
-    <div className="vr-doc" data-type={type.code}>
-      <b>{type.label}</b>
+    <div className={"vr-doc" + (missing ? " vr-doc-missing" : "")} data-type={type.code} aria-invalid={missing || undefined}>
+      <b>
+        {type.label}
+        {type.required && <em className="vr-doc-required" aria-label="mandatory"> *</em>}
+      </b>
       {(type.hint || type.max > 1) && <small>{[type.hint, type.max > 1 && `Up to ${type.max} files`].filter(Boolean).join(" · ")}</small>}
       <input
         ref={input}
@@ -245,18 +250,24 @@ function DocumentSlot({ type, entries, onChange }) {
           <AlertCircle size={13} /> {problem}
         </p>
       )}
+      {missing && !problem && (
+        <p role="alert" className="vr-doc-error">
+          <AlertCircle size={13} /> The {type.label} is mandatory. Attach it to continue.
+        </p>
+      )}
     </div>
   );
 }
 
-/* Optional supporting documents, one slot per SAP document type (DMS category C67). `docs` is the
+/* Supporting documents, one slot per SAP document type (DMS category C67). `docs` is the
    screen's useDocumentDraft: the files stay in the browser and go to SAP DMS once Send request
-   has the request's id. A type list SAP did not give never holds the request back. */
-function SupportingDocuments({ docs }) {
+   has the request's id. The mandatory types (PAN card and Aadhaar card, human 2026-11-11) are
+   marked *; `missing`: the codes of those still without a file, once the maker tried to go on. */
+function SupportingDocuments({ docs, missing = [] }) {
   return (
     <Section
       title="Upload supporting documents"
-      subtitle="Attach documents that support the details above. All are optional. PDF, JPG or PNG, up to 5 MB each. They are uploaded to SAP when you send the request."
+      subtitle="Attach documents that support the details above. Those marked * are mandatory; the rest are optional. PDF, JPG or PNG, up to 5 MB each. They are uploaded to SAP when you send the request."
       columns={false}
     >
       {docs.error ? (
@@ -273,7 +284,13 @@ function SupportingDocuments({ docs }) {
       ) : (
         <div className="vr-docs">
           {docs.types.map((type) => (
-            <DocumentSlot key={type.code} type={type} entries={docs.documents[type.code] || []} onChange={docs.setEntries} />
+            <DocumentSlot
+              key={type.code}
+              type={type}
+              entries={docs.documents[type.code] || []}
+              onChange={docs.setEntries}
+              missing={missing.includes(type.code)}
+            />
           ))}
         </div>
       )}
@@ -281,11 +298,11 @@ function SupportingDocuments({ docs }) {
   );
 }
 
-export function BankStep({ form, docs }) {
+export function BankStep({ form, docs, missing }) {
   return (
     <>
       <BankDetails form={form} />
-      <SupportingDocuments docs={docs} />
+      <SupportingDocuments docs={docs} missing={missing} />
     </>
   );
 }
