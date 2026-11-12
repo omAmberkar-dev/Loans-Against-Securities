@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { request as httpsRequest, Agent as HttpsAgent } from 'node:https';
 import { request as httpRequest, Agent as HttpAgent } from 'node:http';
 import { createSapClient } from './sap-core.mjs';
+import { DomainError } from '../../services/errors.mjs';
 import { tabClient, currentTab } from './tunnel.mjs';
 
 // Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
@@ -31,8 +32,22 @@ function authHeaderFor(name,auth){
    directory must not turn live mode into an opaque 500. SAP_SERVICES_CONFIG overrides it
    (tests point it at a fake gateway; an operator can point it at an alternative registry). */
 const DEFAULT_SERVICES_CONFIG=fileURLToPath(new URL('../../../config/sap-services.json',import.meta.url));
+/* A registry that cannot be read or is not valid is said as such (503), never as an unexpected
+   failure: hosted (human, 2026-11-12, Azure) the file must be deployed with the server. */
 export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT_SERVICES_CONFIG){
-  const raw=JSON.parse(readFileSync(configPath,'utf8'));
+  let raw;
+  try{raw=JSON.parse(readFileSync(configPath,'utf8'));}
+  catch(e){
+    const why=e?.code==='ENOENT'?`the file is missing (${process.env.SAP_SERVICES_CONFIG?'SAP_SERVICES_CONFIG points to a file that does not exist':'config/sap-services.json was not deployed with the server'})`:e?.code?`it cannot be read (${e.code})`:'it is not valid JSON';
+    throw new DomainError(`The SAP service registry could not be loaded: ${why}. Deploy config/sap-services.json with the LAS server.`,503);
+  }
+  try{return checkedServices(raw,configPath);}
+  catch(e){
+    if(e instanceof DomainError)throw e;
+    throw new DomainError(`The SAP service registry (config/sap-services.json) is not valid: ${e.message}`,503);
+  }
+}
+function checkedServices(raw,configPath){
   const authDefs=raw.auth??{},serviceDefs=raw.services??{},headers=new Map(),services=new Map();
   if(!Object.keys(serviceDefs).length)throw new Error(`${configPath} defines no services.`);
   for(const [key,def] of Object.entries(serviceDefs)){

@@ -1,6 +1,15 @@
 import { sendJson } from "../http/response.mjs";
 import { sapConnection } from "../integrations/sap/connection.mjs";
-import { relayMode } from "../integrations/sap/client.mjs";
+import { loadServices, relayMode } from "../integrations/sap/client.mjs";
+
+const registryState = () => {
+  try {
+    loadServices();
+    return "ok";
+  } catch (e) {
+    return e.message;
+  }
+};
 
 /* GET /api/health — unauthenticated: the LAS server is up, and how it reaches SAP ("relay": through
    the users' browsers and the SAP local relay; "server": straight). It checks nothing in SAP. */
@@ -8,6 +17,8 @@ export function health({ res }) {
   return sendJson(res, 200, {
     status: "ok",
     sap: relayMode() ? "relay" : "server",
+    // Whether the SAP service registry loads (config/sap-services.json): "ok" or why not. Names no host.
+    sapConfig: registryState(),
   });
 }
 

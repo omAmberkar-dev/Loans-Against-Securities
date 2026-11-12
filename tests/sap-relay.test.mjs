@@ -187,7 +187,7 @@ test("health: says how the server reaches SAP; in relay mode the SAP check never
     process.env.SAP_TRANSPORT = "relay";
     const h = answered();
     health({ res: h.res });
-    assert.deepEqual(h.out.body, { status: "ok", sap: "relay" });
+    assert.deepEqual(h.out.body, { status: "ok", sap: "relay", sapConfig: "ok" });
     const c = answered();
     await sapConnectionStatus({ res: c.res });
     assert.deepEqual(c.out.body, { mode: "relay", configured: false, checkedBy: "browser" }, "answered without any connection to SAP");
