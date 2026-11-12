@@ -1,3 +1,5 @@
+import { appUrl } from "../config.mjs";
+import { isAllowedOrigin } from "../middleware/cors.mjs";
 import { DomainError } from "../services/index.mjs";
 
 /* The request body as JSON, capped at 3 MB unless the route gives its own `limit` (a customer
@@ -18,4 +20,22 @@ export async function readJsonBody(req, limit = BODY_LIMIT) {
   } catch {
     throw new DomainError("Invalid JSON.");
   }
+}
+
+/* Where links in e-mails sent for this request lead: the LAS address the user is on (human,
+   2026-11-12: like the API base, it must work both locally and deployed). APP_URL wins when set;
+   else the page's own origin (the static website, which calls the API cross-origin) when it is an
+   allowed or same-host origin; else this server's own address, https behind Azure's front end. */
+export function appUrlFor(req) {
+  if (process.env.APP_URL) return appUrl();
+  const host = String(req?.headers?.host || "");
+  const origin = String(req?.headers?.origin || "").replace(/\/+$/, "");
+  if (origin && origin !== "null") {
+    let sameHost = false;
+    try { sameHost = new URL(origin).host === host; } catch { /* not a URL */ }
+    if (sameHost || isAllowedOrigin(origin)) return origin;
+  }
+  if (!host) return appUrl();
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() || (req.socket?.encrypted ? "https" : "http");
+  return `${proto}://${host}`;
 }

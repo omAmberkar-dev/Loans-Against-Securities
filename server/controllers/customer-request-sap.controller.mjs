@@ -3,6 +3,7 @@
  * do instead of touching LAS's own database: the state the screens load, the maker's Send request,
  * and the checker's commands. Nothing here writes to, or reads from, the workspace.
  */
+import { appUrlFor } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { createCustomerForRequest, sapService } from "../integrations/sap/customer.mjs";
 import {
@@ -107,7 +108,7 @@ async function approve({ req, res, user, id }) {
   const failures = await notifyRequestApproved({
     request: approved,
     approvedBy: user.username,
-    reviewUrl: `http://${req.headers.host}/#customers`,
+    reviewUrl: `${appUrlFor(req)}/#customers`,
   });
   return sendJson(res, 200, {
     ok: true,

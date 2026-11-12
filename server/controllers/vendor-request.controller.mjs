@@ -5,7 +5,7 @@
  * The lookups (email, PAN / GSTIN / Aadhaar, PIN code) need only a signed-in user, since they
  * write nothing; only Send request (submit) is limited to a role that may create a customer.
  */
-import { readJsonBody } from "../http/request.mjs";
+import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
 import * as phoneCheck from "../integrations/phone-verification.mjs";
@@ -169,7 +169,7 @@ export async function submitVendorRequest({ req, res, user }) {
     const request = await resubmitInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
     let notificationError = "";
     try {
-      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `http://${req.headers.host}/#customers` });
+      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `${appUrlFor(req)}/#customers` });
     } catch (e) {
       notificationError = e.message;
       console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);
@@ -226,7 +226,7 @@ export async function submitVendorRequest({ req, res, user }) {
       customerEmail: values.vendorEmail,
       customerType: values.vendorType,
       sentBy: user.username,
-      reviewUrl: `http://${req.headers.host}/#customers`,
+      reviewUrl: `${appUrlFor(req)}/#customers`,
     });
   } catch (e) {
     notificationError = e.message;
