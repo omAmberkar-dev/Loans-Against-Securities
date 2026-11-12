@@ -32,7 +32,7 @@
  * a status to set, and nothing otherwise. A refused PATCH refuses the decision. TransactionNo is not sent: it is
  * not LAS data.
  */
-import { lanOf, productOf } from "../../../src/utils/productTypes.js";
+import { lanOf, ownProduct, productByKey } from "../../../src/utils/productTypes.js";
 import { DomainError, command } from "../../services/index.mjs";
 import {
   CALC_METHODS,
@@ -390,9 +390,12 @@ export async function readDrawdowns(s, { drawdown, facility, partners, repaySche
         p = r && s.proposals.find((x) => x.id === r.proposalId),
         f = facilityOf.get(`${d.CompanyCode}/${d.SanctionNo}`),
         created = sapStamp(d.CreatedDate, d.CreatedTime);
-      // Its sanction's Product Type (src/utils/productTypes.js): the LAN follows it.
+      /* Its Product Type (src/utils/productTypes.js): the one picked on the drawdown (human,
+         2026-11-12; LAS's record of it), else one a sanction raised with a product code (20A /
+         20B / 20C) carries; none for an LAS sanction. The LAN follows it (the Sanction No.
+         when there is none). */
       const sanction = p || s.proposals.find((x) => x.companyCode === d.CompanyCode && x.sanctionNo && unpadded(x.sanctionNo) === unpadded(d.SanctionNo));
-      const product = productOf(sanction);
+      const product = productByKey(r?.terms?.drawdownProduct) || ownProduct(sanction?.loanType);
       const used = p ? utilisation(p) : null;
       return {
         id: key,
@@ -408,6 +411,8 @@ export async function readDrawdowns(s, { drawdown, facility, partners, repaySche
         // Sanction No. for a Term Loan or a Regular line, the drawdown's own TRM deal for a
         // Tranche (none until approval makes it).
         productTypeName: product?.label || "",
+        // The Product Type's key (TERM_LOAN …), so Edit & Resubmit opens with it picked.
+        drawdownProduct: product?.key || "",
         lan: lanOf(product, unpadded(d.SanctionNo), unpadded(d.TransactionNo)),
         startDate: d.StartDate || "",
         endDate: d.EndDate || "",

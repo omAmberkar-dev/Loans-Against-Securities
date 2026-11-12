@@ -5,6 +5,7 @@ import { command } from "../server/services/index.mjs";
 import {
   PRODUCT_TYPES,
   PRODUCT_TYPE_OPTIONS,
+  DRAWDOWN_PRODUCT_OPTIONS,
   checkProducts,
   drawdownBlock,
   lanOf,
@@ -74,22 +75,17 @@ test("the rules each product gives: drawdowns, repayment types and the Loan Acco
   assert.equal(lanOf(tranche, "100352", ""), "", "a tranche has no LAN until its deal is made");
 });
 
-test("a new application needs its Product Type and keeps its SAP code and product", () => {
+test("an application carries no Product Type: every sanction is LAS on LAS01, whatever is sent", () => {
   const base = { customerId: "C0001", requested: 500000, startDate: "2026-11-04" };
-  for (const [loanType, productId] of [["20C", "LAS03"], ["20A", "LAS01"], ["20B", "LAS02"]]) {
+  for (const extra of [{}, { loanType: "20B" }, { loanType: "ZZZ", productId: "LAS03" }]) {
     const s = seed();
-    const { id } = tx(s, maker, "proposalCreate", { ...base, loanType });
+    const { id } = tx(s, maker, "proposalCreate", { ...base, ...extra });
     const p = s.proposals.find((x) => x.id === id);
-    assert.deepEqual([p.loanType, p.productId], [loanType, productId]);
+    assert.deepEqual([p.loanType, p.productId], ["LAS", "LAS01"]);
+    // An edit cannot set one either.
+    tx(s, maker, "proposalEdit", { id, loanType: "20C" });
+    assert.equal(p.loanType, "LAS");
   }
-  const s = seed();
-  assert.throws(() => tx(s, maker, "proposalCreate", base), /Select the Product Type/);
-  assert.throws(() => tx(s, maker, "proposalCreate", { ...base, loanType: "ZZZ" }), /Product Type "ZZZ" is not one LAS offers/);
-  // Corrected before the checker approves: the product follows the code.
-  const { id } = tx(s, maker, "proposalCreate", { ...base, loanType: "20C" });
-  tx(s, maker, "proposalEdit", { id, loanType: "20B" });
-  const p = s.proposals.find((x) => x.id === id);
-  assert.deepEqual([p.loanType, p.productId], ["20B", "LAS02"]);
 });
 
 /* A drawdown on P2026-001 (approved, with drawing power), Bullet unless said. */
@@ -111,45 +107,36 @@ const drawdown = (s, over = {}) => {
     ...over,
   });
 };
-const as = (loanType) => {
+const fresh = () => {
   const s = seed();
-  const p = s.proposals.find((x) => x.id === "P2026-001");
-  p.loanType = loanType;
   // No drawdown yet: the seed's own loan on it is set aside.
-  s.loans = s.loans.filter((l) => l.proposalId !== p.id);
+  s.loans = s.loans.filter((l) => l.proposalId !== "P2026-001");
   return s;
 };
+const requestOf = (s, id) => s.requests.find((r) => r.id === id);
 
-test("a Term Loan takes one drawdown, counting one awaiting approval; Bullet or EMI", () => {
-  const s = as("20C");
-  assert.throws(() => drawdown(s, { repaymentType: "01", repaymentFreq: "01" }), /A Term Loan drawdown takes Bullet or EMI repayment only/);
-  const { id } = drawdown(s, { repaymentType: "03", repaymentFreq: "01" });
-  // Pending is enough to refuse a second.
-  assert.throws(() => drawdown(s), /A Term Loan permits one drawdown, and this sanction already has one/);
-  tx(s, checker, "requestDecide", { id, decision: "Approve" });
-  assert.throws(() => drawdown(s), /permits one drawdown/);
-  // A rejected one does not count.
-  const t = as("20C");
-  const first = drawdown(t).id;
-  tx(t, checker, "requestDecide", { id: first, decision: "Reject", reason: "Wrong amount" });
-  drawdown(t);
+test("the Product Type is picked on the drawdown and decides its repayment types; SAP gets 23A", () => {
+  const s = fresh();
+  assert.deepEqual(DRAWDOWN_PRODUCT_OPTIONS.map((o) => o.label), ["Term Loan", "Credit Line – Regular", "Credit Line – Tranche Based"]);
+  assert.throws(() => drawdown(s, { drawdownProduct: "TERM_LOAN", repaymentType: "01", repaymentFreq: "01" }), /A Term Loan drawdown takes Bullet or EMI repayment only/);
+  for (const key of ["CREDIT_LINE_REGULAR", "CREDIT_LINE_TRANCHE"])
+    assert.throws(() => drawdown(s, { drawdownProduct: key, repaymentType: "03", repaymentFreq: "01" }), /drawdown takes Bullet repayment only/);
+  assert.throws(() => drawdown(s, { drawdownProduct: "ZZZ" }), /Select the Product Type/);
+  const term = drawdown(s, { drawdownProduct: "TERM_LOAN", repaymentType: "03", repaymentFreq: "01", productType: "20C" }).id;
+  const line = drawdown(s, { drawdownProduct: "CREDIT_LINE_TRANCHE" }).id;
+  // Whatever is picked (or sent), SAP's product type is 23A; the pick is LAS's record.
+  assert.deepEqual(
+    [term, line].map((id) => [requestOf(s, id).terms.productType, requestOf(s, id).terms.drawdownProduct]),
+    [["23A", "TERM_LOAN"], ["23A", "CREDIT_LINE_TRANCHE"]],
+  );
 });
 
-test("a credit line takes many drawdowns under its one Sanction No., Bullet only", () => {
-  for (const loanType of ["20A", "20B"]) {
-    const s = as(loanType);
-    assert.throws(() => drawdown(s, { repaymentType: "03", repaymentFreq: "01" }), /drawdown takes Bullet repayment only/);
-    const a = drawdown(s).id;
-    const b = drawdown(s).id;
-    tx(s, checker, "requestDecide", { id: a, decision: "Approve" });
-    tx(s, checker, "requestDecide", { id: b, decision: "Approve" });
-    // Every drawdown is its own loan, all on the same sanction.
-    assert.deepEqual(s.loans.filter((l) => l.proposalId === "P2026-001").map((l) => l.requestId).sort(), [a, b].sort());
-  }
-});
-
-test("a legacy LAS sanction from SAP is a Term Loan", () => {
-  const s = as("LAS");
-  drawdown(s);
-  assert.throws(() => drawdown(s), /A Term Loan permits one drawdown/);
+test("an LAS sanction takes many drawdowns, each its own loan", () => {
+  const s = fresh();
+  const a = drawdown(s, { drawdownProduct: "TERM_LOAN" }).id;
+  const b = drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
+  // A caller that sends no Product Type is not refused.
+  const c = drawdown(s).id;
+  for (const id of [a, b, c]) tx(s, checker, "requestDecide", { id, decision: "Approve" });
+  assert.deepEqual(s.loans.filter((l) => l.proposalId === "P2026-001").map((l) => l.requestId).sort(), [a, b, c].sort());
 });

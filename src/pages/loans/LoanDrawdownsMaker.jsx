@@ -5,7 +5,6 @@
  * re-read whenever the workspace changes (so a new drawdown shows with SAP's number), and
  * each Drawdown Request ID opens that drawdown's detail.
  */
-import { drawdownBlock, productOf } from "../../utils/productTypes.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader } from "../../components/Loader.jsx";
 import { Tabs, inStatusTab } from "../../components/Tabs.jsx";
@@ -43,13 +42,6 @@ export function LoanDrawdownsMaker() {
   const rows = useMemo(
     () =>
       (facilities || []).map((f) => {
-        /* Its Product Type, and whether it may take another drawdown (human, 2026-11-12): a Term
-           Loan one, counting one awaiting approval; the server checks the same. */
-        const product = productOf(data.proposals.find((p) => p.id === f.applicationId) || { loanType: f.loanType });
-        const made = data.requests.filter(
-          (r) => r.proposalId === f.applicationId && r.type === "Drawdown" && ["Pending", "Approved"].includes(r.status),
-        ).length;
-        f = { ...f, product, productLabel: product?.label || "", blocked: f.applicationId ? drawdownBlock(product, made) : "" };
         if (!f.applicationId) return { ...f, available: f.limit - f.utilised };
         const pending = data.requests
           .filter((r) => r.proposalId === f.applicationId && r.type === "Drawdown" && r.status === "Pending")

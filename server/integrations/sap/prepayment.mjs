@@ -28,7 +28,7 @@
  * The T008 dues are not written by LAS (VERIFY REQUIRED: whether SAP updates them from the
  * deal's new flows).
  */
-import { productOf } from "../../../src/utils/productTypes.js";
+import { ownProduct } from "../../../src/utils/productTypes.js";
 import { DomainError, command } from "../../services/index.mjs";
 import {
   CUSTOM,
@@ -72,7 +72,8 @@ export function disbursementsOf(s, companyCode) {
         customer: un(p?.partner),
         customerName: p?.partnerDesc || "",
         sanctionNo: un(p?.sanctionNo),
-        sanctionName: p ? `${productOf(p).label} facility` : "",
+        // An LAS sanction (the Product Type is the drawdown's now, human 2026-11-12) is an LAS facility.
+        sanctionName: p ? `${ownProduct(p.loanType)?.label || p.loanType || "LAS"} facility` : "",
         disbursementNo: un(r.sapInstrument.number),
         product: r.terms?.productType || "",
         amount: paise(r.amount),

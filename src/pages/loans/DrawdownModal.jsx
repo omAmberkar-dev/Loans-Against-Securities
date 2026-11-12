@@ -3,8 +3,8 @@
    Repayment Schedule tab was removed (human, 2026-11-12); Maturity (User Defined), whose rows
    were typed there, stays in the list but cannot be sent until its structure is added
    (drawdownCodes.js AWAITING_STRUCTURE). */
-import { productOf, repaymentAllowed } from "../../utils/productTypes.js";
-import React, { useEffect, useRef, useState } from "react";
+import { DRAWDOWN_PRODUCT_OPTIONS, productByKey, repaymentAllowed } from "../../utils/productTypes.js";
+import React, { useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
 import { Field } from "../../components/Field.jsx";
@@ -17,7 +17,6 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, INTEREST_FREQUENCY, MON
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
-import { loadProductTypes } from "./loanService.js";
 import { FeeCharges, FeeSummary, feeProblem, initialFees, serializeFees } from "../../forms/FeeCharges.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
@@ -25,25 +24,22 @@ const has = (list, v) => list.some((o) => o.value === v);
 const optionValue = (options, value) => options.find((o) => o.value === value || o.label === value)?.value;
 /* Said as soon as Maturity is picked, and again on Create: it cannot be sent yet. */
 const MATURITY_PENDING = "Maturity's repayment structure is not available yet: choose Bullet, EMI or Repayment for now.";
-/* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
-   category 550), shown as LAS (23A); only it is offered (human, 2026-10-08). */
-const DRAWDOWN_PRODUCT_TYPE = { code: "23A", label: "LAS (23A)" };
+/* The repayment types a Product Type allows (config/product-types.json): Term Loan Bullet or
+   EMI, a credit line Bullet only; all of them until a Product Type is picked. */
+const repaymentOptionsOf = (product) => REPAYMENT_TYPE_OPTIONS.filter((o) => repaymentAllowed(product, o.value));
 
 export function DrawdownModal({ facility, request, onClose, onCreate }) {
-  /* The repayment types its Product Type allows (human, 2026-11-12; config/product-types.json):
-     Term Loan Bullet or EMI, a credit line Bullet only, picked at once when it is the only one. */
-  const product = facility?.product || productOf({ loanType: facility?.loanType });
-  const repaymentOptions = REPAYMENT_TYPE_OPTIONS.filter((o) => repaymentAllowed(product, o.value));
   const { data } = useWorkspace();
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
   const drawable = data.drawingPower?.[facility.applicationId];
   const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState({}),
     [failure, setFailure] = useState(""),
-    // SAP's product types: { loading } → { list } or { list: [], error }.
-    [types, setTypes] = useState({ loading: true, list: [], error: "" }),
     [form, setForm] = useState(() => ({
-      productType: request?.productType || "",
+      /* The Product Type, picked here (human, 2026-11-12: on the drawdown, not the sanction):
+         Term Loan, Credit Line – Regular or Credit Line – Tranche Based. SAP is sent 23A whatever
+         is picked (loanService.js). A correction keeps its own. */
+      drawdownProduct: productByKey(request?.drawdownProduct)?.key || "",
       /* A new drawdown starts today, or on the facility's start if that is later (as the drawdown
          form does), so the Fees & Charges Date defaults to it at once (human, 2026-11-05). */
       startDate: request?.startDate || (facility.startDate && facility.startDate > localDay() ? facility.startDate : localDay()),
@@ -55,11 +51,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       // Always Monthly (drawdownCodes.js INTEREST_FREQUENCY), a correction too.
       frequency: INTEREST_FREQUENCY,
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
-      // No default: the maker picks one (a correction keeps its own, when known).
-      // A correction keeps its own when its Product Type allows it; one choice is picked.
+      // No default: the maker picks one (a correction keeps its own when its Product Type allows it).
       repaymentType:
-        [optionValue(REPAYMENT_TYPES, request?.repaymentType)].find((v) => v && repaymentAllowed(product, v)) ||
-        (repaymentOptions.length === 1 ? repaymentOptions[0].value : ""),
+        [optionValue(REPAYMENT_TYPES, request?.repaymentType)].find((v) => v && repaymentAllowed(productByKey(request?.drawdownProduct), v)) || "",
       // Installment and EMI only (human, 2026-11-06); no default either.
       repaymentFreq: optionValue(REPAYMENT_FREQUENCIES, request?.repaymentFreq) || "",
     }));
@@ -73,18 +67,20 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
-  function fetchTypes() {
-    setTypes({ loading: true, list: [], error: "" });
-    loadProductTypes().then(
-      (all) => {
-        // SAP's list, kept to LAS (23A): its code and SAP's own description stay as they are.
-        const list = all.filter((p) => p.value === DRAWDOWN_PRODUCT_TYPE.code);
-        setTypes({ loading: false, list, error: list.length ? "" : "SAP's product type list has no LAS (23A)." });
-      },
-      (e) => setTypes({ loading: false, list: [], error: e.message }),
-    );
-  }
-  useEffect(fetchTypes, []);
+  const product = productByKey(form.drawdownProduct);
+  const repaymentOptions = repaymentOptionsOf(product);
+  /* Picking the Product Type narrows the repayment types: one it no longer allows is cleared,
+     and when it allows only one, that one is picked. */
+  const pickProduct = (key) => {
+    const options = repaymentOptionsOf(productByKey(key));
+    setForm((f) => ({
+      ...f,
+      drawdownProduct: key,
+      repaymentType: options.some((o) => o.value === f.repaymentType) ? f.repaymentType : options.length === 1 ? options[0].value : "",
+    }));
+    setErrors((e) => ({ ...e, drawdownProduct: undefined, repaymentType: undefined }));
+    setFailure("");
+  };
   // From the latest state, so two quick changes never undo each other.
   /* A field's message goes as soon as it is entered again (human, 2026-11-09: "instant error
      reaction"), and SAP's refusal with it; the next Create checks everything again. */
@@ -123,7 +119,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
 
   function validate() {
     const e = {};
-    if (!form.productType) e.productType = types.error ? "Product types could not be loaded from SAP" : "Required";
+    if (!product) e.drawdownProduct = "Required";
     if (!form.startDate) e.startDate = "Required";
     if (!form.endDate) e.endDate = "Required";
     if (amount.error) e.amount = amount.error;
@@ -137,7 +133,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
     if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
     if (!has(REPAYMENT_TYPES, form.repaymentType)) e.repaymentType = "Required";
-    else if (!repaymentAllowed(product, form.repaymentType)) e.repaymentType = `Not offered for a ${product.label}`;
+    else if (product && !repaymentAllowed(product, form.repaymentType)) e.repaymentType = `Not offered for a ${product.label}`;
     else if (AWAITING_STRUCTURE.includes(form.repaymentType)) e.repaymentType = MATURITY_PENDING;
     if (periodic && !has(REPAYMENT_FREQUENCIES, form.repaymentFreq)) e.repaymentFreq = "Required";
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
@@ -165,10 +161,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     setBusy(true);
     setFailure("");
     try {
-      const productDesc = types.list.find((p) => p.value === form.productType)?.description || "";
       await onCreate(facility, {
         ...form,
-        productDesc,
         amount: amount.value,
         rate: Number(form.rate.trim().replace(/%$/, "")),
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
@@ -248,28 +242,13 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             <Field size="md" label="Product Type" required>
               <Combo
                 label="Product Type"
-                options={types.list.map((p) => ({ value: p.value, label: DRAWDOWN_PRODUCT_TYPE.label }))}
-                value={form.productType}
-                onChange={pick("productType")}
-                disabled={types.loading || !types.list.length}
-                busy={types.loading}
-                invalid={!!errors.productType}
-                placeholder={types.loading ? "Loading…" : types.error ? "Unavailable" : "Select…"}
+                options={DRAWDOWN_PRODUCT_OPTIONS}
+                value={form.drawdownProduct}
+                onChange={pickProduct}
+                invalid={!!errors.drawdownProduct}
+                placeholder="Select…"
               />
-              {types.loading ? (
-                <small className="ld-busy">
-                  <Loader label="Loading product types" /> Loading product types from SAP…
-                </small>
-              ) : types.error ? (
-                <small className="ld-err" role="alert">
-                  {types.error}{" "}
-                  <button type="button" className="text-button" onClick={fetchTypes}>
-                    Retry
-                  </button>
-                </small>
-              ) : (
-                err("productType")
-              )}
+              {err("drawdownProduct")}
             </Field>
             <Field size="md" label="Drawdown Amount" required>
               <input

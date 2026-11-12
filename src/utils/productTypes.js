@@ -54,8 +54,23 @@ export function checkProducts(list) {
 
 export const PRODUCT_TYPES = Object.freeze(checkProducts(config.products));
 
-/* The Product Type pick list of a new application: the SAP code is the value sent. */
+/* The Product Type pick list (codes shown): kept for reading older sanctions' codes. */
 export const PRODUCT_TYPE_OPTIONS = PRODUCT_TYPES.map((p) => ({ value: p.loanType, label: `${p.label} (${p.loanType})` }));
+
+/*
+ * Where the Product Type is chosen (human, 2026-11-12): on each drawdown, not on the sanction.
+ * For now SAP is sent fixed codes whatever is picked: the sanction row's LoanType is LAS (as
+ * before Product Types), and every drawdown's TRM product type is 23A ("Loan Txn: LAS").
+ * The pick is kept on LAS's drawdown record and decides the repayment types offered.
+ */
+export const SANCTION_LOAN_TYPE = "LAS";
+export const DRAWDOWN_PRODUCT_TYPE_CODE = "23A";
+/* The drawdown form's Product Type pick list: Term Loan, Credit Line – Regular, Credit Line –
+   Tranche Based; the value is the product's key (TERM_LOAN …), never sent to SAP. */
+export const DRAWDOWN_PRODUCT_OPTIONS = PRODUCT_TYPES.map((p) => ({ value: p.key, label: p.label }));
+export const productByKey = (key) => PRODUCT_TYPES.find((p) => p.key === text(key)) || null;
+/* The product a code names as its own (20A / 20B / 20C), never by a legacy code: null for LAS. */
+export const ownProduct = (code) => PRODUCT_TYPES.find((p) => p.loanType === text(code).toUpperCase()) || null;
 
 /* The product a sanction's SAP LoanType names (a legacy code too); null for one LAS does not know. */
 export function productOfLoanType(code) {

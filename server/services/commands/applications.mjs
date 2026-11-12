@@ -23,7 +23,7 @@ import { audit } from "../ledger.mjs";
 import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../workspace/seed.mjs";
-import { productById, productOfLoanType } from "../../../src/utils/productTypes.js";
+import { SANCTION_LOAN_TYPE } from "../../../src/utils/productTypes.js";
 import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,
@@ -46,21 +46,14 @@ const flag = (v) => v === true || v === "true";
 const timeNow = () => localStamp().time;
 const dateNow = () => localStamp().date;
 /*
- * The application's Product Type (human, 2026-11-12: no more fixed "LAS"): the SAP LoanType
- * code the form's mandatory Product Type sends (src/utils/productTypes.js, from
- * config/product-types.json): 20C Term Loan, 20A Credit Line – Regular, 20B Credit Line –
- * Tranche Based; a legacy LAS reads as a Term Loan. The product decides the drawdown rules
- * (commands/loans.mjs). A caller may name LAS's product id instead.
+ * The application's loan type. The Product Type is picked on each drawdown, not on the
+ * sanction (human, 2026-11-12), so every sanction is written to SAP as LoanType LAS, on LAS's
+ * product record LAS01, as before Product Types (src/utils/productTypes.js SANCTION_LOAN_TYPE).
+ * Whatever loanType or productId a caller sends is ignored.
  */
-function productFor(b) {
-  if (!blank(b.loanType)) {
-    const product = productOfLoanType(b.loanType);
-    check(product, `Product Type "${String(b.loanType).trim()}" is not one LAS offers. Select Term Loan, Credit Line – Regular or Credit Line – Tranche Based.`);
-    return { product, loanType: String(b.loanType).trim().toUpperCase() };
-  }
-  const product = productById(b.productId);
-  check(product, "Select the Product Type.");
-  return { product, loanType: product.loanType };
+const SANCTION_PRODUCT_ID = "LAS01";
+function productFor() {
+  return { product: { productId: SANCTION_PRODUCT_ID }, loanType: SANCTION_LOAN_TYPE };
 }
 /*
  * What the application's collateral covers, for the sanction and pledge checks. An
@@ -145,12 +138,6 @@ function applyLineEdits(p, b, pre) {
    when sent. The customer, company code and collateral lines are SAP's keys and rows. */
 function applyTermEdits(p, b, pre) {
   applyLineEdits(p, b, pre);
-  // The Product Type may still change before the checker approves (human, 2026-11-12).
-  if (!blank(b.loanType)) {
-    const { product, loanType } = productFor(b);
-    p.loanType = loanType;
-    p.productId = product.productId;
-  }
   if (!blank(b.requested)) {
     p.requested = number(b.requested, 1);
     p.sanction = p.requested;
@@ -231,11 +218,11 @@ export const applicationCommands = {
       blank(b.partner) || bp?.partner === String(b.partner).trim(),
       "The customer could not be confirmed in SAP. Try again.",
     );
-    const { product, loanType } = productFor(b);
+    const { product, loanType } = productFor();
     const c = bp
         ? customerForPartner(s, u, bp)
         : find(s.customers, b.customerId),
-      // LAS's product record of the chosen Product Type (its rate and SAP drawdown product).
+      // LAS's product record (its rate and SAP drawdown product).
       prod = find(s.products, product.productId),
       startDate = optDate(b.startDate),
       /* The sanction form sends no end date (human, 2026-11-04): SAP keeps the open-ended
@@ -297,7 +284,7 @@ export const applicationCommands = {
       partner: bp?.partner || c.sapCustomer || "",
       partnerDesc: bp?.name || c.name,
       customerType: bp?.customerType || c.type,
-      // The SAP LoanType code (20A / 20B / 20C), written to the sanction row.
+      // The SAP LoanType written to the sanction row: LAS (productFor).
       loanType,
       productType: prod.sap,
       productCategory: optChoice(

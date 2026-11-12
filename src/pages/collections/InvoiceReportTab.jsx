@@ -674,7 +674,7 @@ export function InvoiceReportTab() {
             <div className="data-table compact inv-data">
               <div className="table-tools">
                 {tools}
-                {toolsEnd}
+                <div className="table-tools-end">{toolsEnd}</div>
               </div>
               {notes}
               <div className="inv-empty-card">
@@ -965,13 +965,16 @@ function InvoiceTable({
     >
       <div className="table-tools">
         {tools}
-        <LayoutToolbar
-          control={control}
-          grouping={false}
-          units={false}
-          inline
-        />
-        {toolsEnd}
+        {/* Layout and the buttons at the right, as every table (components/Table.jsx). */}
+        <div className="table-tools-end">
+          <LayoutToolbar
+            control={control}
+            grouping={false}
+            units={false}
+            inline
+          />
+          {toolsEnd}
+        </div>
       </div>
       {notes}
       <div className="table-wrap">

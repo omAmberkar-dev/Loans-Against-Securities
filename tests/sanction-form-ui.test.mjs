@@ -179,18 +179,8 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
   assert.ok(field("companyCode").querySelector("input").readOnly);
   assert.equal(field("partner").querySelector("input").value, "700000461 – UTI Mutual Fund House");
   assert.equal(field("requested").querySelector("input").value, "40,000");
-  // The Product Type (human, 2026-11-12), required, from config/product-types.json: this one is a
-  // Regular credit line (its LAS product, LAS01); the three products are offered.
-  const productType = field("loanType").querySelector("[role=combobox]");
-  assert.equal(productType.textContent, "Credit Line – Regular (20A)");
-  productType.click();
-  await until(() => doc.querySelector(".combo-panel [role=option]"), "product types");
-  assert.deepEqual(
-    [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]),
-    [["20C", "Term Loan (20C)"], ["20A", "Credit Line – Regular (20A)"], ["20B", "Credit Line – Tranche Based (20B)"]],
-  );
-  doc.querySelector(".combo-panel").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await until(() => !doc.querySelector(".combo-panel"), "product types closed");
+  // No Product Type on the sanction (human, 2026-11-12): it is picked on each drawdown.
+  assert.equal(field("loanType"), null, "the sanction form has no Product Type");
   await until(() => form.querySelector('[aria-label="Quantity, line 1"]')?.value === "100", "collateral line filled in");
   // The max loan, once the collateral master has loaded: 100 × 1,000 × 50%.
   await until(() => field("maxLoanAmount").querySelector("input").value === "50,000", "max loan worked out");
@@ -205,7 +195,7 @@ test("maker: Edit opens the whole saved application, saves to the same record, a
   assert.equal(action, "proposalEdit");
   assert.equal(payload.id, p.id);
   assert.equal(payload.requested, 45000);
-  assert.equal(payload.loanType, "20A", "its Product Type's SAP code is sent");
+  assert.equal(payload.loanType, undefined, "no Product Type is sent from the sanction form");
   assert.deepEqual(payload.collateralLines, [{ productType: "23C", entitySet: "Stock", securityClass: "400106", quantity: 100, collateralValue: 1000, ltvPercent: 50 }]);
   assert.deepEqual(payload.fees, [{ flowType: "1901", amount: 2500, date: "2026-11-01" }]);
   assert.equal(payload.companyCode, undefined, "the company code is not sent: it cannot change");

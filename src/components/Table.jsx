@@ -15,7 +15,6 @@ import { treeGroups } from "../tables/tree.js";
 /* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD-MM-YYYY. */
 const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
-import { RefreshButton } from "./RefreshButton.jsx";
 import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";
 import {
   additive,
@@ -93,9 +92,11 @@ export function Table({
   toolsAction = null,
   /* A screen's own filters (pick lists, a date, a search), placed in the same toolbar row. */
   toolsFilters = null,
-  /* Refresh in the toolbar of every list and report (human, 2026-11-09; RefreshButton.jsx):
-     `onRefresh` the page's own re-read, else the workspace's; false where a page has its own. */
-  refresh = true,
+  /* No longer drawn (human, 2026-11-12: the top bar's Refresh reads the same workspace); still
+     accepted so the screens that pass them need no change. */
+  // eslint-disable-next-line no-unused-vars
+  refresh,
+  // eslint-disable-next-line no-unused-vars
   onRefresh,
   /* Rows under parent rows, opened and closed one by one, after the Limit Monitoring tree
      (human, 2026-11-12; tables/tree.jsx): { of, label, noun, repeat }. Off without it; a layout's
@@ -482,19 +483,23 @@ export function Table({
                 {allBranchesOpen ? "Collapse all" : "Expand all"}
               </button>
             )}
-            {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline />}
-            <button
-              type="button"
-              className={exportLabel ? "button secondary small" : "icon-button"}
-              data-tip="Export filtered records and totals with the current layout"
-              aria-label={"Export " + name}
-              onClick={exportRows}
-            >
-              <Download size={16} />
-              {exportLabel && "Export"}
-            </button>
-            {refresh && <RefreshButton onRefresh={onRefresh} />}
-            {toolsAction}
+            {/* Layout, Export and the screen's own action at the right (human, 2026-11-12);
+                search to the record count stay at the left. No Refresh of the table's own: the
+                top bar's Refresh reads the same workspace again. */}
+            <div className="table-tools-end">
+              {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline />}
+              <button
+                type="button"
+                className={exportLabel ? "button secondary small" : "icon-button"}
+                data-tip="Export filtered records and totals with the current layout"
+                aria-label={"Export " + name}
+                onClick={exportRows}
+              >
+                <Download size={16} />
+                {exportLabel && "Export"}
+              </button>
+              {toolsAction}
+            </div>
           </div>
           {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} />}
         </>

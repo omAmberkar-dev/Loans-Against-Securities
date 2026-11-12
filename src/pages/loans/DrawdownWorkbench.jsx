@@ -163,8 +163,6 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
             },
             { key: "bp", label: "BP" },
             { key: "bpName", label: "BP Name" },
-            // Term Loan, Credit Line – Regular or – Tranche Based (human, 2026-11-12).
-            { key: "productLabel", label: "Product Type", render: (r) => r.productLabel || "—" },
             {
               key: "startDate",
               label: "Start Date",
@@ -220,7 +218,6 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
             {
               key: "action",
               label: "Action",
-              // A Term Loan with its one drawdown says why there is no other (human, 2026-11-12).
               render: (r) => (
                 <button
                   className="button small ld-add"

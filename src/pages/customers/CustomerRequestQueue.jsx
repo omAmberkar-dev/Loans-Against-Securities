@@ -529,10 +529,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               </select>
             ))}
           </div>
+          {/* The count at the left with the search; Layout and the buttons at the right, as
+              every table (components/Table.jsx). */}
+          <span className="cq-count">
+            {visible.length} of {rows.length} Records
+          </span>
           <div className="cq-toolbar-end">
-            <span className="cq-count">
-              {visible.length} of {rows.length} Records
-            </span>
             <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
             {hasCriteria && (
               <button

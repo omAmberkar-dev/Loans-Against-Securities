@@ -151,19 +151,13 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   for (const gone of ["Co. Code", "Company Code", "Business Partner", "Facility No"])
     assert.equal(field(gone), undefined, `${gone} is not a field in the form`);
 
-  // The first product type request fails: its error and Retry, no values made up.
-  await until(() => /SAP could not be reached/.test(field("Product Type").textContent), "product type error");
-  assert.ok(trigger("Product Type").disabled);
-  const retry = [...field("Product Type").querySelectorAll("button")].find((b) => b.textContent === "Retry");
-  retry.click();
-  // While SAP answers: the loader, in the logo's four dots.
-  await until(() => field("Product Type").querySelector(".loader") && releaseTypes, "loader");
-  assert.equal(field("Product Type").querySelectorAll(".loader i").length, 4);
-  releaseTypes();
-  await until(() => !trigger("Product Type").disabled, "product types loaded");
-  assert.equal(typeCalls, 2);
-  // SAP returns 23A and 23E; only LAS (23A) is offered, its code kept.
-  assert.deepEqual(await optionsOf("Product Type"), [["23A", "LAS (23A)"]]);
+  // The Product Type is picked here, not on the sanction (human, 2026-11-12): the three
+  // products; SAP is sent 23A whichever is picked.
+  assert.deepEqual(await optionsOf("Product Type"), [
+    ["TERM_LOAN", "Term Loan"],
+    ["CREDIT_LINE_REGULAR", "Credit Line – Regular"],
+    ["CREDIT_LINE_TRANCHE", "Credit Line – Tranche Based"],
+  ]);
 
   // Interest Frequency is Monthly, shown fixed with no dropdown (human, 2026-11-12); exactly the
   // three calculation methods: labels shown, SAP's codes kept.
@@ -336,13 +330,13 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // Corrected: one request, with the loader in the button while it is sent.
   trigger("Product Type").click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "product list");
-  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "23A").click();
+  [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "CREDIT_LINE_REGULAR").click();
   type("End Date", p.endDate);
   type("Interest Rate (%)", "8.5");
   // The Principal Repayment Type has no default: Bullet, so no frequency and no schedule.
   trigger("Principal Repayment Type").click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "repayment type list");
-  // The facility's Product Type decides (human, 2026-11-12): a credit line takes Bullet only.
+  // The drawdown's Product Type decides (human, 2026-11-12): a credit line takes Bullet only.
   assert.deepEqual(
     [...doc.querySelectorAll(".combo-panel [role=option]")].map((o) => [o.dataset.value, o.textContent]),
     [["02", "Bullet"]],
@@ -362,6 +356,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     payload: {
       proposalId: p.id,
       productType: "23A",
+      drawdownProduct: "CREDIT_LINE_REGULAR",
       startDate: p.startDate,
       endDate: p.endDate,
       amount: 10000,
