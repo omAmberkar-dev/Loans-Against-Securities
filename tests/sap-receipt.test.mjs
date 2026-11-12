@@ -240,7 +240,7 @@ test("a receipt that pays a due is refused unless a due on its sanction is invoi
       facility(s);
       await assert.rejects(
         prepareCommand(s, maker, "receiptSubmit", { receipts: [row()] }, cfg),
-        /Receipt 1: No invoiced due is outstanding on disbursement 1000\/10000035 of sanction 100352\. Ask the checker to invoice the due first/,
+        /Receipt 1: No invoiced due is outstanding on disbursement 1000\/10000035 of sanction 100352\. A Settlement, Balance Transfer or Overdue receipt is taken only against an invoiced due: ask the checker to invoice the due first/,
       );
       // On the sanction alone, its approved drawdown's deal is read: still nothing invoiced.
       await assert.rejects(
@@ -275,7 +275,8 @@ test("a receipt that pays a due is refused unless a due on its sanction is invoi
   }
 });
 
-test("Settlement, Full prepayment, Balance Transfer and Partial Prepayment need no invoice, and SAP's flows are not read for them", async () => {
+// Only Settlement, Balance Transfer and Overdue are checked (human, 2026-11-12).
+test("Full prepayment and Partial Prepayment need no invoice, and SAP's flows are not read for them", async () => {
   const keep = dealFlows;
   dealFlows = () => [];
   try {
@@ -284,9 +285,9 @@ test("Settlement, Full prepayment, Balance Transfer and Partial Prepayment need 
       const s = seed();
       facility(s);
       const reads = flowReads.length;
-      const receipts = ["05", "06", "07", "09"].map((purpose, i) => row({ purpose, utrNo: `N31126000000100${i}` }));
+      const receipts = ["06", "09"].map((purpose, i) => row({ purpose, utrNo: `N31126000000100${i}` }));
       const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts }, cfg);
-      assert.equal(pre.receipts.length, 4);
+      assert.equal(pre.receipts.length, 2);
       assert.equal(flowReads.length, reads);
     });
   } finally {

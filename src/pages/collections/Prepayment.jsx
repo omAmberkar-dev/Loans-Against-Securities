@@ -39,6 +39,8 @@ import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, figure, num } from "../../utils/format.js";
 import { takeHandoff } from "../../utils/handoff.js";
+import { loadLimitMonitoring } from "../reports/limitMonitoring/source.js";
+import { STATUS as LIMIT_STATUS, compareValuation, facilitiesOf } from "../reports/limitMonitoring/model.js";
 import { alphaOut } from "../../utils/sapNumber.js";
 import {
   ALLOCATION_METHODS,
@@ -64,6 +66,20 @@ import "./collections.css";
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const today = () => new Date().toISOString().slice(0, 10);
 const amt = (p) => num((p || 0) / 100);
+/* A short facility's prepayments in the book on screen (its company code's, T014): "1 pending,
+   2 approved". Another company code's book is not read here: said so. */
+const PREPAY_STATE = { "01": "pending", "02": "approved", "03": "rejected", "04": "pushed back" };
+function shortfallPrepayments(x, book) {
+  if (book.for !== x.companyCode) return `Select Co. Code ${x.companyCode} to see them`;
+  const own = book.requests.filter((p) => alphaOut(String(p.sanctionNo || "")) === alphaOut(String(x.facilityId || "")));
+  if (!own.length) return "None yet";
+  const counts = new Map();
+  for (const p of own) {
+    const k = PREPAY_STATE[p.status] || p.status;
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  return [...counts].map(([k, n]) => `${n} ${k}`).join(", ");
+}
 const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
 const unpad = (n) =>
   String(n ?? "")
@@ -129,7 +145,7 @@ export const EMPTY_BOOK = {
 const DEFAULT_COMPANY = DEFAULT_COMPANY_CODE;
 
 export function Prepayment() {
-  const { maker } = useWorkspace();
+  const { maker, data } = useWorkspace();
   const hot = useHotspots();
   // An approved prepayment opened from the Approved Prepayments tab.
   const [view, setView] = useState(null);
@@ -137,7 +153,7 @@ export function Prepayment() {
   const [edit, setEdit] = useState(null);
   /* A facility handed over by the Limit Monitoring Report's Do Prepayment (human, 2026-11-04):
      its company code at once, its customer and sanction once the book shows them. */
-  const [prefill] = useState(() => takeHandoff("prepayment") || null);
+  const [prefill, setPrefill] = useState(() => takeHandoff("prepayment") || null);
   const [f, setF] = useState({
     companyCode: prefill?.companyCode || "",
     keyDate: today(),
@@ -146,7 +162,24 @@ export function Prepayment() {
     disbursement: "",
   });
   const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState("outstanding");
+  // Opened for a facility's shortfall (the Limit Monitoring e-mail or report): on Limit Shortfall.
+  const [tab, setTab] = useState(() => (prefill ? "shortfall" : "outstanding"));
+  /* Limit Shortfall (human, 2026-11-12): the facilities whose max loan at today's prices is below
+     their sanctioned amount, as the Limit Monitoring Report finds them, read when the tab opens. */
+  const [short, setShort] = useState({ facilities: null, loading: false, error: "" });
+  async function loadShort() {
+    setShort((x) => ({ ...x, loading: true, error: "" }));
+    try {
+      const r = await loadLimitMonitoring(data);
+      const rows = (r.records || []).map((x) => ({ ...x, ...compareValuation(x.previousCollateralValue, x.updatedCollateralValue) }));
+      setShort({ facilities: facilitiesOf(rows).filter((x) => x.status === LIMIT_STATUS.action), loading: false, error: "" });
+    } catch (e) {
+      setShort({ facilities: [], loading: false, error: e.message });
+    }
+  }
+  useEffect(() => {
+    if (tab === "shortfall" && !short.facilities && !short.loading) loadShort();
+  }, [tab]);
   const [crores, setCrores] = useState(false);
   const [companies, setCompanies] = useState([]);
   const [book, setBook] = useState({ ...EMPTY_BOOK, loading: true });
@@ -273,6 +306,9 @@ export function Prepayment() {
      leading zeros), once; a facility the book does not hold leaves the selection open. */
   const prefilled = useRef(false);
   useEffect(() => {
+    prefilled.current = false;
+  }, [prefill]);
+  useEffect(() => {
     if (!prefill || prefilled.current || !ready) return;
     prefilled.current = true;
     const same = (a, b) => !!a && !!b && alphaOut(String(a)) === alphaOut(String(b));
@@ -301,7 +337,7 @@ export function Prepayment() {
         prepay: Number.isFinite(suggested) && suggested > 0 ? num(suggested / 100) : "",
       },
     });
-  }, [ready]);
+  }, [ready, prefill]);
   const listed = (values) => [...new Set(values.filter(Boolean))].sort();
   const names = new Map(
     known
@@ -399,7 +435,7 @@ export function Prepayment() {
     <div className="ra-page pp-page">
       {prefill && (
         <p className="notice info pp-handoff" role="status">
-          Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo || "—"}
+          Limit shortfall on Facility {prefill.sanctionNo || "—"}
           {prefill.customerName ? ` (${prefill.customerName})` : ""}: its updated max loan amount is short of the sanctioned
           amount
           {prefill.difference != null ? ` by ${num(Math.abs(prefill.difference))}` : ""}
@@ -444,6 +480,14 @@ export function Prepayment() {
           >
             Approved Prepayments{" "}
             <span className="ra-count">{approved.length}</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "shortfall"}
+            className={tab === "shortfall" ? "active" : ""}
+            onClick={() => setTab("shortfall")}
+          >
+            Limit Shortfall{short.facilities && <span className="ra-count">{short.facilities.length}</span>}
           </button>
           <button
             role="tab"
@@ -607,7 +651,81 @@ export function Prepayment() {
         </Panel>
       )}
 
-      {tab === "outstanding" ? (
+      {tab === "shortfall" ? (
+        <Panel
+          className="rc-card"
+          title="Limit Shortfall"
+          subtitle="Facilities whose max loan amount at today's prices is below the sanctioned amount, and the prepayments made on them"
+          action={
+            <Button secondary small onClick={loadShort} disabled={short.loading}>
+              Refresh
+            </Button>
+          }
+        >
+          {short.error && (
+            <div className="error" role="alert">
+              The limit shortfall could not be read: {short.error}
+            </div>
+          )}
+          {short.loading && !short.facilities ? (
+            <Loader label="Valuing the facilities at today's prices" />
+          ) : (
+            <Table
+              name="Limit shortfall"
+              rows={(short.facilities || []).map((x) => ({ ...x, id: x.key }))}
+              cols={[
+                ...(maker
+                  ? [
+                      {
+                        key: "action",
+                        label: "Action",
+                        render: (x) => (
+                          <button
+                            type="button"
+                            className="rc-row-action"
+                            onClick={() => {
+                              setPrefill({
+                                companyCode: x.companyCode,
+                                sanctionNo: x.facilityId,
+                                customerNo: x.customerNo,
+                                customerName: x.customerName,
+                                difference: x.facilityDifference,
+                                previous: x.facilityPrevious,
+                                updated: x.facilityUpdated,
+                              });
+                              setF((v) => ({ ...v, companyCode: x.companyCode }));
+                            }}
+                          >
+                            Do Prepayment
+                          </button>
+                        ),
+                        export: () => "",
+                      },
+                    ]
+                  : []),
+                { key: "companyCode", label: "Co. Code" },
+                { key: "facilityId", label: "Facility No." },
+                { key: "customerNo", label: "Customer No.", render: (x) => hot.customer(x.customerNo), export: (x) => x.customerNo },
+                { key: "customerName", label: "Customer Name", render: (x) => dash(x.customerName) },
+                { key: "sanctionAmount", label: "Sanctioned (₹)", render: (x) => (x.sanctionAmount == null ? "—" : num(x.sanctionAmount)) },
+                { key: "maxLoanNow", label: "Max Loan Now (₹)", render: (x) => (x.maxLoanNow == null ? "—" : num(x.maxLoanNow)) },
+                {
+                  key: "shortfall",
+                  label: "Shortfall (₹)",
+                  render: (x) => (x.facilityDifference == null ? "—" : num(Math.abs(x.facilityDifference))),
+                  export: (x) => (x.facilityDifference == null ? "" : Math.abs(x.facilityDifference)),
+                },
+                {
+                  key: "prepayments",
+                  label: "Prepayments",
+                  render: (x) => shortfallPrepayments(x, book),
+                  export: (x) => shortfallPrepayments(x, book),
+                },
+              ]}
+            />
+          )}
+        </Panel>
+      ) : tab === "outstanding" ? (
         <Panel
           className="rc-card"
           title="Outstanding Requests"

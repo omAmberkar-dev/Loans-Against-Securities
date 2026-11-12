@@ -56,7 +56,7 @@ export async function postJournalEntryRequest({ req, res, user }) {
 }
 
 /* The services the Invoice Report reads (and posts through). */
-const invoiceServices = () => ({
+export const invoiceServices = () => ({
   flows: sapService("trmFlowPost"),
   master: sapService("trmMaster"),
   allocation: sapService("lasAllocation"),

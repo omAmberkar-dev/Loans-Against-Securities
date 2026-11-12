@@ -6,7 +6,7 @@ import { ownProduct } from "../utils/productTypes.js";
 import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
-import { Badge } from "../components/Badge.jsx";
+import { Badge, StatusBadge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -23,7 +23,7 @@ import { SanctionMemoButton } from "../modals/details/SanctionMemo.jsx";
 import { PledgingBadge } from "../modals/details/pledging.jsx";
 import { applicationOfSanction } from "../modals/details/sanctionMemo.js";
 import { LAS_STATUS, lasStatusLabel } from "../utils/lasStatus.js";
-import { isPledged, pledgingOf } from "../utils/pledging.js";
+import { ADDED_STATE, addedCollateral, isPledged, lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
 import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
@@ -36,7 +36,7 @@ import { applicationId } from "../utils/display.js";
 export function ApplicationsPage() {
   const { checker, data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
-  const status = STATUS_TABS.some(([k]) => k === tab) ? tab : DEFAULT_STATUS_TAB;
+  const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA ? tab : DEFAULT_STATUS_TAB;
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
      TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
   const applied = proposalRows.filter((p) => pendingApproval(p) && (maker || !checker || isPledged(p, data.pledging)));
@@ -52,8 +52,9 @@ export function ApplicationsPage() {
   const returned = proposalRows.filter((p) => p.returned);
   const records = sanctions.result?.records || [];
   const ofStatus = (code) => records.filter((r) => (code === APPROVED ? isApprovedSanction(r) : r.Status === code));
+  const added = addedCollateral(proposalRows, data.pledging);
   const count = (key) =>
-    ({ pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
+    ({ [EXTRA]: added.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
   /* New application in the table's toolbar row on every tab (human, 2026-11-11), as Add New
      Customer is on every Customer onboarding tab. A maker's (an admin's too) only. */
   const newApplication = maker && (
@@ -92,8 +93,24 @@ export function ApplicationsPage() {
   );
   return (
     <>
-      <StatusTabs active={status} onSelect={setTab} count={count} />
-      {status === "pending"
+      <StatusTabs active={status} onSelect={setTab} count={count} extra={[[EXTRA, "Extra collateral"]]} />
+      {status === EXTRA
+        ? (
+          <Panel>
+            {data.pledging?.error && (
+              <div className="error" role="alert">
+                TPI's collateral pledging could not be read, so collateral added in TPI cannot be listed: {data.pledging.error}
+              </div>
+            )}
+            <Table
+              cols={ADDED_COLS}
+              rows={added.map((r) => ({ ...r, id: r.key }))}
+              name="Extra collateral"
+              onRow={(r) => setModal({ type: "proposal", id: r.proposal.id })}
+            />
+          </Panel>
+        )
+        : status === "pending"
         ? pending()
         : status === "reversed"
           ? applications(
@@ -123,6 +140,42 @@ export function ApplicationsPage() {
     </>
   );
 }
+
+/* Collateral pledged on approved sanctions after their approval (human, 2026-11-12): the Limit
+   Monitoring e-mail's Pledge Extra Collateral opens this tab (#proposals/extra), with the
+   facility's Add collateral form over it. pledging.js addedCollateral. */
+const EXTRA = "extra";
+const ADDED_COLS = [
+  { key: "facility", label: "Facility No", render: (r) => r.proposal.sanctionNo || "—", export: (r) => r.proposal.sanctionNo || "" },
+  { key: "request", label: "Request Id", render: (r) => applicationId(r.proposal.sapSrNo), export: (r) => applicationId(r.proposal.sapSrNo) },
+  { key: "customer", label: "Customer", render: (r) => r.proposal.partnerDesc || r.proposal.partner, export: (r) => r.proposal.partnerDesc || r.proposal.partner },
+  {
+    key: "security",
+    label: "Security",
+    render: (r) => (
+      <>
+        <b>{r.name}</b>
+        <small className="muted" style={{ display: "block" }}>
+          {[r.security, r.isin].filter(Boolean).join(" · ")}
+        </small>
+      </>
+    ),
+    export: (r) => [r.name, r.security, r.isin].filter(Boolean).join(" · "),
+  },
+  { key: "quantity", label: "Qty", render: (r) => (r.quantity == null ? "—" : num(r.quantity)) },
+  { key: "unitValue", label: "Unit value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) },
+  { key: "value", label: "Total value (₹)", render: (r) => (r.value == null ? "—" : num(r.value)) },
+  { key: "ltv", label: "LTV", render: (r) => (r.ltv == null ? "—" : pctText(r.ltv)) },
+  { key: "maxLoanAmount", label: "Max loan (₹)", render: (r) => (r.maxLoanAmount == null ? "—" : num(r.maxLoanAmount)) },
+  {
+    key: "tpi",
+    label: "TPI",
+    render: (r) => (r.tpiStatus ? <StatusBadge tone={lineTone({ status: r.tpiStatus })}>{lineStatusText({ status: r.tpiStatus, statusDesc: r.tpiStatusDesc })}</StatusBadge> : "Not in TPI"),
+    export: (r) => (r.tpiStatus ? lineStatusText({ status: r.tpiStatus, statusDesc: r.tpiStatusDesc }) : "Not in TPI"),
+  },
+  { key: "state", label: "Status", render: (r) => <Badge>{ADDED_STATE[r.state]}</Badge>, export: (r) => ADDED_STATE[r.state] },
+  { key: "addedAt", label: "Added on", render: (r) => (r.addedAt ? date(r.addedAt) : "—"), export: (r) => r.addedAt },
+];
 
 const APPROVED = LAS_STATUS.approved,
   REJECTED = LAS_STATUS.rejected;

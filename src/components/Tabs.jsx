@@ -46,11 +46,12 @@ export const inStatusTab = (key, status) => {
   const statuses = STATUS_TABS.find(([k]) => k === key)?.[2];
   return statuses === null || !!statuses?.includes(status);
 };
-export function StatusTabs({ active, onSelect, count, keys }) {
+/* `extra`: a stage's own tabs after the statuses, [key, title] (counted by `count` too). */
+export function StatusTabs({ active, onSelect, count, keys, extra = [] }) {
   return (
     <Tabs
       sub
-      items={STATUS_TABS.filter(([key]) => !keys || keys.includes(key)).map(([key, title]) => [key, count(key) ? `${title} (${count(key)})` : title])}
+      items={[...STATUS_TABS.filter(([key]) => !keys || keys.includes(key)), ...extra].map(([key, title]) => [key, count(key) ? `${title} (${count(key)})` : title])}
       active={active}
       onSelect={onSelect}
     />

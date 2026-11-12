@@ -68,6 +68,11 @@ export function workflowForms(workspace) {
     lines.length && lines.every((l) => lineMax(l) != null)
       ? Math.round(lines.reduce((t, l) => t + lineMax(l), 0) * 100) / 100
       : null;
+  // Total value (quantity × collateral value), totalled; null until every line has both.
+  const valueTotal = (lines) =>
+    lines.length && lines.every((l) => lineValue(l.quantity, l.collateralValue) != null)
+      ? Math.round(lines.reduce((t, l) => t + lineValue(l.quantity, l.collateralValue), 0) * 100) / 100
+      : null;
   /* The collateral grid's pieces, shared by the loan application form and Add collateral (human,
      2026-11-04: the same selection on both): the collateral master the lines choose from, what a
      line submits, and what is wrong with the lines. */
@@ -413,6 +418,18 @@ export function workflowForms(workspace) {
         }),
         // The one part that can change: the collateral to add.
         nf("hCollateral", "Collateral to add", { type: "heading" }),
+        /* The shortfall beside what is pledged for it (human, 2026-11-12: "show the low value so
+           that user gets known that how much is he paying for what value"): only when opened for
+           a facility's shortfall (Limit Monitoring). */
+        ...(shortfall > 0
+          ? [
+              nf("shortfallToCover", "Shortfall to cover (₹)", {
+                tip: "How far the facility's max loan amount is below its sanctioned amount at today's prices",
+                compute: () => indian(shortfall),
+                submit: false,
+              }),
+            ]
+          : []),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
           default: [newLine(shortfall > 0 ? { shortfall } : {})],
@@ -426,12 +443,31 @@ export function workflowForms(workspace) {
             if (dup) return `${dup.securityClass} is already pledged on this sanction. Choose another security.`;
           },
         }),
+        nf("addedValue", "Value pledged (₹)", {
+          tip: "The total of each added line's quantity × collateral value",
+          compute: (v) => valueTotal(v.collateralLines),
+          format: (n) => indian(n),
+          submit: false,
+        }),
         nf("maxLoanAmount", "Max loan of the added collateral (₹)", {
           tip: "The total of each added line's quantity × collateral value × LTV ÷ 100",
           compute: (v) => maxTotal(v.collateralLines),
           format: (n) => indian(n),
           submit: false,
         }),
+        ...(shortfall > 0
+          ? [
+              nf("shortfallLeft", "Shortfall left (₹)", {
+                tip: "The shortfall less the max loan the added collateral brings; 0 once it is covered",
+                compute: (v) => {
+                  const m = maxTotal(v.collateralLines);
+                  return m == null ? null : Math.max(0, Math.round((shortfall - m) * 100) / 100);
+                },
+                format: (n) => indian(n),
+                submit: false,
+              }),
+            ]
+          : []),
       ],
       {},
       { id: p.id },

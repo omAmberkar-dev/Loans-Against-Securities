@@ -586,7 +586,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await c.until(() => raTabs().length === 2, "recovered");
 });
 
-test("a receipt that pays a due waits for its invoice; a prepayment, settlement or sale does not", async () => {
+test("Settlement, Balance Transfer and Overdue wait for an invoiced due: a pop-up, Submit disabled; other purposes do not", async () => {
   interestInvoiced = false;
   try {
     const m = await openApp({ username: "maker", role: "maker" });
@@ -595,18 +595,22 @@ test("a receipt that pays a due waits for its invoice; a prepayment, settlement 
     await m.choose("Customer, row 1", "0700000121");
     await m.choose("Sanction, row 1", "100352");
     await m.choose("Purpose of Collection, row 1", "08");
-    // Deal 70000008's interest is not invoiced: said under the Sanction as the row is filled.
-    await m.until(() => /No invoiced due outstanding/.test(m.cellOf("Sanction, row 1").textContent), "invoice note");
+    // Deal 70000008's interest is not invoiced: said in a pop-up (human, 2026-11-12), not in the cell.
+    const dialog = () => m.doc.querySelector("[role=dialog]");
+    await m.until(() => /No invoiced due is outstanding on sanction 100352/.test(dialog()?.textContent || ""), "invoice pop-up");
+    assert.doesNotMatch(m.cellOf("Sanction, row 1").textContent, /No invoiced due/);
+    m.button("OK").click();
+    await m.until(() => !dialog(), "pop-up closed");
     m.type("UTR No., row 1", "ICICR52026111200000001"); // RTGS, the row's default type
     m.type("Receipt Date, row 1", today());
     m.type("Receipt Amount, row 1", "1000");
     await m.pause();
-    m.button("Submit for Approval").click();
-    await m.until(() => /Row 1: No invoiced due is outstanding on sanction 100352/.test(m.doc.body.textContent), "invoice problem");
+    assert.equal(m.button("Submit for Approval").disabled, true, "Submit disabled");
+    assert.ok(!dialog(), "said once, not again on every change");
     assert.equal(m.commands.length, 0);
-    // Full prepayment needs no invoice: the note goes and the receipt is sent.
+    // Full prepayment needs no invoice: Submit is enabled and the receipt is sent.
     await m.choose("Purpose of Collection, row 1", "06");
-    await m.until(() => !/No invoiced due outstanding/.test(m.cellOf("Sanction, row 1").textContent), "note cleared");
+    await m.until(() => !m.button("Submit for Approval").disabled, "Submit enabled");
     m.button("Submit for Approval").click();
     await m.until(() => m.commands.length === 1, "submitted");
     assert.deepEqual(m.commands[0].payload.receipts.map((r) => [r.purpose, r.sanctionNo]), [["06", "100352"]]);

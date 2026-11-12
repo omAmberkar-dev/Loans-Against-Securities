@@ -424,3 +424,24 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
     if (!testRun) busy.delete(key);
   }
 }
+
+/*
+ * An approved prepayment billed at once (human, 2026-11-12: "once the prepayment is done the
+ * invoice must get auto send to the user as the billing is done"): its flows on the deal, still
+ * unposted, are posted to Finance as the Invoicing screen's Approve Finance would post them
+ * (postInvoiceFlows: SAP's invoice numbers first, then PostFlows up to the prepayment's latest
+ * date, which also posts the deal's other unposted flows due by then). `flows` is what the
+ * approval made: [{ flowType, date }]. Resolves with the posting, or null when SAP shows none of
+ * them unposted (posted already, or not there).
+ */
+export async function postPrepaymentInvoice(s, { companyCode, deal, flows = [] }, services) {
+  const wanted = new Set(flows.map((f) => `${text(f.flowType)}|${text(f.date)}`));
+  if (!wanted.size) return null;
+  const live = latestActivity(await readDealsFlows(services.flows, text(companyCode), [unpadded(deal)]));
+  const ids = live
+    .filter((r) => !isPosted(r) && wanted.has(`${text(r.FinTransFlowType)}|${text(r.FinTransFlowPaymentDueDate)}`))
+    .map(treasuryFlowId);
+  if (!ids.length) return null;
+  const dueDate = flows.map((f) => text(f.date)).sort().at(-1);
+  return postInvoiceFlows(s, { companyCode: text(companyCode), deal: unpadded(deal), dueDate, flowIds: ids, testRun: false }, services);
+}

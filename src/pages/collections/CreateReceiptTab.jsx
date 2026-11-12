@@ -136,7 +136,7 @@ const COLUMN_CLASS = [
 const OPTIONAL = ["Disbursement No."];
 
 export function CreateReceiptTab() {
-  const { data, reload, setNotice, user } = useWorkspace();
+  const { data, reload, setModal, setNotice, user } = useWorkspace();
   // { loading } → { companies, partners, sanctions, disbursements } or { error }.
   const [lookups, setLookups] = useState({ loading: true });
   const [companyCode, setCompanyCode] = useState(""),
@@ -257,6 +257,25 @@ export function CreateReceiptTab() {
   };
   const disbursementLabel = (r) =>
     r.disbursement ? pools.disbursements.find((d) => d.value === r.disbursement)?.label.split(" · ")[0] || r.disbursement : "";
+  /* No invoiced due (human, 2026-11-12: "show it in popup and if this error is hit the submit for
+     approval button is disabled"): said once in a pop-up for each row's sanction, disbursement
+     and purpose, and Submit for Approval stays disabled until the row is changed or SAP invoices
+     the due. A row still being checked keeps it disabled too. */
+  const invoiceBlocked = rows.some((r) => r.purpose && ["none", "checking"].includes(invoiceState(r)));
+  const told = useRef(new Set());
+  useEffect(() => {
+    const fresh = rows
+      .map((r, i) => ({ r, i, key: [r.key, r.sanctionNo, r.disbursement, r.purpose].join("|") }))
+      .filter(({ r, key }) => r.purpose && invoiceState(r) === "none" && !told.current.has(key));
+    if (!fresh.length) return;
+    fresh.forEach(({ key }) => told.current.add(key));
+    setModal({
+      type: "result",
+      tone: "error",
+      title: "No invoiced due outstanding",
+      lines: fresh.map(({ r, i }) => `${rows.length > 1 ? `Row ${i + 1}: ` : ""}${noInvoicedDueMessage(r.sanctionNo, disbursementLabel(r))}`),
+    });
+  }, [rows, dealDues]);
 
   /* A parent's change clears every child choice it makes invalid, row by row. */
   const fit = (row, code = companyCode) => {
@@ -393,7 +412,6 @@ export function CreateReceiptTab() {
       if (!r.customer) f.customer = "Select Customer";
       // A returned receipt keeps its own sanction; one raised before it was required has none.
       if (!r.sanctionNo && !editing) f.sanctionNo = "Select Sanction";
-      else if (r.purpose && invoiceState(r) === "none") f.sanctionNo = "No invoiced due outstanding";
       else if (r.purpose && invoiceState(r) === "checking") f.sanctionNo = "Still checking invoiced dues";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
@@ -484,12 +502,7 @@ export function CreateReceiptTab() {
           Could not check invoiced dues
         </small>
       );
-    if (state === "none")
-      return (
-        <small className="rc-err" role="alert" title={noInvoicedDueMessage(r.sanctionNo, disbursementLabel(r))}>
-          No invoiced due outstanding
-        </small>
-      );
+    // No invoiced due: said in a pop-up (above), with Submit for Approval disabled.
     return null;
   };
   // A dependent list's placeholder: its parent first, then its own prompt, or nothing to offer.
@@ -839,7 +852,12 @@ export function CreateReceiptTab() {
               >
                 <Table2 size={16} /> View Cashflow
               </Button>
-              <Button onClick={submit} loading={busy} disabled={!rows.length}>
+              <Button
+                onClick={submit}
+                loading={busy}
+                disabled={!rows.length || invoiceBlocked}
+                title={invoiceBlocked ? "A row's purpose needs an invoiced due that is not there yet" : undefined}
+              >
                 {!busy && <Send size={16} />}
                 {busy
                   ? editing

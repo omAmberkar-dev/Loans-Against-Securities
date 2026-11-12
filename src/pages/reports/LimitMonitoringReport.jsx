@@ -178,11 +178,14 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     if (option.id === "pledge") {
       const p = row.applicationId ? proposal(row.applicationId) : null;
       if (!p) return;
-      go("proposals");
       // The shortfall the added line must cover in max loan: its quantity comes from the security's LTV and live price (human, 2026-11-12).
       const shortfall = row.facilityDifference != null && row.facilityDifference < 0 ? Math.abs(row.facilityDifference) : 0;
+      const application = p.returned || ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo);
+      /* A sanction's added collateral opens over Applications' Extra collateral tab, not the
+         sanctions (human, 2026-11-12); an application not yet approved is edited where it is. */
+      go(application ? "proposals" : "proposals/extra");
       if (p.returned) editProposal(p, true, { extraLine: true, shortfall });
-      else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true, shortfall });
+      else if (application) editProposal(p, false, { extraLine: true, shortfall });
       else if ((p.pendingCollateralLines || []).length) setModal({ type: "proposal", id: p.id });
       else addCollateral(p.id, { shortfall });
       return;
