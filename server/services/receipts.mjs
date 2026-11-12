@@ -43,7 +43,16 @@ export const COLLECTION_PURPOSES = [
   { value: "06", label: "Full prepayment" },
   { value: "07", label: "Balance Transfer" },
   { value: "08", label: "Overdue" },
+  // Human, 2026-11-12: a part of the principal paid before it is due (e.g. a margin shortfall
+  // topped up in cash). VERIFY REQUIRED: SAP's Zpurpose domain must allow "09".
+  { value: "09", label: "Partial Prepayment" },
 ];
+/* What a new or corrected receipt may take (human, 2026-11-12: "remove from dropdown of Purpose
+   of Collection 1-4 ... others keep it as it is"): every purpose but 01 FD Liquidation, 02 FD
+   Creation, 03 From Escrow A/c and 04 Asset Sold/Repo Sale. Those stay in the list above so a
+   receipt already saved with one is still named. */
+export const RETIRED_PURPOSES = ["01", "02", "03", "04"];
+export const PURPOSE_OPTIONS = COLLECTION_PURPOSES.filter((o) => !RETIRED_PURPOSES.includes(o.value));
 export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", returned: "Reversed", allocated: "Allocated" };
 /* One submission's size: a sanity bound, not a SAP limit. */
 export const MAX_RECEIPTS_PER_SUBMISSION = 50;
@@ -86,7 +95,7 @@ export function buildReceipt(s, u, row, batchId, seen) {
   const customer = required(row?.customer, "Customer");
   const sanctionNo = required(row?.sanctionNo, "Sanction");
   const disbursementId = optional(row?.disbursement);
-  const purpose = oneOf(COLLECTION_PURPOSES, row.purpose, "Purpose of Collection");
+  const purpose = oneOf(PURPOSE_OPTIONS, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
   const utrNo = normalizeUtr(required(row.utrNo, "UTR No."));
   // The UTR's format by its type (human, 2026-11-11; utr-rules.mjs), within SAP's 22.

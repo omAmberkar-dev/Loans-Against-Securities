@@ -5,6 +5,7 @@
  * Request Id; once approved, SAP's Sanction No. Product Type's name is SAP's
  * (GET /api/sap/product-type); if SAP cannot say it, the code alone is shown.
  */
+import { productOfLoanType } from "../../utils/productTypes.js";
 import React, { useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { getProductType } from "../../api/endpoints.js";
@@ -18,13 +19,15 @@ import { SANCTION_COLLATERAL_TYPES, securityTickers } from "../../forms/collater
 const typeName = (code) => SANCTION_COLLATERAL_TYPES.find((t) => t.code === code)?.label || code || "";
 
 const typeNames = new Map();
+/* SAP's name for the code, else LAS's own Product Type name (human, 2026-11-12). */
 async function productTypeName(code) {
   if (!code) return "";
+  const own = productOfLoanType(code)?.label || "";
   if (!typeNames.has(code)) {
     try {
-      typeNames.set(code, (await getProductType(code)).name || "");
+      typeNames.set(code, (await getProductType(code)).name || own);
     } catch {
-      return "";
+      return own;
     }
   }
   return typeNames.get(code);

@@ -43,9 +43,10 @@ import {
   securityOptionLabel,
   securityTickers,
 } from "./collateralMaster.js";
+import { coverPatch, priceOutdated } from "./collateralCover.js";
 
 let seq = 0;
-/* `extra`: a line's own start, e.g. `coverValue` (below). */
+/* `extra`: a line's own start, e.g. `shortfall` (collateralCover.js). */
 export const newLine = (extra = {}) => ({
   key: ++seq,
   // Equity by default (human, 2026-11-11); any other type SAP offers can be chosen.
@@ -57,23 +58,7 @@ export const newLine = (extra = {}) => ({
   rate: null,
   ...extra,
 });
-/* A shortfall's line (human, 2026-11-11, Limit Monitoring's Pledge Extra Collateral): the value
-   the added collateral must bring, 2 × the shortfall (`coverValue`, ₹). Once its security's FSDB
-   price is read, the quantity is that value ÷ the price, rounded up (whole shares for Equity, 3
-   decimals for a fund's units), until the maker types a quantity of their own. */
-export function coverQuantity(coverValue, price, productType) {
-  const v = Number(coverValue),
-    p = Number(price);
-  if (!(v > 0) || !(p > 0)) return "";
-  const step = productType === "23B" ? 1000 : 1;
-  return String(Math.ceil(Math.round((v / p) * 1e6) / 1e6 * step) / step);
-}
-/* The quantity a line's cover gives at a price, unless the maker typed one: a patch. */
-const coverPatch = (l, price) => {
-  if (!(l.coverValue > 0) || (l.quantity !== "" && l.quantity !== l.autoQuantity)) return {};
-  const quantity = coverQuantity(l.coverValue, price, l.productType);
-  return quantity ? { quantity, autoQuantity: quantity } : {};
-};
+
 /* A saved line (the application as SAP holds it) as the form holds it, for an edit: its
    security by the collateral master's id and the quantity as typed. The per-unit value is
    FSDB's again, read when the form opens; the saved one is kept to show beside it. */
@@ -176,6 +161,31 @@ function Valuation({ line: l, n, retry }) {
   );
 }
 
+/* Under a shortfall's line: nothing while all is well (human, 2026-11-12: "don't show this
+   calculation" — the shortfall ÷ LTV and quantity × price working is not shown); only why no
+   quantity was worked out (no live price, an outdated price), or that a typed quantity falls
+   short of the shortfall. A function, not a component: no note, no row. */
+const dmy = (iso) => String(iso || "").slice(0, 10).split("-").reverse().join("-");
+function coverNote({ line: l, n, ltv, rate, max }) {
+  const warn = (text) => (
+    <small role="alert" aria-label={`Shortfall cover, line ${n}`}>
+      <em style={alert}>{text}</em>
+    </small>
+  );
+  if (!l.securityId) return null;
+  // No LTV: the line's own note below says so (noLtv).
+  if (!(Number(ltv) > 0)) return null;
+  if (!rate || rate.status === "loading") return null;
+  if (rate.status !== "ok") return warn("No live price, so the quantity was not worked out: Retry or Refresh rates, or enter it.");
+  const typed = l.quantity !== "" && l.quantity !== l.autoQuantity;
+  if (!typed && priceOutdated(rate))
+    return warn(
+      `The live price is from ${dmy(rate.valuationDate || rate.timeIst)}, not the latest trading day, so the quantity was not worked out. Refresh rates, or enter the quantity after checking the price.`,
+    );
+  if (max != null && max < l.shortfall) return warn("The quantity entered does not cover the shortfall.");
+  return null;
+}
+
 export function CollateralLines({ value: lines, onChange, master, error }) {
   const [ticked, setTicked] = useState([]),
     [refreshing, setRefreshing] = useState(false);
@@ -267,7 +277,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
           const r = rates.find((x) => String(x.isin).toUpperCase() === w.isin);
           // Never 0, never without FSDB's time: such an answer is no valuation.
           if (r && Number.isFinite(r.price) && r.price > 0 && valuationStamp(r))
-            return { collateralValue: indian(r.price), rate: { ...r, for: l.securityId, status: "ok" }, ...coverPatch(l, r.price) };
+            return { collateralValue: indian(r.price), rate: { ...r, for: l.securityId, status: "ok" } };
           return failed(l, unavailable.find((x) => String(x.isin).toUpperCase() === w.isin)?.error);
         }),
       (e) => answer((w, l) => failed(l, e.message)),
@@ -279,6 +289,21 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     if (records.loading) return;
     const due = lines.filter((l) => l.securityId && master.records.has(l.securityId) && l.rate?.for !== l.securityId);
     if (due.length) valuate(due.map((l) => l.key));
+  }, [lines, records.loading]);
+  /* A shortfall line's quantity follows its security's LTV and live price (coverPatch): worked
+     out again when another security is chosen, when a price arrives or is refreshed, and when
+     the shortfall changes, until the maker types one. Total value, LTV % and max loan follow
+     the quantity as they do for any line. */
+  useEffect(() => {
+    if (records.loading) return;
+    let touched = false;
+    const next = latest.current.map((l) => {
+      const patch = coverPatch(l, master.records.get(l.securityId)?.ltvPercent);
+      if (!patch) return l;
+      touched = true;
+      return { ...l, ...patch };
+    });
+    if (touched) commit(next);
   }, [lines, records.loading]);
   const refresh = () => {
     setRefreshing(true);
@@ -541,22 +566,19 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
                       </td>
                     </tr>
                   )}
-                  {/* A shortfall's line: where its quantity comes from. */}
-                  {l.coverValue > 0 && (
-                    <tr>
-                      <td />
-                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
-                        <small className="muted" aria-label={`Shortfall cover, line ${i + 1}`}>
-                          To cover the shortfall: 2 × {indian(l.coverValue / 2)} = {indian(l.coverValue)} of collateral value
-                          {l.quantity !== "" && l.quantity === l.autoQuantity && rate?.status === "ok"
-                            ? `; ${l.quantity} units at ${indian(rate.price)} each.`
-                            : l.securityId
-                              ? "."
-                              : ". Choose the security: the quantity is worked out from its price."}
-                        </small>
-                      </td>
-                    </tr>
-                  )}
+                  {/* A shortfall's line: why it has no quantity, only when there is something to say. */}
+                  {l.shortfall > 0 &&
+                    [coverNote({ line: l, n: i + 1, ltv, rate, max })].map(
+                      (note) =>
+                        note && (
+                          <tr key="cover">
+                            <td />
+                            <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
+                              {note}
+                            </td>
+                          </tr>
+                        ),
+                    )}
                   {/* A security without an LTV: the reason, under the line. */}
                   {noLtv && (
                     <tr>

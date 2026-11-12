@@ -28,6 +28,7 @@
  * The T008 dues are not written by LAS (VERIFY REQUIRED: whether SAP updates them from the
  * deal's new flows).
  */
+import { productOf } from "../../../src/utils/productTypes.js";
 import { DomainError, command } from "../../services/index.mjs";
 import {
   CUSTOM,
@@ -71,7 +72,7 @@ export function disbursementsOf(s, companyCode) {
         customer: un(p?.partner),
         customerName: p?.partnerDesc || "",
         sanctionNo: un(p?.sanctionNo),
-        sanctionName: p ? `${p.loanType || "LAS"} facility` : "",
+        sanctionName: p ? `${productOf(p).label} facility` : "",
         disbursementNo: un(r.sapInstrument.number),
         product: r.terms?.productType || "",
         amount: paise(r.amount),
@@ -782,15 +783,30 @@ const mainFlowPath = (k) =>
   `MainFlow(CompanyCode='${quote(k.CompanyCode)}',FinancialTransaction='${quote(k.FinancialTransaction)}',Side='${quote(k.Side)}',FlowKey='${quote(k.FlowKey)}')`;
 const flowOut = (f) => ({ flowKey: text(f.FlowKey), flowType: text(f.FlowType), date: text(f.PaymentDate), amount: Number(f.PaymentAmount) });
 
-export const buildMainFlows = (service, d, request, assignment) =>
-  request.flows.map((x) => ({
+/*
+ * A partial prepayment comes off the outstanding principal on the day it is paid, not off the
+ * next dues (human, 2026-11-12: "the prepaid amount should be deducted from principal amount
+ * not from next dues; also change the cashflow based on that deduction"): ONE 1108 flow on the
+ * Prepayment Date for all the principal it reduces, so the deal's capital falls that day and
+ * SAP works the interest after it out on the reduced principal (VERIFY REQUIRED: that TRM
+ * recalculates the deal's interest and later repayments when the 1108 flow is posted, as its
+ * flow-type and condition settings decide). Until 2026-11-12 it was one 1108 flow per principal
+ * due it reduced, on that due's date, so the principal fell only as those dues came. A full
+ * repayment still posts one flow per due: it settles them all as of its Revised End Date.
+ */
+export const buildMainFlows = (service, d, request, assignment) => {
+  const flow = (PaymentDate, PaymentAmount) => ({
     CompanyCode: d.companyCode,
     FinancialTransaction: d.disbursementNo,
     FlowType: prepaymentFlowType(service),
-    PaymentDate: x.dueDate,
-    PaymentAmount: x.amount,
+    PaymentDate,
+    PaymentAmount,
     Assignment: assignment,
-  }));
+  });
+  if (request.prepaymentType === FULL) return request.flows.map((x) => flow(x.dueDate, x.amount));
+  const principal = Math.round(request.flows.reduce((t, x) => t + Math.round(x.amount * 100), 0)) / 100;
+  return principal > 0 ? [flow(request.prepaymentDate, principal)] : [];
+};
 
 /*
  * GET /api/sap/prepayment-posting: what an approved request posted, read from SAP now: its

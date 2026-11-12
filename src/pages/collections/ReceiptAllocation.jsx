@@ -38,6 +38,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
+import { sanctionTree } from "../../tables/tree.jsx";
 import { KpiButton } from "../../components/KpiButton.jsx";
 import { DisplayValue } from "../../components/DisplayValue.jsx";
 import { displayIdentifier } from "../../utils/display.js";
@@ -131,6 +132,15 @@ const allocatable = (r) =>
   !r.cancelled &&
   !r.writtenOff &&
   paise(leftOf(r)) > 0;
+
+/* The Allocated tab's tree: an allocation line's sanction, customer and date as this screen keeps
+   them; the parent shows the customer and the sanction, so its lines do not repeat them. */
+const ALLOCATED_TREE = sanctionTree({
+  customerOf: (r) => r.custName,
+  customerNoOf: (r) => r.custNo,
+  dateOf: (r) => r.allocDate,
+  repeat: ["custNo", "custName", "sanctionNo"],
+});
 
 export function ReceiptAllocation() {
   const { act, busy, data, setModal, setNotice } = useWorkspace();
@@ -890,6 +900,8 @@ export function ReceiptAllocation() {
             rows={allocatedRows}
             name="Allocated"
             onRow={setDetail}
+            // Each Sanction once, its allocations under it (human, 2026-11-12; tables/tree.jsx).
+            tree={ALLOCATED_TREE}
           />
           {allocatedRows.length === 0 ? (
             <p className="panel-note rc-empty-note">

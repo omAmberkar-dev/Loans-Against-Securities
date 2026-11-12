@@ -2,6 +2,7 @@
  * Applications & sanctions: every application from assessment to disbursement, and the
  * sanction records (SanctionSet) behind them.
  */
+import { productOf } from "../utils/productTypes.js";
 import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
@@ -197,8 +198,14 @@ export const sanctionCols = [
     export: (r) => r.BusinessPartner || "",
   },
   { key: "ProductCategory", label: "Product category" },
-  // SAP's LoanType on the application row (e.g. LAS), named as the business does.
-  { key: "LoanType", label: "Product type" },
+  // SAP's LoanType on the application row, named as its Product Type (human, 2026-11-12):
+  // "Credit Line – Regular (20A)"; a legacy LAS reads as a Term Loan.
+  {
+    key: "LoanType",
+    label: "Product type",
+    render: (s) => productOf(s)?.label || s.LoanType || "—",
+    export: (s) => productOf(s)?.label || s.LoanType || "",
+  },
   {
     key: "LimitAmount",
     label: "Limit (₹)",
@@ -297,7 +304,7 @@ export function SanctionDetail({ s, onClose }) {
       wide="preview"
       art="approval"
       title={s.SanctionNumber ? "Facility " + s.SanctionNumber : "Application " + (s.SrNo || s.ApplicationId || "")}
-      subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
+      subtitle={[s.BusinessPartnerDescription, productOf(s)?.label || s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       {/* The small sections two to a row (human, 2026-11-03), the collateral across both: the

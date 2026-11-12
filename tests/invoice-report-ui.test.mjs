@@ -4,7 +4,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { snapshot } from "../server/services/index.mjs";
-import { EMPTY, filterRows, groupsOf, invoiceCount, monthLabel, postingBatches, reportSelection } from "../src/pages/collections/invoiceReport.js";
+import { EMPTY, filterRows, groupsOf, invoiceCount, monthEnd, monthLabel, monthOf, monthStart, postingBatches, presetRange, reportSelection } from "../src/pages/collections/invoiceReport.js";
 
 /*
  * The checker's Invoice Report on its own Invoicing page, after the SAP prototype "Invoice
@@ -81,6 +81,26 @@ const ROWS = [
   row({ id: "g", disbursementNo: "70000021", customer: "700000462", customerName: "Bharat Metals", dueDate: "2026-12-20", amount: 7, blocked: "1" }),
   row({ id: "z", companyCode: "1000", disbursementNo: "70000099" }),
 ];
+
+test("the Due Date range by month: From is the month's first day, To its last; the presets are whole months", () => {
+  assert.equal(monthStart("2026-11"), "2026-11-01");
+  assert.equal(monthEnd("2026-11"), "2026-11-30");
+  // Month lengths, leap years included.
+  assert.equal(monthEnd("2028-02"), "2028-02-29");
+  assert.equal(monthEnd("2026-02"), "2026-02-28");
+  assert.equal(monthEnd("2026-12"), "2026-12-31");
+  // Nothing, or not a month: no date.
+  for (const bad of ["", null, "2026-13", "2026-1", "Nov 2026", "2026-11-05"]) {
+    assert.equal(monthStart(bad), "");
+    assert.equal(monthEnd(bad), "");
+  }
+  assert.equal(monthOf("2026-11-30"), "2026-11");
+  assert.equal(monthOf(""), "");
+  // This Month and Last Month, across a year end.
+  assert.deepEqual(presetRange(0, new Date(2026, 10, 12)), { dueFrom: "2026-11-01", dueTo: "2026-11-30" });
+  assert.deepEqual(presetRange(-1, new Date(2026, 10, 12)), { dueFrom: "2026-10-01", dueTo: "2026-10-31" });
+  assert.deepEqual(presetRange(-1, new Date(2027, 0, 31)), { dueFrom: "2026-12-01", dueTo: "2026-12-31" });
+});
 
 test("the screen's logic: SAP is asked once company and both dates are set; invoices and posting batches as the prototype", () => {
   assert.equal(reportSelection(EMPTY), null);
@@ -216,10 +236,24 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   await c.pause();
   assert.equal(c.asked.length, 0);
   assert.deepEqual(c.kpis(), ["—", "—", "—"]);
-  c.date("Due date from", "2026-10-01");
+  // No separate Month and Year (human, 2026-11-12): Due Date From and To are month-year pickers.
+  assert.equal(c.doc.querySelector('select[aria-label="Month"], select[aria-label="Year"]'), null);
+  assert.deepEqual(
+    [...c.doc.querySelectorAll('input[aria-label^="Due month"]')].map((el) => [el.getAttribute("aria-label"), el.type]),
+    [["Due month from", "month"], ["Due month to", "month"]],
+  );
+  // A "from" month after the "to" month: said, and SAP is not asked.
+  c.date("Due month from", "2026-12");
+  c.date("Due month to", "2026-10");
+  await c.until(() => /The "from" month is later than the "to" month/.test(c.doc.body.textContent), "backwards range");
+  assert.equal(c.asked.length, 0);
+  c.date("Due month to", "");
+  await c.pause();
+  // Each month is its whole span: From from its first day, To to its last.
+  c.date("Due month from", "2026-10");
   await c.pause();
   assert.equal(c.asked.length, 0, "one date is not a range");
-  c.date("Due date to", "2026-12-31");
+  c.date("Due month to", "2026-12");
   await c.until(() => c.shown().length > 0, "report read");
   assert.deepEqual(c.asked, [{ companyCode: "9990", dueFrom: "2026-10-01", dueTo: "2026-12-31" }]);
 
@@ -285,7 +319,7 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   assert.ok(!c.buttonLike(/^Approve Finance/));
 
   // A different range reads SAP again.
-  c.date("Due date to", "2026-11-30");
+  c.date("Due month to", "2026-11");
   await c.until(() => c.asked.length === 2, "range changed");
   assert.deepEqual(c.asked[1], { companyCode: "9990", dueFrom: "2026-10-01", dueTo: "2026-11-30" });
 
@@ -301,6 +335,18 @@ test("Invoice Report: checker only; read once Company Code and the Due Date rang
   c.button("Clear Data").click();
   await c.until(() => /Choose a Company Code and a Due Date range above/.test(c.doc.body.textContent), "cleared");
   assert.equal(c.posts.length, 0);
+
+  // The presets set both pickers to one whole month and read it (human, 2026-11-12).
+  await c.choose("Company code", "9990");
+  for (const [label, offset] of [["Last Month", -1], ["This Month", 0]]) {
+    const before = c.asked.length;
+    c.button(label).click();
+    const r = presetRange(offset);
+    await c.until(() => c.asked.length > before, label);
+    assert.deepEqual(c.asked.at(-1), { companyCode: "9990", ...r });
+    assert.equal(c.doc.querySelector('input[aria-label="Due month from"]').value, r.dueFrom.slice(0, 7));
+    assert.equal(c.doc.querySelector('input[aria-label="Due month to"]').value, r.dueTo.slice(0, 7));
+  }
   c.dom.window.close();
 });
 
@@ -315,8 +361,8 @@ test("Post to Finance: a SAP test run per deal first, the other flows TBB1 may p
   await c.nav("Invoicing");
   await c.until(() => !c.trigger("Company code").disabled, "company codes");
   await c.choose("Company code", "9990");
-  c.date("Due date from", "2026-10-01");
-  c.date("Due date to", "2026-12-31");
+  c.date("Due month from", "2026-10");
+  c.date("Due month to", "2026-12");
   await c.until(() => c.shown().length === 7, "report read");
 
   // Nothing picked: nothing to post. Pick UTI's November group (two deals).

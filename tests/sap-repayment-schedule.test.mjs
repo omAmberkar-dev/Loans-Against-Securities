@@ -55,7 +55,7 @@ const userDefined = (p) => ({
 });
 const rowSet = (prefix, body) => (name) => (String(name).startsWith(prefix) ? () => ({ status: 200, body }) : undefined);
 
-test("a User Defined drawdown writes its schedule rows to T018 right after SAP numbers it", async () => {
+test("a User Defined drawdown writes its schedule rows to T018 right after SAP numbers it", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({
     respond: (payload, url) => (url.pathname.endsWith("/LasDrawdown") ? { status: 201, body: { CompanyCode: "9990", SrNo: "20000009" } } : { status: 201, body: payload }),
@@ -81,7 +81,7 @@ test("a User Defined drawdown writes its schedule rows to T018 right after SAP n
   }
 });
 
-test("a schedule row SAP refuses removes the rows written and the drawdown itself: nothing is saved", async () => {
+test("a schedule row SAP refuses removes the rows written and the drawdown itself: nothing is saved", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   let posts = 0;
   const fake = await startFakeSap({
@@ -121,7 +121,7 @@ test("a schedule row SAP refuses removes the rows written and the drawdown itsel
   }
 });
 
-test("a resubmit replaces the schedule before the row goes back to Pending", async () => {
+test("a resubmit replaces the schedule before the row goes back to Pending", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({
     sets: new Proxy(
@@ -185,21 +185,25 @@ test("the deal's create: nothing while Repayment is off; SAP's repayment fields 
   assert.throws(() => repaymentFields({ ...r({ repaymentType: "User Defined" }), sapSrNo: "" }, { Repayment: REPAYMENT }), /no Drawdown Request ID/);
 });
 
-test("a periodic type needs its frequency, and a User Defined schedule must add up to the amount", () => {
+test("a periodic type needs its frequency; a Product Type takes only its own repayment types", () => {
   const s = seed();
   const p = sapSanction(s);
+  p.loanType = "LAS"; // a sanction raised before Product Types
+  // A credit line takes Bullet only.
+  const line = structuredClone(s);
+  line.proposals.find((x) => x.id === p.id).loanType = "20B";
+  assert.throws(() => command(line, maker, "drawdownRequest", { ...userDefined(p), schedule: undefined, repaymentType: "03", repaymentFreq: "01" }), /A Credit Line – Tranche Based drawdown takes Bullet repayment only/);
   const base = { ...userDefined(p), schedule: undefined };
-  assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...base, repaymentType: "01" }), /Select the principal repayment frequency/);
+  // A legacy LAS sanction is a Term Loan (human, 2026-11-12): Bullet or EMI only, so neither
+  // Installment ("Repayment") nor User Defined ("Maturity").
+  for (const repaymentType of ["01", "04"])
+    assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...base, repaymentType, repaymentFreq: "01" }), /A Term Loan drawdown takes Bullet or EMI repayment only/);
   assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...base, repaymentType: "03", repaymentFreq: "Weekly" }), /Select the principal repayment frequency/);
-  assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...userDefined(p), schedule: [{ dueDate: p.endDate, principal: 100 }] }), /The schedule totals 100\.00, not the drawdown amount 25000\.00/);
-  assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...base, repaymentType: "04" }), /Add the repayment schedule/);
-  // Kept on the request with its balances; the frequency only for Installment / EMI.
-  const ud = structuredClone(s);
-  const { id } = command(ud, maker, "drawdownRequest", userDefined(p));
-  const req = ud.requests.find((x) => x.id === id);
-  assert.deepEqual(req.schedule.map((x) => [x.seq, x.principal, x.outAfter]), [[1, 10000, 15000], [2, 15000, 0]]);
-  assert.equal(req.terms.repaymentFreq, undefined);
-  const inst = structuredClone(s);
-  const r2 = command(inst, maker, "drawdownRequest", { ...base, repaymentType: "01", repaymentFreq: "01" });
-  assert.equal(inst.requests.find((x) => x.id === r2.id).terms.repaymentFreq, "Monthly");
+  // EMI keeps its frequency on the request; Bullet has none.
+  const emi = structuredClone(s);
+  const r2 = command(emi, maker, "drawdownRequest", { ...base, repaymentType: "03", repaymentFreq: "01" });
+  assert.equal(emi.requests.find((x) => x.id === r2.id).terms.repaymentFreq, "Monthly");
+  const bullet = structuredClone(s);
+  const r3 = command(bullet, maker, "drawdownRequest", { ...base, repaymentType: "02" });
+  assert.equal(bullet.requests.find((x) => x.id === r3.id).terms.repaymentFreq, undefined);
 });

@@ -1790,7 +1790,10 @@ export function PrepaymentForm({
                   onBlur={() => form.driver === "prepay" && commit("prepay")()}
                 />
               </label>
-              {full ? (
+              {/* No Allocation Method field (human, 2026-11-12: "Remove that Allocation Method
+                  field in Prepayment"): a partial prepayment takes the default, Oldest Dues First
+                  (DEFAULT_METHOD); a pushed-back request keeps the method it was raised with. */}
+              {full && (
                 <label className="field">
                   <span>
                     Revised End Date<em> *</em>
@@ -1801,21 +1804,6 @@ export function PrepaymentForm({
                     value={form.revisedEnd}
                     onChange={onRevisedEnd}
                   />
-                </label>
-              ) : (
-                <label className="field">
-                  <span>Allocation Method</span>
-                  <select
-                    aria-label="Allocation Method"
-                    value={form.method}
-                    onChange={(e) => edit({ method: e.target.value })}
-                  >
-                    {ALLOCATION_METHODS.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
                 </label>
               )}
             </fieldset>

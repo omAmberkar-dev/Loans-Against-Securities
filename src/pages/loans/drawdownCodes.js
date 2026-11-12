@@ -15,6 +15,10 @@ export const FREQUENCIES = [
   { value: "04", label: "Annually" },
   { value: "05", label: "End of Term" },
 ];
+/* Every drawdown's interest is Monthly (human, 2026-11-12: "Make Interest Frequency as Monthly
+   only (No Dropdown to be shown)"): the form shows it fixed and the server takes no other. The
+   list above stays, to name the frequency of a drawdown SAP already holds. */
+export const INTEREST_FREQUENCY = "01";
 export const CALC_METHODS = [
   { value: "3", label: "ACT/365" },
   { value: "4", label: "ACT/366" },
@@ -36,6 +40,11 @@ export const REPAYMENT_TYPES = [
 const REPAYMENT_TYPE_NAMES = { Installment: "Repayment", "User Defined": "Maturity" };
 export const repaymentTypeName = (stored) => REPAYMENT_TYPE_NAMES[stored] || stored || "";
 const REPAYMENT_TYPE_ORDER = ["02", "03", "01", "04"];
+/* User Defined ("Maturity") stays in the list (human, 2026-11-12: "keep the option Maturity now,
+   will add the prepayment structure later"), but its rows were typed in the Principal Repayment
+   Schedule tab, which was removed: until its structure comes, the form says so and does not send
+   it (DrawdownModal.jsx). */
+export const AWAITING_STRUCTURE = ["04"];
 /* The pick list: Bullet, EMI, Repayment, Maturity; the value is still the code. */
 export const REPAYMENT_TYPE_OPTIONS = REPAYMENT_TYPE_ORDER.map((code) => {
   const t = REPAYMENT_TYPES.find((o) => o.value === code);

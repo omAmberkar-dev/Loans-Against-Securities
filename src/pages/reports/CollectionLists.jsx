@@ -19,6 +19,7 @@ import { compact, countText, date, num } from "../../utils/format.js";
 import { allocatedOf } from "../collections/ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "../collections/receiptCodes.js";
 import { ListReport } from "./ListReport.jsx";
+import { sanctionTree } from "../../tables/tree.jsx";
 
 const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
@@ -166,6 +167,8 @@ export function CollectionListReport() {
 
 /* ── Allocation List ───────────────────────────────────────────────────────────────────── */
 
+const ALLOCATION_TREE = sanctionTree({ repeat: ["customerName", "customerCode", "sanctionNo", "companyCode"] });
+
 export function AllocationListReport() {
   const { receipts, readAt, open } = useReceipts();
   // One row per allocation line of every receipt (T013), with its receipt's customer and keys.
@@ -220,7 +223,8 @@ export function AllocationListReport() {
         ["Receipts", count(new Set(rs.map((r) => r.receiptId)).size)],
         ["Disbursements", count(new Set(rs.map((r) => unpad(r.disbursementNo)).filter(Boolean)).size)],
       ]}
-      tableProps={{ initialSort: [{ col: "date", desc: true }] }}
+      // Each Sanction once, its allocation lines under it (human, 2026-11-12; tables/tree.jsx).
+      tableProps={{ initialSort: [{ col: "date", desc: true }], tree: ALLOCATION_TREE }}
     />
   );
 }

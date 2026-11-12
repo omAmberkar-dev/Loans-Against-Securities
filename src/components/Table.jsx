@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { csv } from "../utils/export.js";
+import { treeGroups } from "../tables/tree.js";
 /* A cell as it is read: SAP's numbers without their ALPHA zeros, ISO dates as DD-MM-YYYY. */
 const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
@@ -96,13 +97,20 @@ export function Table({
      `onRefresh` the page's own re-read, else the workspace's; false where a page has its own. */
   refresh = true,
   onRefresh,
+  /* Rows under parent rows, opened and closed one by one, after the Limit Monitoring tree
+     (human, 2026-11-12; tables/tree.jsx): { of, label, noun, repeat }. Off without it; a layout's
+     own subtotals take its place while they are set. Search, filters, sorting and the export
+     (flat lines) work on the rows as before. */
+  tree = null,
 }) {
   const [columnFilters, setColumnFilters] = useState({}),
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState(initialFilter),
     [page, setPage] = useState(0),
     [size, setSize] = useState(initialPageSize),
-    [collapsed, setCollapsed] = useState(new Set());
+    [collapsed, setCollapsed] = useState(new Set()),
+    // The tree's parents closed by the user (all open at first, as Limit Monitoring's).
+    [treeClosed, setTreeClosed] = useState(() => new Set());
   const originalLink =
     allCols.find((c) => c.link) || allCols.find((c) => !required(c));
   const available = allCols.filter(
@@ -149,7 +157,9 @@ export function Table({
   const list = sortRows(filtered, allCols, layout);
   const grouped = layout.subtotals.length > 0;
   const groups = grouped ? groupRows(list, allCols, layout.subtotals) : [];
-  const count = grouped ? groups.length : list.length,
+  const treed = !!tree && !grouped;
+  const branches = treed ? treeGroups(list, tree.of) : [];
+  const count = grouped ? groups.length : treed ? branches.length : list.length,
     pageSize = plain ? Math.max(1, count) : size;
   const pages = Math.max(1, Math.ceil(count / pageSize)),
     current = Math.min(page, pages - 1);
@@ -161,6 +171,7 @@ export function Table({
     (isAmount(c) && layout.unit !== "actual" ? ` (${layout.unit})` : "");
   const totalCells = (records, label) => (
     <>
+      {treed && <td aria-hidden="true" />}
       {cols.map((c, i) => (
         <td key={c.key} className={numeric(c) ? "numeric" : undefined}>
           {c.key === labelCol ? (
@@ -183,9 +194,17 @@ export function Table({
       ))}
     </>
   );
-  const row = (r, i) => (
-    <tr key={rowKey ? rowKey(r) : r.id || i} style={{ "--row": i }}>
+  const row = (r, i, leaf) => (
+    <tr
+      key={rowKey ? rowKey(r) : r.id || i}
+      style={{ "--row": i }}
+      className={leaf ? "lm-line" + (leaf.last ? " last" : "") : undefined}
+    >
+      {/* A leaf: the branch line down from its parent (LimitTree's). */}
+      {leaf && <td className="lm-branch" aria-hidden="true" />}
       {cols.map((c) => {
+        // What the parent already shows is not repeated on each leaf.
+        if (leaf && tree.repeat?.includes(c.key)) return <td key={c.key} />;
         const source = allCols.find((x) => x.key === c.key);
         const raw = columnValue(source, r);
         let value =
@@ -275,6 +294,48 @@ export function Table({
         </React.Fragment>
       ),
     );
+  /* The tree's parent row: its toggle, its label across the columns up to the first amount,
+     then each amount column's total of its leaves (LimitTree's facility row). */
+  const treeOpen = (b) => !treeClosed.has(b.key);
+  const toggleBranch = (key) =>
+    setTreeClosed((old) => {
+      const next = new Set(old);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const firstAmount = cols.findIndex(additive);
+  const labelSpan = firstAmount < 0 ? cols.length : Math.max(1, firstAmount);
+  const renderTree = (items) =>
+    items.map((b) => {
+      const open = treeOpen(b);
+      return (
+        <React.Fragment key={b.key}>
+          <tr className="lm-facility table-tree-parent" data-group={b.key}>
+            <td className="lm-toggle">
+              <button
+                type="button"
+                className="icon-button"
+                aria-expanded={open}
+                aria-label={`${open ? "Hide" : "Show"} the ${b.rows.length} ${name.toLowerCase()} rows of this ${tree.noun?.[0] || "group"}`}
+                onClick={() => toggleBranch(b.key)}
+              >
+                {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+            </td>
+            <td colSpan={labelSpan}>{tree.label(b)}</td>
+            {cols.slice(labelSpan).map((c) => (
+              <td key={c.key} className={numeric(c) ? "numeric" : undefined}>
+                {additive(c) && <b>{totalText(allCols.find((x) => x.key === c.key), b.rows, layout.unit)}</b>}
+              </td>
+            ))}
+          </tr>
+          {open && b.rows.map((r, i) => row(r, i, { last: i === b.rows.length - 1 }))}
+        </React.Fragment>
+      );
+    });
+  const pageBranches = treed ? branches.slice(current * pageSize, (current + 1) * pageSize) : [];
+  const allBranchesOpen = pageBranches.every(treeOpen);
   function exportRows() {
     const out = [],
       fields = cols.filter((c) => !required(c) || c.exportable);
@@ -402,7 +463,25 @@ export function Table({
                 Clear filters
               </button>
             )}
-            <span className="table-count">{list.length} {compact ? "Records" : "records"}</span>
+            <span className="table-count">
+              {list.length} {compact ? "Records" : "records"}
+              {treed && ` · ${branches.length} ${branches.length === 1 ? tree.noun?.[0] || "group" : tree.noun?.[1] || "groups"}`}
+            </span>
+            {treed && branches.length > 0 && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  setTreeClosed((old) => {
+                    const next = new Set(old);
+                    for (const b of pageBranches) allBranchesOpen ? next.add(b.key) : next.delete(b.key);
+                    return next;
+                  })
+                }
+              >
+                {allBranchesOpen ? "Collapse all" : "Expand all"}
+              </button>
+            )}
             {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline />}
             <button
               type="button"
@@ -429,6 +508,7 @@ export function Table({
         <table aria-label={name} className={tableClassName || undefined}>
           <thead>
             <tr>
+              {treed && <th className="lm-toggle" aria-label="Open" />}
               {cols.map((c) => {
                 const sort = layout.sort.find((s) => s.col === c.key);
                 return (
@@ -480,9 +560,11 @@ export function Table({
               ? renderGroups(
                   groups.slice(current * pageSize, (current + 1) * pageSize),
                 )
-              : list
+              : treed
+                ? renderTree(pageBranches)
+                : list
                   .slice(current * pageSize, (current + 1) * pageSize)
-                  .map(row)}
+                  .map((r, i) => row(r, i))}
           </tbody>
           {hasTotals && (
             <tfoot>
@@ -506,7 +588,7 @@ export function Table({
           <span>
             Showing {count ? current * pageSize + 1 : 0}–
             {Math.min((current + 1) * pageSize, count)} of {count}
-            {grouped ? " groups" : ""}
+            {grouped ? " groups" : treed ? ` ${tree.noun?.[1] || "groups"}` : ""}
           </span>
           <div>
             <label>

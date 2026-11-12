@@ -147,7 +147,7 @@ function receiptRow(s, pid, { amount, reference }) {
   if (!d) s.requests.push((d = { id: "DRW-" + pid, type: "Drawdown", proposalId: pid, status: "Approved", amount: 1, createdBy: "maker" }));
   // An RTGS UTR of the reference (human, 2026-11-11: UTRs are checked by type): 22 characters.
   const utrNo = ("HDFCR" + String(reference).toUpperCase().replace(/[^A-Z0-9]/g, "").padStart(17, "0")).slice(0, 22);
-  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "01", utrType: "R", utrNo, date: today(), amount };
+  return { companyCode: p.companyCode, customer: p.partner, sanctionNo: p.sanctionNo, disbursement: d.id, purpose: "08", utrType: "R", utrNo, date: today(), amount };
 }
 /* Submitted and approved, not yet allocated; tds is set on the stored record (the
    workflow's form has no TDS field, the ledger still checks it). */
@@ -242,14 +242,15 @@ test("regular credit line's further drawdown is its own loan on its own terms, a
     proposalId: "P2026-001",
     amount: 100000,
     rate: 15,
-    frequency: "02",
+    // Monthly: the only interest frequency a drawdown takes (human, 2026-11-12).
+    frequency: "01",
   });
   tx(s, checker, "requestDecide", { id: r.id, decision: "Approve" });
   assert.equal(s.loans.length, 4);
   assert.equal(running.principal, before);
   assert.equal(s.loans[0].principal, 100000);
   assert.equal(s.loans[0].rate, 15);
-  assert.equal(s.loans[0].frequency, "Quarterly");
+  assert.equal(s.loans[0].frequency, "Monthly");
   assert.equal(s.loans[0].requestId, r.id);
   assert.equal(s.journals[0].amount, 100000);
   assert.throws(

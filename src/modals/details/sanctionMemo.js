@@ -12,6 +12,7 @@
  *     productType, limit, currency, startDate, endDate, additionalRate, collateral,
  *     collateralTotals }) → Uint8Array
  */
+import { productOf } from "../../utils/productTypes.js";
 import { clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
 
 const L = 30,
@@ -97,7 +98,8 @@ export const applicationOfSanction = (s, p) => ({
   partnerDesc: s.BusinessPartnerDescription,
   sanctionNo: s.SanctionNumber || "",
   sapSrNo: s.SrNo,
-  productId: p?.productId || (s.LoanType === "LAS" ? "LAS01" : ""),
+  // Its Product Type's LAS product (src/utils/productTypes.js); a legacy LAS row is a Term Loan.
+  productId: p?.productId || productOf(s).productId,
   loanType: s.LoanType,
   sanction: s.LimitAmount,
   currency: s.Currency || s.LimitCurrency,

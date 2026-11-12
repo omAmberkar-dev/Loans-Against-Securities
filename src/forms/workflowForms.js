@@ -22,6 +22,7 @@ import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
 import { applicationId } from "../utils/display.js";
+import { PRODUCT_TYPE_OPTIONS, productOf } from "../utils/productTypes.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
@@ -125,8 +126,9 @@ export function workflowForms(workspace) {
      proposalResubmit), never a new one. */
   /* `extraLine`: the saved lines and one empty line after them, for collateral to add (the Limit
      Monitoring Report's Pledge Extra Collateral, human 2026-11-04). */
-  /* `shortfall` (₹, with extraLine): the facility's shortfall, whose line opens to bring 2 × it in
-     collateral value (human, 2026-11-11; CollateralLines.jsx coverQuantity). */
+  /* `shortfall` (₹, with extraLine): the facility's shortfall, the max loan its line must bring:
+     the quantity is worked out from the security's LTV and live price (human, 2026-11-12;
+     CollateralLines.jsx coverQuantity). */
   const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0 } = {}) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
@@ -140,8 +142,10 @@ export function workflowForms(workspace) {
        it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. */
     const saved = editing && {
       collateralLines: (existing.collateralLines || []).length
-        ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine(shortfall > 0 ? { coverValue: 2 * shortfall } : {})] : [])]
+        ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine(shortfall > 0 ? { shortfall } : {})] : [])]
         : [newLine()],
+      // Its Product Type's SAP code; one raised before Product Types (LAS) is a Term Loan.
+      loanType: productOf(existing).loanType,
       requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || localDay(),
       penalCharges: existing.penalCharges ? existing.penalCharges + "%" : "",
@@ -255,6 +259,31 @@ export function workflowForms(workspace) {
           row: "totals",
         }),
         nf("hLoan", "Loan application details", { type: "heading" }),
+        /* The Product Type (human, 2026-11-12: no more fixed "LAS"), required: Term Loan, Credit
+           Line – Regular or Credit Line – Tranche Based (config/product-types.json). Its SAP code
+           is what is sent and saved; it decides the drawdowns and repayment types the sanction
+           allows. Fixed once the sanction is approved. */
+        ...(editing && existing.sanctionNo
+          ? [
+              nf("loanType", "Product Type", {
+                tip: "The sanction's Product Type. It cannot be changed once the sanction is approved.",
+                compute: () => PRODUCT_TYPE_OPTIONS.find((o) => o.value === productOf(existing).loanType)?.label,
+                submit: false,
+                // On the terms' line with the amount, the date and the penal interest (human, 2026-11-12).
+                row: "terms",
+                size: "sm",
+              }),
+            ]
+          : [
+              nf("loanType", "Product Type", {
+                tip: "Term Loan: one drawdown, Bullet or EMI. Credit Line – Regular: many drawdowns on one Loan Account Number, Bullet. Credit Line – Tranche Based: many drawdowns, each its own Loan Account Number under the Sanction No., Bullet.",
+                options: PRODUCT_TYPE_OPTIONS,
+                placeholder: "Select Product Type",
+                // On the terms' line with the amount, the date and the penal interest (human, 2026-11-12).
+                row: "terms",
+                size: "sm",
+              }),
+            ]),
         /* The amount, the dates and the penal interest on one line, the dates narrow
            (human, 2026-10-28). The amount opens as the max loan total and keeps to it
            until the maker types another (Form.jsx follow); the cap below still applies. */
@@ -301,10 +330,10 @@ export function workflowForms(workspace) {
         }),
       ],
       saved || {},
-      // No loan type input: every application from this form is an LAS loan. An edit names
-      // the application it changes. A new one is saved, then initiated for collateral pledging
-      // in TPI (human, 2026-11-03: server/controllers/pledging.controller.mjs).
-      editing ? { id: existing.id } : { loanType: "LAS", initiatePledging: true },
+      // The Product Type is the form's own field (loanType). An edit names the application it
+      // changes. A new one is saved, then initiated for collateral pledging in TPI (human,
+      // 2026-11-03: server/controllers/pledging.controller.mjs).
+      editing ? { id: existing.id } : { initiatePledging: true },
       (r) => {
         // A resubmitted application is pending again: shown on the Pending tab, not left under Reversed.
         if (resubmit) setTab?.("pending");
@@ -335,7 +364,7 @@ export function workflowForms(workspace) {
      value, its LTV), for securities not on the sanction yet. Saving writes the lines to SAP
      (T003) and sends them to TPI for pledging; the checker approves them once TPI has pledged
      them, which makes their purchase deals (collateral-addition.controller.mjs). */
-  /* `shortfall` (₹): opened for a facility's shortfall (Limit Monitoring), the line brings 2 × it. */
+  /* `shortfall` (₹): opened for a facility's shortfall (Limit Monitoring): the line brings that much max loan, its quantity from the LTV and live price. */
   const addCollateral = (pid = "", { shortfall = 0 } = {}) => {
     const p = data.proposals.find((x) => x.id === pid);
     if (!p) return;
@@ -412,7 +441,7 @@ export function workflowForms(workspace) {
         nf("hCollateral", "Collateral to add", { type: "heading" }),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
-          default: [newLine(shortfall > 0 ? { coverValue: 2 * shortfall } : {})],
+          default: [newLine(shortfall > 0 ? { shortfall } : {})],
           props: { master },
           wide: true,
           serialize: serializeLines,

@@ -26,10 +26,10 @@ export const unpadded = (n) =>
     .replace(/^0+(?=\d)/, "");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/* Month and Year (human, 2026-11-11: "Add Month and Year selection filters to the Invoice
-   screen"): a month is the Due Date range from its first to its last day, so picking one reads
-   SAP again as the range does. `month` 1-12. */
-export const MONTH_OPTIONS = MONTHS.map((label, i) => ({ value: String(i + 1), label }));
+/* The Due Date range by month (human, 2026-11-12: "Remove the separate Month and Year selection
+   fields ... Due Date From and Due Date To use a Month-Year selector"): From is a month's first
+   day, To a month's last, so SAP is still asked for ISO dates (reportSelection). A month is
+   "YYYY-MM", as <input type="month"> holds it (monthOf below gives a date's). `month` 1-12. */
 const pad2 = (n) => String(n).padStart(2, "0");
 export function monthRange(year, month) {
   const y = Number(year),
@@ -38,17 +38,22 @@ export function monthRange(year, month) {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { dueFrom: `${y}-${pad2(m)}-01`, dueTo: `${y}-${pad2(m)}-${pad2(last)}` };
 }
-/* The month and year a range is, when it is exactly one calendar month: { year, month } as
-   strings; else empty (a range of the user's own). */
-export function monthOfRange(dueFrom, dueTo) {
-  const m = /^(\d{4})-(\d{2})-01$/.exec(dueFrom || "");
-  if (!m) return { year: "", month: "" };
-  const r = monthRange(m[1], Number(m[2]));
-  return r && r.dueTo === dueTo ? { year: m[1], month: String(Number(m[2])) } : { year: "", month: "" };
+const monthParts = (ym) => /^(\d{4})-(\d{2})$/.exec(String(ym ?? "").trim());
+/* A "YYYY-MM" month's first day, or "" when it is not one. */
+export const monthStart = (ym) => {
+  const m = monthParts(ym);
+  return (m && monthRange(m[1], Number(m[2]))?.dueFrom) || "";
+};
+/* A "YYYY-MM" month's last day, or "" when it is not one. */
+export const monthEnd = (ym) => {
+  const m = monthParts(ym);
+  return (m && monthRange(m[1], Number(m[2]))?.dueTo) || "";
+};
+/* The month `offset` months from `today`'s (0 this month, -1 last) as the range it is. */
+export function presetRange(offset = 0, today = new Date()) {
+  const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+  return monthRange(d.getFullYear(), d.getMonth() + 1);
 }
-/* The years offered: five back and five ahead of this one (drawdowns' dues run years ahead). */
-export const yearOptions = (today = new Date()) =>
-  Array.from({ length: 11 }, (_, i) => String(today.getFullYear() - 5 + i)).map((y) => ({ value: y, label: y }));
 
 /* What SAP is asked for: nothing until the company code and both due dates are given, nor
    while the range runs backwards. */

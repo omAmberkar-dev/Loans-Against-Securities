@@ -1,6 +1,9 @@
-/* The "+ Drawdown" popup for one facility: three tabs, Basic Details, Fees & Charges and
-   Repayment Schedule, all kept mounted (only hidden) so switching never clears them; one Create
-   sends them all. */
+/* The "+ Drawdown" popup for one facility: two tabs, Basic Details and Fees & Charges, both kept
+   mounted (only hidden) so switching never clears them; one Create sends them all. The Principal
+   Repayment Schedule tab was removed (human, 2026-11-12); Maturity (User Defined), whose rows
+   were typed there, stays in the list but cannot be sent until its structure is added
+   (drawdownCodes.js AWAITING_STRUCTURE). */
+import { productOf, repaymentAllowed } from "../../utils/productTypes.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -10,8 +13,7 @@ import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
 import { date, localDay } from "../../utils/format.js";
-import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, REPAYMENT_TYPE_OPTIONS, labelOf } from "./drawdownCodes.js";
-import { RepaymentScheduleEditor, scheduleEntries, scheduleProblem, serializeSchedule } from "./RepaymentSchedule.jsx";
+import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, INTEREST_FREQUENCY, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, REPAYMENT_TYPE_OPTIONS, AWAITING_STRUCTURE, labelOf } from "./drawdownCodes.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
@@ -21,11 +23,17 @@ import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
 const optionValue = (options, value) => options.find((o) => o.value === value || o.label === value)?.value;
+/* Said as soon as Maturity is picked, and again on Create: it cannot be sent yet. */
+const MATURITY_PENDING = "Maturity's repayment structure is not available yet: choose Bullet, EMI or Repayment for now.";
 /* The drawdown's product type: SAP's 23A, "Loan Txn: LAS" (ZFS_SD_TRMMASTER ProductType,
    category 550), shown as LAS (23A); only it is offered (human, 2026-10-08). */
 const DRAWDOWN_PRODUCT_TYPE = { code: "23A", label: "LAS (23A)" };
 
 export function DrawdownModal({ facility, request, onClose, onCreate }) {
+  /* The repayment types its Product Type allows (human, 2026-11-12; config/product-types.json):
+     Term Loan Bullet or EMI, a credit line Bullet only, picked at once when it is the only one. */
+  const product = facility?.product || productOf({ loanType: facility?.loanType });
+  const repaymentOptions = REPAYMENT_TYPE_OPTIONS.filter((o) => repaymentAllowed(product, o.value));
   const { data } = useWorkspace();
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
   const drawable = data.drawingPower?.[facility.applicationId];
@@ -44,22 +52,24 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       interestCategory: optionValue(INTEREST_CATEGORIES, request?.interestCategory) || INTEREST_CATEGORIES[0].value,
       rate: request?.rate == null ? "" : String(request.rate),
       calcMethod: optionValue(CALC_METHODS, request?.interestCalc) || CALC_METHODS[0].value,
-      frequency: optionValue(FREQUENCIES, request?.frequency) || FREQUENCIES[0].value,
+      // Always Monthly (drawdownCodes.js INTEREST_FREQUENCY), a correction too.
+      frequency: INTEREST_FREQUENCY,
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
       // No default: the maker picks one (a correction keeps its own, when known).
-      repaymentType: optionValue(REPAYMENT_TYPES, request?.repaymentType) || "",
+      // A correction keeps its own when its Product Type allows it; one choice is picked.
+      repaymentType:
+        [optionValue(REPAYMENT_TYPES, request?.repaymentType)].find((v) => v && repaymentAllowed(product, v)) ||
+        (repaymentOptions.length === 1 ? repaymentOptions[0].value : ""),
       // Installment and EMI only (human, 2026-11-06); no default either.
       repaymentFreq: optionValue(REPAYMENT_FREQUENCIES, request?.repaymentFreq) || "",
     }));
-  // A User Defined schedule's rows (a correction keeps its saved ones, from T018).
-  const [scheduleRows, setScheduleRows] = useState(() => scheduleEntries(request?.schedule));
   // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
   // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
   const [fees, setFees] = useState(() => (request ? request.fees || [] : initialFees()));
   // Both tabs always (human, 2026-10-29: the Fees & Charges tab in drawdown creation, as on the
   // sanction form); a correction shows its saved fees there, read-only (a resubmission keeps them).
   // Repayment Schedule last (human, 2026-11-06), so the first two stay where makers know them.
-  const TABS = ["Basic Details", "Fees & Charges", "Principal Repayment Schedule"];
+  const TABS = ["Basic Details", "Fees & Charges"];
   const [tab, setTab] = useState(TABS[0]);
   // Set at once on submit: a double click lands two submits before `busy` renders.
   const sending = useRef(false);
@@ -110,23 +120,6 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   // The repayment type's name ("EMI"), and whether it repays on a frequency.
   const repayment = labelOf(REPAYMENT_TYPES, form.repaymentType);
   const periodic = repayment === REPAYMENT.installment || repayment === REPAYMENT.emi;
-  const rateValue = Number(form.rate.trim().replace(/%$/, "")) || 0;
-  const scheduleTerms = {
-    // The drawdown's interest, shown with the principal (human, 2026-11-11).
-    interest: {
-      rate: rateValue,
-      frequency: labelOf(FREQUENCIES, form.frequency),
-      calcMethod: labelOf(CALC_METHODS, form.calcMethod),
-      category: labelOf(INTEREST_CATEGORIES, form.interestCategory),
-    },
-    type: repayment,
-    frequency: periodic ? labelOf(REPAYMENT_FREQUENCIES, form.repaymentFreq) : "",
-    amount: amount.value,
-    rate: rateValue,
-    startDate: form.startDate,
-    endDate: form.endDate,
-    entries: scheduleRows,
-  };
 
   function validate() {
     const e = {};
@@ -144,10 +137,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (!has(FREQUENCIES, form.frequency)) e.frequency = "Required";
     if (!has(CALC_METHODS, form.calcMethod)) e.calcMethod = "Required";
     if (!has(REPAYMENT_TYPES, form.repaymentType)) e.repaymentType = "Required";
+    else if (!repaymentAllowed(product, form.repaymentType)) e.repaymentType = `Not offered for a ${product.label}`;
+    else if (AWAITING_STRUCTURE.includes(form.repaymentType)) e.repaymentType = MATURITY_PENDING;
     if (periodic && !has(REPAYMENT_FREQUENCIES, form.repaymentFreq)) e.repaymentFreq = "Required";
-    // The schedule, once the amount and the term it depends on are right.
-    const schedule = !e.amount && !e.startDate && !e.endDate && scheduleProblem(scheduleTerms);
-    if (schedule) e.schedule = schedule;
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
@@ -164,9 +156,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) {
-      // The tab with the first problem, so it is in view: the details, the fees, the schedule.
+      // The tab with the first problem, so it is in view: the details, then the fees.
       const keys = Object.keys(e);
-      setTab(keys.some((k) => k !== "fees" && k !== "schedule") ? TABS[0] : keys.includes("fees") ? TABS[1] : TABS[2]);
+      setTab(keys.some((k) => k !== "fees") ? TABS[0] : TABS[1]);
       return;
     }
     sending.current = true;
@@ -180,9 +172,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
         amount: amount.value,
         rate: Number(form.rate.trim().replace(/%$/, "")),
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
-        // Only what the type uses: a frequency for Installment / EMI, rows for User Defined.
+        // Only what the type uses: a frequency for Installment / EMI.
         repaymentFreq: periodic ? form.repaymentFreq : "",
-        schedule: repayment === REPAYMENT.userDefined ? serializeSchedule(scheduleRows) : undefined,
         fees: request ? undefined : serializeFees(fees),
       }, request);
     } catch (err) {
@@ -311,8 +302,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             </Field>
             <Field size="xs" label="Currency" value={facility.currency} readOnly />
             <Field size="md" label="Principal Repayment Type" required>
-              <Combo label="Principal Repayment Type" options={REPAYMENT_TYPE_OPTIONS} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
-              {err("repaymentType")}
+              <Combo label="Principal Repayment Type" options={repaymentOptions} value={form.repaymentType} onChange={pick("repaymentType")} invalid={!!errors.repaymentType} placeholder="Select…" />
+              {err("repaymentType") ||
+                (AWAITING_STRUCTURE.includes(form.repaymentType) && <small className="ld-err">{MATURITY_PENDING}</small>)}
             </Field>
             {periodic && (
               <Field size="sm" label="Principal Repayment Frequency" required>
@@ -336,10 +328,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               <input className="amount" inputMode="decimal" placeholder="e.g. 8.50" value={form.rate} onChange={set("rate")} />
               {err("rate")}
             </Field>
-            <Field size="sm" label="Interest Frequency" required>
-              <Combo label="Interest Frequency" options={FREQUENCIES} value={form.frequency} onChange={pick("frequency")} />
-              {err("frequency")}
-            </Field>
+            {/* Fixed, not picked (human, 2026-11-12): every drawdown's interest is Monthly. */}
+            <Field size="sm" label="Interest Frequency" value={labelOf(FREQUENCIES, INTEREST_FREQUENCY)} readOnly />
             <Field size="md" label="Interest Calculation Method" required>
               <Combo label="Interest Calculation Method" options={CALC_METHODS} value={form.calcMethod} onChange={pick("calcMethod")} />
               {err("calcMethod")}
@@ -352,22 +342,6 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           </section>
           </div>
           </div>
-          </div>
-
-          {/* The principal repayment (human, 2026-11-06): what SAP will build for Installment /
-              EMI, the maker's own rows for User Defined (RepaymentSchedule.jsx). */}
-          <div role="tabpanel" aria-label={TABS[2]} hidden={tab !== TABS[2]}>
-            <section className="ld-section">
-              <h3>Principal Repayment Schedule{repayment ? ` (${repayment})` : ""}</h3>
-              <RepaymentScheduleEditor
-                {...scheduleTerms}
-                onChange={(rows) => {
-                  setScheduleRows(rows);
-                  clearError("schedule");
-                }}
-                error={errors.schedule}
-              />
-            </section>
           </div>
 
           {/* The same Fees & Charges as the sanction form's tab: one blank row to start, + Row,

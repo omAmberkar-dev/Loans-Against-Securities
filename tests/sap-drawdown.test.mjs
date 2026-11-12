@@ -47,7 +47,7 @@ const request = (p, extra = {}) => ({
   amount: 25000,
   interestCategory: "2",
   rate: 8.5,
-  frequency: "05",
+  frequency: "01",
   interestCalc: "4",
   monthEnd: "01",
   repaymentType: "02",
@@ -78,7 +78,7 @@ test("a drawdown request creates its LasDrawdown row with SAP's codes and keeps 
         InterestCategory: "2",
         InterestRate: 8.5,
         InterestCalculationMethod: "4",
-        InterestFrequency: "05",
+        InterestFrequency: "01",
         MonthEnd: "01",
       });
       assert.deepEqual(pre.lasDrawdown, { srNo: "20000007", companyCode: "9990" });
@@ -89,7 +89,7 @@ test("a drawdown request creates its LasDrawdown row with SAP's codes and keeps 
       // LAS stores the values; only the call to SAP above passed the keys.
       assert.deepEqual(
         [r.sapSrNo, r.status, r.terms.interestCategory, r.terms.frequency, r.terms.interestCalc, r.terms.monthEnd],
-        ["20000007", "Pending", "Variable", "End of Term", "ACT/366", "Yes"],
+        ["20000007", "Pending", "Variable", "Monthly", "ACT/366", "Yes"],
       );
     },
     (payload, url, method) => ({ status: 201, body: { ...payload, SrNo: "20000007", CreatedBy: "FS_DEV" } }),
@@ -116,6 +116,9 @@ test("labels, unknown codes and a facility without SAP keys never reach SAP", as
       const p = sapSanction(s);
       const refused = (extra, pattern) => assert.rejects(prepareCommand(s, maker, "drawdownRequest", request(p, extra), cfg), pattern);
       await refused({ frequency: "Monthly" }, /Select an interest frequency/);
+      // Monthly only (human, 2026-11-12): any other listed frequency is refused before SAP.
+      for (const frequency of ["02", "03", "04", "05"])
+        await refused({ frequency }, /The interest frequency of a drawdown is Monthly/);
       await refused({ interestCalc: "Actual / 365" }, /Select the interest calculation method/);
       await refused({ interestCalc: "5" }, /Select the interest calculation method/);
       await refused({ interestCategory: "Fixed" }, /Select an interest category/);

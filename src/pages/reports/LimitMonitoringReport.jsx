@@ -179,7 +179,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       const p = row.applicationId ? proposal(row.applicationId) : null;
       if (!p) return;
       go("proposals");
-      // The shortfall the added line must cover, 2 × in value (human, 2026-11-11).
+      // The shortfall the added line must cover in max loan: its quantity comes from the security's LTV and live price (human, 2026-11-12).
       const shortfall = row.facilityDifference != null && row.facilityDifference < 0 ? Math.abs(row.facilityDifference) : 0;
       if (p.returned) editProposal(p, true, { extraLine: true, shortfall });
       else if ([10, 20, 30].includes(p.stage) && !p.approvedBy && !p.sanctionNo) editProposal(p, false, { extraLine: true, shortfall });

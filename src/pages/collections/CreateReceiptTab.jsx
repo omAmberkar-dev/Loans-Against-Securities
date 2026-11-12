@@ -35,7 +35,8 @@ import { ReceiptAmountLink, allocatedOf } from "./ReceiptAmountLink.jsx";
 import { FlowTable, amountText, shownFlow, signed } from "./FlowTable.jsx";
 import { date, num } from "../../utils/format.js";
 import {
-  COLLECTION_PURPOSES,
+  PURPOSE_OPTIONS,
+  RETIRED_PURPOSES,
   RECEIPT_STATUS,
   UTR_TYPES,
   purposeLabel,
@@ -207,8 +208,8 @@ export function CreateReceiptTab() {
         ...newRow(),
         customer: s.customer,
         sanctionNo: s.value,
-        // A shortfall payment is a prepayment, not an invoiced due (utils/invoicedDues.js).
-        purpose: "06",
+        // A shortfall payment is a partial prepayment, not an invoiced due (utils/invoicedDues.js).
+        purpose: "09",
         amount: prefill.amount > 0 ? groupAmount(prefill.amount.toFixed(2)) : "",
       },
     ]);
@@ -274,8 +275,13 @@ export function CreateReceiptTab() {
     setRows((list) =>
       list.map((r) => (r.key === key ? fit({ ...r, [field]: v }) : r)),
     );
-    // The purpose and disbursement decide the invoice check shown under the sanction too.
-    const cleared = ["purpose", "disbursement"].includes(field) ? [field, "sanctionNo"] : [field];
+    // The purpose and disbursement decide the invoice check shown under the sanction too, and
+    // the UTR Type the UTR No.'s format.
+    const cleared = ["purpose", "disbursement"].includes(field)
+      ? [field, "sanctionNo"]
+      : field === "utrType"
+        ? [field, "utrNo"]
+        : [field];
     setErrors((e) =>
       cleared.some((f) => e[key]?.[f])
         ? { ...e, [key]: { ...e[key], ...Object.fromEntries(cleared.map((f) => [f, undefined])) } }
@@ -283,6 +289,48 @@ export function CreateReceiptTab() {
     );
   };
   const typed = (key, field) => (e) => set(key, field)(e.target.value);
+
+  /* The UTR No. checked as it is typed (human, 2026-11-12: "real-time UTR number validation
+     directly within the input field"), by its UTR Type's format (utr-rules.mjs, the server's
+     own rules), against the other rows and against the receipts LAS already holds (one UTR,
+     one receipt; a rejected receipt's UTR may be used again, as the server allows). Spaces
+     before or after are ignored, and dropped on leaving the field. An untouched empty field
+     says nothing until Submit. Returns null, { bad } or { ok }. */
+  const recordedUtrs = useMemo(
+    () =>
+      new Set(
+        (data.receipts || [])
+          .filter((x) => x.status !== RECEIPT_STATUS.rejected && x.id !== editing?.id)
+          .map((x) => normalizeUtr(x.utrNo || x.reference))
+          .filter(Boolean),
+      ),
+    [data.receipts, editing],
+  );
+  const utrCheck = (r, { submitting = false } = {}) => {
+    const utr = normalizeUtr(r.utrNo);
+    if (!utr) return submitting || r.utrTouched ? { bad: "Required" } : null;
+    const format = r.utrType ? utrProblem(r.utrType, utr) : "";
+    // Short in the cell (its column is narrow), the server's full wording on hover; a length or
+    // shape problem also says how many characters there are so far.
+    if (format)
+      return /[^A-Z0-9]/.test(utr)
+        ? { bad: "Letters and digits only", full: format }
+        : { bad: `${UTR_SHORT[r.utrType] || UTR_SHORT.other} (${utr.length} entered)`, full: format };
+    const first = rows.findIndex((x) => normalizeUtr(x.utrNo) === utr);
+    if (rows[first] !== r) return { bad: `Same as row ${first + 1}` };
+    if (recordedUtrs.has(utr)) return { bad: `UTR No. ${utr} has already been recorded.` };
+    const type = UTR_TYPES.find((t) => t.value === r.utrType)?.label;
+    return { ok: type ? `Valid ${type} UTR` : "Valid UTR" };
+  };
+  const typedUtr = (key) => (e) => {
+    const v = e.target.value;
+    setRows((list) => list.map((r) => (r.key === key ? { ...r, utrNo: v, utrTouched: true } : r)));
+    setErrors((x) => (x[key]?.utrNo ? { ...x, [key]: { ...x[key], utrNo: undefined } } : x));
+  };
+  const tidyUtr = (key) => (e) => {
+    const clean = normalizeUtr(e.target.value);
+    if (clean !== e.target.value) setRows((list) => list.map((r) => (r.key === key ? { ...r, utrNo: clean } : r)));
+  };
 
   const toggle = (key) =>
     setMarked((m) =>
@@ -318,7 +366,8 @@ export function CreateReceiptTab() {
         customer: receipt.customerCode,
         sanctionNo: receipt.sanctionNo,
         disbursement: receipt.disbursementId || "",
-        purpose: receipt.purpose,
+        // A purpose no longer offered (receiptCodes.js RETIRED_PURPOSES) is picked again.
+        purpose: RETIRED_PURPOSES.includes(receipt.purpose) ? "" : receipt.purpose,
         utrType: receipt.utrType,
         utrNo: receipt.utrNo,
         date: receipt.date,
@@ -339,7 +388,6 @@ export function CreateReceiptTab() {
   function validate() {
     const e = {};
     if (!companyCode) e.company = "Select Company code";
-    const seen = new Map();
     for (const r of rows) {
       const f = {};
       if (!r.customer) f.customer = "Select Customer";
@@ -349,12 +397,9 @@ export function CreateReceiptTab() {
       else if (r.purpose && invoiceState(r) === "checking") f.sanctionNo = "Still checking invoiced dues";
       if (!r.purpose) f.purpose = "Select Purpose";
       if (!r.utrType) f.utrType = "Select UTR Type";
-      const utr = normalizeUtr(r.utrNo);
-      if (!utr) f.utrNo = "Required";
-      // Its format by the UTR Type (human, 2026-11-11), as the server checks it.
-      else if (r.utrType && utrProblem(r.utrType, utr)) f.utrNo = utrProblem(r.utrType, utr);
-      else if (seen.has(utr)) f.utrNo = `Same as row ${seen.get(utr)}`;
-      else seen.set(utr, rows.indexOf(r) + 1);
+      // Its format by the UTR Type (human, 2026-11-11), as the server checks it: the live check.
+      const utr = utrCheck(r, { submitting: true });
+      if (utr?.bad) f.utrNo = utr.bad;
       // Any date, past or future (human, 2026-10-13).
       if (!r.date) f.date = "Required";
       const amount = amountOf(r.amount);
@@ -650,7 +695,7 @@ export function CreateReceiptTab() {
                         <td className="rc-c-purpose">
                           <Combo
                             label={`Purpose of Collection, row ${n}`}
-                            options={COLLECTION_PURPOSES}
+                            options={PURPOSE_OPTIONS}
                             value={r.purpose}
                             onChange={set(r.key, "purpose")}
                             invalid={!!errors[r.key]?.purpose}
@@ -673,15 +718,20 @@ export function CreateReceiptTab() {
                             aria-label={`UTR No., row ${n}`}
                             placeholder="Reference no."
                             // The format its UTR Type takes (utr-rules.mjs); typed in capitals.
-                            maxLength={22}
+                            // No maxLength: a pasted UTR with spaces around it would be cut
+                            // short silently; the check says when it is too long.
                             data-tip={UTR_RULES[r.utrType]?.rule || "6 to 22 letters or digits"}
                             style={{ textTransform: "uppercase" }}
                             value={r.utrNo}
-                            onChange={typed(r.key, "utrNo")}
+                            onChange={typedUtr(r.key)}
+                            onBlur={tidyUtr(r.key)}
                             autoComplete="off"
-                            aria-invalid={!!errors[r.key]?.utrNo}
+                            aria-invalid={!!errors[r.key]?.utrNo || !!utrCheck(r)?.bad}
+                            aria-describedby={`utr-check-${r.key}`}
                           />
-                          {err(r.key, "utrNo")}
+                          {err(r.key, "utrNo") || (
+                            <UtrNote id={`utr-check-${r.key}`} check={utrCheck(r)} />
+                          )}
                         </td>
                         <td className="rc-c-date">
                           <input
@@ -992,6 +1042,25 @@ function CashflowDrawer({ scope, pools, customers, onClose }) {
       </aside>
     </div>,
     document.body,
+  );
+}
+
+/* Each UTR Type's format in a few words, for the narrow UTR No. cell (utr-rules.mjs has it in full). */
+const UTR_SHORT = {
+  R: "RTGS: 22 letters/digits, bank code first",
+  N: "NEFT: 16 letters/digits",
+  I: "IMPS: 12 digits",
+  C: "Cheque: 6 digits",
+  other: "6 to 22 letters/digits",
+};
+
+/* Under the UTR No.: what its live check says (utrCheck), red or green; nothing while unchecked. */
+function UtrNote({ id, check }) {
+  if (!check) return <small id={id} className="rc-utr-check" aria-live="polite" />;
+  return (
+    <small id={id} className={`rc-utr-check ${check.bad ? "bad" : "ok"}`} aria-live="polite" title={check.full || undefined}>
+      {check.bad || `✓ ${check.ok}`}
+    </small>
   );
 }
 

@@ -13,6 +13,7 @@ import React, { useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
+import { sanctionTree } from "../../tables/tree.jsx";
 import { Tabs } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, num } from "../../utils/format.js";
@@ -142,6 +143,11 @@ function ApprovedReceiptsTab() {
 
 /* Maker, tab 3 ("Allocated"): the allocations already made, read-only. The checker's
    are on the Allocations page (Receipts Allocated). */
+const COMPLETED_TREE = sanctionTree({
+  dateOf: (r) => r.allocatedOn,
+  noun: ["allocated receipt", "allocated receipts"],
+  repeat: ["customerName", "customerCode", "sanctionNo"],
+});
 function CompletedAllocationsTab() {
   const { data, setModal } = useWorkspace();
   const c = useReceiptColumns();
@@ -165,6 +171,8 @@ function CompletedAllocationsTab() {
         rows={rows}
         name="Allocations"
         onRow={(r) => setModal({ type: "receipt", id: r.id })}
+        // Each Sanction once, its allocated receipts under it (human, 2026-11-12; tables/tree.jsx).
+        tree={COMPLETED_TREE}
       />
       {rows.length === 0 && <p className="panel-note rc-empty-note">No Allocations found.</p>}
     </Panel>

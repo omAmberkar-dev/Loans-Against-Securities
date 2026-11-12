@@ -290,7 +290,7 @@ test("the maker's Confirm saves the request in T014 as pending: nothing is poste
   }
 });
 
-test("the checker's Approve reduces the receipt, posts the 1108 flows tied to the request, then sets it 02; never its own maker, never twice", async () => {
+test("the checker's Approve reduces the receipt, posts one 1108 flow on the Prepayment Date tied to the request, then sets it 02; never its own maker, never twice", async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   let refuse = true;
   const { fake, db, cfg } = await gateway({ refuseDecision: () => refuse && { status: 400, body: { error: { message: "Entity is locked" } } } });
@@ -311,18 +311,16 @@ test("the checker's Approve reduces the receipt, posts the 1108 flows tied to th
       [
         ["PATCH", "LasWebReceipt"],
         ["POST", "MainFlow"],
-        ["POST", "MainFlow"],
         ["PATCH", "LasPrePayTP"],
       ],
       "only a 412 (changed meanwhile) is tried again; SAP's refusal is not",
     );
     assert.deepEqual(writes[0][2], { ZbAmt: 500, ZaFull: false });
     assert.deepEqual(
-      writes.slice(1, 3).map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.FlowType, b.Assignment]),
-      [
-        ["2026-11-01", 1000, "1108", "LASPP1000000001"],
-        ["2026-12-01", 500, "1108", "LASPP1000000001"],
-      ],
+      // The principal falls on the Prepayment Date, not due by due (human, 2026-11-12): the
+      // 1,000 of 01-11 and the 500 of 01-12 it reduces, as one flow of 1,500 on 15-10.
+      writes.slice(1, 2).map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.FlowType, b.Assignment]),
+      [["2026-10-15", 1500, "1108", "LASPP1000000001"]],
     );
     assert.equal(db.requests[0].Zstatus, "01");
 
@@ -338,7 +336,7 @@ test("the checker's Approve reduces the receipt, posts the 1108 flows tied to th
       [["PATCH", "LasPrePayTP", "02", "checker"]],
     );
     assert.equal(db.mainFlowFilter, "CompanyCode eq '1000' and FinancialTransaction eq '160496' and FlowType eq '1108' and Assignment eq 'LASPP1000000001'");
-    assert.equal(db.mainFlows.length, 2);
+    assert.equal(db.mainFlows.length, 1);
     // Decided: no second decision.
     await assert.rejects(prepareCommand(s, checker, "prepaymentApprove", { id }, cfg), /no longer pending/);
     await assert.rejects(prepareCommand(s, checker, "prepaymentReject", { id, reason: "Wrong amount entered" }, cfg), /no longer pending/);
@@ -347,20 +345,21 @@ test("the checker's Approve reduces the receipt, posts the 1108 flows tied to th
   }
 });
 
-test("a flow SAP refuses at Approve undoes it: the flows posted are deleted, the receipt gets its balance back, the request stays pending", async () => {
+test("a flow SAP refuses at Approve undoes it: the receipt gets its balance back, the request stays pending", async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
-  const { fake, db, cfg } = await gateway({ refusePost: (n) => n === 2 && { status: 400, body: { error: { message: "Payment date is in a closed period" } } } });
+  const { fake, db, cfg } = await gateway({ refusePost: (n) => n === 1 && { status: 400, body: { error: { message: "Payment date is in a closed period" } } } });
   try {
     const s = workspace();
     await prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentAmount: 1500, total: 1500 }, cfg);
     const before = fake.state.requests.length;
     await assert.rejects(
       prepareCommand(s, checker, "prepaymentApprove", { id: "1000/1000000001" }, cfg),
-      /Prepayment not approved - SAP did not post the 1108 flow of 500\.00 on 2026-12-01 on deal 160496: Payment date is in a closed period Everything already done was undone\./,
+      /Prepayment not approved - SAP did not post the 1108 flow of 1500\.00 on 2026-10-15 on deal 160496: Payment date is in a closed period Everything already done was undone\./,
     );
+    // The receipt reduced, the one flow refused, the receipt given its balance back.
     assert.deepEqual(
       fake.state.requests.slice(before).map((r) => r.method),
-      ["PATCH", "POST", "POST", "DELETE", "PATCH"],
+      ["PATCH", "POST", "PATCH"],
     );
     assert.deepEqual([db.mainFlows.length, db.receipt.ZbAmt, db.receipt.ZaFull, db.requests[0].Zstatus], [0, 2000, false, "01"]);
   } finally {
@@ -431,10 +430,8 @@ test("a Custom Allocation is one T014 row per due (ZnewEndate the due, ZallocAmt
       .slice(before)
       .filter(([m, set]) => m === "POST" && set === "MainFlow")
       .map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.Assignment]);
-    assert.deepEqual(flows, [
-      ["2026-11-01", 500, "LASPP1000000001"],
-      ["2026-12-01", 1000, "LASPP1000000001"],
-    ]);
+    // One flow on the Prepayment Date for both lines' principal.
+    assert.deepEqual(flows, [["2026-10-15", 1500, "LASPP1000000001"]]);
     assert.equal(db.receipt.ZbAmt, 500);
     assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "01"], "part-way: the first row approved, the second not");
 
@@ -444,7 +441,7 @@ test("a Custom Allocation is one T014 row per due (ZnewEndate the due, ZallocAmt
     assert.equal(done.prepayment.reused, true);
     assert.deepEqual(writesOf(fake).slice(again).map(([m, set]) => [m, set]), [["PATCH", "LasPrePayTP"]]);
     assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "02"]);
-    assert.equal(db.mainFlows.length, 2);
+    assert.equal(db.mainFlows.length, 1);
   } finally {
     await fake.close();
   }
@@ -635,7 +632,8 @@ test("a resubmitted Custom Allocation rewrites its rows in place: fewer dues del
     ]);
     // One request of two lines for the checker, approved exactly as edited.
     const done = await prepareCommand(s, checker, "prepaymentApprove", { id }, cfg);
-    assert.deepEqual(done.prepayment.mainFlows.map((f) => [f.date, f.amount]), [["2026-11-01", 500], ["2026-12-01", 1000]]);
+    // Its two lines' principal as one flow on the Prepayment Date (human, 2026-11-12).
+    assert.deepEqual(done.prepayment.mainFlows.map((f) => [f.date, f.amount]), [["2026-10-15", 1500]]);
     assert.deepEqual(db.requests.map((r) => r.Zstatus), ["02", "02"]);
   } finally {
     await fake.close();
@@ -666,7 +664,7 @@ test("an approved receipt never allocated prepays its excess; Approve leaves the
     assert.deepEqual(writes[0], ["PATCH", "LasWebReceipt", { ZbAmt: 1000, ZaFull: false }]);
     assert.deepEqual(
       writes.filter(([m, set]) => m === "POST" && set === "MainFlow").map(([, , b]) => [b.PaymentDate, b.PaymentAmount]),
-      [["2026-12-01", 500]],
+      [["2026-11-02", 500]],
     );
     assert.equal(db.receipt.ZbAmt, 1000);
   } finally {

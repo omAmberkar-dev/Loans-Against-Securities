@@ -1051,13 +1051,16 @@ code {
    button size is same", "make the popups compact too in the length and width".
 
    Table tools: search, filters, the count, layout, Export, Refresh and the screen's own
-   action all sit together at the right; the left of the row stays empty. */
+   action all sit together at the LEFT, in one row from the start of the table, the right of
+   the row empty (human, 2026-11-12: "left-align all table-top controls ... across all tables",
+   as Applications & Sanctions; until then they sat at the right). They wrap onto a second row
+   from the left when the window is narrow. */
 .table-tools,
 .data-table.compact > .table-tools,
 .inv-data .table-tools,
 .cq-toolbar,
 .table-layoutbar {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .table-tools .table-count,
 .cq-toolbar-end,

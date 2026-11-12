@@ -175,7 +175,7 @@ async function openApp(user) {
   };
   const state = seed();
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "01", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
   const requestId = command(state, { username: "maker", role: "maker" }, "drawdownRequest", { proposalId: p.id, amount: 25000, productType: "23A", ...terms }).id;
   const [simulated] = lasDrawdownRecords(state, { utilisation: () => 0, available: () => 0 });
   const sapRow = (srNo, over) => ({ ...simulated, id: `9990/${srNo}`, source: "sap", srNo, companyCode: "9990", sanctionNo: "100440", businessPartner: "0700000461", bpName: "UTI Mutual Fund House", ...over });
@@ -247,7 +247,7 @@ test("maker: the Drawdown memo on each drawdown of the List of Drawdowns, shown 
   assert.ok(pdf.includes("700000461 - UTI Mutual Fund House"));
   assert.ok(pdf.includes("23A - Loan Txn: LAS"));
   assert.ok(pdf.includes("75,000.00"));
-  assert.ok(pdf.includes("Quarterly") && pdf.includes("ACT/366") && pdf.includes("Yes") && pdf.includes("9.25%"));
+  assert.ok(pdf.includes("Monthly") && pdf.includes("ACT/366") && pdf.includes("Yes") && pdf.includes("9.25%"));
   a.button(viewer, "Download").click();
   assert.deepEqual(a.saved, [["blob:memo-1", "Drawdown_Memo_70000014.pdf"]]);
   await a.close(viewer);

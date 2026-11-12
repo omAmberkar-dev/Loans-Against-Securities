@@ -469,7 +469,11 @@ test("Receipt, Collection and Allocation Lists: every receipt, the money collect
   assert.ok(!/UTR-PENDING/.test(a.table("Collection List").textContent), "a pending receipt is not collected");
 
   a.dom.window.location.hash = "reports/allocation-list";
-  await a.until(() => a.table("Allocation List")?.querySelectorAll("tbody tr").length === 3, "one row per allocation line");
+  // One row per allocation line, under its Sanction (human, 2026-11-12): the three lines are all
+  // on sanction 100501, so one parent row holds them.
+  await a.until(() => a.table("Allocation List")?.querySelectorAll("tbody tr.lm-line").length === 3, "one row per allocation line");
+  assert.equal(a.table("Allocation List").querySelectorAll("tbody tr.table-tree-parent").length, 1);
+  assert.match(a.table("Allocation List").querySelector("tr.table-tree-parent").textContent, /100501 · 3 allocations/);
   assert.deepEqual(a.facts(), { "Allocation Lines": "3", "Total Allocated": "8,500.00", Receipts: "2", Disbursements: "2" });
   assert.match(a.table("Allocation List").textContent, /1110 - Principal/);
   assert.equal(a.asked.filter(([m]) => m !== "GET").length, 0, "nothing sent");

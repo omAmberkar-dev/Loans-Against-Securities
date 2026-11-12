@@ -253,7 +253,7 @@ test("maker and checker: the Sanction memo on the application and on the sanctio
     const { viewer, pdf } = await c.memoOfRow("10000060");
     assert.match(viewer.textContent, /Sanction No 100440/);
     assert.ok(pdf.includes("100440 - Grand Meridian International Capital"), user.role);
-    assert.ok(pdf.includes("Credit Line · Regular"));
+    assert.ok(pdf.includes("Term Loan")); // a legacy LAS sanction is a Term Loan (human, 2026-11-12)
     [...viewer.querySelectorAll("button")].find((b) => b.textContent.trim() === "Download").click();
     assert.deepEqual(c.saved, [["blob:memo-1", "Sanction_Memo_100440.pdf"]]);
     // Close leaves the sanction's popup open.

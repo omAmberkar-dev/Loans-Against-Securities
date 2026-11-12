@@ -30,6 +30,8 @@ export async function loadFacilities(workspace) {
       currency: r.LimitCurrency || r.Currency || "INR",
       // A facility whose SAP row carries no utilisation (a non-LAS row) is shown as unused.
       utilised: r.UtilizedAmount ?? 0,
+      // SAP's LoanType on the sanction: its Product Type (src/utils/productTypes.js).
+      loanType: r.LoanType || "",
     }));
   return { facilities };
 }
@@ -48,6 +50,9 @@ export const drawdownRows = (records) =>
     requestId: d.requestId || "",
     transactionNo: d.transactionNo || "",
     facilityNo: d.sanctionNo || "",
+    // The sanction's Product Type and the Loan Account Number it gives (server drawdown.mjs).
+    loanProduct: d.productTypeName || "",
+    lan: d.lan || "",
     companyCode: d.companyCode || "",
     bp: unpadded(String(d.businessPartner || "")),
     bpName: d.bpName || "",
