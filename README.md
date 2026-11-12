@@ -108,3 +108,7 @@ src/
 - Server environment is read from the process and, since `npm start` and `npm run dev` pass `--env-file-if-exists=.env`, from a local `.env` (git-ignored; copy `.env.example`). Variables already set in the shell win. The variables are `PORT` (required, no default: the server, the dev proxy and **Start LAS.cmd** all read it), `APP_URL` (optional: the address in e-mail links, else http://127.0.0.1:`PORT`), `LAS_DEMO_PASSWORD`, `SAP_DS4_100_NIIF_PASSWORD` (the DS4/100 service password, required: LAS always works against SAP, and SAP is only reachable over the NIIF VPN — see `config/sap-services.json` and `docs/SAP-INTEGRATION.md`).
 
 
+## Deployment 
+Remove-Item las-backend.zip -ErrorAction SilentlyContinue
+npm ci --omit=dev
+tar -a -c -f las-backend.zip host.json package.json package-lock.json api server config src node_modules

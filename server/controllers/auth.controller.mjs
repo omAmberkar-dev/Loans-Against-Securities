@@ -2,6 +2,7 @@ import { createSession, deleteSession } from "../workspace/sessions.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { SESSION_COOKIE } from "../middleware/auth.mjs";
+import { isAllowedOrigin } from "../middleware/cors.mjs";
 import { throttleLogin } from "../middleware/login-throttle.mjs";
 import { credentialsValid, newSessionToken, ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
@@ -13,6 +14,11 @@ const SESSION_HOURS = 8;
    cookie would never come back. */
 export const secureFlag = (req) =>
   String(req?.headers?.["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() === "https" ? "; Secure" : "";
+
+/* The cookie's site rules: a frontend on another allowed origin (middleware/cors.mjs) needs
+   SameSite=None; Secure for the browser to send it back; otherwise Strict as before. */
+const siteRules = (req) =>
+  isAllowedOrigin(req.headers.origin) ? "SameSite=None; Secure" : `SameSite=Strict${secureFlag(req)}`;
 
 /* POST /api/login — issues an eight-hour HttpOnly, SameSite=Strict session cookie. */
 export async function login({ req, res }) {
@@ -34,7 +40,7 @@ export async function login({ req, res }) {
     200,
     { user: { username, role: username } },
     {
-      "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${secureFlag(req)}`,
+      "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
     },
   );
 }
@@ -54,7 +60,7 @@ export function logout({ req, res, user }) {
     200,
     { ok: true },
     {
-      "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureFlag(req)}`,
+      "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=0`,
     },
   );
 }
