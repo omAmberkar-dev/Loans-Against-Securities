@@ -1,0 +1,38 @@
+{
+  "$comment": "LAS's loan products (human, 2026-11-12: 'Product Type Configuration'). One entry per Product Type the maker picks on a new loan application. loanType: the SAP code written to the sanction row (LasSanction LoanType, 3 characters) and read back to know the product; legacyLoanTypes: older codes read as this product (every application raised before 2026-11-12 carries LAS and is a Term Loan, human 2026-11-12). drawdownProductType: the TRM product type of each drawdown's deal. drawdowns: single (one drawdown only) or multiple. repaymentTypes: the Principal Repayment Type codes a drawdown may take (01 Installment, 02 Bullet, 03 EMI, 04 User Defined). lan: where the Loan Account Number comes from: sanction (the facility's Sanction No., one for every drawdown) or drawdown (each drawdown's TRM deal number, linked to the Sanction No.). productId: LAS's own product record (workspace seed). Codes given by the business on 2026-11-12: Regular 20A + 23A, Tranche 20B + 23A, Term 20C, drawdowns 23A. Read by src/utils/productTypes.js, which refuses an incomplete or ambiguous mapping.",
+  "products": [
+    {
+      "key": "TERM_LOAN",
+      "label": "Term Loan",
+      "productId": "LAS03",
+      "loanType": "20C",
+      "legacyLoanTypes": ["LAS", ""],
+      "drawdownProductType": "23A",
+      "drawdowns": "single",
+      "repaymentTypes": ["02", "03"],
+      "lan": "sanction"
+    },
+    {
+      "key": "CREDIT_LINE_REGULAR",
+      "label": "Credit Line – Regular",
+      "productId": "LAS01",
+      "loanType": "20A",
+      "legacyLoanTypes": [],
+      "drawdownProductType": "23A",
+      "drawdowns": "multiple",
+      "repaymentTypes": ["02"],
+      "lan": "sanction"
+    },
+    {
+      "key": "CREDIT_LINE_TRANCHE",
+      "label": "Credit Line – Tranche Based",
+      "productId": "LAS02",
+      "loanType": "20B",
+      "legacyLoanTypes": [],
+      "drawdownProductType": "23A",
+      "drawdowns": "multiple",
+      "repaymentTypes": ["02"],
+      "lan": "drawdown"
+    }
+  ]
+}

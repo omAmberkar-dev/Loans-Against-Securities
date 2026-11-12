@@ -181,16 +181,17 @@ export function PortalApplications() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          {/* The count at the left with the search; Layout and the buttons at the right. */}
+          <span className="cq-count">
+            {visible.length} of{" "}
+            {
+              (rows || []).filter((r) =>
+                inStatusTab(tab, tabStatus(r, roleFor)),
+              ).length
+            }{" "}
+            Records
+          </span>
           <div className="cq-toolbar-end">
-            <span className="cq-count">
-              {visible.length} of{" "}
-              {
-                (rows || []).filter((r) =>
-                  inStatusTab(tab, tabStatus(r, roleFor)),
-                ).length
-              }{" "}
-              Records
-            </span>
             <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
             <button
               type="button"

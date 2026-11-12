@@ -11,7 +11,7 @@ import { DomainError } from "../errors.mjs";
 import { normalizeUtr, utrProblem } from "../utr-rules.mjs";
 import { accrue, allocate, issueInvoice, journal } from "../ledger.mjs";
 import {
-  COLLECTION_PURPOSES,
+  PURPOSE_OPTIONS,
   MAX_RECEIPT_AMOUNT,
   MAX_RECEIPTS_PER_SUBMISSION,
   MAX_UTR_LENGTH,
@@ -202,7 +202,9 @@ export const collectionsCommands = {
     const r = find(s.receipts, b.id);
     check(r.status === RECEIPT_STATUS.returned, "Only a receipt returned by the checker can be resubmitted.");
     check(String(r.createdBy || "").toLowerCase() === String(u.username || "").toLowerCase(), "Only the maker who raised this receipt can edit and resubmit it.");
-    r.purpose = oneOf(COLLECTION_PURPOSES, b.purpose, "Purpose of Collection");
+    // Only a purpose still offered (receipts.mjs PURPOSE_OPTIONS): a returned receipt raised
+    // with a retired one takes another.
+    r.purpose = oneOf(PURPOSE_OPTIONS, b.purpose, "Purpose of Collection");
     r.utrType = oneOf(UTR_TYPES, b.utrType, "UTR Type");
     r.utrNo = normalizeUtr(required(b.utrNo, "UTR No."));
     // The UTR's format by its type (human, 2026-11-11; utr-rules.mjs), as a new receipt's.

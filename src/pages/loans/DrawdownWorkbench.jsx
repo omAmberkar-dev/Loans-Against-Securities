@@ -219,7 +219,13 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
               key: "action",
               label: "Action",
               render: (r) => (
-                <button className="button small ld-add" onClick={() => onDrawdown(r)}>
+                <button
+                  className="button small ld-add"
+                  onClick={() => onDrawdown(r)}
+                  disabled={!!r.blocked}
+                  data-tip={r.blocked || undefined}
+                  aria-label={r.blocked ? `Drawdown not available: ${r.blocked}` : undefined}
+                >
                   <Plus size={12} />
                   Drawdown
                 </button>

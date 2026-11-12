@@ -18,7 +18,7 @@ const t001 = (srNo, over = {}) => ({
   CustomerCode: "0700000461",
   CustomerName: "UTI Mutual Fund House",
   CustomerType: "Organization",
-  LoanType: "LAS",
+  LoanType: "20A", // Credit Line – Regular: many drawdowns (a legacy LAS row is a Term Loan, one only)
   RequestedAmount: 5000000,
   StartDate: "2026-10-07",
   EndDate: "2028-10-07",

@@ -248,7 +248,7 @@ test("a receipt that pays a due is refused unless a due on its sanction is invoi
         /Receipt 1: No invoiced due is outstanding on sanction 100352\./,
       );
       // Every failing row is named together.
-      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "N311260000000002", purpose: "01" })] }, cfg), (e) =>
+      await assert.rejects(prepareCommand(s, maker, "receiptSubmit", { receipts: [row(), row({ utrNo: "N311260000000002", purpose: "08" })] }, cfg), (e) =>
         /Receipt 1: No invoiced due/.test(e.message) && /Receipt 2: No invoiced due/.test(e.message),
       );
       assert.equal(fake.state.requests, undefined);
@@ -275,7 +275,7 @@ test("a receipt that pays a due is refused unless a due on its sanction is invoi
   }
 });
 
-test("Asset Sold, Settlement, Full prepayment and Balance Transfer need no invoice, and SAP's flows are not read for them", async () => {
+test("Settlement, Full prepayment, Balance Transfer and Partial Prepayment need no invoice, and SAP's flows are not read for them", async () => {
   const keep = dealFlows;
   dealFlows = () => [];
   try {
@@ -284,7 +284,7 @@ test("Asset Sold, Settlement, Full prepayment and Balance Transfer need no invoi
       const s = seed();
       facility(s);
       const reads = flowReads.length;
-      const receipts = ["04", "05", "06", "07"].map((purpose, i) => row({ purpose, utrNo: `N31126000000100${i}` }));
+      const receipts = ["05", "06", "07", "09"].map((purpose, i) => row({ purpose, utrNo: `N31126000000100${i}` }));
       const pre = await prepareCommand(s, maker, "receiptSubmit", { receipts }, cfg);
       assert.equal(pre.receipts.length, 4);
       assert.equal(flowReads.length, reads);

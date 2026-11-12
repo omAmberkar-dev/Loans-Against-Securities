@@ -55,9 +55,12 @@ export const FACILITY_SET = "Facility";
  * 2026-10-14). The product type sent is the service's defaults.ProductType in
  * config/sap-services.json (LAS), else the loan type's own below.
  */
-export const LOAN_TYPE_FACILITY = {
-  LAS: { ProductType: "LAS", TransactionType: "100" },
-};
+/* The facility is created as LAS / 100 whatever the application's Product Type (human,
+   2026-11-12): the Product Type's own code (20A / 20B / 20C, config/product-types.json) is the
+   sanction row's LoanType, since this service still accepts only FAC and LAS (ZFS_TRM_MSG/060).
+   Sending 20A / 20B / 20C here needs ZCL_FS_TRM_FAC_QUERY=>is_supported_product to allow them
+   first; then the configured defaults.ProductType can name them. */
+export const FACILITY_TYPE = { ProductType: "LAS", TransactionType: "100" };
 
 /*
  * The facility's general valuation class (VTBFHA-RCOMVALCL): 006, long term (human,
@@ -77,9 +80,8 @@ export const FACILITY_VALUATION_CLASS = "006";
  * ContractDate equals StartTerm).
  */
 export function buildFacilityPayload(p, defaults = {}) {
-  const type = LOAN_TYPE_FACILITY[p.loanType || "LAS"];
-  if (!type) throw new DomainError(`Loan type ${p.loanType} has no SAP facility product type.`);
-  // The configured product type (defaults.ProductType), else the loan type's own.
+  const type = FACILITY_TYPE;
+  // The configured product type (defaults.ProductType), else LAS.
   const productType = String(defaults?.ProductType ?? "").trim();
   return {
     CompanyCode: p.companyCode,

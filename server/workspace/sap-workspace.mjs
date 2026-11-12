@@ -25,6 +25,7 @@
  * An action works on this workspace and writes only to SAP (prepareCommand); its change
  * to the workspace itself is discarded, and the next read shows what SAP now holds.
  */
+import { productOfLoanType } from "../../src/utils/productTypes.js";
 import { lasStatusLabel } from "../../src/utils/lasStatus.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
@@ -104,8 +105,9 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     partner,
     partnerDesc: text(r.CustomerName),
     customerType: text(r.CustomerType),
-    // LAS's one loan product for an application SAP holds (LoanType LAS): the regular credit line.
-    productId: "LAS01",
+    // The product its LoanType names (src/utils/productTypes.js, human 2026-11-12): 20A Regular,
+    // 20B Tranche, 20C Term Loan; a legacy LAS (or none) is a Term Loan.
+    productId: (productOfLoanType(r.LoanType) || productOfLoanType("LAS")).productId,
     loanType: text(r.LoanType),
     requested,
     sanction: requested,

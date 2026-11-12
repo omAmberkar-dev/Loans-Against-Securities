@@ -149,7 +149,8 @@
 /* Fixed column widths that fit a laptop's card (about 1,270px); wider screens share the rest. */
 .rc-rows {
   width: 100%;
-  min-width: 1080px;
+  /* The columns' widths below add up to it: a narrower table would squeeze them. */
+  min-width: 1150px;
   table-layout: fixed;
   font-size: 11px;
   border-collapse: collapse;
@@ -205,8 +206,9 @@
 .rc-rows .rc-c-utrtype {
   width: 100px;
 }
+/* Wide enough for a whole 22-character RTGS UTR (human, 2026-11-12: overlapping). */
 .rc-rows .rc-c-utr {
-  width: 130px;
+  width: 178px;
 }
 .rc-rows .rc-c-date {
   width: 120px;
@@ -221,6 +223,9 @@
   display: block;
   margin: 2px 0 0;
   font-size: 10.5px;
+  /* A long word (a UTR, a sanction number) breaks inside its cell instead of running over the
+     next one: the table's layout is fixed. */
+  overflow-wrap: anywhere;
 }
 .rc-rows td small::before {
   content: none;
@@ -570,6 +575,18 @@
 }
 .rc-err {
   color: var(--rc-red-ink);
+}
+/* The UTR No. checked as it is typed (CreateReceiptTab.jsx UtrNote): red while it is not a
+   UTR of its type, green once it is (human, 2026-11-12). */
+.rc-utr-check {
+  display: block;
+  line-height: 1.3;
+}
+.rc-utr-check.bad {
+  color: var(--status-error);
+}
+.rc-utr-check.ok {
+  color: var(--status-success);
 }
 /* A row's invoice check under its Sanction (CreateReceiptTab.jsx): checking or unreadable. */
 .rc-invoice-note {

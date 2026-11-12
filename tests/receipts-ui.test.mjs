@@ -254,8 +254,9 @@ test("the maker creates and submits two receipts; the checker approves and alloc
     ["A", "ACH-ECS-Bank Mandate"], ["I", "IMPS"], ["O", "Other Online modes"], ["T", "Control Bank (Within TCL)"],
   ]);
   assert.deepEqual(await m.options("Purpose of Collection, row 1"), [
-    ["01", "FD Liquidation"], ["02", "FD Creation"], ["03", "From Escrow A/c"], ["04", "Asset Sold/Repo Sale"],
+    // 01-04 are no longer offered (human, 2026-11-12).
     ["05", "Settlement"], ["06", "Full prepayment"], ["07", "Balance Transfer"], ["08", "Overdue"],
+    ["09", "Partial Prepayment"],
   ]);
 
   // An incomplete row is refused with each problem in its own cell; nothing is sent.
@@ -284,15 +285,15 @@ test("the maker creates and submits two receipts; the checker approves and alloc
     m.type(`Receipt Amount, row ${n}`, amount);
     await m.pause();
   };
-  await fill(1, "UTR-ONE", "01", "R", "1000");
+  await fill(1, "HDFCR52026111100012345", "05", "R", "1000");
   // + Add Row, three times: rows 2, 3 and 4.
   for (const n of [2, 3, 4]) {
     m.button("Add Row").click();
     await m.until(() => m.trigger(`Customer, row ${n}`), "row " + n);
   }
   assert.equal(pill(m), "4 rows • 0 marked");
-  await fill(2, "UTR-TWO", "08", "F", "2500.50");
-  await fill(3, "utr-two", "02", "N", "5"); // the same UTR as row 2
+  await fill(2, "UTRTWO2026", "08", "F", "2500.50");
+  await fill(3, "utrtwo2026", "07", "F", "5"); // the same UTR as row 2, in any case
   m.button("Submit for Approval").click();
   await m.until(() => /Same as row 2/.test(m.cellOf("UTR No., row 3").textContent), "duplicate UTR");
   assert.equal(m.commands.length, 0);
@@ -303,8 +304,8 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   await m.until(() => pill(m) === "4 rows • 2 marked", "marked");
   m.button("Delete Marked").click();
   await m.until(() => pill(m) === "2 rows • 0 marked", "deleted");
-  assert.equal(m.input("UTR No., row 1").value, "UTR-TWO");
-  m.type("UTR No., row 2", "utr-one");
+  assert.equal(m.input("UTR No., row 1").value, "UTRTWO2026");
+  m.type("UTR No., row 2", " utrone2026 "); // spaces around it are ignored
   await m.pause();
 
   const submit = m.button("Submit for Approval");
@@ -317,14 +318,15 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   assert.deepEqual(
     sent.payload.receipts.map((r) => [r.purpose, r.utrType, r.utrNo, r.amount, r.companyCode, r.customer, r.sanctionNo, r.disbursement]),
     [
-      ["08", "F", "UTR-TWO", 2500.5, "1000", "0700000121", "100352", "DRW-1"],
-      ["02", "N", "utr-one", 5, "1000", "0700000121", "100352", "DRW-1"],
+      // Sent trimmed and in capitals, as SAP keeps them.
+      ["08", "F", "UTRTWO2026", 2500.5, "1000", "0700000121", "100352", "DRW-1"],
+      ["07", "F", "UTRONE2026", 5, "1000", "0700000121", "100352", "DRW-1"],
     ],
   );
   // The codes went out as strings: "01", not 1.
   assert.equal(typeof sent.payload.receipts[0].purpose, "string");
   // Existing Receipts lists them, awaiting approval, with the codes' descriptions.
-  await m.until(() => /UTR-TWO/.test(m.doc.body.textContent) && /Awaiting approval/i.test(m.doc.body.textContent), "existing receipts");
+  await m.until(() => /UTRTWO2026/.test(m.doc.body.textContent) && /Awaiting approval/i.test(m.doc.body.textContent), "existing receipts");
   assert.match(m.doc.body.textContent, /Fund Transfer \(Internal Transfers - Same Bank\)/);
   // The link in each row is its Receipt No. (not the Sanction No. in the first column).
   const existingLinks = [...m.doc.querySelectorAll(".table-link")].map((b) => b.textContent);
@@ -332,7 +334,7 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   // Amounts in crores on request.
   m.button("Crores").click();
   await m.until(() => /Amount \(₹ Cr\)/.test(m.doc.body.textContent), "crores");
-  assert.deepEqual(state.receipts.filter((r) => ["utr-one", "UTR-TWO"].includes(r.utrNo)).map((r) => r.status), ["Pending", "Pending"]);
+  assert.deepEqual(state.receipts.filter((r) => ["UTRONE2026", "UTRTWO2026"].includes(r.utrNo)).map((r) => r.status), ["Pending", "Pending"]);
   // Nothing to allocate yet.
   await m.tab("Approved Receipts");
   assert.match(m.doc.body.textContent, /No approved receipts yet/);
@@ -500,11 +502,13 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   // ---- The maker sees the same allocation, read-only.
   m2.doc.querySelector('button[aria-label="Refresh workspace"]').click();
   await m2.tab("Allocated");
-  await m2.until(() => m2.rows() === 1 && m2.doc.body.textContent.includes(receiptId), "completed");
+  // Under its Sanction (human, 2026-11-12; tables/tree.jsx): one parent row, the receipt its leaf.
+  await m2.until(() => m2.doc.querySelectorAll(".panel tbody tr.lm-line").length === 1 && m2.doc.body.textContent.includes(receiptId), "completed");
+  assert.match(m2.doc.querySelector(".panel tbody tr.table-tree-parent").textContent, /100352 · 1 allocated receipt/);
   // Who allocated it has its own column.
   const allocatedByCol = [...m2.doc.querySelectorAll(".panel table th")].findIndex((th) => th.textContent.trim() === "Allocated by");
   assert.ok(allocatedByCol >= 0, "Allocated by column");
-  assert.equal(m2.doc.querySelector(".panel table tbody tr").children[allocatedByCol].textContent, "checker");
+  assert.equal(m2.doc.querySelector(".panel table tbody tr.lm-line").children[allocatedByCol].textContent, "checker");
   // Its amount links to what it paid, due by due (SAP's allocation history).
   const amountLink = () => [...m2.doc.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes(receiptId))?.querySelector(".rc-amount-link");
   assert.ok(amountLink(), "the amount is a link once allocated");
@@ -536,15 +540,21 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   raTabs()[1].click();
   const allocatedPanel = () => [...c.doc.querySelectorAll(".rc-workflow .panel")].find((x) => x.querySelector("h3")?.textContent === "Allocated");
   const lines = allocF3 > 0 ? 2 : 1;
-  await c.until(() => allocatedPanel() && allocatedPanel().querySelectorAll("tbody tr").length === lines, "checker sees it");
+  // Each Sanction once, its allocations under it (human, 2026-11-12): the parent names the
+  // sanction and its customer, so its lines leave those columns blank.
+  await c.until(() => allocatedPanel() && allocatedPanel().querySelectorAll("tbody tr.lm-line").length === lines, "checker sees it");
+  const parentRows = allocatedPanel().querySelectorAll("tbody tr.table-tree-parent");
+  assert.equal(parentRows.length, 1);
+  assert.match(parentRows[0].textContent, new RegExp(`100352 · ${lines} allocations?`));
+  assert.match(parentRows[0].textContent, /Acme Infra Limited \(700000121\) · Company 1000/);
   const head = [...allocatedPanel().querySelectorAll("thead th")].map((th) => th.textContent);
-  const cells = [...allocatedPanel().querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+  const cells = [...allocatedPanel().querySelectorAll("tbody tr.lm-line")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   const col = (label) => head.findIndex((h) => h.startsWith(label));
   assert.deepEqual(
     cells.map((r) => [r[col("Customer Number")], r[col("Customer Name")], r[col("Sanction Number")], r[col("Disb No")], r[col("Flow Type")], r[col("Receipt ID")], r[col("Allocated Amount")], r[col("Entered By")]]),
     [
-      ["700000121", "Acme Infra Limited", "100352", "70000008", "1200 - Interest Due", receiptId, num(allocF2), "checker"],
-      ...(allocF3 > 0 ? [["700000121", "Acme Infra Limited", "100352", "70000008", "1120 - Final Repayment", receiptId, num(allocF3), "checker"]] : []),
+      ["", "", "", "70000008", "1200 - Interest Due", receiptId, num(allocF2), "checker"],
+      ...(allocF3 > 0 ? [["", "", "", "70000008", "1120 - Final Repayment", receiptId, num(allocF3), "checker"]] : []),
     ],
   );
   // What the receipt itself paid (SAP's allocation history), and one allocation's detail.
@@ -587,7 +597,7 @@ test("a receipt that pays a due waits for its invoice; a prepayment, settlement 
     await m.choose("Purpose of Collection, row 1", "08");
     // Deal 70000008's interest is not invoiced: said under the Sanction as the row is filled.
     await m.until(() => /No invoiced due outstanding/.test(m.cellOf("Sanction, row 1").textContent), "invoice note");
-    m.type("UTR No., row 1", "UTR-INV-1");
+    m.type("UTR No., row 1", "ICICR52026111200000001"); // RTGS, the row's default type
     m.type("Receipt Date, row 1", today());
     m.type("Receipt Amount, row 1", "1000");
     await m.pause();
@@ -603,4 +613,46 @@ test("a receipt that pays a due waits for its invoice; a prepayment, settlement 
   } finally {
     interestInvoiced = true;
   }
+});
+
+test("the UTR No. is checked as it is typed, by its UTR Type, and Submit waits for a valid one", async () => {
+  // A receipt LAS already holds, IMPS 631699999999: its UTR cannot be used again.
+  command(state, { username: "maker", role: "maker" }, "receiptSubmit", {
+    receipts: [{ companyCode: "1000", customer: "0700000121", sanctionNo: "100352", disbursement: "", purpose: "06", utrType: "I", utrNo: "631699999999", date: today(), amount: 10 }],
+  });
+  const m = await openApp({ username: "maker", role: "maker" });
+  await m.until(() => m.input("UTR No., row 1"), "grid");
+  const note = () => m.cellOf("UTR No., row 1").querySelector(".rc-utr-check");
+  // Untouched and empty: nothing said yet.
+  assert.equal(note().textContent, "");
+  // RTGS (the row's default type): 22 characters, said while typing, in red, with the count.
+  m.type("UTR No., row 1", "HDFCR5202611");
+  await m.until(() => note().classList.contains("bad"), "red while short");
+  // Short in the narrow cell, the full rule on hover.
+  assert.equal(note().textContent, "RTGS: 22 letters/digits, bank code first (12 entered)");
+  assert.match(note().title, /An RTGS UTR No\. must be 22 letters or digits/);
+  assert.equal(m.input("UTR No., row 1").getAttribute("aria-invalid"), "true");
+  // Symbols are refused; spaces before or after are not.
+  m.type("UTR No., row 1", "HDFC-R52026111100012345");
+  await m.until(() => note().textContent === "Letters and digits only", "symbols");
+  m.type("UTR No., row 1", "  hdfcr52026111100012345  ");
+  await m.until(() => note().classList.contains("ok"), "green once valid");
+  assert.equal(note().textContent, "✓ Valid RTGS UTR");
+  // Changing the UTR Type checks it again: an IMPS reference is 12 digits.
+  await m.choose("UTR Type, row 1", "I");
+  await m.until(() => /^IMPS: 12 digits \(22 entered\)$/.test(note().textContent), "IMPS");
+  m.type("UTR No., row 1", "631612345678");
+  await m.until(() => note().textContent === "✓ Valid IMPS UTR", "IMPS valid");
+  // Emptied after typing: Required at once.
+  m.type("UTR No., row 1", "   ");
+  await m.until(() => note().textContent === "Required", "required");
+  // A UTR LAS already holds (not rejected) is refused before Submit.
+  m.type("UTR No., row 1", "631699999999");
+  await m.until(() => /UTR No\. 631699999999 has already been recorded/.test(note().textContent), "recorded UTR");
+  // Submit with an invalid UTR sends nothing.
+  m.type("UTR No., row 1", "12345");
+  await m.until(() => note().classList.contains("bad"), "bad again");
+  m.button("Submit for Approval").click();
+  await m.pause();
+  assert.equal(m.commands.length, 0);
 });

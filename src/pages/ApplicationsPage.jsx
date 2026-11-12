@@ -2,6 +2,7 @@
  * Applications & sanctions: every application from assessment to disbursement, and the
  * sanction records (SanctionSet) behind them.
  */
+import { ownProduct } from "../utils/productTypes.js";
 import React, { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { getSanctions } from "../api/endpoints.js";
@@ -197,8 +198,14 @@ export const sanctionCols = [
     export: (r) => r.BusinessPartner || "",
   },
   { key: "ProductCategory", label: "Product category" },
-  // SAP's LoanType on the application row (e.g. LAS), named as the business does.
-  { key: "LoanType", label: "Product type" },
+  /* SAP's LoanType on the application row: LAS (the Product Type is picked on each drawdown,
+     human 2026-11-12); a row raised with a product code (20A / 20B / 20C) is named by it. */
+  {
+    key: "LoanType",
+    label: "Loan type",
+    render: (s) => ownProduct(s.LoanType)?.label || s.LoanType || "—",
+    export: (s) => ownProduct(s.LoanType)?.label || s.LoanType || "",
+  },
   {
     key: "LimitAmount",
     label: "Limit (₹)",
@@ -297,7 +304,7 @@ export function SanctionDetail({ s, onClose }) {
       wide="preview"
       art="approval"
       title={s.SanctionNumber ? "Facility " + s.SanctionNumber : "Application " + (s.SrNo || s.ApplicationId || "")}
-      subtitle={[s.BusinessPartnerDescription, s.LoanType].filter(Boolean).join(" · ")}
+      subtitle={[s.BusinessPartnerDescription, ownProduct(s.LoanType)?.label || s.LoanType].filter(Boolean).join(" · ")}
       onClose={onClose}
     >
       {/* The small sections two to a row (human, 2026-11-03), the collateral across both: the
@@ -350,7 +357,7 @@ export function SanctionDetail({ s, onClose }) {
           ],
         ], "Sanction details")}
         {details([
-          ["Product type", s.LoanType],
+          ["Loan type", s.LoanType],
           ["Product category", s.ProductCategory],
           // The LAS product master's SAP code, kept apart from the product type above.
           ["LAS product (SAP code)", s.ProductType],

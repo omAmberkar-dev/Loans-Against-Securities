@@ -8,6 +8,7 @@ import { sendJson } from "./http/response.mjs";
 import { serveFrontend } from "./http/static.mjs";
 import { requireUser } from "./middleware/auth.mjs";
 import { requirePortalKey } from "./middleware/portal-key.mjs";
+import { applyCors } from "./middleware/cors.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
@@ -20,6 +21,7 @@ export async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
     const route = url.pathname;
+    if (applyCors(req, res)) return;
     assertSameOrigin(req);
     const match = findRoute(req.method, route);
     if (match?.public) return await match.handler({ req, res, url });

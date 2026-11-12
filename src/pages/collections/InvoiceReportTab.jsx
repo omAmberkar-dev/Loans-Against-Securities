@@ -2,8 +2,10 @@
  * The Invoice Report on the checker's Invoicing page (InvoicingPage.jsx), after the SAP
  * prototype the human gave on 2026-10-15 ("Invoice HTML" and its ABAP ZFS_LMSDEMO_R019):
  *
- *   Selection Criteria  Company Code*, Due Date from* and to* (SAP's filter: changing them
- *                reads SAP again) and Customer (filters the rows read). Clear Data, Refresh.
+ *   Selection Criteria  Company Code*, Due Date from* and to*, each a month (from its first
+ *                day, to its last; SAP's filter: changing them reads SAP again), the This
+ *                Month / Last Month presets and Customer (filters the rows read). Clear Data,
+ *                Refresh.
  *   To Be Invoiced  the dues and fees of LAS's deals due in the range that SAP has not
  *                posted, one group per customer and due month with its subtotal. Pick
  *                groups or rows and Post to Finance.
@@ -54,10 +56,10 @@ import { csv } from "../../utils/export.js";
 import { countText, date, figure, num } from "../../utils/format.js";
 import {
   EMPTY,
-  MONTH_OPTIONS,
-  monthOfRange,
-  monthRange,
-  yearOptions,
+  monthEnd,
+  monthOf,
+  monthStart,
+  presetRange,
   KINDS,
   filterRows,
   gstOf,
@@ -201,26 +203,12 @@ export function InvoiceReportTab() {
   const money = (v) => (crores ? (Number(v || 0) / 1e7).toFixed(2) : num(v));
   const head = (label) => `${label} ${crores ? "(Cr)" : "(₹)"}`;
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
-  const setMonthPreset = (offset = 0) => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = now.getMonth() + offset;
-    const first = new Date(y, m, 1);
-    const last = new Date(y, m + 1, 0);
-    const pad = (n) => String(n).padStart(2, "0");
-    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    setF((x) => ({ ...x, dueFrom: fmt(first), dueTo: fmt(last) }));
-  };
+  // This Month / Last Month: From and To both that month (invoiceReport.js presetRange).
+  const setMonthPreset = (offset = 0) => setF((x) => ({ ...x, ...presetRange(offset) }));
   const badRange = f.dueFrom && f.dueTo && f.dueFrom > f.dueTo;
-  /* Month and Year: the range is that month; a range typed otherwise shows them blank. Picking
-     one without the other takes this month's or this year's. */
-  const period = monthOfRange(f.dueFrom, f.dueTo);
-  const pickPeriod = (patch) => {
-    const now = new Date();
-    const next = { year: period.year || String(now.getFullYear()), month: period.month || String(now.getMonth() + 1), ...patch };
-    const r = monthRange(next.year, next.month);
-    if (r) setF((x) => ({ ...x, ...r }));
-  };
+  /* Due Date From and To by month (human, 2026-11-12): a month picked is its first day for From
+     and its last day for To, as SAP is asked; one cleared clears its date. */
+  const pickMonth = (k) => (ym) => set(k)(k === "dueFrom" ? monthStart(ym) : monthEnd(ym));
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
   useEffect(
     () => setPages({ tobe: 0, invoiced: 0 }),
@@ -416,38 +404,19 @@ export function InvoiceReportTab() {
                 }
               />
             </label>
-            <label className="field" data-size="sm">
-              <span>Month</span>
-              <select aria-label="Month" value={period.month} onChange={(e) => e.target.value && pickPeriod({ month: e.target.value })}>
-                <option value="">{f.dueFrom || f.dueTo ? "Custom" : "Select…"}</option>
-                {MONTH_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field" data-size="xs">
-              <span>Year</span>
-              <select aria-label="Year" value={period.year} onChange={(e) => e.target.value && pickPeriod({ year: e.target.value })}>
-                <option value="">{f.dueFrom || f.dueTo ? "Custom" : "Select…"}</option>
-                {yearOptions().map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Month-year pickers, no day (human, 2026-11-12): From reads from the month's
+                first day, To up to its last. */}
             <label className="field" data-size="sm">
               <span>
                 Due Date From<em> *</em>
               </span>
               <input
-                aria-label="Due date from"
-                type="date"
-                value={f.dueFrom}
-                max={f.dueTo || undefined}
-                onChange={(e) => set("dueFrom")(e.target.value)}
+                aria-label="Due month from"
+                type="month"
+                placeholder="YYYY-MM"
+                value={monthOf(f.dueFrom)}
+                max={monthOf(f.dueTo) || undefined}
+                onChange={(e) => pickMonth("dueFrom")(e.target.value)}
                 aria-invalid={!!badRange}
               />
             </label>
@@ -456,11 +425,12 @@ export function InvoiceReportTab() {
                 Due Date To<em> *</em>
               </span>
               <input
-                aria-label="Due date to"
-                type="date"
-                value={f.dueTo}
-                min={f.dueFrom || undefined}
-                onChange={(e) => set("dueTo")(e.target.value)}
+                aria-label="Due month to"
+                type="month"
+                placeholder="YYYY-MM"
+                value={monthOf(f.dueTo)}
+                min={monthOf(f.dueFrom) || undefined}
+                onChange={(e) => pickMonth("dueTo")(e.target.value)}
                 aria-invalid={!!badRange}
               />
             </label>
@@ -525,7 +495,7 @@ export function InvoiceReportTab() {
         )}
         {badRange && (
           <p className="rc-err rc-criteria-note" role="alert">
-            The due date "from" is later than the "to" date.
+            The "from" month is later than the "to" month.
           </p>
         )}
         {report.loading && (
@@ -704,7 +674,7 @@ export function InvoiceReportTab() {
             <div className="data-table compact inv-data">
               <div className="table-tools">
                 {tools}
-                {toolsEnd}
+                <div className="table-tools-end">{toolsEnd}</div>
               </div>
               {notes}
               <div className="inv-empty-card">
@@ -716,7 +686,7 @@ export function InvoiceReportTab() {
                     ? report.loading
                       ? "Connecting to SAP…"
                       : badRange
-                        ? "Invalid Date Range"
+                        ? "Invalid Month Range"
                         : "Selection Required"
                     : all.length === 0
                       ? "No Records Found"
@@ -727,7 +697,7 @@ export function InvoiceReportTab() {
                     ? report.loading
                       ? "Reading the report from SAP…"
                       : badRange
-                        ? "Correct the due dates to read the report."
+                        ? "Correct the due months to read the report."
                         : "Choose a Company Code and a Due Date range above; the report loads automatically."
                     : all.length === 0
                       ? "LAS's disbursements have no dues or fees in SAP falling due in this range."
@@ -995,13 +965,16 @@ function InvoiceTable({
     >
       <div className="table-tools">
         {tools}
-        <LayoutToolbar
-          control={control}
-          grouping={false}
-          units={false}
-          inline
-        />
-        {toolsEnd}
+        {/* Layout and the buttons at the right, as every table (components/Table.jsx). */}
+        <div className="table-tools-end">
+          <LayoutToolbar
+            control={control}
+            grouping={false}
+            units={false}
+            inline
+          />
+          {toolsEnd}
+        </div>
       </div>
       {notes}
       <div className="table-wrap">

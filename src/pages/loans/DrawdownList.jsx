@@ -51,6 +51,11 @@ const COLS = [
     (r) => (r.transactionNo ? "" : notAssignedWhy(r)),
   ],
   ["facilityNo", "Facility No", (r) => r.facilityNo, "facility"],
+  /* The sanction's Product Type and the Loan Account Number it gives (human, 2026-11-12): the
+     Sanction No. for a Term Loan or a Regular line, each tranche's own Drawdown No for a Tranche
+     line (none until the checker's approval makes it). */
+  ["loanProduct", "Loan Product", (r) => r.loanProduct || "–"],
+  ["lan", "Loan Account No.", (r) => r.lan || NOT_ASSIGNED],
   ["bp", "BP", (r) => r.bp],
   ["bpName", "BP Name", (r) => r.bpName],
   ["productType", "Product Type", (r) => r.productType],

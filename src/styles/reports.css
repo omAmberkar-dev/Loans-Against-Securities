@@ -1421,3 +1421,22 @@
 .lm-head.standalone {
   padding: 6px 12px;
 }
+
+/* A Table as a tree (Table.jsx `tree`, tables/tree.jsx; human, 2026-11-12): the Limit Monitoring
+   tree's rows (lm-facility, lm-line, lm-branch above) in any list, e.g. allocations under their
+   Sanction. The parent's label may run across the columns before the first amount. */
+.data-table .table-tree-parent .lm-stack {
+  max-width: none;
+}
+.data-table .table-tree-parent .lm-stack small {
+  max-width: 520px;
+}
+.data-table .table-tree-parent .lm-count {
+  color: var(--text-tertiary);
+  font-weight: 500;
+  font-size: var(--text-xs);
+}
+.data-table th.lm-toggle,
+.data-table td.lm-toggle {
+  width: 34px;
+}

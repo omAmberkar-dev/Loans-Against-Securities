@@ -23,6 +23,7 @@ import { audit } from "../ledger.mjs";
 import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../workspace/seed.mjs";
+import { SANCTION_LOAN_TYPE } from "../../../src/utils/productTypes.js";
 import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,
@@ -44,9 +45,16 @@ const optChoice = (v, choices, label) => {
 const flag = (v) => v === true || v === "true";
 const timeNow = () => localStamp().time;
 const dateNow = () => localStamp().date;
-/* The form sends no loan type input, only loanType "LAS"; it is written as the
-   Credit Line · Regular product, whose rate and repayment rules then apply. */
-const LOAN_TYPE_PRODUCT = { LAS: "LAS01" };
+/*
+ * The application's loan type. The Product Type is picked on each drawdown, not on the
+ * sanction (human, 2026-11-12), so every sanction is written to SAP as LoanType LAS, on LAS's
+ * product record LAS01, as before Product Types (src/utils/productTypes.js SANCTION_LOAN_TYPE).
+ * Whatever loanType or productId a caller sends is ignored.
+ */
+const SANCTION_PRODUCT_ID = "LAS01";
+function productFor() {
+  return { product: { productId: SANCTION_PRODUCT_ID }, loanType: SANCTION_LOAN_TYPE };
+}
 /*
  * What the application's collateral covers, for the sanction and pledge checks. An
  * application raised with collateral lines is covered by its max loan amount (each
@@ -210,17 +218,12 @@ export const applicationCommands = {
       blank(b.partner) || bp?.partner === String(b.partner).trim(),
       "The customer could not be confirmed in SAP. Try again.",
     );
-    const productId = blank(b.productId)
-      ? LOAN_TYPE_PRODUCT[b.loanType]
-      : b.productId;
-    check(productId, "Select a valid loan type.");
+    const { product, loanType } = productFor();
     const c = bp
         ? customerForPartner(s, u, bp)
         : find(s.customers, b.customerId),
-      /* The form sends the fixed loan type "LAS"; it resolves to the regular
-         revolving credit line, the default loan against securities. A specific
-         product id is still accepted from other callers. */
-      prod = find(s.products, b.productId === "LAS" ? "LAS01" : productId),
+      // LAS's product record (its rate and SAP drawdown product).
+      prod = find(s.products, product.productId),
       startDate = optDate(b.startDate),
       /* The sanction form sends no end date (human, 2026-11-04): SAP keeps the open-ended
          31-12-2999 (SANCTION_END_DATE); each drawdown has its own end date. A caller that
@@ -281,9 +284,8 @@ export const applicationCommands = {
       partner: bp?.partner || c.sapCustomer || "",
       partnerDesc: bp?.name || c.name,
       customerType: bp?.customerType || c.type,
-      loanType: blank(b.loanType)
-        ? ""
-        : optChoice(b.loanType, Object.keys(LOAN_TYPE_PRODUCT), "loan type"),
+      // The SAP LoanType written to the sanction row: LAS (productFor).
+      loanType,
       productType: prod.sap,
       productCategory: optChoice(
         b.productCategory,

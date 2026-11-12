@@ -27,6 +27,7 @@ import { termMonths } from "../loan-application.mjs";
 import { feesOf } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
 import { REPAYMENT, checkSchedule, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
+import { DRAWDOWN_PRODUCT_TYPE_CODE, productByKey, repaymentAllowed } from "../../../src/utils/productTypes.js";
 
 /* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
    rejected, returned or closed (human, 2026-10-06: any approved sanction, without waiting
@@ -44,6 +45,8 @@ export const pendingDrawdowns = (s, pid) =>
    (keyOf, server/integrations/sap/drawdown.mjs). */
 export const INTEREST_CATEGORIES = { 1: "Fixed", 2: "Variable" };
 export const DRAWDOWN_FREQUENCIES = { "01": "Monthly", "02": "Quarterly", "03": "Semi-Annually", "04": "Annually", "05": "End of Term" };
+/* The only interest frequency a new or corrected drawdown takes (human, 2026-11-12): Monthly. */
+export const INTEREST_FREQUENCY = "01";
 export const CALC_METHODS = { 3: "ACT/365", 4: "ACT/366", 6: "ACT/ACTY" };
 export const MONTH_END = { "01": "Yes", "02": "No" };
 /* Principal Repayment Type (human, 2026-11-06), required on every drawdown. The keys are
@@ -79,18 +82,32 @@ function drawdownTerms(s, p, b) {
     check(endDate <= p.endDate, `The drawdown cannot end after its sanction (${shown(p.endDate)}).`);
   check(isKey(INTEREST_CATEGORIES, b.interestCategory), "Select an interest category.");
   check(isKey(DRAWDOWN_FREQUENCIES, b.frequency), "Select an interest frequency.");
+  // Every drawdown's interest is Monthly (human, 2026-11-12; src/pages/loans/drawdownCodes.js).
+  check(b.frequency === INTEREST_FREQUENCY, "The interest frequency of a drawdown is Monthly.");
   check(isKey(CALC_METHODS, b.interestCalc), "Select the interest calculation method.");
   check(isKey(MONTH_END, b.monthEnd), "Say whether the drawdown is month end.");
   check(isKey(REPAYMENT_TYPES, b.repaymentType), "Select the principal repayment type.");
   // A repayment frequency belongs to Installment and EMI only; Bullet and User Defined have none.
+  /* The drawdown's Product Type (human, 2026-11-12: picked on the drawdown, not the sanction):
+     Term Loan, Credit Line – Regular or Credit Line – Tranche Based, each with its own
+     repayment types (config/product-types.json): Term Loan Bullet or EMI, a credit line Bullet
+     only. Kept on LAS's record only: SAP is sent product type 23A whatever is picked. */
+  /* Required on the drawdown forms; a caller that sends none (an older client) is not refused,
+     as SAP is sent 23A either way. */
+  const sent = String(b.drawdownProduct ?? "").trim();
+  const product = sent ? productByKey(sent) : null;
+  check(!sent || product, "Select the Product Type: Term Loan, Credit Line – Regular or Credit Line – Tranche Based.");
+  check(
+    repaymentAllowed(product, b.repaymentType),
+    `A ${product?.label} drawdown takes ${product?.repaymentTypes.map((c) => REPAYMENT_TYPES[c]).join(" or ")} repayment only.`,
+  );
   const periodic = [REPAYMENT.installment, REPAYMENT.emi].includes(REPAYMENT_TYPES[b.repaymentType]);
   if (periodic) check(isKey(REPAYMENT_FREQUENCIES, b.repaymentFreq), "Select the principal repayment frequency.");
-  const productType = String(b.productType ?? "").trim().toUpperCase();
-  check(!productType || /^[A-Z0-9]{1,3}$/.test(productType), "Select a product type from SAP's list.");
   const terms = {
     startDate,
     endDate,
-    ...(productType && { productType }),
+    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    ...(product && { drawdownProduct: product.key }),
     interestCategory: INTEREST_CATEGORIES[b.interestCategory],
     rate: number(b.rate, 0.01, 50),
     frequency: DRAWDOWN_FREQUENCIES[b.frequency],
@@ -164,11 +181,6 @@ export const loanCommands = {
     let entity;
     const p = find(s.proposals, b.proposalId);
     check(drawable(p), "Only an approved sanction can be drawn.");
-    if (p.productId === "LAS03")
-      check(
-        !s.loans.some((l) => l.proposalId === p.id),
-        "Term loan permits one disbursement.",
-      );
     const amount = number(b.amount, 1);
     const terms = drawdownTerms(s, p, b);
     const schedule = repaymentScheduleOf(terms, amount, b);
@@ -232,11 +244,6 @@ export const loanCommands = {
           feesPosted: pre.instrument.feesPosted || 0,
           settled: !!pre.instrument.settled,
         };
-      if (p.productId === "LAS03")
-        check(
-          !s.loans.some((l) => l.proposalId === p.id),
-          "Term loan is already disbursed.",
-        );
       // Each drawdown is its own loan, as each is its own TRM deal in SAP.
       s.loans.unshift({
         id: id("LOAN"),

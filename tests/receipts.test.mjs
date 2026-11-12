@@ -48,7 +48,7 @@ const row = (d, over = {}) => ({
   customer: "0700000121",
   sanctionNo: "100352",
   disbursement: d.id,
-  purpose: "01",
+  purpose: "08",
   utrType: "R",
   utrNo: "HDFCR52026111100000001",
   date: today(),
@@ -82,6 +82,7 @@ test("UTR Type and Purpose of Collection are exactly the specified lists, as str
       ["06", "Full prepayment"],
       ["07", "Balance Transfer"],
       ["08", "Overdue"],
+      ["09", "Partial Prepayment"],
     ],
   );
   for (const o of COLLECTION_PURPOSES) assert.equal(typeof o.value, "string");
@@ -98,9 +99,9 @@ test("a maker submits several receipts at once: each its own awaiting record wit
   const { d } = facility(s);
   const before = s.receipts.length;
   const { id } = submit(s, [
-    row(d, { utrNo: "HDFCR52026111100000101", purpose: "01", utrType: "R", amount: 1000 }),
+    row(d, { utrNo: "HDFCR52026111100000101", purpose: "05", utrType: "R", amount: 1000 }),
     row(d, { utrNo: "UTRB0002", purpose: "08", utrType: "F", amount: 2500.5 }),
-    row(d, { utrNo: "UTRC0003", purpose: "02", utrType: "O", amount: 300 }),
+    row(d, { utrNo: "UTRC0003", purpose: "07", utrType: "O", amount: 300 }),
   ]);
   const ids = id.split(", ");
   assert.equal(ids.length, 3);
@@ -110,7 +111,7 @@ test("a maker submits several receipts at once: each its own awaiting record wit
   assert.deepEqual(made.map((r) => r.status), ["Pending", "Pending", "Pending"]);
   assert.equal(new Set(made.map((r) => r.batchId)).size, 1);
   // Technical codes, not descriptions; leading zeros kept.
-  assert.deepEqual(made.map((r) => [r.purpose, r.utrType]), [["01", "R"], ["08", "F"], ["02", "O"]]);
+  assert.deepEqual(made.map((r) => [r.purpose, r.utrType]), [["05", "R"], ["08", "F"], ["07", "O"]]);
   assert.deepEqual(made.map((r) => r.amount), [1000, 2500.5, 300]);
   assert.equal(made[0].createdBy, "maker");
   assert.equal(made[0].disbursementNo, "70000008");
@@ -338,4 +339,27 @@ test("the invoice rule: which purposes need an invoiced due, and which flows are
   assert.equal(openInvoicedDue({ ...due, flowType: "1100", direction: "-" }), false);
   assert.equal(openInvoicedDue({ ...due, flowType: "1108" }), false);
   assert.equal(openInvoicedDue({ ...due, amount: 0 }), false);
+});
+
+test("purposes 01-04 are no longer offered: a new or corrected receipt with one is refused, an old one is still named", async () => {
+  const { PURPOSE_OPTIONS, RETIRED_PURPOSES } = await import("../server/services/receipts.mjs");
+  const screen = await import("../src/pages/collections/receiptCodes.js");
+  // The dropdown's list: 05 to 09, the same on the screen and at the server.
+  assert.deepEqual(PURPOSE_OPTIONS.map((o) => o.value), ["05", "06", "07", "08", "09"]);
+  assert.deepEqual(screen.PURPOSE_OPTIONS, PURPOSE_OPTIONS);
+  assert.deepEqual(screen.RETIRED_PURPOSES, RETIRED_PURPOSES);
+  const s = seed();
+  const { d } = facility(s);
+  for (const [i, purpose] of RETIRED_PURPOSES.entries())
+    assert.throws(() => submit(s, [row(d, { purpose, utrNo: `HDFCR5202611110000090${i}` })]), new RegExp(`Purpose of Collection "${purpose}" is not one of the listed values`));
+  // A returned receipt raised with one takes another before it is resubmitted.
+  const { id } = submit(s, [row(d, { utrNo: "HDFCR52026111100000990" })]);
+  const r = s.receipts.find((x) => x.id === id);
+  Object.assign(r, { purpose: "01", status: "Reversed" });
+  const again = { id, purpose: "01", utrType: r.utrType, utrNo: r.utrNo, amount: r.amount };
+  assert.throws(() => tx(s, maker, "receiptResubmit", again), /Purpose of Collection "01" is not one of the listed values/);
+  tx(s, maker, "receiptResubmit", { ...again, purpose: "05" });
+  assert.equal(s.receipts.find((x) => x.id === id).purpose, "05");
+  // Its name is still known for the receipts already saved with it.
+  assert.equal(screen.purposeLabel("01"), "FD Liquidation");
 });

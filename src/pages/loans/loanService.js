@@ -8,6 +8,7 @@
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
 import { unpadded } from "../../forms/workflowForms.js";
+import { DRAWDOWN_PRODUCT_TYPE_CODE } from "../../utils/productTypes.js";
 
 /* Approved sanctions (Status 02; the sample rows carry it too) as workbench facilities. */
 export async function loadFacilities(workspace) {
@@ -30,6 +31,8 @@ export async function loadFacilities(workspace) {
       currency: r.LimitCurrency || r.Currency || "INR",
       // A facility whose SAP row carries no utilisation (a non-LAS row) is shown as unused.
       utilised: r.UtilizedAmount ?? 0,
+      // SAP's LoanType on the sanction: its Product Type (src/utils/productTypes.js).
+      loanType: r.LoanType || "",
     }));
   return { facilities };
 }
@@ -48,6 +51,9 @@ export const drawdownRows = (records) =>
     requestId: d.requestId || "",
     transactionNo: d.transactionNo || "",
     facilityNo: d.sanctionNo || "",
+    // The sanction's Product Type and the Loan Account Number it gives (server drawdown.mjs).
+    loanProduct: d.productTypeName || "",
+    lan: d.lan || "",
     companyCode: d.companyCode || "",
     bp: unpadded(String(d.businessPartner || "")),
     bpName: d.bpName || "",
@@ -90,7 +96,10 @@ export async function createDrawdown(facility, form) {
     throw new Error(`Facility ${facility.facilityNo || facility.id} has no LAS application, so no drawdown can be requested on it.`);
   const r = await runCommand("drawdownRequest", {
     proposalId: facility.applicationId,
-    productType: form.productType,
+    // SAP's TRM product type: always 23A; the Product Type picked (Term Loan / Credit Line …)
+    // is LAS's own record of the drawdown (human, 2026-11-12).
+    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    drawdownProduct: form.drawdownProduct,
     startDate: form.startDate,
     endDate: form.endDate,
     amount: form.amount,
@@ -112,7 +121,10 @@ export async function createDrawdown(facility, form) {
 export async function resubmitDrawdown(request, form) {
   const r = await runCommand("drawdownResubmit", {
     id: request.id,
-    productType: form.productType,
+    // SAP's TRM product type: always 23A; the Product Type picked (Term Loan / Credit Line …)
+    // is LAS's own record of the drawdown (human, 2026-11-12).
+    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    drawdownProduct: form.drawdownProduct,
     startDate: form.startDate,
     endDate: form.endDate,
     amount: form.amount,

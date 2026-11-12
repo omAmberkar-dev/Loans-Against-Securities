@@ -33,6 +33,7 @@
  * Allocation No. or SAP's error text. A source SAP could not answer is null with its flag
  * false in `available`, so the portal says "can't be shown" instead of showing a zero.
  */
+import { ownProduct } from "../../src/utils/productTypes.js";
 import { localStamp } from "../services/index.mjs";
 import { pendingDrawdowns } from "../services/commands/loans.mjs";
 import { RECEIPT_STATUS } from "../services/receipts.mjs";
@@ -359,7 +360,9 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
         id: `${p.companyCode}-${p.sapSrNo}`,
         sanctionNo: unpadded(p.sanctionNo),
         applicationNo: p.sapSrNo,
-        product: p.loanType || "LAS",
+        // Its loan type: LAS (the Product Type is picked on each drawdown, human 2026-11-12), or
+        // the product a sanction raised with a product code (20A / 20B / 20C) names.
+        product: ownProduct(p.loanType)?.label || p.loanType || "LAS",
         currency: p.currency || "INR",
         sanctionedAmount: p.sanction,
         sanctionDate: p.approvedOn || "",

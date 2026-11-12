@@ -10,6 +10,7 @@
  * else NOTIFY_CUSTOMER_EMAIL. An email that fails never undoes the approval: customerMail
  * returns what happened, for the approval's message.
  */
+import { productOfLoanType } from "../../src/utils/productTypes.js";
 import { readFileSync } from "node:fs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
 import { localStamp } from "../services/index.mjs";
@@ -92,14 +93,17 @@ ${kept
   return { html, text };
 }
 
-/* SAP's name for a TRM product type (ZFS_SD_TRMMASTER), or "" when SAP cannot say. */
+/* SAP's name for a TRM product type (ZFS_SD_TRMMASTER), else LAS's own name for a Product Type
+   code (config/product-types.json: 20A Credit Line – Regular, …, human 2026-11-12), else "". */
 export async function productTypeName(master, code) {
-  if (!master || !code) return "";
+  if (!code) return "";
+  const own = productOfLoanType(code)?.label || "";
+  if (!master) return own;
   try {
     const rows = await readAll(master, "ProductType", `$filter=${encodeURIComponent(`ProductType eq '${String(code).replace(/'/g, "''")}'`)}`, "product type");
-    return String(rows.find((r) => String(r.ProductType || "").trim() === code)?.ProductTypeName ?? "").trim();
+    return String(rows.find((r) => String(r.ProductType || "").trim() === code)?.ProductTypeName ?? "").trim() || own;
   } catch {
-    return "";
+    return own;
   }
 }
 

@@ -1051,13 +1051,16 @@ code {
    button size is same", "make the popups compact too in the length and width".
 
    Table tools: search, filters, the count, layout, Export, Refresh and the screen's own
-   action all sit together at the right; the left of the row stays empty. */
+   action all sit together at the LEFT, in one row from the start of the table, the right of
+   the row empty (human, 2026-11-12: "left-align all table-top controls ... across all tables",
+   as Applications & Sanctions; until then they sat at the right). They wrap onto a second row
+   from the left when the window is narrow. */
 .table-tools,
 .data-table.compact > .table-tools,
 .inv-data .table-tools,
 .cq-toolbar,
 .table-layoutbar {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .table-tools .table-count,
 .cq-toolbar-end,
@@ -1100,4 +1103,151 @@ code {
 :is(.app, .overlay) :is(.table-tools, .cq-toolbar) .icon-button {
   width: var(--control-height-sm);
   height: var(--control-height-sm);
+}
+
+/* ── Table toolbars, one arrangement and one type everywhere (human, 2026-11-12) ─────────
+   "table-tools keep it right aligned only like layout and further on right and the search till
+   records in the left": search, the filters and the record count at the LEFT; Layout, Export and
+   the screen's own actions at the RIGHT (.table-tools-end in components/Table.jsx and the
+   Invoice Report, .cq-toolbar-end in the customer queues). This replaces the all-left
+   arrangement above. No table has its own Refresh: the top bar's Refresh reads the same data.
+   Every control in a toolbar is the small size (28px) with 12px type; the labels and the count
+   are 12px, the count semi-bold, whatever each screen's own sheet set (26px / 11px / 10.5px). */
+.table-tools-end,
+.cq-toolbar-end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.data-table.compact > .table-tools > .table-tools-end,
+.cq-toolbar > .cq-toolbar-end {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar)
+  :is(.button, .button.small, .cq-button, .search, .cq-search, .date-range, .pa-search) {
+  height: var(--control-height-sm) !important;
+  min-height: var(--control-height-sm) !important;
+  font-size: var(--text-sm) !important;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar) :is(.icon-button, .table-filters-label) {
+  flex: 0 0 var(--control-height-sm) !important;
+  width: var(--control-height-sm) !important;
+  height: var(--control-height-sm) !important;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar) :is(.search input, .cq-search input) {
+  font-size: var(--text-sm) !important;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar) :is(label, .text-button, .layout-modified, .layout-unit) {
+  font-size: var(--text-sm) !important;
+  font-weight: 500;
+}
+:is(.app, .overlay) :is(.table-tools, .cq-toolbar) :is(.table-count, .cq-count) {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--primary-soft);
+  color: var(--text-primary);
+  font-size: var(--text-sm) !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ── Smaller pop-ups (human, 2026-11-12: "shrink the pop ups … and even the form … the
+   sanction one specially") ──────────────────────────────────────────────────────────────
+   Every dialog a little narrower and shorter; inside it, every input, pick list and combo the
+   small size (28px, 12px type) rather than the page size (32px, 13px), labels 11px, and the
+   field widths about a tenth narrower, so a form holds more per row. The data-entry forms (the
+   sanction form, both drawdown forms) open at 960px: the sanction form's collateral grid
+   (936px) and the body's padding. The Sanction Memo keeps its PDF page width. */
+:root {
+  --form-wide: 960px;
+}
+.overlay .modal {
+  --field-xs: 88px;
+  --field-sm: 124px;
+  --field-md: 180px;
+  --field-lg: 250px;
+  --field-xl: 360px;
+  --modal-max: 560px;
+  max-height: min(82vh, calc(100dvh - 32px));
+}
+.overlay .modal.wide {
+  --modal-max: 900px;
+}
+.overlay .modal.wide.review {
+  --modal-max: 860px;
+}
+.overlay .modal.wide.full {
+  --modal-max: 1080px;
+}
+.overlay .modal.wide.compact {
+  --modal-max: 720px;
+  width: min(720px, 100%);
+}
+.overlay .modal.wide.narrow {
+  --modal-max: 520px;
+  width: min(520px, 100%);
+}
+.overlay .modal.wide.deal,
+.overlay .modal.wide.preview:has(.pledging-preview) {
+  --modal-max: 960px;
+  width: min(960px, 100%);
+}
+.overlay .modal.wide.deal:has(.fac) {
+  --modal-max: 820px;
+  width: min(820px, 100%);
+}
+.overlay .modal.wide.form,
+.overlay .modal.wide.form:has(.ld-modal),
+.overlay .modal.wide.form:has([role="tabpanel"][aria-label="Fees & Charges"]:not([hidden])) {
+  --modal-max: var(--form-wide);
+  width: min(var(--form-wide), 100%);
+}
+.overlay .modal
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]), select, .combo-trigger) {
+  height: var(--control-height-sm) !important;
+  min-height: var(--control-height-sm) !important;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: var(--text-sm) !important;
+}
+.overlay .modal textarea {
+  min-height: 48px;
+  font-size: var(--text-sm) !important;
+}
+.overlay .modal :is(.field > span, .ld-check) {
+  font-size: var(--text-xs);
+}
+.overlay .modal .modal-head.band {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.overlay .modal .modal-head h2 {
+  font-size: var(--text-lg);
+  line-height: 1.3;
+}
+.overlay .modal .modal-head .modal-art {
+  width: 40px;
+  height: 28px;
+}
+.overlay .modal .modal-body {
+  padding: 8px 10px;
+}
+.overlay .modal .modal-foot {
+  padding: 5px 10px;
+}
+/* The sanction form (and the other shared-form dialogs): the work surface and its sections
+   tighter. */
+.overlay .modal form .form-grid {
+  gap: 4px 8px;
+}
+.overlay .modal form .form-grid > .form-section {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.overlay .modal .data-table :is(th, td) {
+  padding-top: 4px;
+  padding-bottom: 4px;
 }

@@ -10,16 +10,18 @@
  * invoice, so it is appropriated to that demand and never parked unappropriated. A receipt
  * whose amount comes from somewhere other than a demand needs none:
  *
- *   04 Asset Sold/Repo Sale   the sale proceeds of pledged securities or other collateral
+ *   04 Asset Sold/Repo Sale   the sale proceeds of pledged securities or other collateral (no
+ *                             longer offered for a new receipt since 2026-11-12, receiptCodes.js)
  *   05 Settlement             the amount negotiated to close the account (OTS)
- *   06 Full prepayment        the amount on the foreclosure statement; also the shortfall
- *                             payment the Limit Monitoring Report hands over
+ *   06 Full prepayment        the amount on the foreclosure statement
  *   07 Balance Transfer       the taking-over lender pays off the loan on a foreclosure letter
+ *   09 Partial Prepayment     part of the principal paid ahead of its due (human, 2026-11-12);
+ *                             also the shortfall payment the Limit Monitoring Report hands over
  *
  * Every other purpose needs an invoiced due on the sanction (or on the disbursement, when one
  * is chosen) that is not yet fully paid.
  */
-export const INVOICE_EXEMPT_PURPOSES = ["04", "05", "06", "07"];
+export const INVOICE_EXEMPT_PURPOSES = ["04", "05", "06", "07", "09"];
 export const needsInvoice = (purpose) => !INVOICE_EXEMPT_PURPOSES.includes(String(purpose ?? "").trim());
 
 /* SAP's TRM posting status of a posted (invoiced) flow, as the Invoicing screen reads it. */
@@ -48,4 +50,4 @@ export function openInvoicedDue(f) {
 /* What the maker is told when a sanction (or disbursement) has no invoiced due to pay. */
 export const noInvoicedDueMessage = (sanctionNo, disbursement) =>
   `No invoiced due is outstanding on ${disbursement ? `disbursement ${disbursement} of ` : ""}sanction ${sanctionNo}. ` +
-  "Ask the checker to invoice the due first, or choose Asset Sold/Repo Sale, Settlement, Full prepayment or Balance Transfer if the payment is one of those.";
+  "Ask the checker to invoice the due first, or choose Settlement, Full prepayment, Partial Prepayment or Balance Transfer if the payment is one of those.";

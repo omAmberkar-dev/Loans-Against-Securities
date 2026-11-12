@@ -160,8 +160,9 @@ test("Invoicing: Sanction No and Disb No are links; each opens its basic details
   };
 
   await until(() => doc.querySelector('[role=combobox][aria-label="Company code"]') && !doc.querySelector('[role=combobox][aria-label="Company code"]').disabled, "Invoicing page");
-  set("Due date from", "2026-10-01");
-  set("Due date to", "2026-12-31");
+  // Month pickers (human, 2026-11-12): October to December is 01-10-2026 to 31-12-2026.
+  set("Due month from", "2026-10");
+  set("Due month to", "2026-12");
   doc.querySelector('[role=combobox][aria-label="Company code"]').click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "company list");
   [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "9990").click();
@@ -260,8 +261,9 @@ test("Invoicing: blocked flows say why they cannot be picked; an invoiced group'
     el.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   };
   await until(() => doc.querySelector('[role=combobox][aria-label="Company code"]') && !doc.querySelector('[role=combobox][aria-label="Company code"]').disabled, "page");
-  set("Due date from", "2026-10-01");
-  set("Due date to", "2026-12-31");
+  // Month pickers (human, 2026-11-12): October to December is 01-10-2026 to 31-12-2026.
+  set("Due month from", "2026-10");
+  set("Due month to", "2026-12");
   doc.querySelector('[role=combobox][aria-label="Company code"]').click();
   await until(() => doc.querySelector(".combo-panel [role=option]"), "company list");
   [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.dataset.value === "9990").click();

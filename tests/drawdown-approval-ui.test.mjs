@@ -41,7 +41,7 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   const maker = { username: "maker", role: "maker" },
     checker = { username: "checker", role: "checker" };
   const p = state.proposals.find((x) => x.id === "P2026-002");
-  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "02", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
+  const terms = { startDate: p.startDate, endDate: p.endDate, interestCategory: "1", rate: 9.25, frequency: "01", interestCalc: "4", monthEnd: "01", repaymentType: "02" };
   // Two requests from the maker: one to reject, one to approve.
   const toReject = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 10000, productType: "23A", ...terms }).id;
   const toApprove = command(state, maker, "drawdownRequest", { proposalId: p.id, amount: 20000, ...terms, fees: [{ flowType: "1901", amount: 2500, date: p.startDate }] }).id;
@@ -119,9 +119,9 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   // The card's, and the Principal Repayment Schedule tab's interest details (human, 2026-11-11).
   assert.deepEqual(value("Interest Rate"), ["9.25%", "9.25% a year"]);
   // SAP's codes shown as their labels.
-  assert.deepEqual(value("Interest Frequency"), ["Quarterly"]);
+  assert.deepEqual(value("Interest Frequency"), ["Monthly", "Monthly"]); // the card and the schedule tab, as the rate
   assert.deepEqual(value("Calculation Method"), ["ACT/366"]);
-  assert.deepEqual(value("Interest Category"), ["Fixed"]);
+  assert.deepEqual(value("Interest Category"), ["Fixed", "Fixed"]); // the card and the schedule tab
   assert.deepEqual(value("Month End"), ["Yes"]);
   // Read-only, and no remarks box in the view (human, 2026-11-05): it is asked for on Reject / Pushback.
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
