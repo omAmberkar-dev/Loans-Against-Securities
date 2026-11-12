@@ -470,14 +470,19 @@ export function CreateReceiptTab() {
 
   const err = (key, field) =>
     errors[key]?.[field] && (
-      <small className="rc-err" role="alert">
+      <small className="rc-err" role="alert" title={errors[key][field]}>
         {errors[key][field]}
       </small>
     );
   /* What the row's invoice check says under its Sanction while no error is shown there. */
   const invoiceNote = (r) => {
     const state = invoiceState(r);
-    if (state === "checking") return <small className="rc-invoice-note">Checking invoiced dues…</small>;
+    if (state === "checking")
+      return (
+        <small className="rc-invoice-note" title="Checking invoiced dues…">
+          Checking invoiced dues…
+        </small>
+      );
     if (state === "error")
       return (
         <small className="rc-invoice-note" title="SAP will check the invoiced dues when you submit.">
@@ -556,11 +561,13 @@ export function CreateReceiptTab() {
                   disabled={!!editing}
                   invalid={!!errors.company}
                 />
-                {errors.company && (
-                  <small className="rc-err" role="alert">
-                    {errors.company}
-                  </small>
-                )}
+                <Msg>
+                  {errors.company && (
+                    <small className="rc-err" role="alert" title={errors.company}>
+                      {errors.company}
+                    </small>
+                  )}
+                </Msg>
               </label>
               <div className="rc-entry-actions">
                 <Button
@@ -656,7 +663,7 @@ export function CreateReceiptTab() {
                               "Customer",
                             )}
                           />
-                          {err(r.key, "customer")}
+                          <Msg>{err(r.key, "customer")}</Msg>
                         </td>
                         <td className="rc-c-sanction">
                           <Combo
@@ -673,7 +680,7 @@ export function CreateReceiptTab() {
                               "Sanction",
                             )}
                           />
-                          {err(r.key, "sanctionNo") || invoiceNote(r)}
+                          <Msg>{err(r.key, "sanctionNo") || invoiceNote(r)}</Msg>
                         </td>
                         <td className="rc-c-disb">
                           <Combo
@@ -690,7 +697,7 @@ export function CreateReceiptTab() {
                               "Disbursement",
                             )}
                           />
-                          {err(r.key, "disbursement")}
+                          <Msg>{err(r.key, "disbursement")}</Msg>
                         </td>
                         <td className="rc-c-purpose">
                           <Combo
@@ -701,7 +708,7 @@ export function CreateReceiptTab() {
                             invalid={!!errors[r.key]?.purpose}
                             placeholder="Select Purpose"
                           />
-                          {err(r.key, "purpose")}
+                          <Msg>{err(r.key, "purpose")}</Msg>
                         </td>
                         <td className="rc-c-utrtype">
                           <Combo
@@ -711,7 +718,7 @@ export function CreateReceiptTab() {
                             onChange={set(r.key, "utrType")}
                             invalid={!!errors[r.key]?.utrType}
                           />
-                          {err(r.key, "utrType")}
+                          <Msg>{err(r.key, "utrType")}</Msg>
                         </td>
                         <td className="rc-c-utr">
                           <input
@@ -729,9 +736,11 @@ export function CreateReceiptTab() {
                             aria-invalid={!!errors[r.key]?.utrNo || !!utrCheck(r)?.bad}
                             aria-describedby={`utr-check-${r.key}`}
                           />
-                          {err(r.key, "utrNo") || (
-                            <UtrNote id={`utr-check-${r.key}`} check={utrCheck(r)} />
-                          )}
+                          <Msg>
+                            {err(r.key, "utrNo") || (
+                              <UtrNote id={`utr-check-${r.key}`} check={utrCheck(r)} />
+                            )}
+                          </Msg>
                         </td>
                         <td className="rc-c-date">
                           <input
@@ -742,7 +751,7 @@ export function CreateReceiptTab() {
                             disabled={!!editing}
                             aria-invalid={!!errors[r.key]?.date}
                           />
-                          {err(r.key, "date")}
+                          <Msg>{err(r.key, "date")}</Msg>
                         </td>
                         <td className="rc-c-amount">
                           <input
@@ -761,7 +770,7 @@ export function CreateReceiptTab() {
                             }}
                             aria-invalid={!!errors[r.key]?.amount}
                           />
-                          {err(r.key, "amount")}
+                          <Msg>{err(r.key, "amount")}</Msg>
                         </td>
                         </tr>
                       </React.Fragment>
@@ -1054,14 +1063,25 @@ const UTR_SHORT = {
   other: "6 to 22 letters/digits",
 };
 
-/* Under the UTR No.: what its live check says (utrCheck), red or green; nothing while unchecked. */
+/* Under the UTR No.: what its live check says (utrCheck) while it is not a valid UTR, in red;
+   nothing while unchecked, and nothing once it is valid (human, 2026-11-12: no message for a
+   valid UTR; the field's own state is enough). */
 function UtrNote({ id, check }) {
   if (!check) return <small id={id} className="rc-utr-check" aria-live="polite" />;
+  if (!check.bad) return <small id={id} className="rc-utr-check ok" aria-live="polite" />;
   return (
-    <small id={id} className={`rc-utr-check ${check.bad ? "bad" : "ok"}`} aria-live="polite" title={check.full || undefined}>
-      {check.bad || `✓ ${check.ok}`}
+    <small id={id} className="rc-utr-check bad" aria-live="polite" title={check.full || check.bad}>
+      {check.bad}
     </small>
   );
+}
+
+/* The fixed space under every field of the Create Receipts form (human, 2026-11-12): it is
+   always there, empty or holding the field's error, warning or note, so a message appearing or
+   going never moves a field or changes a row's height. A message longer than the space
+   (collections.css .rc-msg, two lines) is cut short and read in full on hover. */
+function Msg({ children }) {
+  return <div className="rc-msg">{children}</div>;
 }
 
 /* The drawer's "which one?" step: a row per sanction or drawdown, each opening the next level. */
