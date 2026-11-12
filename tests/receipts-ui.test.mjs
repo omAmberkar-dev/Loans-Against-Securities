@@ -640,13 +640,15 @@ test("the UTR No. is checked as it is typed, by its UTR Type, and Submit waits f
   m.type("UTR No., row 1", "HDFC-R52026111100012345");
   await m.until(() => note().textContent === "Letters and digits only", "symbols");
   m.type("UTR No., row 1", "  hdfcr52026111100012345  ");
-  await m.until(() => note().classList.contains("ok"), "green once valid");
-  assert.equal(note().textContent, "✓ Valid RTGS UTR");
+  await m.until(() => note().classList.contains("ok"), "valid");
+  // A valid UTR says nothing under the field (human, 2026-11-12).
+  assert.equal(note().textContent, "");
+  assert.equal(m.input("UTR No., row 1").getAttribute("aria-invalid"), "false");
   // Changing the UTR Type checks it again: an IMPS reference is 12 digits.
   await m.choose("UTR Type, row 1", "I");
   await m.until(() => /^IMPS: 12 digits \(22 entered\)$/.test(note().textContent), "IMPS");
   m.type("UTR No., row 1", "631612345678");
-  await m.until(() => note().textContent === "✓ Valid IMPS UTR", "IMPS valid");
+  await m.until(() => note().classList.contains("ok") && note().textContent === "", "IMPS valid");
   // Emptied after typing: Required at once.
   m.type("UTR No., row 1", "   ");
   await m.until(() => note().textContent === "Required", "required");
