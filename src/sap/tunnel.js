@@ -11,6 +11,7 @@
  *   answer   POST /api/sap-tunnel/reply { tab, id, status, headers, raw | error, missingToken }
  */
 import { TAB_ID, TAB_HEADER } from "./tab.js";
+import { apiCredentials, apiUrl } from "../api/base.js";
 import { createRelayTransport } from "./relayTransport.js";
 
 let source = null;
@@ -24,9 +25,9 @@ export const tunnelState = () => ({ connected: status.connected, calls: status.c
 const KEPT = ["content-type", "x-csrf-token", "etag", "location", "sap-messages", "sap-message"];
 async function answer(body) {
   try {
-    await fetch("/api/sap-tunnel/reply", {
+    await fetch(apiUrl("/sap-tunnel/reply"), {
       method: "POST",
-      credentials: "same-origin",
+      credentials: apiCredentials,
       headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
       body: JSON.stringify({ tab: TAB_ID, ...body }),
     });
@@ -58,7 +59,7 @@ export function startSapTunnel(cfg) {
   if (source) return;
   relayUrl = cfg.relayUrl;
   transport = createRelayTransport({ relayUrl });
-  source = new EventSource(`/api/sap-tunnel?tab=${encodeURIComponent(TAB_ID)}`);
+  source = new EventSource(apiUrl(`/sap-tunnel?tab=${encodeURIComponent(TAB_ID)}`), { withCredentials: apiCredentials === "include" });
   source.addEventListener("open", () => ((status.connected = true), notify()));
   source.addEventListener("error", () => ((status.connected = false), notify()));
   source.addEventListener("sap", (e) => {
