@@ -18,14 +18,17 @@ import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
 
 const server = http.createServer(handleRequest);
-// The port is .env's PORT alone (config.mjs): without one, say so and stop.
-if (portProblem()) {
+// Azure Functions custom handler: the host names the port to listen on (and forwards requests to it).
+const functionsPort = Number(process.env.FUNCTIONS_CUSTOMHANDLER_PORT);
+const listenPort = functionsPort || port;
+// Otherwise the port is .env's PORT alone (config.mjs): without one, say so and stop.
+if (!functionsPort && portProblem()) {
   console.error(portProblem());
   process.exit(1);
 }
-server.listen(port, "127.0.0.1", () => {
+server.listen(listenPort, "127.0.0.1", () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
-  console.log(`LAS Central running at http://127.0.0.1:${port} · SAP: every approval creates real records in SAP`);
+  console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
   // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
   startDrawdownSettler();
   // The daily collateral shortfall run, at config/collateral-monitoring.json's time (IST), with a
