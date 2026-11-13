@@ -16,7 +16,7 @@
  * are unchanged. Kept in this process's memory (one LAS instance): a restart only drops codes that
  * are at most 10 minutes old. Never logged: the number and the code.
  */
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { sharedServicesUrl } from "../config.mjs";
 
 export const CODE_LENGTH = 6;
@@ -24,7 +24,8 @@ export const MAX_ATTEMPTS = 5;
 export const VALID_MS = 10 * 60 * 1000;
 export const RESEND_MS = 60 * 1000;
 export const MAX_SENDS_PER_HOUR = 5;
-const SEND_TIMEOUT_MS = 30000;
+// A short timeout (the shared service's integration guide, §7.8: DSA uses 8 s).
+const SEND_TIMEOUT_MS = 8000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -80,7 +81,9 @@ async function deliver(phone, code, id, { env, fetch }) {
         { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] },
       ],
     },
-    client_reference: `las-otp-${id}`,
+    // A random correlation id of its own: never the code or the verification id, which is the
+    // handle the code is checked against (the shared service's integration guide, §4.1).
+    client_reference: `las-otp-${randomBytes(16).toString("hex")}`,
   };
   let r, body;
   try {
@@ -96,12 +99,14 @@ async function deliver(phone, code, id, { env, fetch }) {
     return reply(false, UNAVAILABLE, 503);
   }
   if (r.ok && body?.status === "accepted") return null;
-  if (r.status === 400) return reply(false, "Enter a valid phone number.", 400);
+  if (r.status === 400 || r.status === 422) return reply(false, "Enter a valid phone number.", 400);
   if (r.status === 401) {
     console.error("PHONE_VERIFICATION the shared service rejected SHARED_SERVICE_API_KEY (is this app registered for WhatsApp?).");
     return reply(false, UNAVAILABLE, 503);
   }
-  console.warn(`PHONE_VERIFICATION not accepted: HTTP ${r.status}, provider_error=${body?.provider_error ?? ""}`);
+  // Meta's code and reason only (e.g. 132000 / 132012: the template's parameters do not match it).
+  const pe = body?.provider_error;
+  console.warn(`PHONE_VERIFICATION not accepted: HTTP ${r.status}${pe ? `, provider ${pe.code ?? pe.kind ?? ""} ${pe.reason ?? pe.category ?? ""}`.trimEnd() : ""}`);
   return reply(false, "We couldn't send the code to WhatsApp. Please check the number and try again.", 502);
 }
 
