@@ -34,6 +34,7 @@
  */
 import { DomainError } from "./errors.mjs";
 import { round } from "./validation.mjs";
+import { alphaIn } from "../../src/utils/sapNumber.js";
 
 const text = (v) => String(v ?? "").trim();
 const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -67,7 +68,11 @@ export function tpiCollateralBody(p, { dematOf = () => "", rateOf = (l) => l.uni
   return {
     CompanyCode: text(p?.companyCode),
     ...(sanctionNo && { SanctionNo: sanctionNo }),
-    CustomerNo: text(p?.partner),
+    /* Always SAP's ten-digit business partner (0700000709), as the first pledge sent it from the
+       application form: TPI compares CustomerNo as text, and a sanction read back from T001
+       (CustomerCode 700000709) would otherwise be refused, 409 "SanctionNo … already exists for
+       a different CompanyCode or CustomerNo" (human, 2026-11-13: added collateral refused). */
+    CustomerNo: alphaIn(text(p?.partner)),
     CustomerName: text(p?.partnerDesc),
     Collateral: (p?.collateralLines || []).map((l) => {
       const quantity = num(l.quantity),

@@ -292,7 +292,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       <Modal
         title={editing ? "Correct customer request" : "Request customer account"}
         subtitle="Submission confirmed"
-        wide
+        // A short confirmation, not a form: the narrow dialog (human, 2026-11-13: shrink it).
+        wide="narrow"
         onClose={onClose}
       >
         <div className="modal-body">
