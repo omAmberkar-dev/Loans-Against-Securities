@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { clearTunnelRefusal, openTunnel, runInTab, tabClient, tunnelLoginRefused, tunnelReply } from "../server/integrations/sap/tunnel.mjs";
+import { clearTunnelRefusal, closeAllTunnels, openTunnel, pollTunnel, runInTab, tabClient, tunnelLoginRefused, tunnelReply } from "../server/integrations/sap/tunnel.mjs";
 import { odataErrorMessage } from "../server/integrations/sap/sap-core.mjs";
 
 /*
@@ -95,4 +95,50 @@ test("tunnel: SAP refusing the .env login stops every SAP call from every tab, w
   a.close();
   b.close();
   clearTunnelRefusal();
+});
+
+/* The long-poll alternative (buffered hosts): the same calls, taken by a poll instead of a line. */
+test("poll: a call made while a poll waits is delivered in that poll, and the tab's answer resolves it", async () => {
+  const user = { username: "maker" };
+  const polling = pollTunnel({ tabId: "tab-poll-0001", user, waitMs: 2000 });
+  const done = inTab("tab-poll-0001", () => tabClient("http://localhost:3001").sapRequest(SERVICE, "GET", "LasWebReceipt", ""));
+  const r = await polling;
+  assert.equal(r.status, 200);
+  assert.equal(r.calls.length, 1);
+  assert.equal(r.calls[0].method, "GET");
+  assert.match(r.calls[0].path, /LasWebReceipt/);
+  assert.equal(r.calls[0].headers.authorization, TECH, "the technical user's login, from .env");
+  tunnelReply(user, { tab: "tab-poll-0001", id: r.calls[0].id, status: 200, headers: {}, raw: '{"value":[]}' });
+  const answered = await done;
+  assert.equal(answered.status, 200);
+  closeAllTunnels();
+});
+
+test("poll: a call queued before the poll is returned at once, without waiting", async () => {
+  const user = { username: "maker" };
+  // A poll that finds nothing creates the tab (no call waiting on it yet).
+  assert.deepEqual(await pollTunnel({ tabId: "tab-poll-0002", user, waitMs: 10 }), { status: 200, calls: [] });
+  const done = inTab("tab-poll-0002", () => tabClient("http://localhost:3001").sapRequest(SERVICE, "GET", "LasWebReceipt", ""));
+  await new Promise((r) => setTimeout(r, 30)); // let the call reach the tab's queue
+  const started = Date.now();
+  const r = await pollTunnel({ tabId: "tab-poll-0002", user, waitMs: 2000 });
+  assert.equal(r.status, 200);
+  assert.equal(r.calls.length, 1, "the queued call came back in this poll");
+  assert.ok(Date.now() - started < 1000, "not held for the wait");
+  tunnelReply(user, { tab: "tab-poll-0002", id: r.calls[0].id, status: 200, headers: {}, raw: '{"value":[]}' });
+  await done;
+  closeAllTunnels();
+});
+
+test("poll: another user's poll on an owned tab is refused 409; a malformed tab id 400", async () => {
+  await pollTunnel({ tabId: "tab-poll-0003", user: { username: "maker" }, waitMs: 10 });
+  assert.equal((await pollTunnel({ tabId: "tab-poll-0003", user: { username: "checker" }, waitMs: 10 })).status, 409);
+  assert.equal((await pollTunnel({ tabId: "bad id", user: { username: "maker" }, waitMs: 10 })).status, 400);
+  closeAllTunnels();
+});
+
+test("poll: with nothing to send, a poll ends after its wait with no calls", async () => {
+  const r = await pollTunnel({ tabId: "tab-poll-0004", user: { username: "maker" }, waitMs: 20 });
+  assert.deepEqual(r, { status: 200, calls: [] });
+  closeAllTunnels();
 });

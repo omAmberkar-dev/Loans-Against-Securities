@@ -23,6 +23,7 @@ export async function sapThroughRelay(cfg, fetchFn = globalThis.fetch.bind(globa
       cache: "no-store",
       headers: { accept: "application/json" },
       signal: ctl.signal,
+      ...(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(cfg.relayUrl) ? { targetAddressSpace: "loopback" } : {}),
     });
   } catch (e) {
     if (e?.name === "AbortError")

@@ -15,7 +15,7 @@
 import { sendJson } from "../http/response.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { loadServices } from "../integrations/sap/client.mjs";
-import { REPLY_LIMIT, openTunnel, tunnelReply } from "../integrations/sap/tunnel.mjs";
+import { REPLY_LIMIT, openTunnel, pollTunnel, tunnelReply } from "../integrations/sap/tunnel.mjs";
 
 /* The areas that move one by one (the plan's phase 3), and "reads" (phase 2). */
 export const SAP_AREAS = ["reads", "receipts", "allocation", "drawdowns", "prepayment", "invoicing", "sanctions", "customers"];
@@ -56,6 +56,13 @@ export async function getSapConfig({ res }) {
 /* GET /api/sap-tunnel?tab=<id>: the tab's line to SAP (tunnel.mjs). Signed-in users only. */
 export async function getSapTunnel({ req, res, url, user }) {
   openTunnel({ req, res, url, user });
+}
+
+/* GET /api/sap-tunnel/poll?tab=<id>: the tab's calls, long-polled (tunnel.mjs pollTunnel). */
+export async function getSapTunnelPoll({ url, res, user }) {
+  const r = await pollTunnel({ tabId: url.searchParams.get("tab"), user });
+  if (r.status !== 200) return res.writeHead(r.status).end();
+  return sendJson(res, 200, { calls: r.calls });
 }
 
 /* POST /api/sap-tunnel/reply: a tab's answer to one SAP call (up to 30 MB: a SAP read can be large). */
