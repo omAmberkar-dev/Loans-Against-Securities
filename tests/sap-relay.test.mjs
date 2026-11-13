@@ -187,7 +187,7 @@ test("health: says how the server reaches SAP; in relay mode the SAP check never
     process.env.SAP_TRANSPORT = "relay";
     const h = answered();
     health({ res: h.res });
-    assert.deepEqual(h.out.body, { status: "ok", sap: "relay", sapConfig: "ok" });
+    assert.deepEqual(h.out.body, { status: "ok", sap: "relay", sapConfig: "ok", sapLogin: "ok" });
     const c = answered();
     await sapConnectionStatus({ res: c.res });
     assert.deepEqual(c.out.body, { mode: "relay", configured: false, checkedBy: "browser" }, "answered without any connection to SAP");
@@ -224,10 +224,12 @@ test("relay health: SAP answering anything (even 401) is reachable; relay not ru
 test("the page's Content-Security-Policy lets the tab reach the relay (and only it) in relay mode; nothing more otherwise", async () => {
   const { contentSecurityPolicy } = await import("../server/http/static.mjs");
   const relay = contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://localhost:3001" });
-  assert.match(relay, /(^|; )connect-src 'self' http:\/\/localhost:3001 http:\/\/127\.0\.0\.1:3001(;|$)/);
+  // LAS itself, the hosted backend the frontend calls (src/api/base.js, 2026-11-13), and the relay.
+  const API = "https:\\/\\/fs-las-api-dwadfachgqbpgnfm\\.centralindia-01\\.azurewebsites\\.net";
+  assert.match(relay, new RegExp(`(^|; )connect-src 'self' ${API} http:\\/\\/localhost:3001 http:\\/\\/127\\.0\\.0\\.1:3001(;|$)`));
   assert.match(relay, /frame-ancestors 'none'/);
-  assert.match(contentSecurityPolicy({}), /(^|; )connect-src 'self'(;|$)/, "server mode: LAS itself only");
+  assert.match(contentSecurityPolicy({}), new RegExp(`(^|; )connect-src 'self' ${API}(;|$)`), "server mode: LAS itself and the hosted backend only");
   // A value that could inject a directive is never used.
-  assert.match(contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://x'; script-src *" }), /connect-src 'self' http:\/\/localhost:3001 /);
+  assert.match(contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://x'; script-src *" }), new RegExp(`connect-src 'self' ${API} http:\\/\\/localhost:3001 `));
   assert.doesNotMatch(contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://x'; script-src *" }), /script-src \*/);
 });

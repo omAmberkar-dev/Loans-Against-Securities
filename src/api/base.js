@@ -1,18 +1,15 @@
-/* Where the API lives. For a frontend hosted apart from the API (Azure Storage static website +
-   Function App), VITE_API_BASE is set at build time, e.g. https://<function-app>.azurewebsites.net:
-   calls then go there and carry the session cookie across origins.
+/* Where the API lives (human, 2026-11-13: "we have to hardcode this backend api in the frontend so
+   that the url is hit and the data is doing all the crud operations"): the hosted LAS backend
+   (Azure), from every page, the local ones too. VITE_API_BASE, when a build sets one, names another.
 
-   The same build must also work where the API is the page's own origin (human, 2026-11-12: "make it
-   work in both local as well as deployed"): `vite build` always reads .env.production, so a build
-   opened from the LAS server on this machine (http://127.0.0.1:<PORT>) or the dev server would
-   otherwise call the hosted API, which neither allows that origin (CORS) nor is the local server.
-   So the page's own origin is used when it is this machine, or is the API's own address. */
-const BUILT = String(import.meta.env?.VITE_API_BASE || "").trim().replace(/\/+$/, "");
+   Calls go there with the session cookie (cross-origin), so the backend's ALLOWED_ORIGINS must name
+   the page's origin: the static website, and http://localhost:5176 / http://127.0.0.1:<PORT> to use
+   it from this machine. A page served from the API's own address calls itself. */
+export const HOSTED_API = "https://fs-las-api-dwadfachgqbpgnfm.centralindia-01.azurewebsites.net";
+const BUILT = String(import.meta.env?.VITE_API_BASE || HOSTED_API).trim().replace(/\/+$/, "");
 
 export function apiBaseFor(built, location) {
   if (!built || !location) return built || "";
-  const host = String(location.hostname || "").toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1") return "";
   try {
     if (new URL(built).origin === location.origin) return "";
   } catch {
