@@ -207,7 +207,8 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
             <div className="ld-facts">
               {[
                 ["Limit Amount", fmtAmount(facility.limit, facility.currency)],
-                ["Current Amount", fmtAmount(facility.utilised, facility.currency)],
+                // Approved drawdowns outstanding plus pending requests (human, 2026-11-13: renamed from "Current Amount").
+                ["Utilised Amount", fmtAmount(facility.utilised, facility.currency)],
                 ["Available Amount", fmtAmount(available, facility.currency)],
                 ["Start Date", date(facility.startDate)],
                 ["End Date", date(facility.endDate)],

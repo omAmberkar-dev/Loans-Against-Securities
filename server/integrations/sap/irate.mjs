@@ -188,6 +188,16 @@ async function checkFacilitySettled(p, service) {
 
 async function createInstrument(p, r, service) {
   const headline = "Drawdown / Interest Rate Instrument creation failed.";
+  /* The deal is contracted today, and SAP refuses a deal whose term starts before its contract
+     date ("Contract date is after start of term", then follow-on messages; 2026-11-13, drawdown
+     starting 13-11-2024). Said in words before anything is sent. */
+  const contract = localStamp().date;
+  if (r.terms?.startDate && r.terms.startDate < contract)
+    throw failed(
+      headline,
+      `The drawdown's Start Date (${r.terms.startDate.split("-").reverse().join("-")}) is before today (${contract.split("-").reverse().join("-")}), the date SAP contracts the deal on, and SAP cannot create a deal that starts before it is contracted. Push it back to the maker to correct the Start Date to today or later, then approve it again. Nothing was created.`,
+      409,
+    );
   if (!String(service.defaults?.TransactionType ?? "").trim())
     throw failed(headline, 'SAP service "trmIrate" has no default TransactionType in config/sap-services.json.', 503);
   const res = await sapRequest(service, "POST", INSTRUMENT_SET, "", buildInstrumentPayload(p, r, service.defaults));

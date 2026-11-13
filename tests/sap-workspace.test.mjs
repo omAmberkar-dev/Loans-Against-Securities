@@ -11,6 +11,9 @@ import { pendingDrawdowns } from "../server/services/commands/loans.mjs";
  * "without a LAS application"; its drawdowns are SAP's LasDrawdown rows, approved once
  * SAP holds their TRM deal; what it may still draw is its Max Loan Amount less those.
  */
+// A drawdown starts today or later (loans.mjs, human 2026-11-13): tomorrow, within the sanction.
+const SOON = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
 const t001 = (srNo, over = {}) => ({
   CompanyCode: "9990",
   SrNo: srNo,
@@ -101,11 +104,12 @@ test("SAP's rows are the workspace: statuses as stages, drawdowns on their facil
 test("a drawdown is checked against the SAP facility: within its Max Loan Amount, never over it", () => {
   const s = workspaceFromSap({
     applications: [t001("10000048", { Status: "02", SanctionNo: "100036" })],
-    drawdowns: [lasDrawdown("10000051", { TransactionNo: "70000008", DrawdownAmount: 900000 })],
+    // A Credit Line – Regular (23E): it takes further drawdowns (a Term Loan, 23A, would not).
+    drawdowns: [lasDrawdown("10000051", { TransactionNo: "70000008", DrawdownAmount: 900000, ProductType: "23E" })],
     partners: [{ partner: "0700000461", name: "UTI Mutual Fund House", customerType: "Organization" }],
   });
   const maker = { username: "maker", role: "maker" };
-  const terms = { startDate: "2026-10-10", endDate: "2027-10-09", interestCategory: "1", rate: 9.5, frequency: "01", interestCalc: "3", monthEnd: "02", productType: "23A", repaymentType: "02" };
+  const terms = { startDate: SOON, endDate: "2028-01-01", interestCategory: "1", rate: 9.5, frequency: "01", interestCalc: "3", monthEnd: "02", productType: "23E", drawdownProduct: "CREDIT_LINE_REGULAR", repaymentType: "02" };
   assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 150000, ...terms }), /exceeds available drawing power/);
   command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 100000, ...terms });
 });
@@ -192,4 +196,23 @@ test("a cashflow line's Paid and Balance come from its T008 due (human, 2026-11-
   // No due in T008: nothing paid, all of it left; T008 unreadable: nothing claimed.
   assert.deepEqual(flowPayment(flow, []), { settlement: "unpaid", paid: 0, balance: 1500 });
   assert.deepEqual(flowPayment(flow, null), { settlement: null, paid: null, balance: null });
+});
+
+/* The Term Loan rule on a drawdown read back from SAP (human, 2026-11-13: "in the TL if I create 1
+   drawdown for the sanction I am not supposed to be allowed to create another"): SAP keeps no LAS
+   product key, so the product is known by the drawdown's ProductType (23A Term Loan). */
+test("a Term Loan sanction whose drawdown SAP holds (23A) takes no further drawdown, of any product", () => {
+  const s = workspaceFromSap({
+    applications: [t001("10000048", { Status: "02", SanctionNo: "100036" })],
+    drawdowns: [lasDrawdown("10000051", { TransactionNo: "70000008", DrawdownAmount: 100000, ProductType: "23A" })],
+    partners: [{ partner: "0700000461", name: "UTI Mutual Fund House", customerType: "Organization" }],
+  });
+  const maker = { username: "maker", role: "maker" };
+  const terms = { startDate: SOON, endDate: "2028-01-01", interestCategory: "1", rate: 9.5, frequency: "01", interestCalc: "3", monthEnd: "02", repaymentType: "02" };
+  for (const drawdownProduct of ["TERM_LOAN", "CREDIT_LINE_REGULAR", "CREDIT_LINE_TRANCHE"])
+    assert.throws(
+      () => command(structuredClone(s), maker, "drawdownRequest", { proposalId: "9990/10000048", amount: 1000, drawdownProduct, ...terms }),
+      /A Term Loan permits one drawdown, and this sanction already has one/,
+      drawdownProduct,
+    );
 });

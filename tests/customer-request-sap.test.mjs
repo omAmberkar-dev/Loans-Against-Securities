@@ -89,7 +89,7 @@ test("Approve creates one FLCU00 customer partner, keyed by the request id, and 
     // The roles LAS's working customer has (bp-roles.mjs): FI customer and Treasury, never the vendor's FLVN00.
     assert.deepEqual(
       sent.to_BusinessPartnerRole.results.map((r) => r.BusinessPartnerRole),
-      ["FLCU00", "TR0150", "TR0151", "CMMF03"],
+      ["FLCU00", "TR0150", "TR0151", "CMMF03", "FLVN00"],
     );
     assert.equal(sent.BusinessPartnerIDByExtSystem, id, "the LAS request id is the idempotency key");
     assert.equal(sent.to_BusinessPartnerAddress.results[0].Region, "13");

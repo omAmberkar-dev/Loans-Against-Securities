@@ -26,6 +26,7 @@
  * to the workspace itself is discarded, and the next read shows what SAP now holds.
  */
 import { productOfLoanType } from "../../src/utils/productTypes.js";
+import { productOfDrawdownType } from "../../src/utils/productTypes.js";
 import { lasStatusLabel } from "../../src/utils/lasStatus.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
@@ -165,6 +166,8 @@ export function drawdownFromSap(d, proposals, { repaymentTypeProperty = "", repa
       startDate: d.StartDate || "",
       endDate: d.EndDate || "",
       productType: text(d.ProductType),
+      // The Product Type by SAP's code (23A / 23E / 23F, human 2026-11-13): the drawdown rules need it.
+      ...(productOfDrawdownType(d.ProductType) && { drawdownProduct: productOfDrawdownType(d.ProductType).key }),
       interestCategory: INTEREST_CATEGORIES[text(d.InterestCategory)] || text(d.InterestCategory),
       rate: amount(d.InterestRate),
       frequency: DRAWDOWN_FREQUENCIES[text(d.InterestFrequency)] || text(d.InterestFrequency),

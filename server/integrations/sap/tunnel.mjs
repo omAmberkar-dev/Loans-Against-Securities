@@ -108,8 +108,15 @@ function tunnelTransport(ctx) {
 
 /* SAP refused the technical user: every call stops here until the server restarts. */
 let refusedLogin = "";
+/* Once SAP has answered a call made with the technical user (any status but 401), the login is
+   known to be good: a later 401 is that one service refusing the user (its authorization or
+   publication: 2026-11-13, ZFS_SD_LASDRAWDOWN 401 while every other service answered), not a
+   wrong password. It fails that call only, said so, instead of stopping every SAP call. */
+let loginWorked = false;
+const serviceRefusedMessage = (service) =>
+  `SAP refused the ${service?.key || "SAP"} service for user ${service?.user || "the technical user"} (HTTP 401), although the same login works for LAS's other SAP services. The password is not the problem: the user lacks authorization for this service, or the service is not published for it. Check SU53 for that user and /IWFND/ERROR_LOG in SAP.`;
 export const tunnelLoginRefused = () => refusedLogin;
-export const clearTunnelRefusal = () => (refusedLogin = "");
+export const clearTunnelRefusal = () => ((refusedLogin = ""), (loginWorked = false));
 
 /* The shared-core client for the tab of the current API request, or null outside one. */
 export function tabClient(relayUrl) {
@@ -119,10 +126,11 @@ export function tabClient(relayUrl) {
   let entry = clients.get(key);
   if (!entry) {
     entry = createSapClient(tunnelTransport(ctx), {
-      loginMessage: (service) => sapLoginMessage(service),
+      loginMessage: (service) => (loginWorked ? serviceRefusedMessage(service) : sapLoginMessage(service)),
       blocked: () => refusedLogin,
       onStatus: (service, status) => {
-        if (status === 401 && !refusedLogin) {
+        if (status && status !== 401) loginWorked = true;
+        if (status === 401 && !refusedLogin && !loginWorked) {
           refusedLogin = `${sapLoginMessage(service)} Every SAP call is stopped until then.`;
           console.error(`SAP_LOGIN_REFUSED ${refusedLogin}`);
         }

@@ -15,6 +15,7 @@ import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
 import { statusOf } from "./loanRules.js";
 import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
+import { drawdownBlock, productByKey } from "../../utils/productTypes.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
@@ -34,7 +35,7 @@ export function LoanDrawdownsMaker() {
     return () => { current = false; };
   }, [data]);
   /*
-   * Each facility's figures as the server checks a drawdown against them: Current Amount
+   * Each facility's figures as the server checks a drawdown against them: Utilised Amount
    * is what is drawn plus the drawdowns waiting for the checker; Available Amount is LAS's
    * drawing power (already net of those), the figure behind "Cannot exceed the ₹… this
    * sanction may still draw". A facility with no LAS application keeps the feed's figures.
@@ -90,7 +91,19 @@ export function LoanDrawdownsMaker() {
     );
   // "+ Drawdown" on a facility with no LAS application says why at once, rather than
   // after the form is filled in (createDrawdown would refuse it).
-  const startDrawdown = (f) => (f.applicationId ? setTarget({ facility: f }) : openFacility(f));
+  /* A Term Loan takes one drawdown (human, 2026-11-13): "+ Drawdown" on a sanction that has its
+     drawdown says so at once (the server refuses it too). A rejected drawdown does not count. */
+  const termLoanBlock = (f) => {
+    const earlier = (data.requests || []).filter((r) => r.type === "Drawdown" && r.proposalId === f.applicationId && r.status !== "Rejected");
+    const first = productByKey(earlier.find((r) => r.terms?.drawdownProduct)?.terms?.drawdownProduct);
+    return earlier.length ? drawdownBlock(first, earlier.length) : "";
+  };
+  const startDrawdown = (f) => {
+    if (!f.applicationId) return openFacility(f);
+    const blocked = termLoanBlock(f);
+    if (blocked) return setModal({ type: "result", tone: "error", title: "No further drawdown", lines: [blocked] });
+    setTarget({ facility: f });
+  };
   function editReturned(request) {
     const facility = facilities?.find((f) => f.applicationId === request.proposalId);
     if (!facility) {

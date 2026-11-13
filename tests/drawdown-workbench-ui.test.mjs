@@ -152,7 +152,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     assert.equal(field(gone), undefined, `${gone} is not a field in the form`);
 
   // The Product Type is picked here, not on the sanction (human, 2026-11-12): the three
-  // products; SAP is sent 23A whichever is picked.
+  // products; SAP is sent each one's TRM product type (23A / 23E / 23F, human 2026-11-13).
   assert.deepEqual(await optionsOf("Product Type"), [
     ["TERM_LOAN", "Term Loan"],
     ["CREDIT_LINE_REGULAR", "Credit Line – Regular"],
@@ -355,7 +355,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     action: "drawdownRequest",
     payload: {
       proposalId: p.id,
-      productType: "23A",
+      productType: "23E",
       drawdownProduct: "CREDIT_LINE_REGULAR",
       startDate: p.startDate,
       endDate: p.endDate,
@@ -381,7 +381,7 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   assert.deepEqual(
     [r.amount, r.terms.productType, r.terms.frequency, r.terms.interestCalc, r.terms.interestCategory, r.terms.monthEnd, r.terms.rate],
     // Stored as the values; the request above carried the keys.
-    [10000, "23A", "Monthly", "ACT/ACTY", "Fixed", "Yes", 8.5],
+    [10000, "23E", "Monthly", "ACT/ACTY", "Fixed", "Yes", 8.5],
   );
   // The pending request counts at once: Utilised up by it, Available down by it.
   await until(() => figures()[1] === inr(powerBefore - 10000), "available after the request");

@@ -27,8 +27,12 @@ import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepay
    106040 is the reconciliation account 9990's customers carry, LAS's own 700000461 among
    them (A_CustomerCompany read on 2026-10-27). */
 const COMPANY = { CompanyCode: "9990", ReconciliationAccount: "106040" };
+/* The customer as an FI Supplier in 9990 (human, 2026-11-13, as set on 700000762): reconciliation
+   account 205000 (Sundry Creditors – Supplier) and minority indicator MS (Minor and Small). */
+const SUPPLIER_COMPANY = { CompanyCode: "9990", ReconciliationAccount: "205000", MinorityGroup: "MS" };
 /* Every new customer is created with the roles LAS's working customer 700000461 has
-   (bp-roles.mjs CUSTOMER_ROLES: FLCU00, TR0150, TR0151, CMMF03; human, 2026-10-27). */
+   (bp-roles.mjs CUSTOMER_ROLES: FLCU00, TR0150, TR0151, CMMF03; human, 2026-10-27), and FI
+   Supplier FLVN00 (human, 2026-11-13). */
 const ORGANISATION_GROUPING = "7000";
 /*
  * UNCONFIRMED. Of 22 natural-person business partners on DS4, none carries a customer
@@ -136,6 +140,7 @@ export function buildCustomerPayload(customer) {
     },
     to_BusinessPartnerTax: { results: tax },
     to_Customer: { to_CustomerCompany: { results: [{ ...COMPANY }] } },
+    to_Supplier: { to_SupplierCompany: { results: [{ ...SUPPLIER_COMPANY }] } },
     ...extrasPayload(customer),
   };
 }

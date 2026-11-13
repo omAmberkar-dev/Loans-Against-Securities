@@ -59,12 +59,16 @@ export const PRODUCT_TYPE_OPTIONS = PRODUCT_TYPES.map((p) => ({ value: p.loanTyp
 
 /*
  * Where the Product Type is chosen (human, 2026-11-12): on each drawdown, not on the sanction.
- * For now SAP is sent fixed codes whatever is picked: the sanction row's LoanType is LAS (as
- * before Product Types), and every drawdown's TRM product type is 23A ("Loan Txn: LAS").
- * The pick is kept on LAS's drawdown record and decides the repayment types offered.
+ * The sanction row's LoanType stays LAS. Each drawdown's TRM product type is the picked
+ * product's drawdownProductType (human, 2026-11-13): Term Loan 23A, Credit Line – Regular 23E,
+ * Credit Line – Tranche Based 23F; 23A for a drawdown with no pick (an older client).
  */
 export const SANCTION_LOAN_TYPE = "LAS";
 export const DRAWDOWN_PRODUCT_TYPE_CODE = "23A";
+export const drawdownProductTypeOf = (key) => productByKey(key)?.drawdownProductType || DRAWDOWN_PRODUCT_TYPE_CODE;
+/* The product a drawdown's SAP product type names (23A Term Loan, 23E Regular, 23F Tranche): how a
+   drawdown read back from SAP is known, as SAP keeps no product key of LAS's. */
+export const productOfDrawdownType = (code) => PRODUCT_TYPES.find((p) => p.drawdownProductType === text(code).toUpperCase()) || null;
 /* The drawdown form's Product Type pick list: Term Loan, Credit Line – Regular, Credit Line –
    Tranche Based; the value is the product's key (TERM_LOAN …), never sent to SAP. */
 export const DRAWDOWN_PRODUCT_OPTIONS = PRODUCT_TYPES.map((p) => ({ value: p.key, label: p.label }));

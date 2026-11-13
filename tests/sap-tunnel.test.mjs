@@ -142,3 +142,28 @@ test("poll: with nothing to send, a poll ends after its wait with no calls", asy
   assert.deepEqual(r, { status: 200, calls: [] });
   closeAllTunnels();
 });
+
+/* A 401 after the same login has worked is one service refusing the user, not a wrong password
+   (2026-11-13: ZFS_SD_LASDRAWDOWN answered 401 while the others answered): it fails that call
+   only, and the other services keep working. */
+test("tunnel: a 401 from one service, after the login has worked, fails that call only", async () => {
+  clearTunnelRefusal();
+  const t = tab("tab-unit-0009");
+  const client = () => tabClient("http://localhost:3001");
+  // The login works: SAP answers a read.
+  const ok = inTab("tab-unit-0009", () => client().sapRequest(SERVICE, "GET", "LasWebReceipt", ""));
+  tunnelReply(t.user, { tab: "tab-unit-0009", id: (await nextCall(t, 1)).id, status: 200, headers: {}, raw: "{}" });
+  assert.equal((await ok).status, 200);
+  // Then one service refuses the user: that call fails in words, nothing else stops.
+  const refused = inTab("tab-unit-0009", () => client().sapRequest(SERVICE, "GET", "LasDrawdown", ""));
+  tunnelReply(t.user, { tab: "tab-unit-0009", id: (await nextCall(t, 2)).id, status: 401, raw: "" });
+  const r = await refused;
+  assert.equal(r.status, 401);
+  assert.match(odataErrorMessage(r.body), /although the same login works for LAS's other SAP services/);
+  assert.equal(tunnelLoginRefused(), "", "not stopped");
+  const again = inTab("tab-unit-0009", () => client().sapRequest(SERVICE, "GET", "LasWebReceipt", ""));
+  tunnelReply(t.user, { tab: "tab-unit-0009", id: (await nextCall(t, 3)).id, status: 200, headers: {}, raw: "{}" });
+  assert.equal((await again).status, 200);
+  t.close();
+  clearTunnelRefusal();
+});

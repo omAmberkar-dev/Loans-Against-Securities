@@ -8,7 +8,7 @@
  */
 import { getDrawdownProductTypes, getSanctions, runCommand } from "../../api/endpoints.js";
 import { unpadded } from "../../forms/workflowForms.js";
-import { DRAWDOWN_PRODUCT_TYPE_CODE } from "../../utils/productTypes.js";
+import { drawdownProductTypeOf } from "../../utils/productTypes.js";
 
 /* Approved sanctions (Status 02; the sample rows carry it too) as workbench facilities. */
 export async function loadFacilities(workspace) {
@@ -96,9 +96,8 @@ export async function createDrawdown(facility, form) {
     throw new Error(`Facility ${facility.facilityNo || facility.id} has no LAS application, so no drawdown can be requested on it.`);
   const r = await runCommand("drawdownRequest", {
     proposalId: facility.applicationId,
-    // SAP's TRM product type: always 23A; the Product Type picked (Term Loan / Credit Line …)
-    // is LAS's own record of the drawdown (human, 2026-11-12).
-    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    // SAP's TRM product type by the Product Type picked: 23A / 23E / 23F (human, 2026-11-13).
+    productType: drawdownProductTypeOf(form.drawdownProduct),
     drawdownProduct: form.drawdownProduct,
     startDate: form.startDate,
     endDate: form.endDate,
@@ -121,9 +120,8 @@ export async function createDrawdown(facility, form) {
 export async function resubmitDrawdown(request, form) {
   const r = await runCommand("drawdownResubmit", {
     id: request.id,
-    // SAP's TRM product type: always 23A; the Product Type picked (Term Loan / Credit Line …)
-    // is LAS's own record of the drawdown (human, 2026-11-12).
-    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    // SAP's TRM product type by the Product Type picked: 23A / 23E / 23F (human, 2026-11-13).
+    productType: drawdownProductTypeOf(form.drawdownProduct),
     drawdownProduct: form.drawdownProduct,
     startDate: form.startDate,
     endDate: form.endDate,

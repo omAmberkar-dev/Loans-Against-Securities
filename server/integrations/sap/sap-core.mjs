@@ -70,7 +70,12 @@ export function odataErrorMessage(body, fallback = "SAP refused the request with
   add(error?.message);
   for (const d of Array.isArray(error?.details) ? error.details : []) add(d?.message);
   for (const d of Array.isArray(error?.innererror?.errordetails) ? error.innererror.errordetails : []) add(d?.message);
-  return messages.length ? messages.join(" ") : fallback;
+  /* SAP often gives a message twice, once with its variables and once without ("No payment details
+     entered for transaction 100111 9990" and "No payment details entered for transaction"):
+     one whose text another already holds is said once (human, 2026-11-13: "dont show it twice"). */
+  const norm = (t) => t.replace(/[.s]+$/, "").toLowerCase();
+  const kept = messages.filter((m, i) => !messages.some((o, j) => j !== i && norm(o) !== norm(m) && norm(o).includes(norm(m))));
+  return kept.length ? kept.join(" ") : fallback;
 }
 
 /* The service URL: its base, the path, the query and sap-client. */

@@ -27,7 +27,7 @@ import { termMonths } from "../loan-application.mjs";
 import { feesOf } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
 import { REPAYMENT, checkSchedule, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
-import { DRAWDOWN_PRODUCT_TYPE_CODE, productByKey, repaymentAllowed } from "../../../src/utils/productTypes.js";
+import { drawdownBlock, drawdownProductTypeOf, productByKey, repaymentAllowed } from "../../../src/utils/productTypes.js";
 
 /* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
    rejected, returned or closed (human, 2026-10-06: any approved sanction, without waiting
@@ -76,6 +76,9 @@ function drawdownTerms(s, p, b) {
   const startDate = date(b.startDate),
     endDate = date(b.endDate);
   check(startDate <= endDate, "The drawdown end date cannot be before its start date.");
+  /* SAP contracts the deal on the day it is approved and refuses one starting earlier
+     (irate.mjs createInstrument; human, 2026-11-13): no drawdown starts before today. */
+  check(startDate >= today(), `The drawdown cannot start before today (${shown(today())}).`);
   if (p.startDate)
     check(startDate >= p.startDate, `The drawdown cannot start before its sanction (${shown(p.startDate)}).`);
   if (p.endDate)
@@ -91,9 +94,9 @@ function drawdownTerms(s, p, b) {
   /* The drawdown's Product Type (human, 2026-11-12: picked on the drawdown, not the sanction):
      Term Loan, Credit Line – Regular or Credit Line – Tranche Based, each with its own
      repayment types (config/product-types.json): Term Loan Bullet or EMI, a credit line Bullet
-     only. Kept on LAS's record only: SAP is sent product type 23A whatever is picked. */
+     only. SAP is sent its TRM product type: 23A, 23E or 23F (human, 2026-11-13). */
   /* Required on the drawdown forms; a caller that sends none (an older client) is not refused,
-     as SAP is sent 23A either way. */
+     and SAP is sent 23A for it. */
   const sent = String(b.drawdownProduct ?? "").trim();
   const product = sent ? productByKey(sent) : null;
   check(!sent || product, "Select the Product Type: Term Loan, Credit Line – Regular or Credit Line – Tranche Based.");
@@ -106,7 +109,8 @@ function drawdownTerms(s, p, b) {
   const terms = {
     startDate,
     endDate,
-    productType: DRAWDOWN_PRODUCT_TYPE_CODE,
+    // SAP's TRM product type by the product picked (23A / 23E / 23F, human 2026-11-13).
+    productType: drawdownProductTypeOf(product?.key),
     ...(product && { drawdownProduct: product.key }),
     interestCategory: INTEREST_CATEGORIES[b.interestCategory],
     rate: number(b.rate, 0.01, 50),
@@ -183,6 +187,16 @@ export const loanCommands = {
     check(drawable(p), "Only an approved sanction can be drawn.");
     const amount = number(b.amount, 1);
     const terms = drawdownTerms(s, p, b);
+    /* The products' drawdown rules (human, 2026-11-13): a Term Loan has one drawdown and no
+       further one; a credit line takes more, each of the product its first was (one sanction,
+       one product). A rejected drawdown does not count. */
+    const earlier = (s.requests || []).filter((x) => x.type === "Drawdown" && x.proposalId === p.id && x.status !== "Rejected");
+    if (earlier.length) {
+      const first = productByKey(earlier.find((x) => x.terms?.drawdownProduct)?.terms?.drawdownProduct);
+      const picked = productByKey(terms.drawdownProduct);
+      check(!drawdownBlock(first, earlier.length) && !drawdownBlock(picked, earlier.length), drawdownBlock(first, earlier.length) || drawdownBlock(picked, earlier.length));
+      check(!first || !picked || first.key === picked.key, `This sanction's drawdowns are ${first?.label}: a further drawdown must be ${first?.label} too.`);
+    }
     const schedule = repaymentScheduleOf(terms, amount, b);
     check(
       amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),

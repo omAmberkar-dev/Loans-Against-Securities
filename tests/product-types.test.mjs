@@ -30,8 +30,8 @@ test("the configured products: their SAP codes, the pick list, and a legacy LAS 
     PRODUCT_TYPES.map((p) => [p.label, p.loanType, p.drawdownProductType, p.drawdowns, p.repaymentTypes, p.lan]),
     [
       ["Term Loan", "20C", "23A", "single", ["02", "03"], "sanction"],
-      ["Credit Line – Regular", "20A", "23A", "multiple", ["02"], "sanction"],
-      ["Credit Line – Tranche Based", "20B", "23A", "multiple", ["02"], "drawdown"],
+      ["Credit Line – Regular", "20A", "23E", "multiple", ["02"], "sanction"],
+      ["Credit Line – Tranche Based", "20B", "23F", "multiple", ["02"], "drawdown"],
     ],
   );
   assert.deepEqual(PRODUCT_TYPE_OPTIONS.map((o) => o.value), ["20C", "20A", "20B"]);
@@ -115,25 +115,34 @@ const fresh = () => {
 };
 const requestOf = (s, id) => s.requests.find((r) => r.id === id);
 
-test("the Product Type is picked on the drawdown and decides its repayment types; SAP gets 23A", () => {
+test("the Product Type is picked on the drawdown and decides its repayment types; SAP gets 23A / 23E / 23F", () => {
   const s = fresh();
   assert.deepEqual(DRAWDOWN_PRODUCT_OPTIONS.map((o) => o.label), ["Term Loan", "Credit Line – Regular", "Credit Line – Tranche Based"]);
   assert.throws(() => drawdown(s, { drawdownProduct: "TERM_LOAN", repaymentType: "01", repaymentFreq: "01" }), /A Term Loan drawdown takes Bullet or EMI repayment only/);
   for (const key of ["CREDIT_LINE_REGULAR", "CREDIT_LINE_TRANCHE"])
     assert.throws(() => drawdown(s, { drawdownProduct: key, repaymentType: "03", repaymentFreq: "01" }), /drawdown takes Bullet repayment only/);
   assert.throws(() => drawdown(s, { drawdownProduct: "ZZZ" }), /Select the Product Type/);
-  const term = drawdown(s, { drawdownProduct: "TERM_LOAN", repaymentType: "03", repaymentFreq: "01", productType: "20C" }).id;
-  const line = drawdown(s, { drawdownProduct: "CREDIT_LINE_TRANCHE" }).id;
-  // Whatever is picked (or sent), SAP's product type is 23A; the pick is LAS's record.
-  assert.deepEqual(
-    [term, line].map((id) => [requestOf(s, id).terms.productType, requestOf(s, id).terms.drawdownProduct]),
-    [["23A", "TERM_LOAN"], ["23A", "CREDIT_LINE_TRANCHE"]],
-  );
+  // SAP's TRM product type by the pick (human, 2026-11-13), whatever the caller sends; each on its own sanction.
+  const sent = [["TERM_LOAN", { repaymentType: "03", repaymentFreq: "01", productType: "20C" }], ["CREDIT_LINE_REGULAR", {}], ["CREDIT_LINE_TRANCHE", {}]].map(([key, more]) => {
+    const t = fresh();
+    return [requestOf(t, drawdown(t, { drawdownProduct: key, ...more }).id).terms.productType, key];
+  });
+  assert.deepEqual(sent, [["23A", "TERM_LOAN"], ["23E", "CREDIT_LINE_REGULAR"], ["23F", "CREDIT_LINE_TRANCHE"]]);
 });
 
-test("an LAS sanction takes many drawdowns, each its own loan", () => {
+test("a Term Loan takes one drawdown; a credit line many, all of its product", () => {
+  const t = fresh();
+  drawdown(t, { drawdownProduct: "TERM_LOAN" });
+  assert.throws(() => drawdown(t, { drawdownProduct: "TERM_LOAN" }), /A Term Loan permits one drawdown/);
+  assert.throws(() => drawdown(t, { drawdownProduct: "CREDIT_LINE_REGULAR" }), /A Term Loan permits one drawdown/);
+  const u = fresh();
+  drawdown(u, { drawdownProduct: "CREDIT_LINE_REGULAR" });
+  assert.throws(() => drawdown(u, { drawdownProduct: "CREDIT_LINE_TRANCHE" }), /must be Credit Line – Regular too/);
+});
+
+test("a credit line sanction takes many drawdowns, each its own loan", () => {
   const s = fresh();
-  const a = drawdown(s, { drawdownProduct: "TERM_LOAN" }).id;
+  const a = drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
   const b = drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
   // A caller that sends no Product Type is not refused.
   const c = drawdown(s).id;

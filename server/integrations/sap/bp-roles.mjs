@@ -14,10 +14,15 @@ import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 
 export const TREASURY_ROLE = "TR0151";
-/* Every role a new customer is created with, as 700000461 has them. */
-export const CUSTOMER_ROLES = ["FLCU00", "TR0150", TREASURY_ROLE, "CMMF03"];
-/* The roles the Approve adds to a borrower that lacks them; TREASURY_ROLE is required. */
-const DEAL_ROLES = CUSTOMER_ROLES.filter((r) => r !== "FLCU00");
+/* FI Supplier (human, 2026-11-13): SAP pays a drawdown out (23E / 23F) to the borrower as a
+   supplier ("Business partner … does not exist in role FLVN00 - FI Supplier"), so a new customer
+   is a supplier too, with its company-code data (customer.mjs SUPPLIER_COMPANY). */
+export const SUPPLIER_ROLE = "FLVN00";
+/* Every role a new customer is created with, as 700000461 has them, and FI Supplier. */
+export const CUSTOMER_ROLES = ["FLCU00", "TR0150", TREASURY_ROLE, "CMMF03", SUPPLIER_ROLE];
+/* The roles the Approve adds to a borrower that lacks them; TREASURY_ROLE is required. The FI
+   roles are not among them: each needs its company-code data, given when the customer is made. */
+const DEAL_ROLES = CUSTOMER_ROLES.filter((r) => r !== "FLCU00" && r !== SUPPLIER_ROLE);
 const quote = (v) => String(v).replace(/'/g, "''");
 
 /* The partner's roles as SAP holds them. */
