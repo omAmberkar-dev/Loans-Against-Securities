@@ -68,6 +68,6 @@ export async function getSapTunnelPoll({ url, res, user }) {
 /* POST /api/sap-tunnel/reply: a tab's answer to one SAP call (up to 30 MB: a SAP read can be large). */
 export async function postSapTunnelReply({ req, res, user }) {
   const b = await readJsonBody(req, REPLY_LIMIT);
-  const r = tunnelReply(user, b);
+  const r = await tunnelReply(user, b);
   res.writeHead(r.status).end();
 }

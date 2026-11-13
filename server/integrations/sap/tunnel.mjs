@@ -30,6 +30,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { createSapClient, sapLoginMessage } from "./sap-core.mjs";
 import { relayUnreachable } from "../../../src/sap/relayTransport.js";
+import { createBlobTunnelStore } from "./tunnel-store.mjs";
 
 export const TAB_HEADER = "x-las-tab";
 export const tabIdOk = (id) => typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id);
@@ -83,8 +84,10 @@ function tabFor(tabId, username) {
 function tunnelTransport(ctx) {
   return {
     cookies: false,
-    missingTokenMessage: () => tabs.get(ctx.tabId)?.missingToken || "",
+    missingTokenMessage: () => tabs.get(ctx.tabId)?.missingToken || tabInfo.get(ctx.tabId)?.missingToken || "",
     async send(url, { method, headers, body, timeoutMs = 30000 }) {
+      const shared = sharedStore();
+      if (shared) return sharedSend(shared, ctx, url, { method, headers, body, timeoutMs });
       const tab = await tabFor(ctx.tabId, ctx.username);
       const u = new URL(url);
       const { cookie, ...rest } = headers || {};
@@ -217,6 +220,8 @@ function openPolledTab(tabId, username) {
 
 export function pollTunnel({ tabId, user, waitMs = 20000 }) {
   if (!tabIdOk(tabId)) return Promise.resolve({ status: 400 });
+  const shared = sharedStore();
+  if (shared) return sharedPoll(shared, { tabId, user, waitMs });
   let tab = tabs.get(tabId);
   if (tab && tab.username !== user.username) return Promise.resolve({ status: 409 });
   if (!tab || !tab.polled) {
@@ -246,6 +251,8 @@ sweep.unref?.();
 export const REPLY_LIMIT = 30 * 1024 * 1024;
 const PASSED_HEADERS = ["content-type", "x-csrf-token", "etag", "location", "sap-messages", "sap-message"];
 export function tunnelReply(user, b) {
+  const shared = sharedStore();
+  if (shared) return sharedReply(shared, user, b);
   const tab = tabs.get(b?.tab);
   if (!tab || tab.username !== user.username) return { status: 404 };
   if (typeof b.sapUser === "string") tab.sapUser = b.sapUser.slice(0, 40);
@@ -261,6 +268,149 @@ export function tunnelReply(user, b) {
   const headers = {};
   for (const h of PASSED_HEADERS) if (typeof b.headers?.[h] === "string") headers[h] = b.headers[h];
   pending.resolve({ status: Number(b.status) || 0, headers, raw: typeof b.raw === "string" ? b.raw : "" });
+  return { status: 204 };
+}
+
+/* ---- Shared mode (TUNNEL_STORAGE_CONNECTION) -------------------------------------------------------
+   For a host that runs this server as several processes (Azure Functions Flex Consumption): a tab's
+   poll and its reply can reach different processes, so the tab record, the calls waiting for the tab
+   and the tab's answers live in shared storage (tunnel-store.mjs) instead of one process's memory.
+     tabs/<tab>            { username, lastSeen, pollId, sapUser, refusal, missingToken }
+     calls/<tab>/<id>      a call for the tab to carry (claimed by whichever poll deletes it first)
+     replies/<id>          the tab's answer, read and deleted by the process that asked
+   Without it, nothing above changes (one process, in memory). */
+const SHARED_POLL_MS = 400;
+const TAB_CHECK_MS = 3000;
+const SHARED_SWEEP_MS = 5 * 60 * 1000;
+const tabInfo = new Map(); // tabId → last tab record this process read (missingToken for sync reads)
+let sharedOverride = null;
+let blobStore = null;
+let blobStoreFor = "";
+let sweepTimer = null;
+/* Tests: use this store as the shared one (null: back to the environment's). */
+export function useSharedTunnelStore(store) {
+  sharedOverride = store;
+  if (store) startSharedSweep(store);
+}
+function sharedStore() {
+  if (sharedOverride) return sharedOverride;
+  const connection = process.env.TUNNEL_STORAGE_CONNECTION;
+  if (!connection) return null;
+  if (!blobStore || blobStoreFor !== connection) {
+    blobStore = createBlobTunnelStore(connection, process.env.TUNNEL_STORAGE_CONTAINER || undefined);
+    blobStoreFor = connection;
+    startSharedSweep(blobStore);
+  }
+  return blobStore;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tabKey = (tabId) => `tabs/${tabId}`;
+const fresh = (rec) => !!rec && Date.now() - (rec.lastSeen || 0) <= POLL_STALE_MS;
+
+/* Leftovers (a call nobody answered, a tab that never came back) are removed after a while. */
+function startSharedSweep(store) {
+  if (sweepTimer) clearInterval(sweepTimer);
+  sweepTimer = setInterval(async () => {
+    try {
+      const limits = { "calls/": 10 * 60 * 1000, "replies/": 10 * 60 * 1000, "tabs/": 24 * 60 * 60 * 1000 };
+      for (const [prefix, age] of Object.entries(limits))
+        for (const b of await store.list(prefix)) if (Date.now() - b.lastModified > age) await store.del(b.name);
+    } catch (e) {
+      console.error("SAP tunnel cleanup failed:", e?.message || e);
+    }
+  }, SHARED_SWEEP_MS);
+  sweepTimer.unref?.();
+}
+
+/* The tab's record once its own user's poll is recent; waits for it as a call made before the tab's first poll does. */
+async function sharedTab(store, tabId, username) {
+  const until = Date.now() + CONNECT_WAIT_MS;
+  for (;;) {
+    const rec = await store.get(tabKey(tabId));
+    if (rec && rec.username === username && fresh(rec)) {
+      tabInfo.set(tabId, rec);
+      return rec;
+    }
+    if (Date.now() >= until) throw Object.assign(new Error("no tab"), { code: NO_TAB });
+    await sleep(SHARED_POLL_MS);
+  }
+}
+
+async function sharedSend(store, ctx, url, { method, headers, body, timeoutMs }) {
+  await sharedTab(store, ctx.tabId, ctx.username);
+  const u = new URL(url);
+  const { cookie, ...rest } = headers || {};
+  const id = randomUUID();
+  const callName = `calls/${ctx.tabId}/${id}`;
+  await store.put(callName, { id, method, path: u.pathname + u.search, headers: rest, body, timeoutMs });
+  const deadline = Date.now() + timeoutMs + 5000;
+  let nextTabCheck = Date.now() + TAB_CHECK_MS;
+  for (;;) {
+    const reply = await store.get(`replies/${id}`);
+    if (reply) {
+      await store.del(`replies/${id}`).catch(() => {});
+      if (reply.error) throw Object.assign(new Error(String(reply.error.message || "relay error").slice(0, 300)), { code: String(reply.error.code || "RELAY_UNREACHABLE") });
+      return { status: Number(reply.status) || 0, headers: reply.headers || {}, raw: typeof reply.raw === "string" ? reply.raw : "" };
+    }
+    if (Date.now() >= deadline) {
+      // Never hand a polled tab a call its caller has already given up on (a late SAP posting).
+      await store.del(callName).catch(() => {});
+      throw Object.assign(new Error(`no answer after ${timeoutMs}ms`), { code: "RELAY_TIMEOUT" });
+    }
+    if (Date.now() >= nextTabCheck) {
+      nextTabCheck = Date.now() + TAB_CHECK_MS;
+      const rec = await store.get(tabKey(ctx.tabId));
+      if (!rec || rec.username !== ctx.username || !fresh(rec)) {
+        await store.del(callName).catch(() => {});
+        throw Object.assign(new Error("the tab disconnected"), { code: TAB_GONE });
+      }
+      tabInfo.set(ctx.tabId, rec);
+    }
+    await sleep(SHARED_POLL_MS);
+  }
+}
+
+async function sharedPoll(store, { tabId, user, waitMs }) {
+  const rec = await store.get(tabKey(tabId));
+  if (rec && rec.username !== user.username && fresh(rec)) return { status: 409 };
+  const mine = rec && rec.username === user.username ? rec : {};
+  const pollId = randomUUID();
+  await store.put(tabKey(tabId), { ...mine, username: user.username, lastSeen: Date.now(), pollId, sapUser: mine.sapUser || "", refusal: mine.refusal || "", missingToken: mine.missingToken || "" });
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const calls = [];
+    const names = (await store.list(`calls/${tabId}/`)).sort((a, b) => a.lastModified - b.lastModified);
+    for (const { name } of names) {
+      const call = await store.get(name);
+      if (call && (await store.del(name))) calls.push(call); // whichever poll deletes it owns it
+    }
+    if (calls.length) return { status: 200, calls };
+    if (Date.now() >= until) return { status: 200, calls: [] };
+    await sleep(SHARED_POLL_MS);
+    // A newer poll of this tab (after a sign-out and sign-in) took over: this one answers with nothing.
+    const now = await store.get(tabKey(tabId));
+    if (!now || now.pollId !== pollId) return { status: 200, calls: [] };
+  }
+}
+
+async function sharedReply(store, user, b) {
+  if (!tabIdOk(b?.tab) || typeof b.id !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(b.id)) return { status: 404 };
+  const rec = await store.get(tabKey(b.tab));
+  if (!rec || rec.username !== user.username) return { status: 404 };
+  const next = { ...rec };
+  if (typeof b.sapUser === "string") next.sapUser = b.sapUser.slice(0, 40);
+  next.refusal = typeof b.refusal === "string" ? b.refusal.slice(0, 500) : "";
+  if (typeof b.missingToken === "string") next.missingToken = b.missingToken.slice(0, 500);
+  // Merge into the newest record: a poll may have renewed it since it was read above.
+  const latest = (await store.get(tabKey(b.tab))) || rec;
+  await store.put(tabKey(b.tab), { ...latest, sapUser: next.sapUser, refusal: next.refusal, missingToken: next.missingToken });
+  if (b.error) {
+    await store.put(`replies/${b.id}`, { error: { message: String(b.error.message || "relay error").slice(0, 300), code: String(b.error.code || "RELAY_UNREACHABLE") } });
+    return { status: 204 };
+  }
+  const headers = {};
+  for (const h of PASSED_HEADERS) if (typeof b.headers?.[h] === "string") headers[h] = b.headers[h];
+  await store.put(`replies/${b.id}`, { status: Number(b.status) || 0, headers, raw: typeof b.raw === "string" ? b.raw : "" });
   return { status: 204 };
 }
 
