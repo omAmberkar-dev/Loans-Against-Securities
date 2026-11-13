@@ -601,9 +601,9 @@ test("React screens render and application form persists through the API boundar
   // A few collateral lines: no search, export or pager inside the pop-up.
   assert.ok(!doc.querySelector("[role=dialog] .detail-section .table-tools"));
   // Each security with its SAP class and ISIN in their own columns, under the product type chosen.
-  // The product type with its description (2026-10-29).
-  assert.match(detail, /23B – Mutual FundAcme Infra 9% NCD200301INE009A070211,000\.00/);
-  assert.match(detail, /23C – EquitySBI 7% NCD 2030300000INE062A08215/);
+  // The product type by its description alone (2026-11-12).
+  assert.match(detail, /Mutual FundAcme Infra 9% NCD200301INE009A070211,000\.00/);
+  assert.match(detail, /EquitySBI 7% NCD 2030300000INE062A08215/);
   assert.doesNotMatch(
     detail,
     /Sanction limit|Confirmed drawing power|Outstanding|Available to draw|Repayment schedule|Facility activity/,

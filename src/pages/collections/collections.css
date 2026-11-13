@@ -227,6 +227,36 @@
      next one: the table's layout is fixed. */
   overflow-wrap: anywhere;
 }
+/* The space under every field for its message (CreateReceiptTab.jsx Msg, human, 2026-11-12):
+   always reserved, two lines high, whether a message shows or not, so an error, warning or
+   note appearing or going never moves a field, the row or the rows below it. A longer message
+   is cut at two lines with "…"; its title gives it in full. */
+.rc-entry {
+  --rc-msg-line: 13px;
+  --rc-msg-h: calc(2 * var(--rc-msg-line) + 2px);
+}
+.rc-msg {
+  height: var(--rc-msg-h);
+  min-height: var(--rc-msg-h);
+  max-height: var(--rc-msg-h);
+  overflow: hidden;
+}
+.rc-entry .rc-msg > small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-height: calc(2 * var(--rc-msg-line));
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  line-height: var(--rc-msg-line);
+  overflow-wrap: anywhere;
+}
+/* The company code's actions stay level with its box, above the space for its message. */
+.rc-entry-top .rc-entry-actions {
+  margin-bottom: calc(var(--rc-msg-h) + 2px);
+}
 .rc-rows td small::before {
   content: none;
 }
@@ -708,6 +738,10 @@
   }
   .rc-company {
     width: 100%;
+  }
+  /* Wrapped under the company code: no need to line up with its box. */
+  .rc-entry-top .rc-entry-actions {
+    margin-bottom: 0;
   }
   .rc-entry-foot .button {
     width: 100%;

@@ -15,6 +15,9 @@ import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
+
+/* "23C" → "Equity": the type's description alone, or the code when LAS has none. */
+const collateralTypeName = (code) => productTypeText(code).replace(/^S+ – /, "");
 import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
@@ -306,9 +309,9 @@ export function proposalDetail(workspace) {
                  class; older ones (the seed's) a collateral type and a master price. */
               {
                 key: "productType",
-                label: "Collateral type",
-                // With its description: "23C – Equity".
-                render: (r) => productTypeText(r.productType || r.collateralType),
+                label: "Type",
+                // The description alone on screen ("Equity", human 2026-11-11); the export keeps the code.
+                render: (r) => collateralTypeName(r.productType || r.collateralType),
                 export: (r) => productTypeText(r.productType || r.collateralType),
               },
               // Security, class and ISIN in one cell, so the line fits without scrolling.
@@ -325,19 +328,19 @@ export function proposalDetail(workspace) {
                 ),
                 export: (r) => [r.name, r.securityClass || r.securityId, r.isin].filter(Boolean).join(" · "),
               },
-              { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
+              { key: "quantity", label: "Qty", render: (r) => num(r.quantity) },
               ...(p.collateralLines || []).some((l) => l.price != null)
                 ? [{ key: "price", label: "Price (₹)", render: (r) => num(r.price) }]
                 : [],
               // Per unit, as typed; the total is quantity × that value.
               ...(p.collateralLines || []).some((l) => l.unitValue != null)
-                ? [{ key: "unitValue", label: "Collateral value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
+                ? [{ key: "unitValue", label: "Unit value (₹)", render: (r) => (r.unitValue == null ? "—" : num(r.unitValue)) }]
                 : [],
               // Only once the line has a quantity and a collateral value: never a made-up 0.00.
               { key: "value", label: "Total value (₹)", render: (r) => (r.value == null ? "—" : num(r.value)) },
               {
                 key: "ltvPercent",
-                label: "LTV (%)",
+                label: "LTV",
                 render: (r) => (r.ltvPercent == null ? "—" : pctText(r.ltvPercent)),
               },
               {
@@ -350,7 +353,7 @@ export function proposalDetail(workspace) {
                  by the checker's Approve and opening SAP's display. Before it: not created yet. */
               {
                 key: "transaction",
-                label: "Purchase Transaction No.",
+                label: "Purchase txn",
                 keep: true,
                 render: (r) => (
                   <DealLink
@@ -366,7 +369,7 @@ export function proposalDetail(workspace) {
                 ? [
                     {
                       key: "tpiStatus",
-                      label: "TPI pledging",
+                      label: "TPI",
                       keep: true,
                       render: (r) => {
                         const l = tpiLineOf(pledging, r);
@@ -374,13 +377,15 @@ export function proposalDetail(workspace) {
                       },
                       export: (r) => (tpiLineOf(pledging, r) ? lineStatusText(tpiLineOf(pledging, r)) : "Not in TPI"),
                     },
-                    { key: "demat", label: "Demat number", render: (r) => tpiLineOf(pledging, r)?.dematNumber || "—", export: (r) => tpiLineOf(pledging, r)?.dematNumber || "" },
+                    { key: "demat", label: "Demat no.", render: (r) => tpiLineOf(pledging, r)?.dematNumber || "—", export: (r) => tpiLineOf(pledging, r)?.dematNumber || "" },
                   ]
                 : []),
             ]}
-            rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
+            rows={(p.collateralLines || []).map((l, i) => ({ ...l, id: l.lineNo || `${l.securityId}-${i}` }))}
             name="Collateral details"
             plain
+            compact
+            tableClassName="collateral-view"
           />
           {details([
             // The label names the currency: the figure has no "₹" of its own (human, 2026-10-29).

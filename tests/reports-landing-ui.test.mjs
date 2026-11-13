@@ -815,7 +815,10 @@ test("Limit Monitoring Report: Do Prepayment opens Prepayment with the facility'
   const a = await openLm(t, "maker", { receipts: [RECEIPT_100607] });
   await choose(a, "100607", "Do Prepayment");
   await a.until(() => a.dom.window.location.hash === "#prepayment" && a.doc.querySelector(".pp-handoff"), "Prepayment");
-  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Opened from the Limit Monitoring Report for Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by 5,000\.00/);
+  assert.match(a.doc.querySelector(".pp-handoff").textContent, /Limit shortfall on Facility 100607 \(Customer 7\): its updated max loan amount is short of the sanctioned amount by 5,000\.00/);
+  // On the Limit Shortfall tab (human, 2026-11-12); Outstanding Requests keeps the facility's company code.
+  assert.match(a.doc.querySelector(".pp-page [role=tab][aria-selected=true]")?.textContent || "", /^Limit Shortfall/);
+  a.doc.querySelector(".pp-page [role=tab]").click();
   await a.until(() => a.field("Co. Code")?.value === "1000", "the company code selected");
   // Read as of the Prepayment Date (today by default): the receipts' excess after their dues.
   assert.ok(a.asked.some(([, url]) => /^\/api\/sap\/prepayment-book\?companyCode=1000&asOf=\d{4}-\d{2}-\d{2}$/.test(url)));
@@ -869,7 +872,8 @@ test("Limit Monitoring Report: Pledge Extra Collateral opens Edit & Resubmit wit
   a.button("Cancel", a.dialog()).click();
   await a.until(() => !a.dialog(), "closed");
   await choose(a, "100606", "Pledge Extra Collateral");
-  await a.until(() => a.dom.window.location.hash === "#proposals" && a.dialog(), "the application");
+  // Over Applications' Extra collateral tab, not the sanctions (human, 2026-11-12).
+  await a.until(() => a.dom.window.location.hash === "#proposals/extra" && a.dialog(), "the application");
   assert.match(a.dialog().getAttribute("aria-label"), /^Add collateral · Sanction No\. /);
   // The whole sanction, read only; only the collateral to add can change (human, 2026-11-04).
   for (const heading of ["Customer and application details", "Collateral pledged on the sanction", "Loan application details", "Collateral to add"])

@@ -14,6 +14,8 @@ import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-additi
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
+import { lasDeals, postPrepaymentInvoice } from "../integrations/sap/invoice-report.mjs";
+import { invoiceServices } from "./sap-posting.controller.mjs";
 
 /* What the Approve's disbursement did, for its message (integrations/sap/disbursement.mjs). */
 const disbursedText = (i) => {
@@ -93,6 +95,28 @@ function refusal(s, b, u) {
    drawdown's TRM deal), by application or drawdown id: kept in this process's memory so
    the next Approve reuses it instead of making it twice (facility.mjs, irate.mjs). */
 const unfinished = new Map();
+
+/* An approved prepayment posted to Finance and its invoice emailed: { posting?, email?, note?, warning? }. */
+async function billPrepayment(s, p, payload) {
+  const companyCode = String(p.companyCode || String(payload.id || "").split("/")[0] || "").trim();
+  let posting;
+  try {
+    posting = await postPrepaymentInvoice(s, { companyCode, deal: p.deal, flows: p.mainFlows }, invoiceServices());
+  } catch (e) {
+    console.error(`SAP_PREPAYMENT_INVOICE_FAILED ${companyCode}/${p.deal} prepayment ${p.prepaymentNo}: ${e.message}`);
+    return { warning: `Prepayment ${p.prepaymentNo} is approved, but it was not posted to Finance or invoiced: ${e.message} Post it from Invoicing (Approve Finance).` };
+  }
+  if (!posting) return { note: "Its flows are already posted to Finance, so no invoice was sent again." };
+  const numbers = [...posting.picked, ...posting.alsoDue].map((x) => x.invoiceNo).filter(Boolean);
+  const deal = lasDeals(s, companyCode).get(posting.deal);
+  if (!deal) return { posting, note: `Posted to Finance${numbers.length ? ` (Invoice No. ${numbers.join(", ")})` : ""}; deal ${posting.deal} is not a LAS drawdown, so no invoice was emailed.` };
+  const email = await customerMail(() => mailInvoicePosted({ posting, deal }, { bp: sapService("bp") }));
+  return {
+    posting,
+    email: { ...email, note: mailNote(email, "invoice PDF") },
+    note: [`Posted to Finance${numbers.length ? ` (Invoice No. ${numbers.join(", ")})` : ""}.`, email.sent && mailNote(email, "invoice PDF")].filter(Boolean).join(" "),
+  };
+}
 
 export async function runCommand({ req, res, user: u }) {
   const b = await readJsonBody(req);
@@ -381,7 +405,20 @@ export async function runCommand({ req, res, user: u }) {
         ? `Prepayment ${p.prepaymentNo} approved. Its flows were already on deal ${p.deal} from an earlier attempt (${flows}); only the approval was recorded.`
         : `Prepayment ${p.prepaymentNo} approved: ${Number(p.postedAmount).toFixed(2)} posted on deal ${p.deal} as ${p.mainFlows.length} flow${p.mainFlows.length === 1 ? "" : "s"} ${p.mainFlows[0]?.flowType || ""} (${flows}). Receipts used: ${receipts}.`;
     }
-    return sendJson(res, 200, { ok: true, ...result, prepayment: p, message });
+    if (pre.prepaymentAction !== "prepaymentApprove") return sendJson(res, 200, { ok: true, ...result, prepayment: p, message });
+    /* Billed at once (human, 2026-11-12): the approved prepayment's flows posted to Finance and
+       the customer emailed the invoice PDF, as Approve Finance on Invoicing does. Neither ever
+       undoes the approval: what did not happen is told, and Invoicing can still post it. */
+    const bill = await billPrepayment(s, p, payload);
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      prepayment: p,
+      message: [message, bill.note].filter(Boolean).join(" "),
+      ...(bill.posting && { invoicePosting: bill.posting }),
+      ...(bill.email && { email: bill.email }),
+      ...(bill.warning && { warning: bill.warning }),
+    });
   }
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

@@ -85,16 +85,12 @@ test("the maker's lines go to T003 with no purchase deal, then to TPI under the 
   });
 });
 
-test("refused before anything is written: a security already on the sanction, or one TPI already holds", async () => {
+// A security already on the sanction may be pledged again (human, 2026-11-12; T003 keyed by LineNum).
+test("refused before anything is written: a pledge of the same security TPI has not finished", async () => {
   await withSap({}, async ({ sap, service }) => {
-    const onSanction = [{ ...newLines[0], securityClass: "700000456" }];
-    await assert.rejects(
-      prepareCollateralAddition(workspace(), maker, "collateralAddition", { id: "9990/201", collateralLines: onSanction }, deps(service)),
-      /700000456 is already pledged on sanction 100084/,
-    );
     await assert.rejects(
       prepareCollateralAddition(workspace(), maker, "collateralAddition", { id: "9990/201", collateralLines: newLines }, deps(service, { read: async () => tpiList([tpiLine("700000457", "01")]) })),
-      (e) => e.status === 409 && /TPI already holds pledging for 700000457/.test(e.message),
+      (e) => e.status === 409 && /TPI is still pledging 700000457/.test(e.message),
     );
     await assert.rejects(
       prepareCollateralAddition(workspace([added]), maker, "collateralAddition", { id: "9990/201", collateralLines: newLines }, deps(service)),

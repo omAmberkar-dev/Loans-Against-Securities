@@ -171,7 +171,7 @@ const approvedSanction = (p) => [70, 80].includes(p.stage) && !!p.sanctionNo && 
 export const applicationCommands = {
   /*
    * Collateral added to an approved sanction (human, 2026-11-04), the maker's: lines from the
-   * collateral master as on create (pre.collateralMaster), none already on the sanction, and one
+   * collateral master as on create (pre.collateralMaster), a held security again too, and one
    * addition at a time. They wait for the checker (pendingCollateralLines) and count nowhere.
    */
   collateralAddition(s, u, b, { pre } = {}) {
@@ -180,9 +180,8 @@ export const applicationCommands = {
     check(!(p.pendingCollateralLines || []).length, "Collateral added earlier is still waiting for the checker. Wait for that decision first.");
     check(Array.isArray(pre?.collateralMaster), "The collateral master could not be confirmed in SAP. Try again.");
     const { lines } = collateralLinesFromMaster(b.collateralLines, pre.collateralMaster, (m) => check(false, m));
-    const held = new Set((p.collateralLines || []).map((l) => String(l.securityClass)));
-    for (const l of lines)
-      check(!held.has(String(l.securityClass)), `Security class ${l.securityClass} is already pledged on sanction ${p.sanctionNo}. Pledge a different security.`);
+    // A security already pledged on the sanction may be pledged again (human, 2026-11-12): its
+    // own T003 line (LineNo), TPI pledge and purchase deal.
     p.pendingCollateralLines = lines;
     p.additionBy = u.username;
     audit(s, u, "collateralAddition", p.id, lines.map((l) => `${l.securityClass} × ${l.quantity}`).join(", "));

@@ -1,6 +1,6 @@
 /*
  * The cashflow lines table (human, 2026-11-04/05): SAP's TRM flows with their flow type,
- * priority, Paid and Balance and a status tag, in allocation order. Shared by the cashflow
+ * priority, Paid and Balance and a status tag, by due date then priority. Shared by the cashflow
  * beside Submit (CreateReceiptTab.jsx) and the facility pop-up's Cash Flow tab
  * (loans/trm-deal/FacilityDialog.jsx). Each flow as GET /api/sap/treasury-flows answers it,
  * with `drawdown` set to the deal it belongs to.
@@ -66,13 +66,14 @@ const balanceOf = (f) => (isPrepayment(f) || f.balance == null ? null : Number(f
 
 /* The cashflow lines: one per SAP flow, by due date; the drawdown is its TRM deal number. */
 export function FlowTable({ flows, loading, errors, empty }) {
-  /* In the order allocation pays them (human, 2026-11-04): priority, then due date, then the
-     drawdown number (the older deal first); a prepayment, with no priority, last. */
+  /* Due date first, then priority (human, 2026-11-12: "have the sorting as Due Date then the
+     priority"), then the drawdown number (the older deal first); on a date, a prepayment, with
+     no priority, after the dues. */
   const dealNo = (f) => Number(String(f.drawdown || "").replace(/D/g, "")) || 0;
   const rows = [...flows].sort(
     (a, b) =>
-      (flowInfo(a).priority ?? 99) - (flowInfo(b).priority ?? 99) ||
       String(a.dueDate || a.paymentDate || "").localeCompare(String(b.dueDate || b.paymentDate || "")) ||
+      (flowInfo(a).priority ?? 99) - (flowInfo(b).priority ?? 99) ||
       dealNo(a) - dealNo(b) ||
       String(a.drawdown || "").localeCompare(String(b.drawdown || "")),
   );

@@ -2078,3 +2078,19 @@ tfoot tr.total-row td {
   gap: 6px;
   align-items: flex-start;
 }
+
+/* An application's collateral lines (modals/details/proposal.jsx; human, 2026-11-12: "bad at
+   view"): one line per cell and per heading, so the table reads at a glance without scrolling.
+   Only the security's name may take a second line. */
+.collateral-view th,
+.collateral-view td {
+  white-space: nowrap;
+}
+.collateral-view td:nth-child(2) {
+  white-space: normal;
+  min-width: 11rem;
+  max-width: 15rem;
+}
+.collateral-view td:nth-child(2) small {
+  white-space: nowrap;
+}

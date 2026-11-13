@@ -84,3 +84,77 @@ export const isPledged = (p, pledging) => pledgingOf(p, pledging).code === "pled
 export const lineStatusText = (l) =>
   text(l?.statusDesc) || { [PLEDGING_LINE.initiated]: "Initiated", [PLEDGING_LINE.pledged]: "Pledged" }[text(l?.status)] || text(l?.status);
 export const lineTone = (l) => ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_LINE.pledged]: "green" })[text(l?.status)];
+
+/*
+ * Collateral added to approved sanctions (human, 2026-11-12: the Limit Monitoring e-mail's
+ * Pledge Extra Collateral opens a tab of "all the extra pledged collaterals"). A sanction's own
+ * pledge is sent once, all its lines together; an addition is sent later. So its TPI lines made
+ * more than ADDED_AFTER_MS after its first are its additions, whether TPI keeps them in records
+ * of their own or beside the first pledge (collateral-addition.controller.mjs). Each with where it
+ * stands in SAP:
+ *   awaiting   still a pending line (no purchase deal): the checker has not decided
+ *   approved   one of the sanction's held lines
+ *   removed    on neither: the checker rejected it (TPI has no delete, so its record stays)
+ * A pending line TPI does not show (yet) is listed too. One row per line:
+ *   { key, proposal, security, isin, quantity, unitValue, value, ltv, maxLoanAmount, tpiStatus,
+ *     tpiStatusDesc, addedAt, state }
+ */
+export const ADDED_STATE = { awaiting: "Awaiting checker", approved: "Approved", removed: "Removed (rejected)" };
+const ADDED_AFTER_MS = 5 * 60 * 1000;
+const timeOf = (v) => {
+  const t = Date.parse(text(v));
+  return Number.isFinite(t) ? t : null;
+};
+export function addedCollateral(proposals = [], pledging) {
+  const rows = [];
+  for (const p of proposals) {
+    if (!p?.sanctionNo && !(p?.pendingCollateralLines || []).length) continue;
+    const tpiLines = recordsOf(pledging, p).flatMap((r) => r.lines || []);
+    const start = timeOf(earliest(tpiLines.map((l) => l.createdAt)));
+    const laterLines = tpiLines.filter((l) => start != null && timeOf(l.createdAt) != null && timeOf(l.createdAt) - start > ADDED_AFTER_MS);
+    const pending = new Map((p.pendingCollateralLines || []).map((l) => [unpadded(l.securityClass), l]));
+    const held = new Map((p.collateralLines || []).map((l) => [unpadded(l.securityClass || l.securityId), l]));
+    const seen = new Set();
+    for (const t of laterLines) {
+        const sec = unpadded(t.security);
+        const own = pending.get(sec) || held.get(sec);
+        const state = pending.has(sec) ? "awaiting" : held.has(sec) ? "approved" : "removed";
+        seen.add(sec);
+        rows.push({
+          key: `${p.id}/${t.id ?? sec}/${t.createdAt}`,
+          proposal: p,
+          security: sec,
+          name: own?.name || sec,
+          isin: t.isin || own?.isin || "",
+          quantity: t.quantity ?? own?.quantity ?? null,
+          unitValue: t.collateralValue ?? own?.unitValue ?? null,
+          value: t.totalValue ?? own?.value ?? null,
+          ltv: t.ltv ?? own?.ltvPercent ?? null,
+          maxLoanAmount: t.maxLoanAmount ?? own?.maxLoanAmount ?? null,
+          tpiStatus: text(t.status),
+          tpiStatusDesc: text(t.statusDesc),
+          addedAt: t.createdAt,
+          state,
+        });
+      }
+    for (const [sec, l] of pending)
+      if (!seen.has(sec))
+        rows.push({
+          key: `${p.id}/${sec}/pending`,
+          proposal: p,
+          security: sec,
+          name: l.name || sec,
+          isin: l.isin || "",
+          quantity: l.quantity ?? null,
+          unitValue: l.unitValue ?? null,
+          value: l.value ?? null,
+          ltv: l.ltvPercent ?? null,
+          maxLoanAmount: l.maxLoanAmount ?? null,
+          tpiStatus: "",
+          tpiStatusDesc: "",
+          addedAt: "",
+          state: "awaiting",
+        });
+  }
+  return rows.sort((a, b) => (a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : 0));
+}

@@ -323,11 +323,11 @@ test("the dropdown lists: eligibility, dependencies and clearing a parent's chil
 
 
 test("the invoice rule: which purposes need an invoiced due, and which flows are one", async () => {
-  const { INVOICE_EXEMPT_PURPOSES, needsInvoice, openInvoicedDue } = await import("../src/utils/invoicedDues.js");
+  const { INVOICE_PURPOSES, needsInvoice, openInvoicedDue } = await import("../src/utils/invoicedDues.js");
   const { COLLECTION_PURPOSES } = await import("../server/services/receipts.mjs");
-  // Every exempt purpose is a listed one; the rest of the list needs an invoice.
-  assert.ok(INVOICE_EXEMPT_PURPOSES.every((c) => COLLECTION_PURPOSES.some((p) => p.value === c)));
-  assert.deepEqual(COLLECTION_PURPOSES.filter((p) => needsInvoice(p.value)).map((p) => p.value), ["01", "02", "03", "08"]);
+  // Only Settlement, Balance Transfer and Overdue need an invoice (human, 2026-11-12).
+  assert.ok(INVOICE_PURPOSES.every((c) => COLLECTION_PURPOSES.some((p) => p.value === c)));
+  assert.deepEqual(COLLECTION_PURPOSES.filter((p) => needsInvoice(p.value)).map((p) => p.value), ["05", "07", "08"]);
   const due = { flowType: "1200", direction: "+", amount: 1000, postingStatus: "2", settlement: "unpaid" };
   assert.equal(openInvoicedDue(due), true);
   assert.equal(openInvoicedDue({ ...due, settlement: "partial" }), true);
