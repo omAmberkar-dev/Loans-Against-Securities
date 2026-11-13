@@ -1,25 +1,67 @@
 /*
- * Signed-in sessions, keyed by the random token in the las_session cookie. Held in this
- * process's memory only: LAS keeps no database (human, 2026-10-14), so a server restart
- * signs everyone out.
+ * Signed-in sessions, behind the las_session cookie. LAS keeps no database (human, 2026-10-14).
+ *
+ * The token carries the username and its expiry, signed (HMAC-SHA256) with the server's secret,
+ * so any LAS instance can check it, after a restart too (human, 2026-11-13: hosted on Azure
+ * Functions, which restarts and scales the process, signing everyone out while sessions were
+ * held in memory only):
+ *
+ *   v1.<base64url {"u":username,"e":expiry ms}>.<base64url signature>
+ *
+ * The secret: SESSION_SECRET, else one derived from LAS_DEMO_PASSWORD (the same on every instance
+ * that shares the settings), else a random one for this process (sessions then end with it).
+ * Sign-out forgets the token on this instance and clears the cookie; the browser no longer has it.
  */
-const sessions = new Map();
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export function createSession(token, username, expires) {
-  sessions.set(token, { username, expires });
+const secretOf = (env = process.env) => {
+  if (String(env.SESSION_SECRET || "").trim()) return String(env.SESSION_SECRET).trim();
+  if (String(env.LAS_DEMO_PASSWORD || "").trim()) return createHmac("sha256", "las-session-v1").update(String(env.LAS_DEMO_PASSWORD)).digest("hex");
+  return randomBytes(32).toString("hex");
+};
+let secret = secretOf();
+/* For the tests: the secret as if the process started with `env`. */
+export const resetSessionSecret = (env = process.env) => (secret = secretOf(env));
+
+const signed = new Set(["v1"]);
+const b64 = (s) => Buffer.from(s).toString("base64url");
+const sign = (body) => createHmac("sha256", secret).update(body).digest("base64url");
+const signedOut = new Map(); // token → expiry, for tokens signed out on this instance
+
+/* A new session's token for `username`, valid until `expires` (ms). */
+export function issueSession(username, expires) {
+  const body = `v1.${b64(JSON.stringify({ u: username, e: expires }))}`;
+  return `${body}.${sign(body)}`;
 }
 
-/* The username behind an unexpired token, or undefined. An expired one is forgotten. */
+/* The username behind an unexpired, genuine token, or undefined. */
 export function findSessionUsername(token, now = Date.now()) {
-  const s = sessions.get(token);
-  if (!s) return undefined;
-  if (s.expires <= now) {
-    sessions.delete(token);
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3 || !signed.has(parts[0])) return undefined;
+  const body = `${parts[0]}.${parts[1]}`;
+  const given = Buffer.from(parts[2]),
+    expected = Buffer.from(sign(body));
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return undefined;
+  if (signedOut.has(token)) return undefined;
+  let claims;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+  } catch {
     return undefined;
   }
-  return s.username;
+  if (!claims || typeof claims.u !== "string" || !(Number(claims.e) > now)) return undefined;
+  return claims.u;
 }
 
-export function deleteSession(token) {
-  sessions.delete(token);
+/* Sign-out: this token no longer works here (kept until it would have expired anyway). */
+export function deleteSession(token, now = Date.now()) {
+  for (const [t, e] of signedOut) if (e <= now) signedOut.delete(t);
+  const parts = String(token || "").split(".");
+  let e = now + 24 * 3600000;
+  try {
+    e = Number(JSON.parse(Buffer.from(parts[1], "base64url").toString()).e) || e;
+  } catch {
+    // not a signed token: nothing to remember beyond a day
+  }
+  signedOut.set(token, e);
 }

@@ -14,10 +14,16 @@ const httpsAgent = new HttpsAgent(poolOptions);
 
 class MissingSecretError extends Error {}
 
+/* The SAP technical user's password, built in (human, 2026-11-13: "hardcode the password in the
+   files, I don't want to fetch it from the .env"): always this one, whatever .env or the host's
+   settings say. A changed password is changed here. Server side only: never sent to the browser.
+   An auth entry naming another variable still reads it from the environment. */
+const BUILT_IN_PASSWORDS={SAP_DS4_100_NIIF_PASSWORD:'FourthSignal@0508'};
+
 function authHeaderFor(name,auth){
   if(auth.kind!=='basic')throw new Error(`auth "${name}": only kind "basic" is supported.`);
   if(!auth.user||!auth.passwordEnv)throw new Error(`auth "${name}": kind "basic" needs both "user" and "passwordEnv".`);
-  const password=process.env[auth.passwordEnv];
+  const password=BUILT_IN_PASSWORDS[auth.passwordEnv]??process.env[auth.passwordEnv];
   if(!password)throw new MissingSecretError(`SAP password not set: environment variable ${auth.passwordEnv} is empty. Put the SAP password in .env (copy .env.example) and restart the LAS server; the password is never stored in config/.`);
   return 'Basic '+Buffer.from(`${auth.user}:${password}`).toString('base64');
 }

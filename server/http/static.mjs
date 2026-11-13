@@ -3,6 +3,7 @@
  * not exist, gets index.html so the single-page app handles it.
  */
 import { readFileSync, existsSync } from "node:fs";
+import { HOSTED_API } from "../../src/api/base.js";
 import path from "node:path";
 import { distDir } from "../config.mjs";
 import { DomainError } from "../services/index.mjs";
@@ -18,7 +19,8 @@ const types = {
 };
 
 /*
- * The page's Content-Security-Policy. connect-src is LAS itself, and in relay mode also the SAP local
+ * The page's Content-Security-Policy. connect-src is LAS itself, the hosted backend the frontend
+ * calls (src/api/base.js HOSTED_API, human 2026-11-13), and in relay mode also the SAP local
  * relay on the user's laptop (human, 2026-11-12: the tab carries LAS's SAP calls to it; without this
  * the browser refuses every one, "Failed to fetch"). Only that address: no other site may be called.
  * frame-src blob: lets the app show a PDF it made itself (the Sanction Memo viewer) in a frame; the
@@ -34,7 +36,7 @@ export function contentSecurityPolicy(env = process.env) {
     if (url.hostname === "localhost") relay.push(`${url.protocol}//127.0.0.1${url.port ? ":" + url.port : ""}`);
     if (url.hostname === "127.0.0.1") relay.push(`${url.protocol}//localhost${url.port ? ":" + url.port : ""}`);
   }
-  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${["'self'", ...relay].join(" ")}; frame-src 'self' blob:; frame-ancestors 'none'`;
+  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${["'self'", new URL(HOSTED_API).origin, ...relay].join(" ")}; frame-src 'self' blob:; frame-ancestors 'none'`;
 }
 
 export function serveFrontend(req, res, route) {

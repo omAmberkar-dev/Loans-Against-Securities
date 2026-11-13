@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
@@ -233,18 +233,26 @@ function fakeSapConfig(fake) {
   return file;
 }
 
+/* The real registry with its login reading a variable nothing sets: SAP_DS4_100_NIIF_PASSWORD is
+   built into client.mjs (human, 2026-11-13), so a missing password is shown through another name. */
+const NO_PASSWORD = "LAS_TEST_NO_SAP_PASSWORD";
+function passwordlessConfig() {
+  const reg = JSON.parse(readFileSync(new URL("../config/sap-services.json", import.meta.url), "utf8"));
+  for (const a of Object.values(reg.auth)) a.passwordEnv = NO_PASSWORD;
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "las-sap-nopw-")), "sap-services.json");
+  writeFileSync(file, JSON.stringify(reg));
+  return file;
+}
+
 test("there is no simulation: without SAP configured, an approval is refused, not faked", async () => {
-  const saved = process.env.SAP_DS4_100_NIIF_PASSWORD;
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
-  try {
+  delete process.env[NO_PASSWORD];
+  {
     const s = seed();
     const c = verifiedCustomerFixture(s);
     await assert.rejects(
-      prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }),
+      prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }, passwordlessConfig()),
       /SAP is not configured/,
     );
-  } finally {
-    if (saved !== undefined) process.env.SAP_DS4_100_NIIF_PASSWORD = saved;
   }
 });
 
@@ -265,7 +273,8 @@ test("prepareCommand is a no-op for every other action, even in live mode", asyn
 });
 
 test("live mode without a password refuses rather than falling back", async () => {
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  delete process.env[NO_PASSWORD];
+  const configPath = passwordlessConfig();
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -276,8 +285,9 @@ test("live mode without a password refuses rather than falling back", async () =
           { username: "ops", role: "operations" },
           "customerOpsApprove",
           { id: c.id },
+          configPath,
         ),
-      /not configured|SAP_DS4_100_NIIF_PASSWORD/i,
+      /not configured|LAS_TEST_NO_SAP_PASSWORD/i,
     );
   } finally {
   }

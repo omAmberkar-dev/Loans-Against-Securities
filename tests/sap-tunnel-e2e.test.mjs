@@ -40,6 +40,8 @@ async function setup(t) {
   const dir = mkdtempSync(path.join(tmpdir(), "las-tunnel-"));
   const cfg = JSON.parse(readFileSync(new URL("../config/sap-services.json", import.meta.url), "utf8"));
   for (const s of Object.values(cfg.services)) s.base = "https://sap.invalid:44300" + new URL(s.base).pathname;
+  // The login reads a test variable: SAP_DS4_100_NIIF_PASSWORD is built into client.mjs (2026-11-13).
+  for (const a of Object.values(cfg.auth)) a.passwordEnv = "LAS_TEST_SAP_PASSWORD";
   const services = path.join(dir, "sap-services.json");
   writeFileSync(services, JSON.stringify(cfg));
 
@@ -54,7 +56,7 @@ async function setup(t) {
       SAP_TRANSPORT: "relay",
       SAP_RELAY_URL: relayUrl,
       SAP_JOB_RELAY_URL: "",
-      SAP_DS4_100_NIIF_PASSWORD: "technical-user-password",
+      LAS_TEST_SAP_PASSWORD: "technical-user-password",
       SAP_SERVICES_CONFIG: services,
       SAP_TRACE: "",
       DRAWDOWN_AUTO_SETTLE: "off",

@@ -45,7 +45,8 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
     BusinessPartner: "0700000121",
     TransactionNo: "",
     ProductType: "23A",
-    StartDate: "2026-10-16",
+    // Today or later: SAP contracts the deal on the day it is approved (irate.mjs, 2026-11-13).
+    StartDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
     EndDate: "2027-04-16",
     DrawdownAmount: 1000,
     Currency: "INR",
