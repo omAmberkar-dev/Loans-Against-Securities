@@ -14,3 +14,4 @@ const notify = (kind) => async (args) => {
 };
 export const notifyRequestApproved = notify("notifyRequestApproved");
 export const notifyRequestRejected = notify("notifyRequestRejected");
+export const notifyRequestSent = notify("notifyRequestSent");

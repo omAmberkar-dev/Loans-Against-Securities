@@ -9,25 +9,14 @@ import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
 import * as phoneCheck from "../integrations/phone-verification.mjs";
-import { notifyRequestSent } from "../integrations/notifications.mjs";
-import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
-import { assertValidRequest, emailVerificationProblem, phoneVerificationProblem } from "../services/vendor-request.mjs";
-import { EMAIL_PATTERN, PIN_PATTERN, aadhaarBirthMismatch, joinPhone } from "../services/vendor-request-rules.mjs";
-import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
-import { callVerification } from "../integrations/identity-verification.mjs";
-import { optionalSapService } from "../integrations/sap/customer.mjs";
-import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
+import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
+import { checkChangedEmail, checkChangedPhone, checkNewRequest, verifyNumber } from "../integrations/vendor-checks.mjs";
 
-/* The document types a request must name a file of (lasDocTypes MandatoryDocTypes: PAN card and
-   Aadhaar card, human 2026-11-11). SAP not set up: none here, and SAP's save refuses the request. */
-const requiredDocuments = () => {
-  try {
-    return mandatoryDocTypes(optionalSapService("lasDocTypes"));
-  } catch {
-    return [];
-  }
-};
+/* Send request is the frontend's (it saves the request in SAP): vendor-submit.controller.mjs,
+   kept here under its old name for the server's own callers. */
+export { submitVendorRequest } from "./vendor-submit.controller.mjs";
+export { verifyNumber };
 
 const allowed = (user) => {
   if (!permissions.customerCreate.includes(user.role))
@@ -104,22 +93,6 @@ export async function phoneVerificationStatus({ res, url }) {
   return relay(res, await phoneCheck.phoneVerificationStatus(id.trim()), "Phone");
 }
 
-/* Throws unless `verificationId` is a verified WhatsApp verification of the request's phone. */
-async function assertPhoneVerified(verificationId, values) {
-  const id = typeof verificationId === "string" ? verificationId.trim() : "";
-  if (!id) throw new DomainError("Verify the phone number on WhatsApp before submitting.", 403);
-  const phone = joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, ""));
-  const problem = phoneVerificationProblem(await phoneCheck.phoneVerificationStatus(id), phoneCheck.phoneSentTo(id), phone);
-  if (problem) throw new DomainError(problem.message, problem.status);
-}
-
-/* A PAN, GSTIN or Aadhaar number checked with the verification service
-   (services/identity-verification.mjs): the screen's result, verified or not. */
-export async function verifyNumber(type, value) {
-  const { type: key, number, body } = verificationRequest(type, value);
-  return verificationResult(key, number, await callVerification(key, body));
-}
-
 /* POST /api/verification { type: "PAN" | "GSTIN" | "AADHAAR" | "DEMAT", value } — the Verify button
    beside each of those fields (DEMAT: the value is the PAN; services/identity-verification.mjs,
    dematResult). 200 whether verified or not; 502 if the service did not answer. */
@@ -143,104 +116,15 @@ export async function lookupPincode({ res, url }) {
   return sendJson(res, 200, district ? { found: true, city: district, district } : { found: false });
 }
 
-/* POST /api/vendor-request/submit (the maker's Send request) — checks the request, and that its
-   email was verified, then saves it as a Pending request for the checker (customerRequestSubmit). */
-export async function submitVendorRequest({ req, res, user }) {
+/* POST /api/vendor-request/checks { check: "new" | "email" | "phone", body }: the checks a customer
+   request must pass before the frontend saves it in SAP (integrations/vendor-checks.mjs), with the
+   verification services' keys only this server holds. 200 { ok: true }, or the check's refusal. */
+const CHECKS = { new: (b) => checkNewRequest(b), email: (b) => checkChangedEmail(b, b.values || {}), phone: (b) => checkChangedPhone(b, b.values || {}) };
+export async function postVendorChecks({ req, res, user }) {
   allowed(user);
-  const body = await readJsonBody(req);
-  assertValidRequest(body, { required: requiredDocuments() });
-  /* A body naming `requestId` is the maker's correction of a returned request: the same request
-     is updated, not a new one made. Its email was verified when it was first sent, so it needs
-     no new verification unless the maker changed it. */
-  const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
-  /* A correction: SAP's own row is updated (Status 01 again) and the checker is emailed. Its
-     email was verified when it was first sent; a changed email needs verifying again. */
-  if (requestId) {
-    const { values } = body;
-    // A changed email must be verified before SAP's row is touched; an unchanged one was verified already.
-    const verifyNewEmail = async () => {
-      const verificationId = typeof body.verificationId === "string" ? body.verificationId.trim() : "";
-      if (!verificationId) throw new DomainError("Verify the new email address before resubmitting.", 403);
-      const problem = emailVerificationProblem(await outside.verificationStatus(verificationId), values.vendorEmail);
-      if (problem) throw new DomainError(problem.message, problem.status);
-    };
-    // A changed phone number must be verified on WhatsApp again; an unchanged one was verified already.
-    const verifyNewPhone = () => assertPhoneVerified(body.phoneVerificationId, values);
-    const request = await resubmitInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
-    let notificationError = "";
-    try {
-      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `${appUrlFor(req)}/#customers` });
-    } catch (e) {
-      notificationError = e.message;
-      console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);
-    }
-    return sendJson(res, 200, {
-      requestId,
-      message: `Successfully resubmitted — Customer RAQ No. ${requestId}`,
-      vendorName: request.name,
-      submittedAt: new Date().toISOString(),
-      status: "Pending",
-      resubmitted: true,
-      ...(notificationError && { notificationError }),
-    });
-  }
-  {
-    const verificationId = body.verificationId;
-    if (typeof verificationId !== "string" || !verificationId.trim())
-      throw new DomainError("Verify your email address before submitting.", 403);
-    const problem = emailVerificationProblem(
-      await outside.verificationStatus(verificationId.trim()),
-      body.values.vendorEmail,
-    );
-    if (problem) throw new DomainError(problem.message, problem.status);
-    // The phone number too, on WhatsApp (human, 2026-11-04): onboarding goes on only once it is verified.
-    await assertPhoneVerified(body.phoneVerificationId, body.values);
-  }
-  /* The PAN is mandatory, so it must verify (human, 2026-10-16): checked again here, so a
-     request cannot be sent with a PAN the screen did not verify. GSTIN and Aadhaar are
-     optional; their checks only help fill the form, and do not block it. */
-  {
-    const pan = await verifyNumber("PAN", body.values.pan);
-    if (!pan.verified) throw new DomainError(`The PAN could not be verified: ${pan.message}`, 422);
-  }
-  /* An Individual's Aadhaar must verify, and the date of birth match its record (human,
-     2026-11-02): checked again here as the PAN is, so the screen cannot be bypassed. */
-  if (body.values.vendorType === "Individual") {
-    const aadhaar = await verifyNumber("AADHAAR", body.values.aadhaar);
-    if (!aadhaar.verified) throw new DomainError(`The Aadhaar number could not be verified: ${aadhaar.message}`, 422);
-    const mismatch = aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate);
-    if (mismatch) throw new DomainError(`${mismatch}.`, 422);
-  }
-  const { values, documents } = body;
-  // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).
-  const { id } = await createInSap(values, user);
-  const customerName = String(values.vendorLegalName).trim();
-  /* The request is saved, so an email failure never fails it (as the vendor app does for its
-     emails): it is reported beside the success, and logged without the customer's details. */
-  /* Only the checker is emailed here. The customer's email waits for the checker's approval. */
-  let notificationError = "";
-  try {
-    await notifyRequestSent({
-      requestId: id,
-      customerName,
-      customerEmail: values.vendorEmail,
-      customerType: values.vendorType,
-      sentBy: user.username,
-      reviewUrl: `${appUrlFor(req)}/#customers`,
-    });
-  } catch (e) {
-    notificationError = e.message;
-    console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${id}: ${e.message}`);
-  }
-  return sendJson(res, 201, {
-    requestId: id,
-    // SAP's number for the request (RequestID, numbered by SAP on create); the SAP customer
-    // number comes only with the checker's approval.
-    message: `Successfully created — Customer RAQ No. ${id}`,
-    vendorName: customerName,
-    submittedAt: new Date().toISOString(),
-    status: "Pending",
-    ...(requestId && { resubmitted: true }),
-    ...(notificationError && { notificationError }),
-  });
+  const { check, body } = await readJsonBody(req);
+  const run = Object.hasOwn(CHECKS, check) ? CHECKS[check] : null;
+  if (!run || !body || typeof body !== "object" || !body.values || typeof body.values !== "object") throw new DomainError("Unknown check.");
+  await run(body);
+  return sendJson(res, 200, { ok: true });
 }

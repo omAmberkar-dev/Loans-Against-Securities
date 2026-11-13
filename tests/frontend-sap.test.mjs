@@ -133,3 +133,17 @@ test("a loan book sent as JSON is whole again: the collateral master looked up b
   assert.equal(book.masterOf("999"), null);
   assert.equal(book.loans.length, 1);
 });
+
+test("Send request (customer request): saved in SAP by the frontend; its verification checks by the backend", () =>
+  withTransport("relay", async () => {
+    assert.equal(isSapRoute("POST", "/api/vendor-request/submit"), true, "the SAP save is the browser's");
+    assert.equal((await call("POST", "/api/vendor-request/submit", { user: "maker", body: {} })).status, 410, "never the backend's");
+    assert.equal(isSapRoute("POST", "/api/vendor-request/checks"), false);
+    // Only a maker sends a request; only the known checks run.
+    assert.equal((await call("POST", "/api/vendor-request/checks", { user: "checker", body: { check: "new", body: { values: {} } } })).status, 403);
+    assert.equal((await call("POST", "/api/vendor-request/checks", { user: "maker", body: { check: "everything", body: { values: {} } } })).status, 400);
+    // A new request without a verified email is refused before anything else is asked.
+    const unverified = await call("POST", "/api/vendor-request/checks", { user: "maker", body: { check: "new", body: { values: { vendorEmail: "a@b.co" } } } });
+    assert.equal(unverified.status, 403);
+    assert.match(unverified.body.error, /Verify your email address/);
+  }));

@@ -40,5 +40,6 @@ export const SAP_ROUTE_KEYS = new Set([
   "GET /api/sap/prepayment-posting",
   "POST /api/command",
   "GET /api/collateral-monitoring/live",
+  "POST /api/vendor-request/submit",
 ]);
 export const isSapRoute = (method, pathname) => SAP_ROUTE_KEYS.has(`${method} ${pathname}`);

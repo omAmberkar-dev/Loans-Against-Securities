@@ -1,0 +1,68 @@
+/*
+ * The checks a customer request must pass before it is saved in SAP, each with a service only the
+ * LAS backend holds the key of: the verified email (shared services), the phone verified on
+ * WhatsApp (the portal's API), the PAN and an Individual's Aadhaar (the verification service).
+ *
+ *   checkNewRequest(body)             a new request: all four
+ *   checkChangedEmail(body, values)   a correction whose email changed
+ *   checkChangedPhone(body, values)   a correction whose phone changed
+ *
+ * The request is saved by the frontend, which alone calls SAP (human, 2026-11-13: "this also calls
+ * SAP, should be relay if it calls SAP"; vendor-submit.controller.mjs). Its version of this module
+ * (src/local-api/browser/vendor-checks.js) asks the backend to run these (POST
+ * /api/vendor-request/checks); here, on the server, they are function calls.
+ */
+import * as outside from "./shared-services.mjs";
+import * as phoneCheck from "./phone-verification.mjs";
+import { callVerification } from "./identity-verification.mjs";
+import { DomainError } from "../services/index.mjs";
+import { emailVerificationProblem, phoneVerificationProblem } from "../services/vendor-request.mjs";
+import { aadhaarBirthMismatch, joinPhone } from "../services/vendor-request-rules.mjs";
+import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
+
+/* A PAN, GSTIN or Aadhaar number checked with the verification service
+   (services/identity-verification.mjs): the screen's result, verified or not. */
+export async function verifyNumber(type, value) {
+  const { type: key, number, body } = verificationRequest(type, value);
+  return verificationResult(key, number, await callVerification(key, body));
+}
+
+/* Throws unless `verificationId` is a verified WhatsApp verification of the request's phone. */
+export async function assertPhoneVerified(verificationId, values) {
+  const id = typeof verificationId === "string" ? verificationId.trim() : "";
+  if (!id) throw new DomainError("Verify the phone number on WhatsApp before submitting.", 403);
+  const phone = joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, ""));
+  const problem = phoneVerificationProblem(await phoneCheck.phoneVerificationStatus(id), phoneCheck.phoneSentTo(id), phone);
+  if (problem) throw new DomainError(problem.message, problem.status);
+}
+
+/* A correction's changed email: verified again before SAP's row is touched. */
+export async function checkChangedEmail(body, values) {
+  const verificationId = typeof body.verificationId === "string" ? body.verificationId.trim() : "";
+  if (!verificationId) throw new DomainError("Verify the new email address before resubmitting.", 403);
+  const problem = emailVerificationProblem(await outside.verificationStatus(verificationId), values.vendorEmail);
+  if (problem) throw new DomainError(problem.message, problem.status);
+}
+
+/* A correction's changed phone: verified on WhatsApp again. */
+export const checkChangedPhone = (body, values) => assertPhoneVerified(body.phoneVerificationId, values);
+
+/* A new request: its email and phone verified; its PAN (mandatory) verifies, as does an
+   Individual's Aadhaar with the date of birth on its record (human, 2026-10-16 and 2026-11-02):
+   checked again here, so a request cannot be sent with numbers the screen did not verify. */
+export async function checkNewRequest(body) {
+  const verificationId = body.verificationId;
+  if (typeof verificationId !== "string" || !verificationId.trim()) throw new DomainError("Verify your email address before submitting.", 403);
+  const problem = emailVerificationProblem(await outside.verificationStatus(verificationId.trim()), body.values.vendorEmail);
+  if (problem) throw new DomainError(problem.message, problem.status);
+  // The phone number too, on WhatsApp (human, 2026-11-04): onboarding goes on only once it is verified.
+  await assertPhoneVerified(body.phoneVerificationId, body.values);
+  const pan = await verifyNumber("PAN", body.values.pan);
+  if (!pan.verified) throw new DomainError(`The PAN could not be verified: ${pan.message}`, 422);
+  if (body.values.vendorType === "Individual") {
+    const aadhaar = await verifyNumber("AADHAAR", body.values.aadhaar);
+    if (!aadhaar.verified) throw new DomainError(`The Aadhaar number could not be verified: ${aadhaar.message}`, 422);
+    const mismatch = aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate);
+    if (mismatch) throw new DomainError(`${mismatch}.`, 422);
+  }
+}

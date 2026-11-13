@@ -17,7 +17,7 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sendMail } from "../integrations/mailer.mjs";
-import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
+import { notifyRequestApproved, notifyRequestRejected, notifyRequestSent } from "../integrations/notifications.mjs";
 import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
 import { DomainError } from "../services/index.mjs";
@@ -48,7 +48,7 @@ export async function postServiceMail({ req, res, user }) {
   }
 }
 
-const NOTICES = { notifyRequestApproved, notifyRequestRejected };
+const NOTICES = { notifyRequestApproved, notifyRequestRejected, notifyRequestSent };
 export async function postServiceNotify({ req, res }) {
   const { kind, args } = await readJsonBody(req);
   const notice = Object.hasOwn(NOTICES, kind) ? NOTICES[kind] : null;

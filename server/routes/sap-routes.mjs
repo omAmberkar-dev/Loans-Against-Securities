@@ -44,6 +44,7 @@ import {
 } from "../controllers/customer-document.controller.mjs";
 import { getScenario, getState } from "../controllers/workspace.controller.mjs";
 import { getLiveValuation } from "../controllers/collateral-live.controller.mjs";
+import { submitVendorRequest } from "../controllers/vendor-submit.controller.mjs";
 
 export const sapRoutes = [
   { method: "GET", path: "/api/state", handler: getState },
@@ -97,6 +98,9 @@ export const sapRoutes = [
   // Limit Monitoring's valuation now: the loan book from SAP here, TPI and FSDB by the backend
   // (collateral-live.controller.mjs; human, 2026-11-13: "SAP call first via FE, then the other 2 via BE").
   { method: "GET", path: "/api/collateral-monitoring/live", handler: getLiveValuation },
+  // Request customer account's Send request: saved in SAP (ZFS_LAS_WEB_T009) here; its email,
+  // WhatsApp, PAN and Aadhaar checks and the checker's email by the backend (vendor-submit.controller.mjs).
+  { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
 ];
 
 export const findSapRoute = (method, pathname) => sapRoutes.find((r) => (r.method === "*" || r.method === method) && r.path === pathname);

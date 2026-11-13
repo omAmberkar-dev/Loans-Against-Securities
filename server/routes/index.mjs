@@ -28,7 +28,7 @@ import {
   verifyIdentity,
   lookupPincode,
   sendEmailVerification,
-  submitVendorRequest,
+  postVendorChecks,
   verifyEmailOtp,
 } from "../controllers/vendor-request.controller.mjs";
 import {
@@ -99,7 +99,9 @@ export const routes = [
   // PAN, GSTIN and Aadhaar checks (config/verification-services.json): read only.
   { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
-  { method: "POST", path: "/api/vendor-request/submit", handler: submitVendorRequest },
+  // A customer request's checks with the verification services' keys (email, WhatsApp, PAN,
+  // Aadhaar), before the frontend saves it in SAP (POST /api/vendor-request/submit is the frontend's).
+  { method: "POST", path: "/api/vendor-request/checks", handler: postVendorChecks },
   // Applications from the Customer Onboarding portal, through its LAS API (integrations/portal.mjs).
   { method: "GET", path: "/api/portal/applications", handler: getPortalApplications },
   { method: "GET", path: "/api/portal/application", handler: getPortalApplication },
