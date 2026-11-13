@@ -5,6 +5,7 @@ import { SESSION_COOKIE } from "../middleware/auth.mjs";
 import { isAllowedOrigin } from "../middleware/cors.mjs";
 import { throttleLogin } from "../middleware/login-throttle.mjs";
 import { credentialsValid, ROLES } from "../services/auth.mjs";
+import { credentialsValid, ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const SESSION_HOURS = 8;
