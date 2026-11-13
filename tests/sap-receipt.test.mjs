@@ -25,7 +25,7 @@ function config(fake, fiDefaults = { DocumentType: "FI" }) {
   // trmFlowPost and lasAllocation: the flows and dues the invoice check reads (receipt.mjs
   // checkInvoicedDues); `fiDefaults` null leaves the FI service out.
   const services = { lasReceipt: svc, trmFlowPost: svc, lasAllocation: svc, ...(fiDefaults && { fiAccDoc: { ...svc, defaults: fiDefaults } }) };
-  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } }, services }));
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services }));
   return file;
 }
 /*
@@ -56,7 +56,7 @@ const invoiceSets = {
   AllocationItem: () => ({ status: 200, body: { value: dues() } }),
 };
 async function live(options, fn, fiDefaults) {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   // The same `sets` object the test holds: some add to it while the fake runs.
   const sets = options.sets || {};
   for (const [k, v] of Object.entries(invoiceSets)) sets[k] ??= v;

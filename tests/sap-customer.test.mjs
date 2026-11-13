@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
@@ -215,7 +215,7 @@ function fakeSapConfig(fake) {
           kind: "basic",
           systemId: "TEST",
           user: "test",
-          passwordEnv: "FourthSignal@0508",
+          passwordEnv: "SAP_DS4_100_NIIF_PASSWORD",
         },
       },
       services: {
@@ -233,23 +233,31 @@ function fakeSapConfig(fake) {
   return file;
 }
 
+/* The real registry with its login reading a variable nothing sets: SAP_DS4_100_NIIF_PASSWORD is
+   built into client.mjs (human, 2026-11-13), so a missing password is shown through another name. */
+const NO_PASSWORD = "LAS_TEST_NO_SAP_PASSWORD";
+function passwordlessConfig() {
+  const reg = JSON.parse(readFileSync(new URL("../config/sap-services.json", import.meta.url), "utf8"));
+  for (const a of Object.values(reg.auth)) a.passwordEnv = NO_PASSWORD;
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "las-sap-nopw-")), "sap-services.json");
+  writeFileSync(file, JSON.stringify(reg));
+  return file;
+}
+
 test("there is no simulation: without SAP configured, an approval is refused, not faked", async () => {
-  const saved = process.env.FourthSignal@0508;
-  delete process.env.FourthSignal@0508;
-  try {
+  delete process.env[NO_PASSWORD];
+  {
     const s = seed();
     const c = verifiedCustomerFixture(s);
     await assert.rejects(
-      prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }),
+      prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }, passwordlessConfig()),
       /SAP is not configured/,
     );
-  } finally {
-    if (saved !== undefined) process.env.FourthSignal@0508 = saved;
   }
 });
 
 test("prepareCommand is a no-op for every other action, even in live mode", async () => {
-  delete process.env.FourthSignal@0508;
+  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -265,7 +273,8 @@ test("prepareCommand is a no-op for every other action, even in live mode", asyn
 });
 
 test("live mode without a password refuses rather than falling back", async () => {
-  delete process.env.FourthSignal@0508;
+  delete process.env[NO_PASSWORD];
+  const configPath = passwordlessConfig();
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -276,15 +285,16 @@ test("live mode without a password refuses rather than falling back", async () =
           { username: "ops", role: "operations" },
           "customerOpsApprove",
           { id: c.id },
+          configPath,
         ),
-      /not configured|FourthSignal@0508/i,
+      /not configured|LAS_TEST_NO_SAP_PASSWORD/i,
     );
   } finally {
   }
 });
 
 test("a second concurrent approval is refused while one is in flight", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap({ hangPost: true });
   const configPath = fakeSapConfig(fake);
   try {
@@ -307,12 +317,12 @@ test("a second concurrent approval is refused while one is in flight", async () 
     assert.equal(fake.state.posts.length, 0, "the hung write never resolves into state.posts");
   } finally {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   }
 });
 
 test("a customer linked from a loan application adopts its business partner without a POST", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -324,7 +334,7 @@ test("a customer linked from a loan application adopts its business partner with
     assert.equal(fake.state.writes, 0, "a linked customer must never create a second partner");
   } finally {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   }
 });
 
@@ -335,7 +345,7 @@ test("a customer linked from a loan application adopts its business partner with
  * these reached SAP before the fix.
  */
 test("an unauthorised role is refused before anything reaches SAP", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -357,12 +367,12 @@ test("an unauthorised role is refused before anything reaches SAP", async () => 
     assert.equal(fake.state.writes, 0, "no SAP write for an unauthorised caller");
   } finally {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   }
 });
 
 test("the maker or checker of a customer cannot also approve it into SAP", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -385,12 +395,12 @@ test("the maker or checker of a customer cannot also approve it into SAP", async
     assert.equal(fake.state.writes, 0, "no SAP write when four eyes are not satisfied");
   } finally {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   }
 });
 
 test("a pre-upgrade workspace is migrated before prepareCommand judges the status", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -427,6 +437,6 @@ test("a pre-upgrade workspace is migrated before prepareCommand judges the statu
     );
   } finally {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
   }
 });

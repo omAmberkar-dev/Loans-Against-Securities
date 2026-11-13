@@ -53,7 +53,7 @@ function fakeSapConfig(fake) {
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: {
         bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base },
         bankMaster: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base },
@@ -65,11 +65,11 @@ function fakeSapConfig(fake) {
 }
 async function live(t, options, run) {
   process.env.SAP_MODE = "live";
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await startFakeSap(options);
   t.after(async () => {
     await fake.close();
-    delete process.env.FourthSignal@0508;
+    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
     process.env.SAP_MODE = "simulation";
   });
   return run(fake, fakeSapConfig(fake));

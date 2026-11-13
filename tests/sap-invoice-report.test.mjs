@@ -68,7 +68,7 @@ function workspace() {
 
 /* A fake gateway holding TreasuryFlow and JournalEntry rows; PostFlows answers `post`. */
 async function gateway({ flows = [], journal = [], journalFails, post } = {}, fn) {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const seen = { flowQueries: [], journalQueries: [], posts: [] };
   const sets = {
     TreasuryFlow: (url) => {
@@ -100,7 +100,7 @@ async function gateway({ flows = [], journal = [], journalFails, post } = {}, fn
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: { trmFlowPost: svc, trmMaster: svc, fiAccDoc: svc, lasAllocation: { ...svc, defaults: { Currency: "INR", GstFlowTypes: GST } } },
     }),
   );

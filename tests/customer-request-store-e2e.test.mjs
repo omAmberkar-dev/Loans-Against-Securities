@@ -71,7 +71,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
   writeFileSync(
     services,
     JSON.stringify({
-      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: { bp: entry(sap.base), bankMaster: entry(sap.base), bpSiAuth: entry(sap.base), lasWeb: entry(lasWeb.base) },
     }),
   );
@@ -100,7 +100,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       LAS_DATA_DIR: dataDir,
       CUSTOMER_STORE: "sap",
       SAP_MODE: "live",
-      FourthSignal@0508: "secret",
+      SAP_DS4_100_NIIF_PASSWORD: "secret",
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
       VERIFICATION_SERVICES_CONFIG: verifications,
@@ -303,15 +303,15 @@ test("SAP down when the queue loads: an empty list with the reason, never record
   writeFileSync(
     services,
     JSON.stringify({
-      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: { lasWeb: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: lasWeb.base } },
     }),
   );
-  const saved = { config: process.env.SAP_SERVICES_CONFIG, password: process.env.FourthSignal@0508 };
+  const saved = { config: process.env.SAP_SERVICES_CONFIG, password: process.env.SAP_DS4_100_NIIF_PASSWORD };
   process.env.SAP_SERVICES_CONFIG = services;
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   t.after(() => {
-    for (const [k, v] of [["SAP_SERVICES_CONFIG", saved.config], ["FourthSignal@0508", saved.password]])
+    for (const [k, v] of [["SAP_SERVICES_CONFIG", saved.config], ["SAP_DS4_100_NIIF_PASSWORD", saved.password]])
       v === undefined ? delete process.env[k] : (process.env[k] = v);
   });
   const down = await sapState();

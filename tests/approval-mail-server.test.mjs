@@ -126,7 +126,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
   await writeFile(
     services,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: {
         bp: svc,
         lasSanc: svc,
@@ -145,7 +145,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
   );
   const server = await startServer({
     SAP_SERVICES_CONFIG: services,
-    FourthSignal@0508: "secret",
+    SAP_DS4_100_NIIF_PASSWORD: "secret",
     MAIL_TRANSPORT: "json",
     MAIL_BCC: "om.a@fourthsignal.com, omamberkar08@gmail.com",
     SMTP_HOST: "",

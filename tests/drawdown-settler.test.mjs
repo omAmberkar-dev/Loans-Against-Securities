@@ -1,4 +1,7 @@
 import test from "node:test";
+import * as require_fs from "node:fs";
+import * as require_os from "node:os";
+import require_path from "node:path";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { settleDrawdowns, startDrawdownSettler } from "../server/integrations/sap/drawdown-settler.mjs";
@@ -98,12 +101,20 @@ test("a refused settlement is logged and settled on the next sweep", async (t) =
 
 test("auto-settle is off when switched off or when SAP is not configured", () => {
   assert.equal(startDrawdownSettler({ env: { DRAWDOWN_AUTO_SETTLE: "off" }, log: quiet() }), null);
-  const saved = process.env.FourthSignal@0508;
-  delete process.env.FourthSignal@0508;
+  /* SAP not configured: the registry's login reads a variable nothing sets (the real one's password
+     is built into client.mjs since 2026-11-13). */
+  const { mkdtempSync, readFileSync, writeFileSync } = require_fs;
+  const reg = JSON.parse(readFileSync(new URL("../config/sap-services.json", import.meta.url), "utf8"));
+  for (const x of Object.values(reg.auth)) x.passwordEnv = "LAS_TEST_NO_SAP_PASSWORD";
+  const file = require_path.join(mkdtempSync(require_path.join(require_os.tmpdir(), "las-settle-")), "sap-services.json");
+  writeFileSync(file, JSON.stringify(reg));
+  const saved = process.env.SAP_SERVICES_CONFIG;
+  process.env.SAP_SERVICES_CONFIG = file;
   try {
     assert.equal(startDrawdownSettler({ env: {}, log: quiet() }), null);
   } finally {
-    if (saved !== undefined) process.env.FourthSignal@0508 = saved;
+    if (saved === undefined) delete process.env.SAP_SERVICES_CONFIG;
+    else process.env.SAP_SERVICES_CONFIG = saved;
   }
 });
 

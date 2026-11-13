@@ -23,7 +23,7 @@ function config(fake, irate = {}) {
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: {
         lasDrawdown: svc,
         trmDealItem: svc,
@@ -93,7 +93,7 @@ function sap({ refuse = {}, settled = false, facility = "20" } = {}) {
   });
 }
 async function live(fn, options) {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const fake = await sap(options);
   try {
     await fn(fake, config(fake, options?.irate));
@@ -466,7 +466,7 @@ test("a facility still a contract in SAP: refused in words before anything is cr
    Resubmit used to answer OK without writing to SAP (its branch sat after a return), so SAP kept
    04 and the drawdown never left the maker's queue. */
 test("Pushback → maker Resubmit: one SAP row, 04 then 01 with the corrected terms, remark kept; then back in the checker's Pending queue", async () => {
-  process.env.FourthSignal@0508 = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
   const row = { CompanyCode: "9990", SrNo: "20000007", Status: "01", Remark: "" };
   let etag = 1;
   const at = "LasDrawdown(CompanyCode='9990',SrNo='20000007')";

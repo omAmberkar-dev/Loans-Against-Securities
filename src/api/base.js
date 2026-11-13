@@ -38,7 +38,8 @@ try {
 } catch {
   testRun = false;
 }
-let base = testRun ? "" : apiBaseFor(BUILT, here);
+// No page (the API client run in Node, as the relay tests do): its own origin, as before.
+let base = testRun || !here ? "" : apiBaseFor(BUILT, here);
 // Only a local page has somewhere to fall back to.
 const canFallBack = () => !!base && isLocalPage(here);
 

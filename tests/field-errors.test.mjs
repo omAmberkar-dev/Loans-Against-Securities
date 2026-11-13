@@ -22,6 +22,6 @@ test("a server message is matched to its field: the one the server named, else t
 test("a dropped VPN and a wrong SAP password are named as such", () => {
   assert.match(unreachableReason({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND host" }), /^VPN not connected/);
   assert.match(unreachableReason({ code: "ECONNREFUSED", message: "connect" }), /^VPN not connected/);
-  const login = sapLoginMessage({ user: "FS_DEV", passwordEnv: "FourthSignal@0508" });
-  assert.match(login, /^SAP login failed: SAP rejected the password for SAP user FS_DEV.*FourthSignal@0508 in \.env/);
+  const login = sapLoginMessage({ user: "FS_DEV", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" });
+  assert.match(login, /^SAP login failed: SAP rejected the password for SAP user FS_DEV.*SAP_DS4_100_NIIF_PASSWORD in \.env/);
 });

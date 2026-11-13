@@ -70,7 +70,7 @@ async function setup(t, { emailAnswer, sapOptions = {} }) {
   writeFileSync(
     services,
     JSON.stringify({
-      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "FourthSignal@0508" } },
+      auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
       services: { bp: entry(sap.base), bankMaster: entry(sap.base), bpSiAuth: entry(sap.base), lasWeb: entry(lasWeb.base) },
     }),
   );
@@ -95,7 +95,7 @@ async function setup(t, { emailAnswer, sapOptions = {} }) {
       PORT: String(port),
       LAS_DATA_DIR: path.join(dir, "data"),
       SAP_MODE: "live",
-      FourthSignal@0508: "secret",
+      SAP_DS4_100_NIIF_PASSWORD: "secret",
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
       SHARED_SERVICES_URL: `http://127.0.0.1:${shared.address().port}`,
