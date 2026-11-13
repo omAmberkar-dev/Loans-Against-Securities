@@ -13,7 +13,7 @@
  *   answer   POST /api/sap-tunnel/reply { tab, id, status, headers, raw | error, missingToken }
  */
 import { TAB_ID, TAB_HEADER } from "./tab.js";
-import { apiCredentials, apiUrl } from "../api/base.js";
+import { apiFetch } from "../api/client.js";
 import { createRelayTransport } from "./relayTransport.js";
 
 const RETRY_MS = 3000;
@@ -28,9 +28,8 @@ export const tunnelState = () => ({ connected: status.connected, calls: status.c
 const KEPT = ["content-type", "x-csrf-token", "etag", "location", "sap-messages", "sap-message"];
 async function answer(body) {
   try {
-    await fetch(apiUrl("/sap-tunnel/reply"), {
+    await apiFetch("/sap-tunnel/reply", {
       method: "POST",
-      credentials: apiCredentials,
       headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
       body: JSON.stringify({ tab: TAB_ID, ...body }),
     });
@@ -68,8 +67,7 @@ async function pollLoop(token) {
   while (running === token) {
     let ok = false;
     try {
-      const res = await fetch(apiUrl(`/sap-tunnel/poll?tab=${encodeURIComponent(TAB_ID)}`), {
-        credentials: apiCredentials,
+      const res = await apiFetch(`/sap-tunnel/poll?tab=${encodeURIComponent(TAB_ID)}`, {
         headers: { [TAB_HEADER]: TAB_ID },
         cache: "no-store",
       });

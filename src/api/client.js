@@ -4,7 +4,23 @@
  */
 import { httpFailureMessage } from "../utils/messages.js";
 import { TAB_HEADER, TAB_ID } from "../sap/tab.js";
-import { apiCredentials, apiUrl } from "./base.js";
+import { apiCredentials, apiReady, apiUrl, useLocal } from "./base.js";
+
+/* One call to the API, on the backend base.js chose (after its check). A local page whose hosted
+   backend fails at the network (down, or refusing this origin) switches to its own LAS server:
+   a read is sent again there; a write is not (it may have reached the hosted backend), so it
+   fails with a message and the user's next action goes to the local server. */
+export async function apiFetch(path, init = {}) {
+  await apiReady;
+  const go = () => fetch(apiUrl(path), { credentials: apiCredentials(), ...init });
+  try {
+    return await go();
+  } catch (e) {
+    if (!(e instanceof TypeError) || !useLocal(e.message)) throw e;
+    if (String(init.method || "GET").toUpperCase() === "GET") return go();
+    throw new Error("The hosted LAS backend could not be reached, so this was not saved. This page now uses this machine's LAS server: try again.");
+  }
+}
 
 // Share only reads that are still running. Completed data is never cached, and a
 // mutation separates reads made before it from its post-save refresh.
@@ -44,8 +60,7 @@ export function request(path, payload, { fresh = false } = {}) {
 async function sendRequest(path, payload) {
   // Every call names this tab, so in relay mode the SAP calls it causes come back to this tab
   // to carry (src/sap/tunnel.js); otherwise the server ignores it.
-  const r = await fetch(apiUrl(path), {
-    credentials: apiCredentials,
+  const r = await apiFetch(path, {
     ...(payload
       ? {
           method: "POST",
@@ -85,7 +100,7 @@ async function sendRequest(path, payload) {
 /* A file the server passes through (a portal application's document), as a Blob; a failure
    throws an Error with the server's message, as request() does. */
 export async function requestFile(path) {
-  const r = await fetch(apiUrl(path), { credentials: apiCredentials, headers: { [TAB_HEADER]: TAB_ID } });
+  const r = await apiFetch(path, { headers: { [TAB_HEADER]: TAB_ID } });
   if (!r.ok) {
     const d = await r.json().catch(() => null);
     const e = new Error(d?.error || httpFailureMessage(r.status));
