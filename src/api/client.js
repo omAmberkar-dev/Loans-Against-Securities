@@ -39,6 +39,31 @@ export async function apiFetch(path, init = {}) {
   }
 }
 
+/*
+ * At most API_SLOTS of the screens' calls in flight at once (human, 2026-11-13: View Cashflow
+ * failed with "the browser tab … closed"). A browser opens at most 6 connections to one server
+ * (HTTP/1.1). In relay mode every SAP call a request causes comes back to this tab through the
+ * tunnel's poll and reply (src/sap/tunnel.js, apiFetch directly, never queued here): when six
+ * calls that each wait on SAP hold all six connections, the poll cannot get one, the server hears
+ * nothing from the tab for a minute, drops it, and every one of those calls fails. The cashflow
+ * drawer reads each of a customer's deals at once (one per deal), so a customer with six or more
+ * deals locked it up. Four leaves two connections for the poll and the replies; calls beyond that
+ * wait their turn, in order.
+ */
+export const API_SLOTS = 4;
+let inFlight = 0;
+const queued = [];
+async function inSlot(call) {
+  if (inFlight >= API_SLOTS) await new Promise((go) => queued.push(go));
+  inFlight++;
+  try {
+    return await call();
+  } finally {
+    inFlight--;
+    queued.shift()?.();
+  }
+}
+
 // Share only reads that are still running. Completed data is never cached, and a
 // mutation separates reads made before it from its post-save refresh.
 const pendingReads = new Map();
@@ -77,23 +102,27 @@ export function request(path, payload, { fresh = false } = {}) {
 async function sendRequest(path, payload) {
   // Every call names this tab, so in relay mode the SAP calls it causes come back to this tab
   // to carry (src/sap/tunnel.js); otherwise the server ignores it.
-  const r = await apiFetch(path, {
-    ...(payload
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
-          body: JSON.stringify(payload),
-        }
-      : { headers: { [TAB_HEADER]: TAB_ID } }),
+  // The body is read inside the slot: a connection is free only once its answer is read.
+  const [r, d] = await inSlot(async () => {
+    const res = await apiFetch(path, {
+      ...(payload
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
+            body: JSON.stringify(payload),
+          }
+        : { headers: { [TAB_HEADER]: TAB_ID } }),
+    });
+    /* An empty or non-JSON body (the LAS server down behind the dev proxy, or a gateway
+       error page) must surface as a readable message, not a JSON parse error. */
+    let body;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    return [res, body];
   });
-  /* An empty or non-JSON body (the LAS server down behind the dev proxy, or a gateway
-     error page) must surface as a readable message, not a JSON parse error. */
-  let d;
-  try {
-    d = await r.json();
-  } catch {
-    d = null;
-  }
   if (!r.ok) {
     const e = new Error(
       d?.error ||
@@ -116,13 +145,15 @@ async function sendRequest(path, payload) {
 
 /* A file the server passes through (a portal application's document), as a Blob; a failure
    throws an Error with the server's message, as request() does. */
-export async function requestFile(path) {
-  const r = await apiFetch(path, { headers: { [TAB_HEADER]: TAB_ID } });
-  if (!r.ok) {
-    const d = await r.json().catch(() => null);
-    const e = new Error(d?.error || httpFailureMessage(r.status));
-    e.status = r.status;
-    throw e;
-  }
-  return r.blob();
+export function requestFile(path) {
+  return inSlot(async () => {
+    const r = await apiFetch(path, { headers: { [TAB_HEADER]: TAB_ID } });
+    if (!r.ok) {
+      const d = await r.json().catch(() => null);
+      const e = new Error(d?.error || httpFailureMessage(r.status));
+      e.status = r.status;
+      throw e;
+    }
+    return r.blob();
+  });
 }

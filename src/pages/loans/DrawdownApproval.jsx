@@ -29,7 +29,6 @@ import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { repaymentTypeName } from "./drawdownCodes.js";
-import { RepaymentScheduleEditor, scheduleEntries } from "./RepaymentSchedule.jsx";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -133,36 +132,9 @@ function DrawdownApprovalBody({ d, canDecide }) {
           Pushback ask for theirs). */}
       <ApprovalTabs
         label="Drawdown Details"
-        /* The principal repayment (human, 2026-11-06): what SAP will build, or the maker's rows.
-           The checker's approval only (human, 2026-11-13): the View Drawdown pop-up of the List
-           of Drawdowns (and the read-only Drawdown List report) has no Principal Repayment
-           Schedule tab, just Drawdown Details and Fees & Charges. */
-        extra={canDecide && {
-          title: "Principal Repayment Schedule",
-          content: (
-            <section className="detail-section">
-              <h3>Principal Repayment Schedule{d.repaymentType ? ` (${repaymentTypeName(d.repaymentType)})` : ""}</h3>
-              <div className="detail-section-body">
-                {d.repaymentType ? (
-                  <RepaymentScheduleEditor
-                    interest={{ rate: Number(d.rate) || 0, frequency: d.frequency, calcMethod: d.interestCalc, category: d.interestCategory }}
-                    type={d.repaymentType}
-                    frequency={d.repaymentFreq}
-                    amount={Number(d.amount) || 0}
-                    rate={Number(d.rate) || 0}
-                    startDate={d.startDate}
-                    endDate={d.endDate}
-                    entries={scheduleEntries(d.schedule)}
-                    onChange={() => {}}
-                    readOnly
-                  />
-                ) : (
-                  <p className="panel-note">No principal repayment type is recorded on this drawdown.</p>
-                )}
-              </div>
-            </section>
-          ),
-        }}
+        /* No Principal Repayment Schedule tab (human, 2026-11-13): neither the View Drawdown
+           pop-up of the List of Drawdowns nor the checker's approval shows it, just Drawdown
+           Details and Fees & Charges. The Principal Repayment Type stays in the details. */
         details={
         <div className="dd-cols">
           <div className="dd-col">

@@ -116,20 +116,20 @@ test("checker's drawdown approval: read-only cards, remarks to reject, the same 
   await until(() => value("Product Type")[0] === "23A – Loan Txn: LAS", "product type name");
   assert.deepEqual(value("Drawdown Amount"), ["10,000"]);
   assert.deepEqual(value("Start Date"), [dmy(p.startDate)]);
-  // The card's, and the Principal Repayment Schedule tab's interest details (human, 2026-11-11).
-  assert.deepEqual(value("Interest Rate"), ["9.25%", "9.25% a year"]);
+  // The card's interest details; no Principal Repayment Schedule tab repeats them (human, 2026-11-13).
+  assert.deepEqual(value("Interest Rate"), ["9.25%"]);
   // SAP's codes shown as their labels.
-  assert.deepEqual(value("Interest Frequency"), ["Monthly", "Monthly"]); // the card and the schedule tab, as the rate
+  assert.deepEqual(value("Interest Frequency"), ["Monthly"]);
   assert.deepEqual(value("Calculation Method"), ["ACT/366"]);
-  assert.deepEqual(value("Interest Category"), ["Fixed", "Fixed"]); // the card and the schedule tab
+  assert.deepEqual(value("Interest Category"), ["Fixed"]);
   assert.deepEqual(value("Month End"), ["Yes"]);
   // Read-only, and no remarks box in the view (human, 2026-11-05): it is asked for on Reject / Pushback.
   assert.equal(dialog().querySelectorAll(".dd-approval input").length, 0);
   assert.equal(dialog().querySelectorAll(".dd-approval textarea").length, 0);
-  // Three sub-tabs: Drawdown Details (open), Fees & Charges and Repayment Schedule (human, 2026-11-06).
-  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges", "Principal Repayment Schedule"]);
-  assert.ok(panel("Principal Repayment Schedule").hidden);
-  assert.match(panel("Principal Repayment Schedule").textContent, /Principal Repayment Schedule \(Bullet\)Bullet: the whole principal of 10,000 is repaid on the end date/);
+  // Two sub-tabs: Drawdown Details (open) and Fees & Charges; the Principal Repayment Schedule
+  // tab is removed from the checker's approval too (human, 2026-11-13).
+  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges"]);
+  assert.doesNotMatch(dialog().textContent, /Principal Repayment Schedule/);
   assert.equal(tab("Drawdown Details").getAttribute("aria-selected"), "true");
   assert.ok(!panel("Drawdown Details").hidden && panel("Fees & Charges").hidden);
   assert.ok(panel("Drawdown Details").textContent.includes("Interest Details"));
