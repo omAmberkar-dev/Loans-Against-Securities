@@ -252,7 +252,7 @@ export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew,
   return (
     <Panel title={again ? "Request resubmitted" : "Request sent"} subtitle={again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."} className="vr-section">
       <div className="vr-body vr-success">
-        <Illustration name="success" size={120} label="Customer request saved in SAP" />
+        <Illustration name="success" size={72} label="Customer request saved in SAP" />
         <p className="vr-success-label">Customer RAQ No.</p>
         <p className="vr-success-id">{result.requestId}</p>
         <dl className="vr-review">

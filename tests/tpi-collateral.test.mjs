@@ -56,6 +56,14 @@ test("the body is the user's shape, every value from the application, nothing el
   assert.deepEqual(Object.keys(body), ["CompanyCode", "SanctionNo", "CustomerNo", "CustomerName", "Collateral"]);
 });
 
+test("CustomerNo is always SAP's ten-digit partner, however T001 holds it", () => {
+  // T001 can hold the partner without its leading zero (700000709); TPI compares CustomerNo as
+  // text and refused added collateral with 409 "already exists for a different … CustomerNo"
+  // when the first pledge had sent 0700000709 (2026-11-13).
+  const { body } = buildTpiCollateralRequest(app({ ...ROW, CustomerCode: "700000461" }), { dematOf: () => DEMAT.dematId });
+  assert.equal(body.CustomerNo, "0700000461");
+});
+
 test("each line carries its own ISIN and demat number; by default the customer's demat on every line", () => {
   const row = {
     ...ROW,
