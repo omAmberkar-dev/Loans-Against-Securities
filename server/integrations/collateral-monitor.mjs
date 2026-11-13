@@ -51,6 +51,7 @@ import {
 import { shortfallEmail, shortfallEmailMissing } from "../services/shortfall-email.mjs";
 import { acquireLock, readStore, storeFile, writeStore } from "../workspace/collateral-monitoring-store.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { bookFromSap, bookOfParts, readBook } from "./collateral-book.mjs";
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
@@ -66,6 +67,7 @@ const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
 const IST_MS = 5.5 * 3600 * 1000;
 const istTime = (ms) => new Date(ms + IST_MS).toISOString().slice(11, 16);
 const SYSTEM = { username: "system" };
+export { bookFromSap, bookOfParts, readBook };
 export const RUN_STATUS = { running: "Running", completed: "Completed", partial: "Completed with failures", failed: "Failed", interrupted: "Interrupted" };
 const DONE = new Set([RUN_STATUS.completed, RUN_STATUS.partial]);
 /* The day's completed run, if any: one that went through every loan with TPI and FSDB read. A run
@@ -84,31 +86,6 @@ export function readMonitoringConfig() {
 export const emailsEnabled = (env = process.env) => text(env.COLLATERAL_MONITOR_EMAILS).toLowerCase() === "on";
 /* Whether a notice could leave LAS: SMTP set up, or the tests' JSON transport. */
 const transportReady = () => mailMode() === "json" || smtpConfigured();
-
-/* The loans to monitor from SAP's rows already read (the pure half, for the tests): the workspace,
-   the collateral master, every T008 due, the flow types and the GST flow types. */
-export function bookFromSap({ s, securities, dues, types = new Map(), gst = {}, date }) {
-  const { schedule } = financeOf({ partner: "", s, flows: [], types, gst, dues: dues.map(dueRow), receipts: null, history: null, today: date });
-  const master = new Map((securities || []).map((m) => [unpadded(m.securityClass), m]));
-  return { loans: loansOf(s, schedule, date, exposureOf), masterOf: (cls) => master.get(unpadded(cls)) || null };
-}
-
-/* SAP's half: the loans to monitor, as of `date`, and the collateral master by class. */
-export async function readBook({ date }) {
-  const s = await loadWorkspace();
-  const dues = await readAll(sapService("lasAllocation"), ALLOCATION_SET, "", "dues");
-  const types = await readFlowTypes(sapService("trmMaster")).catch((e) => {
-    console.error(`COLLATERAL_MONITOR_FLOW_TYPES_FAILED ${e.message}`);
-    return new Map();
-  });
-  let gst = {};
-  try {
-    gst = gstTypesOf(sapService("lasAllocation"));
-  } catch {
-    // No GST flow types configured: GST dues read as fees, which count the same.
-  }
-  return bookFromSap({ s, securities: s.sapRows?.securities, dues, types, gst, date });
-}
 
 /* FSDB's prices of the ISINs: { rates, unavailable, error }. */
 async function pricesOf(isins, { prices = fsdbRates, now }) {

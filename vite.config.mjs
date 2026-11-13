@@ -28,6 +28,7 @@ const BROWSER = {
   "server/integrations/mailer.mjs": "src/local-api/browser/mailer.js",
   "server/integrations/notifications.mjs": "src/local-api/browser/notifications.js",
   "server/integrations/tpi-pledging.mjs": "src/local-api/browser/tpi-pledging.js",
+  "server/integrations/collateral-valuation.mjs": "src/local-api/browser/collateral-valuation.js",
 };
 const swaps = new Map(Object.entries(BROWSER).map(([from, to]) => [at(from), path.resolve(root, to)]));
 const NODE = { fs: "src/local-api/node/fs.js", crypto: "src/local-api/node/crypto.js", url: "src/local-api/node/url.js" };

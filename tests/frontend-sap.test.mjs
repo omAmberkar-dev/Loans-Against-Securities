@@ -110,3 +110,26 @@ test("the browser versions of the server's Node-only modules exist, and the page
   for (const to of ["src/local-api/node/fs.js", "src/local-api/node/crypto.js", "src/local-api/node/url.js"]) assert.ok(existsSync(to), to);
   assert.match(readFileSync("index.html", "utf8"), /src="\/src\/local-api\/install\.js"[\s\S]*src="\/src\/main\.jsx"/, "the runner is installed before the app starts");
 });
+
+test("Limit Monitoring's live valuation: the SAP read is the frontend's; TPI and FSDB the backend's (POST live-value)", () =>
+  withTransport("relay", async () => {
+    assert.equal(isSapRoute("GET", "/api/collateral-monitoring/live"), true, "the loan book is read from SAP in the browser");
+    assert.equal((await call("GET", "/api/collateral-monitoring/live")).status, 410, "never by the backend");
+    assert.equal(isSapRoute("POST", "/api/collateral-monitoring/live-value"), false);
+    const missing = await call("POST", "/api/collateral-monitoring/live-value", { body: {} });
+    assert.equal(missing.status, 400);
+    assert.match(missing.body.error, /loan book read from SAP is missing/);
+    // An empty book is valued without reading SAP: nothing to price, no loans.
+    const empty = await call("POST", "/api/collateral-monitoring/live-value", { body: { loans: [], securities: [] } });
+    assert.equal(empty.status, 200, JSON.stringify(empty.body));
+    assert.deepEqual(empty.body.loans, []);
+  }));
+
+test("a loan book sent as JSON is whole again: the collateral master looked up by class, leading zeros or not", async () => {
+  const { bookOfParts } = await import("../server/integrations/collateral-book.mjs");
+  const book = bookOfParts(JSON.parse(JSON.stringify({ loans: [{ key: "9990/1" }], securities: [{ securityClass: "000123", isin: "INE1" }] })));
+  assert.equal(book.masterOf("123").isin, "INE1");
+  assert.equal(book.masterOf("0123").isin, "INE1");
+  assert.equal(book.masterOf("999"), null);
+  assert.equal(book.loans.length, 1);
+});

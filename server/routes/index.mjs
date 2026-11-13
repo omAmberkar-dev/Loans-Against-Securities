@@ -15,7 +15,7 @@ import { health } from "../controllers/health.controller.mjs";
 import { getSapConfig, getSapTunnel, getSapTunnelPoll, postSapTunnelReply } from "../controllers/sap-config.controller.mjs";
 import { getPledging } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
-import { getCollateralMonitoring, getLiveValuation, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
+import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { postJobsCatchUp } from "../controllers/jobs.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
@@ -73,8 +73,9 @@ export const routes = [
   // Collateral shortfall monitoring (collateral-monitoring.controller.mjs): the events and runs
   // the daily run keeps, and Run now (checker only, under the scheduler's lock).
   { method: "GET", path: "/api/collateral-monitoring", handler: getCollateralMonitoring },
-  // Limit Monitoring's valuation now: read only (no email, nothing stored), kept 60 s.
-  { method: "GET", path: "/api/collateral-monitoring/live", handler: getLiveValuation },
+  // Limit Monitoring's valuation now, of the loan book the frontend read from SAP: TPI and FSDB here
+  // (GET /api/collateral-monitoring/live is the frontend's: routes/sap-routes.mjs).
+  { method: "POST", path: "/api/collateral-monitoring/live-value", handler: postLiveValue },
   { method: "POST", path: "/api/collateral-monitoring/run", handler: postCollateralMonitoringRun },
   // Limit monitoring's end-of-day alerts (limit-monitoring.controller.mjs): the EOD days and alerts
   // kept, and Run EOD check (checker only, after the run time, under the run's lock).
