@@ -53,11 +53,14 @@ export default defineConfig(({ mode }) => {
   const fePort = /^\d+$/.test(String(env.FE_PORT || "")) ? Number(env.FE_PORT) : 3016;
   const apiPort = /^\d+$/.test(String(env.PORT || "")) ? Number(env.PORT) : 3017;
   const page = { host: "127.0.0.1", port: fePort, strictPort: true };
+  /* Deployment packages made beside the project (dist/, dist.zip, las-backend.zip) are not the app's
+     sources: a zip still being written is locked, and watching it stopped the dev server (EBUSY). */
+  const watch = { ignored: ["**/*.zip", "**/dist/**"] };
   return {
     plugins: [browserModules(), react()],
     // The local backend's port, for a page opened on this machine (src/api/base.js).
     define: { __LAS_LOCAL_API_PORT__: JSON.stringify(String(apiPort)) },
-    server: page,
+    server: { ...page, watch },
     preview: page,
   };
 });
