@@ -68,7 +68,7 @@ function config(fake) {
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
       services: { lasSanc: svc, trmSecClass: svc, trmMaster: svc },
     }),
   );
@@ -88,7 +88,7 @@ const sapAnswers = (payload, url, method) => {
   return method === "DELETE" ? { status: 204 } : { status: 200, body: bond("200300", payload) };
 };
 async function live(fn, options) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   held = [];
   const fake = await startFakeSap({
     sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES, Bond: heldSet("Bond"), InvestmentCertificate: heldSet("InvestmentCertificate") },

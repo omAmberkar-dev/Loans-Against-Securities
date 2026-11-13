@@ -93,11 +93,11 @@ const t009Sap = await startFakeSap({
 });
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-"));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test";
+process.env.FourthSignal@0508 ||= "test";
 writeFileSync(
   process.env.SAP_SERVICES_CONFIG,
   JSON.stringify({
-    auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+    auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "FourthSignal@0508" } },
     services: {
       bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
       bpSiAuth: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },

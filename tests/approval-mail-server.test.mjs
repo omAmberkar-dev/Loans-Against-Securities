@@ -45,7 +45,8 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
     BusinessPartner: "0700000121",
     TransactionNo: "",
     ProductType: "23A",
-    StartDate: "2026-10-16",
+    // Today or later: SAP contracts the deal on the day it is approved (irate.mjs, 2026-11-13).
+    StartDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
     EndDate: "2027-04-16",
     DrawdownAmount: 1000,
     Currency: "INR",
@@ -125,7 +126,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
   await writeFile(
     services,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
       services: {
         bp: svc,
         lasSanc: svc,
@@ -144,7 +145,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
   );
   const server = await startServer({
     SAP_SERVICES_CONFIG: services,
-    SAP_DS4_100_NIIF_PASSWORD: "secret",
+    FourthSignal@0508: "secret",
     MAIL_TRANSPORT: "json",
     MAIL_BCC: "om.a@fourthsignal.com, omamberkar08@gmail.com",
     SMTP_HOST: "",

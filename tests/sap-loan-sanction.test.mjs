@@ -57,7 +57,7 @@ function config(fake) {
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
       services: { lasSanc: svc, trmSecClass: svc, lasSanction: svc, trmFac: svc },
     }),
   );
@@ -69,7 +69,7 @@ const answers = (payload, url, method) =>
     ? { status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3", "@odata.etag": ETAG } }
     : { status: method === "DELETE" ? 204 : 200, body: {} };
 async function live(fn, options) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap({ sets, respond: answers, ...options });
   try {
     await fn(fake, config(fake));

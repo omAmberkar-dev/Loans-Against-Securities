@@ -11,13 +11,13 @@
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
       "user": "FS_DEV",
-      "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
+      "passwordEnv": "FourthSignal@0508"
     },
     "sap-ds4-las": {
       "kind": "basic",
       "systemId": "DS4_100_NIIF",
       "user": "FS_DEV",
-      "passwordEnv": "SAP_DS4_100_NIIF_PASSWORD"
+      "passwordEnv": "FourthSignal@0508"
     }
   },
   "services": {

@@ -89,7 +89,7 @@ function config(fake, lasSanction = {}) {
   writeFileSync(
     file,
     JSON.stringify({
-      auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
+      auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } },
       services: { bp: svc, lasSanc: svc, trmFac: svc, trmSecClass: svc, lasSanction: { ...svc, defaults: lasSanction }, trmDealItem: svc, lasFee: svc, trmSecDeal: { ...svc, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3" } } },
     }),
   );
@@ -126,7 +126,7 @@ const settlePosts = (fake) => (fake.state.requests || []).filter((r) => r.path.e
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
 async function live(fn, options) {
   heldLines = [];
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap({ sets: lists, respond: created, ...options });
   try {
     await fn(fake, config(fake, options?.lasSanction));

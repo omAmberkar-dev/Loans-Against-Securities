@@ -159,7 +159,7 @@ test("relay transport: a timeout says so", async (t) => {
 /* ---- GET /api/sap-config ---- */
 test("sap-config: paths, client and defaults only; never the SAP host, the user or the password variable", () => {
   const services = new Map([
-    ["lasDrawdown", { key: "lasDrawdown", base: "https://vhnlqds4ap01.sap.niififl.in:44300" + PATH, client: "100", timeoutMs: 30000, defaults: { StatusProperty: "Status" }, user: "FS_DEV", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD", authHeader: "Basic secret" }],
+    ["lasDrawdown", { key: "lasDrawdown", base: "https://vhnlqds4ap01.sap.niififl.in:44300" + PATH, client: "100", timeoutMs: 30000, defaults: { StatusProperty: "Status" }, user: "FS_DEV", passwordEnv: "FourthSignal@0508", authHeader: "Basic secret" }],
   ]);
   const c = browserSapConfig({ services, env: { SAP_TRANSPORT: "relay" } });
   const text = JSON.stringify(c);

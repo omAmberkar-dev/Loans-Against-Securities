@@ -18,7 +18,7 @@ const maker = { username: "maker", role: "maker" };
 const DD_ROW = "LasDrawdown(CompanyCode='9990',SrNo='10000070')";
 
 async function live({ failFee } = {}, fn) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   let drawdown = null;
   const fake = await startFakeSap({
     sets: { [DD_ROW]: () => (drawdown ? { status: 200, body: { ...drawdown, "@odata.etag": 'W/"dd"' } } : { status: 404, body: { error: { message: "Not found" } } }) },
@@ -38,7 +38,7 @@ async function live({ failFee } = {}, fn) {
   });
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-fee-test-")), "sap-services.json");
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 1000, base: fake.base };
-  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasDrawdown: svc, lasFee: svc } }));
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } }, services: { lasDrawdown: svc, lasFee: svc } }));
   try {
     await fn({ fake, cfg: file, writes: () => (fake.state.requests || []).map((r) => `${r.method} ${r.path.split("/").pop()}`), drawdownRow: () => drawdown });
   } finally {

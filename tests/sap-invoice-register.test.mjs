@@ -78,8 +78,8 @@ async function fakeRegister({ refuse = null, noNumber = false } = {}) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}/sap/opu/odata4/sap/zfs_sb_lasinvoice_o4_api/srvd_a2x/sap/zfs_sd_lasinvoice/0001`;
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-inv-")), "sap-services.json");
-  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasInvoice: { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 2000, base } } }));
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } }, services: { lasInvoice: { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 2000, base } } }));
+  process.env.FourthSignal@0508 = "secret";
   const service = loadServices(file).get("lasInvoice");
   return { service, rows, calls, close: () => new Promise((r) => server.close(r)) };
 }

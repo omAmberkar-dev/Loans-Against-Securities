@@ -1,10 +1,10 @@
-import { createSession, deleteSession } from "../workspace/sessions.mjs";
+import { deleteSession, issueSession } from "../workspace/sessions.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { SESSION_COOKIE } from "../middleware/auth.mjs";
 import { isAllowedOrigin } from "../middleware/cors.mjs";
 import { throttleLogin } from "../middleware/login-throttle.mjs";
-import { credentialsValid, newSessionToken, ROLES } from "../services/auth.mjs";
+import { credentialsValid, ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const SESSION_HOURS = 8;
@@ -33,8 +33,8 @@ export async function login({ req, res }) {
   if (typeof b.password !== "string" || !b.password) throw new DomainError("Enter your password.", 400, { field: "password" });
   if (!credentialsValid(username, b.password))
     throw new DomainError(`Wrong password for user ${username}. Check Caps Lock and try again.`, 401, { field: "password" });
-  const token = newSessionToken();
-  createSession(token, username, Date.now() + SESSION_HOURS * 3600000);
+  // A signed token any instance can check, after a restart too (workspace/sessions.mjs).
+  const token = issueSession(username, Date.now() + SESSION_HOURS * 3600000);
   return sendJson(
     res,
     200,

@@ -215,7 +215,7 @@ function fakeSapConfig(fake) {
           kind: "basic",
           systemId: "TEST",
           user: "test",
-          passwordEnv: "SAP_DS4_100_NIIF_PASSWORD",
+          passwordEnv: "FourthSignal@0508",
         },
       },
       services: {
@@ -234,8 +234,8 @@ function fakeSapConfig(fake) {
 }
 
 test("there is no simulation: without SAP configured, an approval is refused, not faked", async () => {
-  const saved = process.env.SAP_DS4_100_NIIF_PASSWORD;
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  const saved = process.env.FourthSignal@0508;
+  delete process.env.FourthSignal@0508;
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -244,12 +244,12 @@ test("there is no simulation: without SAP configured, an approval is refused, no
       /SAP is not configured/,
     );
   } finally {
-    if (saved !== undefined) process.env.SAP_DS4_100_NIIF_PASSWORD = saved;
+    if (saved !== undefined) process.env.FourthSignal@0508 = saved;
   }
 });
 
 test("prepareCommand is a no-op for every other action, even in live mode", async () => {
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  delete process.env.FourthSignal@0508;
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -265,7 +265,7 @@ test("prepareCommand is a no-op for every other action, even in live mode", asyn
 });
 
 test("live mode without a password refuses rather than falling back", async () => {
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  delete process.env.FourthSignal@0508;
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
@@ -277,14 +277,14 @@ test("live mode without a password refuses rather than falling back", async () =
           "customerOpsApprove",
           { id: c.id },
         ),
-      /not configured|SAP_DS4_100_NIIF_PASSWORD/i,
+      /not configured|FourthSignal@0508/i,
     );
   } finally {
   }
 });
 
 test("a second concurrent approval is refused while one is in flight", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap({ hangPost: true });
   const configPath = fakeSapConfig(fake);
   try {
@@ -307,12 +307,12 @@ test("a second concurrent approval is refused while one is in flight", async () 
     assert.equal(fake.state.posts.length, 0, "the hung write never resolves into state.posts");
   } finally {
     await fake.close();
-    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    delete process.env.FourthSignal@0508;
   }
 });
 
 test("a customer linked from a loan application adopts its business partner without a POST", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -324,7 +324,7 @@ test("a customer linked from a loan application adopts its business partner with
     assert.equal(fake.state.writes, 0, "a linked customer must never create a second partner");
   } finally {
     await fake.close();
-    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    delete process.env.FourthSignal@0508;
   }
 });
 
@@ -335,7 +335,7 @@ test("a customer linked from a loan application adopts its business partner with
  * these reached SAP before the fix.
  */
 test("an unauthorised role is refused before anything reaches SAP", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -357,12 +357,12 @@ test("an unauthorised role is refused before anything reaches SAP", async () => 
     assert.equal(fake.state.writes, 0, "no SAP write for an unauthorised caller");
   } finally {
     await fake.close();
-    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    delete process.env.FourthSignal@0508;
   }
 });
 
 test("the maker or checker of a customer cannot also approve it into SAP", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -385,12 +385,12 @@ test("the maker or checker of a customer cannot also approve it into SAP", async
     assert.equal(fake.state.writes, 0, "no SAP write when four eyes are not satisfied");
   } finally {
     await fake.close();
-    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    delete process.env.FourthSignal@0508;
   }
 });
 
 test("a pre-upgrade workspace is migrated before prepareCommand judges the status", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -427,6 +427,6 @@ test("a pre-upgrade workspace is migrated before prepareCommand judges the statu
     );
   } finally {
     await fake.close();
-    delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+    delete process.env.FourthSignal@0508;
   }
 });

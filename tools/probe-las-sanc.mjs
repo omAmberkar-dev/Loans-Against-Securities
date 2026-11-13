@@ -6,7 +6,7 @@
  *
  *   node --env-file-if-exists=.env tools/probe-las-sanc.mjs
  *
- * Needs the NIIF VPN tunnel and SAP_DS4_100_NIIF_PASSWORD, like every live call.
+ * Needs the NIIF VPN tunnel and FourthSignal@0508, like every live call.
  */
 import { request } from "node:https";
 import { loadServices, sapRequest } from "../server/integrations/sap/client.mjs";

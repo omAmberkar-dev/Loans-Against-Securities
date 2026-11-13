@@ -98,12 +98,12 @@ test("a refused settlement is logged and settled on the next sweep", async (t) =
 
 test("auto-settle is off when switched off or when SAP is not configured", () => {
   assert.equal(startDrawdownSettler({ env: { DRAWDOWN_AUTO_SETTLE: "off" }, log: quiet() }), null);
-  const saved = process.env.SAP_DS4_100_NIIF_PASSWORD;
-  delete process.env.SAP_DS4_100_NIIF_PASSWORD;
+  const saved = process.env.FourthSignal@0508;
+  delete process.env.FourthSignal@0508;
   try {
     assert.equal(startDrawdownSettler({ env: {}, log: quiet() }), null);
   } finally {
-    if (saved !== undefined) process.env.SAP_DS4_100_NIIF_PASSWORD = saved;
+    if (saved !== undefined) process.env.FourthSignal@0508 = saved;
   }
 });
 

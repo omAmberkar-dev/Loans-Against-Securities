@@ -87,13 +87,13 @@ test("SAP's 401 logon page says the logon was refused, and what to check, never 
   try {
     resetSession(fake.service.key);
     // As loadServices sets them: the user and the .env variable, both top-level and as logon.
-    const logon = { user: "FS_DEV", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" };
+    const logon = { user: "FS_DEV", passwordEnv: "FourthSignal@0508" };
     const service = { ...fake.service, ...logon, logon };
     const res = await sapRequest(service, "GET", "FlowType", "$top=1");
     assert.equal(res.status, 401);
     assert.equal(
       res.body.error.message.value,
-      "SAP login failed: SAP rejected the password for SAP user FS_DEV (HTTP 401). Correct SAP_DS4_100_NIIF_PASSWORD in .env and restart the LAS server. Do not retry with the same password: SAP locks the user after repeated failures.",
+      "SAP login failed: SAP rejected the password for SAP user FS_DEV (HTTP 401). Correct FourthSignal@0508 in .env and restart the LAS server. Do not retry with the same password: SAP locks the user after repeated failures.",
     );
     assert.doesNotMatch(JSON.stringify(res.body), /vhnlqds4ap01|Anmeldung/);
   } finally {

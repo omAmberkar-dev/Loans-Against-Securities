@@ -12,7 +12,7 @@ import { odataErrorMessage } from "../server/integrations/sap/sap-core.mjs";
  * login stops every call from every tab.
  */
 const TECH = "Basic " + Buffer.from("FS_DEV:from-env").toString("base64");
-const SERVICE = { key: "lasReceipt", base: "https://sap.invalid:44300/sap/opu/odata4/x/0001", client: "100", timeoutMs: 2000, user: "FS_DEV", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD", authHeader: TECH };
+const SERVICE = { key: "lasReceipt", base: "https://sap.invalid:44300/sap/opu/odata4/x/0001", client: "100", timeoutMs: 2000, user: "FS_DEV", passwordEnv: "FourthSignal@0508", authHeader: TECH };
 function tab(tabId, username = "maker") {
   const req = new EventEmitter();
   const events = [];
@@ -85,7 +85,7 @@ test("tunnel: SAP refusing the .env login stops every SAP call from every tab, w
   tunnelReply(a.user, { tab: "tab-unit-0004", id: call.id, status: 401, raw: "<html>Anmeldung fehlgeschlagen</html>" });
   const r = await read;
   assert.equal(r.status, 401);
-  assert.match(odataErrorMessage(r.body), /SAP rejected the password for SAP user FS_DEV.*SAP_DS4_100_NIIF_PASSWORD/);
+  assert.match(odataErrorMessage(r.body), /SAP rejected the password for SAP user FS_DEV.*FourthSignal@0508/);
   assert.match(tunnelLoginRefused(), /Every SAP call is stopped/);
   // Another user's tab: refused at once, nothing sent down its line.
   const b = tab("tab-unit-0005", "checker");

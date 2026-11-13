@@ -54,7 +54,7 @@ async function setup(t) {
       SAP_TRANSPORT: "relay",
       SAP_RELAY_URL: relayUrl,
       SAP_JOB_RELAY_URL: "",
-      SAP_DS4_100_NIIF_PASSWORD: "technical-user-password",
+      FourthSignal@0508: "technical-user-password",
       SAP_SERVICES_CONFIG: services,
       SAP_TRACE: "",
       DRAWDOWN_AUTO_SETTLE: "off",

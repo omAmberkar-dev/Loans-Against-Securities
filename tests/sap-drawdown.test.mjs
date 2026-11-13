@@ -20,12 +20,12 @@ function config(fake) {
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base };
   writeFileSync(
     file,
-    JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasDrawdown: svc } }),
+    JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } }, services: { lasDrawdown: svc } }),
   );
   return file;
 }
 async function live(fn, respond) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const fake = await startFakeSap({ respond });
   try {
     await fn(fake, config(fake));
@@ -198,7 +198,7 @@ test("the checker's drawdowns are SAP's rows: values for the keys, SAP's facilit
  * requestDecide return and never ran: SAP kept the row at 04 and the drawdown stayed Reversed.
  */
 test("a resubmitted drawdown is PATCHed back to Pending (Status 01) on its own SAP row", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.FourthSignal@0508 = "secret";
   const rowPath = (name) => String(name).startsWith("LasDrawdown(");
   const fake = await startFakeSap({
     // The row's GET: still returned by the checker (04), with its ETag.
@@ -208,7 +208,7 @@ test("a resubmitted drawdown is PATCHed back to Pending (Status 01) on its own S
   try {
     const file = path.join(mkdtempSync(path.join(tmpdir(), "las-dd-test-")), "sap-services.json");
     const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 300, base: fake.base, defaults: { StatusProperty: "Status", RemarksProperty: "Remark" } };
-    writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasDrawdown: svc } }));
+    writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "FourthSignal@0508" } }, services: { lasDrawdown: svc } }));
     const s = seed();
     const p = sapSanction(s);
     s.requests.push({ id: "9990/20000007", type: "Drawdown", proposalId: p.id, amount: 30000, terms: {}, status: "Reversed", reason: "Wrong end date", sapSrNo: "20000007", createdAt: "2026-11-02" });
