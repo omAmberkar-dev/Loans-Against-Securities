@@ -43,7 +43,7 @@ export function createRelayTransport({ relayUrl = "http://localhost:3001", fetch
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     let res;
     try {
-      res = await fetch(url, { method, headers, body, mode: "cors", credentials: "omit", cache: "no-store", signal: ctl.signal });
+      res = await fetch(url, { method, headers, body, mode: "cors", credentials: "omit", cache: "no-store", signal: ctl.signal, ...(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(url) ? { targetAddressSpace: "loopback" } : {}) });
     } catch (e) {
       // The browser's own words (e.g. "Failed to fetch"), so a blocked request can be told from a stopped relay.
       throw Object.assign(new Error(e?.name === "AbortError" ? `timed out after ${timeoutMs}ms` : `${e?.name || "Error"}: ${e?.message || "no answer"}`), {

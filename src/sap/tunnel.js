@@ -5,7 +5,9 @@
  * sends it to SAP through the SAP local relay on this laptop, then hands the answer back. The call
  * comes with the SAP login the server uses (.env); nothing of it is kept here.
  *
- *   line     EventSource /api/sap-tunnel?tab=<TAB_ID> (it reconnects by itself)
+ *   poll     GET /api/sap-tunnel/poll?tab=<TAB_ID> (long-poll, { calls: [...] }): looped, one poll
+ *            after another. Used instead of an EventSource line, which the Azure Functions custom
+ *            handler buffers (never delivers events). Retried every 3 s when it fails.
  *   a call   { id, method, path, headers, body, timeoutMs }: only a SAP path (/sap/…) is taken,
  *            to the relay's address; anything else is refused
  *   answer   POST /api/sap-tunnel/reply { tab, id, status, headers, raw | error, missingToken }
@@ -14,7 +16,8 @@ import { TAB_ID, TAB_HEADER } from "./tab.js";
 import { apiCredentials, apiUrl } from "../api/base.js";
 import { createRelayTransport } from "./relayTransport.js";
 
-let source = null;
+const RETRY_MS = 3000;
+let running = null; // the current poll loop's token; null when stopped
 let transport = null;
 let relayUrl = "";
 const status = { connected: false, calls: 0, listeners: new Set() };
@@ -54,28 +57,50 @@ async function carry(call) {
   }
 }
 
-/* Opens this tab's line (once); `cfg` is GET /api/sap-config's answer. */
+function setConnected(connected) {
+  status.connected = connected;
+  notify();
+}
+
+/* One poll after another while this token is the current one. A poll that fails (or is refused:
+   401 / 409) waits RETRY_MS before the next; a poll that answers goes on at once. */
+async function pollLoop(token) {
+  while (running === token) {
+    let ok = false;
+    try {
+      const res = await fetch(apiUrl(`/sap-tunnel/poll?tab=${encodeURIComponent(TAB_ID)}`), {
+        credentials: apiCredentials,
+        headers: { [TAB_HEADER]: TAB_ID },
+        cache: "no-store",
+      });
+      if (running !== token) return;
+      if (res.ok) {
+        const body = await res.json();
+        if (running !== token) return;
+        setConnected(true);
+        for (const call of body.calls || []) carry(call);
+        ok = true;
+      } else {
+        setConnected(false);
+      }
+    } catch {
+      if (running !== token) return;
+      setConnected(false);
+    }
+    if (!ok) await new Promise((r) => setTimeout(r, RETRY_MS));
+  }
+}
+
+/* Starts this tab's poll loop (once); `cfg` is GET /api/sap-config's answer. */
 export function startSapTunnel(cfg) {
-  if (source) return;
+  if (running) return;
   relayUrl = cfg.relayUrl;
   transport = createRelayTransport({ relayUrl });
-  source = new EventSource(apiUrl(`/sap-tunnel?tab=${encodeURIComponent(TAB_ID)}`), { withCredentials: apiCredentials === "include" });
-  source.addEventListener("open", () => ((status.connected = true), notify()));
-  source.addEventListener("error", () => ((status.connected = false), notify()));
-  source.addEventListener("sap", (e) => {
-    let call;
-    try {
-      call = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    carry(call);
-  });
+  running = {};
+  pollLoop(running);
 }
 
 export function stopSapTunnel() {
-  source?.close();
-  source = null;
-  status.connected = false;
-  notify();
+  running = null;
+  setConnected(false);
 }

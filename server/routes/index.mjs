@@ -7,7 +7,7 @@
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { health, sapConnectionStatus } from "../controllers/health.controller.mjs";
-import { getSapConfig, getSapTunnel, postSapTunnelReply } from "../controllers/sap-config.controller.mjs";
+import { getSapConfig, getSapTunnel, getSapTunnelPoll, postSapTunnelReply } from "../controllers/sap-config.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledging, getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
@@ -101,6 +101,8 @@ export const routes = [
   { method: "GET", path: "/api/sap-config", handler: getSapConfig },
   // SAP through the browser (SAP_TRANSPORT=relay): the tab's line (Server-Sent Events) and its answers.
   { method: "GET", path: "/api/sap-tunnel", handler: getSapTunnel },
+  // The same calls, long-polled, for hosts that buffer responses (Azure Functions): exact path match.
+  { method: "GET", path: "/api/sap-tunnel/poll", handler: getSapTunnelPoll },
   { method: "POST", path: "/api/sap-tunnel/reply", handler: postSapTunnelReply },
   { method: "GET", path: "/api/sap/fee-flow-types", handler: getFeeFlowTypes },
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },

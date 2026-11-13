@@ -11,6 +11,9 @@
  *             owned by the LAS user who opened it. Each SAP call goes down it as an "sap" event:
  *             { id, method, path (the SAP path and query, never the host), headers (with the
  *             technical user's authorization, no cookie), body, timeoutMs }
+ *   poll      GET /api/sap-tunnel/poll?tab=<id>  (long-poll, returns { calls: [...] }): the same
+ *             calls, in batches, for where responses are buffered (Azure Functions custom handler
+ *             never delivers Server-Sent Events). The browser polls it; the channel stays for others.
  *   reply     POST /api/sap-tunnel/reply { tab, id, status, headers, raw | error, refusal, sapUser,
  *             missingToken }: only the tab's own LAS user may answer for it
  *   request   an API request names its tab in the x-las-tab header; runInTab() makes every SAP call
@@ -89,6 +92,8 @@ function tunnelTransport(ctx) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           tab.pending.delete(id);
+          // Never hand a polled tab a call its caller has already given up on (a late SAP posting).
+          if (tab.queue) tab.queue = tab.queue.filter((c) => c.id !== id);
           reject(Object.assign(new Error(`no answer after ${timeoutMs}ms`), { code: "RELAY_TIMEOUT" }));
         }, timeoutMs + 5000);
         tab.pending.set(id, {
@@ -165,6 +170,69 @@ export function openTunnel({ req, res, url, user }) {
   for (const w of waiting.get(tabId) || []) w(tab);
   waiting.delete(tabId);
 }
+
+/* GET /api/sap-tunnel/poll?tab=<id>: the tab's calls, long-polled. A polled tab has no open line:
+   it is stale after POLL_STALE_MS without a poll (the sweep below closes it). */
+export const POLL_STALE_MS = 60000;
+const POLL_SWEEP_MS = 15000;
+
+function openPolledTab(tabId, username) {
+  const tab = {
+    tabId,
+    username,
+    sapUser: "",
+    refusal: "",
+    missingToken: "",
+    pending: new Map(),
+    queue: [],
+    waiter: null,
+    lastSeen: Date.now(),
+    polled: true,
+    write(event, data) {
+      if (event !== "sap") return;
+      tab.queue.push(data);
+      if (tab.waiter) tab.waiter(tab.queue.splice(0));
+    },
+    close(reason) {
+      if (tabs.get(tabId) === tab) tabs.delete(tabId);
+      for (const p of tab.pending.values()) p.reject(Object.assign(new Error(reason), { code: TAB_GONE }));
+      tab.pending.clear();
+      tab.queue.length = 0;
+      if (tab.waiter) tab.waiter([]);
+    },
+  };
+  tabs.set(tabId, tab);
+  for (const w of waiting.get(tabId) || []) w(tab);
+  waiting.delete(tabId);
+  return tab;
+}
+
+export function pollTunnel({ tabId, user, waitMs = 20000 }) {
+  if (!tabIdOk(tabId)) return Promise.resolve({ status: 400 });
+  let tab = tabs.get(tabId);
+  if (tab && tab.username !== user.username) return Promise.resolve({ status: 409 });
+  if (!tab || !tab.polled) {
+    tab?.close("replaced by a new connection");
+    tab = openPolledTab(tabId, user.username);
+  }
+  tab.lastSeen = Date.now();
+  tab.waiter?.([]); // a previous poll of this tab still waiting: it answers now, with nothing
+  if (tab.queue.length) return Promise.resolve({ status: 200, calls: tab.queue.splice(0) });
+  return new Promise((resolve) => {
+    const done = (calls) => {
+      clearTimeout(timer);
+      if (tab.waiter === done) tab.waiter = null;
+      resolve({ status: 200, calls });
+    };
+    const timer = setTimeout(() => done([]), waitMs);
+    tab.waiter = done;
+  });
+}
+
+const sweep = setInterval(() => {
+  for (const t of [...tabs.values()]) if (t.polled && !t.waiter && Date.now() - t.lastSeen > POLL_STALE_MS) t.close("the tab disconnected");
+}, POLL_SWEEP_MS);
+sweep.unref?.();
 
 /* POST /api/sap-tunnel/reply: a tab's answer to one call. */
 export const REPLY_LIMIT = 30 * 1024 * 1024;
