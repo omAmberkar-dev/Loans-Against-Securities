@@ -14,6 +14,7 @@ import { getPledging, getPledgingPreview, postPledgingInitiate } from "../contro
 import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
 import { getCollateralMonitoring, getLiveValuation, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
+import { postJobsCatchUp } from "../controllers/jobs.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
@@ -127,6 +128,8 @@ export const routes = [
   { method: "POST", path: "/api/limit-monitoring/eod/run", handler: postLimitMonitoringEodRun },
   // The report run's same-day alerts (human, 2026-11-11).
   { method: "POST", path: "/api/limit-monitoring/report-run", handler: postLimitReportRun },
+  // The scheduled SAP jobs, carried by a signed-in tab in relay mode (human, 2026-11-13).
+  { method: "POST", path: "/api/jobs/catch-up", handler: postJobsCatchUp },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },

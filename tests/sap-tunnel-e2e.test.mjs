@@ -136,17 +136,18 @@ test("relay mode: an API call's SAP reads go through the user's browser tab and 
   // At the relay: the technical user's login from .env.
   assert.ok(seen.length >= 1);
   assert.ok(seen.every((s) => s.authorization === SAP_USER), "the .env login");
-  assert.match(log.join(""), /scheduled jobs are OFF: no SAP_JOB_RELAY_URL/);
+  // The server never calls SAP itself: the jobs too go through a signed-in tab (2026-11-13).
+  assert.match(log.join(""), /the scheduled jobs too \(POST \/api\/jobs\/catch-up\); the server never calls SAP itself/);
 });
 
 test("relay mode: a call from no tab is refused in words (never sent to SAP), and only the tab's own LAS user may answer for it", async (t) => {
   const { base, relayUrl, seen, login } = await setup(t);
   const maker = await login("maker");
-  // No x-las-tab: no browser to carry it; no job relay either.
+  // No x-las-tab: no browser to carry it, and the server never calls SAP itself.
   const r = await fetch(`${base}/api/sap/fee-flow-types`, { headers: { Cookie: maker } });
   const body = await r.json();
   assert.ok(r.status >= 400);
-  assert.match(body.error, /SAP_JOB_RELAY_URL/);
+  assert.match(body.error, /SAP is reached only through a signed-in browser tab and its SAP local relay \(localhost:3001\), and this call had none/);
   assert.equal(seen.length, 0, "nothing reached the relay");
 
   // A tab named but never connected: said so after the wait (the page should be refreshed).

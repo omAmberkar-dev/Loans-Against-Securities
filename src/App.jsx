@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   getCurrentUser,
+  runDueJobs,
   getWorkspace,
   prefetchLookups,
   runCommand,
@@ -79,6 +80,9 @@ const routeOf = (hash) => {
 };
 const route = () => routeOf(location.hash.slice(1));
 
+/* How often a signed-in tab asks the server to run the SAP jobs that are due. */
+const JOBS_MS = 5 * 60 * 1000;
+
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null),
@@ -150,6 +154,17 @@ export function App() {
   useEffect(() => {
     if (user && sap.ready) reload();
   }, [user, sap.ready]);
+  /* The scheduled SAP jobs (drawdown auto-settle, the daily collateral run, the EOD limit check):
+     in relay mode the server never calls SAP itself, so a signed-in tab carries them (human,
+     2026-11-13): once its line is up, then every JOBS_MS while it is visible. Each job runs only
+     when due, under its own lock; a failure is the server's log's, never this screen's. */
+  useEffect(() => {
+    if (!user || !sap.ready || sap.cfg?.mode !== "relay") return;
+    const run = () => document.visibilityState === "visible" && runDueJobs().catch(() => {});
+    run();
+    const timer = setInterval(run, JOBS_MS);
+    return () => clearInterval(timer);
+  }, [user, sap.ready, sap.cfg?.mode]);
   /* Once the workspace is in, the pick lists are read in the background (endpoints.js), so the
      sanction and drawdown forms open without waiting on SAP (human, 2026-11-12). */
   const prefetched = useRef("");
