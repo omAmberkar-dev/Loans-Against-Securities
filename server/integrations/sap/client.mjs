@@ -150,14 +150,20 @@ function unreachableReasonFor(e){
   return 'The job runner could not reach SAP through its relay (network, VPN or timeout).';
 }
 
-/* The client for the call being made: the tab's, the job runner's, or SAP straight. */
+/* In relay mode the server never calls SAP itself (human, 2026-11-13: "All SAP calls through the
+   FE only ... all SAP calls via the relay running at 3001"): a call with no browser tab behind it
+   is refused in words, never sent from the server. The scheduled jobs are carried by a signed-in
+   tab instead (POST /api/jobs/catch-up, controllers/jobs.controller.mjs). */
+export const NO_TAB="SAP is reached only through a signed-in browser tab and its SAP local relay (localhost:3001), and this call had none. Open LAS in the browser and try again.";
+const noTab=createSapClient({async send(){throw Object.assign(new Error('no tab'),{code:'NO_TAB'});}},{unreachable:()=>NO_TAB});
+/* The client for the call being made: the tab's (relay mode), or SAP straight. */
 function clientNow(){
   if(!relayMode())return direct;
-  return tabClient(relayUrlForMessages())||jobClient;
+  return tabClient(relayUrlForMessages())||noTab;
 }
-/* Whether calls without a user (jobs, portal) can reach SAP: always outside relay mode; in it,
-   only with a job relay configured. The schedulers stay off otherwise (server/index.mjs). */
-export const jobsCanReachSap=()=>!relayMode()||!!jobRelayUrl();
+/* Whether calls without a user can reach SAP: only outside relay mode (server/index.mjs starts the
+   schedulers then); in relay mode the tabs carry the jobs. */
+export const jobsCanReachSap=()=>!relayMode();
 export const inUserTab=()=>!!currentTab();
 
 /**

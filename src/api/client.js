@@ -4,12 +4,9 @@
  */
 import { httpFailureMessage } from "../utils/messages.js";
 import { TAB_HEADER, TAB_ID } from "../sap/tab.js";
-import { apiCredentials, apiReady, apiUrl, useLocal } from "./base.js";
+import { apiCredentials, apiReady, apiUrl } from "./base.js";
 
-/* One call to the API, on the backend base.js chose (after its check). A local page whose hosted
-   backend fails at the network (down, or refusing this origin) switches to its own LAS server:
-   a read is sent again there; a write is not (it may have reached the hosted backend), so it
-   fails with a message and the user's next action goes to the local server. */
+/* One call to the API: always the hosted backend (base.js), never the page's own origin. */
 /* The session token, kept for this tab (sessionStorage) and sent as a Bearer header: the hosted API
    is another site, so the browser may refuse its session cookie as third-party (human,
    2026-11-13). Set on sign-in, cleared on sign-out or when the server no longer accepts it. */
@@ -34,13 +31,11 @@ export async function apiFetch(path, init = {}) {
   await apiReady;
   const token = stored();
   const headers = token ? { ...(init.headers || {}), Authorization: `Bearer ${token}` } : init.headers;
-  const go = () => fetch(apiUrl(path), { credentials: apiCredentials(), ...init, ...(headers && { headers }) });
   try {
-    return await go();
+    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, ...(headers && { headers }) });
   } catch (e) {
-    if (!(e instanceof TypeError) || !useLocal(e.message)) throw e;
-    if (String(init.method || "GET").toUpperCase() === "GET") return go();
-    throw new Error("The hosted LAS backend could not be reached, so this was not saved. This page now uses this machine's LAS server: try again.");
+    if (!(e instanceof TypeError)) throw e;
+    throw new Error("The LAS backend could not be reached (no network, or it does not allow this page's address). Try again shortly.");
   }
 }
 

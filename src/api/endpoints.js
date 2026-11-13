@@ -18,6 +18,8 @@ export const signIn = (username, password) =>
     keepSessionToken(r?.token);
     return r;
   });
+/* The scheduled SAP jobs, carried by this tab in relay mode (server/controllers/jobs.controller.mjs). */
+export const runDueJobs = () => request("/jobs/catch-up", {});
 export const signOut = () => request("/logout", {}).finally(() => keepSessionToken(""));
 
 // Workspace

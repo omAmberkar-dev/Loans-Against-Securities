@@ -101,13 +101,15 @@ function openTab(base, cookie, tabId, relayUrl, { replyCookie = cookie } = {}) {
           if (event !== "sap" || !data) continue;
           const call = JSON.parse(data);
           carried.push(call);
-          const r = await fetch(relayUrl + call.path, { method: call.method, headers: call.headers, body: call.body });
+          // A call still in flight when its test ends (the server already stopped) is dropped quietly.
+          const r = await fetch(relayUrl + call.path, { method: call.method, headers: call.headers, body: call.body }).catch(() => null);
+          if (!r) continue;
           const raw = await r.text();
           await fetch(`${base}/api/sap-tunnel/reply`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: replyCookie, "x-las-tab": tabId },
             body: JSON.stringify({ tab: tabId, id: call.id, status: r.status, headers: { "content-type": r.headers.get("content-type"), "x-csrf-token": r.headers.get("x-csrf-token") }, raw }),
-          });
+          }).catch(() => {});
         }
       });
     });
@@ -136,17 +138,18 @@ test("relay mode: an API call's SAP reads go through the user's browser tab and 
   // At the relay: the technical user's login from .env.
   assert.ok(seen.length >= 1);
   assert.ok(seen.every((s) => s.authorization === SAP_USER), "the .env login");
-  assert.match(log.join(""), /scheduled jobs are OFF: no SAP_JOB_RELAY_URL/);
+  // The server never calls SAP itself: the jobs too go through a signed-in tab (2026-11-13).
+  assert.match(log.join(""), /the scheduled jobs too \(POST \/api\/jobs\/catch-up\); the server never calls SAP itself/);
 });
 
 test("relay mode: a call from no tab is refused in words (never sent to SAP), and only the tab's own LAS user may answer for it", async (t) => {
   const { base, relayUrl, seen, login } = await setup(t);
   const maker = await login("maker");
-  // No x-las-tab: no browser to carry it; no job relay either.
+  // No x-las-tab: no browser to carry it, and the server never calls SAP itself.
   const r = await fetch(`${base}/api/sap/fee-flow-types`, { headers: { Cookie: maker } });
   const body = await r.json();
   assert.ok(r.status >= 400);
-  assert.match(body.error, /SAP_JOB_RELAY_URL/);
+  assert.match(body.error, /SAP is reached only through a signed-in browser tab and its SAP local relay \(localhost:3001\), and this call had none/);
   assert.equal(seen.length, 0, "nothing reached the relay");
 
   // A tab named but never connected: said so after the wait (the page should be refreshed).
@@ -226,4 +229,20 @@ test("relay mode: the app's own browser modules (the tab's line, the API client)
   assert.deepEqual(answer.records.map((x) => x.code), ["1901"]);
   assert.ok(seen.length >= 1);
   assert.ok(seen.every((s) => s.authorization === SAP_USER), "every call with the .env login, carried by the app's own tab module");
+});
+
+/* The workspace is read through the tab too: the server never probes SAP itself first (2026-11-13:
+   on Azure that probe could not resolve SAP's host, so /api/state answered an empty "VPN not
+   connected" workspace while the relay worked). This server's SAP host (sap.invalid) does not
+   resolve either. */
+test("relay mode: /api/state never probes SAP from the server; its reads go through the tab", async (t) => {
+  const { base, relayUrl, login } = await setup(t);
+  const maker = await login("maker");
+  const tab = openTab(base, maker, "tab-maker-0003", relayUrl);
+  t.after(tab.close);
+  await tab.ready;
+  const r = await fetch(`${base}/api/state`, { headers: { Cookie: maker, "x-las-tab": "tab-maker-0003" } });
+  const body = await r.json();
+  assert.equal(body.offline, undefined, `not answered "offline": ${JSON.stringify(body.offline)}`);
+  assert.ok(tab.carried.length >= 1, "the workspace's SAP reads were carried by the tab");
 });

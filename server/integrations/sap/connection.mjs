@@ -6,6 +6,7 @@
  * make one connect. The reason is client.mjs's own sentence (never the host or its IP).
  */
 import { connect } from "node:net";
+import { relayMode } from "./client.mjs";
 import { loadServices, unreachableReason } from "./client.mjs";
 
 const TIMEOUT_MS = 4000;
@@ -37,6 +38,11 @@ function probe({ host, port }) {
 
 /* { reachable, reason?, checkedAt }; `configured: false` when SAP is not set up at all. */
 export async function sapConnection(now = Date.now()) {
+  /* Relay mode: the server never reaches SAP, not even to test a connection (human, 2026-11-13:
+     on Azure this probe could not resolve SAP's name, so /api/state answered an empty "VPN not
+     connected" workspace while the relay was working). Reachability is the tab's: its SAP calls
+     say it themselves, and the VPN bar asks through the relay (health.controller.mjs). */
+  if (relayMode()) return { reachable: true, mode: "relay", checkedBy: "browser", checkedAt: new Date(now).toISOString() };
   if (last && now - last.at < CACHE_MS) return last.answer;
   const t = target();
   if (!t) return { reachable: false, configured: false, checkedAt: new Date(now).toISOString() };
