@@ -11,17 +11,17 @@ export const rootDir = path.resolve(
   "..",
 );
 
-export const distDir = path.join(rootDir, "dist");
 /* The port LAS listens on: .env PORT and nothing else (human, 2026-11-11: "get the port number in
    the .env and only pass the reference"). No default: a missing or bad PORT stops the start
    (index.mjs) rather than LAS opening on a port nobody configured. */
 export const port = Number(process.env.PORT);
 export const portProblem = () =>
-  Number.isInteger(port) && port > 0 && port < 65536 ? "" : `PORT is not set to a port number in .env (it is "${process.env.PORT ?? ""}"). Set e.g. PORT=3016 and start again.`;
+  Number.isInteger(port) && port > 0 && port < 65536 ? "" : `PORT is not set to a port number in .env (it is "${process.env.PORT ?? ""}"). Set e.g. PORT=3017 and start again.`;
 /* The address people open LAS at, for links in e-mails: .env APP_URL once deployed behind a name
-   (e.g. https://las.example.com), else this machine on PORT. */
-export const appUrl = () =>
-  (process.env.APP_URL || (portProblem() ? "" : `http://127.0.0.1:${port}`)).trim().replace(/\/+$/, "");
+   (e.g. https://las.example.com), else the frontend on this machine, .env FE_PORT (the screens are
+   their own static site, apart from this API on PORT: vite.config.mjs). */
+const fePort = () => (/^\d+$/.test(String(process.env.FE_PORT || "").trim()) ? String(process.env.FE_PORT).trim() : "");
+export const appUrl = () => (process.env.APP_URL || (fePort() ? `http://127.0.0.1:${fePort()}` : "")).trim().replace(/\/+$/, "");
 export const demoPassword = process.env.LAS_DEMO_PASSWORD || "LasDemo!2026";
 /* The shared-services API behind the Request vendor account screen (email verification
    and GSTIN lookup). The app id names this application to the email-verification service. */

@@ -1,0 +1,78 @@
+/*
+ * The non-SAP services the frontend's SAP routes need (human, 2026-11-13: "FE is the only thing
+ * that should ever call SAP ... BE should only be responsible for the non SAP calls"). The frontend
+ * reads and writes SAP itself (routes/sap-routes.mjs, src/local-api/); what needs a secret only this
+ * server holds comes here, already worked out:
+ *
+ *   POST /api/svc/mail           one e-mail, as composed in the browser (approval-mail.mjs there),
+ *                                sent through LAS's mailbox (mailer.mjs: the SMTP login). Checkers
+ *                                only: every customer e-mail follows a checker's approval or posting
+ *   POST /api/svc/notify         one of the shared notification service's messages (its key)
+ *   GET  /api/svc/tpi-pledging   TPI's pledging list (its key); ?fresh=1 skips the 5-second cache
+ *   POST /api/svc/tpi-pledging   one pledging request to TPI
+ *
+ * Errors keep what the browser's callers read: the message and status, TPI's `fields`, and whether
+ * TPI answered at all (`unanswered`).
+ */
+import { readJsonBody } from "../http/request.mjs";
+import { sendJson } from "../http/response.mjs";
+import { sendMail } from "../integrations/mailer.mjs";
+import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
+import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
+import { notifyCustomerFallbackEmail } from "../config.mjs";
+import { DomainError } from "../services/index.mjs";
+
+const MAIL_LIMIT = 25 * 1024 * 1024; // a few PDFs, base64
+const failure = (res, e, extra = {}) =>
+  sendJson(res, e.status || 502, { error: e.message, ...(e.fields && { fields: e.fields }), ...(e.unanswered && { unanswered: true }), ...extra });
+
+export async function postServiceMail({ req, res, user }) {
+  if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker's approval or posting sends the customer an e-mail.", 403);
+  const { message } = await readJsonBody(req, MAIL_LIMIT);
+  if (!message || typeof message !== "object" || typeof message.subject !== "string") throw new DomainError("The e-mail is missing.");
+  const attachments = Array.isArray(message.attachments)
+    ? message.attachments.map((a) => ({
+        filename: String(a.filename || "attachment"),
+        contentType: String(a.contentType || "application/octet-stream"),
+        content: Buffer.from(String(a.contentBase64 || ""), "base64"),
+        ...(a.cid && { cid: String(a.cid) }),
+      }))
+    : undefined;
+  // SAP has no e-mail for the customer: the configured fallback (NOTIFY_CUSTOMER_EMAIL), as before.
+  const to = [].concat(message.to || []).filter(Boolean);
+  try {
+    const sent = await sendMail({ ...message, to: to.length ? to : notifyCustomerFallbackEmail, ...(attachments && { attachments }) });
+    return sendJson(res, 200, sent);
+  } catch (e) {
+    return failure(res, e);
+  }
+}
+
+const NOTICES = { notifyRequestApproved, notifyRequestRejected };
+export async function postServiceNotify({ req, res }) {
+  const { kind, args } = await readJsonBody(req);
+  const notice = Object.hasOwn(NOTICES, kind) ? NOTICES[kind] : null;
+  if (!notice) throw new DomainError("Unknown notification.");
+  try {
+    return sendJson(res, 200, { result: (await notice(args || {})) ?? null });
+  } catch (e) {
+    return failure(res, e, { notification: true });
+  }
+}
+
+export async function getServicePledging({ res, url }) {
+  try {
+    return sendJson(res, 200, { list: await readPledging({ fresh: url.searchParams.get("fresh") === "1" }) });
+  } catch (e) {
+    return failure(res, e);
+  }
+}
+
+export async function postServicePledging({ req, res }) {
+  const body = await readJsonBody(req);
+  try {
+    return sendJson(res, 200, await postPledging(body));
+  } catch (e) {
+    return failure(res, e);
+  }
+}

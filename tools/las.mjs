@@ -11,11 +11,11 @@
  *     3. npm run dev       starts LAS; it keeps running until this window is closed (or Ctrl+C).
  *
  *   npm run las -- start   (and "Start LAS.cmd", double-clicked)
- *     3. instead: the screens built for this laptop (vite build --mode laptop), then npm start, the
- *        LAS server serving them, and the browser opened at http://127.0.0.1:<PORT>.
+ *     3. instead: npm run preview: the screens built, served as a static site on .env FE_PORT (3016)
+ *        beside the LAS backend on .env PORT (3017), and the browser opened at the screens.
  */
 import { spawnSync, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,15 +47,8 @@ if (installed.error || installed.status !== 0) stop("Installing failed (npm inst
 
 let app;
 if (startMode) {
-  step(3, "building the screens and starting LAS (npm start). Keep this window open while you use LAS; close it to stop.");
-  const port = existsSync(path.join(root, ".env")) ? /^PORT=(\d+)\s*$/m.exec(readFileSync(path.join(root, ".env"), "utf8"))?.[1] : "";
-  if (!port) stop("PORT is not set in the .env file (for example PORT=3016).");
-  // Laptop mode: the screens for this machine (see "Start LAS.cmd").
-  const built = run("npx", ["vite", "build", "--mode", "laptop"]);
-  if (built.error || built.status !== 0) stop("Building the screens failed (vite build).");
-  app = spawn("npm", ["start"], { cwd: root, stdio: "inherit", shell: true });
-  // The browser, once the server has had a moment to start.
-  setTimeout(() => spawn(process.platform === "win32" ? "cmd" : "xdg-open", process.platform === "win32" ? ["/c", "start", "", `http://127.0.0.1:${port}`] : [`http://127.0.0.1:${port}`], { stdio: "ignore", detached: true }).unref(), 4000);
+  step(3, "building the screens and starting LAS (npm run preview). Keep this window open while you use LAS; close it to stop.");
+  app = spawn("npm", ["run", "preview", "--", "--open"], { cwd: root, stdio: "inherit", shell: true });
 } else {
   step(3, "starting LAS (npm run dev). Keep this window open while you use LAS; close it to stop.");
   app = spawn("npm", ["run", "dev"], { cwd: root, stdio: "inherit", shell: true });
