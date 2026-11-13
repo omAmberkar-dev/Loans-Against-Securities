@@ -70,6 +70,8 @@ import {
 
 export const routes = [
   { method: "*", path: "/api/health", handler: health, public: true },
+  // The same answer at /health: Azure's Health check (and other probes) often ask there (2026-11-13).
+  { method: "*", path: "/health", handler: health, public: true },
   { method: "POST", path: "/api/login", handler: login, public: true },
   { method: "*", path: "/api/me", handler: me },
   { method: "POST", path: "/api/logout", handler: logout },

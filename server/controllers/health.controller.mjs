@@ -1,6 +1,7 @@
 import { sendJson } from "../http/response.mjs";
 import { sapConnection } from "../integrations/sap/connection.mjs";
 import { loadServices, relayMode } from "../integrations/sap/client.mjs";
+import { tunnelLoginRefused } from "../integrations/sap/tunnel.mjs";
 
 const registryState = () => {
   try {
@@ -19,6 +20,8 @@ export function health({ res }) {
     sap: relayMode() ? "relay" : "server",
     // Whether the SAP service registry loads (config/sap-services.json): "ok" or why not. Names no host.
     sapConfig: registryState(),
+    // "ok", or why every SAP call is stopped (a refused login, until the server restarts).
+    ...(relayMode() && { sapLogin: tunnelLoginRefused() || "ok" }),
   });
 }
 
