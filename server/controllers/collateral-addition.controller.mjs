@@ -34,6 +34,7 @@ import { lasSancService } from "../integrations/sap/lookups.mjs";
 import {
   buildCollateralLinePayload,
   collateralLinePath,
+  lineKey,
   lasSanctionPath,
   readCollateralLines,
   recordSecurityDeal,
@@ -51,36 +52,42 @@ const today = () => new Date().toISOString().slice(0, 10);
 /* An approval or addition under way, by application: never two at once. */
 const inFlight = new Set();
 
-/* TPI's lines of these securities under the sanction's Request Id. */
+/* TPI's lines of these securities under the sanction's Request Id, newest first. A security
+   pledged on the sanction already may be pledged again (human, 2026-11-12): an added line is
+   matched to the NEWEST TPI line of its security (the pledge just sent), whether TPI keeps it in
+   a record of its own or beside the sanction's first pledge, never to an older one. */
 function tpiLinesOf(list, p, securities) {
   const key = pledgingKey(p.companyCode, p.sapSrNo);
   const wanted = new Set(securities.map((x) => alphaOut(text(x))));
   return (list?.records || [])
     .filter((r) => keyOfRecord(r) === key)
     .flatMap((r) => r.lines || [])
-    .filter((l) => wanted.has(alphaOut(text(l.security))));
+    .filter((l) => wanted.has(alphaOut(text(l.security))))
+    .sort((a, b) => text(b.createdAt).localeCompare(text(a.createdAt)));
 }
 
 /* Why the checker may not approve the addition yet ("" when every added line is Pledged). */
 export function additionPledgeRefusal(list, p) {
   const pending = p.pendingCollateralLines || [];
   const lines = tpiLinesOf(list, p, pending.map((l) => l.securityClass));
-  const missing = pending.filter((l) => !lines.some((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass))));
+  // Each added line by TPI's newest line of its security (an earlier addition's may be there too).
+  const newest = (l) => lines.find((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass)));
+  const missing = pending.filter((l) => !newest(l));
   if (missing.length)
     return `TPI holds no pledging for ${missing.map((l) => l.securityClass).join(", ")} under Request Id ${alphaOut(text(p.sapSrNo))}, so the added collateral cannot be approved.`;
-  const open = pending.filter((l) =>
-    lines.some((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass)) && text(t.status) !== "02"),
-  );
+  const open = pending.filter((l) => text(newest(l)?.status) !== "02");
   if (open.length)
     return `TPI has not pledged ${open.map((l) => l.securityClass).join(", ")} yet (Initiated). The checker approves added collateral once TPI marks it Pledged.`;
   return "";
 }
 
-/* Removes the lines from T003; one SAP no longer has counts as removed. Returns what it could not remove. */
-async function removeLines(service, p, securities) {
+/* Removes the lines from T003 (each by its LineNo, else Security); one SAP no longer has counts
+   as removed. Returns what it could not remove. */
+async function removeLines(service, p, lines) {
   const left = [];
-  for (const security of securities) {
-    const path = collateralLinePath(p.companyCode, p.sapSrNo, security);
+  for (const line of lines) {
+    const security = text(line.securityClass);
+    const path = collateralLinePath(p.companyCode, p.sapSrNo, line);
     try {
       const read = await sapRequest(service, "GET", path);
       if (read.status === 404) continue;
@@ -114,10 +121,14 @@ async function addCollateral(s, u, b, deps) {
   } catch (e) {
     throw new DomainError(`TPI's collateral pledging could not be read, so nothing was saved: ${e.message}`, 503);
   }
-  const held = tpiLinesOf(list, p, lines.map((l) => l.securityClass));
+  // A pledge of these securities TPI has not finished yet (its newest line Initiated): refused.
+  const tpi = tpiLinesOf(list, p, lines.map((l) => l.securityClass));
+  const held = lines
+    .map((l) => tpi.find((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass))))
+    .filter((t) => t && text(t.status) === "01");
   if (held.length)
     throw new DomainError(
-      `TPI already holds pledging for ${[...new Set(held.map((l) => l.security))].join(", ")} under Request Id ${alphaOut(text(p.sapSrNo))}. Nothing was saved.`,
+      `TPI is still pledging ${[...new Set(held.map((l) => l.security))].join(", ")} under Request Id ${alphaOut(text(p.sapSrNo))} (Initiated). Wait for it before adding the same security again. Nothing was saved.`,
       409,
     );
   // 3. The lines in T003, with no purchase deal yet.
@@ -134,12 +145,13 @@ async function addCollateral(s, u, b, deps) {
         res.status === 502 ? 503 : 502,
       );
     }
-    saved.push(l.securityClass);
+    // SAP's line number (LineNum, T003 key since 2026-11-12), to remove exactly it if TPI refuses.
+    saved.push({ securityClass: l.securityClass, lineNo: text(res.body?.LineNum ?? res.body?.LineNo) });
   }
   // 4. TPI. Refused: the lines go again.
   try {
     const sent = await deps.post(body);
-    return { ...pre, collateralAddition: { lines: saved, tpiStatus: sent.status } };
+    return { ...pre, collateralAddition: { lines: saved.map((x) => x.securityClass), tpiStatus: sent.status } };
   } catch (e) {
     /* No answer: TPI may have made the record. The lines stay, awaiting the checker, who sees
        TPI's state and rejects them (removing them) if TPI holds nothing. */
@@ -166,7 +178,7 @@ async function decideAddition(s, u, b, deps) {
   const service = deps.lasSanction();
   const pending = p.pendingCollateralLines || [];
   if (b.decision === "Reject") {
-    const left = await removeLines(service, p, pending.map((l) => l.securityClass));
+    const left = await removeLines(service, p, pending);
     if (left.length) throw new DomainError(`SAP did not remove the added collateral: ${left.join("; ")}. Reject it again.`, 502);
     return { removed: pending.map((l) => l.securityClass) };
   }
@@ -183,7 +195,7 @@ async function decideAddition(s, u, b, deps) {
   const securityDeals = [];
   const failed = [];
   for (const l of pending) {
-    const named = text(onSap.get(text(l.securityClass))?.PurTransaction);
+    const named = text(onSap.get(lineKey(l))?.PurTransaction);
     if (named) {
       securityDeals.push({ securityClass: l.securityClass, number: named });
       continue;

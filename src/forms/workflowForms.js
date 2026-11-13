@@ -348,7 +348,6 @@ export function workflowForms(workspace) {
     const p = data.proposals.find((x) => x.id === pid);
     if (!p) return;
     const { master, serializeLines, collateralProblem } = collateralKit();
-    const held = new Set((p.collateralLines || []).map((l) => String(l.securityClass)));
     return form(
       `Add collateral · Sanction No. ${alphaOut(p.sanctionNo) || p.sanctionNo}`,
       "collateralAddition",
@@ -437,10 +436,8 @@ export function workflowForms(workspace) {
           wide: true,
           serialize: serializeLines,
           check: (v) => {
-            const problem = collateralProblem(v.collateralLines);
-            if (problem) return problem;
-            const dup = v.collateralLines.find((l) => held.has(String(l.securityClass)));
-            if (dup) return `${dup.securityClass} is already pledged on this sanction. Choose another security.`;
+            // A security already on the sanction may be pledged again (human, 2026-11-12).
+            return collateralProblem(v.collateralLines);
           },
         }),
         nf("addedValue", "Value pledged (₹)", {

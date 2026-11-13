@@ -381,7 +381,7 @@ export function proposalDetail(workspace) {
                   ]
                 : []),
             ]}
-            rows={(p.collateralLines || []).map((l) => ({ ...l, id: l.securityId }))}
+            rows={(p.collateralLines || []).map((l, i) => ({ ...l, id: l.lineNo || `${l.securityId}-${i}` }))}
             name="Collateral details"
             plain
             compact

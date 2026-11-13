@@ -30,7 +30,7 @@
  */
 import { DomainError, command, today } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { collateralSanctionOn, readCollateralLines, recordCollateralSanction, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
+import { collateralSanctionOn, lineKey, readCollateralLines, recordCollateralSanction, recordSecurityDeal, updateLasSanction } from "./loan-sanction.mjs";
 import { createSecurityDeal } from "./security-deal.mjs";
 import { ensureTreasuryRole } from "./bp-roles.mjs";
 import { postFees } from "./fees.mjs";
@@ -249,10 +249,10 @@ export async function approveApplication(s, u, b, services) {
       for (const [i, l] of lines.entries()) {
         const n = `collateral line ${i + 1}, security class ${l.securityClass}`;
         let deal = progress.securityDeals.find((d) => d.securityClass === l.securityClass);
-        const onLine = String(saved.get(l.securityClass)?.PurTransaction ?? "").trim();
+        const onLine = String(saved.get(lineKey(l))?.PurTransaction ?? "").trim();
         if (!deal && onLine) {
           // SAP's line already names its deal: never a second one.
-          const c = saved.get(l.securityClass);
+          const c = saved.get(lineKey(l));
           deal = { securityClass: l.securityClass, number: onLine, companyCode: c.PurCoCode, productType: c.PurPrdType, quantity: c.Quantity, recorded: true };
           progress.securityDeals.push(deal);
           results.push({ ok: true, line: `${n}: deal ${onLine} already recorded, skipped` });

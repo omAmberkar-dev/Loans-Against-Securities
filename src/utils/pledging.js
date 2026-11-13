@@ -87,10 +87,11 @@ export const lineTone = (l) => ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_
 
 /*
  * Collateral added to approved sanctions (human, 2026-11-12: the Limit Monitoring e-mail's
- * Pledge Extra Collateral opens a tab of "all the extra pledged collaterals"). An application is
- * pledged once (initiation refuses a second record under its key: pledging.controller.mjs), so a
- * sanction's TPI records after its first, by when their lines were made, are its additions
- * (collateral-addition.controller.mjs). Each added line with where it stands in SAP:
+ * Pledge Extra Collateral opens a tab of "all the extra pledged collaterals"). A sanction's own
+ * pledge is sent once, all its lines together; an addition is sent later. So its TPI lines made
+ * more than ADDED_AFTER_MS after its first are its additions, whether TPI keeps them in records
+ * of their own or beside the first pledge (collateral-addition.controller.mjs). Each with where it
+ * stands in SAP:
  *   awaiting   still a pending line (no purchase deal): the checker has not decided
  *   approved   one of the sanction's held lines
  *   removed    on neither: the checker rejected it (TPI has no delete, so its record stays)
@@ -99,18 +100,22 @@ export const lineTone = (l) => ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_
  *     tpiStatusDesc, addedAt, state }
  */
 export const ADDED_STATE = { awaiting: "Awaiting checker", approved: "Approved", removed: "Removed (rejected)" };
+const ADDED_AFTER_MS = 5 * 60 * 1000;
+const timeOf = (v) => {
+  const t = Date.parse(text(v));
+  return Number.isFinite(t) ? t : null;
+};
 export function addedCollateral(proposals = [], pledging) {
   const rows = [];
   for (const p of proposals) {
     if (!p?.sanctionNo && !(p?.pendingCollateralLines || []).length) continue;
-    const records = recordsOf(pledging, p)
-      .map((r) => ({ r, at: earliest((r.lines || []).map((l) => l.createdAt)) }))
-      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const tpiLines = recordsOf(pledging, p).flatMap((r) => r.lines || []);
+    const start = timeOf(earliest(tpiLines.map((l) => l.createdAt)));
+    const laterLines = tpiLines.filter((l) => start != null && timeOf(l.createdAt) != null && timeOf(l.createdAt) - start > ADDED_AFTER_MS);
     const pending = new Map((p.pendingCollateralLines || []).map((l) => [unpadded(l.securityClass), l]));
     const held = new Map((p.collateralLines || []).map((l) => [unpadded(l.securityClass || l.securityId), l]));
     const seen = new Set();
-    for (const { r } of records.slice(1))
-      for (const t of r.lines || []) {
+    for (const t of laterLines) {
         const sec = unpadded(t.security);
         const own = pending.get(sec) || held.get(sec);
         const state = pending.has(sec) ? "awaiting" : held.has(sec) ? "approved" : "removed";

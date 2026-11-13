@@ -73,6 +73,8 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     const quantity = Number(c.Quantity) || 0,
       unitValue = amount(c.CollateralValue);
     return {
+      // SAP's line number (T003 line_no, the service's LineNum, key since 2026-11-12), "" before the service has it.
+      lineNo: text(c.LineNum ?? c.LineNo),
       securityClass: text(c.Security),
       securityId: text(c.Security),
       entitySet: m?.entitySet || "",

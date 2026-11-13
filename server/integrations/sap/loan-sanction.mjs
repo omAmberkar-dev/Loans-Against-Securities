@@ -75,9 +75,19 @@ export const remarksPropertyOf = (service) => String(service?.defaults?.RemarksP
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 export const lasSanctionPath = (companyCode, srNo) =>
   `${LAS_SANCTION_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
-/* One collateral line of ZFS_LAS_WEB_T003, keyed by the header's key and its Security. */
-export const collateralLinePath = (companyCode, srNo, security) =>
-  `LasSanctionCollateral(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}',Security='${quote(security)}')`;
+/* One collateral line of ZFS_LAS_WEB_T003. Since 2026-11-12 the table is keyed CompanyCode +
+   SrNo + line_no, which the service names LineNum (number range ZFS_LAS12), so one security can be pledged on a sanction more than
+   once (human: "same collateral can be pledged for the same sanction again"). `line` is a line
+   ({ lineNo, securityClass }, or SAP's { LineNum, Security }) or a security: a line SAP numbered is
+   addressed by its LineNum, else (the service before its change) by its Security. */
+const lineNoOf = (line) => String((typeof line === "object" && (line?.lineNo ?? line?.LineNum ?? line?.LineNo)) || "").trim();
+const securityOf = (line) => String(typeof line === "object" ? (line?.securityClass ?? line?.securityId ?? line?.Security ?? "") : (line ?? "")).trim();
+export const collateralLinePath = (companyCode, srNo, line) =>
+  lineNoOf(line)
+    ? `LasSanctionCollateral(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}',LineNum='${quote(lineNoOf(line))}')`
+    : `LasSanctionCollateral(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}',Security='${quote(securityOf(line))}')`;
+/* A line's identity on both sides (SAP's row, LAS's line): its LineNum, else its Security. */
+export const lineKey = (line) => (lineNoOf(line) ? `L${lineNoOf(line).replace(/^0+(?=\d)/, "")}` : `S${securityOf(line)}`);
 
 /*
  * The saved LAS application (as proposalCreate builds it) → the row's changeable values;
@@ -237,7 +247,7 @@ export const buildPurchaseDealPayload = (p, l, deal) => ({
   Currency: COLLATERAL_CURRENCY,
 });
 export async function recordSecurityDeal(p, l, deal, service) {
-  const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
+  const path = collateralLinePath(p.companyCode, p.sapSrNo, l);
   const body = buildPurchaseDealPayload(p, l, deal);
   for (let attempt = 1; ; attempt++) {
     const etag = await etagOf(service, path);
@@ -262,7 +272,7 @@ export async function recordCollateralSanction(p, sanctionNo, service) {
   if (!collateralSanctionOn(service)) return 0;
   let written = 0;
   for (const l of p.collateralLines || []) {
-    const path = collateralLinePath(p.companyCode, p.sapSrNo, l.securityClass);
+    const path = collateralLinePath(p.companyCode, p.sapSrNo, l);
     const body = { SanctionNo: sanctionNo, Currency: COLLATERAL_CURRENCY };
     for (let attempt = 1; ; attempt++) {
       const etag = await etagOf(service, path);
@@ -309,7 +319,7 @@ export async function updateApplicationLines(before, after, service) {
       done.push(`line ${security} added`);
       continue;
     }
-    const path = collateralLinePath(after.companyCode, after.sapSrNo, security);
+    const path = collateralLinePath(after.companyCode, after.sapSrNo, o);
     const etag = await etagOf(service, path);
     const { Security, ...changes } = buildCollateralLinePayload(l);
     const res = await sapRequest(service, "PATCH", path, "", changes, { "if-match": etag || "*" });
@@ -318,7 +328,7 @@ export async function updateApplicationLines(before, after, service) {
   }
   for (const security of old.keys()) {
     if (now.has(security)) continue;
-    const path = collateralLinePath(after.companyCode, after.sapSrNo, security);
+    const path = collateralLinePath(after.companyCode, after.sapSrNo, old.get(security));
     const etag = await etagOf(service, path);
     if (!etag) continue; // SAP has it no longer: removed already
     const res = await sapRequest(service, "DELETE", path, "", undefined, { "if-match": etag });
@@ -328,14 +338,14 @@ export async function updateApplicationLines(before, after, service) {
   return done;
 }
 
-/* The application's collateral lines as SAP holds them, by Security: a line whose
-   PurTransaction is filled already has its deal, and never gets a second. */
+/* The application's collateral lines as SAP holds them, by lineKey (LineNo, else Security): a
+   line whose PurTransaction is filled already has its deal, and never gets a second. */
 export async function readCollateralLines(p, service) {
   const res = await sapRequest(service, "GET", lasSanctionPath(p.companyCode, p.sapSrNo), "$expand=_Collateral");
   if (res.status === 502) throw unreachable("collateral lines", res.body, "");
   if (res.status !== 200)
     throw new DomainError(`SAP refused to read the collateral lines: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
-  return new Map((res.body?._Collateral || []).map((c) => [String(c.Security).trim(), c]));
+  return new Map((res.body?._Collateral || []).map((c) => [lineKey(c), c]));
 }
 
 /* Removes the row. A row SAP no longer has counts as removed. */
