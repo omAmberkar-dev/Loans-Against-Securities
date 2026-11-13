@@ -38,7 +38,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
-import { sanctionTree } from "../../tables/tree.jsx";
+import { drawdownTree } from "../../tables/tree.jsx";
 import { KpiButton } from "../../components/KpiButton.jsx";
 import { DisplayValue } from "../../components/DisplayValue.jsx";
 import { displayIdentifier } from "../../utils/display.js";
@@ -133,13 +133,16 @@ const allocatable = (r) =>
   !r.writtenOff &&
   paise(leftOf(r)) > 0;
 
-/* The Allocated tab's tree: an allocation line's sanction, customer and date as this screen keeps
-   them; the parent shows the customer and the sanction, so its lines do not repeat them. */
-const ALLOCATED_TREE = sanctionTree({
+/* The Allocated tab's tree (human, 2026-11-13): each Drawdown its own expandable parent, its
+   allocations under it, never mixed with another drawdown's (tables/tree.jsx drawdownTree). The
+   parent shows the drawdown (SAP's deal display, as the Disb No column), its sanction and its
+   customer, so its lines do not repeat them. */
+const ALLOCATED_TREE = drawdownTree({
   customerOf: (r) => r.custName,
   customerNoOf: (r) => r.custNo,
   dateOf: (r) => r.allocDate,
-  repeat: ["custNo", "custName", "sanctionNo"],
+  drawdownLink: (number, companyCode) => <DrawdownLink number={number} companyCode={companyCode} />,
+  repeat: ["custNo", "custName", "sanctionNo", "disbursementNo"],
 });
 
 export function ReceiptAllocation() {
@@ -900,7 +903,7 @@ export function ReceiptAllocation() {
             rows={allocatedRows}
             name="Allocated"
             onRow={setDetail}
-            // Each Sanction once, its allocations under it (human, 2026-11-12; tables/tree.jsx).
+            // Each Drawdown once, its allocations under it (human, 2026-11-13; tables/tree.jsx).
             tree={ALLOCATED_TREE}
           />
           {allocatedRows.length === 0 ? (

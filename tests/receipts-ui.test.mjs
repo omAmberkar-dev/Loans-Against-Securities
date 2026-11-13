@@ -540,21 +540,21 @@ test("the maker creates and submits two receipts; the checker approves and alloc
   raTabs()[1].click();
   const allocatedPanel = () => [...c.doc.querySelectorAll(".rc-workflow .panel")].find((x) => x.querySelector("h3")?.textContent === "Allocated");
   const lines = allocF3 > 0 ? 2 : 1;
-  // Each Sanction once, its allocations under it (human, 2026-11-12): the parent names the
-  // sanction and its customer, so its lines leave those columns blank.
+  // Each Drawdown once, its allocations under it (human, 2026-11-13): the parent names the
+  // drawdown, its sanction and its customer, so its lines leave those columns blank.
   await c.until(() => allocatedPanel() && allocatedPanel().querySelectorAll("tbody tr.lm-line").length === lines, "checker sees it");
   const parentRows = allocatedPanel().querySelectorAll("tbody tr.table-tree-parent");
   assert.equal(parentRows.length, 1);
-  assert.match(parentRows[0].textContent, new RegExp(`100352 · ${lines} allocations?`));
-  assert.match(parentRows[0].textContent, /Acme Infra Limited \(700000121\) · Company 1000/);
+  assert.match(parentRows[0].textContent, new RegExp(`Drawdown 70000008 · ${lines} allocations?`));
+  assert.match(parentRows[0].textContent, /Sanction 100352 · Acme Infra Limited \(700000121\) · Company 1000/);
   const head = [...allocatedPanel().querySelectorAll("thead th")].map((th) => th.textContent);
   const cells = [...allocatedPanel().querySelectorAll("tbody tr.lm-line")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
   const col = (label) => head.findIndex((h) => h.startsWith(label));
   assert.deepEqual(
     cells.map((r) => [r[col("Customer Number")], r[col("Customer Name")], r[col("Sanction Number")], r[col("Disb No")], r[col("Flow Type")], r[col("Receipt ID")], r[col("Allocated Amount")], r[col("Entered By")]]),
     [
-      ["", "", "", "70000008", "1200 - Interest Due", receiptId, num(allocF2), "checker"],
-      ...(allocF3 > 0 ? [["", "", "", "70000008", "1120 - Final Repayment", receiptId, num(allocF3), "checker"]] : []),
+      ["", "", "", "", "1200 - Interest Due", receiptId, num(allocF2), "checker"],
+      ...(allocF3 > 0 ? [["", "", "", "", "1120 - Final Repayment", receiptId, num(allocF3), "checker"]] : []),
     ],
   );
   // What the receipt itself paid (SAP's allocation history), and one allocation's detail.

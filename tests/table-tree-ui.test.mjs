@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
-import { sanctionKey, treeGroups } from "../src/tables/tree.js";
+import { drawdownKey, sanctionKey, treeGroups } from "../src/tables/tree.js";
 
 /*
  * Allocations under their Sanction (human, 2026-11-12): Table's `tree` (tables/tree.jsx), as the
@@ -18,16 +18,22 @@ const bundle = build({
       import React from "react";
       import { createRoot } from "react-dom/client";
       import { Table } from "./components/Table.jsx";
-      import { sanctionTree } from "./tables/tree.jsx";
+      import { drawdownTree, sanctionTree } from "./tables/tree.jsx";
       import { num } from "./utils/format.js";
       const tree = sanctionTree({ dateOf: (r) => r.allocDate, repeat: ["customerName", "sanctionNo"] });
+      // The Allocations page's Allocated tab (human, 2026-11-13): each Drawdown its own parent.
+      const byDrawdown = drawdownTree({
+        dateOf: (r) => r.allocDate,
+        drawdownLink: (n, code) => <button type="button" className="dd-link" data-code={code}>{n}</button>,
+        repeat: ["customerName", "sanctionNo", "disbursementNo"],
+      });
       createRoot(document.getElementById("root")).render(
         <Table
           refresh={false}
           name="Allocated"
           rows={window.TEST_ROWS}
           onRow={(r) => (window.OPENED = r.id)}
-          tree={window.TEST_TREE === false ? null : tree}
+          tree={window.TEST_TREE === false ? null : window.TEST_TREE === "drawdown" ? byDrawdown : tree}
           cols={[
             { key: "customerName", label: "Customer" },
             { key: "sanctionNo", label: "Sanction Number" },
@@ -157,6 +163,57 @@ test("search and sorting still work on the lines: a group shows its matching lin
   sortBy("Allocated Amount");
   await until(() => cells(leaves(doc)[0]).at(-1) === "25.00", "ascending");
   assert.deepEqual(leaves(doc).slice(0, 3).map((tr) => cells(tr).at(-1)), ["25.00", "1,000.00", "5,000.00"]);
+  dom.window.close();
+});
+
+test("a drawdown's key: company code, sanction and deal number, SAP's zeros aside; never shared across drawdowns", () => {
+  const groups = treeGroups(ROWS, (r) => drawdownKey(r.companyCode, r.sanctionNo, r.disbursementNo));
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.rows.map((r) => r.id)]),
+    [
+      // Two lines of one drawdown share it; another drawdown of the same sanction does not.
+      ["1000|100352|70000008", ["L1", "L6"]],
+      ["1000|100360|70000010", ["L2"]],
+      ["1000|100352|70000009", ["L3"]],
+      ["9990|100360|70000011", ["L4"]],
+      ["1000||", ["L5"]],
+    ],
+  );
+  assert.equal(drawdownKey("1000", "0000100352", "0070000008"), drawdownKey("1000", "100352", "70000008"));
+  // The same deal number in another company code, or under another sanction, is another parent.
+  assert.notEqual(drawdownKey("1000", "100352", "70000008"), drawdownKey("9990", "100352", "70000008"));
+  assert.notEqual(drawdownKey("1000", "100352", "70000008"), drawdownKey("1000", "100360", "70000008"));
+  // Every line falls under exactly one parent: none lost, none twice.
+  assert.deepEqual(groups.flatMap((g) => g.rows.map((r) => r.id)).sort(), ROWS.map((r) => r.id).sort());
+});
+
+test("allocations under their Drawdown: one expandable parent per drawdown, its allocations as its children", async () => {
+  const { dom, doc, until } = await render(ROWS, "drawdown");
+  assert.equal(parents(doc).length, 5);
+  const first = parents(doc)[0];
+  // The parent names the drawdown (its deal link), its count, sanction, customer, company and latest date.
+  assert.match(first.textContent, /Drawdown 70000008 · 2 allocations/);
+  assert.match(first.textContent, /Sanction 100352 · Acme Infra Limited \(700000121\) · Company 1000 · Latest 06-11-2026/);
+  assert.equal(first.querySelector(".dd-link").dataset.code, "1000");
+  // Its total is of its own two lines only (1,000 + 25), not the sanction's 6,025.
+  assert.equal(cells(first).at(-1), "1,025.00");
+  assert.match(parents(doc)[4].textContent, /No drawdown · 1 allocation/);
+  assert.match(parents(doc)[4].textContent, /No sanction/);
+  assert.match(doc.querySelector(".table-count").textContent, /6 Records · 5 drawdowns/);
+  // A child leaves the customer, sanction and drawdown to its parent; its own columns stay.
+  assert.deepEqual(cells(leaves(doc)[0]), ["", "", "", "", "1200 - Interest", "01-11-2026", "1,000.00"]);
+  // Each child sits under its own parent, in order: parent, its children, the next parent …
+  const order = [...doc.querySelectorAll("tbody tr")].map((tr) => (tr.classList.contains("table-tree-parent") ? "P" : cells(tr).at(-1)));
+  assert.deepEqual(order, ["P", "1,000.00", "25.00", "P", "200.00", "P", "5,000.00", "P", "50.00", "P", "75.00"]);
+  // Collapse one drawdown: only its two children go.
+  first.querySelector("button[aria-expanded]").click();
+  await until(() => leaves(doc).length === 4, "one drawdown closed");
+  assert.equal(parents(doc)[0].querySelector("button[aria-expanded]").getAttribute("aria-expanded"), "false");
+  first.querySelector("button[aria-expanded]").click();
+  await until(() => leaves(doc).length === 6, "open again");
+  // Its child still opens the allocation.
+  leaves(doc)[1].querySelector(".table-link").click();
+  assert.equal(dom.window.OPENED, "L6");
   dom.window.close();
 });
 

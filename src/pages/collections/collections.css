@@ -187,9 +187,20 @@
   text-align: center;
   vertical-align: middle;
 }
+/* The row's tick sits level with the middle of the row's fields (human, 2026-11-13), and stays
+   there when a message opens under a field and the row grows. */
 .rc-rows td.rc-tick {
-  padding-top: 10px;
+  padding-top: 4px;
   vertical-align: top;
+}
+.rc-rows .rc-tick-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height-sm, 28px);
+}
+.rc-rows .rc-tick-box input[type="checkbox"] {
+  margin: 0;
 }
 .rc-rows .rc-c-customer {
   width: 170px;
@@ -227,19 +238,27 @@
      next one: the table's layout is fixed. */
   overflow-wrap: anywhere;
 }
-/* The space under every field for its message (CreateReceiptTab.jsx Msg, human, 2026-11-12):
-   always reserved, two lines high, whether a message shows or not, so an error, warning or
-   note appearing or going never moves a field, the row or the rows below it. A longer message
-   is cut at two lines with "…"; its title gives it in full. */
+/* The space under every field for its message (CreateReceiptTab.jsx Msg). Human, 2026-11-13:
+   no empty band under the fields: the space is closed while there is nothing to say, and opens
+   (up to two lines) only under a field showing an error, warning or note. A longer message is
+   cut at two lines with "…"; its title gives it in full. */
 .rc-entry {
   --rc-msg-line: 13px;
   --rc-msg-h: calc(2 * var(--rc-msg-line) + 2px);
 }
 .rc-msg {
-  height: var(--rc-msg-h);
-  min-height: var(--rc-msg-h);
+  height: 0;
   max-height: var(--rc-msg-h);
   overflow: hidden;
+}
+/* A message in a row opens the same space under EVERY cell of that row (human, 2026-11-13: the
+   boxes stay on one line): each cell is then a field plus that space, so no box moves. */
+.rc-msg:has(> small:not(:empty)),
+.rc-rows tr:has(.rc-msg > small:not(:empty)) .rc-msg {
+  height: var(--rc-msg-h);
+}
+.rc-rows td {
+  vertical-align: top !important;
 }
 .rc-entry .rc-msg > small {
   display: -webkit-box;
@@ -253,9 +272,13 @@
   line-height: var(--rc-msg-line);
   overflow-wrap: anywhere;
 }
-/* The company code's actions stay level with its box, above the space for its message. */
-.rc-entry-top .rc-entry-actions {
-  margin-bottom: calc(var(--rc-msg-h) + 2px);
+/* The company code's actions stay level with its box, above its message while one shows: that
+   message keeps its full two-line space so the actions' lift below always matches it. */
+.rc-company .rc-msg:has(> small:not(:empty)) {
+  height: var(--rc-msg-h);
+}
+.rc-entry-top:has(.rc-company .rc-msg > small:not(:empty)) .rc-entry-actions {
+  margin-bottom: var(--rc-msg-h);
 }
 .rc-rows td small::before {
   content: none;
@@ -1000,6 +1023,35 @@
   overflow: auto;
   max-height: 68vh;
 }
+/* Due / Fee Detail and Invoice Detail (InvoiceReportTab.jsx DetailModal; human, 2026-11-13: "make
+   this screen not scrollable … shrink it"): compact type and padding, the text columns wrap and
+   the numbers and dates keep to one line, so every column fits the dialog with no sideways
+   scrolling; only a very long list of flows scrolls, downwards. */
+.ra-modal-body.inv-detail {
+  padding: 2px 12px 10px;
+  /* auto, not hidden: on a narrow screen (or with the three GST columns) a column is never cut
+     off unseen; the bar shows only when the table cannot fit. */
+  overflow: auto;
+  max-height: min(68vh, calc(100dvh - 200px));
+}
+.inv-detail-t {
+  font-size: 11.5px;
+}
+.inv-detail-t th {
+  padding: 7px 6px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.inv-detail-t td {
+  padding: 7px 6px;
+}
+.inv-detail-t td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.inv-detail-t tfoot td {
+  white-space: nowrap;
+}
 .ra-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1051,6 +1103,9 @@
 .ra-group > header {
   display: flex;
   justify-content: space-between;
+  /* Centred, so a status pill keeps its own height rather than stretching to the header's (a
+     tall yellow oval on Confirm Receipt Allocation, human 2026-11-13). */
+  align-items: center;
   gap: 16px;
   flex-wrap: wrap;
   padding: 10px 16px;
@@ -1105,6 +1160,8 @@
 .ra-pill,
 .ra-chip {
   display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;

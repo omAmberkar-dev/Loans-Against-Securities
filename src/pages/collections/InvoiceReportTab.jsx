@@ -1183,8 +1183,10 @@ function DetailModal({ rows, invoiced, onClose }) {
       onClose={onClose}
       wide="full"
     >
-      <div className="ra-modal-body">
-        <table className="ra-t">
+      {/* Fits the dialog, no scrolling sideways (human, 2026-11-13): the text columns wrap, the
+          numbers and dates keep to one line (collections.css .inv-detail-t). */}
+      <div className="ra-modal-body inv-detail">
+        <table className="ra-t inv-detail-t">
           <thead>
             <tr>
               <th>Sanction No</th>
@@ -1212,24 +1214,24 @@ function DetailModal({ rows, invoiced, onClose }) {
                   <b>{dash(r.disbursementNo)}</b>
                 </td>
                 <td>{dash(r.drawdownNo)}</td>
-                <td>
+                <td className="wrap">
                   {[r.productType, r.productName].filter(Boolean).join(" – ") ||
                     "—"}
                 </td>
-                <td>{flowText(r)}</td>
-                <td>{r.gstFlows?.map((g) => g.flowType).join(", ") || "—"}</td>
+                <td className="wrap">{flowText(r)}</td>
+                <td className="wrap">{r.gstFlows?.map((g) => g.flowType).join(", ") || "—"}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
                 {gst && <td className="r">{num(r.cgst)}</td>}
                 {gst && <td className="r">{num(r.sgst)}</td>}
                 {gst && <td className="r">{num(r.igst)}</td>}
                 <td className="r">{rate(r)}</td>
-                <td>{dash(r.calcMethod)}</td>
-                <td>
+                <td className="wrap">{dash(r.calcMethod)}</td>
+                <td className="wrap">
                   {postingStatusText(r)}{" "}
                   <span className="ra-muted">({dash(r.postingStatus)})</span>
                 </td>
-                {invoiced && <td>{docsText(r) || "—"}</td>}
+                {invoiced && <td className="wrap">{docsText(r) || "—"}</td>}
               </tr>
             ))}
           </tbody>

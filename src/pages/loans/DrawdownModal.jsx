@@ -3,7 +3,7 @@
    Repayment Schedule tab was removed (human, 2026-11-12); Maturity (User Defined), whose rows
    were typed there, stays in the list but cannot be sent until its structure is added
    (drawdownCodes.js AWAITING_STRUCTURE). */
-import { DRAWDOWN_PRODUCT_OPTIONS, productByKey, repaymentAllowed } from "../../utils/productTypes.js";
+import { DRAWDOWN_PRODUCT_OPTIONS, productByKey, repaymentAllowed, sanctionDrawdownProduct } from "../../utils/productTypes.js";
 import React, { useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -32,6 +32,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const { data } = useWorkspace();
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
   const drawable = data.drawingPower?.[facility.applicationId];
+  /* The Product Type the sanction's other drawdowns carry (human, 2026-11-13): a further drawdown
+     inherits it, filled in and not changeable (the server refuses any other); null for its first.
+     A correction does not count for itself. Read once, as the form opens. */
+  const [inherited] = useState(() => sanctionDrawdownProduct(data.requests, facility.applicationId, [request?.id, request?.requestId]));
   const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState({}),
     [failure, setFailure] = useState(""),
@@ -39,7 +43,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       /* The Product Type, picked here (human, 2026-11-12: on the drawdown, not the sanction):
          Term Loan, Credit Line – Regular or Credit Line – Tranche Based. SAP is sent 23A whatever
          is picked (loanService.js). A correction keeps its own. */
-      drawdownProduct: productByKey(request?.drawdownProduct)?.key || "",
+      drawdownProduct: inherited?.key || productByKey(request?.drawdownProduct)?.key || "",
       /* A new drawdown starts today, or on the facility's start if that is later (as the drawdown
          form does), so the Fees & Charges Date defaults to it at once (human, 2026-11-05). */
       startDate: request?.startDate || (facility.startDate && facility.startDate > localDay() ? facility.startDate : localDay()),
@@ -52,8 +56,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       frequency: INTEREST_FREQUENCY,
       monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
       // No default: the maker picks one (a correction keeps its own when its Product Type allows it).
+      // An inherited Product Type that allows only one (a credit line: Bullet) starts with it, as picking it would.
       repaymentType:
-        [optionValue(REPAYMENT_TYPES, request?.repaymentType)].find((v) => v && repaymentAllowed(productByKey(request?.drawdownProduct), v)) || "",
+        [optionValue(REPAYMENT_TYPES, request?.repaymentType)].find((v) => v && repaymentAllowed(inherited || productByKey(request?.drawdownProduct), v)) ||
+        (inherited && repaymentOptionsOf(inherited).length === 1 ? repaymentOptionsOf(inherited)[0].value : ""),
       // Installment and EMI only (human, 2026-11-06); no default either.
       repaymentFreq: optionValue(REPAYMENT_FREQUENCIES, request?.repaymentFreq) || "",
     }));
@@ -247,9 +253,10 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                 value={form.drawdownProduct}
                 onChange={pickProduct}
                 invalid={!!errors.drawdownProduct}
+                disabled={!!inherited}
                 placeholder="Select…"
               />
-              {err("drawdownProduct")}
+              {err("drawdownProduct") || (inherited && <small>Same as this sanction's other drawdowns</small>)}
             </Field>
             <Field size="md" label="Drawdown Amount" required>
               <input

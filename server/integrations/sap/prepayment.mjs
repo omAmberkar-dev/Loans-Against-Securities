@@ -763,7 +763,8 @@ async function rewriteRow(service, r, key, body) {
  * (category 11 Principal Decrease):
  *   CompanyCode, FinancialTransaction  the disbursement's TRM deal (Immutable keys)
  *   FlowType        trmDealItem.defaults.PrepaymentFlowType, 1108
- *   PaymentDate     the due's own date
+ *   PaymentDate     the Prepayment Date (partial) or the due's own date (full)
+ *   CalcDate        the same date: from when SAP recalculates the interest (required by SAP)
  *   PaymentAmount   what the prepayment allocates to that due
  *   Assignment      "LASPP" + the Prepayment No.: ties each flow to its request, so a
  *                   repeat is recognised
@@ -796,11 +797,17 @@ const flowOut = (f) => ({ flowKey: text(f.FlowKey), flowType: text(f.FlowType), 
  * repayment still posts one flow per due: it settles them all as of its Revised End Date.
  */
 export const buildMainFlows = (service, d, request, assignment) => {
+  /* CalcDate (MainFlow's calculation date, Edm.Date; human, 2026-11-13): the day the principal
+     decrease counts from for the interest, the flow's own date, as SAP fills it on the deal's 1106
+     disbursement flow (PaymentDate = CalcDate). Sent without it, SAP refused the 1108 flow with
+     "Correct the calculation date / BAPI processing was terminated". The flows themselves are
+     unchanged: a partial prepayment's one on the Prepayment Date, a full one's per due. */
   const flow = (PaymentDate, PaymentAmount) => ({
     CompanyCode: d.companyCode,
     FinancialTransaction: d.disbursementNo,
     FlowType: prepaymentFlowType(service),
     PaymentDate,
+    CalcDate: PaymentDate,
     PaymentAmount,
     Assignment: assignment,
   });

@@ -13,6 +13,7 @@ import {
   productOfLoanType,
   productTypeLabel,
   repaymentAllowed,
+  sanctionDrawdownProduct,
 } from "../src/utils/productTypes.js";
 
 /*
@@ -148,4 +149,79 @@ test("a credit line sanction takes many drawdowns, each its own loan", () => {
   const c = drawdown(s).id;
   for (const id of [a, b, c]) tx(s, checker, "requestDecide", { id, decision: "Approve" });
   assert.deepEqual(s.loans.filter((l) => l.proposalId === "P2026-001").map((l) => l.requestId).sort(), [a, b, c].sort());
+});
+
+/* A further drawdown inherits the Product Type of the sanction's earlier drawdowns (human,
+   2026-11-13): the forms fill it in from sanctionDrawdownProduct, and the server keeps every
+   drawdown of a sanction, new or corrected, to it. */
+test("a sanction's drawdowns: the Product Type a further one inherits", () => {
+  const dd = (id, proposalId, key, status = "Pending") => ({ id, type: "Drawdown", proposalId, status, terms: key ? { drawdownProduct: key } : {} });
+  const list = [
+    dd("R3", "P1", ""),
+    dd("R2", "P1", "CREDIT_LINE_TRANCHE", "Rejected"),
+    dd("R1", "P1", "CREDIT_LINE_REGULAR", "Approved"),
+    dd("R9", "P2", "TERM_LOAN"),
+    { id: "X", type: "Collateral", proposalId: "P1", terms: { drawdownProduct: "TERM_LOAN" } },
+  ];
+  // The first drawdown on a sanction is picked by the maker.
+  assert.equal(sanctionDrawdownProduct(list, "P3"), null);
+  assert.equal(sanctionDrawdownProduct(list, ""), null);
+  assert.equal(sanctionDrawdownProduct(undefined, "P1"), null);
+  // A rejected drawdown, one without a product (an older client) and another request type do not count.
+  assert.equal(sanctionDrawdownProduct(list, "P1").key, "CREDIT_LINE_REGULAR");
+  assert.equal(sanctionDrawdownProduct(list, "P2").key, "TERM_LOAN");
+  // A drawdown being corrected does not count for itself.
+  assert.equal(sanctionDrawdownProduct(list, "P2", "R9"), null);
+  assert.equal(sanctionDrawdownProduct(list, "P1", ["R1", ""]), null);
+});
+
+test("several drawdowns on one sanction are all saved as its first one's Product Type", () => {
+  const s = fresh();
+  const ids = [1, 2, 3].map(() => drawdown(s, { drawdownProduct: "CREDIT_LINE_TRANCHE" }).id);
+  assert.deepEqual(
+    ids.map((id) => [requestOf(s, id).terms.drawdownProduct, requestOf(s, id).terms.productType]),
+    Array(3).fill(["CREDIT_LINE_TRANCHE", "23F"]),
+  );
+  assert.equal(sanctionDrawdownProduct(s.requests, "P2026-001").key, "CREDIT_LINE_TRANCHE");
+  assert.throws(() => drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" }), /must be Credit Line – Tranche Based too/);
+  // A rejected first drawdown leaves the sanction free to take another product; it keeps its own.
+  const t = fresh();
+  const first = drawdown(t, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
+  tx(t, checker, "requestDecide", { id: first, decision: "Reject", reason: "Wrong product" });
+  assert.equal(sanctionDrawdownProduct(t.requests, "P2026-001"), null);
+  assert.equal(requestOf(t, drawdown(t, { drawdownProduct: "CREDIT_LINE_TRANCHE" }).id).terms.drawdownProduct, "CREDIT_LINE_TRANCHE");
+  assert.equal(requestOf(t, first).terms.drawdownProduct, "CREDIT_LINE_REGULAR");
+});
+
+test("a corrected drawdown keeps the Product Type of the sanction's other drawdowns", () => {
+  const terms = (r, over) => ({
+    id: r.id,
+    amount: r.amount,
+    startDate: r.terms.startDate,
+    endDate: r.terms.endDate,
+    interestCategory: "1",
+    rate: 11,
+    frequency: "01",
+    interestCalc: "3",
+    monthEnd: "02",
+    repaymentType: "02",
+    ...over,
+  });
+  const s = fresh();
+  drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" });
+  const id = drawdown(s, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
+  tx(s, checker, "requestDecide", { id, decision: "Pushback", reason: "Fix the rate" });
+  assert.throws(
+    () => tx(s, maker, "drawdownResubmit", terms(requestOf(s, id), { drawdownProduct: "CREDIT_LINE_TRANCHE" })),
+    /this drawdown must be Credit Line – Regular too/,
+  );
+  assert.deepEqual([requestOf(s, id).status, requestOf(s, id).terms.drawdownProduct], ["Reversed", "CREDIT_LINE_REGULAR"]);
+  tx(s, maker, "drawdownResubmit", terms(requestOf(s, id), { drawdownProduct: "CREDIT_LINE_REGULAR" }));
+  assert.deepEqual([requestOf(s, id).status, requestOf(s, id).terms.drawdownProduct, requestOf(s, id).terms.rate], ["Pending", "CREDIT_LINE_REGULAR", 11]);
+  // The only drawdown on its sanction may still change its own Product Type when corrected.
+  const t = fresh();
+  const only = drawdown(t, { drawdownProduct: "CREDIT_LINE_REGULAR" }).id;
+  tx(t, checker, "requestDecide", { id: only, decision: "Pushback", reason: "Wrong product" });
+  tx(t, maker, "drawdownResubmit", terms(requestOf(t, only), { drawdownProduct: "CREDIT_LINE_TRANCHE" }));
+  assert.equal(requestOf(t, only).terms.drawdownProduct, "CREDIT_LINE_TRANCHE");
 });

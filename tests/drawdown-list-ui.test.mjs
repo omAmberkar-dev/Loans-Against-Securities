@@ -245,6 +245,9 @@ test("maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
   const buttons = [...dialog().querySelectorAll("button")].map((b) => b.textContent.trim());
   assert.ok(!buttons.includes("Approve") && !buttons.includes("Reject"), "no decision for the maker");
   assert.doesNotMatch(dialog().textContent, /Raised outside LAS/);
+  // The View Drawdown pop-up has no Principal Repayment Schedule (human, 2026-11-13): two tabs.
+  assert.deepEqual([...dialog().querySelectorAll('.dd-approval [role="tab"]')].map((t) => t.textContent), ["Drawdown Details", "Fees & Charges"]);
+  assert.doesNotMatch(dialog().textContent, /Principal Repayment Schedule/);
   await closeDialog();
 
   linkOf("00000042").click();

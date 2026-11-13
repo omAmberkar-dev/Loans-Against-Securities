@@ -102,6 +102,23 @@ export function drawdownBlock(product, count) {
   return "";
 }
 
+/*
+ * The Product Type a sanction's drawdowns already carry (human, 2026-11-13: "once the first
+ * Drawdown is created ... all subsequent Drawdown creation requests against the same
+ * Sanction/Facility must automatically inherit ... the previously selected Product Type"): that
+ * of its earlier drawdowns, rejected ones aside, as LAS's requests and SAP's LasDrawdown rows hold
+ * it (terms.drawdownProduct; sap-workspace.mjs reads it from SAP's 23A / 23E / 23F). null while the
+ * sanction has none, so its first drawdown's is picked. `except`: the id(s) of a drawdown being
+ * corrected, which does not count for itself. The server refuses a drawdown of any other product
+ * (commands/loans.mjs), and the drawdown forms fill this one in and offer no other.
+ */
+export function sanctionDrawdownProduct(requests, proposalId, except = []) {
+  if (!proposalId) return null;
+  const skip = new Set([except].flat().filter(Boolean));
+  const earlier = (requests || []).filter((x) => x?.type === "Drawdown" && x.proposalId === proposalId && x.status !== "Rejected" && !skip.has(x.id));
+  return productByKey(earlier.find((x) => x.terms?.drawdownProduct)?.terms?.drawdownProduct);
+}
+
 /* Whether a drawdown of this product may take the Principal Repayment Type `code`. */
 export const repaymentAllowed = (product, code) => !product || product.repaymentTypes.includes(text(code));
 

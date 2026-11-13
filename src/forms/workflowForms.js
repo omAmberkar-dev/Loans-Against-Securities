@@ -22,7 +22,7 @@ import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { alphaOut } from "../utils/sapNumber.js";
 import { applicationId } from "../utils/display.js";
-import { DRAWDOWN_PRODUCT_OPTIONS, DRAWDOWN_PRODUCT_TYPE_CODE, productByKey, repaymentAllowed } from "../utils/productTypes.js";
+import { DRAWDOWN_PRODUCT_OPTIONS, DRAWDOWN_PRODUCT_TYPE_CODE, productByKey, repaymentAllowed, sanctionDrawdownProduct } from "../utils/productTypes.js";
 /* A numeric SAP number as SAP's own screens show it, without the leading zeros its
    ALPHA conversion stores ("0300000123" → "300000123"). Display only: the stored
    value is what is submitted. */
@@ -529,6 +529,20 @@ export function workflowForms(workspace) {
       // one starts at Monthly (human, 2026-11-11); the maker can pick another.
       frequency: FREQUENCIES.find((o) => o.label === p?.frequency || o.value === p?.frequency)?.value || MONTHLY,
     });
+    /* The Product Type the sanction's earlier drawdowns carry (human, 2026-11-13): a further
+       drawdown inherits it and is offered no other (the server refuses any other); null for its
+       first, which the maker picks. */
+    const inherited = (proposalId) => sanctionDrawdownProduct(data.requests, proposalId);
+    /* What picking a sanction does to the Product Type: its inherited one is filled in, with the
+       repayment type it allows when it allows only one (a credit line: Bullet); a sanction with
+       none clears an inherited one left from another, and keeps a pick of the maker's own. */
+    const productFrom = (proposalId, v = {}) => {
+      const own = inherited(proposalId);
+      if (!own) return inherited(v.proposalId) ? { drawdownProduct: "", repaymentType: "", repaymentFreq: "" } : {};
+      const options = REPAYMENT_TYPE_OPTIONS.filter((o) => o.value !== "04" && repaymentAllowed(own, o.value));
+      const repaymentType = options.some((o) => o.value === v.repaymentType) ? v.repaymentType : options.length === 1 ? options[0].value : "";
+      return { drawdownProduct: own.key, repaymentType, ...(repaymentType !== v.repaymentType && { repaymentFreq: "" }) };
+    };
     const picked = sanction(pid);
     const MONTHLY = FREQUENCIES.find((o) => o.label === "Monthly").value;
     const initial = picked
@@ -538,6 +552,7 @@ export function workflowForms(workspace) {
           customerId: picked.customerId,
           proposalId: picked.id,
           ...termsFrom(picked),
+          ...productFrom(picked.id),
         }
       : {
           startDate: localDay(),
@@ -565,19 +580,19 @@ export function workflowForms(workspace) {
                 label: p.companyCode || "Not booked in SAP",
               })),
             ),
-          then: () => ({ productId: "", customerId: "", proposalId: "", ...termsFrom(null) }),
+          then: (_, v) => ({ productId: "", customerId: "", proposalId: "", ...termsFrom(null), ...productFrom("", v) }),
         }),
         nf("productId", "Product category", {
           tip: "The loan product the sanction was made for",
           options: (v) =>
             unique(inCode(v).map((p) => ({ value: p.productId, label: product(p.productId)?.name || p.productId }))),
-          then: () => ({ customerId: "", proposalId: "", ...termsFrom(null) }),
+          then: (_, v) => ({ customerId: "", proposalId: "", ...termsFrom(null), ...productFrom("", v) }),
         }),
         nf("customerId", "Customer details", {
           tip: "The borrower: the SAP business partner the sanction was made for",
           size: "lg",
           options: (v) => unique(inProduct(v).map((p) => ({ value: p.customerId, label: customerLabel(p) }))),
-          then: () => ({ proposalId: "", ...termsFrom(null) }),
+          then: (_, v) => ({ proposalId: "", ...termsFrom(null), ...productFrom("", v) }),
         }),
         nf("proposalId", "Sanction details", {
           tip: "An approved sanction: its SAP Sanction No and name",
@@ -587,15 +602,19 @@ export function workflowForms(workspace) {
               value: p.id,
               label: `${p.sanctionNo || p.id} – ${p.sanctionName || customer(p.customerId)?.name || p.id}`,
             })),
-          then: (id) => termsFrom(sanction(id)),
+          then: (id, v) => ({ ...termsFrom(sanction(id)), ...productFrom(id, v) }),
         }),
         nf("hDrawdown", "Drawdown details", { type: "heading" }),
         /* The Product Type, picked on the drawdown (human, 2026-11-12), not on the sanction: it
            decides the repayment types offered below. SAP is sent 23A whatever is picked. */
         nf("drawdownProduct", "Product Type", {
-          options: DRAWDOWN_PRODUCT_OPTIONS,
+          // Only the inherited one once the sanction has a drawdown (human, 2026-11-13).
+          options: (v) => {
+            const own = inherited(v.proposalId);
+            return own ? DRAWDOWN_PRODUCT_OPTIONS.filter((o) => o.value === own.key) : DRAWDOWN_PRODUCT_OPTIONS;
+          },
           placeholder: "Select Product Type",
-          tip: "Term Loan: Bullet or EMI. Credit Line – Regular or Tranche Based: Bullet.",
+          tip: "Term Loan: Bullet or EMI. Credit Line – Regular or Tranche Based: Bullet. A further drawdown takes the Product Type of the sanction's earlier drawdowns.",
           // A repayment type the new Product Type does not allow is cleared.
           then: (key, v) => (repaymentAllowed(productByKey(key), v?.repaymentType) ? {} : { repaymentType: "", repaymentFreq: "" }),
         }),

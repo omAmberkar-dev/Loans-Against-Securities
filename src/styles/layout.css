@@ -80,8 +80,9 @@
   color: var(--text-on-nav-secondary);
   font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  /* As written: "Loan Against Securities" (human, 2026-11-13), not in capitals. */
+  text-transform: none;
   white-space: nowrap;
 }
 /* Workspace search */

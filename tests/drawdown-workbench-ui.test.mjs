@@ -389,5 +389,28 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
   // Simulation: no SAP row, so LAS's request id names it.
   // The compact notice: the outcome and the number (no SAP row here, so LAS's request id).
   await until(() => doc.querySelector(".toast")?.textContent === `Successfully created — LAS request ${r.id}`, "notice");
+
+  /* A further drawdown on the same sanction inherits its Product Type (human, 2026-11-13): filled
+     in, not changeable, never reset to the first in the list, with the one repayment type it allows;
+     and it is saved as that product. */
+  doc.querySelector(".ld-add").click();
+  await until(() => dialog(), "second popup");
+  assert.match(trigger("Product Type").textContent, /Credit Line – Regular/);
+  assert.ok(trigger("Product Type").disabled, "the inherited Product Type cannot be changed");
+  assert.match(field("Product Type").textContent, /Same as this sanction's other drawdowns/);
+  assert.match(trigger("Principal Repayment Type").textContent, /Bullet/);
+  type("End Date", p.endDate);
+  type("Interest Rate (%)", "9");
+  type("Drawdown Amount", "5000");
+  await pause();
+  submit().click();
+  await until(() => commands.length === 2, "second create");
+  assert.equal(commands[1].payload.drawdownProduct, "CREDIT_LINE_REGULAR");
+  assert.equal(commands[1].payload.productType, "23E");
+  assert.equal(commands[1].payload.repaymentType, "02");
+  releaseCreate();
+  await until(() => !dialog(), "second popup closed");
+  const saved = state.requests.filter((x) => x.type === "Drawdown" && x.proposalId === p.id).map((x) => [x.terms.drawdownProduct, x.terms.productType]);
+  assert.deepEqual(saved, [["CREDIT_LINE_REGULAR", "23E"], ["CREDIT_LINE_REGULAR", "23E"]]);
   dom.window.close();
 });

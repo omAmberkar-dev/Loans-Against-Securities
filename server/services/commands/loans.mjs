@@ -27,7 +27,7 @@ import { termMonths } from "../loan-application.mjs";
 import { feesOf } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
 import { REPAYMENT, checkSchedule, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
-import { drawdownBlock, drawdownProductTypeOf, productByKey, repaymentAllowed } from "../../../src/utils/productTypes.js";
+import { drawdownBlock, drawdownProductTypeOf, productByKey, repaymentAllowed, sanctionDrawdownProduct } from "../../../src/utils/productTypes.js";
 
 /* A sanction a drawdown may be raised on: approved by the checker (stage 31) and not
    rejected, returned or closed (human, 2026-10-06: any approved sanction, without waiting
@@ -192,7 +192,7 @@ export const loanCommands = {
        one product). A rejected drawdown does not count. */
     const earlier = (s.requests || []).filter((x) => x.type === "Drawdown" && x.proposalId === p.id && x.status !== "Rejected");
     if (earlier.length) {
-      const first = productByKey(earlier.find((x) => x.terms?.drawdownProduct)?.terms?.drawdownProduct);
+      const first = sanctionDrawdownProduct(earlier, p.id);
       const picked = productByKey(terms.drawdownProduct);
       check(!drawdownBlock(first, earlier.length) && !drawdownBlock(picked, earlier.length), drawdownBlock(first, earlier.length) || drawdownBlock(picked, earlier.length));
       check(!first || !picked || first.key === picked.key, `This sanction's drawdowns are ${first?.label}: a further drawdown must be ${first?.label} too.`);
@@ -416,8 +416,14 @@ export const loanCommands = {
        the LAS maker, so "the maker who raised it" cannot be told from SAP (human, 2026-10-27). */
     const p = find(s.proposals, r.proposalId);
     check(drawable(p), "Facility is not available for drawing.");
+    const terms = drawdownTerms(s, p, b);
+    /* A correction keeps the Product Type of the sanction's other drawdowns (human, 2026-11-13:
+       one sanction, one product), as a new drawdown must. */
+    const others = sanctionDrawdownProduct(s.requests, p.id, r.id);
+    const picked = productByKey(terms.drawdownProduct);
+    check(!others || !picked || others.key === picked.key, `This sanction's drawdowns are ${others?.label}: this drawdown must be ${others?.label} too.`);
     r.amount = number(b.amount, 1);
-    r.terms = drawdownTerms(s, p, b);
+    r.terms = terms;
     const schedule = repaymentScheduleOf(r.terms, r.amount, b);
     if (schedule) r.schedule = schedule;
     else delete r.schedule;

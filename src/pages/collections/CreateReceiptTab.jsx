@@ -653,13 +653,18 @@ export function CreateReceiptTab() {
                           }
                         >
                         <td className="rc-tick">
-                          <input
-                            type="checkbox"
-                            aria-label={`Mark row ${n}`}
-                            checked={marked.includes(r.key)}
-                            onChange={() => toggle(r.key)}
-                            disabled={!!editing}
-                          />
+                          {/* As tall as a field, with the same space under it, so the tick stays
+                              level with the fields when a message opens in the row. */}
+                          <div className="rc-tick-box">
+                            <input
+                              type="checkbox"
+                              aria-label={`Mark row ${n}`}
+                              checked={marked.includes(r.key)}
+                              onChange={() => toggle(r.key)}
+                              disabled={!!editing}
+                            />
+                          </div>
+                          <Msg />
                         </td>
                         <td className="rc-c-customer">
                           <Combo

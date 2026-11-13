@@ -15,7 +15,7 @@ import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
 import { statusOf } from "./loanRules.js";
 import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
-import { drawdownBlock, productByKey } from "../../utils/productTypes.js";
+import { drawdownBlock, sanctionDrawdownProduct } from "../../utils/productTypes.js";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
@@ -95,7 +95,7 @@ export function LoanDrawdownsMaker() {
      drawdown says so at once (the server refuses it too). A rejected drawdown does not count. */
   const termLoanBlock = (f) => {
     const earlier = (data.requests || []).filter((r) => r.type === "Drawdown" && r.proposalId === f.applicationId && r.status !== "Rejected");
-    const first = productByKey(earlier.find((r) => r.terms?.drawdownProduct)?.terms?.drawdownProduct);
+    const first = sanctionDrawdownProduct(earlier, f.applicationId);
     return earlier.length ? drawdownBlock(first, earlier.length) : "";
   };
   const startDrawdown = (f) => {

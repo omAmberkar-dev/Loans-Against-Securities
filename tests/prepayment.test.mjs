@@ -7,7 +7,7 @@ import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { seed } from "./helpers/sample-workspace.mjs";
 import { prepareCommand } from "../server/integrations/sap/customer.mjs";
 import { receiptPath } from "../server/integrations/sap/receipt.mjs";
-import { prepayKeyOf, prepayPath } from "../server/integrations/sap/prepayment.mjs";
+import { buildMainFlows, prepayKeyOf, prepayPath } from "../server/integrations/sap/prepayment.mjs";
 import {
   allocateDues,
   availableExcess,
@@ -322,6 +322,9 @@ test("the checker's Approve reduces the receipt, posts one 1108 flow on the Prep
       writes.slice(1, 2).map(([, , b]) => [b.PaymentDate, b.PaymentAmount, b.FlowType, b.Assignment]),
       [["2026-10-15", 1500, "1108", "LASPP1000000001"]],
     );
+    // SAP needs the flow's calculation date (human, 2026-11-13: "Correct the calculation date"
+    // without it): the same day as its payment date.
+    assert.equal(writes[1][2].CalcDate, "2026-10-15");
     assert.equal(db.requests[0].Zstatus, "01");
 
     // Approve again: the flows are recognised, only the status is saved.
@@ -663,8 +666,8 @@ test("an approved receipt never allocated prepays its excess; Approve leaves the
     // ZbAmt: the 1,500 it held less the 500 taken, the 1,000 left for the due; not fully used.
     assert.deepEqual(writes[0], ["PATCH", "LasWebReceipt", { ZbAmt: 1000, ZaFull: false }]);
     assert.deepEqual(
-      writes.filter(([m, set]) => m === "POST" && set === "MainFlow").map(([, , b]) => [b.PaymentDate, b.PaymentAmount]),
-      [["2026-11-02", 500]],
+      writes.filter(([m, set]) => m === "POST" && set === "MainFlow").map(([, , b]) => [b.PaymentDate, b.CalcDate, b.PaymentAmount]),
+      [["2026-11-02", "2026-11-02", 500]],
     );
     assert.equal(db.receipt.ZbAmt, 1000);
   } finally {
@@ -688,4 +691,28 @@ test("a receipt allocated in SAP after the request was raised is not reduced: Ap
   } finally {
     await fake.close();
   }
+});
+
+/* SAP refused the 1108 flow without its calculation date (human, 2026-11-13: "Correct the
+   calculation date / BAPI processing was terminated"): every flow carries CalcDate, its own
+   date, as SAP keeps it on the deal's 1106 flow. The posting is otherwise as it was: a partial
+   prepayment one flow on the Prepayment Date, a full one a flow per due on that due's date. */
+test("each 1108 flow carries its calculation date: the Prepayment Date (partial) or the due's date (full)", () => {
+  const d = { companyCode: "9990", disbursementNo: "70000067" };
+  const flows = [
+    { dueDate: "2027-01-13", amount: 5000.25 },
+    { dueDate: "2027-02-13", amount: 3292.34 },
+  ];
+  const partial = buildMainFlows(undefined, d, { prepaymentType: PARTIAL, prepaymentDate: "2026-12-13", flows }, "LASPP1");
+  assert.deepEqual(partial, [
+    { CompanyCode: "9990", FinancialTransaction: "70000067", FlowType: "1108", PaymentDate: "2026-12-13", CalcDate: "2026-12-13", PaymentAmount: 8292.59, Assignment: "LASPP1" },
+  ]);
+  const full = buildMainFlows(undefined, d, { prepaymentType: FULL, prepaymentDate: "2026-12-13", flows }, "LASPP2");
+  assert.deepEqual(
+    full.map((f) => [f.PaymentDate, f.CalcDate, f.PaymentAmount]),
+    [
+      ["2027-01-13", "2027-01-13", 5000.25],
+      ["2027-02-13", "2027-02-13", 3292.34],
+    ],
+  );
 });

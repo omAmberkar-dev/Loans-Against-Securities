@@ -133,8 +133,11 @@ function DrawdownApprovalBody({ d, canDecide }) {
           Pushback ask for theirs). */}
       <ApprovalTabs
         label="Drawdown Details"
-        // The principal repayment (human, 2026-11-06): what SAP will build, or the maker's rows.
-        extra={{
+        /* The principal repayment (human, 2026-11-06): what SAP will build, or the maker's rows.
+           The checker's approval only (human, 2026-11-13): the View Drawdown pop-up of the List
+           of Drawdowns (and the read-only Drawdown List report) has no Principal Repayment
+           Schedule tab, just Drawdown Details and Fees & Charges. */
+        extra={canDecide && {
           title: "Principal Repayment Schedule",
           content: (
             <section className="detail-section">

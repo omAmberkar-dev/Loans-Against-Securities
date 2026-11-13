@@ -16,6 +16,13 @@ export function treeGroups(rows, of) {
   return [...byKey.values()];
 }
 
+/* A drawdown's key (human, 2026-11-13: each Drawdown its own parent): its company code, its
+   sanction and its disbursement (TRM deal) number, each without SAP's ALPHA zeros, so the lines of
+   two drawdowns never share a parent, even one number under two sanctions or company codes. A
+   line without a disbursement number is keyed by its sanction alone ("no drawdown" under it). */
+export const drawdownKey = (companyCode, sanctionNo, disbursementNo) =>
+  `${sanctionKey(companyCode, sanctionNo)}|${alphaOut(String(disbursementNo ?? "").trim())}`;
+
 /* A sanction's key: its company code and number without SAP's ALPHA zeros; none is "". */
 export const sanctionKey = (companyCode, sanctionNo) => {
   const no = alphaOut(String(sanctionNo ?? "").trim());
