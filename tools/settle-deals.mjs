@@ -8,7 +8,7 @@
  *   node --env-file-if-exists=.env tools/settle-deals.mjs 9990 70000010
  *   node --env-file-if-exists=.env tools/settle-deals.mjs 9990 70000000-70000015
  *
- * Needs the NIIF VPN tunnel and SAP_DS4_100_NIIF_PASSWORD, like every live call.
+ * Needs the NIIF VPN tunnel, like every live call (the SAP password is built into server/integrations/sap/client.mjs).
  */
 import { loadServices, odataErrorMessage, sapRequest } from "../server/integrations/sap/client.mjs";
 import { instrumentPath, SETTLE_ACTION } from "../server/integrations/sap/irate.mjs";

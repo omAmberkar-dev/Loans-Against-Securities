@@ -3,7 +3,7 @@
  * than building URLs, so the API surface is readable in one file (server/routes/index.mjs
  * is its other half).
  */
-import { request, requestFile, requestLookup } from "./client.js";
+import { keepSessionToken, request, requestFile, requestLookup } from "./client.js";
 
 /* The pick lists' reuse in this tab (client.js requestLookup); the server keeps its own copy too. */
 const MIN = 60 * 1000;
@@ -14,8 +14,11 @@ export const getHealth = () => request("/health");
 export const getSapConnection = () => request("/sap/connection");
 export const getCurrentUser = () => request("/me");
 export const signIn = (username, password) =>
-  request("/login", { username, password });
-export const signOut = () => request("/logout", {});
+  request("/login", { username, password }).then((r) => {
+    keepSessionToken(r?.token);
+    return r;
+  });
+export const signOut = () => request("/logout", {}).finally(() => keepSessionToken(""));
 
 // Workspace
 export const getWorkspace = () => request("/state");

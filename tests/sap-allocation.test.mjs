@@ -46,7 +46,7 @@ const matches = (row, filter) =>
    paid; ZbAmt is signed (ZaAmt − Zamt). `refuse(srNo)` answers SAP's refusal instead; `slow`
    delays the action. */
 async function live({ flows, receipts, refuse, slow, readbackFails, unknown, noAllocNo }, fn) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const db = { flows: flows.map((f) => ({ ...f })), receipts: receipts.map((r) => ({ ...r })) };
   let next = 1000000000;
   const sets = {

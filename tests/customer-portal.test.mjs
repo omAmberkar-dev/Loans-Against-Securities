@@ -125,7 +125,7 @@ const sap = await startFakeSap({
 });
 const dir = mkdtempSync(path.join(tmpdir(), "las-journey-"));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test";
+process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
 process.env.PORTAL_JOURNEY_KEY = KEY;
 const service = (name) => ({ kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: `${sap.base}/${name}` });
 writeFileSync(

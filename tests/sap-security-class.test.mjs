@@ -88,7 +88,7 @@ const sapAnswers = (payload, url, method) => {
   return method === "DELETE" ? { status: 204 } : { status: 200, body: bond("200300", payload) };
 };
 async function live(fn, options) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   held = [];
   const fake = await startFakeSap({
     sets: { businessPartnerSet: PARTNERS, ProductType: PRODUCT_TYPES, Bond: heldSet("Bond"), InvestmentCertificate: heldSet("InvestmentCertificate") },

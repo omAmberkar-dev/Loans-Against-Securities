@@ -162,7 +162,7 @@ async function sapOnlyApp(lasSanction = {}, tpiRecords = [structuredClone(PLEDGE
   const tpi = await startFakeTpi(tpiRecords);
   const verification = path.join(dir, "verification-services.json");
   await writeFile(verification, JSON.stringify({ PLEDGING: tpi.url }));
-  const server = await startServer({ SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "secret", VERIFICATION_SERVICES_CONFIG: verification });
+  const server = await startServer({ SAP_SERVICES_CONFIG: services, SAP_DS4_100_NIIF_PASSWORD: "FourthSignal@0508", VERIFICATION_SERVICES_CONFIG: verification });
   const { req } = server;
   const maker = (await req("login", { username: "maker", password: "LasDemo!2026" })).cookie;
   const checker = (await req("login", { username: "checker", password: "LasDemo!2026" })).cookie;

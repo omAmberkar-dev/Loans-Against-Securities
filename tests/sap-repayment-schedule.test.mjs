@@ -56,7 +56,7 @@ const userDefined = (p) => ({
 const rowSet = (prefix, body) => (name) => (String(name).startsWith(prefix) ? () => ({ status: 200, body }) : undefined);
 
 test("a User Defined drawdown writes its schedule rows to T018 right after SAP numbers it", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap({
     respond: (payload, url) => (url.pathname.endsWith("/LasDrawdown") ? { status: 201, body: { CompanyCode: "9990", SrNo: "20000009" } } : { status: 201, body: payload }),
   });
@@ -82,7 +82,7 @@ test("a User Defined drawdown writes its schedule rows to T018 right after SAP n
 });
 
 test("a schedule row SAP refuses removes the rows written and the drawdown itself: nothing is saved", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   let posts = 0;
   const fake = await startFakeSap({
     sets: new Proxy(
@@ -122,7 +122,7 @@ test("a schedule row SAP refuses removes the rows written and the drawdown itsel
 });
 
 test("a resubmit replaces the schedule before the row goes back to Pending", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap({
     sets: new Proxy(
       {},
@@ -189,11 +189,9 @@ test("a periodic type needs its frequency; a Product Type takes only its own rep
   const s = seed();
   const p = sapSanction(s);
   p.loanType = "LAS"; // a sanction raised before Product Types
-  // A credit line takes Bullet only.
-  const line = structuredClone(s);
-  line.proposals.find((x) => x.id === p.id).loanType = "20B";
-  assert.throws(() => command(line, maker, "drawdownRequest", { ...userDefined(p), schedule: undefined, repaymentType: "03", repaymentFreq: "01" }), /A Credit Line – Tranche Based drawdown takes Bullet repayment only/);
-  const base = { ...userDefined(p), schedule: undefined };
+  // The Product Type is picked on the drawdown (human, 2026-11-12). A credit line takes Bullet only.
+  assert.throws(() => command(structuredClone(s), maker, "drawdownRequest", { ...userDefined(p), schedule: undefined, drawdownProduct: "CREDIT_LINE_TRANCHE", repaymentType: "03", repaymentFreq: "01" }), /A Credit Line – Tranche Based drawdown takes Bullet repayment only/);
+  const base = { ...userDefined(p), schedule: undefined, drawdownProduct: "TERM_LOAN" };
   // A legacy LAS sanction is a Term Loan (human, 2026-11-12): Bullet or EMI only, so neither
   // Installment ("Repayment") nor User Defined ("Maturity").
   for (const repaymentType of ["01", "04"])

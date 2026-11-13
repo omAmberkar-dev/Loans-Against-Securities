@@ -25,7 +25,7 @@ function config(fake) {
   return file;
 }
 async function live(fn, respond) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap({ respond });
   try {
     await fn(fake, config(fake));
@@ -198,7 +198,7 @@ test("the checker's drawdowns are SAP's rows: values for the keys, SAP's facilit
  * requestDecide return and never ran: SAP kept the row at 04 and the drawdown stayed Reversed.
  */
 test("a resubmitted drawdown is PATCHed back to Pending (Status 01) on its own SAP row", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const rowPath = (name) => String(name).startsWith("LasDrawdown(");
   const fake = await startFakeSap({
     // The row's GET: still returned by the checker (04), with its ETag.

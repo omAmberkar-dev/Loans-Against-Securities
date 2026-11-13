@@ -38,7 +38,8 @@ export async function login({ req, res }) {
   return sendJson(
     res,
     200,
-    { user: { username, role: username } },
+    // The token in the body too: screens on another site send it as a Bearer header (middleware/auth.mjs).
+    { user: { username, role: username }, token },
     {
       "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
     },

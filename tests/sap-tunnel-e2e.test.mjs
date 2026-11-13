@@ -18,7 +18,7 @@ import path from "node:path";
  */
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 /* The technical user of config/sap-services.json with the password the test server gets in .env. */
-const SAP_USER = "Basic " + Buffer.from("FS_DEV:technical-user-password").toString("base64");
+const SAP_USER = "Basic " + Buffer.from("FS_DEV:FourthSignal@0508").toString("base64");
 
 async function setup(t) {
   // The relay: answers SAP's master data read; records what reached it.
@@ -40,8 +40,6 @@ async function setup(t) {
   const dir = mkdtempSync(path.join(tmpdir(), "las-tunnel-"));
   const cfg = JSON.parse(readFileSync(new URL("../config/sap-services.json", import.meta.url), "utf8"));
   for (const s of Object.values(cfg.services)) s.base = "https://sap.invalid:44300" + new URL(s.base).pathname;
-  // The login reads a test variable: SAP_DS4_100_NIIF_PASSWORD is built into client.mjs (2026-11-13).
-  for (const a of Object.values(cfg.auth)) a.passwordEnv = "LAS_TEST_SAP_PASSWORD";
   const services = path.join(dir, "sap-services.json");
   writeFileSync(services, JSON.stringify(cfg));
 
@@ -56,7 +54,7 @@ async function setup(t) {
       SAP_TRANSPORT: "relay",
       SAP_RELAY_URL: relayUrl,
       SAP_JOB_RELAY_URL: "",
-      LAS_TEST_SAP_PASSWORD: "technical-user-password",
+      SAP_DS4_100_NIIF_PASSWORD: "FourthSignal@0508",
       SAP_SERVICES_CONFIG: services,
       SAP_TRACE: "",
       DRAWDOWN_AUTO_SETTLE: "off",

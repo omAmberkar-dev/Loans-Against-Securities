@@ -126,7 +126,7 @@ const settlePosts = (fake) => (fake.state.requests || []).filter((r) => r.path.e
 const rowWrites = (fake) => (fake.state.requests || []).filter((r) => /\/LasSanction/.test(r.path));
 async function live(fn, options) {
   heldLines = [];
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap({ sets: lists, respond: created, ...options });
   try {
     await fn(fake, config(fake, options?.lasSanction));

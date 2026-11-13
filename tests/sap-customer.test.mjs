@@ -294,7 +294,7 @@ test("live mode without a password refuses rather than falling back", async () =
 });
 
 test("a second concurrent approval is refused while one is in flight", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap({ hangPost: true });
   const configPath = fakeSapConfig(fake);
   try {
@@ -322,7 +322,7 @@ test("a second concurrent approval is refused while one is in flight", async () 
 });
 
 test("a customer linked from a loan application adopts its business partner without a POST", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -345,7 +345,7 @@ test("a customer linked from a loan application adopts its business partner with
  * these reached SAP before the fix.
  */
 test("an unauthorised role is refused before anything reaches SAP", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -372,7 +372,7 @@ test("an unauthorised role is refused before anything reaches SAP", async () => 
 });
 
 test("the maker or checker of a customer cannot also approve it into SAP", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
@@ -400,7 +400,7 @@ test("the maker or checker of a customer cannot also approve it into SAP", async
 });
 
 test("a pre-upgrade workspace is migrated before prepareCommand judges the status", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {

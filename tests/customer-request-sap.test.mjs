@@ -65,7 +65,7 @@ function fakeSapConfig(fake) {
 }
 async function live(t, options, run) {
   process.env.SAP_MODE = "live";
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const fake = await startFakeSap(options);
   t.after(async () => {
     await fake.close();

@@ -68,7 +68,7 @@ function workspace() {
 
 /* A fake gateway holding TreasuryFlow and JournalEntry rows; PostFlows answers `post`. */
 async function gateway({ flows = [], journal = [], journalFails, post } = {}, fn) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const seen = { flowQueries: [], journalQueries: [], posts: [] };
   const sets = {
     TreasuryFlow: (url) => {

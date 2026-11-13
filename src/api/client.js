@@ -10,9 +10,31 @@ import { apiCredentials, apiReady, apiUrl, useLocal } from "./base.js";
    backend fails at the network (down, or refusing this origin) switches to its own LAS server:
    a read is sent again there; a write is not (it may have reached the hosted backend), so it
    fails with a message and the user's next action goes to the local server. */
+/* The session token, kept for this tab (sessionStorage) and sent as a Bearer header: the hosted API
+   is another site, so the browser may refuse its session cookie as third-party (human,
+   2026-11-13). Set on sign-in, cleared on sign-out or when the server no longer accepts it. */
+const TOKEN_KEY = "las-session-token";
+const stored = () => {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+export function keepSessionToken(token) {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // no storage (private mode): the cookie alone, as before
+  }
+}
+
 export async function apiFetch(path, init = {}) {
   await apiReady;
-  const go = () => fetch(apiUrl(path), { credentials: apiCredentials(), ...init });
+  const token = stored();
+  const headers = token ? { ...(init.headers || {}), Authorization: `Bearer ${token}` } : init.headers;
+  const go = () => fetch(apiUrl(path), { credentials: apiCredentials(), ...init, ...(headers && { headers }) });
   try {
     return await go();
   } catch (e) {

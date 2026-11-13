@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { getSapConnection } from "../api/endpoints.js";
-import { loadSapConfig } from "../sap/client.js";
-import { sapThroughRelay } from "../sap/relayHealth.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 /*
  * "VPN is down" (human, 2026-10-28): SAP sits behind the FortiVPN, and every screen reads SAP,
@@ -13,7 +11,9 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
  * reaches SAP: this tab checks through the SAP local relay itself (src/sap/relayHealth.js), and
  * the bar says whether the relay is not running or the VPN is down.
  */
-const CHECK_MS = 10000;
+/* Every 30 s: in relay mode each check is a SAP logon of the technical user (the relay accepts
+   only requests with the login, human 2026-11-13), so not more often than that. */
+const CHECK_MS = 30000;
 
 export function VpnStatus() {
   const { setNotice } = useWorkspace();
@@ -21,11 +21,8 @@ export function VpnStatus() {
   const wasDown = useRef(false);
   useEffect(() => {
     let alive = true;
-    // Relay mode: this tab asks through the relay; otherwise the server asks.
-    const ask = () =>
-      loadSapConfig()
-        .catch(() => null)
-        .then((cfg) => (cfg?.mode === "relay" ? sapThroughRelay(cfg) : getSapConnection()));
+    // The server asks: straight, or in relay mode through this tab and its relay, with the login.
+    const ask = () => getSapConnection();
     const check = () => {
       if (document.visibilityState === "hidden") return;
       ask().then(

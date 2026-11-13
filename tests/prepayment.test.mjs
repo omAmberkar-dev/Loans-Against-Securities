@@ -240,7 +240,7 @@ const maker = { username: "maker", role: "maker" },
 const writesOf = (fake) => (fake.state.requests || []).map((r) => [r.method, r.path.split("/").pop().replace(/\(.*/, ""), r.payload]);
 
 test("the maker's Confirm saves the request in T014 as pending: nothing is posted, no receipt changed; one at a time per disbursement", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway();
   try {
     const s = workspace();
@@ -291,7 +291,7 @@ test("the maker's Confirm saves the request in T014 as pending: nothing is poste
 });
 
 test("the checker's Approve reduces the receipt, posts one 1108 flow on the Prepayment Date tied to the request, then sets it 02; never its own maker, never twice", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   let refuse = true;
   const { fake, db, cfg } = await gateway({ refuseDecision: () => refuse && { status: 400, body: { error: { message: "Entity is locked" } } } });
   try {
@@ -349,7 +349,7 @@ test("the checker's Approve reduces the receipt, posts one 1108 flow on the Prep
 });
 
 test("a flow SAP refuses at Approve undoes it: the receipt gets its balance back, the request stays pending", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway({ refusePost: (n) => n === 1 && { status: 400, body: { error: { message: "Payment date is in a closed period" } } } });
   try {
     const s = workspace();
@@ -371,7 +371,7 @@ test("a flow SAP refuses at Approve undoes it: the receipt gets its balance back
 });
 
 test("the checker's Reject needs a reason and sets 03 with it; nothing is posted and no receipt changed", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway();
   try {
     const s = workspace();
@@ -396,7 +396,7 @@ test("the checker's Reject needs a reason and sets 03 with it; nothing is posted
 });
 
 test("a Custom Allocation is one T014 row per due (ZnewEndate the due, ZallocAmt its amount); the checker approves exactly those amounts, every row", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   let refuseSecond = true;
   const { fake, db, cfg } = await gateway({
     // The second row's status update fails once: the Approve stops part-way.
@@ -451,7 +451,7 @@ test("a Custom Allocation is one T014 row per due (ZnewEndate the due, ZallocAmt
 });
 
 test("a Custom Allocation's rows are removed again when SAP refuses one of them", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway();
   try {
     // SAP refuses the second row: the first is deleted again.
@@ -485,7 +485,7 @@ test("a Custom Allocation's rows are removed again when SAP refuses one of them"
 /* Push Back (04): the checker returns a request to the maker with remarks; the maker edits
    and resubmits the same request (same Prepayment No.), and it is decided again. */
 test("the checker's Push Back needs remarks and sets 04 with them; the maker edits and resubmits the same request, which is decided again", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway();
   try {
     const s = workspace();
@@ -552,7 +552,7 @@ test("the checker's Push Back needs remarks and sets 04 with them; the maker edi
 });
 
 test("Reject is final: a rejected request is not resubmitted", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway();
   try {
     const s = workspace();
@@ -568,7 +568,7 @@ test("Reject is final: a rejected request is not resubmitted", async () => {
 });
 
 test("when SAP does not save the remarks, Push Back and Reject change nothing: the request stays pending, without remarks", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   let refuse = true;
   const { fake, db, cfg } = await gateway({ refuseDecision: () => refuse && { status: 400, body: { error: { message: "Field ZAPPR_REMARKS cannot be saved" } } } });
   try {
@@ -588,7 +588,7 @@ test("when SAP does not save the remarks, Push Back and Reject change nothing: t
 });
 
 test("a resubmitted Custom Allocation rewrites its rows in place: fewer dues delete rows, more dues add rows to the same request; one that stops part-way is resubmitted again", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   let refuseFlip = () => false;
   const { fake, db, cfg } = await gateway({
     refuseDecision: (payload, method, at) => refuseFlip(payload, method, at) && { status: 400, body: { error: { message: "Entity is locked" } } },
@@ -652,7 +652,7 @@ const neverAllocated = () => {
 };
 
 test("an approved receipt never allocated prepays its excess; Approve leaves the dues' part on it in SAP", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway({ receipt: { ZbAmt: 0 } });
   try {
     const s = neverAllocated();
@@ -676,7 +676,7 @@ test("an approved receipt never allocated prepays its excess; Approve leaves the
 });
 
 test("a receipt allocated in SAP after the request was raised is not reduced: Approve stops, nothing posted", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "secret";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
   const { fake, db, cfg } = await gateway({ receipt: { ZbAmt: 0 } });
   try {
     const s = neverAllocated();
