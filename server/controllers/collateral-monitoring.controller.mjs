@@ -47,7 +47,8 @@ export async function postLiveValue({ req, res, user }) {
   const b = await readJsonBody(req, BOOK_LIMIT);
   if (!Array.isArray(b.loans)) throw new DomainError("The loan book read from SAP is missing.");
   const book = bookOfParts({ loans: b.loans, securities: Array.isArray(b.securities) ? b.securities : [] });
-  return sendJson(res, 200, await liveValuation({ readBook: async () => book }));
+  // The day the report is run for (the screen's date; today when none): liveValuation keeps it to today or before.
+  return sendJson(res, 200, await liveValuation({ readBook: async () => book, date: typeof b.date === "string" ? b.date : "" }));
 }
 
 /* POST /api/collateral-monitoring/run */

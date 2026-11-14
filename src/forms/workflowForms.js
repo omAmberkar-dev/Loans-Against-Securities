@@ -223,11 +223,21 @@ export function workflowForms(workspace) {
           compute: (v) => partners.get(v.partner)?.customerType,
         }),
         ]),
+        /* The start date first (human, 2026-11-14): the collateral below is valued at FSDB's prices
+           of that day (CollateralLines valuationDateOf). No end date (human, 2026-11-04): SAP keeps
+           the sanction open-ended, 31-12-2999 (the server's SANCTION_END_DATE); each drawdown has
+           its own end date. */
+        nf("startDate", "Start date", {
+          type: "date",
+          default: localDay(),
+          size: "sm",
+          tip: "The sanction's start date. The collateral is valued at FSDB's prices of this day.",
+        }),
         nf("hCollateral", "Collateral details", { type: "heading" }),
         nf("collateralLines", "Collateral", {
           component: CollateralLines,
           default: [newLine()],
-          props: { master },
+          props: { master, valuationDateOf: (v) => v.startDate },
           wide: true,
           serialize: serializeLines,
           check: (v) => collateralProblem(v.collateralLines),
@@ -282,9 +292,6 @@ export function workflowForms(workspace) {
               ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
               : "",
         }),
-        /* No end date (human, 2026-11-04): SAP keeps the sanction open-ended, 31-12-2999 (the
-           server's SANCTION_END_DATE); each drawdown has its own end date. */
-        nf("startDate", "Start date", { type: "date", default: localDay(), row: "terms", size: "sm" }),
         // The application's existing penalCharges; the server caps it at 50%.
         nf("penalCharges", "Penal interest (%)", {
           tip: "Extra interest charged on overdue amounts, up to 50%",
@@ -519,7 +526,8 @@ export function workflowForms(workspace) {
     const available = (v) => data.drawingPower?.[v.proposalId] ?? null;
     // The drawdown terms a sanction starts the form with.
     const termsFrom = (p) => ({
-      startDate: p?.startDate && p.startDate > localDay() ? p.startDate : localDay(),
+      // The sanction's start date (human, 2026-11-15: a drawdown may start before today); today when it has none.
+      startDate: p?.startDate || localDay(),
       // An open-ended sanction (31-12-2999) gives the drawdown no end date: the maker enters it.
       endDate: p?.endDate && p.endDate < "2999-12-31" ? p.endDate : "",
       // SAP's sanction holds no rate: then the maker enters it.

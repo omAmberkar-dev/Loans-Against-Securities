@@ -8,6 +8,9 @@
  *             SAP's sanctions for the LTV and creation date. The screen knows only the record
  *             (limitMonitoring/model.js). Refresh values again now. No Run now: the daily run
  *             keeps its own schedule (human, 2026-11-04).
+ *   Date      the day the report is run for (human, 2026-11-14): today by default; an earlier day
+ *             values the loans with FSDB's prices of that day, against the last run on or before
+ *             it. Today's alert e-mails go only with today's report.
  *   Rule      limitCheck (model.js; human, 2026-11-04): the facility's Updated Max Loan Amount
  *             below its Sanctioned Amount → Action Required, Action enabled; equal or above → No
  *             Action Required, disabled; a value missing → "—", disabled, with why. Collateral Value
@@ -32,7 +35,7 @@ import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { limitReportRun } from "../../api/endpoints.js";
-import { dateText } from "../../utils/format.js";
+import { dateText, localDay } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
 import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
 import { parseActionTab } from "./limitMonitoring/actionLinks.js";
@@ -104,7 +107,10 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     [busy, setBusy] = useState(false),
     [target, setTarget] = useState(null),
     [chosen, setChosen] = useState(null),
-    [reads, setReads] = useState(0);
+    [reads, setReads] = useState(0),
+    [date, setDate] = useState(localDay);
+  const today = localDay();
+  const forToday = !date || date >= today;
   /* Read again on Refresh and when the sanctions change, not on every workspace poll. */
   const sanctionsKey = useMemo(() => JSON.stringify(data?.sanctions ?? null), [data]);
   /* Each run of the report (opening it, Refresh) sends today's alerts at once (human, 2026-11-11):
@@ -112,17 +118,22 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
      trigger per run: `triggered` holds the run it was sent for. */
   const [mail, setMail] = useState(null);
   const triggered = useRef(-1);
+  const shownFor = useRef("");
   useEffect(() => {
     let live = true;
     setBusy(true);
-    // A Refresh (reads > 0) values again now; opening the screen takes the server's last minute's.
-    load(data, { fresh: reads > 0 })
+    // Another day's report: its rows only once valued, never the previous day's meanwhile.
+    if (shownFor.current !== (forToday ? today : date)) setResult(null);
+    shownFor.current = forToday ? today : date;
+    // A Refresh (reads > 0) values again now; opening the screen takes the last minute's.
+    load(data, { fresh: reads > 0, ...(forToday ? {} : { date }) })
       .then(
         (r) => {
           if (!live) return;
           setResult(r);
           setError("");
-          if (triggered.current === reads) return;
+          // Today's alerts go with today's report only, never with an earlier day's.
+          if (!forToday || triggered.current === reads) return;
           triggered.current = reads;
           limitReportRun().then(
             (m) => live && setMail(m),
@@ -135,7 +146,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     return () => {
       live = false;
     };
-  }, [sanctionsKey, load, reads]);
+  }, [sanctionsKey, load, reads, forToday ? today : date]);
   const rows = (result?.records || []).map((r) => ({
     ...r,
     ...compareValuation(r.previousCollateralValue, r.updatedCollateralValue),
@@ -239,6 +250,17 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
             </p>
           )}
         </div>
+        <label className="field lm-date">
+          <span>Report date</span>
+          <input
+            className="input"
+            type="date"
+            value={date}
+            max={today}
+            onChange={(e) => setDate(e.target.value && e.target.value <= today ? e.target.value : today)}
+            aria-label="Report date"
+          />
+        </label>
         <Button secondary small onClick={() => setReads((n) => n + 1)} disabled={busy} aria-label="Refresh">
           <RefreshCw size={14} aria-hidden="true" className={busy ? "lm-spin" : undefined} />
           Refresh
@@ -269,7 +291,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       {!result && !error ? (
         <Panel>
           <p className="lm-busy lm-valuing">
-            <Loader label="Valuing collateral" /> Valuing each approved facility's collateral at today's FSDB prices…
+            <Loader label="Valuing collateral" /> Valuing each approved facility's collateral at{" "}
+            {forToday ? "today's FSDB prices" : `FSDB's prices of ${date.split("-").reverse().join("-")}`}…
           </p>
         </Panel>
       ) : result && !result.records.length ? (

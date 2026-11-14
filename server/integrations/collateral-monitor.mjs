@@ -88,11 +88,11 @@ export const emailsEnabled = (env = process.env) => text(env.COLLATERAL_MONITOR_
 const transportReady = () => mailMode() === "json" || smtpConfigured();
 
 /* FSDB's prices of the ISINs: { rates, unavailable, error }. */
-async function pricesOf(isins, { prices = fsdbRates, now }) {
+async function pricesOf(isins, { prices = fsdbRates, now, asOf = "" }) {
   const out = { rates: new Map(), unavailable: new Map(), error: "" };
   if (!isins.length) return out;
   try {
-    const r = await prices(isins, { now });
+    const r = await prices(isins, { now, ...(asOf && { asOf }) });
     for (const x of r.rates) out.rates.set(x.isin, x);
     for (const x of r.unavailable) out.unavailable.set(x.isin, x.error);
   } catch (e) {
@@ -407,9 +407,13 @@ function valueSanctionLines(p, { masterOf, prices }) {
   return { lines, value: problems.length ? null : total / 100, failure: problems.join(" ") };
 }
 
+/* deps.date (human, 2026-11-14: the Limit Monitoring Report run "as per that date"): the loans as of
+   that IST day, FSDB's prices of that day (walking back from it), and the last run on or before
+   it as the previous value. Not after today; TPI's pledging is as it is now (TPI keeps no history). */
 export async function liveValuation(deps = {}) {
   const now = deps.now || Date.now;
-  const day = istDay(now());
+  const today = istDay(now());
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(deps.date || "")) && deps.date < today ? deps.date : today;
   const book = await (deps.readBook || readBook)({ date: day });
   const pledging = await (deps.readPledging || readPledging)({}).then(
     (list) => list,
@@ -426,9 +430,9 @@ export async function liveValuation(deps = {}) {
       }),
     ),
   ];
-  const prices = await pricesOf(isins, { prices: deps.prices, now });
+  const prices = await pricesOf(isins, { prices: deps.prices, now, asOf: day === today ? "" : day });
   const data = readStore(deps.file || storeFile());
-  const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results));
+  const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results) && !(String(r.dateKey || "") > day));
   const valuedAt = new Date(now()).toISOString();
   const loans = book.loans.map((loan) => {
     const p = loan.proposal;

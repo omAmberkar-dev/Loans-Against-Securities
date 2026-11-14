@@ -30,12 +30,13 @@ const text = (v) => String(v ?? "").trim();
 
 /**
  * @param {object} workspace  the workspace (its sanctions; GET /api/sanctions when it has none)
- * @param {{ fresh?: boolean }} [options]  fresh: value again now, not the server's last minute's
+ * @param {{ fresh?: boolean, date?: string }} [options]  fresh: value again now, not the last
+ *   minute's; date: the report as of that day (YYYY-MM-DD), today's when none
  * @returns {Promise<import("./model.js").LimitMonitoringResult>}
  */
-export async function loadLimitMonitoring(workspace, { fresh = false } = {}) {
+export async function loadLimitMonitoring(workspace, { fresh = false, date = "" } = {}) {
   const [live, sanctionsFeed] = await Promise.all([
-    getLiveCollateralValuation({ fresh }),
+    getLiveCollateralValuation({ fresh, date }),
     getSanctions(workspace).catch(() => ({ records: [] })),
   ]);
   const records = limitRecords(live, sanctionsFeed.records || []);

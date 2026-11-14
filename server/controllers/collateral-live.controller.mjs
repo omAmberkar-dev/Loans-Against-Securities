@@ -6,6 +6,8 @@
  * BE"): a SAP route, run by the frontend (routes/sap-routes.mjs). The loan book is read from SAP here,
  * in the browser through the relay (collateral-book.mjs); TPI's pledging and FSDB's prices are the
  * backend's (collateral-valuation.mjs → POST /api/collateral-monitoring/live-value). SAP unreadable: 502.
+ * date=YYYY-MM-DD (human, 2026-11-14): the report as of that day, not after today (collateral-monitor.mjs
+ * liveValuation); each day's answer is kept apart.
  */
 import { sendJson } from "../http/response.mjs";
 import { readBook } from "../integrations/collateral-book.mjs";
@@ -13,11 +15,10 @@ import { valueBook } from "../integrations/collateral-valuation.mjs";
 import { DomainError, localStamp, permissions } from "../services/index.mjs";
 
 const LIVE_MS = 60 * 1000;
-let live = null; // { at, value }: the last answer, for LIVE_MS
-let reading = null; // a read under way, shared by the readers arriving meanwhile
+const live = new Map(); // day → { at, value }: the last answer, for LIVE_MS
+const reading = new Map(); // day → a read under way, shared by the readers arriving meanwhile
 
-async function valuation() {
-  const date = localStamp().date;
+async function valuation(date) {
   let book;
   try {
     book = await readBook({ date });
@@ -31,9 +32,18 @@ async function valuation() {
 export async function getLiveValuation({ res, url, user }, { now = Date.now } = {}) {
   if (!permissions.collateralMonitorView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral valuations.`, 403);
   const fresh = url?.searchParams?.get("fresh") === "1";
-  if (!fresh && live && now() - live.at < LIVE_MS) return sendJson(res, 200, live.value);
-  reading ??= valuation()
-    .then((value) => ((live = { at: now(), value }), value))
-    .finally(() => (reading = null));
-  return sendJson(res, 200, await reading);
+  const today = localStamp().date;
+  const asked = String(url?.searchParams?.get("date") || "");
+  if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) throw new DomainError("Give the date as YYYY-MM-DD.", 400);
+  const date = asked && asked < today ? asked : today;
+  const hit = live.get(date);
+  if (!fresh && hit && now() - hit.at < LIVE_MS) return sendJson(res, 200, hit.value);
+  if (!reading.has(date))
+    reading.set(
+      date,
+      valuation(date)
+        .then((value) => (live.set(date, { at: now(), value }), value))
+        .finally(() => reading.delete(date)),
+    );
+  return sendJson(res, 200, await reading.get(date));
 }

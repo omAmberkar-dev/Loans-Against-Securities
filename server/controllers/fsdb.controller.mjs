@@ -8,7 +8,8 @@
  *   GET /api/fsdb/tickers?isin=A,B                    exchange tickers: { tickers: [{ isin,
  *                                                     symbol, exchange }] } (the Security pick list)
  *
- * refresh=1 reads today's prices again when the server's copy is older than 10 s (Refresh
+ * date=YYYY-MM-DD prices them as of that day (human, 2026-11-14: a sanction's collateral at its start
+ * date), not today. refresh=1 reads today's prices again when the server's copy is older than 10 s (Refresh
  * rates). Read only; the price, the date fallback, the cache and the errors are
  * integrations/fsdb-rates.mjs's. The FSDB key is never in an answer.
  */
@@ -23,7 +24,9 @@ const isinsOf = (q) =>
     .flatMap((v) => v.split(","))
     .map((v) => v.trim())
     .filter(Boolean);
-const optionsOf = (q) => ({ refresh: q.get("refresh") === "1" });
+/* date=YYYY-MM-DD: the prices of that day (a sanction's start date), walking back from it as from
+   today; a day after today is today. */
+const optionsOf = (q) => ({ refresh: q.get("refresh") === "1", asOf: q.get("date") || "" });
 
 /* GET /api/fsdb/rate — 404 when FSDB has no price for it. */
 export async function getFsdbRate({ res, url }) {

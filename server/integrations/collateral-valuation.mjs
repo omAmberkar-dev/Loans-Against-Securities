@@ -9,4 +9,4 @@
  */
 import { liveValuation } from "./collateral-monitor.mjs";
 
-export const valueBook = (book) => liveValuation({ readBook: async () => book });
+export const valueBook = (book, { date = "" } = {}) => liveValuation({ readBook: async () => book, date });

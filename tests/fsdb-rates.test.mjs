@@ -286,3 +286,36 @@ test("tickers (human, 2026-11-11): each ISIN's exchange and symbol from today's 
   assert.equal(calls.length, 1, "one symbol=all read, no walking back");
   await assert.rejects(fsdbTickers([], { fetch, now: () => NOON }), (e) => e.status === 400);
 });
+
+test("prices as of a day (a sanction's start date): read from that day, walking back from it; a day after today is today", async () => {
+  clearFsdbCache();
+  // Saturday 31-10-2026 has no ticks: the price is Friday 30-10's.
+  const { fetch, calls } = stub({
+    "2026-10-30": TRACKED.map(([s, i]) => sec(s, i, [tick("2026-10-30 15:25:00", 650.4)])),
+  });
+  const r = await fsdbRate("INE040A01034", { asOf: "2026-10-31", fetch, now: () => NOON });
+  assert.equal(r.price, 650.4);
+  assert.equal(r.valuationDate, "2026-10-30");
+  assert.deepEqual(calls.map((c) => c.url.searchParams.get("from")), ["2026-10-31", "2026-10-30"], "from the day asked, back");
+  // A day after today, or not a day at all, is today.
+  for (const asOf of ["2026-12-25", "31-10-2026", "2026-02-30x"]) {
+    clearFsdbCache();
+    const s = stub(today());
+    assert.equal((await fsdbRate("INE040A01034", { asOf, fetch: s.fetch, now: () => NOON })).valuationDate, "2026-11-03", asOf);
+  }
+});
+
+test("GET /api/fsdb/rates?date= prices as of that day", async () => {
+  clearFsdbCache();
+  const { fetch } = stub({ "2026-10-30": TRACKED.map(([s, i]) => sec(s, i, [tick("2026-10-30 15:25:00", 650.4)])) });
+  const saved = globalThis.fetch;
+  globalThis.fetch = fetch;
+  try {
+    let body;
+    await getFsdbRates({ url: new URL("http://x/api/fsdb/rates?isin=INE040A01034&date=2026-10-30"), res: { writeHead() {}, end: (b) => (body = JSON.parse(b)) } });
+    assert.equal(body.rates[0].valuationDate, "2026-10-30");
+    assert.equal(body.rates[0].price, 650.4);
+  } finally {
+    globalThis.fetch = saved;
+  }
+});

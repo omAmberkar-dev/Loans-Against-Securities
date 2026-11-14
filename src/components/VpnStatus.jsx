@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { getSapConnection } from "../api/endpoints.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { lastSapAnswer } from "../sap/activity.js";
 /*
  * "VPN is down" (human, 2026-10-28): SAP sits behind the FortiVPN, and every screen reads SAP,
  * so a dropped VPN is said at once, on top of every page and dialog, instead of each screen
@@ -25,6 +26,9 @@ export function VpnStatus() {
     const ask = () => getSapConnection();
     const check = () => {
       if (document.visibilityState === "hidden") return;
+      /* SAP answered one of this tab's own calls within the interval: it is reachable, and asking
+         again would only be one more SAP call (human, 2026-11-14). Once it is down, every check asks. */
+      if (!wasDown.current && Date.now() - lastSapAnswer() < CHECK_MS) return setDown(null);
       ask().then(
         (r) => {
           if (!alive || r.configured === false) return;

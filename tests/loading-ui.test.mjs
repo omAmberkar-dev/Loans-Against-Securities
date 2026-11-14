@@ -49,7 +49,7 @@ test("navigation reuses workspace sanctions and hidden tabs pause SAP polling", 
     });
     const interval = dom.window.setInterval.bind(dom.window);
     dom.window.setInterval = (callback, delay) =>
-      delay === 10000 ? ((poll = callback), 42) : interval(callback, delay);
+      delay === 60000 ? ((poll = callback), 42) : interval(callback, delay);
     dom.window.fetch = async (url) => {
       calls.push(url);
       return {
@@ -86,7 +86,7 @@ test("navigation reuses workspace sanctions and hidden tabs pause SAP polling", 
     assert.equal(calls.filter((url) => url === "/api/state").length, 1);
     assert.equal(calls.filter((url) => url === "/api/sanctions").length, 0);
     visibility = "hidden";
-    now += 11000;
+    now += 60000;
     poll();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(calls.filter((url) => url === "/api/state").length, 1);

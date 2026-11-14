@@ -14,6 +14,7 @@ import { checkedServices } from "../../../server/integrations/sap/registry.mjs";
 import { createSapClient, sapLoginMessage } from "../../../server/integrations/sap/sap-core.mjs";
 import { DomainError } from "../../../server/services/errors.mjs";
 import { createRelayTransport, relayUnreachable } from "../../sap/relayTransport.js";
+import { noteSapAnswer } from "../../sap/activity.js";
 
 export {
   NON_JSON_MESSAGE,
@@ -61,6 +62,7 @@ const client = createSapClient(transport, {
   loginMessage: (service) => (loginWorked ? serviceRefusedMessage(service) : sapLoginMessage(service)),
   blocked: () => refusedLogin,
   onStatus: (service, status) => {
+    if (status) noteSapAnswer();
     if (status && status !== 401) loginWorked = true;
     if (status === 401 && !refusedLogin && !loginWorked) refusedLogin = `${sapLoginMessage(service)} Every SAP call is stopped until the page is reloaded.`;
   },

@@ -76,9 +76,8 @@ function drawdownTerms(s, p, b) {
   const startDate = date(b.startDate),
     endDate = date(b.endDate);
   check(startDate <= endDate, "The drawdown end date cannot be before its start date.");
-  /* SAP contracts the deal on the day it is approved and refuses one starting earlier
-     (irate.mjs createInstrument; human, 2026-11-13): no drawdown starts before today. */
-  check(startDate >= today(), `The drawdown cannot start before today (${shown(today())}).`);
+  /* A drawdown may start before today (human, 2026-11-15: "yes that's what I want"), not before
+     its sanction: SAP contracts a backdated deal on its own start date (irate.mjs contractDateOf). */
   if (p.startDate)
     check(startDate >= p.startDate, `The drawdown cannot start before its sanction (${shown(p.startDate)}).`);
   if (p.endDate)
