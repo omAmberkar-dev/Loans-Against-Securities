@@ -10,7 +10,7 @@
  * liveValuation); each day's answer is kept apart.
  */
 import { sendJson } from "../http/response.mjs";
-import { readBook } from "../integrations/collateral-book.mjs";
+import { readBook, withDrawdowns } from "../integrations/collateral-book.mjs";
 import { valueBook } from "../integrations/collateral-valuation.mjs";
 import { DomainError, localStamp, permissions } from "../services/index.mjs";
 
@@ -26,7 +26,8 @@ async function valuation(date) {
     if (e instanceof DomainError) throw e;
     throw new DomainError(`SAP could not be reached for the collateral valuation: ${e.message}`, 502);
   }
-  return valueBook(book, { date });
+  // Only the sanctions with a drawdown go to the backend to be valued (collateral-book.mjs withDrawdowns).
+  return valueBook({ ...book, loans: withDrawdowns(book.loans) }, { date });
 }
 
 export async function getLiveValuation({ res, url, user }, { now = Date.now } = {}) {

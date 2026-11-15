@@ -51,7 +51,7 @@ import {
 import { shortfallEmail, shortfallEmailMissing } from "../services/shortfall-email.mjs";
 import { acquireLock, readStore, storeFile, writeStore } from "../workspace/collateral-monitoring-store.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
-import { bookFromSap, bookOfParts, readBook } from "./collateral-book.mjs";
+import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-book.mjs";
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
@@ -414,7 +414,9 @@ export async function liveValuation(deps = {}) {
   const now = deps.now || Date.now;
   const today = istDay(now());
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(deps.date || "")) && deps.date < today ? deps.date : today;
-  const book = await (deps.readBook || readBook)({ date: day });
+  const read = await (deps.readBook || readBook)({ date: day });
+  // The sanctions with a drawdown only (collateral-book.mjs withDrawdowns); the daily run is unchanged.
+  const book = { ...read, loans: withDrawdowns(read.loans) };
   const pledging = await (deps.readPledging || readPledging)({}).then(
     (list) => list,
     (e) => ({ error: e.message, records: [] }),

@@ -27,8 +27,11 @@ export const MIN_REASON_LENGTH = 5;
 export const VENDOR_TYPES = ["Individual", "Organization"];
 export const MSME_STATUSES = ["Registered", "Not registered", "Not applicable"];
 /* The CIN is asked for, and required, unless the customer is a registered MSME (human,
-   2026-10-28): a registered MSME gives its Udyam number instead. */
-export const cinApplies = (msmeStatus) => msmeStatus !== "Registered";
+   2026-10-28): a registered MSME gives its Udyam number instead. An Organization always gives it
+   (human, 2026-11-15: "CIN, PAN, GSTIN" mandatory, "as those would be provided by company"). */
+export const cinApplies = (msmeStatus, vendorType = "") => vendorType === "Organization" || msmeStatus !== "Registered";
+/* An Organization gives CIN, PAN and GSTIN, and no Aadhaar (human, 2026-11-15). */
+export const isOrganization = (values) => String(values?.vendorType ?? "").trim() === "Organization";
 export const CIN_PATTERN = /^[A-Z0-9]{21}$/;
 export const RELATIONSHIP_MANAGERS = ["Priya Nair", "Arjun Verma", "Kavita Rao"];
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "SGD", "AED"];
@@ -188,7 +191,11 @@ export function validateVendorRequest(values) {
     }
     need("aadhaar", "Aadhaar number");
   } else {
-    if (text("vendorType") === "Organization") need("yearEstablished", "Year of establishment");
+    if (text("vendorType") === "Organization") {
+      need("yearEstablished", "Year of establishment");
+      // The company's GSTIN is mandatory; its Aadhaar is not asked for (human, 2026-11-15).
+      need("gstin", "GSTIN");
+    }
     format(
       "yearEstablished",
       /^\d{4}$/.test(text("yearEstablished")) && +text("yearEstablished") >= 1800 && +text("yearEstablished") <= new Date().getFullYear(),
@@ -211,7 +218,7 @@ export function validateVendorRequest(values) {
   need("ifsc", "IFSC code");
 
   if (text("msmeStatus") === "Registered" && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
-  if (cinApplies(text("msmeStatus")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");
+  if (cinApplies(text("msmeStatus"), text("vendorType")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");
   format("pan", PAN_PATTERN.test(text("pan")), "Enter a valid PAN, e.g. ABCDE1234F");
   format("registeredPostalCode", /^\d{6}$/.test(text("registeredPostalCode")), "Enter a valid 6-digit PIN code");
   format("gstin", GSTIN_PATTERN.test(text("gstin")), "Enter a valid 15-character GSTIN");

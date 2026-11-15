@@ -10,7 +10,7 @@
  * stay in the browser until SAP has saved the request; each is then uploaded to SAP DMS on its
  * own (CustomerDocuments.jsx), and one that fails is reported, never failing the request.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { submitVendorRequest } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
@@ -38,7 +38,7 @@ import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityCh
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
 import { SCREEN_STEP_FIELDS as STEP_FIELDS, validateOnScreen, withoutConfirmation } from "./vendorRequest/accountConfirm.js";
 import { applyDocumentChanges, pendingChanges, shownEntries, useDocumentDraft } from "./CustomerDocuments.jsx";
-import { mandatoryMessage, missingMandatory } from "../../../server/services/customer-document-rules.mjs";
+import { mandatoryMessage, missingMandatory, typesFor } from "../../../server/services/customer-document-rules.mjs";
 import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, onSent, request }) {
@@ -57,7 +57,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   const ids = useIdentityChecks(form);
   const demat = useDematLookup(form);
   // Supporting documents: SAP's types and the draft of files (a returned request's saved ones first).
-  const docs = useDocumentDraft(editing ? request.id : "");
+  const draft = useDocumentDraft(editing ? request.id : "");
+  // The mandatory types as they hold for this customer: an Organization's without the Aadhaar card.
+  const docTypes = useMemo(() => typesFor(draft.types, values), [draft.types, values.vendorType]);
+  const docs = { ...draft, types: docTypes };
   // The documents' upload to SAP once the request is saved: { running } or { done, failed }.
   const [uploads, setUploads] = useState(null);
   // Lives here (not in step 1) so the verified email survives moving between steps.
@@ -77,6 +80,14 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   /* The PAN is mandatory, so it must be verified as it now is: the reason it is not, or "". */
   const panProblem = () =>
     ids.isVerified("PAN") ? "" : ids.checks.PAN.failed ? ids.checks.PAN.message || "This PAN could not be verified." : "Verify the PAN to continue.";
+  /* An Organization's GSTIN is mandatory and must be verified too (human, 2026-11-15): the reason
+     it is not, or "". An Individual's GSTIN is optional and need not verify. */
+  const gstinProblem = () =>
+    values.vendorType !== "Organization" || ids.isVerified("GSTIN")
+      ? ""
+      : ids.checks.GSTIN.failed
+        ? ids.checks.GSTIN.message || "This GSTIN could not be verified."
+        : "Verify the GSTIN to continue.";
   /* An Individual's Aadhaar must be verified and its record's date of birth match the one
      entered (human, 2026-11-02): { field, message } for what is wrong, or null. */
   const birthProblem = () => {
@@ -124,6 +135,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     // An unverified PAN is said at once, with the other problems (unless its format is the problem).
     const panUnverified = step === 1 && !validateVendorRequest(values).pan && panProblem();
     if (panUnverified) form.setError("pan", panUnverified);
+    const gstinUnverified = step === 1 && !validateVendorRequest(values).gstin && gstinProblem();
+    if (gstinUnverified) form.setError("gstin", gstinUnverified);
     const birth = step === 1 && birthProblem();
     if (birth) form.setError(birth.field, birth.message);
     if (!fieldsOk) return;
@@ -137,6 +150,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     }
     if (panUnverified) {
       setTimeout(() => document.querySelector('[data-field="pan"] input')?.focus(), 0);
+      return;
+    }
+    if (gstinUnverified) {
+      setTimeout(() => document.querySelector('[data-field="gstin"] input')?.focus(), 0);
       return;
     }
     if (birth) {
@@ -181,6 +198,12 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setSubmitError(panProblem());
       goTo(1);
       setTimeout(() => form.setError("pan", panProblem()), 0);
+      return;
+    }
+    if (gstinProblem()) {
+      setSubmitError(gstinProblem());
+      goTo(1);
+      setTimeout(() => form.setError("gstin", gstinProblem()), 0);
       return;
     }
     const birth = birthProblem();

@@ -16,6 +16,7 @@ import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
 import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest } from "../services/vendor-request.mjs";
+import { mandatoryCodesFor } from "../services/customer-document-rules.mjs";
 
 /* The document types a request must name a file of (lasDocTypes MandatoryDocTypes: PAN card and
    Aadhaar card, human 2026-11-11). SAP not set up: none here, and SAP's save refuses the request. */
@@ -40,7 +41,8 @@ const allowed = (user) => {
 export async function submitVendorRequest({ req, res, user }) {
   allowed(user);
   const body = await readJsonBody(req);
-  assertValidRequest(body, { required: requiredDocuments() });
+  // An Organization's request needs no Aadhaar card (customer-document-rules.mjs mandatoryCodesFor).
+  assertValidRequest(body, { required: mandatoryCodesFor(requiredDocuments(), body?.values) });
   /* A body naming `requestId` is the maker's correction of a returned request: the same request
      is updated, not a new one made. Its email was verified when it was first sent, so it needs
      no new verification unless the maker changed it. */

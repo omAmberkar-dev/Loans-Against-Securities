@@ -216,7 +216,7 @@ export function customerFromRequest(request) {
     foundationYear: v.yearEstablished,
     bank: { ifsc: v.ifsc, account: v.accountNumber, holder: v.accountHolderName, name: v.bankName, branch: v.branchName },
     identifications: [
-      { type: types.cin, number: cinApplies(v.msmeStatus) ? v.cin : "" },
+      { type: types.cin, number: cinApplies(v.msmeStatus, v.vendorType) ? v.cin : "" },
       { type: types.registrationNumber, number: v.registrationNumber },
       { type: types.aadhaar, number: str(v.aadhaar).replace(/\s/g, "") },
       { type: types.udyamNumber, number: v.udyamNumber },

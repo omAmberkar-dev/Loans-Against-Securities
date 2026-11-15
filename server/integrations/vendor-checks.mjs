@@ -59,6 +59,11 @@ export async function checkNewRequest(body) {
   await assertPhoneVerified(body.phoneVerificationId, body.values);
   const pan = await verifyNumber("PAN", body.values.pan);
   if (!pan.verified) throw new DomainError(`The PAN could not be verified: ${pan.message}`, 422);
+  // An Organization's GSTIN (mandatory) verifies too (human, 2026-11-15).
+  if (body.values.vendorType === "Organization") {
+    const gstin = await verifyNumber("GSTIN", body.values.gstin);
+    if (!gstin.verified) throw new DomainError(`The GSTIN could not be verified: ${gstin.message}`, 422);
+  }
   if (body.values.vendorType === "Individual") {
     const aadhaar = await verifyNumber("AADHAAR", body.values.aadhaar);
     if (!aadhaar.verified) throw new DomainError(`The Aadhaar number could not be verified: ${aadhaar.message}`, 422);

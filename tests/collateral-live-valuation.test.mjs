@@ -22,7 +22,8 @@ const loan = (srNo, lines, over = {}) => ({
   customerName: `Customer ${srNo}`,
   outstanding: 1000,
   outstandingPrincipal: 1000,
-  drawdowns: [],
+  // A drawdown created in SAP: Limit Monitoring shows only such sanctions (human, 2026-11-15).
+  drawdowns: [{ srNo: `2${srNo}`, deal: `7000000${srNo}`, status: "Approved" }],
   proposal: { id: `P-${srNo}`, approvedOn: "2026-10-01", collateralLines: lines },
   ...over,
 });
@@ -145,4 +146,15 @@ test("the report as of an earlier day: the loans of that day, FSDB's prices of t
   // A day after today is today.
   const later = await liveValuation({ file, now, date: "2026-12-31", readBook: book([]), readPledging: noTpi, prices: priced({}) });
   assert.equal(later.date, "2026-11-04");
+});
+
+test("live valuation: a sanction with no drawdown created is not in the report (human, 2026-11-15)", async () => {
+  const v = await liveValuation({
+    file: join(dir, "nodraw", "collateral-monitoring.json"),
+    now,
+    readBook: book([loan("1", [line("C1", "INE1", 10, 100)]), loan("2", [line("C2", "INE2", 5, 200)], { drawdowns: [] })]),
+    readPledging: noTpi,
+    prices: priced({ INE1: 90, INE2: 180 }),
+  });
+  assert.deepEqual(v.loans.map((l) => l.srNo), ["1"]);
 });

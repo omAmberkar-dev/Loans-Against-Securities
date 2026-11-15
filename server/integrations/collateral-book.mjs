@@ -17,6 +17,11 @@ import { readAll } from "./sap/security-class.mjs";
 const text = (v) => String(v ?? "").trim();
 const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
 
+/* Limit Monitoring shows only the sanctions with a drawdown created in SAP (human, 2026-11-15: "the
+   data must be only shown for the sanctions whose drawdowns are created"): loansOf's drawdowns are
+   the requests SAP has a deal for. */
+export const withDrawdowns = (loans) => (loans || []).filter((l) => (l.drawdowns || []).length > 0);
+
 /* The collateral master by class, as the valuation looks a line up. */
 export function bookOfParts({ loans, securities }) {
   const master = new Map((securities || []).map((m) => [unpadded(m.securityClass), m]));
