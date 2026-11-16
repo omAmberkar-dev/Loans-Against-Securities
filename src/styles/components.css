@@ -769,24 +769,33 @@ button.stat:hover {
 }
 
 /* ── Tabs (components/Tabs.jsx) ──────────────────────────────────────── */
-/* A white strip on the canvas; the selected tab has a blue underline and a pale blue
-   fill. Type stays black / white. */
-.tabs {
+/* One tab strip throughout the application, Prepayment's (human, 2026-11-17: "can we have
+   class=ra-tabs-row same through out the application"): a compact bordered strip as wide as its
+   tabs; the selected tab blue, on a sunk fill with a blue underline. The stage status tabs
+   (`sub`) and the form and dialog section tabs are the same strip. */
+.tabs,
+.tabs.sub {
   display: flex;
-  gap: var(--space-1);
-  margin-bottom: var(--space-5);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin-bottom: var(--space-4);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
   background: var(--surface);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
   overflow-x: auto;
 }
-.tabs button {
+.tabs button,
+.tabs.sub button {
   position: relative;
-  padding: var(--space-3) var(--space-4);
-  color: var(--text-secondary);
-  font-size: var(--text-md);
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
 }
@@ -794,42 +803,28 @@ button.stat:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-.tabs button::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--space-2) 0;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: transparent;
-}
-.tabs button.active {
-  background: var(--primary-soft);
-  color: var(--text-primary);
-  font-weight: 700;
-}
-.tabs button.active::after {
-  background: var(--primary-blue);
-}
-/* A stage's status tabs (Tabs.jsx `sub`): a lighter row of pills inside the page or panel. */
-.tabs.sub {
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  padding: var(--space-1);
-  border-radius: var(--radius-md);
-  box-shadow: none;
-  background: var(--surface-hover);
-}
-.tabs.sub button {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-}
-.tabs.sub button::after {
-  display: none;
-}
+.tabs button.active,
 .tabs.sub button.active {
-  background: var(--surface);
-  box-shadow: var(--shadow-xs);
+  color: var(--blue);
+  background: var(--sunk);
+  box-shadow: inset 0 -2px 0 var(--blue);
+  font-weight: 650;
+}
+/* A tab's record count (StatusTabs, Prepayment's tabs): a pill, blue on the selected tab. */
+.ra-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--sunk);
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+}
+.tabs button.active .ra-count {
+  background: var(--blue);
+  color: var(--text-on-primary);
 }
 .panel > .tabs.sub {
   margin: 0 var(--space-6) var(--space-4);

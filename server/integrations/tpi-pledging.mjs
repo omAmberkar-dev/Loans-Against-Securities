@@ -45,6 +45,8 @@ export function pledgingUrl() {
 /* One TPI collateral line → LAS's. */
 export const lineFromTpi = (l) => ({
   id: l?.Id ?? null,
+  // T003's line number, TPI's key of the line (human, 2026-11-16).
+  lineNo: text(l?.LineNo ?? l?.line_no),
   collateralType: text(l?.CollateralType),
   security: text(l?.Security),
   isin: text(l?.ISIN),

@@ -53,7 +53,7 @@ const transport = {
 
 /* SAP refusing the technical user before any call has worked stops every call from this tab (many
    retries with a wrong password would lock the user); a 401 after the login has worked is that one
-   service refusing it (as server/integrations/sap/tunnel.mjs). A reload starts again. */
+   service refusing it (as the server's job client, sap/client.mjs). A reload starts again. */
 let refusedLogin = "";
 let loginWorked = false;
 const serviceRefusedMessage = (service) =>

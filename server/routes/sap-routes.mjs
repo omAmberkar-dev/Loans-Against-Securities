@@ -10,6 +10,7 @@
  * Each handler's non-SAP parts go to the backend as calls of their own: the e-mails, TPI's pledging
  * and the shared notification service (routes/index.mjs /api/svc/*).
  */
+import { postReceiptRefund } from "../controllers/receipt-refund.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { sapConnectionStatus } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
@@ -94,6 +95,8 @@ export const sapRoutes = [
   { method: "POST", path: "/api/sap/journal-entry", handler: postJournalEntryRequest },
   { method: "GET", path: "/api/sap/prepayment-book", handler: getPrepaymentBook },
   { method: "GET", path: "/api/sap/prepayment-posting", handler: getPrepaymentPosting },
+  // Prepayment → Refund: a receipt's excess refunded, the customer e-mailed (human, 2026-11-17).
+  { method: "POST", path: "/api/sap/receipt-refund", handler: postReceiptRefund },
   { method: "POST", path: "/api/command", handler: runCommand },
   // Limit Monitoring's valuation now: the loan book from SAP here, TPI and FSDB by the backend
   // (collateral-live.controller.mjs; human, 2026-11-13: "SAP call first via FE, then the other 2 via BE").

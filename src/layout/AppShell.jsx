@@ -37,6 +37,7 @@ const PAGE_ART = {
   invoicing: "analytics",
   prepayment: "wallet",
   prepaymentapproval: "approval",
+  refund: "wallet",
   masterdata: "search",
   accounting: "bank",
   reports: "analytics",

@@ -27,6 +27,8 @@ export function pledgingNote(view) {
       : "Not initiated: the collateral has not been sent to TPI for pledging. The Sanction Checker does not see the application until it is pledged.";
   if (view.code === "initiated") return "Awaiting pledging: TPI has the collateral and has not pledged every line yet. The Sanction Checker sees the application once it has.";
   if (view.code === "pledged") return "Pledged in TPI: the application is with the Sanction Checker, who still decides the sanction.";
+  if (view.code === "extra")
+    return "Extra pledged: every collateral line of the application is pledged in TPI, and TPI holds more lines besides (for example collateral added later and rejected, which TPI cannot delete).";
   if (view.code === "changed")
     return "The application's securities or quantities are no longer the ones TPI pledged, so it is not with the Sanction Checker. TPI has no way yet to replace a pledging record: ask TPI to correct it.";
   if (view.code === "unavailable") return `TPI's pledging status could not be read: ${view.message}`;

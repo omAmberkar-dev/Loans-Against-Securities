@@ -96,7 +96,7 @@ export function CheckerDecision({ p, onDone }) {
   /* Only once TPI has pledged its collateral (human, 2026-11-03); the server refuses the
      decisions otherwise too (pledging.controller.mjs checkPledgedForChecker). */
   const pledging = pledgingOf(p, data.pledging);
-  if (pledging.code !== "pledged")
+  if (pledging.code !== "pledged" && pledging.code !== "extra")
     return (
       <span className="form-waiting" role="status">
         No decision yet: collateral pledging is {pledging.label}.

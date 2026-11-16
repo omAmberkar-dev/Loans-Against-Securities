@@ -57,7 +57,7 @@ export function checkerRefusal(p, list) {
   const v = pledgingOf(p, list);
   const name = `Application ${requestId(p)}`;
   const tail = " The checker decides only an application whose collateral TPI has pledged.";
-  if (v.code === "pledged") return "";
+  if (v.code === "pledged" || v.code === "extra") return "";
   if (v.code === "none")
     return `${name} has not been initiated for collateral pledging in TPI${v.incomplete ? " (TPI's list is truncated, so it may be incomplete)" : ""}.${tail}`;
   if (v.code === "initiated") return `${name} is still awaiting collateral pledging in TPI (Initiated).${tail}`;

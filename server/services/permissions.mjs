@@ -57,6 +57,11 @@ export const permissions = {
   allocationPost: ["checker", "admin"],
   // A prepayment from a receipt's excess: the maker raises it, for approval (prepayment.mjs).
   prepaymentSubmit: ["maker", "admin"],
+  // A receipt's excess refunded to the customer (human, 2026-11-17): the maker asks (Prepayment →
+  // Refund), a checker approves; only the approval refunds in SAP and mails the customer.
+  receiptRefund: ["maker", "admin"],
+  refundApprove: ["checker", "admin"],
+  refundView: ["maker", "checker", "admin"],
   // A request the checker pushed back: the maker edits and resubmits it (prepayment.mjs).
   prepaymentResubmit: ["maker", "admin"],
   // Only a checker decides a prepayment request, never its own maker (prepayment.mjs).

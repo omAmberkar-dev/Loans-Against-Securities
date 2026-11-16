@@ -4,15 +4,13 @@
  * login the server holds (.env); server mode: straight from the LAS server.
  *
  *   Check relay   the relay's CORS preflight (OPTIONS): it reaches no SAP system and sends no login
- *   This tab      whether its line to the server is open, and the SAP calls it is carrying now
  */
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, CircleAlert, KeyRound, Link2, PlugZap } from "lucide-react";
+import { KeyRound, Link2, PlugZap } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { loadSapConfig } from "./client.js";
-import { subscribeTunnel, tunnelState } from "./tunnel.js";
 
 /* The relay answering its preflight: "ok", or why not. Nothing reaches SAP. */
 export async function checkRelay(relayUrl, fetchFn = globalThis.fetch.bind(globalThis)) {
@@ -28,8 +26,6 @@ export function SapConnectionPanel() {
   const [cfg, setCfg] = useState(null);
   const [cfgError, setCfgError] = useState("");
   const [relay, setRelay] = useState(null);
-  const [line, setLine] = useState(tunnelState());
-  useEffect(() => subscribeTunnel(setLine), []);
   useEffect(() => {
     loadSapConfig().then(setCfg, (e) => setCfgError(e.message || String(e)));
   }, []);
@@ -64,18 +60,6 @@ export function SapConnectionPanel() {
                   <small className={relay.ok ? "sap-conn-ok" : "error"} role="status">
                     {relay.text}
                   </small>
-                )}
-              </div>
-              <div className="sap-conn-row" role="status">
-                {line.connected ? (
-                  <span className="sap-conn-ok">
-                    <CheckCircle2 size={15} aria-hidden="true" /> This tab is connected and carries LAS's SAP calls
-                    {line.calls > 0 ? ` (${line.calls} in progress)` : ""}.
-                  </span>
-                ) : (
-                  <span className="error">
-                    <CircleAlert size={15} aria-hidden="true" /> This tab is not connected: refresh the page.
-                  </span>
                 )}
               </div>
               <small className="muted">

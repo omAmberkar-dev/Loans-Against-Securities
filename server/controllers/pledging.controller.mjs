@@ -112,7 +112,14 @@ export function pledgingPreflight(s, u, b, { demat = readDemat, read = readPledg
 /* After the SAP save: posts the application SAP numbered. Never throws: { initiated: false, error }
    when TPI did not take it, so the save is still reported, with that. */
 export async function initiateAfterSave(lasSanction, checked, deps) {
-  const p = { ...checked.p, companyCode: lasSanction.companyCode, sapSrNo: lasSanction.srNo };
+  // Each line with the LineNum SAP just gave it: TPI's LineNo (human, 2026-11-16).
+  const lineNos = lasSanction.lineNos || [];
+  const p = {
+    ...checked.p,
+    companyCode: lasSanction.companyCode,
+    sapSrNo: lasSanction.srNo,
+    collateralLines: (checked.p.collateralLines || []).map((l, i) => ({ ...l, lineNo: lineNos[i] || l.lineNo || "" })),
+  };
   try {
     const { body } = buildPledgingRequest(p, { dematOf: () => checked.account?.dematId || "" });
     return await initiatePledging({ companyCode: p.companyCode, srNo: p.sapSrNo, body }, deps);

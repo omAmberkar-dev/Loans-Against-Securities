@@ -76,6 +76,8 @@ const HEADS = [
   ["Total Amount (₹)", true, "then"],
   ["Max Loan Amount (₹)", true, "then"],
   ["Sanctioned Amount (₹)", true, "then"],
+  // The outstanding amount (human, 2026-11-16): shown only, not part of the rule.
+  ["Os Amt (₹)", true, ""],
   ["Updated Price (₹)", true, "now"],
   ["Updated Total Amount (₹)", true, "now"],
   ["Updated Max Loan Amount (₹)", true, "now"],
@@ -206,11 +208,14 @@ export function LimitTree({ rows, onAction }) {
                     <td className={cellClass(8)}>
                       <b>{amount(f.sanctionAmount)}</b>
                     </td>
-                    <td className={cellClass(9)} />
-                    <td className={cellClass(10) + " lm-total"}>
+                    <td className={cellClass(9)}>
+                      <b>{amount(f.outstanding)}</b>
+                    </td>
+                    <td className={cellClass(10)} />
+                    <td className={cellClass(11) + " lm-total"}>
                       <Change now={f.totalNow} then={f.totalAtCreation} />
                     </td>
-                    <td className={cellClass(11) + " lm-total"}>
+                    <td className={cellClass(12) + " lm-total"}>
                       <Change now={f.maxLoanNow} then={f.maxLoanAtCreation} />
                     </td>
                     <td>
@@ -264,7 +269,8 @@ export function LimitTree({ rows, onAction }) {
                         <td className={cellClass(7)}>{amount(l.maxLoanAtCreation)}</td>
                         {/* The sanctioned amount is the facility's, not a collateral's. */}
                         <td className={cellClass(8)} />
-                        <td className={cellClass(9)}>
+                        <td className={cellClass(9)} />
+                        <td className={cellClass(10)}>
                           {l.updatedPrice == null ? (
                             <span className="lm-unvalued" title={l.note || "Not valued"}>
                               —<small>Not valued</small>
@@ -273,10 +279,10 @@ export function LimitTree({ rows, onAction }) {
                             <Change now={l.updatedPrice} then={l.actualPrice} sub={l.valuedAt ? dateText(l.valuedAt) : ""} />
                           )}
                         </td>
-                        <td className={cellClass(10)}>
+                        <td className={cellClass(11)}>
                           <Change now={l.totalNow} then={l.totalAtCreation} />
                         </td>
-                        <td className={cellClass(11)}>
+                        <td className={cellClass(12)}>
                           <Change now={l.maxLoanNow} then={l.maxLoanAtCreation} />
                         </td>
                         <td />

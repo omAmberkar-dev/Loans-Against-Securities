@@ -18,8 +18,6 @@ export const signIn = (username, password) =>
     keepSessionToken(r?.token);
     return r;
   });
-/* The scheduled SAP jobs, carried by this tab in relay mode (server/controllers/jobs.controller.mjs). */
-export const runDueJobs = () => request("/jobs/catch-up", {});
 export const signOut = () => request("/logout", {}).finally(() => keepSessionToken(""));
 
 // Workspace
@@ -67,7 +65,9 @@ export const runCollateralMonitoring = () => request("/collateral-monitoring/run
 export const getLimitMonitoringEod = () => request("/limit-monitoring/eod", undefined, { fresh: true });
 export const runLimitMonitoringEod = () => request("/limit-monitoring/eod/run", {});
 /* The Limit Monitoring Report was run: today's alerts, once per facility per day. */
-export const limitReportRun = () => request("/limit-monitoring/report-run", {});
+/* The report's alerts: the facilities below their sanctioned amount and their customers' e-mails,
+   as this tab read them from SAP; the backend only sends the e-mails (human, 2026-11-16). */
+export const limitReportRun = (payload) => request("/limit-monitoring/report-run", payload);
 // `date`: the Limit Monitoring Report as of that day (YYYY-MM-DD); today's when none.
 export const getLiveCollateralValuation = ({ fresh = false, date = "" } = {}) => {
   const q = new URLSearchParams([...(fresh ? [["fresh", "1"]] : []), ...(date ? [["date", date]] : [])]).toString();
@@ -135,6 +135,13 @@ export const postTreasuryFlows = ({ companyCode, deal, dueDate = "", postingDate
 export const postJournalEntry = ({ testRun = true, ...entry }) => request("/sap/journal-entry", { ...entry, testRun });
 // A company code's disbursements, dues (T008), receipts with excess (T007) and pending
 // requests, for the Prepayment screen.
+// Refunds (human, 2026-11-17): the maker's request, the checker's approval (SAP refund + e-mail) or rejection.
+export const getRefundRequests = (companyCode) => request(`/refund-requests?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
+export const requestRefund = (payload) => request("/refund-requests", payload);
+export const claimRefund = (id) => request("/refund-requests/claim", { id });
+export const finishRefund = (payload) => request("/refund-requests/finish", payload);
+export const rejectRefund = (id, remarks) => request("/refund-requests/reject", { id, remarks });
+export const refundReceipt = (payload) => request("/sap/receipt-refund", payload);
 export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
 export const runCommand = (action, payload) =>

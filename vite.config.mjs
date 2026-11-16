@@ -21,7 +21,6 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (p) => path.resolve(root, p).split(path.sep).join("/").toLowerCase();
 const BROWSER = {
   "server/integrations/sap/client.mjs": "src/local-api/browser/sap-client.js",
-  "server/integrations/sap/tunnel.mjs": "src/local-api/browser/tunnel.js",
   "server/integrations/sap/connection.mjs": "src/local-api/browser/connection.js",
   "server/config.mjs": "src/local-api/browser/config.js",
   "server/http/request.mjs": "src/local-api/browser/request.js",

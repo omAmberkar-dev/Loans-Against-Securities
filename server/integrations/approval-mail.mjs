@@ -20,6 +20,7 @@ import { readAll } from "./sap/security-class.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
 import { invoicePdf } from "../../src/pages/collections/invoicePdf.js";
+import { refundFileName, refundPdf } from "../../src/pages/collections/refundPdf.js";
 
 const LOGO = readFileSync(new URL("../../src/assets/fs-logo.png", import.meta.url));
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -265,6 +266,40 @@ export async function mailInvoicePosted({ posting, deal }, { bp }) {
     attachments: [logo, ...attachments],
   });
   return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: attachments.map((a) => a.filename).join(", ") };
+}
+
+/* A receipt's excess refunded (human, 2026-11-17): the customer told, with the Refund Details PDF.
+   `refund`: refundPdf's fields (amounts in rupees). */
+export async function mailRefund({ refund }, { bp }) {
+  const today = localStamp().date;
+  const to = await recipient(bp, refund.customerNo);
+  const m = { ...refund, date: refund.date || today, customerName: refund.customerName || to.name };
+  const receipts = m.receipts?.length ? m.receipts : [m];
+  const several = receipts.length > 1;
+  const nos = receipts.map((x) => x.receiptNo).filter(Boolean).join(", ");
+  const { html, text } = approvalEmail({
+    title: `Refund of ${money(m.refundAmount, m.currency || "INR")} from ${several ? `${receipts.length} receipts` : `receipt ${nos}`}`,
+    customerName: m.customerName,
+    intro: `The excess amount of your ${several ? "receipts" : "receipt"}, over the dues payable on your loan, is being refunded to you. Its details are below.`,
+    rows: [
+      [several ? "Receipt Nos." : "Receipt No.", nos],
+      ...(several ? [] : [["Receipt date", longDate(receipts[0].receiptDate)]]),
+      ["Sanction No.", [...new Set(receipts.map((x) => x.sanctionNo).filter(Boolean))].join(", ")],
+      ["Refund amount", money(m.refundAmount, m.currency || "INR")],
+      ["Refund date", longDate(m.date)],
+    ],
+    memoName: "Refund Details",
+    closing: "The amount will be credited to the bank account registered with us. Please allow up to three working days for it to reflect.",
+    date: today,
+  });
+  const sent = await sendMail({
+    to: to.email,
+    subject: `Refund from ${several ? `${receipts.length} receipts` : `receipt ${nos}`} – Refund Details attached`,
+    html,
+    text,
+    attachments: [logo, pdf(refundPdf(m), refundFileName(m))],
+  });
+  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: refundFileName(m) };
 }
 
 /*

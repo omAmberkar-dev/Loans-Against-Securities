@@ -32,7 +32,7 @@ server.listen(listenPort, "127.0.0.1", () => {
   console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
   if (relayMode())
     console.log(
-      "SAP through the browser and the SAP local relay (SAP_TRANSPORT=relay): the frontend makes every SAP call of its screens itself (src/local-api/), and this API refuses those routes; the scheduled jobs, the portal and the vendor request reach SAP through a signed-in tab (POST /api/jobs/catch-up). The server never calls SAP itself",
+      "SAP through the browser and the SAP local relay (SAP_TRANSPORT=relay): the frontend makes every SAP call of its screens itself (src/local-api/), and this API refuses those routes; the scheduled jobs and the portal reach SAP only through the job runner's relay (SAP_JOB_RELAY_URL). The server never calls SAP itself",
     );
   // The schedulers call SAP without a user: in relay mode only through a job runner's relay.
   if (!jobsCanReachSap()) return;

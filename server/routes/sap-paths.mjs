@@ -38,6 +38,7 @@ export const SAP_ROUTE_KEYS = new Set([
   "POST /api/sap/journal-entry",
   "GET /api/sap/prepayment-book",
   "GET /api/sap/prepayment-posting",
+  "POST /api/sap/receipt-refund",
   "POST /api/command",
   "GET /api/collateral-monitoring/live",
   "POST /api/vendor-request/submit",

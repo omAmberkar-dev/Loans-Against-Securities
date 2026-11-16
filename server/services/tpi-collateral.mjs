@@ -4,7 +4,7 @@
  * flat, unwrapped shape are UNVERIFIED against TPI):
  *
  *   { CompanyCode, SanctionNo, CustomerNo, CustomerName,
- *     Collateral: [{ CollateralType, Security, ISIN, DematNumber, Quantity,
+ *     Collateral: [{ LineNo, CollateralType, Security, ISIN, DematNumber, Quantity,
  *                    CollateralValue, TotalValue, LTV, MaxLoanAmount }] }
  *
  * Every value is the LAS application's as SAP holds it (sap-workspace.mjs applicationFromSap):
@@ -14,6 +14,10 @@
  *                    up: an application without one sends no SanctionNo (`sanctionNoOmitted`)
  *   CustomerNo       its customer, the SAP business partner (T001 CustomerCode), as SAP holds it
  *   CustomerName     T001 CustomerName
+ *   LineNo           the line's number in ZFS_LAS_WEB_T003 (LineNum, its key with the Request Id),
+ *                    TPI's key of the line too (human, 2026-11-16: "line_no which i am setting as a
+ *                    primary key in the TPI and in the LAS T003 table"), so the same security
+ *                    pledged again is a line of its own. "" for a line SAP has not numbered yet
  *   CollateralType   the line's product type, SAP's code (e.g. 23C), from the collateral master,
  *                    as T001 CollateralType holds it
  *   Security         the line's security class (ZFS_LAS_WEB_T003 Security)
@@ -81,6 +85,7 @@ export function tpiCollateralBody(p, { dematOf = () => "", rateOf = (l) => l.uni
       const unit = rate == null ? null : round(rate);
       const total = quantity == null || unit == null ? null : round(quantity * unit);
       return {
+        LineNo: text(l.lineNo),
         CollateralType: text(l.productType),
         Security: text(l.securityClass),
         ISIN: text(l.isin),

@@ -12,10 +12,9 @@ import { applyCors } from "./middleware/cors.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
-import { runInTab } from "./integrations/sap/tunnel.mjs";
 import { invalidateLookups } from "./services/lookup-cache.mjs";
 
-const NO_DATA_CHANGE = new Set(["/api/sap-tunnel/reply", "/api/login", "/api/logout"]);
+const NO_DATA_CHANGE = new Set(["/api/login", "/api/logout"]);
 
 export async function handleRequest(req, res) {
   try {
@@ -33,11 +32,9 @@ export async function handleRequest(req, res) {
     if (!route.startsWith("/api/")) throw new DomainError("Not found: this is the LAS API; open the LAS frontend instead.", 404);
     const user = requireUser(req);
     if (!match) throw new DomainError("API route not found.", 404);
-    // The SAP calls this request causes go through the browser tab that made it (x-las-tab) when
-    // SAP_TRANSPORT=relay (integrations/sap/tunnel.mjs); otherwise this changes nothing.
-    const done = await runInTab(req, user, () => match.handler({ req, res, url, user }));
+    const done = await match.handler({ req, res, url, user });
     // A save may have changed SAP's master data: the cached pick lists are read again (lookup-cache.mjs).
-    // (Not a tab's answer to a SAP call, nor signing in or out: those change no SAP data.)
+    // (Not signing in or out: those change no SAP data.)
     if (req.method !== "GET" && res.statusCode < 400 && !NO_DATA_CHANGE.has(route)) invalidateLookups();
     return done;
   } catch (e) {

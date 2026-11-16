@@ -95,21 +95,7 @@ export function ApplicationsPage() {
     <>
       <StatusTabs active={status} onSelect={setTab} count={count} extra={[[EXTRA, "Extra collateral"]]} />
       {status === EXTRA
-        ? (
-          <Panel>
-            {data.pledging?.error && (
-              <div className="error" role="alert">
-                TPI's collateral pledging could not be read, so collateral added in TPI cannot be listed: {data.pledging.error}
-              </div>
-            )}
-            <Table
-              cols={ADDED_COLS}
-              rows={added.map((r) => ({ ...r, id: r.key }))}
-              name="Extra collateral"
-              onRow={(r) => setModal({ type: "proposal", id: r.proposal.id })}
-            />
-          </Panel>
-        )
+        ? <ExtraCollateral added={added} />
         : status === "pending"
         ? pending()
         : status === "reversed"
@@ -145,6 +131,26 @@ export function ApplicationsPage() {
    Monitoring e-mail's Pledge Extra Collateral opens this tab (#proposals/extra), with the
    facility's Add collateral form over it. pledging.js addedCollateral. */
 const EXTRA = "extra";
+/* The Extra collateral list: here and on Collateral pledging too (human, 2026-11-16).
+   `added`: pledging.js addedCollateral of the workspace's applications. */
+export function ExtraCollateral({ added }) {
+  const { data, setModal } = useWorkspace();
+  return (
+    <Panel>
+      {data.pledging?.error && (
+        <div className="error" role="alert">
+          TPI's collateral pledging could not be read, so collateral added in TPI cannot be listed: {data.pledging.error}
+        </div>
+      )}
+      <Table
+        cols={ADDED_COLS}
+        rows={added.map((r) => ({ ...r, id: r.key }))}
+        name="Extra collateral"
+        onRow={(r) => setModal({ type: "proposal", id: r.proposal.id })}
+      />
+    </Panel>
+  );
+}
 const ADDED_COLS = [
   { key: "facility", label: "Facility No", render: (r) => r.proposal.sanctionNo || "—", export: (r) => r.proposal.sanctionNo || "" },
   { key: "request", label: "Request Id", render: (r) => applicationId(r.proposal.sapSrNo), export: (r) => applicationId(r.proposal.sapSrNo) },

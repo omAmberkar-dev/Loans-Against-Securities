@@ -28,7 +28,10 @@ import {
   getCompanyCodes,
   getPrepaymentBook,
   getPrepaymentPosting,
+  requestRefund,
 } from "../../api/endpoints.js";
+import { Tabs } from "../../components/Tabs.jsx";
+import { RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
 import { Loader } from "../../components/Loader.jsx";
@@ -144,8 +147,12 @@ export const EMPTY_BOOK = {
 /* The Co. Code selected when the screen opens (human, 2026-10-15). */
 const DEFAULT_COMPANY = DEFAULT_COMPANY_CODE;
 
-export function Prepayment() {
-  const { maker, data } = useWorkspace();
+/* `only="refund"`: the Refund page (human, 2026-11-17: "for refund we need to have a new page in the
+   side bar with the same functionality"): the selection criteria, the receipts with an excess and the
+   refund requests; none of Prepayment's own tabs. */
+export function Prepayment({ only = "" } = {}) {
+  const refundPage = only === "refund";
+  const { maker, checker, data } = useWorkspace();
   const hot = useHotspots();
   // An approved prepayment opened from the Approved Prepayments tab.
   const [view, setView] = useState(null);
@@ -163,7 +170,7 @@ export function Prepayment() {
   });
   const [open, setOpen] = useState(true);
   // Opened for a facility's shortfall (the Limit Monitoring e-mail or report): on Limit Shortfall.
-  const [tab, setTab] = useState(() => (prefill ? "shortfall" : "outstanding"));
+  const [tab, setTab] = useState(() => (refundPage ? "refund" : prefill ? "shortfall" : "outstanding"));
   /* Limit Shortfall (human, 2026-11-12): the facilities whose max loan at today's prices is below
      their sanctioned amount, as the Limit Monitoring Report finds them, read when the tab opens. */
   const [short, setShort] = useState({ facilities: null, loading: false, error: "" });
@@ -184,6 +191,13 @@ export function Prepayment() {
   const [companies, setCompanies] = useState([]);
   const [book, setBook] = useState({ ...EMPTY_BOOK, loading: true });
   const [repay, setRepay] = useState(null);
+  // A receipt whose excess the maker refunds (Refund tab, human 2026-11-17).
+  const [refund, setRefund] = useState(null);
+  // The receipts with a refund request awaiting the checker, and a counter to read the requests again.
+  const [openRefunds, setOpenRefunds] = useState(() => new Set());
+  const [refundKey, setRefundKey] = useState(0);
+  // The Refund page's sub-tabs (human, 2026-11-17): Yet to Refund and Refunded.
+  const [refundView, setRefundView] = useState("todo");
 
   const money = (p) => (crores ? cr(p) : amt(p));
   // The header totals follow Amt: Actual (rupees) or Crores, as the tables do.
@@ -393,6 +407,29 @@ export function Prepayment() {
     });
   };
 
+  /* Refund (human, 2026-11-17: "the excess amount is shown in both refund as well as prepayment"):
+     the same receipts as Outstanding Requests, those with an excess after their dues. */
+  const refundRows = rows.filter((r) => r.remaining > 0);
+  /* Consolidated by customer number (human, 2026-11-17: "in the refund consolidate on the basis of
+     customer number"): one row per customer, its receipts' totals; `free` the receipts not already
+     awaiting the checker. */
+  const refundCustomers = [
+    ...refundRows
+      .reduce((m, r) => {
+        const c = m.get(r.customer) || { id: r.customer, customer: r.customer, customerName: r.customerName, receipts: [] };
+        c.receipts.push(r);
+        return m.set(r.customer, c);
+      }, new Map())
+      .values(),
+  ].map((c) => ({
+    ...c,
+    free: c.receipts.filter((r) => !openRefunds.has(r.id)),
+    sanctions: [...new Set(c.receipts.map((r) => r.sanctionNo).filter(Boolean))],
+    amount: c.receipts.reduce((t, r) => t + r.amount, 0),
+    dues: c.receipts.reduce((t, r) => t + (r.dues || 0), 0),
+    remaining: c.receipts.reduce((t, r) => t + r.remaining, 0),
+  }));
+
   // Header totals, of the rows shown: the balances, and each disbursement they can prepay once.
   const kpi = {
     principal: [
@@ -447,7 +484,8 @@ export function Prepayment() {
           no receipt with a balance can pay this facility yet: select Repay on a request once one can.
         </p>
       )}
-      <div className="ra-kpis" aria-label="Totals">
+      {/* Not on the Refund page (human, 2026-11-17: "we dont need this"). */}
+      {!refundPage && <div className="ra-kpis" aria-label="Totals">
         <div>
           <span>Principal Outstanding</span>
           <b>{ready ? figure(kpiMoney(kpi.principal)) : "—"}</b>
@@ -456,14 +494,31 @@ export function Prepayment() {
           <span>Excess Amount</span>
           <b>{ready ? figure(kpiMoney(kpi.excess)) : "—"}</b>
         </div>
-        <div>
-          <span>Total Prepayment</span>
-          <b>{ready ? figure(kpiMoney(kpi.total)) : "—"}</b>
-        </div>
-      </div>
+        {refundPage ? (
+          <div>
+            <span>Receipts to Refund</span>
+            <b>{ready ? refundRows.length : "—"}</b>
+          </div>
+        ) : (
+          <div>
+            <span>Total Prepayment</span>
+            <b>{ready ? figure(kpiMoney(kpi.total)) : "—"}</b>
+          </div>
+        )}
+      </div>}
 
       <div className="ra-tabs-row">
-        <div className="tabs" role="tablist">
+        {refundPage ? (
+          // Yet to Refund | Refunded, on the same line as Amt: (human, 2026-11-17).
+          <Tabs
+            items={[
+              ["todo", "Yet to Refund"],
+              ["done", "Refunded"],
+            ]}
+            active={refundView}
+            onSelect={setRefundView}
+          />
+        ) : <div className="tabs" role="tablist">
           <button
             role="tab"
             aria-selected={tab === "outstanding"}
@@ -497,7 +552,7 @@ export function Prepayment() {
           >
             Pushed Back <span className="ra-count">{pushedBack.length}</span>
           </button>
-        </div>
+        </div>}
         <div className="ra-unit" role="group" aria-label="Amounts in">
           <span>Amt:</span>
           <button
@@ -517,7 +572,7 @@ export function Prepayment() {
         </div>
       </div>
 
-      {tab === "outstanding" && (
+      {(tab === "outstanding" || tab === "refund") && (
         <Panel
           className="rc-card"
           title="Selection Criteria"
@@ -543,8 +598,8 @@ export function Prepayment() {
           }
         >
           {open && (
-            <div className="rc-criteria">
-              <label className="field">
+            <div className="rc-criteria inv-criteria">
+              <label className="field" data-size="md">
                 <span>
                   Co. Code<em> *</em>
                 </span>
@@ -561,7 +616,7 @@ export function Prepayment() {
                   ))}
                 </select>
               </label>
-              <label className="field">
+              <label className="field" data-size="sm">
                 <span>
                   Prepayment Date<em> *</em>
                 </span>
@@ -573,7 +628,7 @@ export function Prepayment() {
                   aria-invalid={!f.keyDate}
                 />
               </label>
-              <div className="field">
+              <div className="field" data-size="lg">
                 <span>Customer</span>
                 <Combo
                   label="Customer"
@@ -825,7 +880,73 @@ export function Prepayment() {
             </p>
           )}
         </Panel>
-      ) : tab === "pushedBack" ? (
+      ) : tab === "refund" && refundView === "todo" ? (
+        <Panel
+          className="rc-card"
+          title="Refund"
+          subtitle="One row per customer: the excess of its receipts over their dues on the Prepayment Date. Refund opens the customer's receipts to refund together; the customer is e-mailed once a checker approves"
+        >
+          <Table
+            cols={[
+              {
+                key: "action",
+                label: "Action",
+                render: (c) => {
+                  const why = !maker
+                    ? "A maker asks for a refund."
+                    : !f.keyDate
+                      ? "Select the Prepayment Date first."
+                      : !c.free.length
+                        ? "Every receipt of this customer is awaiting the checker."
+                        : "";
+                  return (
+                    <button type="button" className="rc-row-action" disabled={!!why} title={why || undefined} onClick={() => setRefund({ ...c.free[0], pickAll: true })}>
+                      Refund
+                    </button>
+                  );
+                },
+                export: () => "",
+              },
+              { key: "customer", label: "Customer No.", render: (c) => hot.customer(c.customer), export: (c) => c.customer },
+              { key: "customerName", label: "Customer Name", render: (c) => dash(c.customerName) },
+              { key: "count", label: "Receipts", numeric: true, render: (c) => c.receipts.length },
+              {
+                key: "waiting",
+                label: "Awaiting Checker",
+                numeric: true,
+                render: (c) => (c.receipts.length - c.free.length ? c.receipts.length - c.free.length : ""),
+                export: (c) => c.receipts.length - c.free.length,
+              },
+              { key: "sanctions", label: "Sanction No.", render: (c) => dash(c.sanctions.join(", ")), export: (c) => c.sanctions.join(", ") },
+              { key: "amount", label: head("Receipt Amount"), numeric: true, render: (c) => money(c.amount), export: (c) => c.amount / 100 },
+              { key: "dues", label: head("Kept for Dues"), numeric: true, render: (c) => (c.dues ? money(c.dues) : ""), export: (c) => c.dues / 100 },
+              { key: "remaining", label: head("Excess Amount"), numeric: true, render: (c) => money(c.remaining), export: (c) => c.remaining / 100 },
+            ]}
+            rows={refundCustomers}
+            name="Refund"
+            filterColumns={["customerName"]}
+          />
+          {ready && refundRows.length === 0 && <p className="panel-note rc-empty-note">No receipt has an excess to refund for the current filters.</p>}
+        </Panel>
+      ) : null}
+      {tab === "refund" && (
+        <RefundRequests
+          companyCode={f.companyCode}
+          statuses={refundView === "todo" ? ["Pending", "Approving", "Rejected"] : ["Approved"]}
+          title={refundView === "todo" ? "Awaiting Approval" : "Refunded"}
+          subtitle={
+            refundView === "todo"
+              ? "Refunds sent to the checker, and those the checker rejected. The customer is refunded and e-mailed only once approved."
+              : "Refunds the checker approved: recorded in SAP and e-mailed to the customer."
+          }
+          // An admin (maker and checker) approves here too, never a request of their own (the server refuses it).
+          checker={checker}
+          onChange={() => load()}
+          reloadKey={refundKey}
+          onLoaded={(list) => setOpenRefunds(new Set(list.filter((x) => ["Pending", "Approving"].includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId))))}
+        />
+      )}
+      {tab === "pushedBack" ? (
         <Panel
           className="rc-card"
           title="Pushed Back"
@@ -917,7 +1038,7 @@ export function Prepayment() {
             </p>
           )}
         </Panel>
-      ) : (
+      ) : tab === "sent" ? (
         <Panel className="rc-card" title="Approved Prepayments">
           <Table
             cols={[
@@ -1018,7 +1139,7 @@ export function Prepayment() {
             </p>
           )}
         </Panel>
-      )}
+      ) : null}
 
       {/* An approved prepayment's summary and the flows it posted, read only. */}
       {view && (
@@ -1040,6 +1161,17 @@ export function Prepayment() {
         />
       )}
 
+      {refund && (
+        <RefundDialog
+          receipt={refund}
+          receipts={all.filter((x) => x.customer === refund.customer && x.remaining > 0)}
+          waiting={openRefunds}
+          companyCode={f.companyCode}
+          asOf={f.keyDate}
+          onClose={() => setRefund(null)}
+          onDone={() => (setRefund(null), setRefundKey((k) => k + 1), load())}
+        />
+      )}
       {repay && (
         <CreatePrepayment
           key={repay.id}
@@ -2361,6 +2493,176 @@ export function PrepaymentForm({
             </Button>
           )}
         </div>
+      </footer>
+    </Modal>
+  );
+}
+
+/* Refund (human, 2026-11-17: "the refund pop up must show customer detials and other also and for the same
+   customer show all the reciepts together with a tree structure so that he can even refund all together"):
+   the customer's details from SAP, then the customer (the tree's root, with every receipt chosen at once)
+   and each receipt with an excess beneath it, each with a tick and its refund amount (all of its excess by
+   default, or less). One request to the checker for the receipts ticked (refund-requests.controller.mjs);
+   nothing is refunded or mailed until the checker approves it (RefundRequests.jsx). A receipt already
+   awaiting the checker cannot be ticked. */
+function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCode, asOf, onClose, onDone }) {
+  const list = receipts.length ? receipts : [start];
+  // Opened from the customer's row: every receipt not awaiting the checker, ticked.
+  const [picked, setPicked] = useState(() => new Set((start.pickAll ? list.map((r) => r.id) : [start.id]).filter((id) => !waiting.has(id))));
+  const [amounts, setAmounts] = useState(() => Object.fromEntries(list.map((r) => [r.id, num(r.remaining / 100)])));
+  const [open, setOpen] = useState(true);
+  const customer = useCustomerDetails(start.customer);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(null);
+  const free = list.filter((r) => !waiting.has(r.id));
+  const chosen = list.filter((r) => picked.has(r.id));
+  const paiseOf = (r) => paise(parseAmount(amounts[r.id]));
+  const problemOf = (r) => {
+    const p = paiseOf(r);
+    if (p == null || !(p > 0)) return "Enter an amount more than 0.";
+    if (p > r.remaining) return `No more than the excess, ${amt(r.remaining)}.`;
+    return "";
+  };
+  const problems = chosen.map(problemOf).filter(Boolean);
+  const total = chosen.reduce((t, r) => t + (problemOf(r) ? 0 : paiseOf(r)), 0);
+  const excess = list.reduce((t, r) => t + r.remaining, 0);
+  const allPicked = free.length > 0 && free.every((r) => picked.has(r.id));
+  const toggle = (id) => setPicked((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : new Set([...x, id])));
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(free.map((r) => r.id)));
+  async function confirm() {
+    if (!chosen.length || problems.length || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setDone(
+        await requestRefund({
+          companyCode,
+          asOf,
+          lines: chosen.map((r) => ({ receiptId: r.id, amount: paiseOf(r) / 100, receipt: r })),
+        }),
+      );
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal wide title="Refund" onClose={done ? onDone : onClose}>
+      <div className="modal-body rf-body">
+        {/* The customer, as SAP holds the business partner: the refund pop-ups' card. */}
+        <RefundCustomerCard customerNo={start.customer} customerName={start.customerName} companyCode={companyCode} customer={customer} />
+        {/* What is there to refund, and what is chosen. */}
+        {!done && (
+          <div className="rf-summary" aria-label="Refund summary">
+            <div>
+              <span>Total Excess</span>
+              <b>₹ {amt(excess)}</b>
+            </div>
+            <div>
+              <span>Receipts Selected</span>
+              <b>
+                {chosen.length} of {list.length}
+              </b>
+            </div>
+            <div className="rf-total">
+              <span>Refund Amount</span>
+              <b>₹ {amt(total)}</b>
+            </div>
+          </div>
+        )}
+        {done ? (
+          <p className="notice info rf-done" role="status">
+            {done.message}
+          </p>
+        ) : (
+          <div className="rf-tree" role="tree" aria-label="The customer's receipts">
+            <div className="rf-row rf-head">
+              <span />
+              <span>Receipt</span>
+              <span>Sanction / Disbursement</span>
+              <span className="num">Receipt Amount</span>
+              <span className="num">Kept for Dues</span>
+              <span className="num">Excess</span>
+              <span className="num">Refund Amount (₹)</span>
+            </div>
+            {/* The root: the customer, ticking every receipt at once. */}
+            <div className="rf-row rf-root" role="treeitem" aria-expanded={open}>
+              <span>
+                <input type="checkbox" aria-label="Refund every receipt" checked={allPicked} disabled={!free.length} onChange={toggleAll} />
+              </span>
+              <span>
+                <button type="button" className="text-button rf-toggle" onClick={() => setOpen((o) => !o)} aria-label={open ? "Collapse" : "Expand"}>
+                  {open ? "▾" : "▸"}
+                </button>
+                <b>{start.customerName || start.customer}</b> <small className="muted">{list.length} receipt{list.length === 1 ? "" : "s"}</small>
+              </span>
+              <span />
+              <span className="num">{amt(list.reduce((t, r) => t + r.amount, 0))}</span>
+              <span className="num">{amt(list.reduce((t, r) => t + (r.dues || 0), 0))}</span>
+              <span className="num">
+                <b>{amt(excess)}</b>
+              </span>
+              <span className="num">
+                <b>{amt(total)}</b>
+              </span>
+            </div>
+            {open &&
+              list.map((r) => {
+                const blocked = waiting.has(r.id);
+                const on = picked.has(r.id);
+                const problem = on ? problemOf(r) : "";
+                return (
+                  <div key={r.id} className={"rf-row rf-leaf" + (blocked ? " blocked" : "")} role="treeitem">
+                    <span>
+                      <input type="checkbox" aria-label={`Refund receipt ${r.srNo}`} checked={on} disabled={blocked} onChange={() => toggle(r.id)} />
+                    </span>
+                    <span>
+                      <b>{r.srNo}</b> <small className="muted">{date(r.date)}{r.utrNo ? ` · UTR ${r.utrNo}` : ""}</small>
+                      {blocked && <small className="rf-wait">Awaiting the checker</small>}
+                    </span>
+                    <span>
+                      {dash(r.sanctionNo)} / {dash(r.disbursementNo)}
+                    </span>
+                    <span className="num">{amt(r.amount)}</span>
+                    <span className="num">{amt(r.dues || 0)}</span>
+                    <span className="num">{amt(r.remaining)}</span>
+                    <span className="num">
+                      <input
+                        aria-label={`Refund amount of receipt ${r.srNo}`}
+                        inputMode="decimal"
+                        value={amounts[r.id]}
+                        disabled={!on}
+                        aria-invalid={!!problem}
+                        onChange={(e) => setAmounts((x) => ({ ...x, [r.id]: e.target.value }))}
+                      />
+                      {problem && <small className="rc-err">{problem}</small>}
+                    </span>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+        {error && (
+          <p className="rc-err" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <footer className="modal-foot">
+        {done ? (
+          <Button onClick={onDone}>Close</Button>
+        ) : (
+          <>
+            <Button secondary onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={confirm} loading={busy} disabled={!chosen.length || !!problems.length || busy}>
+              Send for Approval{chosen.length > 1 ? ` (${chosen.length} receipts, ${amt(total)})` : ""}
+            </Button>
+          </>
+        )}
       </footer>
     </Modal>
   );

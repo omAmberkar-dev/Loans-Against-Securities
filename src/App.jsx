@@ -6,7 +6,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   getCurrentUser,
-  runDueJobs,
   getWorkspace,
   prefetchLookups,
   runCommand,
@@ -31,6 +30,7 @@ import { LoginPage } from "./pages/LoginPage.jsx";
 import { MasterDataPage } from "./pages/MasterDataPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
 import { LifecyclePage } from "./pages/LifecyclePage.jsx";
+import { RefundPage } from "./pages/RefundPage.jsx";
 import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
 import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
@@ -62,6 +62,7 @@ const PAGES = {
   allocations: AllocationsPage,
   prepayment: PrepaymentPage,
   prepaymentapproval: PrepaymentApprovalPage,
+  refund: RefundPage,
   invoicing: InvoicingPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,
@@ -83,7 +84,6 @@ const routeOf = (hash) => {
 const route = () => routeOf(location.hash.slice(1));
 
 /* How often a signed-in tab asks the server to run the SAP jobs that are due. */
-const JOBS_MS = 5 * 60 * 1000;
 
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -150,23 +150,14 @@ export function App() {
       if (n === reads.current) setError(e.message);
     }
   }
-  /* Relay mode (human, 2026-11-12): this tab's line to SAP is opened before the workspace is read
-     (src/sap/useSapTunnel.js); in server mode `ready` comes at once. */
+  /* The SAP connection settings are read before the workspace (src/sap/useSapTunnel.js). */
   const sap = useSapTunnel(user);
   useEffect(() => {
     if (user && sap.ready) reload();
   }, [user, sap.ready]);
-  /* The scheduled SAP jobs (drawdown auto-settle, the daily collateral run, the EOD limit check):
-     in relay mode the server never calls SAP itself, so a signed-in tab carries them (human,
-     2026-11-13): once its line is up, then every JOBS_MS while it is visible. Each job runs only
-     when due, under its own lock; a failure is the server's log's, never this screen's. */
-  useEffect(() => {
-    if (!user || !sap.ready || sap.cfg?.mode !== "relay") return;
-    const run = () => document.visibilityState === "visible" && runDueJobs().catch(() => {});
-    run();
-    const timer = setInterval(run, JOBS_MS);
-    return () => clearInterval(timer);
-  }, [user, sap.ready, sap.cfg?.mode]);
+  /* The scheduled SAP jobs (drawdown auto-settle, the daily collateral run, the EOD limit check) are
+     the backend's own: no tab carries them (human, 2026-11-16: the SAP tunnel poll removed). They
+     run where the backend has a job relay (SAP_JOB_RELAY_URL, server/index.mjs). */
   /* Once the workspace is in, the pick lists are read in the background (endpoints.js), so the
      sanction and drawdown forms open without waiting on SAP (human, 2026-11-12). */
   const prefetched = useRef("");

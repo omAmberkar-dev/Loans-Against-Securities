@@ -25,12 +25,14 @@ import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { Tabs } from "../components/Tabs.jsx";
+import { ExtraCollateral } from "./ApplicationsPage.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
 import { InitiatePledgingButton, PledgingBadge, mayInitiate, pledgingNote } from "../modals/details/pledging.jsx";
 import { isApproved, pendingApproval } from "../modals/details/proposal.jsx";
 import { CompanyCode } from "../components/SapName.jsx";
 import { date, dateTime, isZero, num, pctText } from "../utils/format.js";
-import { keyOfApplication, keyOfRecord, lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
+import { addedCollateral, keyOfApplication, keyOfRecord, lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
 import { alphaOut } from "../utils/sapNumber.js";
 
 // None: the dash; 0: blank (human, 2026-11-03).
@@ -152,7 +154,10 @@ const COLS = [
 ];
 
 export function CollateralPledgingPage() {
-  const { data, reload } = useWorkspace();
+  const { data, proposalRows, reload } = useWorkspace();
+  // The Sanction page's Extra collateral, as a tab here too (human, 2026-11-16).
+  const [view, setView] = useState("pledging");
+  const added = addedCollateral(proposalRows, data.pledging);
   const [open, setOpen] = useState(null),
     [refreshing, setRefreshing] = useState(false),
     [failure, setFailure] = useState("");
@@ -169,9 +174,21 @@ export function CollateralPledgingPage() {
     await reload();
     setRefreshing(false);
   }
-  const counts = ["Not initiated", "Initiated", "Pledged"].map((label) => [label, new Set(rows.filter((r) => r.view.label === label).map((r) => r.p.id)).size]);
+  const counts = ["Not initiated", "Initiated", "Pledged", "Extra pledged"].map((label) => [label, new Set(rows.filter((r) => r.view.label === label).map((r) => r.p.id)).size]);
   return (
     <>
+      <Tabs
+        sub
+        items={[
+          ["pledging", "Collateral pledging"],
+          ["extra", <>Extra collateral<span className="ra-count">{added.length}</span></>],
+        ]}
+        active={view}
+        onSelect={setView}
+      />
+      {view === "extra" ? (
+        <ExtraCollateral added={added} />
+      ) : (
       <Panel
         title="Collateral pledging"
         subtitle={`Applications waiting for the Sanction Checker, approved sanctions TPI holds collateral for, and TPI's records LAS has no application for (Only in TPI), by collateral line, as TPI holds them. ${counts.map(([l, n]) => `${l}: ${n}`).join(" · ")}`}
@@ -198,12 +215,13 @@ export function CollateralPledgingPage() {
           rows={rows}
           name="Collateral pledging"
           filterKey="pledgingLabel"
-          filters={["Not initiated", "Initiated", "Pledged"]}
+          filters={["Not initiated", "Initiated", "Pledged", "Extra pledged"]}
           exportLabel
           onRow={(r) => !r.tpiOnly && setOpen(r.p.id)}
         />
         {pledging?.checkedAt && <p className="muted">TPI read at {dateTime(pledging.checkedAt)}.</p>}
       </Panel>
+      )}
       {open && <PledgingPreview id={open} onClose={() => setOpen(null)} />}
     </>
   );

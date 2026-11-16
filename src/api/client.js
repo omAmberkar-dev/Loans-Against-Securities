@@ -100,8 +100,7 @@ async function call(path, init) {
 }
 
 async function sendRequest(path, payload) {
-  // Every call to the backend names this tab, so the SAP calls of the routes it keeps (the jobs, the
-  // portal, the vendor request) come back to this tab to carry (src/sap/tunnel.js).
+  // Every call to the backend names this tab (x-las-tab).
   const r = await call(path, {
     ...(payload
       ? {
