@@ -24,6 +24,9 @@ export function health({ res }) {
     sapConfig: registryState(),
     // "ok", or why every SAP call is stopped (a refused login, until the server restarts).
     ...(relayMode() && { sapLogin: tunnelLoginRefused() || "ok" }),
+    // Which server process answered, and since when: calls to a different pid or a small uptime show
+    // several processes or a restart (the SAP tunnel's tabs live in one process's memory).
+    process: { pid: process.pid, uptimeSeconds: Math.round(process.uptime()) },
   });
 }
 
