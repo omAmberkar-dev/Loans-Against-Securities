@@ -8,11 +8,10 @@ Requires Node.js 24.13 or newer and npm.
 
 ```powershell
 npm.cmd install
-npm.cmd run build
-npm.cmd start
+npm.cmd run preview
 ```
 
-Open **http://127.0.0.1:&lt;PORT&gt;**, the `PORT` in `.env` (3016 in `.env.example`). On Windows, double-click **Start LAS.cmd** after installing dependencies. Development: `npm.cmd run dev`, then http://127.0.0.1:5176.
+The frontend and the backend run apart, as when deployed: the screens are a static site on `FE_PORT` (3016) and call the LAS backend, the API only, on `PORT` (3017), both from `.env`. Open **http://127.0.0.1:3016**. `npm.cmd run preview` builds the screens and starts both; `npm.cmd run dev` does the same with live reload; `npm.cmd start` starts the backend alone. On Windows, double-click **Start LAS.cmd**.
 
 | Demo user | Password | Access |
 | --- | --- | --- |

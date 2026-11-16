@@ -220,16 +220,3 @@ test("relay health: SAP answering anything (even 401) is reachable; relay not ru
   assert.equal(r.cause, "relay");
   assert.match(r.reason, /start sap-relay\.exe/);
 });
-
-test("the page's Content-Security-Policy lets the tab reach the relay (and only it) in relay mode; nothing more otherwise", async () => {
-  const { contentSecurityPolicy } = await import("../server/http/static.mjs");
-  const relay = contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://localhost:3001" });
-  // LAS itself, the hosted backend the frontend calls (src/api/base.js, 2026-11-13), and the relay.
-  const API = "https:\\/\\/fs-las-api-dwadfachgqbpgnfm\\.centralindia-01\\.azurewebsites\\.net";
-  assert.match(relay, new RegExp(`(^|; )connect-src 'self' ${API} http:\\/\\/localhost:3001 http:\\/\\/127\\.0\\.0\\.1:3001(;|$)`));
-  assert.match(relay, /frame-ancestors 'none'/);
-  assert.match(contentSecurityPolicy({}), new RegExp(`(^|; )connect-src 'self' ${API}(;|$)`), "server mode: LAS itself and the hosted backend only");
-  // A value that could inject a directive is never used.
-  assert.match(contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://x'; script-src *" }), new RegExp(`connect-src 'self' ${API} http:\\/\\/localhost:3001 `));
-  assert.doesNotMatch(contentSecurityPolicy({ SAP_TRANSPORT: "relay", SAP_RELAY_URL: "http://x'; script-src *" }), /script-src \*/);
-});

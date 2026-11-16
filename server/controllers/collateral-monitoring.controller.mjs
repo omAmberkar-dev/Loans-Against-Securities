@@ -7,15 +7,20 @@
  *   POST /api/collateral-monitoring/run   Run now / Retry: today's run again, under the same lock
  *                                         as the scheduler's (409 while one is under way); sends
  *                                         only the notices still owed
- *   GET  /api/collateral-monitoring/live  Limit Monitoring's valuation now (human, 2026-11-04):
- *                                         read only, no email, nothing stored, no lock; kept 60 s
- *                                         (fresh=1 reads again). SAP unreadable: 502
+ *   POST /api/collateral-monitoring/live-value  Limit Monitoring's valuation now, of the loan book
+ *                                         the frontend read from SAP (human, 2026-11-13: "SAP call
+ *                                         first via FE, then the other 2 calls via BE"): TPI's
+ *                                         pledging and FSDB's prices added here, compared with the
+ *                                         runs kept here. Read only: no email, nothing stored
+ *                                         (GET /api/collateral-monitoring/live is the frontend's:
+ *                                         collateral-live.controller.mjs)
  *
  * permissions.mjs: collateralMonitorView reads, collateralMonitorRun runs; only
  * collateralMonitorEmails sees a customer's email address (masked for the others).
  */
 import { sendJson } from "../http/response.mjs";
-import { liveValuationCached, monitoringView, runCollateralMonitoring } from "../integrations/collateral-monitor.mjs";
+import { bookOfParts, liveValuation, monitoringView, runCollateralMonitoring } from "../integrations/collateral-monitor.mjs";
+import { readJsonBody } from "../http/request.mjs";
 import { EXPOSURE_NOTE, eventView } from "../services/collateral-monitoring.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 
@@ -35,15 +40,15 @@ export async function getCollateralMonitoring({ res, user }) {
   });
 }
 
-/* GET /api/collateral-monitoring/live */
-export async function getLiveValuation({ res, url, user }) {
+/* POST /api/collateral-monitoring/live-value { date, loans, securities } */
+const BOOK_LIMIT = 20 * 1024 * 1024; // every active loan with its sanction
+export async function postLiveValue({ req, res, user }) {
   if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral valuations.`, 403);
-  try {
-    return sendJson(res, 200, await liveValuationCached({ fresh: url?.searchParams?.get("fresh") === "1" }));
-  } catch (e) {
-    if (e instanceof DomainError) throw e;
-    throw new DomainError(`SAP could not be reached for the collateral valuation: ${e.message}`, 502);
-  }
+  const b = await readJsonBody(req, BOOK_LIMIT);
+  if (!Array.isArray(b.loans)) throw new DomainError("The loan book read from SAP is missing.");
+  const book = bookOfParts({ loans: b.loans, securities: Array.isArray(b.securities) ? b.securities : [] });
+  // The day the report is run for (the screen's date; today when none): liveValuation keeps it to today or before.
+  return sendJson(res, 200, await liveValuation({ readBook: async () => book, date: typeof b.date === "string" ? b.date : "" }));
 }
 
 /* POST /api/collateral-monitoring/run */

@@ -68,11 +68,15 @@ export const getLimitMonitoringEod = () => request("/limit-monitoring/eod", unde
 export const runLimitMonitoringEod = () => request("/limit-monitoring/eod/run", {});
 /* The Limit Monitoring Report was run: today's alerts, once per facility per day. */
 export const limitReportRun = () => request("/limit-monitoring/report-run", {});
-export const getLiveCollateralValuation = ({ fresh = false } = {}) =>
-  request(`/collateral-monitoring/live${fresh ? "?fresh=1" : ""}`, undefined, { fresh: true });
+// `date`: the Limit Monitoring Report as of that day (YYYY-MM-DD); today's when none.
+export const getLiveCollateralValuation = ({ fresh = false, date = "" } = {}) => {
+  const q = new URLSearchParams([...(fresh ? [["fresh", "1"]] : []), ...(date ? [["date", date]] : [])]).toString();
+  return request(`/collateral-monitoring/live${q ? `?${q}` : ""}`, undefined, { fresh: true });
+};
 export const getFsdbRate = (isin) => request(`/fsdb/rate?${new URLSearchParams({ isin })}`, undefined, { fresh: true });
-export const getFsdbRates = (isins, { refresh = false } = {}) =>
-  request(`/fsdb/rates?${new URLSearchParams([...isins.map((i) => ["isin", i]), ...(refresh ? [["refresh", "1"]] : [])])}`, undefined, { fresh: true });
+// `date`: the prices as of that day (a sanction's start date), else today's.
+export const getFsdbRates = (isins, { refresh = false, date = "" } = {}) =>
+  request(`/fsdb/rates?${new URLSearchParams([...isins.map((i) => ["isin", i]), ...(refresh ? [["refresh", "1"]] : []), ...(date ? [["date", date]] : [])])}`, undefined, { fresh: true });
 /* FSDB's exchange tickers of up to 100 ISINs: { tickers: [{ isin, symbol, exchange }] }. */
 export const getFsdbTickers = (isins) => request(`/fsdb/tickers?${new URLSearchParams(isins.map((i) => ["isin", i]))}`);
 // Request customer account (Customer onboarding → New customer); Send request saves it in SAP.

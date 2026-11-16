@@ -12,7 +12,16 @@
  * JPG or PNG, up to 5 MB each.
  * A type, as the server hands it to the screens: { code, label, hint, required, max }.
  */
-import { documentProblem } from "./vendor-request-rules.mjs";
+import { documentProblem, isOrganization } from "./vendor-request-rules.mjs";
+
+/* SAP's Aadhaar card type (C67 D02): mandatory for an Individual only. An Organization gives no
+   Aadhaar (human, 2026-11-15: "if its organization then we dont require aadhar"). */
+export const AADHAAR_CARD = "D02";
+/* The mandatory type codes for these form values: an Organization's without the Aadhaar card. */
+export const mandatoryCodesFor = (codes, values) => (codes || []).filter((c) => !(isOrganization(values) && c === AADHAAR_CARD));
+/* SAP's types with `required` as it holds for these form values (mandatoryCodesFor). */
+export const typesFor = (types, values) =>
+  types && types.map((t) => (t.required && isOrganization(values) && t.code === AADHAAR_CARD ? { ...t, required: false } : t));
 
 /* The mandatory types a request's documents leave without a file: the types themselves (the
    screen names them by label). `documents`: { [code]: entries } as the screen's draft holds

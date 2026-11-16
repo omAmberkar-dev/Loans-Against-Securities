@@ -262,17 +262,3 @@ test("maker and checker: the Sanction memo on the application and on the sanctio
     c.dom.window.close();
   }
 });
-
-test("the app's Content-Security-Policy lets it frame the PDF it made (blob:), and nothing from another site", async (t) => {
-  const { existsSync } = await import("node:fs");
-  const { distDir } = await import("../server/config.mjs");
-  const { serveFrontend } = await import("../server/http/static.mjs");
-  if (!existsSync(`${distDir}/index.html`)) return t.skip("no built frontend (npm run build)");
-  let headers = {};
-  serveFrontend({ method: "GET" }, { writeHead: (_, h) => (headers = h), end: () => {} }, "/");
-  const csp = headers["Content-Security-Policy"];
-  // "This content is blocked" in the Sanction Memo viewer was frames falling back to default-src 'self'.
-  assert.match(csp, /(^|; )frame-src 'self' blob:(;|$)/);
-  assert.match(csp, /frame-ancestors 'none'/);
-  assert.doesNotMatch(csp, /frame-src[^;]*(\*|https?:)/);
-});

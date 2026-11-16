@@ -51,6 +51,7 @@ import {
 import { shortfallEmail, shortfallEmailMissing } from "../services/shortfall-email.mjs";
 import { acquireLock, readStore, storeFile, writeStore } from "../workspace/collateral-monitoring-store.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-book.mjs";
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
@@ -66,6 +67,7 @@ const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
 const IST_MS = 5.5 * 3600 * 1000;
 const istTime = (ms) => new Date(ms + IST_MS).toISOString().slice(11, 16);
 const SYSTEM = { username: "system" };
+export { bookFromSap, bookOfParts, readBook };
 export const RUN_STATUS = { running: "Running", completed: "Completed", partial: "Completed with failures", failed: "Failed", interrupted: "Interrupted" };
 const DONE = new Set([RUN_STATUS.completed, RUN_STATUS.partial]);
 /* The day's completed run, if any: one that went through every loan with TPI and FSDB read. A run
@@ -85,37 +87,12 @@ export const emailsEnabled = (env = process.env) => text(env.COLLATERAL_MONITOR_
 /* Whether a notice could leave LAS: SMTP set up, or the tests' JSON transport. */
 const transportReady = () => mailMode() === "json" || smtpConfigured();
 
-/* The loans to monitor from SAP's rows already read (the pure half, for the tests): the workspace,
-   the collateral master, every T008 due, the flow types and the GST flow types. */
-export function bookFromSap({ s, securities, dues, types = new Map(), gst = {}, date }) {
-  const { schedule } = financeOf({ partner: "", s, flows: [], types, gst, dues: dues.map(dueRow), receipts: null, history: null, today: date });
-  const master = new Map((securities || []).map((m) => [unpadded(m.securityClass), m]));
-  return { loans: loansOf(s, schedule, date, exposureOf), masterOf: (cls) => master.get(unpadded(cls)) || null };
-}
-
-/* SAP's half: the loans to monitor, as of `date`, and the collateral master by class. */
-export async function readBook({ date }) {
-  const s = await loadWorkspace();
-  const dues = await readAll(sapService("lasAllocation"), ALLOCATION_SET, "", "dues");
-  const types = await readFlowTypes(sapService("trmMaster")).catch((e) => {
-    console.error(`COLLATERAL_MONITOR_FLOW_TYPES_FAILED ${e.message}`);
-    return new Map();
-  });
-  let gst = {};
-  try {
-    gst = gstTypesOf(sapService("lasAllocation"));
-  } catch {
-    // No GST flow types configured: GST dues read as fees, which count the same.
-  }
-  return bookFromSap({ s, securities: s.sapRows?.securities, dues, types, gst, date });
-}
-
 /* FSDB's prices of the ISINs: { rates, unavailable, error }. */
-async function pricesOf(isins, { prices = fsdbRates, now }) {
+async function pricesOf(isins, { prices = fsdbRates, now, asOf = "" }) {
   const out = { rates: new Map(), unavailable: new Map(), error: "" };
   if (!isins.length) return out;
   try {
-    const r = await prices(isins, { now });
+    const r = await prices(isins, { now, ...(asOf && { asOf }) });
     for (const x of r.rates) out.rates.set(x.isin, x);
     for (const x of r.unavailable) out.unavailable.set(x.isin, x.error);
   } catch (e) {
@@ -430,10 +407,16 @@ function valueSanctionLines(p, { masterOf, prices }) {
   return { lines, value: problems.length ? null : total / 100, failure: problems.join(" ") };
 }
 
+/* deps.date (human, 2026-11-14: the Limit Monitoring Report run "as per that date"): the loans as of
+   that IST day, FSDB's prices of that day (walking back from it), and the last run on or before
+   it as the previous value. Not after today; TPI's pledging is as it is now (TPI keeps no history). */
 export async function liveValuation(deps = {}) {
   const now = deps.now || Date.now;
-  const day = istDay(now());
-  const book = await (deps.readBook || readBook)({ date: day });
+  const today = istDay(now());
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(deps.date || "")) && deps.date < today ? deps.date : today;
+  const read = await (deps.readBook || readBook)({ date: day });
+  // The sanctions with a drawdown only (collateral-book.mjs withDrawdowns); the daily run is unchanged.
+  const book = { ...read, loans: withDrawdowns(read.loans) };
   const pledging = await (deps.readPledging || readPledging)({}).then(
     (list) => list,
     (e) => ({ error: e.message, records: [] }),
@@ -449,9 +432,9 @@ export async function liveValuation(deps = {}) {
       }),
     ),
   ];
-  const prices = await pricesOf(isins, { prices: deps.prices, now });
+  const prices = await pricesOf(isins, { prices: deps.prices, now, asOf: day === today ? "" : day });
   const data = readStore(deps.file || storeFile());
-  const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results));
+  const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results) && !(String(r.dateKey || "") > day));
   const valuedAt = new Date(now()).toISOString();
   const loans = book.loans.map((loan) => {
     const p = loan.proposal;

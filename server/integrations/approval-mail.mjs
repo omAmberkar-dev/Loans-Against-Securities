@@ -144,7 +144,7 @@ export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, 
     text,
     attachments: [logo, pdf(sanctionMemoPdf(memo), memoFileName(memo))],
   });
-  return { ...sent, to: to.email, toFromSap: to.fromSap, attachment: memoFileName(memo) };
+  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: memoFileName(memo) };
 }
 
 /* The drawdown approved: its Drawdown Memo with SAP's deal number. `r` is the request, `p` its application. */
@@ -178,7 +178,7 @@ export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
     text,
     attachments: [logo, pdf(drawdownMemoPdf(memo), drawdownMemoFileName(memo))],
   });
-  return { ...sent, to: to.email, toFromSap: to.fromSap, attachment: drawdownMemoFileName(memo) };
+  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: drawdownMemoFileName(memo) };
 }
 
 /*
@@ -264,7 +264,7 @@ export async function mailInvoicePosted({ posting, deal }, { bp }) {
     text,
     attachments: [logo, ...attachments],
   });
-  return { ...sent, to: to.email, toFromSap: to.fromSap, attachment: attachments.map((a) => a.filename).join(", ") };
+  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: attachments.map((a) => a.filename).join(", ") };
 }
 
 /*

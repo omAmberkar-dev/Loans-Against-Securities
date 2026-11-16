@@ -18,6 +18,10 @@
  * for a security the line no longer holds is dropped. Under the value: FSDB's time
  * (DD-MM-YYYY HH:mm IST), the loader while it is read, or "Valuation unavailable: <reason>"
  * with Retry. A line without a valuation cannot be saved (valuationProblem).
+ *
+ * `valuationDateOf(values)` (the sanction form: its Start date; human, 2026-11-14): the prices
+ * are FSDB's as of that day, not today's, and every line is valued again when it changes. A day
+ * after today is today's price (fsdb-rates.mjs).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { TableTotals } from "../components/TableTotals.jsx";
@@ -27,7 +31,7 @@ import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { Loader } from "../components/Loader.jsx";
 import { alphaOut } from "../utils/sapNumber.js";
-import { isZero } from "../utils/format.js";
+import { isZero, localDay } from "../utils/format.js";
 import {
   indian,
   lineValue,
@@ -186,7 +190,12 @@ function coverNote({ line: l, n, ltv, rate, max }) {
   return null;
 }
 
-export function CollateralLines({ value: lines, onChange, master, error }) {
+export function CollateralLines({ value: lines, onChange, master, error, valuationDateOf, values }) {
+  /* The day the prices are of: the sanction's start date when the form gives one before today; ""
+     (today's prices, as before) otherwise. A start date after today is priced today (FSDB has no
+     future prices). */
+  const startDay = String((valuationDateOf ? valuationDateOf(values || {}) : "") || "");
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(startDay) && startDay < localDay() ? startDay : "";
   const [ticked, setTicked] = useState([]),
     [refreshing, setRefreshing] = useState(false);
   // The latest FSDB time among the lines valued, shown once beside Refresh rates.
@@ -271,7 +280,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
       collateralValue: "",
       rate: { for: l.securityId, status: "error", error: reasonOf(message), retry: true },
     });
-    return getFsdbRates([...new Set(wanted.map((w) => w.isin))], { refresh }).then(
+    return getFsdbRates([...new Set(wanted.map((w) => w.isin))], { refresh, date: asOfNow.current }).then(
       ({ rates = [], unavailable = [] } = {}) =>
         answer((w, l) => {
           const r = rates.find((x) => String(x.isin).toUpperCase() === w.isin);
@@ -305,6 +314,18 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
     });
     if (touched) commit(next);
   }, [lines, records.loading]);
+  /* A new start date values every line again as of that day (an edit's lines too); the first
+     render's lines are valued by the effect above. */
+  const asOfNow = useRef(asOf);
+  asOfNow.current = asOf;
+  const pricedFor = useRef(asOf);
+  useEffect(() => {
+    if (pricedFor.current === asOf) return;
+    pricedFor.current = asOf;
+    if (records.loading) return;
+    const keys = latest.current.filter((l) => l.securityId).map((l) => l.key);
+    if (keys.length) valuate(keys);
+  }, [asOf, records.loading]);
   const refresh = () => {
     setRefreshing(true);
     valuate(latest.current.map((l) => l.key), true).finally(() => setRefreshing(false));
@@ -652,7 +673,7 @@ export function CollateralLines({ value: lines, onChange, master, error }) {
         </Button>
         {pricedAt && (
           <small className="muted" aria-label="FSDB valuation time" style={{ alignSelf: "center" }}>
-            Prices as of {pricedAt} · FSDB
+            Prices as of {pricedAt} · FSDB{asOf ? ` · for the start date ${asOf.split("-").reverse().join("-")}` : ""}
           </small>
         )}
       </div>

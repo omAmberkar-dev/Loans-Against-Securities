@@ -95,7 +95,8 @@ const matches = (f, q) =>
 export function LimitTree({ rows, onAction }) {
   const facilities = useMemo(() => facilitiesOf(rows), [rows]);
   const [query, setQuery] = useState(""),
-    [closed, setClosed] = useState(() => new Set()),
+    // Every facility starts closed, its collaterals shown on a click (human, 2026-11-15).
+    [opened, setOpened] = useState(() => new Set()),
     [page, setPage] = useState(0);
   const q = query.trim().toLowerCase();
   // Facilities to act on first, then the others; each group by Facility ID.
@@ -106,13 +107,13 @@ export function LimitTree({ rows, onAction }) {
   const current = Math.min(page, pages - 1);
   const visible = shown.slice(current * PAGE, (current + 1) * PAGE);
   const toggle = (key) =>
-    setClosed((old) => {
+    setOpened((old) => {
       const next = new Set(old);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-  const allOpen = visible.every((f) => !closed.has(f.key));
+  const allOpen = visible.length > 0 && visible.every((f) => opened.has(f.key));
   return (
     <div className="lm-tree">
       <div className="lm-tree-tools">
@@ -135,7 +136,7 @@ export function LimitTree({ rows, onAction }) {
         <button
           type="button"
           className="text-button"
-          onClick={() => setClosed(allOpen ? new Set(visible.map((f) => f.key)) : new Set())}
+          onClick={() => setOpened(allOpen ? new Set() : new Set(visible.map((f) => f.key)))}
         >
           {allOpen ? "Collapse all" : "Expand all"}
         </button>
@@ -160,7 +161,7 @@ export function LimitTree({ rows, onAction }) {
               </tr>
             )}
             {visible.map((f) => {
-              const open = !closed.has(f.key);
+              const open = opened.has(f.key);
               return (
                 <React.Fragment key={f.key}>
                   <tr className="lm-facility" data-facility={f.facilityId}>

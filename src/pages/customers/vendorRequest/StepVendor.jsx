@@ -242,6 +242,7 @@ function birthHint(ids, values) {
 export function VendorInformation({ form, ids, disabled }) {
   const { values } = form;
   const individual = values.vendorType === "Individual";
+  const organization = values.vendorType === "Organization";
   return (
     <Section title="Customer information" subtitle="Provide the customer’s legal and commercial profile." columns={false}>
       {disabled && (
@@ -258,7 +259,9 @@ export function VendorInformation({ form, ids, disabled }) {
           name="gstin"
           label="GSTIN"
           example="29AAACH7409R1ZX"
-          hint={checkHint(ids, "GSTIN", "15-character GST identification number, if applicable. Verify it to fill in the legal name, PAN and address.")}
+          // An Organization's GSTIN is mandatory (human, 2026-11-15).
+          required={organization}
+          hint={checkHint(ids, "GSTIN", `15-character GST identification number${organization ? "" : ", if applicable"}. Verify it to fill in the legal name, PAN and address.`)}
           action={<VerifyAction ids={ids} type="GSTIN" label="GSTIN" value={values.gstin} />}
         />
         <TextField
@@ -310,7 +313,7 @@ export function VendorInformation({ form, ids, disabled }) {
         )}
         <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
-        {cinApplies(values.msmeStatus) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
+        {cinApplies(values.msmeStatus, values.vendorType) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
         {values.msmeStatus === "Registered" && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
         <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
       </fieldset>

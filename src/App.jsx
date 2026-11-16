@@ -43,8 +43,10 @@ import { useSapTunnel } from "./sap/useSapTunnel.js";
 import { NAV } from "./layout/navigation.js";
 import { successMessage } from "./utils/messages.js";
 
-/* How often the workspace is read from SAP again in the background (human, 2026-10-27). */
-const POLL_MS = 10000;
+/* How often the workspace is read from SAP again in the background (human, 2026-10-27). Every
+   minute (human, 2026-11-14: "many API calls repeatedly ... remove the redundant ones"): each read
+   is some 15 SAP services; a save still reloads at once. */
+const POLL_MS = 60000;
 
 /* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
 const PAGES = {

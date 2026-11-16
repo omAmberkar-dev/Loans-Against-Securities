@@ -121,6 +121,9 @@ export function useIdentityChecks(form) {
         owned.pan = { type };
       }
       if (f.city) patch.registeredCity = f.city;
+      /* The address tab whole (human, 2026-11-15: "the GSTIN should fetch even the address details
+         ... so that the customer gets the data prefilled"): a GSTIN is India's, so its country is too. */
+      if (f.address || f.state || f.pincode) patch.registeredCountry = "India";
       if (f.entityType) patch.vendorType = /individual/i.test(f.entityType) ? VENDOR_TYPES[0] : VENDOR_TYPES[1];
       form.setMany(patch);
       form.clearErrors([field, ...Object.keys(patch)]);

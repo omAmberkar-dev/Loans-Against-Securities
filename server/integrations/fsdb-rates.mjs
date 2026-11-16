@@ -14,10 +14,12 @@
  *            rates: [{ time (UTC ISO), timeIst, price, prevClose, change, changePct }] }] }.
  *            A weekend or holiday answers every security with no ticks (checked 01-11-2026)
  *
- *   date     today in IST. A day without a valid tick of the security (before the open, a
- *            weekend, a holiday) walks back one day at a time, up to lookbackDays (7) days
- *            before today; the latest valid tick of the first day that has one is the price,
- *            and that day its valuationDate
+ *   date     today in IST, or `asOf` (an IST day, "2026-11-03"): a sanction's start date, the
+ *            Limit Monitoring Report's date (human, 2026-11-14). A day after today is today: no
+ *            price is made up for the future. A day without a valid tick of the security
+ *            (before the open, a weekend, a holiday) walks back one day at a time, up to
+ *            lookbackDays (7) days before that day; the latest valid tick of the first day that
+ *            has one is the price, and that day its valuationDate
  *   match    by ISIN, trimmed and upper-cased on both sides. Not in today's answer: FSDB
  *            does not track it
  *   valid    a tick with a finite price above zero and a readable time. Never 0, never made up
@@ -47,6 +49,10 @@ const daysBefore = (day, n) => new Date(Date.parse(day + "T00:00:00Z") - n * DAY
 /* "03-11-2026", as the screens show dates. */
 const shown = (day) => day.split("-").reverse().join("-");
 const REFRESH_MIN_MS = 10000;
+const CACHE_DAYS = 20;
+const IST_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/* The day prices are of: `asOf` when it is a valid day not after today, else today. */
+export const priceDay = (asOf, today) => (IST_DAY.test(text(asOf)) && !Number.isNaN(Date.parse(text(asOf) + "T00:00:00Z")) && text(asOf) < today ? text(asOf) : today);
 
 /* The FSDB entry of the file as it is now, with its key: a DomainError (503) while either
    is missing. */
@@ -131,8 +137,10 @@ function cachedDay(day, today, { cfg, fetch, now, refresh }) {
   const entry = { at: now(), promise: fetchFsdbDay(day, { cfg, fetch }) };
   cache.set(day, entry);
   entry.promise.catch(() => cache.get(day) === entry && cache.delete(day));
-  // Days that can no longer be asked for go.
-  for (const k of cache.keys()) if (k < daysBefore(today, cfg.lookbackDays)) cache.delete(k);
+  /* Earlier days go once they expire, except the one just read (an asOf day can be long ago), and
+     at most CACHE_DAYS are kept: each is every security's ticks of a day. */
+  for (const [k, v] of cache) if (k !== day && k < daysBefore(today, cfg.lookbackDays) && now() - v.at >= cfg.pastTtlMs) cache.delete(k);
+  while (cache.size > CACHE_DAYS) cache.delete(cache.keys().next().value);
   return entry.promise;
 }
 
@@ -155,17 +163,19 @@ const istStamp = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 19).replac
  * valuationDate, source: "FSDB" }], unavailable: [{ isin, error }] }, in the order asked.
  * A failure to read FSDB throws (502/503/504) for all. `deps` are for the tests.
  */
-export async function fsdbRates(isins, { refresh = false, fetch = globalThis.fetch, now = Date.now } = {}) {
+export async function fsdbRates(isins, { refresh = false, asOf = "", fetch = globalThis.fetch, now = Date.now } = {}) {
   const asked = [...new Set((isins || []).map(isinKey).filter(Boolean))];
   if (!asked.length) throw new DomainError("Name the security by its ISIN.", 400);
   const cfg = fsdbConfig();
-  const today = istDay(now());
+  const realToday = istDay(now());
+  // Walked back from the day asked for; the cache's ages are still the real day's.
+  const today = priceDay(asOf, realToday);
   const found = new Map(),
     missing = new Map();
   let open = [...asked];
   for (let back = 0; back <= cfg.lookbackDays && open.length; back++) {
     const day = daysBefore(today, back);
-    const data = await cachedDay(day, today, { cfg, fetch, now, refresh });
+    const data = await cachedDay(day, realToday, { cfg, fetch, now, refresh });
     const byIsin = new Map(data.map((s) => [s.isin, s]));
     open = open.filter((isin) => {
       const s = byIsin.get(isin);

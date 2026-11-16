@@ -92,7 +92,7 @@ async function formPage(t, { existing } = {}) {
     if (u.pathname === "/api/sap/fee-flow-types") return ok({ records: [{ code: "1901", name: "Loan: Processing Fees" }] });
     if (u.pathname === "/api/fsdb/rates") {
       const isins = u.searchParams.getAll("isin");
-      fsdb.asked.push({ isins, refresh: u.searchParams.get("refresh") === "1" });
+      fsdb.asked.push({ isins, refresh: u.searchParams.get("refresh") === "1", ...(u.searchParams.get("date") && { date: u.searchParams.get("date") }) });
       if (fsdb.down)
         return { ok: false, status: 502, json: async () => ({ error: "FSDB could not be reached (ENOTFOUND), so the market price could not be read. Try again shortly." }) };
       if (fsdb.hold) return new Promise((resolve) => fsdb.held.push({ isins, go: () => resolve(ok(answer(isins))) }));
@@ -229,16 +229,27 @@ test("an edit is valued again on open, the saved value beside it, and saves FSDB
     fees: [],
   };
   const f = await formPage(t, { existing });
-  await f.until(() => f.value() === "721.55", "today's price, not the saved one");
-  assert.equal(f.stamp(), "Prices as of 03-11-2026 12:00 IST · FSDB");
+  await f.until(() => f.value() === "721.55", "FSDB's price of the start date, not the saved one");
+  // Priced as of the sanction's start date (human, 2026-11-14), which is before today.
+  assert.equal(f.fsdb.asked.at(-1).date, "2026-11-03");
+  assert.equal(f.stamp(), "Prices as of 03-11-2026 12:00 IST · FSDB · for the start date 03-11-2026");
   assert.equal(f.note(), "Saved: 1,000");
   assert.equal(f.field("maxLoanAmount").querySelector("input").value, "36,077.5");
   // Refresh rates: one request for every line, today's read again.
   f.fsdb.prices.INE040A01034 = rate("INE040A01034", "HDFCBANK", 722, "2026-11-03 12:05:00");
   f.button("Refresh rates").click();
   await f.until(() => f.value() === "722", "refreshed");
-  assert.deepEqual(f.fsdb.asked.at(-1), { isins: ["INE040A01034"], refresh: true });
-  assert.equal(f.stamp(), "Prices as of 03-11-2026 12:05 IST · FSDB");
+  assert.deepEqual(f.fsdb.asked.at(-1), { isins: ["INE040A01034"], refresh: true, date: "2026-11-03" });
+  assert.equal(f.stamp(), "Prices as of 03-11-2026 12:05 IST · FSDB · for the start date 03-11-2026");
+  // Another start date values every line again as of that day (human, 2026-11-14).
+  const asked = f.fsdb.asked.length;
+  f.type(f.field("startDate").querySelector("input"), "2026-11-02");
+  await f.until(() => f.fsdb.asked.length > asked, "valued again for the new start date");
+  assert.deepEqual(f.fsdb.asked.at(-1), { isins: ["INE040A01034"], refresh: false, date: "2026-11-02" });
+  await f.until(() => f.value() === "722", "valued");
+  f.type(f.field("startDate").querySelector("input"), "2026-11-03");
+  await f.until(() => f.fsdb.asked.at(-1).date === "2026-11-03", "and back");
+  await f.until(() => f.value() === "722", "valued");
   assert.equal(f.note(), "Saved: 1,000");
   f.submit();
   await f.until(() => f.dom.window.sent.length === 1, "saved");

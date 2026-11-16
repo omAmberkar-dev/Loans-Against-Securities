@@ -1,11 +1,11 @@
 /*
- * The HTTP request pipeline: same-origin check → API route (with session) → built
- * frontend. Any error becomes a JSON response; a DomainError keeps its message and
+ * The HTTP request pipeline: same-origin check → API route (with session). The API only: the
+ * frontend is a static site of its own, never served from here (human, 2026-11-13: "split FE and
+ * BE locally like deployment"; vite.config.mjs). Any error becomes a JSON response; a DomainError keeps its message and
  * status, anything unexpected is logged and reported generically. A `portalKey` route is
  * the portal's backend calling server to server: its key instead of a session.
  */
 import { sendJson } from "./http/response.mjs";
-import { serveFrontend } from "./http/static.mjs";
 import { requireUser } from "./middleware/auth.mjs";
 import { requirePortalKey } from "./middleware/portal-key.mjs";
 import { applyCors } from "./middleware/cors.mjs";
@@ -29,18 +29,17 @@ export async function handleRequest(req, res) {
       requirePortalKey(req);
       return await match.handler({ req, res, url });
     }
-    if (route.startsWith("/api/")) {
-      const user = requireUser(req);
-      if (!match) throw new DomainError("API route not found.", 404);
-      // The SAP calls this request causes go through the browser tab that made it (x-las-tab) when
-      // SAP_TRANSPORT=relay (integrations/sap/tunnel.mjs); otherwise this changes nothing.
-      const done = await runInTab(req, user, () => match.handler({ req, res, url, user }));
-      // A save may have changed SAP's master data: the cached pick lists are read again (lookup-cache.mjs).
-      // (Not a tab's answer to a SAP call, nor signing in or out: those change no SAP data.)
-      if (req.method !== "GET" && res.statusCode < 400 && !NO_DATA_CHANGE.has(route)) invalidateLookups();
-      return done;
-    }
-    return serveFrontend(req, res, route);
+    // Anything but the API is not here: the screens are the static frontend's.
+    if (!route.startsWith("/api/")) throw new DomainError("Not found: this is the LAS API; open the LAS frontend instead.", 404);
+    const user = requireUser(req);
+    if (!match) throw new DomainError("API route not found.", 404);
+    // The SAP calls this request causes go through the browser tab that made it (x-las-tab) when
+    // SAP_TRANSPORT=relay (integrations/sap/tunnel.mjs); otherwise this changes nothing.
+    const done = await runInTab(req, user, () => match.handler({ req, res, url, user }));
+    // A save may have changed SAP's master data: the cached pick lists are read again (lookup-cache.mjs).
+    // (Not a tab's answer to a SAP call, nor signing in or out: those change no SAP data.)
+    if (req.method !== "GET" && res.statusCode < 400 && !NO_DATA_CHANGE.has(route)) invalidateLookups();
+    return done;
   } catch (e) {
     if (!res.headersSent)
       sendJson(res, e.status || 500, {

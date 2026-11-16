@@ -5,29 +5,13 @@ import { request as httpRequest, Agent as HttpAgent } from 'node:http';
 import { createSapClient } from './sap-core.mjs';
 import { DomainError } from '../../services/errors.mjs';
 import { tabClient, currentTab } from './tunnel.mjs';
+import { checkedServices } from './registry.mjs';
 
 // Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
 // Limit parallel connections so simultaneous screens cannot flood SAP's gateway.
 const poolOptions = { keepAlive: true, maxSockets: 16, maxFreeSockets: 8, timeout: 60000 };
 const httpAgent = new HttpAgent(poolOptions);
 const httpsAgent = new HttpsAgent(poolOptions);
-
-class MissingSecretError extends Error {}
-
-/* The SAP login of every SAP API request (human, 2026-11-13: "Username is in config file. Password
-   is pulled from ENV, use that for all basic auth for all sap API requests"): the user from
-   config/sap-services.json, the password from the environment (.env, or the host's app settings).
-   The built-in value is the fallback when the environment does not set it. Server side only:
-   never sent to the browser. */
-const BUILT_IN_PASSWORDS={SAP_DS4_100_NIIF_PASSWORD:'FourthSignal@0508'};
-
-function authHeaderFor(name,auth){
-  if(auth.kind!=='basic')throw new Error(`auth "${name}": only kind "basic" is supported.`);
-  if(!auth.user||!auth.passwordEnv)throw new Error(`auth "${name}": kind "basic" needs both "user" and "passwordEnv".`);
-  const password=process.env[auth.passwordEnv]||BUILT_IN_PASSWORDS[auth.passwordEnv];
-  if(!password)throw new MissingSecretError(`SAP password not set: environment variable ${auth.passwordEnv} is empty. Put the SAP password in .env (copy .env.example) and restart the LAS server; the password is never stored in config/.`);
-  return 'Basic '+Buffer.from(`${auth.user}:${password}`).toString('base64');
-}
 
 /**
  * Reads config/sap-services.json. A malformed registry throws here, at startup: a typo must
@@ -54,34 +38,6 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
     throw new DomainError(`The SAP service registry (config/sap-services.json) is not valid: ${e.message}`,503);
   }
 }
-function checkedServices(raw,configPath){
-  const authDefs=raw.auth??{},serviceDefs=raw.services??{},headers=new Map(),services=new Map();
-  if(!Object.keys(serviceDefs).length)throw new Error(`${configPath} defines no services.`);
-  for(const [key,def] of Object.entries(serviceDefs)){
-    if(def.kind!=='odata')throw new Error(`service "${key}": kind must be "odata" (got "${def.kind}").`);
-    if(!def.base||!/^https?:\/\//.test(def.base))throw new Error(`service "${key}": "base" must be an absolute http(s) URL.`);
-    if(!def.client)throw new Error(`service "${key}": an SAP service needs "client" (the sap-client value).`);
-    let authHeader,unavailable,user,passwordEnv;
-    if(def.auth){
-      const authDef=authDefs[def.auth];
-      user=authDef?.user;passwordEnv=authDef?.passwordEnv;
-      if(!authDef)throw new Error(`service "${key}": auth "${def.auth}" is not defined in the "auth" block.`);
-      try{
-        if(!headers.has(def.auth))headers.set(def.auth,authHeaderFor(def.auth,authDef));
-        authHeader=headers.get(def.auth);
-      }catch(error){
-        if(!(error instanceof MissingSecretError))throw error;
-unavailable=error.message;
-      }
-    }
-    // timeoutMs is configurable so tests can exercise the timeout path without waiting 30s.
-    // logon: who LAS signs in as, for the message when SAP refuses it (never the password).
-    const logon=def.auth?{user:authDefs[def.auth].user,passwordEnv:authDefs[def.auth].passwordEnv}:undefined;
-    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable,user,passwordEnv});
-  }
-  return services;
-}
-
 /* The logic (sessions, CSRF, OData errors, the messages users see) is sap-core.mjs's, shared with
    the browser's relay transport (src/sap/, human 2026-11-12); this file keeps what only Node has:
    the registry with its secrets (above) and the https transport (below). Every export is as before. */

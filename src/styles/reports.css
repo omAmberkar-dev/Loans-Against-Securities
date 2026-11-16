@@ -834,6 +834,20 @@
   flex: 1;
   min-width: 0;
 }
+/* The report's date beside Refresh (human, 2026-11-14). */
+.lm-date {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  flex: none;
+}
+.lm-date > span {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.lm-date .input {
+  width: 150px;
+}
 .lm-head h2 {
   margin: 0 0 4px;
   font-size: var(--text-xl);
@@ -1240,8 +1254,16 @@
   flex: 1 1 260px;
   max-width: 360px;
 }
+/* No frame of its own to scroll down in (human, 2026-11-15: the report showed no scroll bar): the
+   tree is as tall as its rows and the page scrolls; only a table wider than the page scrolls
+   sideways, in place. */
 .lm-tree-wrap {
-  max-height: min(70vh, 720px);
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.lm-tree-wrap thead th {
+  position: static;
 }
 .lm-tree table {
   width: 100%;

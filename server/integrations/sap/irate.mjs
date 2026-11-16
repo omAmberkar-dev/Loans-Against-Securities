@@ -83,6 +83,12 @@ export function firstPeriodEnd(startDate, endDate, months, monthEnd) {
   return endDate && date > endDate ? endDate : date;
 }
 
+/* The deal's contract date: today, or the drawdown's start date when it starts earlier (human,
+   2026-11-15: a drawdown may start before today, e.g. on its sanction's start date). SAP refuses a
+   deal whose term starts before its contract date ("Contract date is after start of term",
+   2026-11-13), so a backdated drawdown is contracted on its own start date. */
+export const contractDateOf = (startDate, today = localStamp().date) => (startDate && startDate < today ? startDate : today);
+
 /* The request as LAS saved it (values) → API 1's create body (keys where SAP wants them). */
 export function buildInstrumentPayload(p, r, defaults) {
   const t = r.terms;
@@ -91,7 +97,7 @@ export function buildInstrumentPayload(p, r, defaults) {
     ProductType: t.productType,
     TransactionType: defaults.TransactionType,
     Partner: p.partner,
-    ContractDate: localStamp().date,
+    ContractDate: contractDateOf(t.startDate),
     Currency: p.currency || "INR",
     StartTerm: t.startDate,
     EndTerm: t.endDate,
@@ -188,16 +194,8 @@ async function checkFacilitySettled(p, service) {
 
 async function createInstrument(p, r, service) {
   const headline = "Drawdown / Interest Rate Instrument creation failed.";
-  /* The deal is contracted today, and SAP refuses a deal whose term starts before its contract
-     date ("Contract date is after start of term", then follow-on messages; 2026-11-13, drawdown
-     starting 13-11-2024). Said in words before anything is sent. */
-  const contract = localStamp().date;
-  if (r.terms?.startDate && r.terms.startDate < contract)
-    throw failed(
-      headline,
-      `The drawdown's Start Date (${r.terms.startDate.split("-").reverse().join("-")}) is before today (${contract.split("-").reverse().join("-")}), the date SAP contracts the deal on, and SAP cannot create a deal that starts before it is contracted. Push it back to the maker to correct the Start Date to today or later, then approve it again. Nothing was created.`,
-      409,
-    );
+  /* A drawdown starting before today is contracted on its start date (contractDateOf), so SAP's
+     "Contract date is after start of term" (2026-11-13) does not arise. */
   if (!String(service.defaults?.TransactionType ?? "").trim())
     throw failed(headline, 'SAP service "trmIrate" has no default TransactionType in config/sap-services.json.', 503);
   const res = await sapRequest(service, "POST", INSTRUMENT_SET, "", buildInstrumentPayload(p, r, service.defaults));

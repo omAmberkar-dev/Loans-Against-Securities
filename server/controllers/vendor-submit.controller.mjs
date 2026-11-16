@@ -1,0 +1,109 @@
+/*
+ * POST /api/vendor-request/submit (the maker's Send request): a SAP route, run by the frontend
+ * (routes/sap-routes.mjs; human, 2026-11-13: "this also calls SAP, should be relay if it calls SAP").
+ *
+ *   1. the request's own checks (services/vendor-request.mjs), with the document types SAP requires
+ *   2. the email, WhatsApp, PAN and Aadhaar checks, by the backend (integrations/vendor-checks.mjs)
+ *   3. the request saved in SAP (ZFS_LAS_WEB_T009), from the browser through the relay
+ *   4. the checker emailed, by the backend (notifications.mjs)
+ */
+import { appUrlFor, readJsonBody } from "../http/request.mjs";
+import { sendJson } from "../http/response.mjs";
+import { notifyRequestSent } from "../integrations/notifications.mjs";
+import { checkChangedEmail, checkChangedPhone, checkNewRequest } from "../integrations/vendor-checks.mjs";
+import { optionalSapService } from "../integrations/sap/customer.mjs";
+import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
+import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
+import { DomainError, permissions } from "../services/index.mjs";
+import { assertValidRequest } from "../services/vendor-request.mjs";
+import { mandatoryCodesFor } from "../services/customer-document-rules.mjs";
+
+/* The document types a request must name a file of (lasDocTypes MandatoryDocTypes: PAN card and
+   Aadhaar card, human 2026-11-11). SAP not set up: none here, and SAP's save refuses the request. */
+const requiredDocuments = () => {
+  try {
+    return mandatoryDocTypes(optionalSapService("lasDocTypes"));
+  } catch {
+    return [];
+  }
+};
+
+const allowed = (user) => {
+  if (!permissions.customerCreate.includes(user.role))
+    throw new DomainError(
+      `You are signed in as ${user.role}, and only a maker can send a customer request. If this browser has another tab signed in as a different role, sign in again as maker.`,
+      403,
+    );
+};
+
+/* POST /api/vendor-request/submit (the maker's Send request) — checks the request, and that its
+   email was verified, then saves it as a Pending request for the checker (customerRequestSubmit). */
+export async function submitVendorRequest({ req, res, user }) {
+  allowed(user);
+  const body = await readJsonBody(req);
+  // An Organization's request needs no Aadhaar card (customer-document-rules.mjs mandatoryCodesFor).
+  assertValidRequest(body, { required: mandatoryCodesFor(requiredDocuments(), body?.values) });
+  /* A body naming `requestId` is the maker's correction of a returned request: the same request
+     is updated, not a new one made. Its email was verified when it was first sent, so it needs
+     no new verification unless the maker changed it. */
+  const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
+  /* A correction: SAP's own row is updated (Status 01 again) and the checker is emailed. Its
+     email was verified when it was first sent; a changed email needs verifying again. */
+  if (requestId) {
+    const { values } = body;
+    // A changed email must be verified before SAP's row is touched; an unchanged one was verified already.
+    const verifyNewEmail = () => checkChangedEmail(body, values);
+    // A changed phone number must be verified on WhatsApp again; an unchanged one was verified already.
+    const verifyNewPhone = () => checkChangedPhone(body, values);
+    const request = await resubmitInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
+    let notificationError = "";
+    try {
+      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `${appUrlFor(req)}/#customers` });
+    } catch (e) {
+      notificationError = e.message;
+      console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);
+    }
+    return sendJson(res, 200, {
+      requestId,
+      message: `Successfully resubmitted — Customer RAQ No. ${requestId}`,
+      vendorName: request.name,
+      submittedAt: new Date().toISOString(),
+      status: "Pending",
+      resubmitted: true,
+      ...(notificationError && { notificationError }),
+    });
+  }
+  await checkNewRequest(body);
+  const { values, documents } = body;
+  // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).
+  const { id } = await createInSap(values, user);
+  const customerName = String(values.vendorLegalName).trim();
+  /* The request is saved, so an email failure never fails it (as the vendor app does for its
+     emails): it is reported beside the success, and logged without the customer's details. */
+  /* Only the checker is emailed here. The customer's email waits for the checker's approval. */
+  let notificationError = "";
+  try {
+    await notifyRequestSent({
+      requestId: id,
+      customerName,
+      customerEmail: values.vendorEmail,
+      customerType: values.vendorType,
+      sentBy: user.username,
+      reviewUrl: `${appUrlFor(req)}/#customers`,
+    });
+  } catch (e) {
+    notificationError = e.message;
+    console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${id}: ${e.message}`);
+  }
+  return sendJson(res, 201, {
+    requestId: id,
+    // SAP's number for the request (RequestID, numbered by SAP on create); the SAP customer
+    // number comes only with the checker's approval.
+    message: `Successfully created — Customer RAQ No. ${id}`,
+    vendorName: customerName,
+    submittedAt: new Date().toISOString(),
+    status: "Pending",
+    ...(requestId && { resubmitted: true }),
+    ...(notificationError && { notificationError }),
+  });
+}

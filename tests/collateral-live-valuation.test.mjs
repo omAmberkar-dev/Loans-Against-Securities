@@ -22,7 +22,8 @@ const loan = (srNo, lines, over = {}) => ({
   customerName: `Customer ${srNo}`,
   outstanding: 1000,
   outstandingPrincipal: 1000,
-  drawdowns: [],
+  // A drawdown created in SAP: Limit Monitoring shows only such sanctions (human, 2026-11-15).
+  drawdowns: [{ srNo: `2${srNo}`, deal: `7000000${srNo}`, status: "Approved" }],
   proposal: { id: `P-${srNo}`, approvedOn: "2026-10-01", collateralLines: lines },
   ...over,
 });
@@ -112,4 +113,48 @@ test("live valuation: SAP unreadable throws; the cached read is shared for a min
   assert.equal(reads, 2, "after a minute: read again");
   await liveValuationCached({ fresh: true }, deps);
   assert.equal(reads, 3, "fresh: read again now");
+});
+
+test("the report as of an earlier day: the loans of that day, FSDB's prices of that day, the last run on or before it", async () => {
+  const file = join(dir, "dated", "collateral-monitoring.json");
+  (await import("node:fs")).mkdirSync(join(dir, "dated"), { recursive: true });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      events: [],
+      audit: [],
+      runs: [
+        { runId: "CSR-20261103-BBB", dateKey: "2026-11-03", status: "Completed", results: [{ loanKey: "1000/1", eligibleValue: 470 }] },
+        { runId: "CSR-20261101-AAA", dateKey: "2026-11-01", status: "Completed", results: [{ loanKey: "1000/1", eligibleValue: 460 }] },
+      ],
+    }),
+  );
+  const asked = [];
+  let bookDay = "";
+  const v = await liveValuation({
+    file,
+    now,
+    date: "2026-11-02",
+    readBook: async ({ date }) => ((bookDay = date), { loans: [loan("1", [line("C1", "INE1", 10, 100)])], masterOf: () => null }),
+    readPledging: noTpi,
+    prices: async (isins, options) => (asked.push(options.asOf), priced({ INE1: 80 })(isins)),
+  });
+  assert.equal(v.date, "2026-11-02");
+  assert.equal(bookDay, "2026-11-02", "the loans as of that day");
+  assert.deepEqual(asked, ["2026-11-02"], "FSDB's prices of that day");
+  assert.deepEqual(v.loans[0].previous, { value: 460, basis: "run", date: "2026-11-01", runId: "CSR-20261101-AAA" }, "not the later run");
+  // A day after today is today.
+  const later = await liveValuation({ file, now, date: "2026-12-31", readBook: book([]), readPledging: noTpi, prices: priced({}) });
+  assert.equal(later.date, "2026-11-04");
+});
+
+test("live valuation: a sanction with no drawdown created is not in the report (human, 2026-11-15)", async () => {
+  const v = await liveValuation({
+    file: join(dir, "nodraw", "collateral-monitoring.json"),
+    now,
+    readBook: book([loan("1", [line("C1", "INE1", 10, 100)]), loan("2", [line("C2", "INE2", 5, 200)], { drawdowns: [] })]),
+    readPledging: noTpi,
+    prices: priced({ INE1: 90, INE2: 180 }),
+  });
+  assert.deepEqual(v.loans.map((l) => l.srNo), ["1"]);
 });
