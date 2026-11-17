@@ -6,6 +6,7 @@
  * item carries a count (human, 2026-10-28: the Loans count is gone).
  */
 import React from "react";
+import { CreatorBrand } from "../components/CreatorBrand.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { DESC, NAV, NAV_GROUPS } from "./navigation.js";
 
@@ -40,6 +41,7 @@ export function Sidebar() {
             </React.Fragment>
           ))}
         </nav>
+        <CreatorBrand />
       </aside>
     </>
   );

@@ -7,6 +7,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import fsLogo from "../assets/fs-logo.png";
+import { CreatorBrand } from "../components/CreatorBrand.jsx";
 import { signIn } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
@@ -289,6 +290,7 @@ export function LoginPage({ onLogin }) {
             <AlertTriangle size={15} /> SAP live · Connected accounting
           </div>
         </form>
+        <CreatorBrand />
       </section>
     </main>
   );
