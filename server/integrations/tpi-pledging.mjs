@@ -20,6 +20,11 @@
  *          record is confirmed by reading the list again. Errors are { error, fields }; `error`
  *          is what the user is told. Validation is sequential ("CompanyCode is required.").
  *
+ *   POST   <UNPLEDGE url>  (key UNPLEDGE, .../pledging/request-unpledge; human, 2026-11-17) { "SanctionNo":
+ *          "<SAP SrNo>" }: asks TPI to unpledge every line of the record. TPI's users complete it later and
+ *          nothing is sent back: LAS reads the list above until every line reads "Unpledged" (StatusDesc;
+ *          unpledgeState). Used by the loan closure's first step (integrations/closure-processor.mjs).
+ *
  * The list is kept for CACHE_MS, so one screen load does not call TPI for each part of it;
  * reads made at the same moment share one call. `fresh` reads skip it (the duplicate check
  * before a POST, the checker's decision, the screen's Refresh). Mapped to LAS's camelCase here,
@@ -159,4 +164,46 @@ export async function postPledging(body, { timeout = 20000 } = {}) {
     throw e;
   }
   return { status: r.status, answer: r.body ?? null };
+}
+
+/* The URL of the unpledge request; a DomainError (503) while it is not set up. */
+export function unpledgeUrl() {
+  try {
+    return serviceUrl("UNPLEDGE");
+  } catch (e) {
+    throw new DomainError(`TPI's unpledge API is not set up. ${e.message}`, 503);
+  }
+}
+
+/* Asks TPI to unpledge the record of `sanctionNo` (the SAP SrNo): { status, answer } for a 2xx. A refusal
+   is a DomainError with TPI's `error`; no answer in time says the outcome is not known. */
+export async function requestUnpledge(sanctionNo, { timeout = 20000 } = {}) {
+  const url = unpledgeUrl();
+  let r;
+  try {
+    r = await call(url, "POST", { SanctionNo: text(sanctionNo) }, timeout);
+  } catch (e) {
+    if (e.unanswered) e.message += " TPI may or may not have the request: LAS reads TPI's list before asking again.";
+    throw e;
+  } finally {
+    forgetPledging();
+  }
+  if (r.status < 200 || r.status >= 300) {
+    const why = tpiError(r.body);
+    throw new DomainError(`TPI refused the unpledge request (HTTP ${r.status})${why ? `: ${why}` : "."}`, r.status >= 500 ? 502 : 422);
+  }
+  return { status: r.status, answer: r.body ?? null };
+}
+
+const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
+export const UNPLEDGED = "unpledged";
+
+/* Where TPI's list stands for `sanctionNo`: { found, lines, unpledged, waiting }. `unpledged` only when the
+   record has lines and every one reads Unpledged (a line that never pledged counts: it must be Unpledged
+   too); `waiting` is the lines that do not yet. */
+export function unpledgeState(list, sanctionNo) {
+  const record = (list?.records || []).find((r) => unpadded(r.sanctionNo) === unpadded(sanctionNo));
+  const lines = record?.lines || [];
+  const waiting = lines.filter((l) => text(l.statusDesc).toLowerCase() !== UNPLEDGED);
+  return { found: !!record && lines.length > 0, lines: lines.length, waiting: waiting.length, unpledged: lines.length > 0 && waiting.length === 0 };
 }

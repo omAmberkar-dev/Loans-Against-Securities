@@ -10,6 +10,8 @@
  *   POST /api/svc/notify         one of the shared notification service's messages (its key)
  *   GET  /api/svc/tpi-pledging   TPI's pledging list (its key); ?fresh=1 skips the 5-second cache
  *   POST /api/svc/tpi-pledging   one pledging request to TPI
+ *   POST /api/svc/closure-sim    DEV ONLY: one call to the simulated loan closure service (closure-sim.mjs)
+ *   POST /api/svc/closure-kick   run the loan closure steps now (closure-processor.mjs), after an Approve
  *
  * Errors keep what the browser's callers read: the message and status, TPI's `fields`, and whether
  * TPI answered at all (`unanswered`).
@@ -17,6 +19,9 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sendMail } from "../integrations/mailer.mjs";
+import { simulatedRequest } from "../integrations/sap/closure-sim.mjs";
+import { closureSimulationMode } from "../integrations/sap/registry.mjs";
+import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
 import { notifyRequestApproved, notifyRequestRejected, notifyRequestSent } from "../integrations/notifications.mjs";
 import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
@@ -75,4 +80,17 @@ export async function postServicePledging({ req, res }) {
   } catch (e) {
     return failure(res, e);
   }
+}
+
+/* DEV ONLY: a call to the simulated closure service, from the browser (which has no store of its own). */
+export async function postServiceClosureSim({ req, res }) {
+  const b = await readJsonBody(req);
+  if (!closureSimulationMode(process.env.CLOSURE_SIMULATION)) return sendJson(res, 404, { error: "Loan closure simulation is off (CLOSURE_SIMULATION)." });
+  return sendJson(res, 200, simulatedRequest(undefined, b.method, b.path, b.query, b.body, b.headers));
+}
+
+/* The closure steps now, after an Approve made in the browser (the timer would take it at its next run). */
+export async function postServiceClosureKick({ res }) {
+  kickClosureProcessor();
+  return sendJson(res, 200, { ok: true });
 }

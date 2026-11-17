@@ -160,6 +160,10 @@ export const rejectSaleOrder = (payload) => request("/sap/sale-request/reject-sa
 export const getTpiTransfers = (companyCode = "") => request(`/svc/tpi-transfer?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
 export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
+// Loan Closure: what the facility owes and the customer holds on it (server/controllers/closure.controller.mjs).
+export const getClosureCheck = (id) => request(`/closure/check?${new URLSearchParams({ id })}`);
+// The facilities ready for closure on a Key Date (the Loan Closure page): matured, nothing outstanding.
+export const getClosureReady = (keyDate) => request(`/closure/ready?${new URLSearchParams({ keyDate })}`, undefined, { fresh: true });
 // The Payment Monitor (after ZFS_DEMO_R010): the drawdown deals' disbursement flows, To be posted
 // and Posted, and the checker's Initiate payment for one flow (a real payment run in SAP).
 export const getPaymentMonitor = (companyCode) =>

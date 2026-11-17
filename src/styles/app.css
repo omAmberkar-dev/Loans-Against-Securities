@@ -68,13 +68,6 @@
   font-size: var(--text-md);
   font-weight: 650;
 }
-.detail-section > h3::before {
-  content: "";
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--primary-blue);
-}
 .detail-section > .details-grid {
   margin: 0;
   border: 0;
@@ -119,45 +112,39 @@
   text-align: center;
   animation: splash-in 0.45s ease-out both;
 }
+/* The mark: the logo's four colours as four dots in a column, each stretching into a bar at the logo's
+   width ratios (9 : 6 : 4 : 1), then back to dots, looping. Shown static (as dots) when it fails. */
 .splash-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 96px;
+  --dot: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   margin-bottom: 6px;
 }
-.splash-mark img {
-  position: relative;
-  width: 54px;
-  height: auto;
-  animation: splash-breathe 2.4s ease-in-out infinite;
+.splash-mark i {
+  display: block;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: var(--dot);
+  background: var(--bar);
+  animation: splash-stretch 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
-.splash-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--red) 0 22%,
-    transparent 22% 25%,
-    var(--yellow) 25% 47%,
-    transparent 47% 50%,
-    var(--green) 50% 72%,
-    transparent 72% 75%,
-    var(--muted) 75% 97%,
-    transparent 97%
-  );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  animation: spin 1.6s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+.splash-mark i:nth-child(1) {
+  --bar: var(--red);
+  --to: 5em;
 }
-.splash-mark::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: var(--shadow);
+.splash-mark i:nth-child(2) {
+  --bar: var(--yellow);
+  --to: 3em;
+}
+.splash-mark i:nth-child(3) {
+  --bar: var(--green);
+  --to: 1.5em;
+}
+.splash-mark i:nth-child(4) {
+  --bar: var(--muted);
+  --to: .75em;
 }
 .splash-title {
   color: var(--navy);
@@ -176,29 +163,9 @@
   color: var(--red);
   line-height: 1.6;
 }
-.splash-bar {
-  position: relative;
-  width: 180px;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--line);
-}
-.splash-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 40%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--red), var(--yellow), var(--green));
-  animation: splash-sweep 1.4s ease-in-out infinite;
-}
-.splash.failed .splash-ring {
+.splash.failed .splash-mark i {
   animation: none;
   background: var(--line);
-}
-.splash.failed .splash-mark img {
-  animation: none;
-  opacity: 0.6;
 }
 @keyframes splash-in {
   from {
@@ -206,33 +173,25 @@
     transform: translateY(8px);
   }
 }
-@keyframes splash-breathe {
+/* Dots, then bars, then dots again: held a moment at each end. */
+@keyframes splash-stretch {
   0%,
+  12% {
+    width: var(--dot);
+  }
+  45%,
+  62% {
+    width: var(--to);
+  }
+  95%,
   100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(0.92);
-  }
-}
-@keyframes splash-sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
+    width: var(--dot);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .splash-card,
-  .splash-mark img,
-  .splash-ring,
-  .splash-bar i {
+  .splash-mark i {
     animation: none;
-  }
-  .splash-bar i {
-    width: 100%;
-    opacity: 0.6;
   }
 }
 .spin {

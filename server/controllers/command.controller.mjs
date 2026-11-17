@@ -5,6 +5,7 @@ import {
   sapLasSanctionService,
   sapService,
 } from "../integrations/sap/customer.mjs";
+import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
 import { customerMail, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
@@ -67,6 +68,9 @@ const SAP_ACTIONS = new Set([
   "prepaymentReject",
   "prepaymentPushBack",
   "prepaymentResubmit",
+  // Loan closure: the maker's request and the checker's decision, in SAP's closure table (loan-closure.mjs).
+  "closureInitiate",
+  "closureDecide",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). Reject
    and Return left it on 2026-10-15: SAP keeps their Status, and their remarks once
@@ -419,6 +423,27 @@ export async function runCommand({ req, res, user: u }) {
       ...(bill.email && { email: bill.email }),
       ...(bill.warning && { warning: bill.warning }),
     });
+  }
+  /* A closure names SAP's number for it, and the checker's decision says what it now is. */
+  if (pre?.closureInitiated) {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      closureNo: pre.closureInitiated.closureNo,
+      message: `Loan closure ${pre.closureInitiated.closureNo} started for Facility ${String(p?.sanctionNo ?? "").replace(/^0+/, "")}. It is with the checker for approval.`,
+    });
+  }
+  if (pre?.closureDecision) {
+    const { closureNo, decision } = pre.closureDecision;
+    // The approved closure's steps start now, not at the next tick (closure-processor.mjs).
+    if (decision === "Approve") kickClosureProcessor();
+    const said = {
+      Approve: `Loan closure ${closureNo} approved. Its steps now run on their own.`,
+      Reject: `Loan closure ${closureNo} rejected.`,
+      Pushback: `Loan closure ${closureNo} returned to the maker for correction.`,
+    };
+    return sendJson(res, 200, { ok: true, ...result, closureNo, message: said[decision] });
   }
   /* A collateral master write names the security class SAP numbered or changed. */
   if (pre?.record)

@@ -10,11 +10,12 @@
  * core's (sap-core.mjs), as on the server.
  */
 import registry from "../../../config/sap-services.json";
-import { checkedServices } from "../../../server/integrations/sap/registry.mjs";
+import { checkedServices, closureSimulationMode } from "../../../server/integrations/sap/registry.mjs";
 import { createSapClient, sapLoginMessage } from "../../../server/integrations/sap/sap-core.mjs";
 import { DomainError } from "../../../server/services/errors.mjs";
 import { createRelayTransport, relayUnreachable } from "../../sap/relayTransport.js";
 import { noteSapAnswer } from "../../sap/activity.js";
+import { backend } from "./backend.js";
 
 export {
   NON_JSON_MESSAGE,
@@ -34,7 +35,7 @@ let services = null;
 export function loadServices() {
   if (services) return services;
   try {
-    return (services = checkedServices(registry, "config/sap-services.json"));
+    return (services = checkedServices(registry, "config/sap-services.json", { simulateClosure: closureSimulationMode(import.meta.env?.VITE_CLOSURE_SIMULATION) }));
   } catch (e) {
     throw new DomainError(`The SAP service registry (config/sap-services.json) is not valid: ${e.message}`, 503);
   }
@@ -59,6 +60,8 @@ let loginWorked = false;
 const serviceRefusedMessage = (service) =>
   `SAP refused the ${service?.key || "SAP"} service for user ${service?.user || "the technical user"} (HTTP 401), although the same login works for LAS's other SAP services. The password is not the problem: the user lacks authorization for this service, or the service is not published for it. Check SU53 for that user and /IWFND/ERROR_LOG in SAP.`;
 const client = createSapClient(transport, {
+  // DEV ONLY: a simulated service (closure-sim.mjs) lives on the LAS backend, which answers for it.
+  simulate: (service, method, path, query, body, headers) => backend("/svc/closure-sim", { method, path, query, body, headers }),
   loginMessage: (service) => (loginWorked ? serviceRefusedMessage(service) : sapLoginMessage(service)),
   blocked: () => refusedLogin,
   onStatus: (service, status) => {

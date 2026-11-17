@@ -83,6 +83,8 @@ export function Table({
   tableClassName = "",
   emptyMessage,
   rowKey,
+  /* A class for a row (r → string), to highlight one: the Loan Closure page's rows with an excess. */
+  rowClass,
   grouping = true,
   units = true,
   cycleSort = false,
@@ -199,7 +201,7 @@ export function Table({
     <tr
       key={rowKey ? rowKey(r) : r.id || i}
       style={{ "--row": i }}
-      className={leaf ? "lm-line" + (leaf.last ? " last" : "") : undefined}
+      className={[leaf && "lm-line" + (leaf.last ? " last" : ""), rowClass?.(r)].filter(Boolean).join(" ") || undefined}
     >
       {/* A leaf: the branch line down from its parent (LimitTree's). */}
       {leaf && <td className="lm-branch" aria-hidden="true" />}

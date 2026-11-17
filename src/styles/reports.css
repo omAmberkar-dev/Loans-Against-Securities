@@ -1080,9 +1080,6 @@
 .report-layout.single .report-body .panel-head h3 {
   font-size: var(--text-md);
 }
-.report-layout.single .report-body .panel-head h3::before {
-  height: 13px;
-}
 .report-layout.single .report-body .panel-head p {
   margin-top: 2px;
   line-height: 1.4;

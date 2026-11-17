@@ -1,14 +1,78 @@
 /*
  * The navbar: the white bar across the top of every signed-in page (the reference UI).
- * Brand, the lending entity, refresh, day/night, notifications and the signed-in user
- * with sign-out. The controls are the ones the top bar and sidebar always had; only
- * where they sit and how they look changed.
+ * Brand, the lending entity, refresh, day/night, notifications and the signed-in user.
+ * The user is an avatar: clicking it opens a small menu with who is signed in (name and
+ * role) and Logout (human, 2026-11-17).
  */
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Building2, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
 import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { NotificationBell } from "./NotificationBell.jsx";
+
+/* The avatar and its menu: the signed-in user's name and role first, then Logout. Closed by a click
+   elsewhere, Escape, or choosing Logout; Escape returns the focus to the avatar. */
+function UserMenu({ name, role, initial, signOut }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => !box.current?.contains(e.target) && setOpen(false);
+    const esc = (e) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="topbar-user" ref={box}>
+      <button
+        ref={trigger}
+        type="button"
+        className="avatar user-trigger"
+        aria-label={`Account menu for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {initial}
+      </button>
+      {open && (
+        <div className="user-menu" role="menu" aria-label="Account">
+          <div className="user-menu-who" role="presentation">
+            <span className="avatar" aria-hidden="true">
+              {initial}
+            </span>
+            <div>
+              <b>{name}</b>
+              <small>Operations {role}</small>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="user-menu-item"
+            autoFocus
+            onClick={() => {
+              setOpen(false);
+              signOut();
+            }}
+          >
+            <LogOut size={17} aria-hidden="true" />
+            Logout
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Navbar() {
   const { busy, data, reload, setSidebarOpen, setTheme, sidebarOpen, signOut, theme, user } =
@@ -70,18 +134,7 @@ export function Navbar() {
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
         <NotificationBell />
-        <div className="topbar-user">
-          <span className="avatar" aria-hidden="true">
-            {user.username[0].toUpperCase()}
-          </span>
-          <div>
-            <b>{name}</b>
-            <small>Operations {user.role}</small>
-          </div>
-          <button className="icon-button" aria-label="Sign out" data-tip="Sign out" onClick={signOut}>
-            <LogOut size={17} />
-          </button>
-        </div>
+        <UserMenu name={name} role={user.role} initial={user.username[0].toUpperCase()} signOut={signOut} />
       </div>
     </header>
   );

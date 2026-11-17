@@ -341,7 +341,7 @@
   background: var(--status-neutral);
 }
 .lifecycle-register > .tabs.sub {
-  width: fit-content;
+  width: auto;
   max-width: calc(100% - 28px);
 }
 .lifecycle-register tbody tr:has(.lifecycle-next.yours) > td {

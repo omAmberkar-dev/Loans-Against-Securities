@@ -12,7 +12,7 @@
   --cq-heading: var(--text-primary);
   --cq-muted: var(--text-secondary);
   --cq-active: var(--primary-blue);
-  --cq-toolbar-bg: var(--surface-subtle);
+  --cq-toolbar-bg: var(--surface);
   --cq-input-border: var(--border-strong);
   --cq-input-bg: var(--surface);
   --cq-btn-border: var(--primary-blue);
@@ -136,8 +136,11 @@
 .cq-status-tabs {
   padding: 8px var(--space-6) 0;
 }
+/* One separator between the tabs and the toolbar: the toolbar's own full-width line, which the selected tab's underline
+   rests on; the tabs have no line of theirs here. */
 .cq-status-tabs .tabs.sub {
   margin-bottom: 0;
+  border-bottom: 0;
 }
 .cq-tabs {
   display: flex;
@@ -206,7 +209,7 @@
   gap: 8px;
   min-height: 0;
   padding: 6px 12px;
-  margin-top: 6px;
+  margin-top: 0;
   border-top: 1px solid var(--cq-border);
   border-bottom: 1px solid var(--cq-border);
   background: var(--cq-toolbar-bg);
@@ -357,6 +360,19 @@
 }
 .cq-identity:hover {
   color: var(--cq-active);
+}
+/* The row link's underline belongs to the name alone: a decoration on the button would run through the avatar's initials too. */
+.cq-identity.table-link {
+  text-decoration: none;
+}
+.cq-identity.table-link > .cq-avatar + span {
+  text-decoration: underline;
+  text-decoration-color: var(--primary-soft-border);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.cq-identity.table-link:hover > .cq-avatar + span {
+  text-decoration-color: var(--primary-blue);
 }
 .cq-identity span:last-child {
   overflow: hidden;

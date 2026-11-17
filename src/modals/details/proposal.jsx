@@ -23,6 +23,8 @@ import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
 import { PledgingSummary, tpiLineOf } from "./pledging.jsx";
+import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
+import { closureOf } from "../../utils/closure.js";
 
 /*
  * The checker's Approve: sanctions an application the maker saved (stage 10, 20 or 30).
@@ -240,6 +242,8 @@ export function proposalDetail(workspace) {
   // maker until it is pledged.
   const pledging = pledgingOf(p, data.pledging);
   const showPledging = pendingApproval(p) || pledging.lines.length > 0;
+  // The facility's closure (src/utils/closure.js); whether the maker may start one is read when the popup opens.
+  const closure = closureOf(p, data.closures);
   body = (
     <div className="proposal-preview">
       {/* Two sub-tabs, as every approval pop-up (human, 2026-11-05): the application first, its
@@ -442,6 +446,8 @@ export function proposalDetail(workspace) {
       )}
           </>
         }
+        // Only once a closure has been initiated (human, 2026-11-17).
+        extra={closure && { title: "Loan Closure", content: <ClosureSection p={p} closure={closure} /> }}
         /* The maker's Fee/Charges (SAP's ZFS_LAS_WEB_T005), posted on the facility at the checker's Approve. */
         fees={section(
           "Fees & Charges",
@@ -508,27 +514,11 @@ export function proposalDetail(workspace) {
           Record receipt
         </Button>
       )}
-      {checker && p.stage === 80 && (
-        <Button
-          secondary
-          onClick={() =>
-            form(
-              "Close facility",
-              "closeLoan",
-              [nf("reference", "Closure review notes")],
-              {},
-              { id: p.id },
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              "narrow",
-            )
-          }
-        >
-          Close facility
-        </Button>
-      )}
+      {/* Loan Closure (human, 2026-11-17): the maker initiates it only when no dues remain, the
+          checker decides it with the draft documents in view (ClosureSection.jsx). Replaces the
+          checker's direct Close facility. */}
+      {maker && <InitiateClosure p={p} closure={closure} />}
+      {checker && <ClosureDecision closure={closure} />}
     </>
   );
   /* The Sanction Memo, maker and checker, at every stage (human, 2026-10-15): a tool, so a

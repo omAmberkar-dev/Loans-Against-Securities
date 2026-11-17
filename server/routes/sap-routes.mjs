@@ -55,6 +55,7 @@ import {
   postCustomerDocumentUpload,
 } from "../controllers/customer-document.controller.mjs";
 import { getScenario, getState } from "../controllers/workspace.controller.mjs";
+import { getClosureCheck, getClosureReady } from "../controllers/closure.controller.mjs";
 import { getPaymentMonitor, postInitiatePayment } from "../controllers/payment-monitor.controller.mjs";
 import { getLiveValuation } from "../controllers/collateral-live.controller.mjs";
 import { submitVendorRequest } from "../controllers/vendor-submit.controller.mjs";
@@ -70,6 +71,10 @@ export const sapRoutes = [
   { method: "POST", path: "/api/pledging/initiate", handler: postPledgingInitiate },
   // Reports & audit: DPD / Ageing report, generated read-only from SAP dues.
   { method: "GET", path: "/api/reports/dpd", handler: getDpdReport },
+  // Loan Closure: what a facility owes and the customer holds on it, read-only (closure.controller.mjs).
+  { method: "GET", path: "/api/closure/check", handler: getClosureCheck },
+  // The facilities ready for closure on a Key Date (the Loan Closure page).
+  { method: "GET", path: "/api/closure/ready", handler: getClosureReady },
   // Whether SAP can be reached (the relay and the VPN): the screens' "VPN is down" banner.
   { method: "GET", path: "/api/sap/connection", handler: sapConnectionStatus },
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },

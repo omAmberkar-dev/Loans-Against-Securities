@@ -60,7 +60,7 @@ const PHASES = [
     id: "servicing",
     title: "Servicing & closure",
     icon: HandCoins,
-    stages: [80, 90],
+    stages: [80, 85, 90],
     target: "loans",
     owner: "Operations & checker",
     description: "Collections, risk monitoring and final repayment.",
@@ -100,6 +100,8 @@ function nextStep(p, request, stages) {
   if (request) return { text: `${request.type} approval`, who: "checker" };
   if (p.stage === 70) return { text: "Request drawdown", who: "maker" };
   if (p.stage === 80) return { text: "Servicing", who: "" };
+  // A closure under way (utils/closure.js CLOSING_STAGE): its steps run on their own after the checker's approval.
+  if (p.stage === 85) return { text: "Loan Closure in Progress", who: "" };
   if (p.stage === 90) return { text: "Closed", who: "" };
   return { text: stages[p.stage] || "—", who: "" };
 }

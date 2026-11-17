@@ -108,6 +108,7 @@ export function createSapClient(transport, options = {}) {
     blocked = () => "",
     onStatus = () => {},
     log = (...a) => console.error(...a),
+    simulate,
   } = options;
   const keepsCookies = transport.cookies !== false;
   const sessions = new Map();
@@ -153,6 +154,8 @@ export function createSapClient(transport, options = {}) {
    * e.g. If-Match for a V4 PATCH or DELETE that carries the entity's @odata.etag.
    */
   async function sapRequest(service, method, path, query = "", body = undefined, extraHeaders = {}) {
+    // A simulated service (closure-sim.mjs, dev only) never reaches SAP.
+    if (service.simulated) return simulate ? simulate(service, method, path, query, body, extraHeaders) : refused("This service is simulated and no simulation is available here.", 503);
     const stop = blocked();
     if (stop) return refused(stop);
     const session = sessionFor(service.key);

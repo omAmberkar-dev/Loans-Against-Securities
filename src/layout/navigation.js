@@ -21,7 +21,7 @@ import {
   ReceiptText,
   Settings,
   Users,
-  WalletCards, Undo2, Gavel } from "lucide-react";
+  WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["lifecycle", "Application lifecycle", GitBranch],
@@ -45,6 +45,8 @@ export const NAV = [
   ["paymentmonitor", "Payment Monitor", Banknote],
   // A receipt's excess refunded to the customer, maker then checker (human, 2026-11-17).
   ["refund", "Refund", Undo2],
+  // The facilities past maturity with nothing outstanding, ready for the maker to close (human, 2026-11-17).
+  ["closure", "Loan closure", FileCheck2],
   // Pledged shares sold when the collateral falls short (docs/SALE-OF-SECURITIES.md).
   ["sale", "Sale of Securities", Gavel],
   ["masterdata", "Master data", Layers],
@@ -83,6 +85,7 @@ export const DESC = {
   sale: "Sale requests raised from Limit Monitoring's Authority to Sell: a checker approves, then TPI changes the account holder.",
   paymentmonitor: "The drawdowns' disbursement payments in SAP: to be posted and posted.",
   refund: "Refund a receipt's excess over its dues to the customer; a checker approves, then the customer is e-mailed.",
+  closure: "Facilities past maturity with nothing outstanding on the Key Date; the maker starts each closure here.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   masterdata:
     "Approved securities and lending reference data.",

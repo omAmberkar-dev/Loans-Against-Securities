@@ -69,9 +69,10 @@
       "client": "100",
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecdeal_o4_api/srvd_a2x/sap/zfs_sd_trmsecdeal/0001",
-      "description": "ZFS_SD_TRMSECDEAL (OData V4) — TRM security deals; the checker's Approve creates one SecurityDeal per collateral line, before the facility. TransactionType 100 is a purchase (200, a sale, is not posted by LAS); SecuritiesAccount 1000; Partner is the borrower BP",
+      "description": "ZFS_SD_TRMSECDEAL (OData V4) — TRM security deals; the checker's Approve creates one SecurityDeal per collateral line, before the facility. TransactionType 100 is a purchase; 200 is a sale (SaleTransactionType: a loan closure sells each line at its purchase price); SecuritiesAccount 1000; Partner is the borrower BP",
       "defaults": {
         "TransactionType": "100",
+        "SaleTransactionType": "200",
         "SecuritiesAccount": "1000",
         "ValuationClass": "3",
         "ValuationClassBy": { "Stock": "7" }
@@ -252,6 +253,15 @@
       "tlsVerify": false,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasprepay_o4_api/srvd_a2x/sap/zfs_sd_lasprepay/0001",
       "description": "ZFS_SD_LASPREPAY (OData V4) — prepayment requests, ZFS_LAS_WEB_T014 (LasPrePayTP): the maker's Confirm POSTs one row (SAP numbers ZprepaySnro, Zstatus 01 Pending); the checker's Approve / Reject PATCHes Zstatus 02 / 03 (+ ZapprRemarks)"
+    },
+    "lasClosure": {
+      "table": "ZFS_LAS_WEB_T021 (loan closure) + ZFS_LAS_WEB_T022 (its security lines, _Lines)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd_a2x/sap/zfs_sd_lasclosure/0001",
+      "description": "ZFS_SD_LASCLOSURE (OData V4) - the loan closure (LasClosure) and its security lines (LasClosureLine, _Lines): the maker's Initiate POSTs the row with its lines (SAP numbers ZclosureNo); the checker's decision and the closure steps PATCH it"
     },
     "paymentMonitor": {
       "table": "SAP standard: TRM disbursement flows (TRLV_TRANS_POS, MM1106-) with their payment request (PAYRQ). Read, plus the action InitiatePayment; no LAS table.",

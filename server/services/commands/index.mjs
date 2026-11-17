@@ -12,6 +12,7 @@ import { customerCommands } from "./customers.mjs";
 import { applicationCommands } from "./applications.mjs";
 import { collateralCommands } from "./collateral.mjs";
 import { loanCommands } from "./loans.mjs";
+import { closureCommands } from "./closure.mjs";
 import { collectionsCommands } from "./collections.mjs";
 import { riskCommands } from "./risk.mjs";
 import { operationsCommands } from "./operations.mjs";
@@ -22,6 +23,7 @@ const handlers = {
   ...applicationCommands,
   ...collateralCommands,
   ...loanCommands,
+  ...closureCommands,
   ...collectionsCommands,
   ...riskCommands,
   ...operationsCommands,

@@ -21,39 +21,9 @@
   display: none;
 }
 
-/* The workflow's tabs: a compact segmented strip; the active tab is blue with a blue
-   underline. */
+/* The workflow's tabs: the application's one minimal strip (components.css .tabs); only its margin is the page's. */
 :root .content .rc-workflow > .tabs {
-  display: inline-flex;
-  gap: 4px;
-  max-width: 100%;
-  padding: 4px;
   margin: 0 0 18px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-}
-:root .content .rc-workflow > .tabs button {
-  padding: 7px 14px;
-  border: 0;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--muted);
-}
-:root .content .rc-workflow > .tabs button:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-:root .content .rc-workflow > .tabs button.active {
-  color: var(--blue);
-  background: var(--sunk);
-  box-shadow: inset 0 -2px 0 var(--blue);
-  font-weight: 650;
-}
-:root .content .rc-workflow > .tabs button:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 1px;
 }
 
 /* Cards. */
@@ -770,10 +740,6 @@
     width: 100%;
     justify-content: center;
   }
-  :root .content .rc-workflow > .tabs {
-    display: flex;
-    overflow-x: auto;
-  }
 }
 
 .rc-clip.rc-clip-s {
@@ -932,6 +898,8 @@
 }
 .ra-tabs-row .tabs {
   margin-bottom: 0;
+  flex: 1 1 auto;
+  width: auto;
 }
 .ra-unit {
   display: inline-flex;

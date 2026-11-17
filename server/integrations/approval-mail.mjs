@@ -21,6 +21,7 @@ import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
 import { invoicePdf } from "../../src/pages/collections/invoicePdf.js";
 import { refundFileName, refundPdf } from "../../src/pages/collections/refundPdf.js";
+import { closureDocumentModel, closureLetterFileName, closureLetterPdf, noDuesCertificatePdf, noDuesFileName } from "../../src/pages/closure/closureDocuments.js";
 
 const LOGO = readFileSync(new URL("../../src/assets/fs-logo.png", import.meta.url));
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -300,6 +301,48 @@ export async function mailRefund({ refund }, { bp }) {
     attachments: [logo, pdf(refundPdf(m), refundFileName(m))],
   });
   return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: refundFileName(m) };
+}
+
+/* The two documents of a loan closure, as the maker previewed them and the checker approved them
+   (src/pages/closure/closureDocuments.js, one builder for the screens and here): the model, and each
+   document's name and bytes. */
+export function closureDocuments(p, closure) {
+  const m = closureDocumentModel(p, closure);
+  return {
+    model: m,
+    documents: [
+      { key: "letter", title: "Loan Closure Letter", name: closureLetterFileName(m), bytes: closureLetterPdf(m) },
+      { key: "certificate", title: "No Dues Certificate", name: noDuesFileName(m), bytes: noDuesCertificatePdf(m) },
+    ],
+  };
+}
+
+/* A loan closed (human, 2026-11-17): the customer told, with the Loan Closure Letter and the No Dues
+   Certificate attached. `documents` is closureDocuments(p, closure).documents. */
+export async function mailClosure({ p, documents }, { bp }) {
+  const today = localStamp().date;
+  const to = await recipient(bp, p.partner);
+  const sanctionNo = String(p.sanctionNo ?? "").replace(/^0+(?=\d)/, "");
+  const { html, text } = approvalEmail({
+    title: `Your Loan Facility ${sanctionNo} Is Closed`,
+    customerName: p.partnerDesc || to.name,
+    intro: "Your loan against securities facility has been closed. The securities pledged against it are released to you.",
+    rows: [
+      ["Sanction No.", sanctionNo],
+      ["Closed On", longDate(today)],
+    ],
+    memoName: "closure documents",
+    closing: "The Loan Closure Letter and the No Dues Certificate are attached. Please keep them for your records.",
+    date: today,
+  });
+  const sent = await sendMail({
+    to: to.email,
+    subject: `Facility ${sanctionNo} Closed – Loan Closure Letter and No Dues Certificate Attached`,
+    html,
+    text,
+    attachments: [logo, ...documents.map((d) => pdf(d.bytes, d.name))],
+  });
+  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: documents.map((d) => d.name).join(", ") };
 }
 
 /*

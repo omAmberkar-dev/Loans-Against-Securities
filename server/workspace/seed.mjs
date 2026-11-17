@@ -23,6 +23,8 @@ export const stages = {
   60: "Pledge confirmation",
   70: "Ready for disbursement",
   80: "Active",
+  // A loan closure under way (src/utils/closure.js CLOSING_STAGE); the SAP read sets it once the closure table exists.
+  85: "Closing",
   90: "Closed",
   99: "Rejected",
 };
@@ -128,6 +130,8 @@ export function seed() {
     collateral: [],
     loans: [],
     requests: [],
+    // Loan closures (services/closure.mjs), read from SAP's closure table once it exists.
+    closures: [],
     receipts: [],
     invoices: [],
     margins: [],

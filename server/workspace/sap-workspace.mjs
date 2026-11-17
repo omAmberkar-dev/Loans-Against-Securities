@@ -31,7 +31,9 @@ import { lasStatusLabel } from "../../src/utils/lasStatus.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
 import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES } from "../services/commands/loans.mjs";
-import { sapService } from "../integrations/sap/customer.mjs";
+import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
+import { readClosures } from "../integrations/sap/loan-closure.mjs";
+import { stageWithClosure } from "../services/closure.mjs";
 import { LAS_DRAWDOWN_SET, repaymentFreqPropertyOf, repaymentTypePropertyOf } from "../integrations/sap/drawdown.mjs";
 import {
   APPROVED_STATUS,
@@ -303,7 +305,7 @@ export const allocationHistoryFromSap = (h) => ({
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). `history` is null
    when SAP's allocation history could not be read: then no receipt claims to have none. */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, remarksProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "" }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, closures = [], remarksProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "" }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -311,6 +313,9 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   s.proposals = applications.map((r) =>
     applicationFromSap(r, { securityOf: (k) => security.get(k), customerOf: (bp) => customer.get(unpadded(bp)), remarksProperty }),
   );
+  // Loan closures (closure.mjs): an approved, unfinished one makes its facility Closing (85), a finished one Closed (90).
+  s.closures = closures;
+  for (const p of s.proposals) p.stage = stageWithClosure(p, s.closures);
   s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals, { repaymentTypeProperty, repaymentFreqProperty }));
   // The maker's Fee/Charges (ZFS_LAS_WEB_T005), by the request's own number (fee-register.mjs).
   const feeRows = fees.map(feeFromSap);
@@ -355,7 +360,8 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
 export async function loadWorkspace() {
   try {
     const partnersRead = readBusinessPartners(lasSancService());
-    const [applications, drawdowns, partners, securities, receipts, allocations, fees, history] = await Promise.all([
+    const closureService = optionalSapService("lasClosure");
+    const [applications, drawdowns, partners, securities, receipts, allocations, fees, history, closures] = await Promise.all([
       readLasSanctionRows(sapService("lasSanction")),
       readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
       partnersRead,
@@ -380,8 +386,16 @@ export async function loadWorkspace() {
         console.error(`SAP_ALLOCATION_HISTORY_READ_FAILED ${e.message}`);
         return null;
       }),
+      // The loan closures (closure table, once SAP publishes it): without the service, or when it cannot be
+      // read, there are none and the screens show none, never a failure of the rest.
+      closureService
+        ? readClosures(closureService, sapStamp).catch((e) => {
+            console.error(`SAP_CLOSURE_READ_FAILED ${e.message}`);
+            return [];
+          })
+        : [],
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")), repaymentFreqProperty: repaymentFreqPropertyOf(sapService("lasDrawdown")) });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, closures, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")), repaymentFreqProperty: repaymentFreqPropertyOf(sapService("lasDrawdown")) });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab), and for
     // a command's SAP half, so it does not read them a second time (customer.mjs prepareCommand,
     // security-class.mjs); securities is null when it could not be read. Not enumerable, so

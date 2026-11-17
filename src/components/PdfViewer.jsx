@@ -17,10 +17,11 @@ export function savePdf(url, fileName) {
   a.remove();
 }
 
-export function PdfViewer({ title, subtitle, url, fileName, onClose, children }) {
+/* `bodyClass` adds a class to the body: the loan closure documents' page-shaped dialog (.closure-review). */
+export function PdfViewer({ title, subtitle, url, fileName, onClose, children, bodyClass = "" }) {
   return (
     <Modal title={title} subtitle={subtitle} onClose={onClose} wide="full">
-      <div className="modal-body">
+      <div className={"modal-body" + (bodyClass ? " " + bodyClass : "")}>
         {children}
         <iframe className="memo-frame" title={title} src={url} />
       </div>

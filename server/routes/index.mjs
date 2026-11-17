@@ -20,7 +20,7 @@ import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.c
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
-import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
+import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
 import {
   emailVerificationStatus,
   phoneVerificationStatus,
@@ -58,6 +58,8 @@ export const routes = [
   { method: "POST", path: "/api/svc/notify", handler: postServiceNotify },
   { method: "GET", path: "/api/svc/tpi-pledging", handler: getServicePledging },
   { method: "POST", path: "/api/svc/tpi-pledging", handler: postServicePledging },
+  { method: "POST", path: "/api/svc/closure-sim", handler: postServiceClosureSim },
+  { method: "POST", path: "/api/svc/closure-kick", handler: postServiceClosureKick },
   // TPI's collateral pledging list (pledging.controller.mjs; config/verification-services.json PLEDGING).
   { method: "GET", path: "/api/pledging", handler: getPledging },
   // What the browser needs to reach SAP through the local relay (no host, user or password).
