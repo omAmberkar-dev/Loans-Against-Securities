@@ -13,7 +13,8 @@ for (const width of [390, 768, 1366, 1920]) {
         requests.push(route.request().postDataJSON());
         return route.fulfill({ status: 401, json: { error: "Isolated login service" } });
       });
-      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByRole("button", { name: /^Account menu for / }).click();
+      await page.getByRole("menuitem", { name: "Logout", exact: true }).click();
       const login = page.locator(".login-card"), user = login.locator('[data-field="username"] input');
       const password = login.locator('[data-field="password"] input');
       await expect(login.getByRole("heading", { name: "Welcome back", exact: true })).toBeVisible();

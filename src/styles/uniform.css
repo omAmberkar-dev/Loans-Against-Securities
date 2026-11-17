@@ -1027,12 +1027,7 @@ code {
   min-width: 0;
 }
 .approval-tabs > .tabs.sub.approval-tab-bar {
-  justify-self: start;
   margin: 0;
-  padding: 3px;
-}
-.approval-tabs > .tabs.sub.approval-tab-bar button {
-  padding: 6px 16px;
 }
 .approval-tabs > .approval-panel:not([hidden]) {
   display: block;

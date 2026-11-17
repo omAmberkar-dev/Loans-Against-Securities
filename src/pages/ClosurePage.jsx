@@ -114,8 +114,8 @@ export function ClosurePage() {
           </Button>
         }
       >
-        <div className="rc-criteria">
-          <label className="field" data-size="sm">
+        <div className="rc-criteria closure-criteria">
+          <label className="field">
             <span>
               Key Date<em> *</em>
             </span>

@@ -118,10 +118,18 @@ tbody tr {
 .illo .trend {
   stroke: var(--illo-ink);
 }
+/* Smooth motion: a picture drifting a few pixels over seconds steps from pixel to pixel (looks like low fps)
+   unless the browser moves it as a layer of its own on the GPU, which places it between pixels. So each
+   illustration is its own layer (will-change), and the float is a 3D translate. */
+.illo {
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
 /* The whole picture breathes: a slow float. */
 @keyframes float {
   50% {
-    transform: translateY(-4px);
+    transform: translate3d(0, -4px, 0);
   }
 }
 .empty-state .illo,

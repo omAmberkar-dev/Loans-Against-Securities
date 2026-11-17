@@ -392,7 +392,7 @@
   gap: var(--space-4);
   padding: 9px var(--space-6);
 }
-/* The card title carries a short blue bar: the product's mark on every work surface. */
+/* The card title: plain text (the short blue bar before it was removed, human 2026-11-17). */
 .panel-head h3 {
   display: flex;
   align-items: center;
@@ -400,17 +400,6 @@
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 700;
-}
-.panel-head h3::before {
-  content: "";
-  width: 4px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--primary-blue);
-  flex-shrink: 0;
-}
-.panel.danger-panel .panel-head h3::before {
-  background: var(--status-error);
 }
 .panel.danger-panel {
   border-top: 3px solid var(--status-error);
@@ -769,62 +758,71 @@ button.stat:hover {
 }
 
 /* ── Tabs (components/Tabs.jsx) ──────────────────────────────────────── */
-/* One tab strip throughout the application, Prepayment's (human, 2026-11-17: "can we have
-   class=ra-tabs-row same through out the application"): a compact bordered strip as wide as its
-   tabs; the selected tab blue, on a sunk fill with a blue underline. The stage status tabs
-   (`sub`) and the form and dialog section tabs are the same strip. */
+/* One tab strip throughout the application (human, 2026-11-17: "more minimal", after a plain-text tab design):
+   no box and no fills. Plain tab titles on a hairline that runs the full width; the selected tab is blue with
+   a 2px blue underline sitting on the hairline. The stage status tabs (`sub`) and the form and dialog section
+   tabs are the same strip. */
 .tabs,
 .tabs.sub {
   display: flex;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   gap: 4px;
   margin-bottom: var(--space-4);
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
   box-shadow: none;
   overflow-x: auto;
 }
 .tabs button,
 .tabs.sub button {
   position: relative;
-  padding: 7px 14px;
+  /* Each tab is as wide as its title plus generous side padding (the underline spans the padding). */
+  padding: 11px 18px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background: none;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
 }
 .tabs button:hover {
-  background: var(--surface-hover);
+  background: none;
   color: var(--text-primary);
 }
 .tabs button.active,
 .tabs.sub button.active {
   color: var(--blue);
-  background: var(--sunk);
+  background: none;
   box-shadow: inset 0 -2px 0 var(--blue);
-  font-weight: 650;
+  font-weight: 600;
 }
-/* A tab's record count (StatusTabs, Prepayment's tabs): a pill, blue on the selected tab. */
+.tabs button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+/* A tab's record count (StatusTabs, Prepayment's tabs): a quiet number after the title, blue with the selected tab. */
 .ra-count {
-  display: inline-block;
-  min-width: 18px;
+  display: inline;
+  min-width: 0;
   margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--sunk);
-  font-size: 10px;
-  font-weight: 800;
-  text-align: center;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
 }
 .tabs button.active .ra-count {
-  background: var(--blue);
-  color: var(--text-on-primary);
+  background: none;
+  color: inherit;
+  opacity: 1;
 }
 .panel > .tabs.sub {
   margin: 0 var(--space-6) var(--space-4);
@@ -843,7 +841,7 @@ button.stat:hover {
   padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--divider);
   border-bottom: 1px solid var(--divider);
-  background: var(--surface-subtle);
+  background: var(--surface);
 }
 .search {
   position: relative;
@@ -2194,4 +2192,27 @@ tfoot tr.total-row td {
 }
 .data-table tr.closure-excess-row > td:first-child {
   box-shadow: inset 3px 0 0 var(--amber, #d97706);
+}
+
+/* The Key Date picker is sized to what it holds (the date with its separators and the picker button, with
+   padding): 18ch, not stretched across the card as the shared criteria grid would. */
+.rc-criteria.closure-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 16px;
+}
+.closure-criteria .field {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.closure-criteria input[type="date"] {
+  box-sizing: border-box;
+  width: 18ch;
+  max-width: 100%;
+}
+.closure-criteria .rc-criteria-actions {
+  justify-content: flex-start;
 }
