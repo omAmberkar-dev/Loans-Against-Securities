@@ -144,6 +144,10 @@ export const rejectRefund = (id, remarks) => request("/refund-requests/reject", 
 export const refundReceipt = (payload) => request("/sap/receipt-refund", payload);
 export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
+// Loan Closure: what the facility owes and the customer holds on it (server/controllers/closure.controller.mjs).
+export const getClosureCheck = (id) => request(`/closure/check?${new URLSearchParams({ id })}`);
+// The facilities ready for closure on a Key Date (the Loan Closure page): matured, nothing outstanding.
+export const getClosureReady = (keyDate) => request(`/closure/ready?${new URLSearchParams({ keyDate })}`, undefined, { fresh: true });
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 

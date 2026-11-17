@@ -25,7 +25,10 @@ function authHeaderFor(name,auth){
 const envValue=(name)=>(typeof process!=='undefined'&&process.env?process.env[name]:undefined);
 const base64=(text)=>(typeof Buffer!=='undefined'?Buffer.from(text).toString('base64'):btoa(String.fromCharCode(...new TextEncoder().encode(text))));
 
-export function checkedServices(raw,configPath){
+/* CLOSURE_SIMULATION (dev only, closure-sim.mjs): "on" simulates the loan closure service only while no real one is
+   defined; "force" simulates it even when one is (a real service SAP does not yet answer). Anything else: off. */
+export const closureSimulationMode=(v)=>{const m=String(v||'').trim().toLowerCase();return m==='force'?'force':m==='on'?'on':'';};
+export function checkedServices(raw,configPath,{simulateClosure=''}={}){
   const authDefs=raw.auth??{},serviceDefs=raw.services??{},headers=new Map(),services=new Map();
   if(!Object.keys(serviceDefs).length)throw new Error(`${configPath} defines no services.`);
   for(const [key,def] of Object.entries(serviceDefs)){
@@ -50,6 +53,8 @@ unavailable=error.message;
     const logon=def.auth?{user:authDefs[def.auth].user,passwordEnv:authDefs[def.auth].passwordEnv}:undefined;
     services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable,user,passwordEnv});
   }
+  /* DEV ONLY (closure-sim.mjs): while CLOSURE_SIMULATION is on and no real "lasClosure" is defined, the loan closure service is simulated. */
+  if(simulateClosure&&(simulateClosure==='force'||!services.has('lasClosure')))services.set('lasClosure',{key:'lasClosure',base:'simulated://lasClosure',client:'',simulated:true,timeoutMs:30000,description:'Simulated loan closure service (dev only): nothing is stored in SAP'});
   return services;
 }
 

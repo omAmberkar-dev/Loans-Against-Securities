@@ -20,7 +20,7 @@ import {
   ReceiptText,
   Settings,
   Users,
-  WalletCards, Undo2 } from "lucide-react";
+  WalletCards, Undo2, FileCheck2 } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["lifecycle", "Application lifecycle", GitBranch],
@@ -41,6 +41,8 @@ export const NAV = [
   ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
   // A receipt's excess refunded to the customer, maker then checker (human, 2026-11-17).
   ["refund", "Refund", Undo2],
+  // The facilities past maturity with nothing outstanding, ready for the maker to close (human, 2026-11-17).
+  ["closure", "Loan closure", FileCheck2],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
@@ -75,6 +77,7 @@ export const DESC = {
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
   prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
   refund: "Refund a receipt's excess over its dues to the customer; a checker approves, then the customer is e-mailed.",
+  closure: "Facilities past maturity with nothing outstanding on the Key Date; the maker starts each closure here.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   masterdata:
     "Approved securities and lending reference data.",

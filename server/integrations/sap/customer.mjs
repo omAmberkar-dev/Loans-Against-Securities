@@ -15,6 +15,8 @@ import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
 import { allocateReceipts } from "./allocation.mjs";
+import { checkApprovable, checkDecision } from "../../services/closure.mjs";
+import { decideClosure, initiateClosure, readFacilityCheck } from "./loan-closure.mjs";
 import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
 
 /*
@@ -641,6 +643,27 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
       prepaymentResubmit: resubmitPrepayment,
     }[action];
     return { prepayment: await run(s, u, b, services), prepaymentAction: action };
+  }
+  /* Loan Closure (services/closure.mjs): the maker's Initiate checks the facility's dues in SAP again
+     and saves the closure row as pending; the checker's decision sets it. Without SAP's closure service
+     (lasClosure, config/sap-services.json) neither is available: said, never faked. */
+  if (action === "closureInitiate" || action === "closureDecide") {
+    const service = optionalSapService("lasClosure", configPath);
+    if (!service)
+      throw new DomainError("Loan closure is not available yet: SAP's closure service (lasClosure) is not set up in config/sap-services.json.", 503);
+    if (action === "closureDecide") {
+      /* An Approve starts the unpledge, which is hard to undo: SAP is asked again whether the facility is
+         still clear (a charge or receipt may have landed since the maker's Initiate). */
+      const closure = s.closures.find((c) => c.id === b.id);
+      const owner = closure && s.proposals.find((x) => x.id === closure.proposalId);
+      checkDecision(closure, b.decision, u.username, b.reference);
+      if (b.decision === "Approve" && owner)
+        checkApprovable(await readFacilityCheck(s, owner, { allocation: sapService("lasAllocation", configPath), master: sapService("trmMaster", configPath) }));
+      return { closureDecision: await decideClosure(s, u, b, { service }) };
+    }
+    const p = s.proposals.find((x) => x.id === b.id);
+    const facilityCheck = p ? await readFacilityCheck(s, p, { allocation: sapService("lasAllocation", configPath), master: sapService("trmMaster", configPath) }) : undefined;
+    return { facilityCheck, closureInitiated: await initiateClosure(s, u, b, { service, check: facilityCheck }) };
   }
   /* Deleting an application deletes its SAP row first. */
   if (action === "proposalDelete") {

@@ -85,6 +85,9 @@ export const permissions = {
   waiverRequest: ["maker", "admin"],
   refundRequest: ["maker", "admin"],
   closeLoan: ["checker", "admin"],
+  // Loan Closure (services/closure.mjs): the maker initiates it, a different checker decides it.
+  closureInitiate: ["maker", "admin"],
+  closureDecide: ["checker", "admin"],
   // Collateral master maintenance: a direct SAP write, no maker-checker step.
   collateralMasterCreate: ["maker", "admin"],
   collateralMasterUpdate: ["maker", "admin"],

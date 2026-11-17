@@ -23,7 +23,8 @@
  * TransactionType, SecuritiesAccount and ValuationClass are not LAS data: they come from
  * the service's "defaults" in config/sap-services.json. Confirmed with a senior on
  * 2026-10-06: TransactionType "100" is a purchase ("200", a sale, which LAS does not
- * post yet) and SecuritiesAccount is "1000".
+ * post yet) and SecuritiesAccount is "1000". A loan closure's sale (human, 2026-11-17) is TransactionType
+ * defaults.SaleTransactionType ("200"): createSaleDeal below.
  *
  * A stock's deal takes its own valuation class (defaults.ValuationClassBy, by the line's
  * entity set; human, 2026-10-27): a 23C equity deal sent with "3" was refused with "Fill out
@@ -80,7 +81,70 @@ export function buildSecurityDealPayload(p, l, defaults, date) {
  * retried: SAP numbers the deal, so a blind repost after a timeout could make two.
  */
 export async function createSecurityDeal(p, l, service, date) {
-  const payload = buildSecurityDealPayload(p, l, dealDefaults(service), date);
+  return postSecurityDeal(buildSecurityDealPayload(p, l, dealDefaults(service), date), p, l, service);
+}
+
+const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const cents = (v) => Math.round(v * 100) / 100;
+
+/* The sale's TransactionType: configuration, never a guess (a sale is a different deal in TRM). */
+function saleType(service) {
+  const type = String(service.defaults?.SaleTransactionType ?? "").trim();
+  if (!type)
+    throw new DomainError(
+      `SAP service "trmSecDeal" has no default SaleTransactionType in config/sap-services.json, so no sale deal can be created.`,
+      503,
+    );
+  return type;
+}
+
+/* A purchase deal as SAP holds it (key CompanyCode + FinancialTransaction): undefined when SAP has none. */
+export async function readPurchaseDeal(p, transaction, service) {
+  const quote = (v) => String(v ?? "").replace(/'/g, "''");
+  const res = await sapRequest(service, "GET", `${SECURITY_DEAL_SET}(CompanyCode='${quote(p.companyCode)}',FinancialTransaction='${quote(transaction)}')`);
+  if (res.status === 404) return undefined;
+  if (res.status !== 200)
+    throw new DomainError(
+      res.status === 502
+        ? `SAP could not be reached, so purchase deal ${transaction} could not be read. ${odataErrorMessage(res.body)}`
+        : `SAP did not return purchase deal ${transaction}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      res.status === 502 ? 503 : 502,
+    );
+  return res.body;
+}
+
+/*
+ * The sale of one collateral line that closes the facility (human, 2026-11-17: at the line's purchase price, so
+ * the position nets to zero). Everything but the type comes from the purchase: the line's security, product type
+ * and valuation class, and the units and price of the purchase deal as SAP holds it (its price, never the line's
+ * current value). `purchase` is that deal's row.
+ */
+export function buildSaleDealPayload(p, l, purchase, defaults, date) {
+  const base = buildSecurityDealPayload(p, l, { ...defaults, TransactionType: defaults.SaleTransactionType }, date);
+  const units = num(purchase?.NumberOfUnits) ?? base.NumberOfUnits;
+  const price = num(purchase?.Price) ?? base.Price;
+  return {
+    ...base,
+    ...(purchase?.ProductType && { ProductType: String(purchase.ProductType).trim() }),
+    ...(purchase?.SecuritiesAccount && { SecuritiesAccount: String(purchase.SecuritiesAccount).trim() }),
+    ...(String(purchase?.ValuationClass ?? "").trim() && { ValuationClass: String(purchase.ValuationClass).trim() }),
+    NumberOfUnits: units,
+    Price: price,
+    PaymentAmount: num(purchase?.PaymentAmount) ?? cents(units * price),
+  };
+}
+
+/* One sale deal for line `l` of facility `p`, whose purchase deal is `transaction`: { number, ... } as createSecurityDeal
+   answers. A purchase SAP cannot show is refused in words: a sale must net a purchase, never stand alone. */
+export async function createSaleDeal(p, l, transaction, service, date) {
+  const defaults = { ...dealDefaults(service), SaleTransactionType: saleType(service) };
+  const purchase = await readPurchaseDeal(p, transaction, service);
+  if (!purchase) throw new DomainError(`Purchase deal ${transaction} of security class ${l.securityClass} was not found in SAP, so there is nothing to sell against.`, 409);
+  return postSecurityDeal(buildSaleDealPayload(p, l, purchase, defaults, date), p, l, service);
+}
+
+/* The POST both deals share. */
+async function postSecurityDeal(payload, p, l, service) {
   const res = await sapRequest(service, "POST", SECURITY_DEAL_SET, "", payload);
   if (res.status === 502)
     throw new DomainError(

@@ -4,7 +4,8 @@ import { request as httpsRequest, Agent as HttpsAgent } from 'node:https';
 import { request as httpRequest, Agent as HttpAgent } from 'node:http';
 import { createSapClient } from './sap-core.mjs';
 import { DomainError } from '../../services/errors.mjs';
-import { checkedServices } from './registry.mjs';
+import { checkedServices, closureSimulationMode } from './registry.mjs';
+import { simulatedRequest } from './closure-sim.mjs';
 
 // Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
 // Limit parallel connections so simultaneous screens cannot flood SAP's gateway.
@@ -31,7 +32,7 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
     const why=e?.code==='ENOENT'?`the file is missing (${process.env.SAP_SERVICES_CONFIG?'SAP_SERVICES_CONFIG points to a file that does not exist':'config/sap-services.json was not deployed with the server'})`:e?.code?`it cannot be read (${e.code})`:'it is not valid JSON';
     throw new DomainError(`The SAP service registry could not be loaded: ${why}. Deploy config/sap-services.json with the LAS server.`,503);
   }
-  try{return checkedServices(raw,configPath);}
+  try{return checkedServices(raw,configPath,{simulateClosure:closureSimulationMode(process.env.CLOSURE_SIMULATION)});}
   catch(e){
     if(e instanceof DomainError)throw e;
     throw new DomainError(`The SAP service registry (config/sap-services.json) is not valid: ${e.message}`,503);
@@ -83,7 +84,7 @@ export const jobRelayUrl=()=>{
 export const NO_JOB_RELAY="This runs without a user (a scheduled job or the portal), and in relay mode it reaches SAP only through the job runner's relay: set SAP_JOB_RELAY_URL (e.g. http://localhost:3001 on the always-on VPN machine) and the technical user's password, then restart.";
 export const relayUrlForMessages=()=>String(process.env.SAP_RELAY_URL||'http://localhost:3001').trim().replace(/\/+$/,'');
 
-const direct=createSapClient({ send });
+const direct=createSapClient({ send },{ simulate:simulatedRequest });
 /* The job runner's client: the same https/http transport, to the relay's address instead of SAP's
    (the relay forwards the same path). A 401 stops it until restart: the technical user must never
    be locked by a job retrying a wrong password every few minutes. */
@@ -96,6 +97,7 @@ const jobClient=createSapClient({
     return send(relay+u.pathname+u.search,init);
   },
 },{
+  simulate:simulatedRequest,
   blocked:()=>jobBlocked,
   onStatus:(service,status)=>{if(status===401&&!jobBlocked){jobBlocked=`SAP refused the technical user ${service.user||''} for the scheduled jobs (HTTP 401). The jobs stop calling SAP until the password in ${service.passwordEnv||'.env'} is corrected and LAS restarts.`;console.error(`SAP_JOB_LOGIN_REFUSED ${jobBlocked}`);}},
   unreachable:(e)=>e?.code==='NO_JOB_RELAY'?NO_JOB_RELAY:(unreachableReasonFor(e)),

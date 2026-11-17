@@ -16,6 +16,7 @@ import { port, portProblem } from "./config.mjs";
 import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
+import { startClosureProcessor } from "./integrations/closure-processor.mjs";
 import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
 
 const server = http.createServer(handleRequest);
@@ -43,4 +44,6 @@ server.listen(listenPort, "127.0.0.1", () => {
   startCollateralMonitor();
   // Limit monitoring's end-of-day check and alert e-mail, after the market's close (limit-monitor.mjs).
   startLimitMonitor();
+  // The steps of every approved loan closure: TPI unpledge polling, the sale, the letters, CIBIL (closure-processor.mjs).
+  startClosureProcessor();
 });
