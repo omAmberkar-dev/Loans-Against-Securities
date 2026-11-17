@@ -961,7 +961,7 @@ function Cards({ items, disabled = false }) {
   );
 }
 
-function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
+export function ConfirmModal({ preview, posting, onCancel, onConfirm }) {
   const sum = (k) => rupees(preview.items.reduce((a, x) => a + paise(x[k]), 0));
   const count = preview.items.length,
     s = count === 1 ? "" : "s";
@@ -1428,7 +1428,7 @@ function ReviewSection({ title, description }) {
   );
 }
 
-function ResultModal({ run, onClose }) {
+export function ResultModal({ run, onClose }) {
   const ok = run.results.filter((r) => r.status === "S"),
     bad = run.results.filter((r) => r.status !== "S");
   const allocated = ok.reduce((a, r) => a + r.allocated, 0),
@@ -1647,7 +1647,7 @@ export function AllocationDetailModal({ detail, onClose }) {
           ["Entered By", dash(detail.enteredBy)],
           ["Entered On", detail.enteredOn ? date(detail.enteredOn) : "—"],
         ].map(([k, v]) => (
-          <div key={k}>
+          <div key={k} className={k === "Customer" ? "detail-field-wide" : undefined}>
             <dt>{k}</dt>
             <dd>
               <DisplayValue>{v}</DisplayValue>

@@ -1173,7 +1173,7 @@ function InvoiceTable({
 }
 
 /* View: a group's flows in full (the prototype's Due / Fee Detail and Invoice Detail). */
-function DetailModal({ rows, invoiced, onClose }) {
+export function DetailModal({ rows, invoiced, onClose }) {
   const r0 = rows[0];
   const gst = rows.some((r) => gstOf(r) > 0);
   return (
@@ -1183,9 +1183,10 @@ function DetailModal({ rows, invoiced, onClose }) {
       onClose={onClose}
       wide="full"
     >
-      {/* Fits the dialog, no scrolling sideways (human, 2026-11-13): the text columns wrap, the
-          numbers and dates keep to one line (collections.css .inv-detail-t). */}
+      {/* Keep related figures together instead of squeezing fourteen columns into one row. */}
       <div className="ra-modal-body inv-detail">
+        <h3 className="modal-table-heading">Flows and amounts</h3>
+        <div className="table-wrap">
         <table className="ra-t inv-detail-t">
           <thead>
             <tr>
@@ -1194,16 +1195,8 @@ function DetailModal({ rows, invoiced, onClose }) {
               <th>Drawdown No</th>
               <th>Product Type</th>
               <th>Flow Type</th>
-              <th>GST flows</th>
               <th>Due Date</th>
               <th className="r">Amount (₹)</th>
-              {gst && <th className="r">CGST (₹)</th>}
-              {gst && <th className="r">SGST (₹)</th>}
-              {gst && <th className="r">IGST (₹)</th>}
-              <th className="r">Rate</th>
-              <th>Int Calc Method</th>
-              <th>SAP Posting Status</th>
-              {invoiced && <th>FI Document</th>}
             </tr>
           </thead>
           <tbody>
@@ -1219,37 +1212,45 @@ function DetailModal({ rows, invoiced, onClose }) {
                     "—"}
                 </td>
                 <td className="wrap">{flowText(r)}</td>
-                <td className="wrap">{r.gstFlows?.map((g) => g.flowType).join(", ") || "—"}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
-                {gst && <td className="r">{num(r.cgst)}</td>}
-                {gst && <td className="r">{num(r.sgst)}</td>}
-                {gst && <td className="r">{num(r.igst)}</td>}
-                <td className="r">{rate(r)}</td>
-                <td className="wrap">{dash(r.calcMethod)}</td>
-                <td className="wrap">
-                  {postingStatusText(r)}{" "}
-                  <span className="ra-muted">({dash(r.postingStatus)})</span>
-                </td>
-                {invoiced && <td className="wrap">{docsText(r) || "—"}</td>}
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={7}>
+              <td colSpan={6}>
                 <b>Total · {plural(rows.length, "flow")}</b>
               </td>
               <td className="r ra-alloc">
                 {totalText({ key: "amount" }, rows)}
               </td>
-              {gst && <td className="r">{totalText({ key: "cgst" }, rows)}</td>}
-              {gst && <td className="r">{totalText({ key: "sgst" }, rows)}</td>}
-              {gst && <td className="r">{totalText({ key: "igst" }, rows)}</td>}
-              <td colSpan={invoiced ? 4 : 3} />
             </tr>
           </tfoot>
         </table>
+        </div>
+        <h3 className="modal-table-heading">Tax, calculation and posting</h3>
+        <div className="table-wrap">
+          <table className="ra-t inv-detail-t">
+            <thead><tr>
+              <th>Disb No</th><th>Flow Type</th>
+              {gst && <><th className="r">CGST (₹)</th><th className="r">SGST (₹)</th><th className="r">IGST (₹)</th></>}
+              <th>GST flows</th><th className="r">Rate</th><th>Int Calc Method</th><th>SAP Posting Status</th>
+              {invoiced && <th>FI Document</th>}
+            </tr></thead>
+            <tbody>{rows.map(r => <tr key={r.id}>
+              <td>{dash(r.disbursementNo)}</td><td>{flowText(r)}</td>
+              {gst && <><td className="r">{num(r.cgst)}</td><td className="r">{num(r.sgst)}</td><td className="r">{num(r.igst)}</td></>}
+              <td>{r.gstFlows?.map(g => g.flowType).join(", ") || "—"}</td><td className="r">{rate(r)}</td><td>{dash(r.calcMethod)}</td>
+              <td>{postingStatusText(r)} <span className="ra-muted">({dash(r.postingStatus)})</span></td>
+              {invoiced && <td>{docsText(r) || "—"}</td>}
+            </tr>)}</tbody>
+            {gst && <tfoot><tr>
+              <td colSpan={2}>Tax total</td><td className="r">{totalText({ key: "cgst" }, rows)}</td><td className="r">{totalText({ key: "sgst" }, rows)}</td><td className="r">{totalText({ key: "igst" }, rows)}</td>
+              <td colSpan={invoiced ? 5 : 4} />
+            </tr></tfoot>}
+          </table>
+        </div>
       </div>
       <footer className="modal-foot">
         <Button type="button" secondary onClick={onClose}>
@@ -1265,7 +1266,7 @@ function DetailModal({ rows, invoiced, onClose }) {
  * dialog opens), then the real posting deal by deal on Confirm. A deal whose test run SAP
  * refused is not posted.
  */
-function PostModal({ batches, onCancel, onDone }) {
+export function PostModal({ batches, onCancel, onDone }) {
   const [checks, setChecks] = useState(() =>
     batches.map(() => ({ state: "checking" })),
   );
@@ -1519,7 +1520,7 @@ function PostModal({ batches, onCancel, onDone }) {
 }
 
 /* Posting Result: per deal, SAP's FI documents or its refusal. */
-function ResultModal({ results, onClose, onInvoiced }) {
+export function ResultModal({ results, onClose, onInvoiced }) {
   const ok = results.filter((r) => r.ok),
     bad = results.filter((r) => !r.ok);
   const docs = ok.reduce((a, r) => a + r.documents.length, 0);

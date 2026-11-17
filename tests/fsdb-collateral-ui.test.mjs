@@ -113,7 +113,7 @@ async function formPage(t, { existing } = {}) {
   const line = (what, n = 1) => doc.querySelector(`[aria-label="${what}, line ${n}"]`);
   const value = (n = 1) => line("Collateral value", n)?.value;
   const stamp = () => doc.querySelector('[aria-label="FSDB valuation time"]')?.textContent ?? "";
-  const note = (n = 1) => line("Collateral value", n)?.closest("td").querySelector("small")?.textContent ?? "";
+  const note = (n = 1) => doc.querySelector(`[aria-label="Valuation, line ${n}"]`)?.textContent ?? "";
   const field = (name) => doc.querySelector(`[data-field="${name}"]`);
   const button = (text, root = doc) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   async function pick(what, n, text) {
@@ -153,7 +153,7 @@ test("picking a security fills its FSDB price, read-only with FSDB's time; anoth
   f.fsdb.hold = true;
   await f.pick("Security", 1, "400107");
   assert.equal(f.value(), "", "no stale price from the previous security");
-  assert.ok(f.line("Collateral value").closest("td").querySelector('[role=status][aria-label="Reading the FSDB price, line 1"]'));
+  assert.ok(f.line("Valuation").querySelector('[role=status][aria-label="Reading the FSDB price, line 1"]'));
   assert.equal(f.line("Total value").textContent, "—");
   // Back to the first before either answers: the late answer for Reliance is dropped.
   await f.pick("Security", 1, "400106");
@@ -194,7 +194,7 @@ test("no valuation (not tracked, no ISIN, FSDB down) says why under the line and
   await f.pick("Security", 1, "400109");
   await f.until(() => /holds no ISIN/.test(f.note()), "no ISIN");
   assert.equal(f.note(), "Valuation unavailable: the collateral master holds no ISIN for security class 400109, so FSDB cannot value it.");
-  assert.ok(!f.button("Retry", f.line("Collateral value").closest("td")));
+  assert.ok(!f.button("Retry", f.line("Valuation")));
   assert.equal(f.fsdb.asked.length, asked);
   // Submit again: the refusal names the new line problem.
   f.submit();
@@ -205,7 +205,7 @@ test("no valuation (not tracked, no ISIN, FSDB down) says why under the line and
   await f.until(() => /could not be reached/.test(f.note()), "FSDB down");
   assert.match(f.note(), /^Valuation unavailable: FSDB could not be reached \(ENOTFOUND\)/);
   f.fsdb.down = false;
-  f.button("Retry", f.line("Collateral value").closest("td")).click();
+  f.button("Retry", f.line("Valuation")).click();
   await f.until(() => f.value() === "721.55", "valued on Retry");
   assert.equal(f.stamp(), "Prices as of 03-11-2026 12:00 IST · FSDB");
   assert.equal(f.note(), "", "the time is shown once, not under each line");

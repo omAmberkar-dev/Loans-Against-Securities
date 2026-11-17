@@ -81,7 +81,7 @@ const useDecision = (st) => {
    a missing value shows "–" rather than leaving its label out: the checker sees what the
    drawdown does not have yet (no Drawdown No before approval). */
 const Item = ({ label, children }) => (
-  <div>
+  <div className={label === "Company Code" ? "detail-field-wide" : undefined}>
     <dt>{label}</dt>
     <dd>{children}</dd>
   </div>

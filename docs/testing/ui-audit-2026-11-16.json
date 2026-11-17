@@ -1,0 +1,840 @@
+{
+  "date": "2026-11-16",
+  "status": "34 Playwright checks passed; legacy Node regression nonpasses and SAP source-total review items remain open.",
+  "typography": {
+    "reference": "D:/SAP Tool/SAP - Reporting/src/theme/alm.css and src/styles.css",
+    "family": "Inter Variable, Inter, Segoe UI, Arial, sans-serif",
+    "sizesPx": {
+      "body": 13,
+      "formValues": 13,
+      "fieldLabels": 12,
+      "tableValues": 11.5,
+      "tableHeaders": 11,
+      "dialogTitles": 15,
+      "pageTitles": 23,
+      "mobilePageTitles": 21,
+      "kpiValues": 22,
+      "sidebarLabels": 11.5,
+      "tableTotals": 11.5
+    }
+  },
+  "coverage": {
+    "pages": 17,
+    "widthsPx": [
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "fixtureBrowserTests": {
+      "passed": 33,
+      "failed": 0
+    },
+    "liveSap": {
+      "passed": 1,
+      "failed": 0,
+      "counts": {
+        "customers": 780,
+        "customerRequests": 7,
+        "proposals": 17,
+        "loans": 17,
+        "receipts": 4,
+        "requests": 19,
+        "invoices": 0
+      },
+      "invalidNumbers": [],
+      "availableDrawingPower": 2277378.4,
+      "unvaluedFacilities": 15,
+      "sourceDataChecks": {
+        "collateralSummaryMismatches": 3,
+        "maxLoanSummaryMismatches": 3,
+        "termsOver100Years": 15
+      },
+      "sapResponses": 292,
+      "sapErrors": [],
+      "blockedWrites": [
+        "/api/jobs/catch-up",
+        "/api/limit-monitoring/report-run"
+      ],
+      "findings": [],
+      "errors": []
+    },
+    "regression": {
+      "tests": 784,
+      "passed": 719,
+      "failed": 60,
+      "timedOutOrCancelled": 1,
+      "skipped": 4
+    },
+    "baseline": {
+      "commit": "b9f4f1c",
+      "tests": 781,
+      "passed": 716,
+      "failed": 61,
+      "skipped": 4
+    },
+    "newFailureSignatures": [],
+    "build": "passed"
+  },
+  "fixed": [
+    "Matched typography to SAP - Reporting.",
+    "Increased modal section and field spacing, wrapped long titles and footer actions on phones.",
+    "Kept table layout controls and pagination within their available width.",
+    "Placed dropdowns above their trigger when the viewport has insufficient space below.",
+    "Fixed hidden-field focus trapping, stale Escape callbacks, nested focus restoration and scroll locking.",
+    "Used dark-theme surfaces for dark dialog headers.",
+    "Displayed the sanction drawing-power total after utilisation and reservations on the overview.",
+    "Kept missing SAP pledge valuations distinct from zero cover, shortfalls and 0% LTV.",
+    "Receipt-entry table inputs now inherit 11.5px instead of the compact-control override of 12px."
+  ],
+  "openFindings": [
+    {
+      "severity": "high",
+      "scope": "test suite",
+      "status": "pre-existing",
+      "finding": "61 legacy checks remain nonpassing: 60 failed and one timed out/cancelled in the latest bounded run. Examples include stale required-field fixtures, UI/status expectations and older backend SAP route tests.",
+      "action": "Reconcile each check with current requirements; do not treat the overall functional suite as green."
+    },
+    {
+      "severity": "medium",
+      "scope": "SAP source data",
+      "count": 3,
+      "finding": "Three stored collateral summaries differ from the sum of their collateral lines. Three maximum-loan summaries also differ.",
+      "action": "Review header and line values in SAP. No business records were changed."
+    },
+    {
+      "severity": "info",
+      "scope": "SAP source data",
+      "count": 15,
+      "finding": "Sanction terms exceed 100 years; a reviewed facility ends on 31 December 2999.",
+      "action": "The current workflow deliberately uses SANCTION_END_DATE 2999-12-31. Do not infer an error from term length alone.",
+      "status": "expected open-ended date convention"
+    },
+    {
+      "severity": "medium",
+      "scope": "valuation coverage",
+      "count": 14,
+      "finding": "Active SAP facilities lack local pledged-holdings valuations.",
+      "action": "The overview now says awaiting valuation; consult the live Limit monitoring report for current SAP/TPI/FSDB values."
+    },
+    {
+      "severity": "low",
+      "scope": "bundle size",
+      "finding": "Vite reports the existing production chunk-size warning.",
+      "action": "Consider splitting page routes into lazy-loaded modules as a separate performance improvement."
+    }
+  ],
+  "safety": {
+    "businessMutations": 0,
+    "notifications": 0,
+    "jobsExecuted": 0,
+    "allowedPosts": [
+      "local sign-in",
+      "read-only collateral valuation calculation"
+    ],
+    "privateScreenshots": "test-results/live-sap (git-ignored)"
+  },
+  "existingFailingChecks": [
+    {
+      "file": "tests/api-requests.test.mjs",
+      "line": 19,
+      "test": "concurrent reads share one request; the next read still fetches fresh data"
+    },
+    {
+      "file": "tests/api-requests.test.mjs",
+      "line": 46,
+      "test": "post-save refresh cannot reuse a read started before or during the save"
+    },
+    {
+      "file": "tests/approval-mail-server.test.mjs",
+      "line": 1,
+      "test": "tests\\approval-mail-server.test.mjs"
+    },
+    {
+      "file": "tests/checker-approve-ui.test.mjs",
+      "line": 25,
+      "test": "checker Approve: one request, SAP's error keeps it pending, success shows the Sanction No"
+    },
+    {
+      "file": "tests/collateral-live-valuation.test.mjs",
+      "line": 40,
+      "test": "live valuation: TPI holds no pledge → the sanction's lines at FSDB's price; no run → the value at sanction; nothing written"
+    },
+    {
+      "file": "tests/collateral-monitoring.test.mjs",
+      "line": 480,
+      "test": "the scheduler: not before the run time, once a day, a failed or source-failed run retried later"
+    },
+    {
+      "file": "tests/customer-document-rules.test.mjs",
+      "line": 59,
+      "test": "Send request still accepts named files keyed by SAP's type codes, within each type's count"
+    },
+    {
+      "file": "tests/customer-document-rules.test.mjs",
+      "line": 77,
+      "test": "PAN card and Aadhaar card are mandatory (human, 2026-11-11): the form names what is missing, the server refuses it"
+    },
+    {
+      "file": "tests/customer-documents-ui.test.mjs",
+      "line": 102,
+      "test": "step 3: one slot per SAP type; files stay in the browser, then each goes to SAP on its own and a failed one is kept for Retry"
+    },
+    {
+      "file": "tests/customer-request-email.test.mjs",
+      "line": 137,
+      "test": "Send request emails only the checker; the customer is not emailed until approval"
+    },
+    {
+      "file": "tests/customer-request-email.test.mjs",
+      "line": 157,
+      "test": "the checker's Approve emails the customer and the maker, once"
+    },
+    {
+      "file": "tests/customer-request-email.test.mjs",
+      "line": 188,
+      "test": "a failed email is reported beside the saved request, never as a failed request, and nothing private is logged"
+    },
+    {
+      "file": "tests/customer-request-email.test.mjs",
+      "line": 208,
+      "test": "live SAP: no approval email while SAP refuses; after SAP creates the partner, approval and both emails follow"
+    },
+    {
+      "file": "tests/customer-request-email.test.mjs",
+      "line": 234,
+      "test": "Return emails nobody; resubmission updates the same request and emails the checker; Reject emails the customer the reason"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 142,
+      "test": "Send request saves the row in SAP's table; the queue reads it from SAP; nothing is kept locally"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 161,
+      "test": "a reversed request appears in the maker queue and can be edited and reapplied to the same SAP row"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 190,
+      "test": "different customer requests can be submitted with the same email address"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 206,
+      "test": "a reapplied request may use an email another open request already uses"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 226,
+      "test": "a SAP failure on Send request is an error: no row, no email, no local copy"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 243,
+      "test": "approval creates the business partner, writes its number onto the row, then emails; a repeat does nothing"
+    },
+    {
+      "file": "tests/customer-request-store-e2e.test.mjs",
+      "line": 277,
+      "test": "when SAP cannot save the partner's number, the request stays Pending, no emails, and a retry reuses the partner"
+    },
+    {
+      "file": "tests/customer-request-ui.test.mjs",
+      "line": 197,
+      "test": "Send request saves a Pending request; only a different checker can approve it"
+    },
+    {
+      "file": "tests/customer-request-ui.test.mjs",
+      "line": 227,
+      "test": "the checker sees the Pending request in the Approval queue and approves it"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 48,
+      "test": "Return for Correction: remarks required, request leaves Pending, keeps its id and data"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 64,
+      "test": "Reject: reason required and kept, final, and no way out of it"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 77,
+      "test": "only a checker decides, never the maker of the request, and a pending request only"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 90,
+      "test": "the maker corrects and resubmits the SAME request: no duplicate, history kept, back with the checker"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 108,
+      "test": "resubmission is for the sending maker, a returned request and valid data only"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 120,
+      "test": "one request per PAN still holds across corrections, but a rejected one does not block a new request"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 187,
+      "test": "the checker's record offers Approve, Reject and Return for Correction; Reject asks for a reason first"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 230,
+      "test": "Return for Correction: remarks required, the review shows what will be sent, and the maker can reapply"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 273,
+      "test": "the maker sees a SAP-reversed request in Reversed and can edit it before reapplying"
+    },
+    {
+      "file": "tests/customer-request-workflow.test.mjs",
+      "line": 305,
+      "test": "with SAP as the store the queue offers Approve only, and a SAP failure shows its reason with a Retry"
+    },
+    {
+      "file": "tests/demat-account-ui.test.mjs",
+      "line": 77,
+      "test": "Demat Account Details are optional; one filled in needs its depository; the three IDs are alphanumeric at SAP's lengths"
+    },
+    {
+      "file": "tests/demat-account-ui.test.mjs",
+      "line": 216,
+      "test": "step 1 has a Demat Account Details section just after the customer information: four optional fields, CDSL or NSDL; checked, kept between steps, reviewed and sent"
+    },
+    {
+      "file": "tests/domain.test.mjs",
+      "line": 30,
+      "test": "complete new application to disbursement, repayment, release and closure"
+    },
+    {
+      "file": "tests/dpd-report-ui.test.mjs",
+      "line": 315,
+      "test": "DPD / Ageing Report: the selection, its checks, Generate for each filter, empty, error, reset"
+    },
+    {
+      "file": "tests/dpd-report-ui.test.mjs",
+      "line": 565,
+      "test": "DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing donut, loan distribution by customer, all from the report's rows"
+    },
+    {
+      "file": "tests/dpd-report-ui.test.mjs",
+      "line": 721,
+      "test": "DPD / Ageing Report Analysis: Top N ranks the customers; one customer shows its disbursements instead"
+    },
+    {
+      "file": "tests/drawdown-approval-ui.test.mjs",
+      "line": 33,
+      "test": "checker's drawdown approval: read-only cards, remarks to reject, the same requestDecide"
+    },
+    {
+      "file": "tests/drawdown-list-ui.test.mjs",
+      "line": 40,
+      "test": "maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown"
+    },
+    {
+      "file": "tests/drawdown-memo.test.mjs",
+      "line": 232,
+      "test": "maker: the Drawdown memo on each drawdown of the List of Drawdowns, shown and downloadable"
+    },
+    {
+      "file": "tests/frontend-sap.test.mjs",
+      "line": 1,
+      "test": "tests\\frontend-sap.test.mjs"
+    },
+    {
+      "file": "tests/identity-verification-ui.test.mjs",
+      "line": 254,
+      "test": "GSTIN: verified, it fills the legal name (shown, editable), the PAN, the customer type and the address; Aadhaar fills nothing; neither blocks when not found"
+    },
+    {
+      "file": "tests/identity-verification.test.mjs",
+      "line": 240,
+      "test": "Send request: a PAN that does not verify is refused (422), before anything is saved"
+    },
+    {
+      "file": "tests/identity-verification.test.mjs",
+      "line": 322,
+      "test": "Send request, an Individual: an Aadhaar that does not verify is refused (422)"
+    },
+    {
+      "file": "tests/identity-verification.test.mjs",
+      "line": 326,
+      "test": "Send request, an Individual: a date of birth the Aadhaar record does not match is refused (422)"
+    },
+    {
+      "file": "tests/invoice-report-ui.test.mjs",
+      "line": 214,
+      "test": "Invoice Report: checker only; read once Company Code and the Due Date range are set; grouped by customer and month; filters on the rows read"
+    },
+    {
+      "file": "tests/receipts-ui.test.mjs",
+      "line": 209,
+      "test": "the maker creates and submits two receipts; the checker approves and allocates; both see the allocation"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 454,
+      "test": "Receipt, Collection and Allocation Lists: every receipt, the money collected, every allocation line; read-only"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 495,
+      "test": "Sanction List: Approved by default; criteria by company code, customer, date and status; KPIs and totals; a row opens its read-only detail"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 570,
+      "test": "Drawdown List: SAP's drawdowns; KPIs by status, the amount totalled; filter by customer and value date; opened read-only"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 633,
+      "test": "Limit Monitoring Report: heading, the cards, the columns in the business's order; a facility row with its totals over its collaterals"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 704,
+      "test": "Limit Monitoring Report: updated max loan below the sanctioned amount → enabled, Action Required; equal or above → disabled; not valued or no sanctioned amount → disabled, —"
+    },
+    {
+      "file": "tests/reports-landing-ui.test.mjs",
+      "line": 883,
+      "test": "Limit Monitoring Report: a checker can only note an action; no Run now; Refresh values again now"
+    },
+    {
+      "file": "tests/sap-lookups.test.mjs",
+      "line": 125,
+      "test": "a partner the server did not confirm, or an unknown loan type, is refused"
+    },
+    {
+      "file": "tests/sap-tunnel-e2e.test.mjs",
+      "line": 121,
+      "test": "relay mode: an API call's SAP reads go through the user's browser tab and relay, with the .env login; the server never reaches SAP"
+    },
+    {
+      "file": "tests/sap-tunnel-e2e.test.mjs",
+      "line": 145,
+      "test": "relay mode: a call from no tab is refused in words (never sent to SAP), and only the tab's own LAS user may answer for it"
+    },
+    {
+      "file": "tests/sap-tunnel-e2e.test.mjs",
+      "line": 175,
+      "test": "relay mode: the app's own browser modules (the tab's line, the API client) carry an API call through the relay"
+    },
+    {
+      "file": "tests/sap-tunnel-e2e.test.mjs",
+      "line": 238,
+      "test": "relay mode: /api/state never probes SAP from the server; its reads go through the tab"
+    },
+    {
+      "file": "tests/ui.test.mjs",
+      "line": 35,
+      "test": "React screens render and application form persists through the API boundary"
+    }
+  ],
+  "followup": {
+    "date": "2026-11-16",
+    "method": "Visible Playwright browser with live SAP records, plus automated desktop/mobile and light/dark checks.",
+    "changes": {
+      "dialogWidthsPx": {
+        "forms": 1180,
+        "previews": 1240,
+        "facilities": 1180,
+        "transactions": 1280,
+        "receipts": 1040,
+        "fullGrids": 1440,
+        "cashFlowDrawer": 1180
+      },
+      "tableTypographyPx": {
+        "columnHeadings": 11,
+        "values": 12,
+        "footerTotals": 12
+      },
+      "descendantsCovered": [
+        "links",
+        "badges",
+        "cash-flow tags",
+        "loan pills",
+        "action buttons",
+        "secondary text",
+        "embedded inputs"
+      ]
+    },
+    "results": {
+      "browserTestsPassed": 25,
+      "liveSapTestsPassed": 1,
+      "build": "passed",
+      "desktopDialogViews": 19,
+      "desktopDialogHorizontalScrolls": 0,
+      "fontMismatchGroups": 0,
+      "pageErrors": 0,
+      "sapResponseErrors": 0
+    },
+    "latestSapRead": {
+      "counts": {
+        "customers": 779,
+        "customerRequests": 6,
+        "proposals": 17,
+        "loans": 17,
+        "receipts": 4,
+        "requests": 19,
+        "invoices": 0
+      },
+      "sourceDataChecks": {
+        "collateralSummaryMismatches": 3,
+        "maxLoanSummaryMismatches": 3,
+        "termsOver100Years": 15
+      }
+    },
+    "testedDialogs": [
+      {
+        "view": "customer-preview",
+        "viewport": 1366,
+        "dialogWidth": 1240,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "application-preview",
+        "viewport": 1366,
+        "dialogWidth": 1240,
+        "textNodesChecked": 14,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-structure",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-Credit Line",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-Other Flows",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 10,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-Cash Flow",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 415,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-Drawdowns",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 14,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "facility-Status",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "sanction-entry",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 17,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "sanction-fees",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 11,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "drawdown-entry",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "drawdown-fees",
+        "viewport": 1366,
+        "dialogWidth": 1180,
+        "textNodesChecked": 11,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Structure",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Administr.",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Other Flows",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 9,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Payment Details",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Cash Flow",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 467,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "transaction-Status",
+        "viewport": 1366,
+        "dialogWidth": 1280,
+        "textNodesChecked": 0,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      },
+      {
+        "view": "receipt-allocation",
+        "viewport": 1366,
+        "dialogWidth": 1334,
+        "textNodesChecked": 53,
+        "horizontalScrolls": 0,
+        "fontMismatches": 0
+      }
+    ],
+    "limitations": [
+      "Dense multi-column tables retain contained horizontal scrolling on small phone screens.",
+      "The existing full-suite failures and SAP source-data review findings remain open."
+    ],
+    "businessMutations": 0
+  },
+  "latestEndToEnd": {
+    "playwright": {
+      "total": 34,
+      "passed": 34,
+      "failed": 0,
+      "isolated": 33,
+      "liveReadOnly": 1
+    },
+    "isolatedCoverage": {
+      "pages": 17,
+      "widths": [
+        390,
+        768,
+        1366,
+        1920
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "statefulJourneys": [
+        "Customer verification, bank confirmation, document requirement, masked review, nested terms, save, failed upload and retry",
+        "Sanction collateral cap, fees, confirmation, pledge eligibility, independent checker, failed approval and retry",
+        "Receipt validation, creation, independent approval, allocation preview/cancel, failed allocation and retry",
+        "Duplicate UTR, dependent pick clearing, no-invoiced-due blocking, lookup failure and retry"
+      ]
+    },
+    "liveCoverage": {
+      "pages": 17,
+      "reports": 7,
+      "widths": [
+        1366,
+        390
+      ],
+      "surfacesChecked": 69,
+      "desktopDialogViews": 19,
+      "sapResponses": 292,
+      "sapHttpErrors": 0,
+      "browserExceptions": 0,
+      "layoutAndTypographyFindings": 0
+    },
+    "build": "passed; existing Vite large-chunk warning",
+    "businessMutationsInRealSystems": 0,
+    "limitations": [
+      "Live financial approvals, accounting postings, settlement and message delivery were not executed. Stateful test postings use production domain commands and simulated SAP responses.",
+      "Dense multi-column tables retain contained horizontal scrolling on phones.",
+      "The legacy Node regression suite is not green. SAP source-total discrepancies require review."
+    ],
+    "artifacts": {
+      "htmlReport": "test-results/browser-report/index.html",
+      "combinedRun": ".e2e-complete.log",
+      "regressionRun": ".e2e-regression-initial.log"
+    }
+  },
+  "latestReadabilityReview": {
+    "reason": "Earlier overflow-only checks did not detect congested narrow fields.",
+    "modalFamilies": 51,
+    "tabStates": 61,
+    "uniqueViewportThemeCombinations": 305,
+    "configurations": [
+      {
+        "width": 1366,
+        "theme": "light"
+      },
+      {
+        "width": 1920,
+        "theme": "light"
+      },
+      {
+        "width": 768,
+        "theme": "light"
+      },
+      {
+        "width": 390,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "theme": "dark"
+      }
+    ],
+    "desktopUnnecessaryShortValueWraps": 0,
+    "desktopHorizontalModalScrolls": 0,
+    "clippedFields": 0,
+    "errors": 0,
+    "workflowBrowserChecksPassed": 34,
+    "livePageTabRecordViews": 69,
+    "liveSapResponses": 292,
+    "relevantDomainFormTestsPassed": 25,
+    "build": "passed",
+    "fontSizesUnchanged": {
+      "tableAndSidebar": 11.5,
+      "formValues": 13,
+      "dialogTitle": 15
+    },
+    "widthLimits": {
+      "default": 720,
+      "narrow": 720,
+      "compact": 1040,
+      "review": 1440,
+      "form": 1480,
+      "preview": 1560,
+      "facility": 1560,
+      "deal": 1560,
+      "receipt": 1480,
+      "full": 1680,
+      "memo": 1360,
+      "drawer": 1560
+    },
+    "artifacts": {
+      "gallery": "test-results/visual-review-index.html",
+      "modalCaptureDirectory": "test-results/readability-complete",
+      "additionalCaptures": "test-results/visual-extra",
+      "liveScreenTour": "test-results/live-screen-tour",
+      "realDataAfter": "test-results/modal-final-live.png",
+      "realMemoAfter": "test-results/memo-final-live.png",
+      "latestTargetedCaptures": "test-results/visual-last",
+      "coreBrowserRun": ".confirmed-ui.log"
+    },
+    "limitations": [
+      "Dense phone tables retain contained horizontal scrolling.",
+      "No live business mutations, accounting postings, settlement or message delivery were executed.",
+      "The previous legacy Node regression failures and SAP source-total review findings remain open."
+    ],
+    "autofocus": "Pristine customer-action remarks retain autofocus; Escape restores focus to the opener."
+  },
+  "lifecycleDesignReview": {
+    "date": "2026-11-16",
+    "changes": [
+      "Compact phase pipeline with contextual stage filters",
+      "Preserved phase, stage, role and work queue behaviour",
+      "Clear empty phases and aligned phone progress bars",
+      "Reduced modal body padding, field gaps and duplicate summary margins",
+      "Cards size to content; short classification fields share rows"
+    ],
+    "typography": {
+      "tableAndSidebar": 11.5,
+      "formValues": 13,
+      "dialogTitle": 15
+    },
+    "registerTopAt1366x900": {
+      "before": 1073.03125,
+      "after": 593.84375,
+      "reduction": 479.1875
+    },
+    "validation": {
+      "corePlaywrightChecksPassed": 44,
+      "lifecycleInteractionChecks": 5,
+      "modalFamilies": 51,
+      "modalStatesPerConfiguration": 61,
+      "modalConfigurations": 5,
+      "modalCombinations": 305,
+      "allCapturedTabFindings": 0,
+      "liveSapTestsPassed": 2,
+      "liveScreenTourViews": 69,
+      "liveSapResponses": 292,
+      "liveSapHttpErrors": 0,
+      "liveBrowserErrors": 0,
+      "domainTestsPassed": 5,
+      "build": "passed",
+      "finalAlignmentAndAllTabsTestsPassed": 10
+    },
+    "artifacts": {
+      "beforeAfter": "test-results/lifecycle-design-review.html",
+      "htmlReport": "test-results/browser-report/index.html",
+      "coreRun": ".lifecycle-final-ui.log",
+      "liveRun": ".lifecycle-final-live.log",
+      "allTabsAndAlignmentRun": ".lifecycle-all-tabs.log",
+      "screenshots": "test-results/lifecycle-alignment",
+      "build": ".lifecycle-release-build.log",
+      "modalGallery": "test-results/lifecycle-modal-gallery.html"
+    },
+    "limitations": [
+      "Live SAP audit is read-only; posting and failure/retry workflows use isolated data and simulated responses.",
+      "Dense tables retain contained horizontal scrolling on phones.",
+      "Previously documented SAP source-total discrepancies and legacy Node-suite failures remain open."
+    ]
+  }
+}

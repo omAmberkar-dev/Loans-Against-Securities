@@ -2,11 +2,12 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 /*
- * A compact pick list that always opens downwards, for the long SAP lists (product
+ * A compact pick list for the long SAP lists (product
  * types, business partners) where a native select opens a screen-high list, often
  * upwards. The list is drawn in document.body (a portal) under the field with
  * position: fixed, so a dialog's scroll area never clips it and the <label> a Field
- * wraps round the button does not re-click it when an option is picked, and its height is capped to the room left below. Every
+ * wraps round the button does not re-click it when an option is picked. Its height is
+ * capped to the available space; near the bottom it opens above the field. Every
  * list opens with a search box, which matches an option's label or its code. With
  * display(value), the closed field shows a short form of the choice. Keyboard: ↓/↑
  * move, Enter picks, Esc closes (the dialog stays).
@@ -47,7 +48,13 @@ export function Combo({
   const measure = () => {
     const r = trigger.current?.getBoundingClientRect();
     if (!r) return;
-    const room = window.innerHeight - r.bottom - 12;
+    const viewport = window.visualViewport;
+    const viewportTop = viewport?.offsetTop || 0;
+    const viewportBottom = viewportTop + (viewport?.height || window.innerHeight);
+    const below = Math.max(0, viewportBottom - r.bottom - 12);
+    const above = Math.max(0, r.top - viewportTop - 12);
+    const upwards = below < 160 && above > below;
+    const room = Math.min(300, upwards ? above : below);
     const box = trigger.current.closest(".modal")?.getBoundingClientRect() || { left: 0, right: window.innerWidth };
     const edge = 8,
       inner = Math.max(0, box.right - box.left - 2 * edge),
@@ -55,9 +62,9 @@ export function Combo({
       left = Math.max(box.left + edge, Math.min(r.left, box.right - edge - width));
     setPlace({
       left,
-      top: r.bottom + 4,
+      ...(upwards ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
       width,
-      maxHeight: Math.max(150, Math.min(300, room)),
+      maxHeight: room,
     });
   };
   useLayoutEffect(() => {
@@ -69,9 +76,13 @@ export function Combo({
     };
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", onScroll, true);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("scroll", measure);
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", onScroll, true);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
     };
   }, [open]);
   useEffect(() => {
@@ -112,6 +123,7 @@ export function Combo({
       trigger.current?.focus();
     } else if (e.key === "Tab") {
       setOpen(false);
+      trigger.current?.focus();
       return;
     } else return;
     // Esc and Enter belong to the list here, not to the dialog or the form around it.

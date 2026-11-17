@@ -253,7 +253,7 @@ const sum = (lines, k) => (lines.every((l) => l[k] != null) ? Math.round(lines.r
 /* One application's pledging: grouped as the user asked (customer, sanction, collateral,
    valuation), TPI's values once TPI holds it. Read from the workspace each render, so an
    initiation or a Refresh shows at once. */
-function PledgingPreview({ id, onClose }) {
+export function PledgingPreview({ id, onClose }) {
   const { proposal } = useWorkspace();
   const p = proposal(id);
   // Gone from the workspace (deleted, or no longer read): nothing to show.

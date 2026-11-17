@@ -1,0 +1,717 @@
+{
+  "generatedAt": "2026-11-17T05:35:06.909Z",
+  "dialogSites": 49,
+  "rendererOwners": 45,
+  "catalogScenarios": 79,
+  "uncovered": [],
+  "sites": [
+    {
+      "file": "src/components/Form.jsx",
+      "line": 536,
+      "owner": "Form",
+      "tag": "Modal",
+      "coverage": {
+        "tests": [
+          "sanctions.spec.mjs"
+        ],
+        "note": "Nested save/pledging confirmation, validation and duplicate-click protection."
+      }
+    },
+    {
+      "file": "src/components/KpiButton.jsx",
+      "line": 30,
+      "owner": "KpiButton",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "kpi-drill"
+        ]
+      }
+    },
+    {
+      "file": "src/components/Modal.jsx",
+      "line": 86,
+      "owner": "Modal",
+      "tag": "div",
+      "coverage": {
+        "cases": [
+          "customer",
+          "facility",
+          "proposal",
+          "collateral",
+          "request",
+          "receipt",
+          "receiptAllocation",
+          "invoice",
+          "margin",
+          "sale",
+          "journal",
+          "security",
+          "notification",
+          "customer-record",
+          "customer-reject",
+          "customer-return",
+          "customer-reverse",
+          "portal-record",
+          "portal-reject",
+          "portal-return",
+          "security-class",
+          "security-delete",
+          "drawdown-form",
+          "limit-action",
+          "allocation-confirm",
+          "allocation-result",
+          "allocation-detail",
+          "invoice-due",
+          "invoice-detail",
+          "invoice-post",
+          "invoice-result",
+          "penal-breakdown",
+          "prepayment-form",
+          "cashflow-drawer",
+          "form-customer",
+          "form-proposal",
+          "form-drawdown",
+          "form-receipt-reject",
+          "form-receipt-return",
+          "form-security",
+          "form-request",
+          "form-collateral",
+          "result-success",
+          "result-error",
+          "table-layout",
+          "layout-save",
+          "drawdown-reject",
+          "drawdown-pushback",
+          "onboarding-discard",
+          "kpi-drill",
+          "sanction-memo",
+          "edit-application",
+          "trm-deal",
+          "partner-record",
+          "collateral-create",
+          "collateral-edit",
+          "security-lookup",
+          "sanction-record",
+          "invoice-ref-sanction",
+          "invoice-ref-drawdown",
+          "drawdown-memo",
+          "drawdown-edit",
+          "customer-edit",
+          "customer-approved",
+          "policy-edit",
+          "notifications",
+          "pdf-viewer",
+          "prepayment-review",
+          "prepayment-edit",
+          "prepayment-approved",
+          "prepayment-missing-disbursement",
+          "layout-delete",
+          "pledging-preview",
+          "sap-facility",
+          "portal-return-maker",
+          "security-create",
+          "drawdown-approval",
+          "invoice-viewer",
+          "portal-document"
+        ],
+        "tests": [
+          "ui.spec.mjs"
+        ],
+        "note": "Shared primitive; focus containment, Escape, stacked dialogs and footer access."
+      }
+    },
+    {
+      "file": "src/components/PdfViewer.jsx",
+      "line": 22,
+      "owner": "PdfViewer",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "pdf-viewer",
+          "invoice-viewer",
+          "portal-document",
+          "drawdown-memo"
+        ]
+      }
+    },
+    {
+      "file": "src/components/RemarksDialog.jsx",
+      "line": 48,
+      "owner": "RemarksDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "drawdown-reject",
+          "drawdown-pushback"
+        ]
+      }
+    },
+    {
+      "file": "src/components/TableLayouts.jsx",
+      "line": 284,
+      "owner": "LayoutToolbar",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "layout-delete"
+        ]
+      }
+    },
+    {
+      "file": "src/components/TableLayouts.jsx",
+      "line": 345,
+      "owner": "ChangeLayout",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "table-layout"
+        ]
+      }
+    },
+    {
+      "file": "src/components/TableLayouts.jsx",
+      "line": 769,
+      "owner": "SaveLayout",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "layout-save"
+        ]
+      }
+    },
+    {
+      "file": "src/layout/NotificationBell.jsx",
+      "line": 175,
+      "owner": "NotificationBell",
+      "tag": "div",
+      "coverage": {
+        "cases": [
+          "notifications"
+        ]
+      }
+    },
+    {
+      "file": "src/modals/details/SanctionMemo.jsx",
+      "line": 74,
+      "owner": "SanctionMemoButton",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "sanction-memo"
+        ]
+      }
+    },
+    {
+      "file": "src/modals/ModalHost.jsx",
+      "line": 89,
+      "owner": "ModalHost",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer",
+          "facility",
+          "proposal",
+          "collateral",
+          "request",
+          "receipt",
+          "receiptAllocation",
+          "invoice",
+          "margin",
+          "sale",
+          "journal",
+          "security",
+          "notification",
+          "form-customer",
+          "form-proposal",
+          "form-drawdown",
+          "form-receipt-reject",
+          "form-receipt-return",
+          "form-security",
+          "form-request",
+          "form-collateral",
+          "edit-application",
+          "security-create",
+          "drawdown-approval"
+        ]
+      }
+    },
+    {
+      "file": "src/modals/ModalHost.jsx",
+      "line": 123,
+      "owner": "ModalHost",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer",
+          "facility",
+          "proposal",
+          "collateral",
+          "request",
+          "receipt",
+          "receiptAllocation",
+          "invoice",
+          "margin",
+          "sale",
+          "journal",
+          "security",
+          "notification",
+          "form-customer",
+          "form-proposal",
+          "form-drawdown",
+          "form-receipt-reject",
+          "form-receipt-return",
+          "form-security",
+          "form-request",
+          "form-collateral",
+          "edit-application",
+          "security-create",
+          "drawdown-approval"
+        ]
+      }
+    },
+    {
+      "file": "src/modals/ResultModal.jsx",
+      "line": 27,
+      "owner": "ResultModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "result-success",
+          "result-error"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/ApplicationsPage.jsx",
+      "line": 356,
+      "owner": "SanctionDetail",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "sanction-record"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/CollateralMasterPage.jsx",
+      "line": 335,
+      "owner": "SecurityClassLink",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "security-lookup"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/CollateralMasterPage.jsx",
+      "line": 356,
+      "owner": "CollateralDetail",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "security-class",
+          "collateral-create",
+          "collateral-edit"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/CollateralMasterPage.jsx",
+      "line": 426,
+      "owner": "DeleteCollateral",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "security-delete"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/CollateralPledgingPage.jsx",
+      "line": 270,
+      "owner": "PreviewOf",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "pledging-preview"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/CreateReceiptTab.jsx",
+      "line": 968,
+      "owner": "CashflowDrawer",
+      "tag": "aside",
+      "coverage": {
+        "cases": [
+          "cashflow-drawer"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/InvoiceRefModal.jsx",
+      "line": 133,
+      "owner": "InvoiceRefModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "invoice-ref-sanction",
+          "invoice-ref-drawdown"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/InvoiceReportTab.jsx",
+      "line": 739,
+      "owner": "InvoiceReportTab",
+      "tag": "PdfViewer",
+      "coverage": {
+        "cases": [
+          "invoice-viewer"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/InvoiceReportTab.jsx",
+      "line": 1180,
+      "owner": "DetailModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "invoice-due",
+          "invoice-detail"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/InvoiceReportTab.jsx",
+      "line": 1361,
+      "owner": "PostModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "invoice-post"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/InvoiceReportTab.jsx",
+      "line": 1529,
+      "owner": "ResultModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "invoice-result"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/Prepayment.jsx",
+      "line": 1288,
+      "owner": "RequestReview",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "prepayment-review",
+          "prepayment-edit",
+          "prepayment-approved",
+          "prepayment-missing-disbursement"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/Prepayment.jsx",
+      "line": 1728,
+      "owner": "PrepaymentForm",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "prepayment-form"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/ReceiptAllocation.jsx",
+      "line": 991,
+      "owner": "ConfirmModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "allocation-confirm"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/ReceiptAllocation.jsx",
+      "line": 1456,
+      "owner": "ResultModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "allocation-result"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/collections/ReceiptAllocation.jsx",
+      "line": 1618,
+      "owner": "AllocationDetailModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "allocation-detail"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/CustomerRequestActions.jsx",
+      "line": 22,
+      "owner": "Frame",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer-reject",
+          "customer-return",
+          "customer-reverse",
+          "portal-reject",
+          "portal-return"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/CustomerRequestActions.jsx",
+      "line": 36,
+      "owner": "RejectDialog",
+      "tag": "Frame",
+      "coverage": {
+        "cases": [
+          "customer-reject"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/CustomerRequestActions.jsx",
+      "line": 125,
+      "owner": "ReverseDialog",
+      "tag": "Frame",
+      "coverage": {
+        "cases": [
+          "customer-reverse"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/CustomerRequestActions.jsx",
+      "line": 198,
+      "owner": "ReturnDialog",
+      "tag": "Frame",
+      "coverage": {
+        "cases": [
+          "customer-return"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/CustomerRequestDialog.jsx",
+      "line": 114,
+      "owner": "CustomerRequestDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer-record",
+          "customer-approved"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/PortalActionDialogs.jsx",
+      "line": 51,
+      "owner": "PortalRejectDialog",
+      "tag": "Frame",
+      "coverage": {
+        "cases": [
+          "portal-reject"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/PortalActionDialogs.jsx",
+      "line": 173,
+      "owner": "PortalReturnDialog",
+      "tag": "Frame",
+      "coverage": {
+        "cases": [
+          "portal-return",
+          "portal-return-maker"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/PortalApplicationDialog.jsx",
+      "line": 242,
+      "owner": "PortalApplicationDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "portal-record",
+          "portal-document"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/PortalApplicationDialog.jsx",
+      "line": 375,
+      "owner": "PortalApplicationDialog",
+      "tag": "PdfViewer",
+      "coverage": {
+        "cases": [
+          "portal-record",
+          "portal-document"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/customers/vendorRequest/StepReview.jsx",
+      "line": 81,
+      "owner": "TermsModal",
+      "tag": "Modal",
+      "coverage": {
+        "tests": [
+          "onboarding.spec.mjs"
+        ],
+        "note": "Terms scroll gate and acceptance in the populated onboarding journey."
+      }
+    },
+    {
+      "file": "src/pages/customers/VendorRequestScreen.jsx",
+      "line": 315,
+      "owner": "VendorRequestScreen",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer-edit",
+          "onboarding-discard"
+        ],
+        "tests": [
+          "onboarding.spec.mjs",
+          "action-states.spec.mjs"
+        ],
+        "note": "Create/edit wizard, terms, discard confirmation, submission result and failed document upload retry."
+      }
+    },
+    {
+      "file": "src/pages/customers/VendorRequestScreen.jsx",
+      "line": 337,
+      "owner": "VendorRequestScreen",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer-edit",
+          "onboarding-discard"
+        ],
+        "tests": [
+          "onboarding.spec.mjs",
+          "action-states.spec.mjs"
+        ],
+        "note": "Create/edit wizard, terms, discard confirmation, submission result and failed document upload retry."
+      }
+    },
+    {
+      "file": "src/pages/customers/VendorRequestScreen.jsx",
+      "line": 420,
+      "owner": "VendorRequestScreen",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "customer-edit",
+          "onboarding-discard"
+        ],
+        "tests": [
+          "onboarding.spec.mjs",
+          "action-states.spec.mjs"
+        ],
+        "note": "Create/edit wizard, terms, discard confirmation, submission result and failed document upload retry."
+      }
+    },
+    {
+      "file": "src/pages/loans/DrawdownMemo.jsx",
+      "line": 54,
+      "owner": "DrawdownMemoButton",
+      "tag": "PdfViewer",
+      "coverage": {
+        "cases": [
+          "drawdown-memo"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/loans/DrawdownModal.jsx",
+      "line": 190,
+      "owner": "DrawdownModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "drawdown-form",
+          "drawdown-edit"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/loans/trm-deal/DealDialog.jsx",
+      "line": 96,
+      "owner": "DealDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "trm-deal"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/loans/trm-deal/FacilityDialog.jsx",
+      "line": 82,
+      "owner": "FacilityDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "sap-facility"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/loans/trm-deal/PartnerLink.jsx",
+      "line": 52,
+      "owner": "PartnerDialog",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "partner-record"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/reports/DpdAgeingReport.jsx",
+      "line": 810,
+      "owner": "PenalBreakdown",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "penal-breakdown"
+        ]
+      }
+    },
+    {
+      "file": "src/pages/reports/LimitActionModal.jsx",
+      "line": 41,
+      "owner": "LimitActionModal",
+      "tag": "Modal",
+      "coverage": {
+        "cases": [
+          "limit-action"
+        ]
+      }
+    }
+  ]
+}

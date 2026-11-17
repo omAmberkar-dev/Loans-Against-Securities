@@ -657,3 +657,223 @@ Run after any fix, and before each release:
 - [ ] A-15 rule outputs (automated test) unchanged.
 - [ ] Maker cannot approve own record: sanction, drawdown, receipt, prepayment.
 - [ ] No "0" figures and no panel sublines on the pages (UI conventions, 2026-11-11).
+
+## 13. UI and live SAP audit - 16 November 2026
+
+Typography follows `D:/SAP Tool/SAP - Reporting/src/theme/alm.css` and `src/styles.css`: Inter Variable; body and form values 13px; labels and table values 12px; table headers 11px; dialog titles 15px; page titles 23px (21px below 600px); numeric KPI values 22px. Dialog spacing is roomier while retaining compact controls and the existing application colours.
+
+Fixed during this audit:
+
+- Crowded dialog headers, fields and detail sections; wrapping footer actions and long titles on phones.
+- Clipped table layout controls and cramped pagination; controls now wrap within their toolbar.
+- Dropdowns extending below the viewport; lists use the available space above the field when needed.
+- Modal focus reaching hidden tab fields, stale Escape handlers and scroll locking when dialogs close out of order.
+- Dark-mode dialog headers and inconsistent heading/table typography.
+- The overview used the empty pledged-holdings balance instead of the sanction drawing-power total. It now uses drawing power after utilisation and pending reservations. Missing SAP pledge valuations display as unavailable, rather than creating apparent breaches and 0% LTVs. Actual lending calculations and SAP records are unchanged.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| Browser tests with isolated API fixtures | 33 passed; 17 pages at 390, 768, 1366 and 1920px in both themes, plus customer onboarding, sanction creation/approval, receipt creation/approval/allocation, failure/retry, validation, search, sorting, CSV content, nested dialogs, keyboard focus and dropdown placement |
+| Live SAP, read-only | Passed; populated pages, seven reports and record previews at desktop and mobile widths; latest data included 780 customers, 17 applications, 17 loans and 4 receipts |
+| Production build | Passed; Vite still reports the existing large-chunk warning |
+| Full regression suite | Latest bounded run: 784 tests, 719 passed, 60 failed, 1 timed out/cancelled, 4 skipped |
+| Unchanged revision `b9f4f1c` | 781 tests: 716 passed, the same 61 failures, 4 skipped; no added failure signatures |
+
+The live audit signs into a separate local session. It permits reads and the read-only valuation calculation, and blocks business mutations, job execution and notifications. Screenshots containing SAP records remain under the ignored local `test-results/live-sap/` directory.
+
+Open findings:
+
+1. **Existing regression failures:** 61 legacy checks remain nonpassing (60 failures and one timeout in the latest bounded run). Examples include organisation fixtures missing the now-required GSTIN, obsolete screen/status expectations, asynchronous request assertions and older relay-route tests. These failures must be reconciled with current requirements before declaring the entire functional suite green. Full failure names are recorded in `ui-audit-2026-11-16.json`.
+2. **SAP collateral consistency:** three sanction summaries differ from their collateral line totals; three maximum-loan summaries also differ (comparison tolerance 0.02). Review the stored header and line values in SAP; the UI audit did not overwrite either source.
+3. **SAP term values:** 15 sanction terms exceed 100 years. The current sanction workflow deliberately uses 31 December 2999 for an open-ended sanction (`SANCTION_END_DATE`); a long term alone is not treated as a source error.
+4. **Valuation coverage:** 15 active SAP facilities have no local pledged-holdings valuation. The overview marks these as awaiting valuation; use Limit monitoring for current SAP/TPI/FSDB values.
+
+Re-run the isolated browser checks with `npm.cmd run test:browser`. Install Chromium once with `npx.cmd playwright install chromium`.
+
+For an explicitly authorised live read-only check on the running frontend/backend/relay:
+
+```powershell
+$env:LAS_LIVE_SAP_UI = '1'
+node --env-file-if-exists=.env node_modules/@playwright/test/cli.js test live-sap --output=test-results/live-sap --reporter=list
+Remove-Item Env:LAS_LIVE_SAP_UI
+```
+
+The bounded full-suite audit command is `node --test --test-force-exit --test-timeout=20000 --test-concurrency=4 tests/*.test.mjs`. Force-exit prevents failed DOM tests' leftover timers from hanging the audit; it does not turn failing assertions into passes. The ordinary `npm test` command remains unchanged.
+
+### Playwright follow-up: wider dialogs and consistent cell text
+
+Opened the running application in a visible Playwright browser with live SAP records and inspected the actual rendered text inside table cells. The previous cell-level font rule did not cover customer header buttons (10px), badges and loan pills (11px), allocation actions (11.5px), or cash-flow tags (10.5px). Those descendants now use the same 12px size as other table values; column headings use 11px and footer totals use 12px. Embedded form controls follow their table's type scale too.
+
+Desktop widths were increased while retaining viewport limits:
+
+| Dialog | Previous maximum | New maximum |
+| --- | --- | --- |
+| Sanction and drawdown entry | 960px | 1480px |
+| Application and customer previews | 900px | 1560px |
+| SAP facility display | 820px | 1560px |
+| SAP transaction display | 960px | 1560px |
+| Receipt preview | 780px | 1480px |
+| Full allocation/invoice grids | 1080px | 1680px |
+| Cash-flow side drawer | 780px | 1560px |
+
+Re-tested 19 desktop modal/tab views with live SAP data: application, customer, six facility tabs, sanction entry and fees, drawdown entry and fees, six transaction tabs, and receipt allocation breakdown. No horizontal scrolling or table font-size mismatches were found in these desktop dialogs. The live pass also checks the pages at 390px; dense tables on phones retain contained horizontal scrolling to preserve readable values.
+
+The isolated browser suite now has 33 passing checks, including six light/dark and desktop/mobile regressions that inspect actual text nodes, links, badges, action buttons and embedded inputs. Page traversal waits for the selected navigation item before measuring the screen. Production build passed. Business writes, notifications and scheduled job execution were blocked throughout the live inspection.
+
+Latest typography adjustment: table data (including links, badges, controls and totals) and sidebar page labels are now 11.5px, reduced from 12px at the user's request. Table column headings remain 11px. Seven relevant browser checks and the production build passed; computed styles were also verified in the open live application.
+
+### End-to-end follow-up: customer, sanction, receipt and report flows
+
+The combined Playwright run passed **34/34 checks** (33 isolated browser tests and one live read-only test). The live test opens all seven report screens at desktop and phone widths, supplies the required DPD key date, generates its read-only report, applies list selections and returns to the report tiles. No browser exceptions, invalid numeric display text, page overflow or typography mismatches were found. The desktop modal views have no horizontal scroll; dense phone tables retain contained scrolling.
+
+The additional functional journeys use the real UI, production domain commands and allocation calculations, with intercepted HTTP and simulated SAP posting responses. They never write to SAP or send email/WhatsApp messages:
+
+- **Customer onboarding, 390/1366px:** incorrect OTP and remaining attempts, verified contacts, GSTIN/PAN, bank confirmation mismatch, mandatory PAN attachment, masked review, nested policy acceptance, one saved request, a failed DMS upload and retry of that upload without resubmitting the request.
+- **Sanction:** collateral price/quantity/LTV produces a 50,000 cap; an excessive amount is rejected; a 40,000 sanction and 1,000 fee save after confirmation; an unpledged request stays out of the checker's queue; a failed facility approval stays pending and retry approves once with the returned facility number.
+- **Receipts, 390/1366px:** failed submit preserves input; duplicate clicks create one record; maker cannot allocate; checker approves once; allocation preview and cancellation persist nothing; failed allocation stays approved; retry allocates 1,000 to interest and 1,500 to principal, and a refreshed maker sees the result.
+- **Receipt edge cases:** case-insensitive duplicate UTR rejection, clearing dependent selections after company changes, no-invoiced-due modal and disabled submission, lookup failure and Retry.
+
+This pass also fixed receipt-grid inputs that remained 12px because the compact-control rule overrode the shared table scale. They now inherit 11.5px with the other cell values. The complete four-width, two-theme page matrix passed after the fix.
+
+Run all checks including live reads, with frontend 3016, backend 3017 and relay 3001 available:
+
+```powershell
+$env:LAS_LIVE_SAP_UI = '1'
+node --env-file-if-exists=.env node_modules/@playwright/test/cli.js test
+Remove-Item Env:LAS_LIVE_SAP_UI
+```
+
+The HTML result is `test-results/browser-report/index.html`; screenshots and traces stay under ignored `test-results/`. Live approvals, accounting postings, settlement and message delivery are not exercised against real accounts. The legacy Node regression failures above remain open; the Playwright result is not a claim that every existing automated test passes.
+
+## 14. Populated readability review and layout correction
+
+The earlier no-overflow checks were insufficient: a preview could pass while a business-partner name occupied three lines in a 170px field. This follow-up inventories the modal renderers in `MODAL_CASES`, renders the production components with long names, email addresses, bank details, large amounts and references, captures each tab, and measures actual text lines and clipping. The catalog imports the application's styles and Inter font. Missing live transaction states are inspected with isolated data; no actual SAP posting or notification is performed.
+
+### Changes
+
+- Replaced the conflicting 86vh height rule and expanded the dialog limits listed above. Short remarks/confirmations use 720px; partner/action dialogs use 1040px. Every dialog remains capped by the viewport.
+- Replaced 150–170px detail tracks with 240px minimum tracks. Identity, company, customer, email, address and long narrative fields span their card's row. Cards use a single column when there is insufficient room for two readable cards. Long computed form values receive a full row.
+- Increased section spacing, body padding, field gaps, table row padding and footer spacing without increasing the requested 11.5px table/sidebar type. Receipt workflow details span a full row instead of squeezing a third card beside the other two.
+- Moved the separate customer/portal Reject, Pushback and Reverse frames onto the shared modal sizing and focus handling. Collateral creation and security previews now use the wider form/preview sizes.
+- Reworked invoice detail from one congested table into **Flows and amounts** and **Tax, calculation and posting**. Amount, GST, rate, calculation, status and FI document fields are retained. Numeric/date cells remain on one line; the tables retain their own scrolling on phones.
+- Prevented the drawdown tab bar from collapsing on phones. Enlarged onboarding bank fields and reserved a wider row for the account holder. Expanded cash-flow drawers and applied the shared table typography to their portal content.
+- Preserved autofocus in customer-action remarks fields and restored focus to the actual opener. Opening a dialog no longer blurs an untouched textarea and immediately shows a required-reason error.
+- Excluded generated screenshots/reports from Vite's watcher so writing a review artifact cannot reload an app being inspected.
+
+### Evidence
+
+| Check | Result |
+| --- | --- |
+| Populated modal catalog | 51 modal families / 61 tab states; 305 unique combinations across 1366, 1920, 768, 390px and 1366px dark mode, including targeted follow-up captures |
+| Readability | No clipped fields, short-value wrapping or horizontal modal scrolling in the desktop catalog; phone tables retain contained scrolling |
+| Existing browser workflows/layout matrix | 34 passed after the changes, including the new customer-action autofocus/validation check |
+| Live screen tour | 69 captured page, tab and available-record views across all 17 navigation pages; no browser exceptions or viewport overflow |
+| Live SAP page/report/modal checks | Passed; 292 SAP responses, no SAP HTTP errors; all seven reports checked |
+| Relevant domain/form tests | 25 passed: receipt allocation, prepayment and sanction form behaviour |
+| Production build | Passed; existing bundle-size warning remains |
+
+The visible Playwright browser was also checked with real SAP data: the application preview's partner name and audit timestamps stayed on one line, and the sanction memo rendered in the enlarged PDF dialog. The searchable local screenshot gallery is `test-results/visual-review-index.html`. SAP captures and test business data stay under ignored `test-results/`; no business records were changed. The older Node suite/source-data review findings in section 13 remain separate and open.
+
+## 15. Application lifecycle redesign and spacing refinement
+
+Replaced the tall lifecycle board with four compact phase summaries and a stage filter area that appears when a phase is selected. The summary figures, phase counts and amounts, returned stages, waiting-on-you filter, record review and work queue navigation retain their existing data and rules. Empty phases now say **No applications**. Workspace links have consistent visible labels and phase-specific accessible names, avoiding wrapped footers on phones. Progress bars align across each row even when attention badges wrap.
+
+The previous stage buttons used the generic `empty` class, which inherited the application's large empty-state padding. Short phase lists also stretched to match the longest phase. Those layouts are removed. With the same live SAP book at 1366 × 900, the register begins at **594px instead of 1073px**: 479px higher. The lifecycle uses a two-column phase layout on phones and tablets.
+
+Modal spacing was refined while retaining the wider dialog limits and 240px minimum detail tracks. Body padding is now 16px × 20px; detail fields use 12px vertical / 20px horizontal gaps; related cards use 14px gaps. Shorter cards no longer stretch to their neighbours' height. Duplicate margins around status and summary strips are removed. Short classification fields such as Customer type share a row; names, emails and long values retain a wider row. Table values and sidebar labels remain **11.5px**, form values 13px and dialog titles 15px.
+
+Validation:
+
+- **44 Playwright checks passed:** all 17 pages at four widths in both themes, populated modal catalog, customer onboarding, sanction, receipt and allocation journeys, and five new lifecycle interaction/role checks.
+- **305 modal/tab combinations captured:** 51 modal families / 61 states across five viewport/theme configurations. Every captured tab was reviewed for clipping, short-value wrapping and unnecessary desktop modal scrolling. No findings. Dense phone tables retain contained scrolling.
+- **Two live SAP tests passed:** 69 page/tab/record captures plus the live page/report/modal audit; 292 SAP responses, no failed SAP responses, browser errors or layout findings. Seven reports exercised. Business writes, scheduled jobs and message sends were blocked.
+- **Five lifecycle/portfolio Node tests passed**, production build passed, and `git diff --check` passed. The existing large-bundle warning remains.
+- **Final alignment and all-tab rerun: 10 passed.** Phase progress bars align in every row at four widths; all 305 modal/tab combinations pass the stricter per-tab readability assertions.
+
+Evidence: `.lifecycle-final-ui.log`, `.lifecycle-final-live.log`, `.lifecycle-final-domain.log`, `.lifecycle-release-build.log`, `test-results/browser-report/index.html` and `test-results/lifecycle-design-review.html`. The final alignment/catalog rerun is `.lifecycle-all-tabs.log`; its assertions check every tab, not only each modal's first state. The visible application is rebuilt at port 3016. The source-data discrepancies and legacy Node-suite failures in section 13 remain open; live financial posting is simulated in isolated functional tests.
+
+The updated populated modal gallery is `test-results/lifecycle-modal-gallery.html` (305 captures, filterable by modal, viewport and theme).
+
+## 16. Edit application error states and drawdown FTR correction - 17 November 2026
+
+The earlier catalog missed populated application edits with a failing valuation service. Reproducing the supplied screenshot produced a 507px horizontal overflow: the FSDB error was drawn inside the narrow price cell. Valuation loading, error/Retry, saved-price, missing-LTV and shortfall notes now sit below the collateral grid and wrap within the form. The phone action toolbar wraps too. Business calculations and save validation are unchanged.
+
+The drawdown FTR maximum width is reduced from 1560px to 1360px on every tab. The separate facility dialog retains its existing size. Mobile FTR labels and long values wrap instead of clipping. Readability assertions now inspect controls against their clipping ancestors and check FTR value bounds.
+
+Verification:
+
+- The nine new edit/FTR tests initially reproduced seven failures; all nine pass after correction. They exercise populated edits, loading, the screenshot's long failure, retry, retained quantities, missing LTV, tab switching, stable FTR width and transaction-read failure.
+- The complete isolated browser suite passed 53 checks, with two opt-in live tests run separately. Its catalog covers 53 modal families and 345 modal/tab/viewport/theme combinations; the page matrix covers 17 pages at four widths in both themes.
+- After the final FTR text-wrap correction, all 14 focused edit/FTR checks passed, including all six FTR tabs at five viewport/theme combinations. Screenshots were inspected as well as measured.
+- The running application's actual application **10000216** was opened for editing at 1366px and 390px. The live audit passed 73 measured views and seven reports, with 292 SAP responses and no failed SAP responses, browser errors or layout findings. The separate 70-view live screen tour passed. Business writes, jobs and messages were blocked.
+- All 15 related Node form/calculation tests passed. The full bounded Node run remains 719 passed, 61 failed and four skipped out of 784; all 61 nonpassing check identities were already recorded. Production build and `git diff --check` passed; the existing bundle warning remains.
+
+The missing `FSDB_RATES_CODE` configuration still prevents live valuation. The UI fix preserves and displays that failure without breaking the grid; it does not supply a key or bypass valuation checks. SAP source-data discrepancies and the legacy Node-suite failures remain open.
+
+Detailed results and screenshot paths: `ui-fixes-2026-11-17.json`. Final browser report: `test-results/browser-report/index.html`. Logs: `.ui-regression-final-2026-11-17.log`, `.ui-ftr-final-2026-11-17.log`, `.ui-live-final-2026-11-17.log`, `.edit-ui-domain.log`, `.ui-fixed-node-regression.log` and `.ui-final-build.log`.
+
+## 17. Expanded page, modal and CRUD regression - 17 November 2026
+
+This pass reconciles the source with the tests instead of treating a dialog catalog as a complete functional regression. `node tests/browser/modal-inventory.mjs --out=docs/testing/ui-modal-coverage-2026-11-17.json` inventories all 49 dialog-rendering sites (45 renderer owners) and maps each to a browser scenario or workflow. The catalog now has 79 scenarios, including populated create/edit/approval variants, the SAP facility and business-partner views, collateral pledging, both invoice reference views, memo/PDF viewers, portal documents, notifications, policy editing and saved-layout deletion. Terms, save confirmations, wizard results and discard confirmations are exercised in their actual journeys.
+
+The page matrix covers all 17 workspace navigation pages at 390, 768, 1366 and 1920px in light and dark themes. Login/sign-out and invalid-field handling use the same eight configurations. Maker, checker, auditor and operations navigation is checked at 390 and 1366px. All 13 master-data reference views are checked in the eight viewport/theme configurations; checker loan and receipt queue tabs are checked at 390 and 1366px. The modal catalog captures every sub-tab at 1366, 1920, 768 and 390px in light mode and 1366px in dark mode. Assertions measure text wrapping and clipping, control reachability, viewport overflow, desktop modal table scrolling, browser exceptions and unexpected operations. Dense report tables and phone tables retain contained scrolling.
+
+### Action coverage
+
+| Page / surface | Exercised behavior |
+| --- | --- |
+| Login | Sign-out, username/password/captcha validation, password visibility, responsive layout; live local sign-in API |
+| Overview | Populated totals and composition, KPI drill-down, viewport/theme matrix |
+| Application lifecycle | Phase/stage filters, record previews, work-queue navigation, empty phases and auditor restrictions |
+| Customer onboarding | Create wizard, contact verification, identity/bank validation, terms, failed document-upload retry, returned edit/resubmission with the original ID, display, approve/reject/pushback/reverse with failure/retry |
+| Portal applications | Populated display, document PDF, approve/reject, returns to customer and maker, validation and refusal/retry |
+| Collateral master maintenance | Display, create, edit, delete; required fields, cancellation, refused operations and retry; only the newly created test record is removed |
+| Applications & sanctions | Create, collateral cap, fees, save confirmation, independent checker approval/refusal/retry; populated edit, valuation loading/failure/retry, missing LTV, update refusal/retry with original ID |
+| Collateral pledging | Populated pledged-collateral preview and page/tab display; live initiation is blocked |
+| Loans & drawdowns | Facility and SAP transaction display, all FTR/facility tabs, populated repayment schedule, memo PDF, create, returned edit, approve/reject/pushback, required remarks, duplicate-click protection and refusal/retry |
+| Collections | Create and returned-receipt edit/resubmission, display, approve/reject/pushback, duplicate UTR and dependent-choice validation, failed lookup/retry, unsaved-row deletion |
+| Allocations | Preview, cancellation, failed confirmation/retry, resulting balances/history and duplicate-click protection |
+| Invoicing | Populated invoice details and both reference dialogs, PDF, finance test-run/confirmation, cancel without posting, refused posting and successful retry/result |
+| Prepayment / Prepayment Approval | Create/review/back-to-edit, returned edit, original request ID, approve/reject/pushback, required remarks, refusal/retry, decided display and missing-disbursement state |
+| Master data | Approved-security create and price edit, refusal/retry and saved state; checker display; reference-data navigation |
+| Limit monitoring | Page, live report and action-selector modal; live jobs and notifications are blocked |
+| SAP accounting | Journal display, table behavior and responsive page rendering |
+| Reports & audit | All seven live reports and available record popups; DPD penal breakdown; page/tab rendering |
+| Settings & integrations | Policy edit, failed save/retry, updated values and restricted non-admin editing |
+| Shared document controls | Upload, view, download, replace, remove, cancellation and failed-removal retry |
+| Shared table controls | Search, sorting, empty results, CSV, saved-layout create/edit/apply/reload/delete and delete cancellation |
+
+Hard-delete actions are not exposed for customer requests, applications, loans, receipts, prepayments, accounting entries or approved securities. Their delete coverage is **not applicable**, rather than a passing simulated feature. Unsaved collateral/fee/receipt rows, supporting documents, collateral master records and saved layouts are tested where the UI provides deletion.
+
+### Findings corrected in this pass
+
+- Verified email/phone **Change** actions were clipped on narrow returned-customer forms. Their action group now stays together and wraps below the input when needed.
+- Approved prepayment customer identities were squeezed into a narrow summary track. Customer identities and long summary values now span the available row.
+- SAP facility partner names wrapped over five or six lines in narrow tracks. The shared detail renderer now reserves a full row for the Partner field.
+- The Drawdown Approval company identity wrapped over three lines. It now spans its card's row.
+- Populated repayment schedules exposed two compressed interest-summary fields. Due dates and the interest-amount note now have wider tracks, with a two-column arrangement on phones.
+
+The earlier edit-application FSDB error and narrower drawdown FTR fixes are included in this regression. The overview test fixture now contains the collateral product categories needed to render the composition chart. The approval fixture uses normalized terms, fees and a populated principal schedule; it is kept separate from the first-drawdown fixture so it cannot change the behavior under test.
+
+### Final verification
+
+| Check | Result |
+| --- | --- |
+| Full browser run, including live audits | **131 passed**, zero failed, skipped or flaky |
+| Additional reference / checker subpage run | **10 passed**, 118 captured states (104 reference views and 14 checker queue views) |
+| Populated modal catalog | 79 scenarios, 105 modal/tab states, **525** viewport/theme combinations; no readability findings or browser exceptions |
+| Live SAP audit | 73 measured views, seven reports, 292 SAP responses; no SAP HTTP errors, browser exceptions or layout findings |
+| Live screen tour | 70 page/tab/available-record captures; no browser exceptions or layout findings |
+| Related Node form / calculation / repayment checks | **52 passed**, zero failed |
+| Production build and whitespace check | Passed; existing large-chunk warning remains |
+| Screenshot gallery | 959 captures from the passing runs |
+
+The ten additional subpage checks were added during source reconciliation and run separately after the full 131-check run; no product code changed between these passing runs. Together, **141 browser checks passed**. The original screenshot's application **10000216** was again opened for editing in the running app at desktop and phone widths. Representative screenshots were visually inspected in addition to the automated measurements.
+
+All create/edit/delete and posting checks use isolated records and intercepted APIs; production domain commands are used where applicable, with SAP responses simulated. Live tests permit reads, local sign-in and the read-only valuation calculation. They block business writes, background jobs and messages. The application remains running at `http://127.0.0.1:3016`.
+
+Live valuation still lacks `FSDB_RATES_CODE`; the real price-unavailable state remains visible and validation is not bypassed. The earlier source-data review flags and broader Node-suite failures remain open. The last full Node result was 719 passed, 61 failed and four skipped out of 784; that suite was not rerun in this final UI pass. The 52 focused Node checks above are separate evidence.
+
+Final results, remaining limitations and evidence paths are recorded in `ui-complete-regression-2026-11-17.json`. The source-to-modal mapping is `ui-modal-coverage-2026-11-17.json`. The searchable screenshot gallery is `test-results/ui-complete-gallery.html`, and the detailed 131-check test report is `test-results/browser-report/index.html`. Logs: `.ui-complete-verified.log`, `.ui-subpages-verified-final.log`, `.ui-complete-domain.log`, `.ui-repayment-domain.log` and `.ui-complete-build-verified.log`.

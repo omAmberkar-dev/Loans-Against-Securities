@@ -1,0 +1,457 @@
+{
+  "date": "2026-11-17",
+  "generatedAt": "2026-11-17T05:34:26.104Z",
+  "status": "UI regression passed after the listed layout corrections. Service configuration and previously recorded source/domain findings remain open.",
+  "application": {
+    "url": "http://127.0.0.1:3016",
+    "status": 200,
+    "running": true
+  },
+  "scope": {
+    "workspacePages": [
+      {
+        "route": "overview",
+        "title": "Overview"
+      },
+      {
+        "route": "lifecycle",
+        "title": "Application lifecycle"
+      },
+      {
+        "route": "customers",
+        "title": "Customer onboarding"
+      },
+      {
+        "route": "collateralmaster",
+        "title": "Collateral master maintenance"
+      },
+      {
+        "route": "proposals",
+        "title": "Applications & sanctions"
+      },
+      {
+        "route": "pledging",
+        "title": "Collateral pledging"
+      },
+      {
+        "route": "loans",
+        "title": "Loans & drawdowns"
+      },
+      {
+        "route": "collections",
+        "title": "Collections"
+      },
+      {
+        "route": "allocations",
+        "title": "Allocations"
+      },
+      {
+        "route": "invoicing",
+        "title": "Invoicing"
+      },
+      {
+        "route": "prepayment",
+        "title": "Prepayment"
+      },
+      {
+        "route": "prepaymentapproval",
+        "title": "Prepayment Approval"
+      },
+      {
+        "route": "masterdata",
+        "title": "Master data"
+      },
+      {
+        "route": "limits",
+        "title": "Limit monitoring"
+      },
+      {
+        "route": "accounting",
+        "title": "SAP accounting"
+      },
+      {
+        "route": "reports",
+        "title": "Reports & audit"
+      },
+      {
+        "route": "settings",
+        "title": "Settings & integrations"
+      }
+    ],
+    "login": true,
+    "pageWidths": [
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "pageThemes": [
+      "light",
+      "dark"
+    ],
+    "navigationRoles": [
+      "admin",
+      "maker",
+      "checker",
+      "auditor",
+      "operations"
+    ],
+    "sourceDialogSites": 49,
+    "rendererOwners": 45,
+    "unmappedDialogSites": 0,
+    "modalScenarios": [
+      "customer",
+      "facility",
+      "proposal",
+      "collateral",
+      "request",
+      "receipt",
+      "receiptAllocation",
+      "invoice",
+      "margin",
+      "sale",
+      "journal",
+      "security",
+      "notification",
+      "customer-record",
+      "customer-reject",
+      "customer-return",
+      "customer-reverse",
+      "portal-record",
+      "portal-reject",
+      "portal-return",
+      "security-class",
+      "security-delete",
+      "drawdown-form",
+      "limit-action",
+      "allocation-confirm",
+      "allocation-result",
+      "allocation-detail",
+      "invoice-due",
+      "invoice-detail",
+      "invoice-post",
+      "invoice-result",
+      "penal-breakdown",
+      "prepayment-form",
+      "cashflow-drawer",
+      "form-customer",
+      "form-proposal",
+      "form-drawdown",
+      "form-receipt-reject",
+      "form-receipt-return",
+      "form-security",
+      "form-request",
+      "form-collateral",
+      "result-success",
+      "result-error",
+      "table-layout",
+      "layout-save",
+      "drawdown-reject",
+      "drawdown-pushback",
+      "onboarding-discard",
+      "kpi-drill",
+      "sanction-memo",
+      "edit-application",
+      "trm-deal",
+      "partner-record",
+      "collateral-create",
+      "collateral-edit",
+      "security-lookup",
+      "sanction-record",
+      "invoice-ref-sanction",
+      "invoice-ref-drawdown",
+      "drawdown-memo",
+      "drawdown-edit",
+      "customer-edit",
+      "customer-approved",
+      "policy-edit",
+      "notifications",
+      "pdf-viewer",
+      "prepayment-review",
+      "prepayment-edit",
+      "prepayment-approved",
+      "prepayment-missing-disbursement",
+      "layout-delete",
+      "pledging-preview",
+      "sap-facility",
+      "portal-return-maker",
+      "security-create",
+      "drawdown-approval",
+      "invoice-viewer",
+      "portal-document"
+    ],
+    "modalTabViewportThemeStates": 525,
+    "masterReferenceViews": 13,
+    "subpageStates": 118
+  },
+  "browserResults": {
+    "totalPassed": 141,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "fullRun": {
+      "passed": 131,
+      "isolatedChecks": 129,
+      "liveAudits": 2,
+      "durationSeconds": 342.458977,
+      "log": ".ui-complete-verified.log",
+      "results": "test-results/ui-complete-verified/results.json",
+      "command": "$env:LAS_LIVE_SAP_UI='1'; npx.cmd playwright test --output=test-results/ui-complete-verified"
+    },
+    "additionalSubpageRun": {
+      "passed": 10,
+      "note": "Added during the source inventory reconciliation and run separately after the full run; no product code changed between these passing runs.",
+      "log": ".ui-subpages-verified-final.log",
+      "command": "npx.cmd playwright test tests/browser/subpages.spec.mjs --reporter=list --output=test-results/ui-subpages-verified-final"
+    },
+    "catalog": [
+      {
+        "viewport": 1366,
+        "theme": "dark",
+        "states": 105,
+        "findings": 0,
+        "browserErrors": 0,
+        "evidence": "test-results/ui-complete-verified/visual-review-1366px-dark--e6f04-realistic-populated-records/readability.json"
+      },
+      {
+        "viewport": 1366,
+        "theme": "light",
+        "states": 105,
+        "findings": 0,
+        "browserErrors": 0,
+        "evidence": "test-results/ui-complete-verified/visual-review-1366px-light-1ead3-realistic-populated-records/readability.json"
+      },
+      {
+        "viewport": 1920,
+        "theme": "light",
+        "states": 105,
+        "findings": 0,
+        "browserErrors": 0,
+        "evidence": "test-results/ui-complete-verified/visual-review-1920px-light-00f89-realistic-populated-records/readability.json"
+      },
+      {
+        "viewport": 390,
+        "theme": "light",
+        "states": 105,
+        "findings": 0,
+        "browserErrors": 0,
+        "evidence": "test-results/ui-complete-verified/visual-review-390px-light--15601-realistic-populated-records/readability.json"
+      },
+      {
+        "viewport": 768,
+        "theme": "light",
+        "states": 105,
+        "findings": 0,
+        "browserErrors": 0,
+        "evidence": "test-results/ui-complete-verified/visual-review-768px-light--46585-realistic-populated-records/readability.json"
+      }
+    ],
+    "subpages": [
+      {
+        "viewport": 1366,
+        "theme": "light",
+        "states": 7,
+        "kind": "checker queues",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-1366px-checker-lo-257c4-er-every-visible-status-tab/subpages.json"
+      },
+      {
+        "viewport": 1366,
+        "theme": "dark",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-1366px-dark-every-56e69-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 1366,
+        "theme": "light",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-1366px-light-ever-1b0b8-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 1920,
+        "theme": "dark",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-1920px-dark-every-0d14f-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 1920,
+        "theme": "light",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-1920px-light-ever-adacb-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 390,
+        "theme": "light",
+        "states": 7,
+        "kind": "checker queues",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-390px-checker-loa-b46dd-er-every-visible-status-tab/subpages.json"
+      },
+      {
+        "viewport": 390,
+        "theme": "dark",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-390px-dark-every--c874a-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 390,
+        "theme": "light",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-390px-light-every-ddd35-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 768,
+        "theme": "dark",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-768px-dark-every--c971a-enders-with-readable-tables/subpages.json"
+      },
+      {
+        "viewport": 768,
+        "theme": "light",
+        "states": 13,
+        "kind": "master-data references",
+        "evidence": "test-results/ui-subpages-verified-final/subpages-768px-light-every-68a22-enders-with-readable-tables/subpages.json"
+      }
+    ]
+  },
+  "live": {
+    "measuredViews": 73,
+    "screenTourViews": 70,
+    "sapResponses": 292,
+    "failedSapResponses": 0,
+    "layoutFindings": 0,
+    "browserErrors": 0,
+    "reports": 7,
+    "applicationEditVerified": "10000216",
+    "blockedBackgroundOperations": [
+      "/api/jobs/catch-up",
+      "/api/limit-monitoring/report-run"
+    ],
+    "businessWritesPerformed": false
+  },
+  "mutationTesting": {
+    "mode": "Isolated intercepted APIs and production domain commands with simulated SAP responses.",
+    "actions": [
+      "display",
+      "create",
+      "edit",
+      "delete where exposed",
+      "cancel",
+      "required-field validation",
+      "failed-operation input retention",
+      "retry",
+      "original-record identity",
+      "duplicate-click protection",
+      "role restrictions"
+    ],
+    "deleteAvailableFor": [
+      "collateral master records",
+      "customer supporting documents",
+      "saved layouts",
+      "unsaved collateral/fee/receipt rows"
+    ],
+    "recordDeleteNotExposedFor": [
+      "customer requests",
+      "applications",
+      "loans",
+      "receipts",
+      "prepayments",
+      "approved securities",
+      "accounting entries"
+    ]
+  },
+  "correctedFindings": [
+    {
+      "issue": "Verified email/phone Change actions clipped on narrow returned-customer forms.",
+      "resolution": "Keep the verified badge and Change action together and wrap the contact row.",
+      "files": [
+        "src/pages/customers/vendorRequest/StepVendor.jsx",
+        "src/styles/vendorRequest.css"
+      ]
+    },
+    {
+      "issue": "Long customer identities cramped in approved prepayment summaries.",
+      "resolution": "Give customer and long summary values a full row.",
+      "files": [
+        "src/pages/collections/Prepayment.jsx",
+        "src/pages/collections/collections.css"
+      ]
+    },
+    {
+      "issue": "SAP facility Partner values wrapped over five or six lines in narrow tracks.",
+      "resolution": "Reserve a full detail row for the Partner field.",
+      "files": [
+        "src/modals/details/detailsGrid.jsx"
+      ]
+    },
+    {
+      "issue": "Drawdown Approval Company Code and company name wrapped across three lines.",
+      "resolution": "Span the company identity across the Terms card.",
+      "files": [
+        "src/pages/loans/DrawdownApproval.jsx"
+      ]
+    },
+    {
+      "issue": "Repayment interest due dates and the interest-amount explanation squeezed into narrow tracks.",
+      "resolution": "Use wider fields within a responsive interest-summary grid.",
+      "files": [
+        "src/pages/loans/RepaymentSchedule.jsx",
+        "src/styles/components.css"
+      ]
+    }
+  ],
+  "previousFixesReverified": [
+    "Edit application long FSDB loading/error/Retry layout",
+    "Mobile collateral action wrapping",
+    "Drawdown FTR maximum width 1360px and all six tabs"
+  ],
+  "supportingChecks": {
+    "domainAndFormTests": {
+      "passed": 52,
+      "failed": 0,
+      "logs": [
+        ".ui-complete-domain.log",
+        ".ui-repayment-domain.log"
+      ]
+    },
+    "productionBuild": {
+      "passed": true,
+      "log": ".ui-complete-build-verified.log",
+      "warning": "Existing large-chunk warning."
+    },
+    "whitespaceCheck": "git diff --check passed"
+  },
+  "remaining": {
+    "liveValuation": "FSDB_RATES_CODE is not configured; the real application still reports unavailable prices. Valuation validation was not bypassed.",
+    "sourceDataReviewFlags": {
+      "collateralSummaryMismatches": 3,
+      "maxLoanSummaryMismatches": 3,
+      "termsOver100Years": 15,
+      "unvaluedFacilities": 15,
+      "note": "These are retained source-data review flags, not new UI layout failures or confirmed calculation defects."
+    },
+    "broaderNodeSuite": {
+      "lastRecorded": {
+        "tests": 784,
+        "passed": 719,
+        "failed": 61,
+        "skipped": 4
+      },
+      "rerunInThisFinalUiPass": false,
+      "note": "The broader suite is not green; its previously recorded failures remain open. See the earlier audit reports."
+    }
+  },
+  "evidence": {
+    "coverageDocument": "docs/testing/LAS-E2E-TEST-SUITE.md#17-expanded-page-modal-and-crud-regression---17-november-2026",
+    "sourceInventory": "docs/testing/ui-modal-coverage-2026-11-17.json",
+    "browserReport": "test-results/browser-report/index.html",
+    "screenshotGallery": "test-results/ui-complete-gallery.html",
+    "screenshots": 959,
+    "liveScreenshotsDirectory": "test-results/ui-complete-verified/live-sap-live-SAP-populate-c0103-iews-and-responsive-layouts"
+  }
+}

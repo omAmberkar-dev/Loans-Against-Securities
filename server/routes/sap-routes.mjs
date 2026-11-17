@@ -43,6 +43,7 @@ import {
   postCustomerDocumentUpload,
 } from "../controllers/customer-document.controller.mjs";
 import { getScenario, getState } from "../controllers/workspace.controller.mjs";
+import { getPaymentMonitor, postInitiatePayment } from "../controllers/payment-monitor.controller.mjs";
 import { getLiveValuation } from "../controllers/collateral-live.controller.mjs";
 import { submitVendorRequest } from "../controllers/vendor-submit.controller.mjs";
 
@@ -94,6 +95,10 @@ export const sapRoutes = [
   { method: "POST", path: "/api/sap/journal-entry", handler: postJournalEntryRequest },
   { method: "GET", path: "/api/sap/prepayment-book", handler: getPrepaymentBook },
   { method: "GET", path: "/api/sap/prepayment-posting", handler: getPrepaymentPosting },
+  // The Payment Monitor page (payment-monitor.controller.mjs, after ZFS_DEMO_R010): the drawdown
+  // deals' disbursement flows To be posted / Posted (read only), and Initiate payment (checker only).
+  { method: "GET", path: "/api/sap/payment-monitor", handler: getPaymentMonitor },
+  { method: "POST", path: "/api/sap/payment-monitor/initiate", handler: postInitiatePayment },
   { method: "POST", path: "/api/command", handler: runCommand },
   // Limit Monitoring's valuation now: the loan book from SAP here, TPI and FSDB by the backend
   // (collateral-live.controller.mjs; human, 2026-11-13: "SAP call first via FE, then the other 2 via BE").

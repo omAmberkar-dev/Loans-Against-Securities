@@ -30,6 +30,11 @@
 }
 :root[data-theme="dark"] {
   --reporting-login-panel: linear-gradient(180deg, #101c2b 0%, #0b1420 100%);
+  --reporting-dialog: linear-gradient(110deg, #1b2c40 0%, #17304a 100%);
+  --reporting-dialog-ink: #e6eef8;
+  --reporting-dialog-muted: #a9c2dd;
+  --reporting-dialog-border: #3c4b5c;
+  --reporting-dialog-hover: #2f4b68;
 }
 
 /* Clip only the decoration, keeping menus, focus rings and page scrolling usable. */

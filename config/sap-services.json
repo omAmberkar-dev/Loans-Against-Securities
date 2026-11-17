@@ -244,6 +244,16 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasprepay_o4_api/srvd_a2x/sap/zfs_sd_lasprepay/0001",
       "description": "ZFS_SD_LASPREPAY (OData V4) — prepayment requests, ZFS_LAS_WEB_T014 (LasPrePayTP): the maker's Confirm POSTs one row (SAP numbers ZprepaySnro, Zstatus 01 Pending); the checker's Approve / Reject PATCHes Zstatus 02 / 03 (+ ZapprRemarks)"
     },
+    "paymentMonitor": {
+      "table": "SAP standard: TRM disbursement flows (TRLV_TRANS_POS, MM1106-) with their payment request (PAYRQ). Read, plus the action InitiatePayment; no LAS table.",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 120000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_paymentmonitor_o4_api/srvd_a2x/sap/zfs_sd_paymentmonitor/0001",
+      "description": "ZFS_SB_PAYMENTMONITOR_O4_API (OData V4) — the Payment Monitor page (integrations/sap/payment-monitor.mjs), after ZFS_DEMO_R010 (human, 2026-11-17): entity set PaymentMonitor, one row per disbursement flow, read for the drawdown product types of config/product-types.json; a row is Posted when its payment request has a ClearingDocument, else To be posted. The checker's Initiate payment is the bound action InitiatePayment (the payment request's payment run, BAPI_PAYMENTREQ_STARTPAYMENT; a test run first inside SAP). Since 2026-11-17 ZFS_R_PaymentMonitorTP lists every booked disbursement (valuation area 001), so 9990 LAS drawdowns show; they have no payment request (PAYRQ) and no position-posting document, so they sit on To be posted and SAP refuses Initiate payment for them (ZFS_TRM_MSG 112)"
+    },
     "trmMaster": {
       "table": "SAP standard: TRM customizing (contract, product, transaction and flow types). Read only, no LAS table.",
       "kind": "odata",

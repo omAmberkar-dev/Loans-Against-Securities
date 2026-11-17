@@ -17,7 +17,7 @@ import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, money } from "../utils/format.js";
 import { SANCTION_COLLATERAL_TYPES } from "../forms/collateralMaster.js";
-import { topPortfolioExposures } from "../state/portfolioExposure.js";
+import { overviewPortfolio, topPortfolioExposures } from "../state/portfolioExposure.js";
 export function OverviewPage() {
   const {
     customer,
@@ -30,6 +30,8 @@ export function OverviewPage() {
     setModal,
     total,
   } = useWorkspace();
+  const portfolio = overviewPortfolio(data);
+  const awaitingValuation = portfolio.unvalued.size > 0;
   const exposures = topPortfolioExposures(data.proposals, data.valuations);
   const exposureMax = Math.max(1, ...exposures.map(({ valuation: v }) => Math.max(v.eligible || 0, v.outstanding || 0)));
   /* Collateral composition (human, 2026-10-28): the collateral lines of the sanctioned
@@ -53,23 +55,22 @@ export function OverviewPage() {
         )}
         {stat(
           "Pledged collateral",
-          compact(total("market")),
-          "Across approved securities",
+          awaitingValuation && !total("market") ? "Not valued" : compact(total("market")),
+          awaitingValuation ? "Current pledge values are unavailable" : "Across approved securities",
           ShieldCheck,
           "green",
         )}
         {stat(
           "Available drawing power",
-          compact(total("available")),
-          "Net of utilized facility limits",
+          compact(portfolio.available),
+          "Net of utilisation and pending drawdowns",
           TrendingUp,
           "navy",
         )}
         {stat(
           "Margin shortfalls",
-          data.proposals.filter((p) => data.valuations[p.id].shortfall > 0)
-            .length,
-          `${compact(total("shortfall"))} requires attention`,
+          awaitingValuation && !portfolio.shortfalls ? "Not valued" : portfolio.shortfalls,
+          awaitingValuation ? `${portfolio.unvalued.size} facilities awaiting valuation` : `${compact(portfolio.shortfall)} requires attention`,
           AlertTriangle,
           "amber",
         )}
@@ -107,7 +108,7 @@ export function OverviewPage() {
                     </div>
                     <b>
                       {compact(v.outstanding)}
-                      <small>{v.ltv}% LTV</small>
+                      <small>{portfolio.unvalued.has(p.id) ? "LTV unavailable" : `${v.ltv}% LTV`}</small>
                     </b>
                   </button>
                 );
@@ -131,10 +132,8 @@ export function OverviewPage() {
               "blue",
             ],
             [
-              data.proposals.filter(
-                (p) => data.valuations[p.id].shortfall > 0,
-              ).length + " facilities with shortfalls",
-              "Run EOD and review margin calls",
+              awaitingValuation ? "Collateral valuation pending" : portfolio.shortfalls + " facilities with shortfalls",
+              awaitingValuation ? "Review current values in Limit monitoring" : "Run EOD and review margin calls",
               "limits",
               AlertTriangle,
               "amber",

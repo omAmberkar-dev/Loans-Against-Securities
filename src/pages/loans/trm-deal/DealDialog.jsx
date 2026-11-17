@@ -96,7 +96,7 @@ export function DealDialog({ target, onClose }) {
     <Modal
       title={title}
       subtitle={deal ? null : `Company code ${target.companyCode}`}
-      // One width on every tab (human, 2026-11-03): min(1040px, the window), styles/uniform.css.
+      // Keep the same 1360px maximum on every tab, capped by the viewport.
       wide="deal"
       onClose={onClose}
     >

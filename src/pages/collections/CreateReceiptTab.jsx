@@ -907,7 +907,7 @@ export function CreateReceiptTab() {
  */
 const ALL = "*";
 
-function CashflowDrawer({ scope, pools, customers, onClose }) {
+export function CashflowDrawer({ scope, pools, customers, onClose }) {
   const { companyCode, customer } = scope;
   const [at, setAt] = useState({ sanctionNo: scope.sanctionNo, disbursement: scope.disbursement });
   // TRM deal → { loading } | { flows } | { error }

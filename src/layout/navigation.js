@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   HandCoins,
+  Banknote,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -40,6 +41,9 @@ export const NAV = [
   ["prepayment", "Prepayment", HandCoins],
   // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.
   ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
+  // Below Prepayment (human, 2026-11-17), after the SAP program ZFS_DEMO_R010: the drawdown deals'
+  // disbursement payments, To be posted and Posted (ZFS_SB_PAYMENTMONITOR_O4_API).
+  ["paymentmonitor", "Payment Monitor", Banknote],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
@@ -73,6 +77,7 @@ export const DESC = {
   allocations: "Approve the allocation of approved receipts and review the allocation history.",
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
   prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
+  paymentmonitor: "The drawdowns' disbursement payments in SAP: to be posted and posted.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   masterdata:
     "Approved securities and lending reference data.",

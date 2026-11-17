@@ -151,6 +151,28 @@
   align-items: center;
   gap: 8px;
 }
+.vr-screen .field:is([data-field="vendorEmail"], [data-field="vendorPhone"]) .vr-inline {
+  flex-wrap: wrap;
+}
+.vr-contact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.vr-screen .field[data-field="vendorEmail"] .vr-inline > input {
+  flex: 1 1 190px;
+  width: 0;
+  min-width: 0;
+}
+.vr-screen .vr-inline > .vr-phone {
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+.vr-screen .vr-phone input {
+  width: 0;
+  flex: 1 1 0;
+}
 .vr-inline input {
   flex: 1;
   min-width: 0;

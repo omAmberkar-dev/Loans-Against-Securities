@@ -345,7 +345,7 @@ export function Form({
         label={f.label}
         tip={tipOf(f)}
         amount={!!f.format}
-        size={fieldSize(f)}
+        size={!f.format && typeof out[f.name] === "string" && out[f.name].length > 28 ? "full" : fieldSize(f)}
         className={f.total ? "is-total" : ""}
         // A worked-out figure of 0 reads blank, as none does (human, 2026-11-03).
         value={

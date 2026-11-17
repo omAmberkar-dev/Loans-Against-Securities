@@ -7,44 +7,21 @@
  * what is being returned, what needs correcting, the remarks, and a read-back of both before
  * sending. Nothing changes until the confirm button is pressed.
  */
-import React, { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { AlertTriangle, RotateCcw, Undo2, X, XCircle } from "lucide-react";
+import React, { useState } from "react";
+import { Modal } from "../../components/Modal.jsx";
+import { AlertTriangle, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
 import { initials } from "./cqShared.jsx";
-
-/* Esc closes only this pop-up, not the customer record under it. */
-function useEscape(onClose) {
-  useEffect(() => {
-    const keys = (e) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    document.addEventListener("keydown", keys, true);
-    return () => document.removeEventListener("keydown", keys, true);
-  }, [onClose]);
-}
 
 /* Drawn at the end of <body> (a portal), like every dialog (components/Modal.jsx): inside
    the page it sat under the page's own layers, which painted over it and took its clicks.
    The portal applications' pop-ups (PortalActionDialogs.jsx) use it too. */
 export function Frame({ title, label, onClose, children, wide }) {
-  useEscape(onClose);
-  return createPortal(
-    <div className="overlay cq-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={"cq cq-modal" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={label || title}>
-        <header className="cq-modal-head">
-          <h3>{title}</h3>
-          <button type="button" className="cq-modal-close" aria-label="Close" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </header>
-        {children}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Modal title={label || title} className="cq cq-modal" wide={wide ? "review" : "compact"} onClose={onClose}>
+      {children}
+    </Modal>
   );
 }
 

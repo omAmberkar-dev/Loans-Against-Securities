@@ -1536,6 +1536,9 @@
   text-transform: uppercase;
   color: var(--muted);
 }
+.pp-kv > .pp-kv-wide {
+  grid-column: 1 / -1;
+}
 .pp-kv dd {
   margin: 3px 0 0;
   font-size: var(--text-md);

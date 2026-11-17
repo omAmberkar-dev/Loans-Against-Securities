@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChevronRight,
   FileCheck2,
-  GitBranch,
   HandCoins,
   Info,
   LayoutGrid,
@@ -275,12 +274,10 @@ export function LifecyclePage() {
   const showMine = () => {
     choosePhase("all");
     setView("attention");
-    document
-      .querySelector(".lifecycle-register")
-      ?.scrollIntoView?.({
-        behavior: stillMotion() ? "auto" : "smooth",
-        block: "start",
-      });
+    document.querySelector(".lifecycle-register")?.scrollIntoView?.({
+      behavior: stillMotion() ? "auto" : "smooth",
+      block: "start",
+    });
   };
 
   const cols = [
@@ -371,18 +368,10 @@ export function LifecyclePage() {
   return (
     <div className="lifecycle">
       <section className="panel lifecycle-intro" aria-label="Lifecycle summary">
-        <div className="surface-arches" aria-hidden="true" />
-        <div className="lifecycle-intro-copy">
-          <span className="lifecycle-eyebrow">
-            <GitBranch size={13} /> Loan against securities
-          </span>
-          <h2>From application to closure</h2>
-          <p>A connected view of your lending journey.</p>
-        </div>
         <dl className={"lifecycle-totals" + (actor ? " with-attention" : "")}>
           <div>
             <dt>
-              <FileCheck2 size={13} /> Applications
+              <FileCheck2 size={15} /> Applications
             </dt>
             <dd>
               <CountUp value={applicationCount} />
@@ -390,7 +379,7 @@ export function LifecyclePage() {
           </div>
           <div>
             <dt>
-              <WalletCards size={13} /> Active facilities
+              <WalletCards size={15} /> Active facilities
             </dt>
             <dd>
               <CountUp
@@ -400,13 +389,12 @@ export function LifecyclePage() {
           </div>
           <div>
             <dt>
-              <HandCoins size={13} /> Outstanding
+              <HandCoins size={15} /> Outstanding
             </dt>
             <dd>
               <CountUp value={total("outstanding")} format={compact} />
             </dd>
           </div>
-          {/* Maker and checker only: what is theirs to move, one click from the list of it. */}
           {actor && (
             <div
               className={"lifecycle-total-attention" + (mineTotal ? " on" : "")}
@@ -421,10 +409,10 @@ export function LifecyclePage() {
                   className="text-button"
                   onClick={showMine}
                   disabled={!mineTotal}
-                  aria-label={`${mineTotal} application${mineTotal === 1 ? "" : "s"} waiting on you; show them`}
+                  aria-label={`${applicationsLabel(mineTotal)} waiting on you; show them`}
                 >
                   <CountUp value={mineTotal} />
-                  {mineTotal > 0 && <ArrowRight size={13} />}
+                  {mineTotal > 0 && <ArrowRight size={15} />}
                 </button>
               </dd>
             </div>
@@ -433,8 +421,7 @@ export function LifecyclePage() {
       </section>
       <Panel
         className="lifecycle-board"
-        title="The lending journey"
-        subtitle="Four connected phases. Select a phase or one of its stages to filter the register."
+        title="Lending pipeline"
         action={
           <button
             type="button"
@@ -446,168 +433,179 @@ export function LifecyclePage() {
           </button>
         }
       >
-        <div className="lifecycle-map">
-          <div
-            className="lifecycle-branches"
-            role="group"
-            aria-label="Lifecycle phases"
-          >
-            {PHASES.map((item, index) => {
-              const inPhase = proposalRows.filter((p) =>
-                item.stages.includes(p.stage),
-              );
-              const count = inPhase.length;
-              const share = applicationCount
-                ? Math.round((count / applicationCount) * 100)
-                : 0;
-              const yours = actor ? inPhase.filter(mine).length : 0;
-              const [amountLabel, amountOf] = item.amount;
-              const active = phase === item.id;
-              return (
-                <article
-                  key={item.id}
-                  style={{ "--phase": index }}
-                  className={
-                    "lifecycle-phase" +
-                    (active ? " selected" : "") +
-                    (count ? " flowing" : " no-cases") +
-                    (yours ? " has-attention" : "")
-                  }
+        <div
+          className="lifecycle-branches"
+          role="group"
+          aria-label="Lifecycle phases"
+        >
+          {PHASES.map((item, index) => {
+            const inPhase = proposalRows.filter((p) =>
+              item.stages.includes(p.stage),
+            );
+            const count = inPhase.length;
+            const share = applicationCount
+              ? Math.round((count / applicationCount) * 100)
+              : 0;
+            const yours = actor ? inPhase.filter(mine).length : 0;
+            const [amountLabel, amountOf] = item.amount;
+            const active = phase === item.id;
+            return (
+              <article
+                key={item.id}
+                className={
+                  "lifecycle-phase" +
+                  (active ? " selected" : "") +
+                  (count ? "" : " no-cases")
+                }
+              >
+                <button
+                  type="button"
+                  className="lifecycle-phase-select"
+                  aria-pressed={active}
+                  aria-controls="lifecycle-stage-filters"
+                  aria-label={`${item.title}, ${applicationsLabel(count)}${yours ? `, ${yours} waiting on you` : ""}${active ? ", selected" : ""}`}
+                  onClick={() => choosePhase(active ? "all" : item.id)}
                 >
-                  <div className="lifecycle-node" aria-hidden="true">
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <i>
-                      <ChevronRight size={13} />
-                    </i>
-                  </div>
-                  <button
-                    type="button"
-                    className="lifecycle-phase-select"
-                    aria-pressed={active}
-                    aria-label={`${item.title}, ${applicationsLabel(count)}${yours ? `, ${yours} waiting on you` : ""}${active ? ", selected" : ""}`}
-                    onClick={() => choosePhase(active ? "all" : item.id)}
-                  >
-                    <span className="lifecycle-phase-top">
-                      <i>
-                        <item.icon size={18} />
-                      </i>
-                      {yours > 0 && (
-                        <span className="lifecycle-phase-attention">
-                          <span className="lifecycle-attn-dot" /> {yours}{" "}
-                          waiting on you
-                        </span>
-                      )}
-                      <span
-                        className={
-                          "lifecycle-selection" + (active ? " on" : "")
-                        }
-                      >
-                        {active ? (
-                          <>
-                            <CheckCircle2 size={12} /> Selected
-                          </>
-                        ) : (
-                          "View phase"
-                        )}
+                  <span className="lifecycle-phase-top">
+                    <span className="lifecycle-phase-icon">
+                      <item.icon size={17} />
+                    </span>
+                    <span className="lifecycle-phase-number">
+                      Phase {String(index + 1).padStart(2, "0")}
+                    </span>
+                    {active ? (
+                      <CheckCircle2 size={15} />
+                    ) : (
+                      <ChevronRight size={15} />
+                    )}
+                  </span>
+                  <h3>{item.title}</h3>
+                  <span className="lifecycle-phase-count">
+                    {count ? (
+                      <>
+                        <b>
+                          <CountUp value={count} />
+                        </b>
+                        <span>application{count === 1 ? "" : "s"}</span>
+                      </>
+                    ) : (
+                      <span>No applications</span>
+                    )}
+                    {yours > 0 && (
+                      <span className="lifecycle-phase-attention">
+                        <span
+                          className="lifecycle-attn-dot"
+                          aria-hidden="true"
+                        />{" "}
+                        {yours} waiting
                       </span>
+                    )}
+                  </span>
+                  <span className="lifecycle-phase-amount">
+                    {count ? (
+                      <>
+                        <CountUp
+                          value={sum(inPhase, amountOf)}
+                          format={compact}
+                        />{" "}
+                        <span>{amountLabel}</span>
+                      </>
+                    ) : (
+                      <span>Awaiting activity</span>
+                    )}
+                  </span>
+                  <span
+                    className="lifecycle-share"
+                    aria-label={`${share}% of applications currently in ${item.title}`}
+                  >
+                    <span className="lifecycle-share-track" aria-hidden="true">
+                      <i style={{ width: `${share}%` }} />
                     </span>
-                    <h3>{item.title}</h3>
-                    <p>{item.description}</p>
-                    <span className="lifecycle-phase-count">
-                      <b>
-                        <CountUp value={count} />
-                      </b>
-                      <span>application{count === 1 ? "" : "s"}</span>
-                    </span>
-                    <span className="lifecycle-phase-amount">
-                      <CountUp
-                        value={sum(inPhase, amountOf)}
-                        format={compact}
-                      />{" "}
-                      {amountLabel}
-                    </span>
-                    <span
-                      className="lifecycle-share"
-                      aria-label={`${share}% of applications currently in ${item.title}`}
+                    <span>{share}%</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="lifecycle-open"
+                  aria-label={`Open ${item.title.toLowerCase()}`}
+                  onClick={() => go(item.target)}
+                >
+                  Open workspace <ArrowUpRight size={13} />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+        <div
+          id="lifecycle-stage-filters"
+          className={"lifecycle-stage-filters" + (selected ? " expanded" : "")}
+        >
+          {selected ? (
+            <>
+              <div className="lifecycle-stage-heading">
+                <div>
+                  <h4>{selected.title}</h4>
+                  <p>{selected.description}</p>
+                </div>
+                <span className="lifecycle-owner">
+                  <Users size={13} /> {selected.owner}
+                </span>
+              </div>
+              <div
+                className="lifecycle-steps"
+                role="group"
+                aria-label={`${selected.title} stages`}
+              >
+                <button
+                  type="button"
+                  className={"lifecycle-stage" + (!stage ? " selected" : "")}
+                  aria-pressed={!stage}
+                  onClick={() => setStage("")}
+                >
+                  All stages{" "}
+                  <b>
+                    {
+                      proposalRows.filter((p) =>
+                        selected.stages.includes(p.stage),
+                      ).length
+                    }
+                  </b>
+                </button>
+                {stepsOf(selected).map((s) => {
+                  const on = stage === s.key;
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      className={"lifecycle-stage" + (on ? " selected" : "")}
+                      aria-pressed={on}
+                      aria-label={`${s.label}: ${applicationsLabel(s.count)}${on ? ", selected" : ""}`}
+                      onClick={() => chooseStage(selected, s.key)}
                     >
-                      <span
-                        className="lifecycle-share-track"
-                        aria-hidden="true"
-                      >
-                        <i style={{ width: `${share}%` }} />
-                      </span>
-                      <span>{share}% of applications</span>
-                    </span>
-                  </button>
-                  <ul
-                    className="lifecycle-steps"
-                    aria-label={`${item.title} stages`}
-                  >
-                    {stepsOf(item).map((s) => {
-                      const on = active && stage === s.key;
-                      return (
-                        <li key={s.key}>
-                          <button
-                            type="button"
-                            className={
-                              "lifecycle-stage" +
-                              (on ? " selected" : "") +
-                              (s.count ? "" : " empty") +
-                              (s.key === "returned" ? " returned" : "")
-                            }
-                            aria-pressed={on}
-                            aria-label={`${s.label}: ${applicationsLabel(s.count)}${on ? ", selected" : ""}`}
-                            onClick={() => chooseStage(item, s.key)}
-                          >
-                            <span
-                              className="lifecycle-stage-dot"
-                              aria-hidden="true"
-                            />
-                            <span className="lifecycle-stage-name">
-                              {s.label}
-                            </span>
-                            <b>{s.count}</b>
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {queuesOf(item).map(([label, n, target], i) => (
-                      <li
-                        key={label}
-                        className={
-                          i === 0 ? "lifecycle-queue-start" : undefined
-                        }
-                      >
-                        <button
-                          type="button"
-                          className={
-                            "lifecycle-stage queue" + (n ? "" : " empty")
-                          }
-                          onClick={() => go(target)}
-                          aria-label={`${label}: ${n}. Open the queue.`}
-                        >
-                          <ArrowUpRight size={11} aria-hidden="true" />
-                          <span className="lifecycle-stage-name">{label}</span>
-                          <b>{n}</b>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="lifecycle-owner">
-                    <Users size={12} />
-                    <span>{item.owner}</span>
-                  </div>
+                      {s.label}
+                      <b>{s.count}</b>
+                    </button>
+                  );
+                })}
+                {queuesOf(selected).map(([label, n, target]) => (
                   <button
+                    key={label}
                     type="button"
-                    className="lifecycle-open"
-                    onClick={() => go(item.target)}
+                    className="lifecycle-stage queue"
+                    onClick={() => go(target)}
+                    aria-label={`${label}: ${n}. Open the queue.`}
                   >
-                    Open {item.title.toLowerCase()} <ArrowUpRight size={13} />
+                    <ArrowUpRight size={12} /> {label} <b>{n}</b>
                   </button>
-                </article>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <span className="lifecycle-filter-hint">
+              <Info size={13} /> Select a phase to see its stages and filter
+              applications.
+            </span>
+          )}
         </div>
         <div className="lifecycle-context" role="status">
           <span className="lifecycle-context-scope">
@@ -615,16 +613,14 @@ export function LifecyclePage() {
             {selected ? selected.title : "All phases"}
             {step && (
               <>
-                <ChevronRight size={12} />
-                {step.label}
+                <ChevronRight size={12} /> {step.label}
               </>
             )}
             <ChevronRight size={12} />
             <b>{applicationsLabel(scoped.length)}</b>
           </span>
           <span className="lifecycle-context-note">
-            <Info size={12} />
-            Counts reflect the current phase, not completion.
+            Current phase, not completion
           </span>
         </div>
       </Panel>

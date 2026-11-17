@@ -351,13 +351,14 @@ export function SecurityClassLink({ securityClass, empty = "—" }) {
   );
 }
 
-function CollateralDetail({ record: r, productType, onClose }) {
+export function CollateralDetail({ record: r, productType, onClose }) {
   return (
     <Modal
       art="collateral"
       title={`Security class ${r.securityClass}`}
       // The long name only: SAP's 15-character short name is not shown (human, 2026-10-29).
       subtitle={r.longName}
+      wide="preview"
       onClose={onClose}
     >
       <div className="modal-body">
@@ -402,7 +403,7 @@ function CollateralDetail({ record: r, productType, onClose }) {
 }
 
 /* Deleting a class removes it from SAP, so it is confirmed first. */
-function DeleteCollateral({ record, onClose, onDone }) {
+export function DeleteCollateral({ record, onClose, onDone }) {
   const { act } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");

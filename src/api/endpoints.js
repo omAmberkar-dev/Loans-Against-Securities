@@ -137,6 +137,12 @@ export const postJournalEntry = ({ testRun = true, ...entry }) => request("/sap/
 // requests, for the Prepayment screen.
 export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
+// The Payment Monitor (after ZFS_DEMO_R010): the drawdown deals' disbursement flows, To be posted
+// and Posted, and the checker's Initiate payment for one flow (a real payment run in SAP).
+export const getPaymentMonitor = (companyCode) =>
+  request(`/sap/payment-monitor?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
+// One transaction's selected flows (their PositionGuids), paid in turn as the payment monitor app does.
+export const initiatePayment = (ids) => request("/sap/payment-monitor/initiate", { ids });
 export const runCommand = (action, payload) =>
   request("/command", { action, payload });
 
