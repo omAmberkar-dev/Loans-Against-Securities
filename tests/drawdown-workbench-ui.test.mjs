@@ -19,7 +19,7 @@ const appBundle = () =>
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
     define: { "process.env.NODE_ENV": '"test"' },
     logLevel: "silent",
@@ -111,9 +111,8 @@ test("Drawdown popup: SAP product types, five frequencies, no removed fields, on
     return shown;
   };
 
-  // The workbench waits for its facilities behind the loader.
-  await until(() => doc.querySelector(".ld-busy .loader") && releaseSanctions, "facilities loader");
-  assert.match(doc.body.textContent, /Loading facilities/);
+  // The workbench waits for its facilities behind a skeleton.
+  await until(() => doc.querySelector('[role=status][aria-busy=true][aria-label="Loading facilities"]') && releaseSanctions, "facilities skeleton");
   releaseSanctions();
   await until(() => doc.querySelector(".ld-add"), "workbench row");
   // Find the amounts by their headers: record details have their own columns.

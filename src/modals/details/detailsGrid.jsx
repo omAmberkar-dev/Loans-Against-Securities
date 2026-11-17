@@ -1,6 +1,6 @@
 import React from "react";
 import { alphaOut } from "../../utils/sapNumber.js";
-import { dateText } from "../../utils/format.js";
+import { dateText, titleCase } from "../../utils/format.js";
 
 /* A value worth a line: not missing, not blank, not the "—" placeholder. */
 const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" && v !== "—";
@@ -35,7 +35,7 @@ export const details = (entries, title) => {
   );
   return title ? (
     <section className="detail-section">
-      <h3>{title}</h3>
+      <h3>{titleCase(title)}</h3>
       {grid}
     </section>
   ) : (
@@ -46,7 +46,7 @@ export const details = (entries, title) => {
 /* A titled section around anything else: a table, a list, a note. */
 export const section = (title, children) => (
   <section className="detail-section">
-    <h3>{title}</h3>
+    <h3>{titleCase(title)}</h3>
     <div className="detail-section-body">{children}</div>
   </section>
 );

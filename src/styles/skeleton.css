@@ -1,0 +1,94 @@
+/* Skeleton loaders (components/Skeleton.jsx): the shape of the data a card is waiting for. */
+.skeleton {
+  --sk-base: color-mix(in srgb, var(--border-strong) 65%, var(--surface));
+  --sk-shine: color-mix(in srgb, var(--border-strong) 25%, var(--surface));
+  padding: var(--space-3) var(--space-5);
+  min-width: 0;
+}
+.sk-bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--sk-base) 25%, var(--sk-shine) 50%, var(--sk-base) 75%);
+  background-size: 300% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+.sk-lines .sk-bar + .sk-bar,
+.sk-lines > div > .sk-bar + .sk-bar {
+  margin-top: 12px;
+}
+@keyframes sk-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* table */
+.sk-table {
+  display: grid;
+  gap: 0;
+}
+.sk-row {
+  display: grid;
+  gap: var(--space-5);
+  align-items: center;
+  padding: 13px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+.sk-row:last-child {
+  border-bottom: 0;
+}
+.sk-head {
+  background: var(--surface-head);
+  border-radius: var(--radius-sm);
+  border-bottom: 0;
+  padding: 11px var(--space-3);
+}
+.sk-head .sk-bar {
+  height: 10px;
+  animation: none;
+  background: color-mix(in srgb, var(--border-strong) 80%, transparent);
+}
+
+/* form */
+.sk-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+.sk-field {
+  display: grid;
+  gap: 7px;
+}
+.sk-label {
+  height: 9px;
+}
+.sk-input {
+  height: var(--control-height, 34px);
+  border-radius: var(--radius-sm);
+}
+
+/* chart */
+.sk-title {
+  width: 40%;
+  margin-bottom: var(--space-4);
+}
+.sk-block {
+  height: 180px;
+  border-radius: var(--radius-md, 10px);
+}
+
+.sk-caption {
+  display: block;
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-bar {
+    animation: none;
+  }
+}

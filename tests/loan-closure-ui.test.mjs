@@ -125,7 +125,7 @@ async function components() {
     format: "cjs",
     platform: "node",
     external: ["react", "react-dom", "react-dom/server"],
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
     logLevel: "silent",
   });

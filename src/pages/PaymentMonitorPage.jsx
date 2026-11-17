@@ -21,7 +21,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { getCompanyCodes, getPaymentMonitor, initiatePayment } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
-import { Loader } from "../components/Loader.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { RefreshButton } from "../components/RefreshButton.jsx";
@@ -34,6 +33,7 @@ import { alphaOut } from "../utils/sapNumber.js";
 import { companyOptions } from "./collections/receiptOptions.js";
 import "./collections/collections.css";
 import "./paymentMonitor.css";
+import { Skeleton } from "../components/Skeleton.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const docText = (doc, year) => (doc ? `${alphaOut(doc)}${year ? ` / ${year}` : ""}` : "—");
@@ -215,7 +215,7 @@ export function PaymentMonitorPage() {
           </div>
         )}
         {monitor.loading ? (
-          <Loader label="Reading SAP's payment monitor" />
+          <Skeleton variant="table" rows={6} label="Reading SAP's payment monitor" />
         ) : monitor.error ? (
           <p className="error" role="alert">{monitor.error}</p>
         ) : (

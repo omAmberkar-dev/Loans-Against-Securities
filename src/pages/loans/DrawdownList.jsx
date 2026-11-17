@@ -14,7 +14,6 @@
 import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useEffect, useState } from "react";
 import { Badge } from "../../components/Badge.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Table } from "../../components/Table.jsx";
 import { INTEREST_CATEGORIES, labelOf } from "./drawdownCodes.js";
@@ -23,6 +22,7 @@ import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
@@ -195,9 +195,7 @@ export function DrawdownList({
         initialSort={[{ col: "startDate", desc: true }]}
       />
       {loading && (
-        <p className="ld-busy">
-          <Loader label="Loading drawdowns" /> Loading drawdowns…
-        </p>
+        <Skeleton variant="table" rows={4} label="Loading drawdowns" />
       )}
       {deal && <DealDialog key={`${deal.companyCode}/${deal.deal}`} target={deal} onClose={() => setDeal(null)} />}
     </section>

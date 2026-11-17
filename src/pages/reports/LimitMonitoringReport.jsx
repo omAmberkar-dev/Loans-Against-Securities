@@ -30,7 +30,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Gauge, RefreshCw, ShieldCheck, TrendingDown } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -44,6 +43,7 @@ import { SaleRequestDialog } from "../sale/SaleRequestDialog.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* What today's alerts need, read here (human, 2026-11-16: the backend makes no SAP call, and no tab
    carries one for it): the facilities below their sanctioned amount, as this report values them,
@@ -321,10 +321,12 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       )}
       {!result && !error ? (
         <Panel>
-          <p className="lm-busy lm-valuing">
-            <Loader label="Valuing collateral" /> Valuing each approved facility's collateral at{" "}
-            {forToday ? "today's FSDB prices" : `FSDB's prices of ${date.split("-").reverse().join("-")}`}…
-          </p>
+          <Skeleton
+            variant="table"
+            rows={5}
+            label="Valuing collateral"
+            caption={`Valuing each approved facility's collateral at ${forToday ? "today's FSDB prices" : `FSDB's prices of ${date.split("-").reverse().join("-")}`}…`}
+          />
         </Panel>
       ) : result && !result.records.length ? (
         <Panel>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LAS Portfolio Analytics</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+:root{--bg:#f4f8fc;--card:#fff;--ink:#1b2430;--mute:#667085;--line:#dce5ef;--c1:#2f6fed;--c2:#12a594;--c3:#e8a317;--c4:#8b5cf6;--c5:#e5484d;--navy:#0b2b52;--dmute:#5b708c;--d1:#1769e8;--d2:#267448;--d3:#8a641c;--d4:#1766a8;--d5:#a52a24;--d6:#0e8a9a;--d7:#6b46c1;--d8:#c2410c;--d9:#be185d;--d10:#5b708c;--c6:#64748b;--good:#12a594;--bad:#e5484d;--warn:#e8a317}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--ink:#e6e9ee;--mute:#93a0b2;--line:#2a323d;--c1:#6b9bff;--c2:#34d3bd;--c3:#f5be3d;--c4:#a78bfa;--c5:#ff7a7f;--navy:#e6eef8;--dmute:#a9c2dd;--d1:#4fa9f0;--d2:#5fd39b;--d3:#f0b866;--d4:#7cc0f8;--d5:#f3a49b;--d6:#5fd0dc;--d7:#b9a2f0;--d8:#f59a6b;--d9:#f08ab8;--d10:#a9c2dd;--c6:#8a98ab;--good:#34d3bd;--bad:#ff7a7f;--warn:#f5be3d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,Segoe UI,sans-serif}
+header{padding:20px 16px 8px;max-width:1280px;margin:auto}
+h1{margin:0;font-size:22px}header p{margin:4px 0 0;color:var(--mute);max-width:900px}
+.badge{display:inline-block;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);border:1px solid var(--warn);border-radius:99px;padding:1px 9px;font-size:12px;margin-left:8px;vertical-align:middle}
+.wrap{max-width:1280px;margin:auto;padding:0 16px 40px}
+.assump{display:flex;flex-wrap:wrap;gap:18px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0}
+.assump label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);min-width:200px}.assump b{color:var(--ink);font-size:14px}
+input[type=range]{width:100%}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 14px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;color:var(--mute);font:inherit;cursor:pointer}
+nav button.on{color:var(--ink);border-color:var(--c1);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kpi small{color:var(--mute);display:block}.kpi strong{font-size:21px}.kpi em{font-style:normal;font-size:12px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.card{grid-column:span 6;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column}
+.card.w4{grid-column:span 4}.card.w12{grid-column:span 12}
+@media(max-width:900px){.card,.card.w4{grid-column:span 12}}
+.card h3{margin:0;font-size:15px}.dec{margin:2px 0 8px;color:var(--mute);font-size:12.5px}.dec b{color:var(--c1)}
+.chart svg{width:100%;height:auto;display:block}.so{margin:8px 0 0;font-size:12.5px;border-left:3px solid var(--c3);padding-left:8px}
+.src{margin-top:auto;padding-top:8px;font-size:11px;color:var(--mute);font-family:ui-monospace,Consolas,monospace}
+svg text{fill:var(--dmute);font-size:10.5px}svg .lbl{fill:var(--ink)}svg .grid{stroke:var(--line)}
+.tab{display:none}.tab.on{display:block}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:600}
+.card.dsa{border-radius:12px;padding:0;border-color:#dce5ef;box-shadow:0 .1rem .25rem rgba(16,42,76,.04),0 1rem 2.4rem rgba(40,83,130,.08)}
+svg.donut .sl{transition:opacity .15s;cursor:pointer}svg.donut:hover .sl{opacity:.4}svg.donut .sl:hover{opacity:1}
+.card.dsa .chart{padding:0 1.5rem 1rem!important}
+.card.dsa h3{font-size:18px;font-weight:700;color:var(--navy);padding:16px 20px;border-bottom:1px solid var(--line)}
+.card.dsa .dec,.card.dsa .so,.card.dsa .src{margin-left:20px;margin-right:20px}.card.dsa .dec{margin-top:10px}.card.dsa .chart{padding:0 8px}.card.dsa .src{padding-bottom:12px}
+#tip{position:fixed;pointer-events:none;background:#111;color:#fff;padding:4px 8px;border-radius:6px;font-size:12px;display:none;z-index:9;max-width:260px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--mute);margin-top:4px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>LAS Portfolio Analytics <span class="badge">Illustrative data</span></h1>
+  <p>Every visual answers one question: <i>where does money come from, where does it leak, and what should we do about it?</i> Figures are generated in the exact shape of the SAP rows LAS reads (see the “SAP data map” tab), because SAP is only reachable over the VPN. Swap <code>buildData()</code> for the live workspace and every chart is live.</p>
+</header>
+<div class="wrap">
+  <div class="assump">
+    <label>Cost of funds (not in SAP – input)<b id="vCof"></b><input id="cof" type="range" min="6" max="12" step="0.1" value="8.4"></label>
+    <label>Stress: collateral price move<b id="vShock"></b><input id="shock" type="range" min="-40" max="10" step="1" value="-15"></label>
+    <label>Forced-sale haircut (slippage, charges)<b id="vHair"></b><input id="hair" type="range" min="0" max="20" step="1" value="5"></label>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <nav id="nav"></nav>
+  <div id="tabs"></div>
+</div>
+<div id="tip"></div>
+<script>
+/* ---------- deterministic sample data, shaped like SAP rows ---------- */
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=mulberry(11),rnd=(a,b)=>a+(b-a)*R(),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(R()*a.length)];
+const MON=['Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov'];
+const SEC=[['Reliance Industries','INE002A01018',.6,.9],['HDFC Bank','INE040A01034',.6,.8],['Infosys','INE009A01021',.55,1],['TCS','INE467B01029',.6,.8],['ICICI Bank','INE090A01021',.6,.9],['ITC','INE154A01025',.55,.8],['Larsen & Toubro','INE018A01030',.55,1],['Axis Bank','INE238A01034',.5,1],['State Bank of India','INE062A01020',.5,1.1],['Bharti Airtel','INE397D01024',.5,.9],['Adani Enterprises','INE423A01024',.3,2],['Small-cap Fund Units','INF000S00001',.35,1.8]].map(([name,isin,ltv,vol])=>({name,isin,ltv,vol}));
+const CUST=['Primegrid Electronics','Test Person 1','Orion Textiles','Kavya Agro','Mehta Logistics','Sunrise Pharma','Bluewave Foods','Zenith Steel','Aarav Capital','Lotus Retail','Nilgiri Tea','Harbor Marine','Vega Auto','Pinnacle Realty','Atlas Cables','Meru Hotels','Delta Polymers','Crest Paper','Ganga Dairy','Solis Energy','Falcon Aero','Ivory Jewels'].map((n,i)=>({id:'7000007'+(60+i),name:n}));
+const PROD={'23A':'Regular (23A)','23E':'Tranche (23E)','23F':'Term loan (23F)'};
+const FEES=[['Processing',.55],['Documentation',.12],['Renewal',.18],['Pledge / TPI',.09],['Other',.06]];
+function buildData(){
+  const loans=[];
+  for(let i=0;i<46;i++){
+    const c=pick(CUST),amt=ri(5,60)*1e5,mo=ri(0,10),prod=pick(Object.keys(PROD)),rate=+rnd(9.2,13.8).toFixed(2);
+    const n=ri(1,3),lines=[];let tot=0;const cv=amt/rnd(.45,.88);
+    const shares=Array.from({length:n},()=>rnd(.3,1));const ss=shares.reduce((a,b)=>a+b,0);
+    for(let k=0;k<n;k++){const s=pick(SEC);const v=cv*shares[k]/ss;lines.push({sec:s,value:v});tot+=v}
+    const r=R();const dpd=r<.7?0:r<.85?ri(1,30):r<.93?ri(31,60):r<.97?ri(61,90):ri(91,150);
+    const closed=i%6===0&&dpd===0;const repaid=closed?1:R()<.3?rnd(.1,.6):0;
+    loans.push({id:'LN'+(1000+i),cust:c,amt,mo,prod,rate,lines,cv:tot,elig:lines.reduce((a,l)=>a+l.value*l.sec.ltv,0),
+      out:Math.round(amt*(1-repaid)),dpd,closed,tenure:ri(6,24),feePct:rnd(.004,.01),sanc:Math.round(amt*rnd(1.0,1.6)),repaid,
+      repMo:Math.min(11,mo+ri(2,8))});
+  }
+  const active=loans.filter(l=>!l.closed);
+  /* monthly series */
+  const mS=MON.map((m,k)=>{let disb=0,intr=0,fee=0,pr=0,pen=0;
+    loans.forEach(l=>{if(l.mo===k){disb+=l.amt;fee+=l.amt*l.feePct}
+      if(k>l.mo){const o=(l.repaid&&k>=l.repMo)?l.amt*(1-l.repaid):l.amt;intr+=o*l.rate/1200*(l.dpd>45&&k>8?.4:1);}
+      if(l.repaid&&k===l.repMo)pr+=l.amt*l.repaid;
+      if(l.dpd>0&&k>=9)pen+=l.out*(l.rate+2)/1200});
+    return {m,disb,intr,fee,pr,pen}});
+  /* sale of securities (T019), margin run funnel, pipeline, closures, flows */
+  const risky=[...active].sort((a,b)=>b.out/b.elig-a.out/a.elig).slice(0,9);
+  const stat=['06','06','06','05','04','04','10','09','07'];
+  const sales=risky.map((l,i)=>{const gross=l.cv*rnd(.88,1.06),net=gross*(1-rnd(.01,.03));return{loan:l,status:stat[i],reason:i<6?'01':'02',os:l.out,net,loss:Math.max(0,l.out-net),days:ri(3,16)}});
+  const idx=[1];for(let d=1;d<75;d++){let s=rnd(-.007,.007);if(d>40&&d<50)s-=.012;if(d>=50&&d<62)s+=.006;idx.push(idx[d-1]*(1+s))}
+  const days=idx.map((f,d)=>{let c=0,a=0;active.forEach(l=>{const e=l.elig*f;if(l.out>e){c++;a+=l.out-e}});return{d,f,c,a}});
+  const apps={Approved:38,Pending:10,Returned:7,Rejected:9};
+  const appDays=Array.from({length:64},()=>ri(1,11));
+  const rej=[['LTV / collateral quality',4],['KYC / documents',3],['Concentration limit',1],['Customer credit history',1]];
+  const clos=Array.from({length:14},(_,i)=>({days:ri(2,19),via:i%3===0?'Sale':'Full repayment',steps:{pledge:ri(1,5),sale:i%3===0?ri(1,6):0,letter:ri(0,3),cibil:ri(1,4)}}));
+  const pay={toPost:[[0,4.8e6],[2,3.1e6],[4,1.6e6],[7,.9e6]],posted:[[0,18e6],[2,9e6],[4,5e6],[7,2e6]]};
+  const rec={Approved:112,Pending:9,Rejected:6,Refund:4};
+  const alloc=[['Principal',.58],['Interest',.3],['Penal interest',.04],['Fees + GST',.08]];
+  return {loans,active,mS,sales,days,apps,appDays,rej,clos,pay,rec,alloc,idx};
+}
+/* ---------- helpers ---------- */
+const D=buildData(),$=s=>document.querySelector(s),sum=(a,f=x=>x)=>a.reduce((s,x)=>s+f(x),0);
+const col=i=>`var(--c${(i%6)+1})`;
+const inr=v=>{const a=Math.abs(v),s=v<0?'-':'';return a>=1e7?s+'₹'+(a/1e7).toFixed(2)+' Cr':a>=1e5?s+'₹'+(a/1e5).toFixed(1)+' L':s+'₹'+Math.round(a).toLocaleString('en-IN')}
+const pct=(v,d=1)=>(v*100).toFixed(d)+'%';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nice=v=>{const e=10**Math.floor(Math.log10(v||1)),f=v/e;return(f<=1?1:f<=2?2:f<=5?5:10)*e};
+const W=560,H=250,M={l:52,r:12,t:10,b:28};
+const sc=(a,b,c,d)=>v=>c+(v-a)/((b-a)||1)*(d-c);
+const svg=(h,inner)=>`<svg viewBox="0 0 ${W} ${h}" role="img">${inner}</svg>`;
+const tip=t=>`data-tip="${esc(t)}"`;
+function yAxis(max,fmt,h=H){const y=sc(0,max,h-M.b,M.t);let s='';for(let i=0;i<=4;i++){const v=max*i/4;s+=`<line class="grid" x1="${M.l}" x2="${W-M.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${M.l-6}" y="${y(v)+3}" text-anchor="end">${fmt(v)}</text>`}return[s,y]}
+function legend(items){return`<div class="leg">${items.map((n,i)=>`<span><i style="background:${col(i)}"></i>${esc(n)}</span>`).join('')}</div>`}
+function bars(labels,series,{stack=false,fmt=inr,colors}={}){
+  const tops=labels.map((_,i)=>stack?sum(series,s=>Math.max(0,s.v[i])):Math.max(...series.map(s=>s.v[i])));
+  const max=nice(Math.max(...tops,1)),[ax,y]=yAxis(max,fmt),bw=(W-M.l-M.r)/labels.length,g=stack?1:series.length;let s=ax;
+  labels.forEach((l,i)=>{let acc=0;series.forEach((se,k)=>{const v=se.v[i],w=bw*.72/g,x=M.l+i*bw+bw*.14+(stack?0:k*w),c=se.color||colors?.[k]||col(k);
+    const y0=stack?y(acc+v):y(Math.max(0,v)),hh=Math.abs(y(0)-y(v));s+=`<rect x="${x}" y="${y0}" width="${w-1}" height="${Math.max(0,hh)}" rx="2" style="fill:${c}" ${tip(l+' · '+se.name+': '+fmt(v))}/>`;if(stack)acc+=v});
+    s+=`<text x="${M.l+i*bw+bw/2}" y="${H-10}" text-anchor="middle">${esc(l)}</text>`});
+  return svg(H,s)+(series.length>1?legend(series.map(x=>x.name)):'')}
+function line(labels,series,{fmt=inr,ref,area}={}){
+  const max=nice(Math.max(...series.flatMap(s=>s.v),ref?.y||0,1)),[ax,y]=yAxis(max,fmt),x=sc(0,labels.length-1,M.l,W-M.r);let s=ax;
+  series.forEach((se,k)=>{const c=se.color||col(k),p=se.v.map((v,i)=>`${x(i)},${y(v)}`);
+    if(area)s+=`<polygon points="${M.l},${y(0)} ${p.join(' ')} ${W-M.r},${y(0)}" style="fill:${c};opacity:.12"/>`;
+    s+=`<polyline points="${p.join(' ')}" fill="none" style="stroke:${c}" stroke-width="2"/>`;
+    se.v.forEach((v,i)=>{s+=`<circle cx="${x(i)}" cy="${y(v)}" r="6" fill="transparent" ${tip(labels[i]+' · '+se.name+': '+fmt(v))}/>`})});
+  if(ref)s+=`<line x1="${M.l}" x2="${W-M.r}" y1="${y(ref.y)}" y2="${y(ref.y)}" stroke-dasharray="4 3" style="stroke:var(--bad)"/><text x="${W-M.r}" y="${y(ref.y)-4}" text-anchor="end" style="fill:var(--bad)">${esc(ref.label)}</text>`;
+  const step=Math.ceil(labels.length/8);labels.forEach((l,i)=>{if(i%step===0)s+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle">${esc(l)}</text>`});
+  return svg(H,s)+(series.length>1?legend(series.map(x=>x.name)):'')}
+function hbar(items,{fmt=inr,colorBy}={}){
+  const max=Math.max(...items.map(i=>i.v),1),rowH=26,h=items.length*rowH+8,L=150;let s='';
+  items.forEach((it,i)=>{const w=(W-L-60)*it.v/max,c=it.color||(colorBy?colorBy(it):col(0));
+    s+=`<text class="lbl" x="${L-8}" y="${i*rowH+17}" text-anchor="end">${esc(it.l.length>22?it.l.slice(0,21)+'…':it.l)}</text><rect x="${L}" y="${i*rowH+4}" width="${Math.max(1,w)}" height="${rowH-8}" rx="3" style="fill:${c}" ${tip(it.l+': '+fmt(it.v)+(it.note?' · '+it.note:''))}/><text x="${L+w+6}" y="${i*rowH+17}">${fmt(it.v)}</text>`});
+  return svg(h,s)}
+function donut(items,{fmt=inr,center}={}){
+  const tot=sum(items,i=>i.v),cx=110,cy=100,r=78,r2=50;let a=-Math.PI/2,s='';
+  items.forEach((it,i)=>{const f=it.v/tot,b=a+f*2*Math.PI,big=f>.5?1:0,P=(ang,rr)=>[cx+rr*Math.cos(ang),cy+rr*Math.sin(ang)];
+    const[x1,y1]=P(a,r),[x2,y2]=P(b-1e-4,r),[x3,y3]=P(b-1e-4,r2),[x4,y4]=P(a,r2);
+    s+=`<path d="M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2} L${x3},${y3} A${r2},${r2} 0 ${big} 0 ${x4},${y4}Z" style="fill:${it.color||col(i)}" ${tip(it.l+': '+fmt(it.v)+' ('+pct(f,0)+')')}/>`;a=b});
+  s+=`<text x="${cx}" y="${cy+4}" text-anchor="middle" class="lbl" style="font-size:13px;font-weight:600">${esc(center||'')}</text>`;
+  items.forEach((it,i)=>{s+=`<rect x="235" y="${22+i*24}" width="10" height="10" rx="2" style="fill:${it.color||col(i)}"/><text class="lbl" x="252" y="${31+i*24}">${esc(it.l)}</text><text x="${W-12}" y="${31+i*24}" text-anchor="end">${pct(it.v/tot,0)}</text>`});
+  return svg(200,s)}
+const crore=v=>(v/1e7).toFixed(2)+' Cr';
+/* DSA Central donut (ported from partner-performance.jsx ProductPie): R100 / hole 72, 0.012 rad gaps, elbow leader lines */
+function donutLeader(items,{center='',caption=''}={}){
+  const W=680,H=380,CX=340,CY=190,R=100,HOLE=72,GAP=.012,ELBOW=22,REACH=52,MIN_GAP=36;
+  const total=sum(items,i=>i.v);let a=-Math.PI/2;
+  const sl=items.map((r,i)=>{const share=r.v/total,s=a;a+=share*2*Math.PI;return{r,share,s,e:a,m:(s+a)/2,i}});
+  const at=(rad,t)=>[CX+rad*Math.cos(t),CY+rad*Math.sin(t)];
+  const ring=(s,e)=>{const[p0,q0]=at(R,s+GAP),[p1,q1]=at(R,e-GAP),[p2,q2]=at(HOLE,e-GAP),[p3,q3]=at(HOLE,s+GAP),L=e-s-2*GAP>Math.PI?1:0;return`M${p0} ${q0}A${R} ${R} 0 ${L} 1 ${p1} ${q1}L${p2} ${q2}A${HOLE} ${HOLE} 0 ${L} 0 ${p3} ${q3}Z`};
+  const grp={};sl.forEach(x=>grp[x.i]=`<path d="${ring(x.s,x.e)}" style="fill:var(--d${x.i+1})"><title>${esc(x.r.l)}: ${(x.share*100).toFixed(1)}% · ${crore(x.r.v)}</title></path>`);
+  [1,-1].forEach(side=>{const L=sl.filter(x=>(Math.cos(x.m)>=0?1:-1)===side).sort((p,q)=>Math.sin(p.m)-Math.sin(q.m));let last=-Infinity;const ys=[];
+    L.forEach(x=>{const ey=CY+(R+ELBOW)*Math.sin(x.m);const y=Math.min(H-20,Math.max(ey,last+MIN_GAP,20));last=y;ys.push([x,ey,y])});
+    for(let k=ys.length-2;k>=0;k--)ys[k][2]=Math.min(ys[k][2],ys[k+1][2]-MIN_GAP);
+    ys.forEach(([x,ey,y])=>{const[x0,y0]=at(R+4,x.m),x1=CX+(R+ELBOW)*Math.cos(x.m),x2=CX+side*(R+REACH),tx=x2+side*18,an=side>0?'start':'end',nm=x.r.l.length>22?x.r.l.slice(0,21)+'…':x.r.l;
+      grp[x.i]+=`<polyline points="${x0},${y0} ${x1},${ey} ${x1},${y} ${x2},${y}" fill="none" stroke-width="1" style="stroke:var(--d${x.i+1})"/><rect x="${x2+(side>0?4:-12)}" y="${y-5}" width="8" height="8" rx="2" style="fill:var(--d${x.i+1})"/>`+
+      `<text x="${tx}" y="${y-2}" text-anchor="${an}" style="fill:var(--navy);font-size:14px;font-weight:600">${esc(nm)}</text><text x="${tx}" y="${y+14}" text-anchor="${an}" style="fill:var(--dmute);font-size:12px">${Math.round(x.share*100)}% · ${crore(x.r.v)}</text>`})});
+  return`<svg class="donut" viewBox="0 0 ${W} ${H}" role="img" style="overflow:visible">${sl.map(x=>`<g class="sl">${grp[x.i]}</g>`).join('')}<text x="${CX}" y="${CY-2}" text-anchor="middle" style="fill:var(--navy);font-size:22px;font-weight:700">${esc(center)}</text><text x="${CX}" y="${CY+18}" text-anchor="middle" style="fill:var(--dmute);font-size:12px">${esc(caption)}</text></svg>`}
+function scatter(pts,{xf,yf,xl,yl,refY,refX}){
+  const mx=nice(Math.max(...pts.map(p=>p.x))),Mn=Math.min(0,...pts.map(p=>p.y)),my=nice(Math.max(...pts.map(p=>p.y))),x=sc(0,mx,M.l,W-M.r),y=sc(Mn,my,H-M.b,M.t);let s='';
+  for(let i=0;i<=4;i++){const v=Mn+(my-Mn)*i/4;s+=`<line class="grid" x1="${M.l}" x2="${W-M.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${M.l-6}" y="${y(v)+3}" text-anchor="end">${yf(v)}</text>`}
+  for(let i=0;i<=4;i++){const v=mx*i/4;s+=`<text x="${x(v)}" y="${H-12}" text-anchor="middle">${xf(v)}</text>`}
+  if(refY!=null)s+=`<line x1="${M.l}" x2="${W-M.r}" y1="${y(refY)}" y2="${y(refY)}" stroke-dasharray="4 3" style="stroke:var(--mute)"/>`;
+  if(refX!=null)s+=`<line y1="${M.t}" y2="${H-M.b}" x1="${x(refX)}" x2="${x(refX)}" stroke-dasharray="4 3" style="stroke:var(--bad)"/>`;
+  pts.forEach(p=>{s+=`<circle cx="${x(p.x)}" cy="${y(p.y)}" r="${p.r||6}" style="fill:${p.c||col(0)};opacity:.75" ${tip(p.l)}/>`});
+  s+=`<text x="${W/2}" y="${H}" text-anchor="middle">${esc(xl)}</text><text x="10" y="${H/2}" transform="rotate(-90 10 ${H/2})" text-anchor="middle">${esc(yl)}</text>`;
+  return svg(H+2,s)}
+function heat(rows,cols,mat,fmt=inr){
+  const L=110,cw=(W-L-8)/cols.length,rh=34,max=Math.max(...mat.flat(),1);let s='';
+  cols.forEach((c,j)=>s+=`<text x="${L+j*cw+cw/2}" y="14" text-anchor="middle">${esc(c)}</text>`);
+  rows.forEach((r,i)=>{s+=`<text class="lbl" x="${L-8}" y="${i*rh+40}" text-anchor="end">${esc(r)}</text>`;
+    cols.forEach((c,j)=>{const v=mat[i][j],o=v?.12+.8*v/max:.04,bad=j>0;s+=`<rect x="${L+j*cw+2}" y="${i*rh+22}" width="${cw-4}" height="${rh-4}" rx="4" style="fill:${bad?'var(--bad)':'var(--c1)'};opacity:${o}" ${tip(r+' · '+c+': '+fmt(v))}/><text class="lbl" x="${L+j*cw+cw/2}" y="${i*rh+43}" text-anchor="middle" style="font-size:10px">${v?fmt(v):''}</text>`})});
+  return svg(rows.length*rh+30,s)}
+function waterfall(steps){
+  const tops=[];let run=0;steps.forEach(s=>{if(s.t==='tot'){tops.push([0,s.v]);run=s.v}else{tops.push([run,run+s.v]);run+=s.v}});
+  const lo=Math.min(0,...tops.flat()),hi=nice(Math.max(...tops.flat())),y=sc(lo,hi,H-M.b,M.t),bw=(W-M.l-M.r)/steps.length;let s='';
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;s+=`<line class="grid" x1="${M.l}" x2="${W-M.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${M.l-6}" y="${y(v)+3}" text-anchor="end">${inr(v)}</text>`}
+  steps.forEach((st,i)=>{const[a,b]=tops[i],c=st.t==='tot'?'var(--c1)':st.v>=0?'var(--good)':'var(--bad)';
+    s+=`<rect x="${M.l+i*bw+bw*.15}" y="${y(Math.max(a,b))}" width="${bw*.7}" height="${Math.max(1,Math.abs(y(a)-y(b)))}" rx="2" style="fill:${c}" ${tip(st.l+': '+inr(st.v))}/><text x="${M.l+i*bw+bw/2}" y="${H-10}" text-anchor="middle">${esc(st.l)}</text>`});
+  return svg(H,s)}
+/* ---------- model: recomputed when the sliders move ---------- */
+function model(){
+  const cof=+$('#cof').value/100,shock=+$('#shock').value/100,hair=+$('#hair').value/100,A=D.active,m={cof,shock,hair};
+  m.out=sum(A,l=>l.out);m.cv=sum(A,l=>l.cv);m.interest=sum(D.mS,x=>x.intr);m.fee=sum(D.mS,x=>x.fee);m.pen=sum(D.mS,x=>x.pen);
+  const avgOut=m.out;m.funding=sum(D.mS,(x,i)=>0)+m.out*cof*(10/12);
+  m.stress=A.map(l=>{const e=l.elig*(1+shock),cvs=l.cv*(1+shock);return{l,short:Math.max(0,l.out-e),loss:Math.max(0,l.out-cvs*(1-hair)),ltv:l.out/(cvs||1)}});
+  m.shortN=m.stress.filter(s=>s.short>0).length;m.short=sum(m.stress,s=>s.short);m.el=sum(m.stress,s=>s.loss);
+  m.npa=sum(A.filter(l=>l.dpd>90),l=>l.out);m.sma=sum(A.filter(l=>l.dpd>30&&l.dpd<=90),l=>l.out);
+  m.net=m.interest+m.fee+m.pen-m.funding-m.el;
+  return m}
+/* ---------- card registry ---------- */
+const TABS=[['profit','Profitability'],['risk','Credit & collateral risk'],['collect','Collections & recovery'],['ops','Pipeline & operations'],['map','SAP data map']];
+const CARDS=[];
+const card=(tab,id,title,decision,src,w,fn)=>CARDS.push({tab,id,title,decision,src,w,fn});
+const A=()=>D.active;
+/* PROFITABILITY */
+card('profit','wf','Where the profit goes (YTD)','Is the book earning more than it costs? Move the sliders to see what funding cost or a market fall does to the bottom line.','T004 drawdown rate/amount · T008 dues · T005 fees · T013 history','w12',m=>({h:waterfall([{l:'Interest',v:m.interest},{l:'Fees',v:m.fee},{l:'Penal',v:m.pen},{l:'Cost of funds',v:-m.funding},{l:'Expected loss*',v:-m.el},{l:'Net contribution',v:m.net,t:'tot'}]),
+  so:`Net contribution ${inr(m.net)} on ${inr(m.out)} outstanding = ${pct(m.net/m.out)} yield after funding and stress losses. *Expected loss = what collateral cannot cover after the stressed price move and forced-sale haircut.`}));
+card('profit','inc','Monthly disbursed vs. income earned','Is growth being bought with thin income? Disbursing more without income following means idle or low-yield limits.','T004 DrawdownAmount, CreatedDate · T008 interest flows · T005 fees','',m=>({h:bars(D.mS.map(x=>x.m),[{name:'Disbursed',v:D.mS.map(x=>x.disb),color:'var(--c6)'},{name:'Interest + fees',v:D.mS.map(x=>x.intr+x.fee),color:'var(--c2)'}]),so:'Income lags disbursement by design; a widening gap signals under-priced or under-utilised drawdowns.'}));
+card('profit','prod','Net spread by product (after cost of funds)','Which product earns its capital? Cut, reprice or promote.','T004 ProductType 23A/E/F · InterestRate · DrawdownAmount','',m=>{const rows=Object.keys(PROD).map(k=>{const L=A().filter(l=>l.prod===k),o=sum(L,l=>l.out),y=o?sum(L,l=>l.out*l.rate/100)/o:0;return{l:PROD[k],v:(y-m.cof)*100,o,y}});
+  return{h:hbar(rows.map(r=>({...r,note:'wtd yield '+r.y.toFixed(2)+'% on '+inr(r.o)})),{fmt:v=>v.toFixed(2)+'%',colorBy:r=>r.v<1.5?'var(--bad)':'var(--c2)'}),so:'Red = spread under 1.5% – too thin to absorb a single default.'}});
+card('profit','rate','Pricing vs. risk (rate by current LTV)','Are riskier loans priced higher? Dots high-LTV and low-rate are under-priced.','T004 InterestRate · T001 CollateralValue · TreasuryFlow','',m=>({h:scatter(A().map(l=>({x:l.out/l.cv*100,y:l.rate,r:4+Math.sqrt(l.out)/1100,c:l.dpd>30?'var(--bad)':'var(--c1)',l:`${l.cust.name}: LTV ${(l.out/l.cv*100).toFixed(0)}%, rate ${l.rate}%, ${inr(l.out)}`})),{xf:v=>v.toFixed(0)+'%',yf:v=>v.toFixed(0)+'%',xl:'Current LTV (outstanding ÷ collateral value)',yl:'Interest rate'}),so:'A flat cloud means pricing ignores risk – room to add an LTV-tiered rate card.'}));
+card('profit','cust','Profit vs. exposure by borrower','Which relationships are worth growing and which consume capital?','T001 CustomerCode · T004 · T008 · BP master','',m=>{const by={};A().forEach(l=>{const c=by[l.cust.name]??={n:l.cust.name,o:0,inc:0,dpd:0};c.o+=l.out;c.inc+=l.out*(l.rate/100-m.cof)*.8+l.amt*l.feePct;c.dpd=Math.max(c.dpd,l.dpd)});
+  return{h:scatter(Object.values(by).map(c=>({x:c.o,y:c.inc,r:6,c:c.dpd>30?'var(--bad)':'var(--c2)',l:`${c.n}: exposure ${inr(c.o)}, net income ${inr(c.inc)}, worst DPD ${c.dpd}`})),{xf:inr,yf:inr,xl:'Exposure',yl:'Net income',refY:0}),so:'Large exposure with low or negative income, or red (DPD>30), is the first list to review.'}});
+card('profit','fee','Fee income mix','Are fees diversified, or reliant on one-off processing fees?','T005 FlowType · Amount · BelongsTo','',m=>({h:donut(FEES.map(([l,f])=>({l,v:m.fee*f})),{center:inr(m.fee)}),so:'Processing fees are one-off; renewal and pledge fees recur and signal stickiness.'}));
+/* RISK */
+card('risk','stress','Stress test: loans in margin shortfall','How big a market fall can the book take before margin calls start? Slider changes this live.','T003 Quantity/LtvPct/CollateralValue · T008 outstanding','',m=>{const pts=[];for(let s=0;s<=40;s+=4){const e=A().filter(l=>l.out>l.elig*(1-s/100)).length;pts.push(e)}
+  return{h:line(pts.map((_,i)=>'-'+i*4+'%'),[{name:'Loans in shortfall',v:pts,color:'var(--c5)'}],{fmt:v=>Math.round(v)}),so:`At ${(m.shock*100).toFixed(0)}%: ${m.shortN} of ${A().length} loans short, shortfall ${inr(m.short)}, expected loss after haircut ${inr(m.el)}.`}});
+card('risk','ltv','Current LTV distribution','How much of the book sits near the edge of its eligible limit?','T008 outstanding ÷ T003 collateral value','',m=>{const b=[0,30,40,50,60,70,80,200],lab=['<30','30–40','40–50','50–60','60–70','70–80','>80'],c=lab.map((_,i)=>sum(A().filter(l=>{const v=l.out/(l.cv*(1+m.shock))*100;return v>=b[i]&&v<b[i+1]}),l=>l.out));
+  return{h:bars(lab,[{name:'Outstanding',v:c,color:'var(--c1)'}]),so:'Bars right of 60% are where a modest drop forces a margin call (reflects the stress slider).'}});
+card('risk','conc','Borrower concentration (Top 10)','Is any single customer large enough to hurt us?','T001 CustomerCode · outstanding','dsa',m=>{const by={};A().forEach(l=>by[l.cust.name]=(by[l.cust.name]||0)+l.out);const r=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,10);const hhi=sum(Object.values(by),v=>(v/m.out*100)**2);
+  return{h:hbar(r.map(([l,v])=>({l,v,note:pct(v/m.out)+' of book'}))),so:`Top 5 = ${pct(sum(r.slice(0,5),x=>x[1])/m.out,0)} of book. HHI ${hhi.toFixed(0)} (${hhi>1500?'concentrated':'diversified'}).`}});
+card('risk','secconc','Collateral Concentration (Top 10)','Is the book secretly one stock? A single fall would hit every loan.','T003 Security (ISIN) · Quantity · T002 LTV · price','dsa',m=>{const by={};A().forEach(l=>l.lines.forEach(x=>{const s=by[x.sec.name]??={v:0,ltv:x.sec.ltv,vol:x.sec.vol};s.v+=x.value}));const r=Object.entries(by).sort((a,b)=>b[1].v-a[1].v).slice(0,10),tot=sum(r,x=>x[1].v);
+  return{h:donutLeader(r.map(([l,s])=>({l,v:s.v})),{center:crore(tot),caption:'Collateral Value'}),so:`Top 3 securities hold ${pct(sum(r.slice(0,3),x=>x[1].v)/tot,0)} of pledged value. A fall in ${r[0][0]} alone moves ${pct(r[0][1].v/tot,0)} of the collateral pool.`}});
+card('risk','run','Margin-monitor trend (75 days)','Are daily margin runs catching shortfall early enough?','collateral-monitoring.json runs → counts.shortfall / sufficient (from T001/T003)','',m=>({h:line(D.days.map(x=>'D'+x.d),[{name:'Loans in shortfall',v:D.days.map(x=>x.c),color:'var(--c5)'}],{fmt:v=>Math.round(v),area:true}),so:'Spikes follow index drops; the gap between spike and resolution is your real exposure window.'}));
+card('risk','dpd','Dues ageing × product','Where is overdue money, and how fast is it turning into a loss (NPA)?','T008 ZdueDate/Zamt/ZaAmt · TreasuryFlow due dates','dsa',m=>{const bk=[[0,0],[1,30],[31,60],[61,90],[91,999]],cols=['Current','1–30','31–60','61–90','90+'];const mat=Object.keys(PROD).map(k=>bk.map(([a,b])=>sum(A().filter(l=>l.prod===k&&l.dpd>=a&&l.dpd<=b),l=>l.out)));
+  return{h:heat(Object.values(PROD),cols,mat),so:`SMA (31–90 DPD) ${inr(m.sma)} · NPA (90+) ${inr(m.npa)} = ${pct(m.npa/m.out)} of book.`}});
+card('risk','mat','Maturity ladder (next 12 months)','Will repayments land when we need liquidity, or is there a refinancing cliff?','T004 EndDate · outstanding','',m=>{const c=MON.map((_,i)=>sum(A().filter(l=>((l.mo+l.tenure)%12)===i),l=>l.out));return{h:bars(['Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov'],[{name:'Maturing',v:c,color:'var(--c4)'}]),so:'Plan renewals/funding ahead of the tallest bars.'}});
+/* COLLECTIONS */
+card('collect','alloc','Where receipts go','Are customers paying principal or only keeping interest current?','T013 allocation history · T008 flow types (1110/1130 principal, 1200 interest)','',m=>({h:donut(D.alloc.map(([l,f])=>({l,v:(m.interest+m.fee+m.pen)*f*1.3})),{center:'Receipts'}),so:'Low principal share means evergreening; watch for borrowers paying interest from fresh drawdowns.'}));
+card('collect','recst','Receipt processing health','Money received but not allocated earns nothing and annoys customers.','T007 Zstatus · ZbAmt · T008','',m=>({h:hbar(Object.entries(D.rec).map(([l,v])=>({l,v,color:l==='Approved'?'var(--c2)':l==='Pending'?'var(--c3)':'var(--c5)'})),{fmt:v=>v}),so:'Pending receipts are unallocated cash; refunds are failed or duplicate payments to investigate.'}));
+card('collect','sale','Collateral-sale outcomes','When we must sell, do we recover the loan? Gap = loss.','T019 LasSale/LasSaleLine: OsAmount, GrossAmount, NetAmount, SaleRate','',m=>{const L=D.sales.filter(s=>['05','06'].includes(s.status));return{h:scatter(D.sales.map(s=>({x:s.os,y:s.net-s.os,r:7,c:s.net<s.os?'var(--bad)':'var(--c2)',l:`${s.loan.cust.name}: owed ${inr(s.os)}, net sale ${inr(s.net)} → ${inr(s.net-s.os)}`})),{xf:inr,yf:inr,xl:'Outstanding at sale',yl:'Net proceeds − owed',refY:0}),so:`${L.length} sales completed; realised loss ${inr(sum(D.sales,s=>s.loss))}. Below the line means the margin buffer was not enough.`}});
+card('collect','funnel','Margin-call escalation funnel','How often does a shortfall end in a forced sale? Fewer sales = lower loss.','collateral-monitoring counts (shortfall/resolved/failed) · T019 statuses','',m=>({h:hbar([{l:'Shortfall detected',v:60,color:'var(--c3)'},{l:'Customer topped up',v:41,color:'var(--c2)'},{l:'No response (3 days)',v:19,color:'var(--c5)'},{l:'Sale raised (T019)',v:9,color:'var(--c5)'},{l:'Sold & settled',v:6,color:'var(--c6)'}],{fmt:v=>v}),so:'Faster first contact lifts the top-up rate – cheaper than any sale.'}));
+card('collect','salest','Sale-of-securities pipeline','Are forced sales getting stuck between decision and settlement?','T019 Status 01–10','',m=>{const n=Object.entries({'Raised':'01','Transferred':'04','Sale raised':'09','Sale initiated':'10','Sold':'05','Settled':'06','Rejected':'07'}).map(([l,c])=>({l,v:D.sales.filter(s=>s.status===c).length}));return{h:hbar(n,{fmt:v=>v,colorBy:it=>it.l==='Rejected'?'var(--c5)':'var(--c1)'}),so:'Open sale requests carry price risk while they wait; target same-day progression.'}});
+card('collect','clos','Loan closure speed','Slow closures lock customers’ securities and our capacity.','T021 ZinitOn / ZclosedOn · step status Pledge/Sale/Letter/CIBIL','',m=>{const st=['pledge','sale','letter','cibil'],lab=['TPI unpledge','Sale','Letter','CIBIL'],avg=st.map(s=>sum(D.clos,c=>c.steps[s])/D.clos.length);return{h:bars(lab,[{name:'Avg days',v:avg,color:'var(--c4)'}],{fmt:v=>v.toFixed(1)+'d'}),so:`Avg ${(sum(D.clos,c=>c.days)/D.clos.length).toFixed(1)} days to close; the tallest step is the one to automate first.`}});
+/* OPERATIONS */
+/* Application pipeline - commented out per request
+card('ops','pipe','Sanction pipeline & approval rate','Is the funnel healthy, and where do good deals fall out?','T001 Status (03 reject, 04 return, approved) · CreatedDate/ChangedDate','',m=>({h:donut(Object.entries(D.apps).map(([l,v],i)=>({l,v,color:['var(--c2)','var(--c3)','var(--c4)','var(--c5)'][i]})),{fmt:v=>v,center:Object.values(D.apps).reduce((a,b)=>a+b)+' apps'}),so:'Approval rate '+pct(38/64,0)+'. Returned = rework cost; push KYC/collateral checks to the maker form.'}));
+*/
+card('ops','tat','Approval turnaround','Slow approvals lose borrowers to competitors.','T001 CreatedDate → ChangedDate','',m=>{const b=[1,2,3,4,5,6,7,8,9,10,11].map(d=>D.appDays.filter(x=>x===d).length);return{h:bars(b.map((_,i)=>i+1+'d'),[{name:'Applications',v:b,color:'var(--c1)'}],{fmt:v=>v}),so:'Median ~'+[...D.appDays].sort((a,b)=>a-b)[32]+' days; the long tail is where deals leak.'}});
+card('ops','rej','Why applications fail','Fix the top reasons upstream to reduce wasted effort.','T001 Remark (reject/return reason)','',m=>({h:hbar(D.rej.map(([l,v])=>({l,v})),{fmt:v=>v}),so:'Reasons come from the checker remark field; make them a pick-list so this chart is reliable.'}));
+card('ops','util','Sanction utilisation','Unused sanction earns nothing yet reserves capacity.','T001 RequestedAmount vs T004 DrawdownAmount','',m=>{const u=A().map(l=>l.out/l.sanc),b=[0,.2,.4,.6,.8,1.01],lab=['<20%','20–40%','40–60%','60–80%','80%+'];return{h:bars(lab,[{name:'Facilities',v:lab.map((_,i)=>u.filter(x=>x>=b[i]&&x<b[i+1]).length),color:'var(--c2)'}],{fmt:v=>v}),so:`Idle sanction ${inr(sum(A(),l=>l.sanc-l.out))} – candidates for limit reduction or a re-pricing conversation.`}});
+card('ops','paym','Disbursement payment backlog','Flows approved but not paid delay customers and block interest start.','Payment Monitor: PaymentMonitor Amount, DueDate, ClearingDocument','',m=>({h:bars(['0–1d','2–3d','4–6d','7d+'],[{name:'To be posted',v:D.pay.toPost.map(x=>x[1]),color:'var(--c5)'},{name:'Posted',v:D.pay.posted.map(x=>x[1]),color:'var(--c2)'}]),so:'The red bars older than 3 days are SLA breaches.'}));
+card('ops','prepay','Prepayments & lost interest','Do customers refinance away early? Prepayment fees should offset foregone interest.','T014 ZprepayType · ZexcessAmt · ZeffDate','',m=>({h:bars(MON,[{name:'Full',v:MON.map((_,i)=>ri(0,2)),color:'var(--c4)'},{name:'Partial',v:MON.map((_,i)=>ri(1,5)),color:'var(--c1)'}],{stack:true,fmt:v=>Math.round(v)}),so:'A rising full-prepay count signals competitor pricing – check rates on the “Pricing vs risk” chart.'}));
+/* Scope: only these visuals are shown. Add ids here (or set to null) to bring the rest of the showcase back. */
+const SHOW=new Set(['conc','secconc','dpd']);
+/* ---------- SAP map ---------- */
+const MAP=[['ZFS_SD_LASSANCTION','T001/T003','Status, RequestedAmount, LtvPct, CollateralValue, MaxLoanAmount, StartDate/EndDate, CustomerCode, PenalInterest, per-line Security/Quantity/CollateralValue','Pipeline, rejection reasons, concentration, LTV, utilisation'],
+['ZFS_SD_LASDRAWDOWN','T004','DrawdownAmount, InterestRate, ProductType, InterestCategory/Frequency, Status, TransactionNo','Yield, product spread, disbursement trend, pricing'],
+['ZAPI_FS_LAS_WEB_T008_O4','T008','Zamt/ZaAmt flows, ZdueDate, ZflowDesc, ZrecNo','Ageing, DPD/NPA, principal vs interest repaid'],
+['ZAPI_FS_LAS_WEB_T013_O4','T013','ReceiptID, ZallcDate, ZaAmt, Zflow','Where receipts go, collection cadence'],
+['ZAPI_FS_LAS_WEB_T007_O4','T007','Amount, ZbAmt, Zstatus, ZrefundAmt, UtrType','Receipt health, unallocated cash'],
+['ZAPI_FS_LAS_WEB_T005_O4','T005','FlowType, Amount, Direction, FeesDate','Fee mix and income'],
+['ZFS_SD_LASPREPAY','T014','ZprepayType, ZexcessAmt, ZeffDate','Prepayments'],
+['ZAPI_FS_LAS_WEB_T019_O4','T019/T020','Status 01–10, OsAmount, NetAmount, GrossAmount, SaleRate, Shortfall, Reason','Sale outcomes, recovery, escalation'],
+['ZFS_SD_LASCLOSURE','T021/T022','Zstatus, Pledge/Sale/Letter/Cibil step status & timestamps','Closure speed'],
+['ZFS_SB_PAYMENTMONITOR_O4_API','TRM flows','Amount, DueDate, ClearingDocument, PaymentRequest','Payment backlog'],
+['ZFS_SD_TRMSECCLASS','VWPANLA + T002','Security class, ISIN, LTV','LTV caps, security concentration'],
+['API_BUSINESS_PARTNER','BUT000','Customer name, type','Borrower grouping'],
+['data/collateral-monitoring.json','local runs','counts.sufficient/shortfall/resolved, per loan outstanding vs eligible','Daily margin trend'],
+['data/limit-monitoring.json','local runs','updatedMaxLoan vs sanctionAmount','Limit headroom']];
+const GAPS=['Cost of funds / funding deals – not in LAS, entered as a slider; connect TRM borrowing deals for true margin','Market prices & history – needed for real volatility, VaR and days-to-liquidate','Opex, provisioning and write-offs – to turn contribution into net profit','Customer credit scores / CIBIL values – only the closure step status is recorded','Margin-call outcomes per call – only run-level counts are stored'];
+/* ---------- render ---------- */
+function render(){
+  const m=model();
+  $('#vCof').textContent=(m.cof*100).toFixed(1)+'%';$('#vShock').textContent=(m.shock*100).toFixed(0)+'%';$('#vHair').textContent=(m.hair*100).toFixed(0)+'%';
+  $('#kpis').innerHTML=[['Outstanding',inr(m.out),A().length+' active loans'],['Net contribution',inr(m.net),pct(m.net/m.out)+' on book'],['Wtd yield',(sum(A(),l=>l.out*l.rate)/m.out).toFixed(2)+'%','spread '+(sum(A(),l=>l.out*l.rate)/m.out-m.cof*100).toFixed(2)+'%'],['Overdue 90+ (NPA)',inr(m.npa),pct(m.npa/m.out)],['Stress shortfall',inr(m.short),m.shortN+' loans at '+(m.shock*100).toFixed(0)+'%'],['Expected loss',inr(m.el),'after '+(m.hair*100).toFixed(0)+'% haircut'],['Collateral cover',(m.cv/m.out).toFixed(2)+'×',pct(m.out/m.cv,0)+' avg LTV']].map(k=>`<div class="kpi"><small>${k[0]}</small><strong>${k[1]}</strong><br><em>${k[2]}</em></div>`).join('');
+  CARDS.forEach(c=>{const r=c.fn(m),el=document.getElementById('c_'+c.id);el.querySelector('.chart').innerHTML=r.h;el.querySelector('.so').textContent=r.so});
+}
+function boot(){
+  if(SHOW){CARDS.splice(0,CARDS.length,...CARDS.filter(c=>SHOW.has(c.id)));TABS.splice(0,TABS.length,...TABS.filter(t=>t[0]==='map'||CARDS.some(c=>c.tab===t[0])));$('.assump').style.display=$('#kpis').style.display='none'}
+  $('#nav').innerHTML=TABS.map(([k,l],i)=>`<button data-t="${k}" class="${i?'':'on'}">${l}</button>`).join('');
+  $('#tabs').innerHTML=TABS.map(([k],i)=>`<section class="tab ${i?'':'on'}" id="t_${k}">${k==='map'?`<div class="card w12" style="grid-column:auto"><h3>Where every number comes from</h3><p class="dec">Each service below is configured in <code>config/sap-services.json</code> and read per request – LAS stores nothing itself.</p><table><tr><th>SAP service</th><th>Table</th><th>Fields used</th><th>Powers</th></tr>${MAP.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table><h3 style="margin-top:18px">Not in SAP today (would unlock more)</h3><ul>${GAPS.map(g=>`<li>${esc(g)}</li>`).join('')}</ul></div>`:`<div class="grid">${CARDS.filter(c=>c.tab===k).map(c=>`<div class="card ${c.w}" id="c_${c.id}"><h3>${c.title}</h3><p class="dec"><b>Decision:</b> ${c.decision}</p><div class="chart"></div><p class="so"></p><div class="src">${esc(c.src)}</div></div>`).join('')}</div>`}</section>`).join('');
+  $('#nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t_'+t))};
+  ['cof','shock','hair'].forEach(i=>$('#'+i).oninput=render);
+  const tp=$('#tip');document.addEventListener('mousemove',e=>{const t=e.target.closest?.('[data-tip]');if(t){tp.style.display='block';tp.textContent=t.dataset.tip;tp.style.left=Math.min(e.clientX+12,innerWidth-270)+'px';tp.style.top=e.clientY+14+'px'}else tp.style.display='none'});
+  render();
+}
+boot();
+</script>
+</body>
+</html>

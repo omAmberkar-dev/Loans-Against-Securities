@@ -385,20 +385,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  /* 75% of the former 30px, in rem so it scales with the root font size (human, 2026-11-17). */
+  width: 1.4rem;
+  height: 1.4rem;
   flex: none;
-  border-radius: 9px;
-  background: var(--cq-avatar-bg);
-  color: var(--cq-avatar);
-  font-size: 12px;
+  border-radius: 50%;
+  /* A soft tint with a blue icon, not a solid block (human, 2026-11-17: the filled tile looked heavy). */
+  background: var(--primary-soft);
+  color: var(--blue);
+  font-size: 0.625rem;
   font-weight: 700;
 }
+/* The generic business icon, thin-stroked, 58% of the tile (human, 2026-11-17). */
+.cq-avatar > svg {
+  width: 58%;
+  height: 58%;
+  stroke-width: 1.75;
+}
 .cq-avatar.large {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  font-size: var(--text-lg);
+  width: 2.0625rem;
+  height: 2.0625rem;
+  border-radius: 50%;
+  font-size: 0.8438rem;
 }
 
 /* Status badge */

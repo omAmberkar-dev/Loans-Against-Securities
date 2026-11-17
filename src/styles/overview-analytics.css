@@ -1,0 +1,214 @@
+/* Overview analytics: borrower bars, DSA-style collateral donut, ageing × product grid. */
+.oa-donut-card,
+.oa-heat-wrap {
+  --oa-1: #1769e8;
+  --oa-2: #267448;
+  --oa-3: #8a641c;
+  --oa-4: #1766a8;
+  --oa-5: #a52a24;
+  --oa-6: #0e8a9a;
+  --oa-7: #6b46c1;
+  --oa-8: #c2410c;
+  --oa-9: #be185d;
+  --oa-10: #5b708c;
+  --oa-ink: #0b2b52;
+  --oa-mute: #5b708c;
+}
+:root[data-theme="dark"] .oa-donut-card {
+  --oa-1: #4fa9f0;
+  --oa-2: #5fd39b;
+  --oa-3: #f0b866;
+  --oa-4: #7cc0f8;
+  --oa-5: #f3a49b;
+  --oa-6: #5fd0dc;
+  --oa-7: #b9a2f0;
+  --oa-8: #f59a6b;
+  --oa-9: #f08ab8;
+  --oa-10: #a9c2dd;
+  --oa-ink: #e6eef8;
+  --oa-mute: #a9c2dd;
+}
+/* An empty, error or waiting message sits in the middle of its card, across and down: the card
+   is a column, so the message takes the room between the header and the footer. */
+.panel > .oa-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  text-align: center;
+}
+
+/* Borrower concentration */
+.oa-bars {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  display: grid;
+  gap: 8px;
+}
+.oa-bars li {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-md);
+}
+.oa-name {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oa-track {
+  height: 14px;
+  background: var(--chart-track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.oa-track i {
+  display: block;
+  height: 100%;
+  background: var(--chart-1);
+  border-radius: 4px;
+}
+.oa-bars b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.oa-bars small {
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+/* Collateral donut (DSA Central's design) */
+.oa-donut {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  padding: var(--space-2) var(--space-5) var(--space-4);
+  box-sizing: border-box;
+}
+.oa-fill {
+  fill: var(--oa);
+}
+.oa-leader {
+  fill: none;
+  stroke: var(--oa);
+  stroke-width: 1;
+}
+.oa-label {
+  fill: var(--oa-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.oa-sub {
+  fill: var(--oa-mute);
+  font-size: 12px;
+}
+.oa-total {
+  fill: var(--oa-ink);
+  font-size: 22px;
+  font-weight: 700;
+}
+.oa-solo {
+  fill: none;
+  stroke: var(--oa-1);
+}
+.oa-slice {
+  transition: opacity 0.15s;
+  cursor: pointer;
+}
+.oa-donut:hover .oa-slice {
+  opacity: 0.4;
+}
+.oa-donut:hover .oa-slice:hover {
+  opacity: 1;
+}
+
+/* Ageing × product */
+.oa-heat-wrap {
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-5);
+}
+.oa-heat {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: var(--text-md);
+}
+.oa-heat th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.oa-heat thead th:not(:first-child) {
+  text-align: center;
+}
+.oa-heat tbody th,
+.oa-heat tfoot th {
+  color: var(--text-primary);
+}
+.oa-heat td {
+  text-align: center;
+  padding: 9px 8px;
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--chart-1) calc(var(--k, 0) * 100%), transparent);
+}
+.oa-heat td.late {
+  background: color-mix(in srgb, var(--chart-4) calc(var(--k, 0) * 100%), transparent);
+}
+.oa-heat td:not([style]),
+.oa-heat tfoot td,
+.oa-heat td.total {
+  background: none;
+  font-weight: 600;
+}
+.oa-heat tfoot td,
+.oa-heat tfoot th {
+  border-top: 1px solid var(--divider);
+}
+.oa-heat td.dark {
+  color: #fff;
+}
+.oa-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: stretch;
+}
+/* Same height side by side: the shorter card's content spreads to fill it, its footer stays at the bottom. */
+.oa-grid-2 > .panel {
+  margin-bottom: var(--space-6);
+  display: flex;
+  flex-direction: column;
+}
+.oa-grid-2 > .panel > .panel-summary {
+  margin-top: auto;
+}
+.oa-grid-2 .oa-bars {
+  flex: 1;
+  align-content: space-evenly;
+}
+.oa-grid-2 .oa-donut {
+  flex: 1;
+  min-height: 0;
+  max-height: 460px;
+  margin: auto 0;
+}
+@media (max-width: 1100px) {
+  .oa-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .oa-bars li {
+    grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) 84px;
+  }
+}

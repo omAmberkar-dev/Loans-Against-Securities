@@ -4,7 +4,7 @@
  * application only once TPI holds every line Pledged (src/utils/pledging.js).
  */
 import React, { useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Info, Send } from "lucide-react";
 import { initiatePledging } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
@@ -86,15 +86,10 @@ export function InitiatePledgingButton({ p, onDone }) {
 export const tpiLineOf = (view, line) =>
   view.lines.find((l) => String(l.security ?? "").trim().replace(/^0+(?=\d)/, "") === String(line.securityClass || line.securityId || "").trim().replace(/^0+(?=\d)/, ""));
 
-/*
- * The pledging summary inside the application's merged "Collateral & pledging (TPI)" section
- * (human, 2026-11-09: "collateral and collateral pledging (TPI) can we merge and have a compact no
- * scroll view"): TPI's status for the application and what it means, when it was submitted and
- * pledged, and the maker's Initiate Pledging. The lines' own TPI status and demat number are
- * columns of the collateral table (proposal.jsx), so no second table repeats the collateral.
- */
-export function PledgingSummary({ p, error }) {
-  const { data, maker } = useWorkspace();
+/* The section heading, with a small info icon whose tooltip says when the application was submitted to TPI,
+   pledged, and when TPI was last read (human, 2026-11-17). Without any of those, the heading alone. */
+export function PledgingHeading({ p }) {
+  const { data } = useWorkspace();
   const view = pledgingOf(p, data.pledging);
   const when = [
     view.submittedAt && `Submitted to TPI ${dateTime(view.submittedAt)}`,
@@ -103,11 +98,27 @@ export function PledgingSummary({ p, error }) {
   ].filter(Boolean);
   return (
     <>
-      <div className="detail-heading">
-        <PledgingBadge view={view} />
-        <span>{pledgingNote(view)}</span>
-      </div>
-      {when.length > 0 && <p className="muted pledging-when">{when.join(" · ")}</p>}
+      Collateral &amp; Pledging (TPI)
+      {when.length > 0 && (
+        <span className="info-tip" tabIndex={0} role="img" aria-label={when.join(". ")} data-tip={when.join(" · ")}>
+          <Info size={15} aria-hidden="true" />
+        </span>
+      )}
+    </>
+  );
+}
+
+/*
+ * The pledging part of the application's merged "Collateral & Pledging (TPI)" section (human, 2026-11-09:
+ * "merge and have a compact no scroll view"): a refusal of the first Initiate, and the maker's Initiate
+ * Pledging. TPI's status and what it means are no longer narrated above the lines (human, 2026-11-17): each
+ * line's own TPI status and demat number are columns of the collateral table (proposal.jsx).
+ */
+export function PledgingSummary({ p, error }) {
+  const { data, maker } = useWorkspace();
+  const view = pledgingOf(p, data.pledging);
+  return (
+    <>
       {error && (
         <div className="error" role="alert">
           The application is saved in SAP (Request Id {alphaOut(p.sapSrNo)}), but collateral pledging was not initiated: {error}

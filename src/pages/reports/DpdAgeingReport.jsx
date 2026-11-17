@@ -71,6 +71,7 @@ import {
   CustomerChart,
   UNCLASSIFIED,
 } from "./DpdCharts.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* A real calendar date "YYYY-MM-DD", or "". The report is as of any date (human, 2026-11-05),
    no longer only a month end. */
@@ -339,9 +340,9 @@ export function DpdAgeingReport() {
   ].filter(Boolean);
   // Until there is a report, one panel under the selection says why there is none.
   const waiting = run.loading ? (
-    <p className="panel-note dpd-body">
-      <Loader label="Loading" /> Reading the disbursements' dues from SAP…
-    </p>
+    <div className="dpd-body">
+      <Skeleton variant="table" rows={5} label="Reading the disbursements' dues from SAP" />
+    </div>
   ) : run.error ? (
     <div className="dpd-body">
       <p className="error" role="alert">

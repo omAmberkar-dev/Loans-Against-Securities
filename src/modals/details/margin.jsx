@@ -42,7 +42,7 @@ export function marginDetail(workspace) {
         Restore cover with a repayment or additional eligible pledge. Sale
         instructions become available after the configured cure period.
       </div>
-      <h3 className="section-label">Indicative sale quantities</h3>
+      <h3 className="section-label">Indicative Sale Quantities</h3>
       <p className="muted">
         Based on current local prices and the collateral value released.
         Each row estimates selling that security alone, before broker fees

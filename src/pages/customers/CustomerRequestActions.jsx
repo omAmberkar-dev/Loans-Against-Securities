@@ -9,10 +9,9 @@
  */
 import React, { useState } from "react";
 import { Modal } from "../../components/Modal.jsx";
-import { AlertTriangle, RotateCcw, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, Building2, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
-import { initials } from "./cqShared.jsx";
 
 /* Drawn at the end of <body> (a portal), like every dialog (components/Modal.jsx): inside
    the page it sat under the page's own layers, which painted over it and took its clicks.
@@ -205,7 +204,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
       >
         <div className="cq-modal-body">
           <div className="cq-modal-customer">
-            <span className="cq-avatar large">{initials(request.name)}</span>
+            <span className="cq-avatar large"><Building2 aria-hidden="true" /></span>
             <div>
               <p>Customer request</p>
               <h4>{request.name}</h4>

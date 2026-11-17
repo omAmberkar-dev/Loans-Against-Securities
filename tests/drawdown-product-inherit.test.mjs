@@ -30,7 +30,7 @@ const load = async () => {
     write: false,
     format: "esm",
     platform: "node",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
     define: { "process.env.NODE_ENV": '"test"' },
     logLevel: "silent",

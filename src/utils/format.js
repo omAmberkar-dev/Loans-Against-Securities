@@ -97,3 +97,33 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/,
   ISO_STAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
 export const dateText = (v) =>
   typeof v !== "string" ? v : ISO_DATE.test(v.trim()) ? date(v.trim()) : ISO_STAMP.test(v) ? dateTime(v.replace(" ", "T")) : v;
+
+/*
+ * Title Case for a heading (human, 2026-11-17: "all headers in all boxes must follow Title Case"): each word
+ * starts with a capital, except the short joining words (a, an, and, as, at, but, by, for, in, nor, of, on,
+ * or, per, the, to, via, vs) that are not the first or last word. A word that already has a capital after
+ * its first letter, or a digit (SAP, TPI, LTV, 20A, iPhone), is left as written. Hyphenated words
+ * are cased part by part. Anything but text is returned as it is.
+ */
+const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "per", "the", "to", "via", "vs"]);
+export function titleCase(value) {
+  if (typeof value !== "string") return value;
+  const parts = value.split(/(\s+)/);
+  const words = parts.map((p, i) => (/\S/.test(p) ? i : -1)).filter((i) => i >= 0);
+  const first = words[0],
+    last = words[words.length - 1];
+  const raise = (w) => w.replace(/^([^A-Za-z]*)([a-z])/, (m, lead, c) => lead + c.toUpperCase());
+  return parts
+    .map((p, i) => {
+      if (!/\S/.test(p) || /[A-Z]/.test(p.slice(1)) || /\d/.test(p)) return p;
+      return p
+        .split("-")
+        .map((piece, k, all) => {
+          const bare = piece.replace(/[^A-Za-z]/g, "").toLowerCase();
+          const edge = (i === first && k === 0) || (i === last && k === all.length - 1);
+          return !edge && SMALL_WORDS.has(bare) ? piece : raise(piece);
+        })
+        .join("-");
+    })
+    .join("");
+}

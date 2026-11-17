@@ -15,7 +15,8 @@
  */
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/inter";
+// import "@fontsource-variable/inter";
+import "@fontsource-variable/host-grotesk";
 // The design system (the reference UI): tokens first (every colour, radius and space),
 // then the layers; then the LAS-only screens' sheets, which read the same tokens.
 import "./styles/tokens.css";

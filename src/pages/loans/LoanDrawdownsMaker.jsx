@@ -6,7 +6,6 @@
  * each Drawdown Request ID opens that drawdown's detail.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader } from "../../components/Loader.jsx";
 import { Tabs, inStatusTab } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
@@ -17,6 +16,7 @@ import { statusOf } from "./loanRules.js";
 import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
 import { drawdownBlock, sanctionDrawdownProduct } from "../../utils/productTypes.js";
 import "./loans.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 export function LoanDrawdownsMaker() {
   const { data, reload, setModal, setNotice } = useWorkspace();
@@ -137,9 +137,7 @@ export function LoanDrawdownsMaker() {
             {error}
           </div>
         ) : !facilities ? (
-          <p className="ld-busy">
-            <Loader label="Loading facilities" /> Loading facilities…
-          </p>
+          <Skeleton variant="table" rows={5} label="Loading facilities" />
         ) : (
           <DrawdownWorkbench rows={rows} onDrawdown={startDrawdown} onFacility={openFacility} />
         )}

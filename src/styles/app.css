@@ -132,11 +132,11 @@
 }
 .splash-mark i:nth-child(1) {
   --bar: var(--red);
-  --to: 5em;
+  --to: 3.5em;
 }
 .splash-mark i:nth-child(2) {
   --bar: var(--yellow);
-  --to: 3em;
+  --to: 2.75em;
 }
 .splash-mark i:nth-child(3) {
   --bar: var(--green);

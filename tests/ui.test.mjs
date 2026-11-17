@@ -15,7 +15,7 @@ const appBundle = () =>
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [
       {
         name: "omit-styles",

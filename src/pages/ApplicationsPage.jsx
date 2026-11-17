@@ -27,6 +27,7 @@ import { ADDED_STATE, addedCollateral, isPledged, lineStatusText, lineTone, pled
 import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
+import { Skeleton } from "../components/Skeleton.jsx";
 /*
  * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
  * checker), Approved (02), Reversed (04, pushed back to the maker to edit and resubmit) and
@@ -332,7 +333,7 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
             {error}
           </div>
         ) : !result ? (
-          <p>Loading sanctions…</p>
+          <Skeleton variant="table" rows={6} label="Loading sanctions" />
         ) : (
           <Table
             cols={keepTransactions ? keptSanctionCols : sanctionCols}

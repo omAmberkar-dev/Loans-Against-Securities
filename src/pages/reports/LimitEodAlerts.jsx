@@ -11,9 +11,9 @@ import { BellRing, RefreshCw } from "lucide-react";
 import { getLimitMonitoringEod, runLimitMonitoringEod } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { date, num } from "../../utils/format.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const DAY_STATUS = { captured: "Captured", noMarket: "No market (weekend / holiday)", failed: "Failed" };
 const at = (iso) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\//g, "-") : "");
@@ -50,7 +50,7 @@ export function LimitEodAlerts() {
     }
   }
   if (error) return <p className="notice amber">The end-of-day alerts could not be loaded: {error}</p>;
-  if (!view) return <p className="panel-note"><Loader label="Loading" /> Loading the end-of-day alerts…</p>;
+  if (!view) return <Skeleton variant="table" rows={4} label="Loading the end-of-day alerts" />;
   // An answer without the check's shape (an older server): nothing to show, never a broken page.
   if (!view.config || !Array.isArray(view.days) || !Array.isArray(view.alerts)) return null;
   const c = view.config;

@@ -84,7 +84,7 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
       <section className="panel">
         <header className="panel-head">
           <div>
-            <h3>FACILITY RECORDS</h3>
+            <h3>Facility Records</h3>
           </div>
         </header>
         <Table

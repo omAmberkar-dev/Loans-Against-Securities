@@ -28,6 +28,7 @@ import { indian } from "../utils/amount.js";
 import { isinCheckDigitWarning, isinProblem } from "../utils/isin.js";
 import { PartnerLink } from "./loans/trm-deal/PartnerLink.jsx";
 import { date, num } from "../utils/format.js";
+import { Skeleton } from "../components/Skeleton.jsx";
 
 /* SAP's LongName holds 60 characters. Its required 15-character ShortName is not asked
    for: the server takes it from the long name, as the DS4 classes carry it. */
@@ -268,7 +269,7 @@ export function CollateralMasterPage() {
             {error}
           </div>
         ) : !result ? (
-          <p>Loading collateral master records…</p>
+          <Skeleton variant="table" rows={6} label="Loading collateral master records" />
         ) : (
           <Table
             cols={cols}

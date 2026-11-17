@@ -24,7 +24,8 @@ import {
   noDuesFileName,
 } from "../../pages/closure/closureDocuments.js";
 import { CLOSURE_STATUS, CLOSURE_STEPS, closureEligibility, closureProgress, closureTone, isOpenClosure, noteOf, stepOf, stepTone } from "../../utils/closure.js";
-import { date } from "../../utils/format.js";
+import { date, num } from "../../utils/format.js";
+import { Table } from "../../components/Table.jsx";
 import { details, section } from "./detailsGrid.jsx";
 
 const today = () => {
@@ -233,6 +234,39 @@ export function ClosureSteps({ closure }) {
   );
 }
 
+/* The sale deal made against each security of the closure, to unpledge it (human, 2026-11-17): the TRM
+   sale transaction number (blank until posted), its state, and what SAP said when it failed. */
+export function ClosureSales({ p, closure }) {
+  const held = p.collateralLines || [];
+  const rows = (closure.lines || []).map((l) => {
+    const c = held.find((x) => String(x.securityClass ?? "").trim() === l.securityClass);
+    return { ...l, name: c?.name || l.securityClass, state: l.saleTransaction ? "Done" : l.status };
+  });
+  const sim = rows.some((r) => /^SIM/.test(r.saleTransaction || ""));
+  return (
+    <>
+      <Table
+        name="Sale Transactions"
+        plain
+        showSearch={false}
+        grouping={false}
+        rows={rows}
+        rowKey="lineNo"
+        emptyMessage="No securities on this closure."
+        cols={[
+          { key: "name", label: "Security", render: (r) => <b>{r.name}</b> },
+          { key: "isin", label: "ISIN" },
+          { key: "quantity", label: "Quantity", render: (r) => num(r.quantity) },
+          { key: "saleTransaction", label: "Sale Transaction", render: (r) => r.saleTransaction || "Not posted yet" },
+          { key: "state", label: "Sale", render: (r) => <Badge tone={stepTone(r.state)}>{r.state}</Badge> },
+          { key: "note", label: "Note", render: (r) => r.note || "" },
+        ]}
+      />
+      {sim && <p className="panel-note">Numbers starting SIM are simulated: no sale deal was posted to SAP.</p>}
+    </>
+  );
+}
+
 /* The "Loan Closure" tab's content. */
 export function ClosureSection({ p, closure }) {
   return (
@@ -248,6 +282,7 @@ export function ClosureSection({ p, closure }) {
         "Closure",
       )}
       {section("Steps", <ClosureSteps closure={closure} />)}
+      {section("Sale Transactions", <ClosureSales p={p} closure={closure} />)}
       {section("Documents", <ClosureDocuments p={p} closure={closure} />)}
     </>
   );

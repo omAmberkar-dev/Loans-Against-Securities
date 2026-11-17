@@ -44,7 +44,7 @@ export function DocumentUpload({ customerId, onSave }) {
         }
       }}
     >
-      <h3>Upload a document</h3>
+      <h3>Upload a Document</h3>
       <div className="form-grid">
         <Field label="Document type">
           <Combo

@@ -23,10 +23,10 @@ import {
   getCustomerDocumentFile, getCustomerDocumentTypes, getCustomerDocuments, removeCustomerDocument, replaceCustomerDocument,
   uploadCustomerDocument,
 } from "../../api/endpoints.js";
-import { Loader } from "../../components/Loader.jsx";
 import { LOCKED_MESSAGE, documentsLocked, maxFiles, typeLabel } from "../../../server/services/customer-document-rules.mjs";
 import { DOCUMENT_ACCEPT, documentProblem } from "../../../server/services/vendor-request-rules.mjs";
 import { formatFileSize } from "./vendorRequest/formatters.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 let lastKey = 0;
 export const newKey = () => `new-${++lastKey}`;
@@ -187,9 +187,7 @@ export function RequestDocuments({ request, canChange = false }) {
 
   if (state.loading)
     return (
-      <p className="cq-docs-note">
-        <Loader /> Loading the documents from SAP…
-      </p>
+      <Skeleton variant="lines" rows={3} label="Loading the documents from SAP" />
     );
   if (state.error)
     return (

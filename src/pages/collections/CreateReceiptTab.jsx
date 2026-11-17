@@ -27,7 +27,6 @@ import {
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -60,6 +59,7 @@ import { alphaOut } from "../../utils/sapNumber.js";
 import { indian, parseAmount } from "../../utils/amount.js";
 import { UTR_RULES, normalizeUtr, utrProblem } from "../../../server/services/utr-rules.mjs";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* The Receipt Amount as typed: plain digits are grouped the Indian way as they are typed
    ("1000000" shows as "10,00,000"); an amount with a unit ("2k", "1.5L", "1 crore") is left as
@@ -461,10 +461,7 @@ export function CreateReceiptTab() {
         }
       >
         {lookups.loading ? (
-          <small className="rc-busy">
-            <Loader label="Loading lists" /> Loading company codes, customers,
-            sanctions and disbursements…
-          </small>
+          <Skeleton variant="form" rows={3} label="Loading company codes, customers, sanctions and disbursements" />
         ) : lookups.error ? (
           <p className="rc-err rc-load-error" role="alert">
             {lookups.error}{" "}

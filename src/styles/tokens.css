@@ -36,7 +36,8 @@
   --radius-pill: 999px; /* progress tracks only */
 
   /* SAP Reporting type scale: 13px body, 12px controls/navigation, 11px captions. */
-  --font-sans: "Inter Variable", Inter, "Segoe UI", Arial, sans-serif;
+  /* --font-sans: "Inter Variable", Inter, "Segoe UI", Arial, sans-serif; */
+  --font-sans: "Host Grotesk Variable", "Segoe UI", Arial, sans-serif;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;

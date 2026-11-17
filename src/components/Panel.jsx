@@ -1,4 +1,5 @@
 import React from "react";
+import { titleCase } from "../utils/format.js";
 /*
  * Card: the one surface every page is built from — white (light) or a raised dark
  * surface (dark), a 1px border, a header with its title and its action, then its content.
@@ -13,7 +14,7 @@ export function Card({ title, subtitle, action, children, className = "" }) {
       {(title || action) && (
         <header className="panel-head">
           <div>
-            <h3>{title}</h3>
+            <h3>{titleCase(title)}</h3>
           </div>
           {action}
         </header>
@@ -33,7 +34,7 @@ export function Section({ title, action, children, className = "" }) {
     <div className={"card-section" + (className ? " " + className : "")}>
       {title && (
         <div className="card-section-head">
-          <h3 className="section-label">{title}</h3>
+          <h3 className="section-label">{titleCase(title)}</h3>
           {action}
         </div>
       )}

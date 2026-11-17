@@ -81,6 +81,7 @@ import { companyOptions } from "./receiptOptions.js";
 // Sanction No and Disbursement No are hotspots: their basic details in a popup (human, 2026-10-15).
 import { InvoiceRefModal } from "./InvoiceRefModal.jsx";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const PAGE = 10;
@@ -572,10 +573,7 @@ export function InvoiceReportTab() {
           </p>
         )}
         {report.loading && (
-          <p className="panel-note rc-criteria-note">
-            <Loader label="Loading invoice report" /> Reading the deals' dues
-            and fees from SAP…
-          </p>
+          <Skeleton variant="table" rows={4} label="Reading the deals' dues and fees from SAP" />
         )}
         {report.error && (
           <p className="rc-err rc-criteria-note" role="alert">
@@ -1258,7 +1256,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
     >
       {/* Keep related figures together instead of squeezing fourteen columns into one row. */}
       <div className="ra-modal-body inv-detail">
-        <h3 className="modal-table-heading">Flows and amounts</h3>
+        <h3 className="modal-table-heading">Flows and Amounts</h3>
         <div className="table-wrap">
         <table className="ra-t inv-detail-t">
           <thead>
@@ -1302,7 +1300,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
           </tfoot>
         </table>
         </div>
-        <h3 className="modal-table-heading">Tax, calculation and posting</h3>
+        <h3 className="modal-table-heading">Tax, Calculation and Posting</h3>
         <div className="table-wrap">
           <table className="ra-t inv-detail-t">
             <thead><tr>

@@ -411,6 +411,24 @@ li.nav-search-empty {
 .sidebar nav button:focus-visible {
   outline-color: var(--nav-indicator);
 }
+/* The count of what waits on this role: a small filled pill at the icon's top-right corner. */
+.nav-badge {
+  position: absolute;
+  top: 0.125rem;
+  left: 1.5rem;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--blue);
+  color: var(--text-on-primary);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 .main {
   flex: 1;
   min-width: 0;
@@ -627,6 +645,10 @@ li.nav-search-empty {
 }
 .dashboard-grid > .panel {
   margin-bottom: var(--space-6);
+}
+/* One panel across the row (the Overview's exposure chart). */
+.dashboard-grid.single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* ── Responsive ──────────────────────────────────────────────────────── */

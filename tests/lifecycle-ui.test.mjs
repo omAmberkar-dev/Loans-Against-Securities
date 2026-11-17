@@ -34,7 +34,7 @@ test("lifecycle filters current phases, restores the full register and opens a w
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     logLevel: "silent",
     plugins: [
       {

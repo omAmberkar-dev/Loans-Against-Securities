@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Illustration } from "./Illustration.jsx";
 import { X } from "lucide-react";
+import { titleCase } from "../utils/format.js";
 /* Open dialogs, innermost last. A dialog opened over another (an error over the
    application under review) is the only one that answers Esc and keeps Tab. */
 const open = [];
@@ -102,7 +103,7 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
           {/* `art`: a small picture beside the heading (human, 2026-10-29), decorative. */}
           {art && <Illustration name={art} size={56} className="modal-art" />}
           <div className="modal-titles">
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId}>{titleCase(title)}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button
