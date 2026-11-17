@@ -3,8 +3,8 @@
  *
  *   GET  /api/sap/payment-monitor?companyCode=   the drawdown deals' disbursement flows, To be
  *                                               posted and Posted (read only, any signed-in user)
- *   POST /api/sap/payment-monitor/initiate { id } Initiate payment for one flow (checker only):
- *                                               SAP's InitiatePayment, a real payment run
+ *   POST /api/sap/payment-monitor/initiate { ids } Initiate payment (checker only): SAP's
+ *                                               InitiateF110Payment per line, a real F110 payment
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
@@ -13,13 +13,13 @@ import { initiatePayment, readPaymentMonitor } from "../integrations/sap/payment
 import { DomainError } from "../services/index.mjs";
 
 export async function getPaymentMonitor({ res, url }) {
-  const monitor = await readPaymentMonitor(sapService("paymentMonitor"), { companyCode: url.searchParams.get("companyCode") });
+  const monitor = await readPaymentMonitor(sapService("f110Payment"), { companyCode: url.searchParams.get("companyCode") });
   return sendJson(res, 200, { source: "sap", ...monitor });
 }
 
 export async function postInitiatePayment({ req, res, user }) {
   // A payment run is the checker's, as every posting to SAP: refused before the body is read.
   if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker can initiate a payment.", 403);
-  const result = await initiatePayment(sapService("paymentMonitor"), await readJsonBody(req));
+  const result = await initiatePayment(sapService("f110Payment"), await readJsonBody(req));
   return sendJson(res, 200, { source: "sap", ...result });
 }

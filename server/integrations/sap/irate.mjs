@@ -42,6 +42,7 @@ import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { postFees, readFeeFlowTypes } from "./fees.mjs";
 import { markFeePosted } from "./fee-register.mjs";
 import { disburseDeal, documentsText } from "./disbursement.mjs";
+import { ensurePaymentDetails } from "./payment-details.mjs";
 import { REPAYMENT, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
 
 export const INSTRUMENT_SET = "InterestRateInstrument";
@@ -357,6 +358,18 @@ export async function createDrawdownInstrument(s, u, b, services) {
         throw Object.assign(e, {
           message: `${e.message} Instrument ${progress.number} was created and its Fee/Charge posted; Approve again to update T005 (the fee is not posted twice).`,
           audit: "SAP_FEE_REGISTER_FAILED",
+        });
+      }
+    }
+    // Its payment details before it is settled and disbursed (payment-details.mjs, human
+    // 2026-11-17): TBB1 then credits the borrower and F110 pays it from the Payment Monitor,
+    // as deal 70000069 / 2000000227. Read first, so an Approve run again never adds them twice.
+    if (!progress.settled) {
+      try {
+        await ensurePaymentDetails(services.dealItem, p.companyCode, progress.number, p.partner);
+      } catch (e) {
+        throw Object.assign(e, {
+          message: `${e.message} Instrument ${progress.number} was created in SAP (company code ${p.companyCode}) and is not settled; Approve again to set them and continue.`,
         });
       }
     }

@@ -1,17 +1,18 @@
 /*
  * Payment Monitor (human, 2026-11-17): below Prepayment in the sidebar, after the SAP program
- * ZFS_DEMO_R010 "Payment Monitor" and its web app (fi-paymon_v001.html). The disbursement flows of
- * LAS's drawdown deals (the TRM product types of config/product-types.json) from
- * ZFS_SB_PAYMENTMONITOR_O4_API, on two tabs:
+ * ZFS_DEMO_R010 "Payment Monitor" and its web app (fi-paymon_v001.html), paying with F110 (human,
+ * 2026-11-17: "all the transaction posted Tbb1 will show in to be posted once f110 done for that flow
+ * then will go to posted tab"). From ZFS_SB_F110PAYMENT_O4_API, for LAS's drawdown deals (the TRM
+ * product types of config/product-types.json):
  *
- *   To be posted   flows whose payment request SAP has not cleared. As the app (human, 2026-11-17:
- *                  "bring the same initiate logic and post logic"): a checker ticks one
- *                  transaction (all its flows; ticking another replaces it), the bar shows what is
- *                  selected, Initiate Payment opens the payment sheet (Txn No, amount, payer and
- *                  payee banks), and confirming sends each selected flow to SAP's InitiatePayment in
- *                  turn (test run, then the payment run), stopping at the first SAP refuses. LAS
- *                  then reads again until the transaction shows as posted (30 × 1.5 s, as the app)
- *   Posted         flows SAP shows cleared, with the clearing document and date
+ *   To be posted   disbursement lines TBB1 has posted (customer or supplier) and F110 has not paid.
+ *                  As the app: a checker ticks one transaction (all its lines; ticking another
+ *                  replaces it), the bar shows what is selected, Initiate Payment opens the sheet
+ *                  (Txn No, amount, the TBB1 line, who is paid, method, house bank) and confirming
+ *                  sends each line to SAP's InitiateF110Payment in turn (F110 proposal, then payment
+ *                  run), stopping at the first SAP refuses; LAS then reads again until the
+ *                  transaction shows as posted (30 x 1.5 s, as the app)
+ *   Posted         lines F110 has paid, with the payment document and date
  *
  * Company Code opens on 9990 when SAP lists it. Every read is SAP's now
  * (server/integrations/sap/payment-monitor.mjs); LAS keeps nothing.
@@ -28,7 +29,7 @@ import { Table } from "../components/Table.jsx";
 import { Tabs } from "../components/Tabs.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { defaultCompanyCode } from "../utils/companyCode.js";
-import { date, num } from "../utils/format.js";
+import { date, localDay, num } from "../utils/format.js";
 import { alphaOut } from "../utils/sapNumber.js";
 import { companyOptions } from "./collections/receiptOptions.js";
 import "./collections/collections.css";
@@ -36,6 +37,12 @@ import "./paymentMonitor.css";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const docText = (doc, year) => (doc ? `${alphaOut(doc)}${year ? ` / ${year}` : ""}` : "—");
+/* The TBB1 document line F110 pays: document / fiscal year / line. */
+const lineText = (r) => `${alphaOut(r.accountingDocument)} / ${r.fiscalYear} / ${alphaOut(r.item)}`;
+/* Who F110 pays: the customer or supplier account of that line. */
+const payToText = (r) => `${r.accountType === "K" ? "Supplier" : "Customer"} ${alphaOut(r.account)}`;
+/* Blank on the line: F110 takes the methods allowed in the account's master record. */
+const methodText = (r) => r.paymentMethod || "From master record";
 /* A transaction: its company code and deal (the app's txnKey). */
 const txnKey = (r) => `${r.companyCode}|${r.deal}`;
 /* The app's wait for the payment to show as posted: 30 reads, 1.5 s apart. */
@@ -52,13 +59,14 @@ const BASE_COLS = [
   { key: "dueDate", label: "Due date", render: (r) => date(r.dueDate), export: (r) => r.dueDate || "" },
   { key: "amount", label: "Amount", render: (r) => num(r.amount) },
   { key: "currency", label: "Currency" },
-  { key: "accountingDocument", label: "Accounting doc", render: (r) => docText(r.accountingDocument, r.fiscalYear), export: (r) => docText(r.accountingDocument, r.fiscalYear) },
-  { key: "paymentRequest", label: "Payment request", render: (r) => dash(alphaOut(r.paymentRequest)), export: (r) => alphaOut(r.paymentRequest) },
+  { key: "accountingDocument", label: "TBB1 document", render: lineText, export: lineText },
+  { key: "account", label: "Pay to", render: payToText, export: payToText },
+  { key: "paymentMethod", label: "Payment method", render: methodText, export: methodText },
 ];
 const POSTED_COLS = [
   ...BASE_COLS,
-  { key: "clearingDocument", label: "Clearing doc", render: (r) => dash(alphaOut(r.clearingDocument)), export: (r) => alphaOut(r.clearingDocument) },
-  { key: "clearingDate", label: "Cleared on", render: (r) => date(r.clearingDate), export: (r) => r.clearingDate || "" },
+  { key: "clearingDocument", label: "F110 payment doc", render: (r) => docText(r.clearingDocument, r.clearingFiscalYear), export: (r) => docText(r.clearingDocument, r.clearingFiscalYear) },
+  { key: "clearingDate", label: "Paid on", render: (r) => date(r.clearingDate), export: (r) => r.clearingDate || "" },
 ];
 
 /* What is ticked (the app's selectedSummary): transactions, flow lines and totals per currency. */
@@ -235,7 +243,7 @@ export function PaymentMonitorPage() {
 }
 
 /* The app's payment sheet: "Do you really want to initiate the payment?" with the transaction,
-   its amount and the payer's and payee's bank details, as SAP's payment request holds them. */
+   its amount, and what F110 will run on: the TBB1 line, who is paid, the method and house bank. */
 function InitiatePaymentModal({ rows, onClose, onConfirm, onError }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -271,30 +279,24 @@ function InitiatePaymentModal({ rows, onClose, onConfirm, onError }) {
             <span>Curr</span>
             <b>{dash(t.currency)}</b>
           </div>
-          <div className="pm-sheet-head">Payer</div>
-          {line("Bank Name", t.houseBank, "payer")}
-          {line("Account Number", t.payerAccount, "payer")}
-          {line("Account holder", t.accountHolder, "payer")}
-          {line("House Bank", t.houseBank)}
-          {line("Acc ID", t.accountId)}
-          {line("Bank Country", t.bankCountry)}
-          <div className="pm-sheet-head">Payee</div>
-          {line("Bank Name", t.bankKey || t.partnerBank, "payee")}
-          {line("Account Number", t.payeeAccount, "payee")}
-          {line("Account holder", t.payeeName, "payee")}
-          {line("Partner Bank", t.partnerBank)}
-          {line("Bank Key", t.bankKey)}
+          <div className="pm-sheet-head">F110</div>
+          {rows.map((r) => line(`TBB1 line ${rows.length > 1 ? alphaOut(r.item) : ""}`.trim(), lineText(r), r.id))}
+          {line("Pay to", payToText(t))}
+          {line("Payment method", methodText(t))}
+          {line("House bank", t.houseBank)}
+          {line("Company code", t.companyCode)}
+          {line("Posting date", date(localDay()))}
         </div>
-        {!t.paymentRequest && (
+        {rows.some((r) => r.paymentBlock) && (
           <p className="panel-note" role="note">
-            SAP has no payment request for this transaction, so it will refuse the payment.
+            SAP has a payment block on this line ({rows.find((r) => r.paymentBlock).paymentBlock}), so F110 will not pay it.
           </p>
         )}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <footer className="modal-foot ra-foot">
         <small>
-          {rows.length} flow line(s). SAP runs a test run first and starts the payment run only when it passes. This is a real payment.
+          {rows.length} line(s). SAP runs the F110 proposal first and the payment run only when the line is proposed. This is a real payment.
         </small>
         <div>
           <Button type="button" secondary onClick={onClose} disabled={busy}>

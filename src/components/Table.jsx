@@ -398,7 +398,9 @@ export function Table({
         <>
           <div className="table-tools">
             {showSearch && (
-              <div className="search">
+              /* As wide as its placeholder (12px text, about 7px a character, plus the icon and padding), so
+                 "Search payments to be posted…" is not cut off; tableLayouts.css clamps it. */
+              <div className="search" style={{ "--search-w": `${Math.round(("Search " + name + "…").length * 7 + 50)}px` }}>
                 <Search size={15} aria-hidden="true" />
                 <input
                   className="input"

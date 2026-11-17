@@ -312,8 +312,8 @@
   white-space: nowrap;
 }
 .data-table.compact .search {
-  flex: 0 1 190px;
-  width: 190px;
+  flex: 0 1 clamp(190px, var(--search-w, 190px), 320px);
+  width: clamp(190px, var(--search-w, 190px), 320px);
 }
 .data-table.compact .search svg {
   left: 8px;
