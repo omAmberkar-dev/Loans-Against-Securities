@@ -151,7 +151,7 @@ export async function getDrawdowns({ res }) {
  */
 export async function getAllocationBook({ res, url }) {
   const s = await loadWorkspace();
-  const flows = await readBook(s, { companyCode: url.searchParams.get("companyCode") }, { allocation: sapService("lasAllocation") });
+  const flows = await readBook(s, { companyCode: url.searchParams.get("companyCode") }, { allocation: sapService("lasAllocation"), flows: optionalSapService("trmFlowPost") });
   return sendJson(res, 200, { source: "sap", flows });
 }
 

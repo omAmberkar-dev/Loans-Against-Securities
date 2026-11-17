@@ -52,10 +52,34 @@ export function queueFor(receipt, flows, asOf = receipt.date) {
     .sort(basis === "sanction" ? bySanction : byCustomer);
 }
 
+/*
+ * The first due in the receipt's queue that its amount reaches and SAP has not invoiced (human,
+ * 2026-11-16: "the allocation must check that it is invoiced or not"), or null. SAP's action pays
+ * the queue in order, so a due the receipt reaches is paid: it must be invoiced first. `invoiced`
+ * on a due (allocation.mjs withInvoiced): true, false, or null when SAP's flows could not be read
+ * (counted as not invoiced: it cannot be confirmed); a due without the field is not checked.
+ * receipt.amount: what it has left (rupees); none checks the whole queue.
+ */
+export function uninvoicedDue(receipt, flows, asOf = receipt.date) {
+  const amount = paise(receipt.amount);
+  let ahead = 0;
+  for (const f of queueFor(receipt, flows, asOf)) {
+    if (amount > 0 && ahead >= amount) break;
+    if (f.invoiced === false || f.invoiced === null) return f;
+    ahead += paise(f.remaining);
+  }
+  return null;
+}
+/* What is said of a due SAP has not invoiced (or could not be confirmed). */
+export const uninvoicedText = (f) =>
+  `${f.invoiced === null ? "Invoice not confirmed" : "Not invoiced"}: ${f.flowName || `flow ${f.flowType}`} of ${f.payDate} on disbursement ${un(f.disbursementNo)}`;
+
 /* Why a receipt cannot be allocated as of the date, or "". */
 export function blockReason(receipt, flows, asOf = receipt.date) {
   if (String(receipt.date) > String(asOf)) return "Receipt dated after the allocation date";
-  return queueFor(receipt, flows, asOf).length ? "" : "No open dues on or before the allocation date";
+  if (!queueFor(receipt, flows, asOf).length) return "No open dues on or before the allocation date";
+  const due = uninvoicedDue(receipt, flows, asOf);
+  return due ? uninvoicedText(due) : "";
 }
 
 /* The dues several previewed receipts draw on, each counted once (rupees): a due two receipts

@@ -39,6 +39,7 @@ const PAGE_ART = {
   prepaymentapproval: "approval",
   paymentmonitor: "wallet",
   refund: "wallet",
+  sale: "approval",
   masterdata: "search",
   accounting: "bank",
   reports: "analytics",

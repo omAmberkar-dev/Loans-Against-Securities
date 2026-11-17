@@ -1,0 +1,7 @@
+{
+  "$comment": "Sale of Securities (docs/SALE-OF-SECURITIES.md): who the shares move to when TPI changes the account holder (docs/TPI-OWNERSHIP-TRANSFER.md). newAccountHolder: the lender's name as the depository needs it. targetDemat: the lender's own demat (DP ID + client ID) by company code. Both must be set before a sale can be approved.",
+  "newAccountHolder": "FOURTH SIGNAL DEMO HOLDER",
+  "targetDemat": {
+    "9990": "IN30000000000000"
+  }
+}

@@ -14,7 +14,7 @@
  *   Posting     one PostFlows per deal (TBB1 takes a deal and a due date, no flow type), up
  *               to the latest due date picked on it.
  */
-export const EMPTY = { companyCode: "", dueFrom: "", dueTo: "", customer: "" };
+export const EMPTY = { companyCode: "", dueFrom: "", dueTo: "", customer: "", sanction: "", disbursement: "" };
 export const KINDS = [
   ["ALL", "All"],
   ["DUES", "Due"],
@@ -68,11 +68,17 @@ export const invoiceAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(
 export const totalOf = (rows) => Math.round(rows.reduce((a, r) => a + invoiceAmount(r), 0) * 100) / 100;
 
 /* The rows the screen shows: the customer, Dues/Fees and the search, on the rows read. */
-export function filterRows(rows, { customer = "", kind = "ALL", search = "" } = {}) {
+/* `sanction`: one sanction's rows only (human, 2026-11-16: "i can create invoice even for particular
+   sanctions too"); a deal is one sanction's, so Post to Finance then posts only its deals. `disbursement`:
+   one disbursement's (its TRM deal) rows only (human, 2026-11-17: "invoice can be posted for specific
+   disbursments"); TBB1 runs per deal, so only that deal is posted. */
+export function filterRows(rows, { customer = "", sanction = "", disbursement = "", kind = "ALL", search = "" } = {}) {
   const q = search.trim().toLowerCase();
   return rows.filter(
     (r) =>
       (!customer || unpadded(r.customer) === unpadded(customer)) &&
+      (!sanction || unpadded(r.sanctionNo) === unpadded(sanction)) &&
+      (!disbursement || unpadded(r.disbursementNo) === unpadded(disbursement)) &&
       (kind === "ALL" || (kind === "DUES") === (r.kind === "Due")) &&
       (!q ||
         [r.customer, r.customerName, r.sanctionNo, r.disbursementNo, r.drawdownNo, r.flowType, r.flowName, r.productType, ...(r.documents || []).map((d) => d.accountingDocument)]

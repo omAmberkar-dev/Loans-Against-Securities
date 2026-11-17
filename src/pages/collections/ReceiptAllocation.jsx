@@ -377,6 +377,8 @@ export function ReceiptAllocation() {
       sanctionNo: r.sanctionNo,
       customer: r.custNo,
       date: r.date,
+      // What it has left: the invoice check looks only at the dues it reaches.
+      amount: r.remaining,
     };
   }
   /* The receipts' allocation as SAP will post it, oldest receipt first (SAP's order), each against

@@ -31,6 +31,7 @@ import { MasterDataPage } from "./pages/MasterDataPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
 import { LifecyclePage } from "./pages/LifecyclePage.jsx";
 import { RefundPage } from "./pages/RefundPage.jsx";
+import { SalePage } from "./pages/SalePage.jsx";
 import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
 import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { PaymentMonitorPage } from "./pages/PaymentMonitorPage.jsx";
@@ -65,6 +66,7 @@ const PAGES = {
   prepaymentapproval: PrepaymentApprovalPage,
   paymentmonitor: PaymentMonitorPage,
   refund: RefundPage,
+  sale: SalePage,
   invoicing: InvoicingPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,

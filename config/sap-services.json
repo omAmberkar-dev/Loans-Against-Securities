@@ -188,6 +188,15 @@
         "ProductType": "LAS"
       }
     },
+    "lasSale": {
+      "table": "ZFS_LAS_WEB_T019 (sale request) and ZFS_LAS_WEB_T020 (its lines)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t019_o4/srvd_a2x/sap/zfs_sd_lassale/0001",
+      "description": "ZAPI_FS_LAS_WEB_T019_O4 (OData V4, service ZFS_SD_LASSALE, published 2026-11-16) — Sale of Securities requests: LasSale (key CompanyCode, SaleReqNo; SAP numbers SaleReqNo from ZFS_LAS13, NUMC 8; ETag LastChangedAt) with its lines LasSaleLine via _Lines (key + LineNum NUMC 8; ETag LocalLastChangedAt), created in one deep POST. Statuses 01 Raised .. 08 Cancelled (docs/abap/ZFS_LAS_WEB_T019-sale-request.md)"
+    },
     "fiAccDoc": {
       "table": "SAP standard: FI journal entries (BKPF / ACDOCA). No LAS table.",
       "kind": "odata",

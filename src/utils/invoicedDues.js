@@ -1,9 +1,8 @@
 /*
- * Receipts against invoiced dues (human, 2026-11-11: "when the invoicing is done for a
- * particular due then only the maker is able to create the receipt"). Shared by the Create
- * Receipt screen (collections/CreateReceiptTab.jsx, to warn as the row is filled) and the
- * server (integrations/sap/receipt.mjs, which refuses the submission), so the two cannot
- * disagree.
+ * Receipts against invoiced dues (human, 2026-11-11). Since 2026-11-16 ("reciept i can punch
+ * anytime but the allocation must check that it is invoiced or not") a receipt is no longer
+ * checked when it is punched: the allocation checks each due it pays (services/allocation-queue.mjs
+ * uninvoicedDue, with INVOICED_POSTING_STATUS below). The purpose rule below is kept for reference.
  *
  * Which purposes are checked (human, 2026-11-12: "the invoice check has to happen when the
  * purpose of collection is Balance Transfer, Overdue or Settlement"): only these need an

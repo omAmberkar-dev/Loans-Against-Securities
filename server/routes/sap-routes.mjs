@@ -10,6 +10,17 @@
  * Each handler's non-SAP parts go to the backend as calls of their own: the e-mails, TPI's pledging
  * and the shared notification service (routes/index.mjs /api/svc/*).
  */
+import {
+  getSaleRequests,
+  postSaleApprove,
+  postSaleApproveOrder,
+  postSaleInitiate,
+  postSaleReject,
+  postSaleRejectOrder,
+  postSaleRequest,
+  postSaleSettle,
+  postSaleSync,
+} from "../controllers/sale-request.controller.mjs";
 import { postReceiptRefund } from "../controllers/receipt-refund.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
 import { sapConnectionStatus } from "../controllers/health.controller.mjs";
@@ -17,7 +28,7 @@ import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
-import { getInvoiceReport, getTreasuryFlows, postInvoice, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
+import { getInvoiceReport, getTreasuryFlows, postInvoice, getJournalEntry, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
   getAllocationBook,
   getCustomerDetails,
@@ -93,6 +104,7 @@ export const sapRoutes = [
   // Postings to SAP (sap-posting.controller.mjs): checker only, a test run unless testRun is false.
   { method: "GET", path: "/api/sap/treasury-flows", handler: getTreasuryFlows },
   { method: "POST", path: "/api/sap/flow-posting", handler: postTreasuryFlows },
+  { method: "GET", path: "/api/sap/journal-entry", handler: getJournalEntry },
   { method: "POST", path: "/api/sap/journal-entry", handler: postJournalEntryRequest },
   { method: "GET", path: "/api/sap/prepayment-book", handler: getPrepaymentBook },
   { method: "GET", path: "/api/sap/prepayment-posting", handler: getPrepaymentPosting },
@@ -102,6 +114,17 @@ export const sapRoutes = [
   { method: "POST", path: "/api/sap/payment-monitor/initiate", handler: postInitiatePayment },
   // Prepayment → Refund: a receipt's excess refunded, the customer e-mailed (human, 2026-11-17).
   { method: "POST", path: "/api/sap/receipt-refund", handler: postReceiptRefund },
+  // Sale of Securities (sale-request.controller.mjs): SAP's request, TPI's change of account holder.
+  { method: "GET", path: "/api/sap/sale-requests", handler: getSaleRequests },
+  { method: "POST", path: "/api/sap/sale-request", handler: postSaleRequest },
+  { method: "POST", path: "/api/sap/sale-request/approve", handler: postSaleApprove },
+  { method: "POST", path: "/api/sap/sale-request/reject", handler: postSaleReject },
+  { method: "POST", path: "/api/sap/sale-request/sync", handler: postSaleSync },
+  { method: "POST", path: "/api/sap/sale-request/settle", handler: postSaleSettle },
+  // The Collateral Sale, after the ownership transfer: maker initiates, checker approves (TPI sells).
+  { method: "POST", path: "/api/sap/sale-request/initiate-sale", handler: postSaleInitiate },
+  { method: "POST", path: "/api/sap/sale-request/approve-sale", handler: postSaleApproveOrder },
+  { method: "POST", path: "/api/sap/sale-request/reject-sale", handler: postSaleRejectOrder },
   { method: "POST", path: "/api/command", handler: runCommand },
   // Limit Monitoring's valuation now: the loan book from SAP here, TPI and FSDB by the backend
   // (collateral-live.controller.mjs; human, 2026-11-13: "SAP call first via FE, then the other 2 via BE").

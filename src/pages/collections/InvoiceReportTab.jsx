@@ -4,7 +4,8 @@
  *
  *   Selection Criteria  Company Code*, Due Date from* and to*, each a month (from its first
  *                day, to its last; SAP's filter: changing them reads SAP again), the This
- *                Month / Last Month presets and Customer (filters the rows read). Clear Data,
+ *                Month / Last Month presets, Customer, Sanction and Disbursement (filter the rows
+ *                read; Post to Finance then posts only those deals). Clear Data,
  *                Refresh.
  *   To Be Invoiced  the dues and fees of LAS's deals due in the range that SAP has not
  *                posted, one group per customer and due month with its subtotal. Pick
@@ -194,7 +195,28 @@ export function InvoiceReportTab() {
       ([a], [b]) => Number(a) - Number(b) || a.localeCompare(b),
     );
   }, [report.rows]);
-  const shown = filterRows(all, { customer: f.customer, kind, search });
+  // The sanctions read, of the customer chosen (all customers' without one).
+  const sanctions = useMemo(() => {
+    const seen = new Map();
+    for (const r of all)
+      if (unpadded(r.sanctionNo) && (!f.customer || unpadded(r.customer) === unpadded(f.customer)) && !seen.has(unpadded(r.sanctionNo)))
+        seen.set(unpadded(r.sanctionNo), r.customerName);
+    return [...seen.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b));
+  }, [report.rows, f.customer]);
+  // The disbursements read, of the customer and sanction chosen.
+  const disbursements = useMemo(() => {
+    const seen = new Map();
+    for (const r of all)
+      if (
+        unpadded(r.disbursementNo) &&
+        (!f.customer || unpadded(r.customer) === unpadded(f.customer)) &&
+        (!f.sanction || unpadded(r.sanctionNo) === unpadded(f.sanction)) &&
+        !seen.has(unpadded(r.disbursementNo))
+      )
+        seen.set(unpadded(r.disbursementNo), unpadded(r.sanctionNo));
+    return [...seen.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b));
+  }, [report.rows, f.customer, f.sanction]);
+  const shown = filterRows(all, { customer: f.customer, sanction: f.sanction, disbursement: f.disbursement, kind, search });
   const toBe = shown.filter((r) => !r.invoiced),
     invoiced = shown.filter((r) => r.invoiced);
   const active = tab === "tobe" ? toBe : invoiced;
@@ -212,7 +234,7 @@ export function InvoiceReportTab() {
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
   useEffect(
     () => setPages({ tobe: 0, invoiced: 0 }),
-    [kind, search, f.customer, report.rows],
+    [kind, search, f.customer, f.sanction, f.disbursement, report.rows],
   );
 
   const picked = toBe.filter((r) => selected.has(r.id) && postable(r));
@@ -392,7 +414,7 @@ export function InvoiceReportTab() {
                 options={companyOptions(companies.records)}
                 value={f.companyCode}
                 onChange={(v) =>
-                  setF((x) => ({ ...x, companyCode: v, customer: "" }))
+                  setF((x) => ({ ...x, companyCode: v, customer: "", sanction: "", disbursement: "" }))
                 }
                 disabled={!companies.records}
                 placeholder={
@@ -446,9 +468,60 @@ export function InvoiceReportTab() {
                   })),
                 ]}
                 value={f.customer}
-                onChange={set("customer")}
+                // A sanction of another customer is cleared.
+                onChange={(v) =>
+                  setF((x) => ({
+                    ...x,
+                    customer: v,
+                    sanction: v && x.sanction && !all.some((r) => unpadded(r.sanctionNo) === unpadded(x.sanction) && unpadded(r.customer) === unpadded(v)) ? "" : x.sanction,
+                    disbursement:
+                      v && x.disbursement && !all.some((r) => unpadded(r.disbursementNo) === unpadded(x.disbursement) && unpadded(r.customer) === unpadded(v)) ? "" : x.disbursement,
+                  }))
+                }
                 disabled={!report.rows}
                 placeholder="All customers"
+              />
+            </label>
+            <label className="field" data-size="md">
+              <span>Sanction</span>
+              <Combo
+                label="Sanction"
+                options={[
+                  { value: "", label: "All sanctions" },
+                  ...sanctions.map(([no, name]) => ({
+                    value: no,
+                    label: f.customer || !name ? no : `${no} – ${name}`,
+                  })),
+                ]}
+                value={f.sanction}
+                // A disbursement of another sanction is cleared.
+                onChange={(v) =>
+                  setF((x) => ({
+                    ...x,
+                    sanction: v,
+                    disbursement:
+                      v && x.disbursement && !all.some((r) => unpadded(r.disbursementNo) === unpadded(x.disbursement) && unpadded(r.sanctionNo) === unpadded(v)) ? "" : x.disbursement,
+                  }))
+                }
+                disabled={!report.rows}
+                placeholder="All sanctions"
+              />
+            </label>
+            <label className="field" data-size="md">
+              <span>Disbursement</span>
+              <Combo
+                label="Disbursement"
+                options={[
+                  { value: "", label: "All disbursements" },
+                  ...disbursements.map(([no, sanction]) => ({
+                    value: no,
+                    label: f.sanction || !sanction ? no : `${no} · sanction ${sanction}`,
+                  })),
+                ]}
+                value={f.disbursement}
+                onChange={set("disbursement")}
+                disabled={!report.rows}
+                placeholder="All disbursements"
               />
             </label>
             <div className="inv-criteria-shortcuts">

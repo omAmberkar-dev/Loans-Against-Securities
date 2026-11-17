@@ -27,7 +27,10 @@
  * screens show as Request Id) in SanctionNo, and matches a TPI record on CompanyCode + that SrNo,
  * compared without leading zeros.
  */
-export const PLEDGING_LINE = { initiated: "01", pledged: "02" };
+/* TPI's line statuses: 01 Initiated, 02 Pledged; 03 / 04 TPI's unpledging (its FS NSDL screen's Unpledge);
+   05 Ownership Transferred (human, 2026-11-17): every share of the line moved to the lender by TPI's
+   Transfer Ownership button (docs/TPI-PROMPT-OWNERSHIP-TRANSFER.md). */
+export const PLEDGING_LINE = { initiated: "01", pledged: "02", transferred: "05" };
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
@@ -109,8 +112,11 @@ export const PLEDGED_CODES = new Set(["pledged", "extra"]);
 export const isPledged = (p, pledging) => PLEDGED_CODES.has(pledgingOf(p, pledging).code);
 /* A line's status as it reads: TPI's own words, else its code. */
 export const lineStatusText = (l) =>
-  text(l?.statusDesc) || { [PLEDGING_LINE.initiated]: "Initiated", [PLEDGING_LINE.pledged]: "Pledged" }[text(l?.status)] || text(l?.status);
-export const lineTone = (l) => ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_LINE.pledged]: "green" })[text(l?.status)];
+  text(l?.statusDesc) ||
+  { [PLEDGING_LINE.initiated]: "Initiated", [PLEDGING_LINE.pledged]: "Pledged", [PLEDGING_LINE.transferred]: "Ownership Transferred" }[text(l?.status)] ||
+  text(l?.status);
+export const lineTone = (l) =>
+  ({ [PLEDGING_LINE.initiated]: "amber", [PLEDGING_LINE.pledged]: "green", [PLEDGING_LINE.transferred]: "grey" })[text(l?.status)];
 
 /*
  * Collateral added to approved sanctions (human, 2026-11-12: the Limit Monitoring e-mail's

@@ -18,7 +18,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { postJournalEntry } from "../integrations/sap/accounting-document.mjs";
+import { postJournalEntry, readJournalEntry } from "../integrations/sap/accounting-document.mjs";
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
 import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs";
@@ -86,4 +86,12 @@ export async function postInvoice({ req, res, user }) {
     return sendJson(res, 200, { source: "sap", ...result, email: { ...email, note: mailNote(email, "invoice PDF") } });
   }
   return sendJson(res, 200, { source: "sap", ...result });
+}
+
+/* GET /api/sap/journal-entry?companyCode=&document=&fiscalYear= : one FI document with its lines, read only. */
+export async function getJournalEntry({ res, url }) {
+  const q = (k) => url.searchParams.get(k);
+  const document = await readJournalEntry(sapService("fiAccDoc"), { companyCode: q("companyCode"), document: q("document"), fiscalYear: q("fiscalYear") });
+  if (!document) throw new DomainError(`SAP holds no FI document ${q("document")}/${q("fiscalYear")} in company code ${q("companyCode")}.`, 404);
+  return sendJson(res, 200, { source: "sap", document });
 }

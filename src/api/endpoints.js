@@ -141,7 +141,23 @@ export const requestRefund = (payload) => request("/refund-requests", payload);
 export const claimRefund = (id) => request("/refund-requests/claim", { id });
 export const finishRefund = (payload) => request("/refund-requests/finish", payload);
 export const rejectRefund = (id, remarks) => request("/refund-requests/reject", { id, remarks });
+// One FI document with its lines, as SAP holds it (sap-posting.controller.mjs getJournalEntry).
+export const getJournalEntry = ({ companyCode, document, fiscalYear }) =>
+  request(`/sap/journal-entry?${new URLSearchParams({ companyCode, document, fiscalYear })}`, undefined, { fresh: true });
 export const refundReceipt = (payload) => request("/sap/receipt-refund", payload);
+// Sale of Securities (sale-request.controller.mjs): SAP's request, TPI's change of account holder.
+export const getSaleRequests = (companyCode) => request(`/sap/sale-requests?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
+export const raiseSale = (sale) => request("/sap/sale-request", { sale });
+export const approveSale = (payload) => request("/sap/sale-request/approve", payload);
+export const rejectSale = (payload) => request("/sap/sale-request/reject", payload);
+export const syncSales = (companyCode) => request("/sap/sale-request/sync", { companyCode });
+export const settleSale = (payload) => request("/sap/sale-request/settle", payload);
+// The Collateral Sale, after the ownership transfer (maker initiates, checker approves, TPI sells).
+export const initiateSale = (payload) => request("/sap/sale-request/initiate-sale", payload);
+export const approveSaleOrder = (payload) => request("/sap/sale-request/approve-sale", payload);
+export const rejectSaleOrder = (payload) => request("/sap/sale-request/reject-sale", payload);
+// TPI's change-of-account-holder requests (backend: TPI's database), for Collateral pledging's Transfer column.
+export const getTpiTransfers = (companyCode = "") => request(`/svc/tpi-transfer?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
 export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
 // The Payment Monitor (after ZFS_DEMO_R010): the drawdown deals' disbursement flows, To be posted

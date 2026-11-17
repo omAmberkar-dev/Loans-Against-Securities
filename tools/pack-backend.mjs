@@ -23,7 +23,7 @@ try {
   for (const item of ["host.json", "api", "server", "config", "src"]) cpSync(path.join(root, item), path.join(stage, item), { recursive: true });
   writeFileSync(
     path.join(stage, "package.json"),
-    JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: "module", dependencies: { nodemailer: pkg.dependencies.nodemailer } }, null, 2),
+    JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: "module", dependencies: { nodemailer: pkg.dependencies.nodemailer, mysql2: pkg.dependencies.mysql2 } }, null, 2),
   );
   run("npm", ["install", "--omit=dev", "--no-audit", "--no-fund"], stage);
   const out = path.resolve(root, process.argv[2] || "las-backend.zip");
