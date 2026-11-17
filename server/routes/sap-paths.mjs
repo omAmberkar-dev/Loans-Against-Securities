@@ -40,6 +40,7 @@ export const SAP_ROUTE_KEYS = new Set([
   "GET /api/sap/prepayment-posting",
   "GET /api/sap/payment-monitor",
   "POST /api/sap/payment-monitor/initiate",
+  "POST /api/sap/receipt-refund",
   "POST /api/command",
   "GET /api/collateral-monitoring/live",
   "POST /api/vendor-request/submit",

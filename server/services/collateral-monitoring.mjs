@@ -142,20 +142,29 @@ export function valueLoan(loan, { pledging, masterOf = () => null, prices }) {
   if (view.code === "changed")
     return failed("Collateral changed after pledging: the sanction's securities or quantities are no longer the ones TPI pledged. Reconcile them before it can be valued.", { pledgingStatus });
   // Collateral added after approval counts once the checker approves it (human, 2026-11-04).
-  const awaiting = new Set((p.pendingCollateralLines || []).map((l) => unpadded(l.securityClass)));
-  const pledged = view.lines.filter((l) => text(l.status) === PLEDGING_LINE.pledged && !awaiting.has(unpadded(text(l.security))));
+  /* By TPI's LineNo (T003's line number, human 2026-11-16): a security pledged again leaves its
+     earlier, approved line counted while the new one awaits. A TPI line without one, by security. */
+  const pendingLines = p.pendingCollateralLines || [];
+  const awaitingNos = new Set(pendingLines.map((l) => unpadded(l.lineNo)).filter(Boolean));
+  const awaitingSecs = new Set(pendingLines.map((l) => unpadded(l.securityClass)));
+  const isAwaiting = (l) => (text(l.lineNo) ? awaitingNos.has(unpadded(l.lineNo)) : awaitingSecs.has(unpadded(text(l.security))));
+  // Extra pledged: only the TPI lines of the sanction's own lines are valued, not the extra ones.
+  const pledged = (view.code === "extra" ? view.matched : view.lines).filter((l) => text(l.status) === PLEDGING_LINE.pledged && !isAwaiting(l));
   if (!pledged.length) return failed(`No collateral line of Request Id ${loan.srNo} is Pledged in TPI (${pledgingStatus}).`, { pledgingStatus });
 
   const problems = [];
   const lines = pledged.map((l) => {
     const cls = text(l.security);
-    const own = (p.collateralLines || []).find((c) => unpadded(c.securityClass || c.securityId) === unpadded(cls));
+    const own =
+      (text(l.lineNo) && (p.collateralLines || []).find((c) => text(c.lineNo) && unpadded(c.lineNo) === unpadded(l.lineNo))) ||
+      (p.collateralLines || []).find((c) => unpadded(c.securityClass || c.securityId) === unpadded(cls));
     const m = masterOf(cls);
     const isin = text(own?.isin || m?.isin || l.isin).toUpperCase();
     const ltvPercent = positive(own?.ltvPercent) ?? positive(m?.ltvPercent);
     const quantity = positive(l.quantity);
     const rate = isin ? prices?.rates?.get(isin) : null;
     const row = {
+      lineNo: text(l.lineNo || own?.lineNo),
       security: cls,
       name: text(own?.name) || text(m?.longName) || cls,
       isin,

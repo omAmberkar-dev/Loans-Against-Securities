@@ -34,7 +34,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { limitReportRun } from "../../api/endpoints.js";
+import { getCustomerDetails, limitReportRun } from "../../api/endpoints.js";
 import { dateText, localDay } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
 import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
@@ -43,6 +43,25 @@ import { LimitEodAlerts } from "./LimitEodAlerts.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
+
+/* What today's alerts need, read here (human, 2026-11-16: the backend makes no SAP call, and no tab
+   carries one for it): the facilities below their sanctioned amount, as this report values them,
+   and each one's customer e-mail from SAP (or why it could not be read). The backend sends. */
+async function alertsOf(records) {
+  const facilities = facilitiesOf(records).filter((f) => f.status === STATUS.action);
+  const customers = [...new Set(facilities.map((f) => f.customerNo).filter(Boolean))];
+  const emails = {},
+    emailErrors = {};
+  await Promise.all(
+    customers.map((c) =>
+      getCustomerDetails(c).then(
+        (d) => (emails[c] = String(d?.email ?? "").trim()),
+        (e) => (emailErrors[c] = e.message || String(e)),
+      ),
+    ),
+  );
+  return { facilities, emails, emailErrors };
+}
 
 /* The receipts that can fund a prepayment of this facility now (human, 2026-11-04: a prepayment
    is paid from a receipt's balance): approved, not cancelled or written off, with a balance
@@ -135,7 +154,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           // Today's alerts go with today's report only, never with an earlier day's.
           if (!forToday || triggered.current === reads) return;
           triggered.current = reads;
-          limitReportRun().then(
+          alertsOf(r.records).then(limitReportRun).then(
             (m) => live && setMail(m),
             (e) => live && setMail({ error: e.message || String(e) }),
           );

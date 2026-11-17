@@ -45,6 +45,8 @@ export function limitRecords(live, sanctionsList = []) {
       // the sanctions feed's LimitAmount). T003 holds the collateral lines only.
       // SAP reads an unset RequestedAmount as 0: no sanctioned amount, never a limit of 0.
       sanctionAmount: figure(s?.LimitAmount) > 0 ? figure(s.LimitAmount) : null,
+      // Os Amt: the outstanding amount (liveValuation, SAP's dues), shown only (human, 2026-11-16).
+      outstanding: figure(loan.outstanding),
       customerName: text(loan.customerName || s?.BusinessPartnerDescription),
       createdOn: text(s?.CreatedOn || loan.previous?.date).slice(0, 10),
       updatedBasis: loan.updated?.basis || "",
@@ -56,10 +58,15 @@ export function limitRecords(live, sanctionsList = []) {
     /* The sanction's own T003 lines, from the sanctions feed LAS already reads: each line's
        quantity, CollateralValue and LtvPct as SAP holds them. The valued lines name their
        security; one the valuation does not list still shows, from T003 alone. */
-    const t003 = new Map((s?.CollateralLines || []).map((c) => [alphaOut(text(c.Security)), c]));
+    /* Each T003 line by its LineNum (human, 2026-11-16: a security pledged again is a line of its
+       own), else by its security, for lines without one. */
+    const t003Lines = s?.CollateralLines || [];
+    const byNo = new Map(t003Lines.filter((c) => text(c.LineNum)).map((c) => [alphaOut(text(c.LineNum)), c]));
+    const bySecurity = new Map(t003Lines.map((c) => [alphaOut(text(c.Security)), c]));
+    const t003Of = (l) => (text(l.lineNo) && byNo.get(alphaOut(text(l.lineNo)))) || bySecurity.get(alphaOut(text(l.security)));
     const valued = (loan.lines || []).length
       ? loan.lines
-      : [...t003.values()].map((c) => ({ security: text(c.Security), quantity: c.Quantity }));
+      : t003Lines.map((c) => ({ lineNo: text(c.LineNum), security: text(c.Security), quantity: c.Quantity }));
     const rows = valued.map((l) => {
       /* The mapping (human, 2026-11-04):
            Actual Price          T003 CollateralValue: one unit's value as the sanction was created
@@ -68,7 +75,7 @@ export function limitRecords(live, sanctionsList = []) {
            Updated Price         FSDB's price of one unit now
            Updated Total Amount  quantity × Updated Price, and its max loan × the same LTV%
          The quantity is T003's, the same on both sides. */
-      const c = t003.get(alphaOut(text(l.security)));
+      const c = t003Of(l);
       const quantity = figure(c?.Quantity) ?? figure(l.creationQuantity) ?? figure(l.quantity),
         ltv = figure(c?.LtvPct) ?? figure(l.creationLtv) ?? figure(l.ltvPercent),
         actualPrice = figure(c?.CollateralValue) ?? figure(l.creationPrice),
@@ -80,7 +87,7 @@ export function limitRecords(live, sanctionsList = []) {
       const maxLoanNow = maxLoan(totalNow);
       return {
         ...facility,
-        id: `${loan.loanKey}|${text(l.security)}`,
+        id: `${loan.loanKey}|${text(l.security)}|${text(l.lineNo)}`,
         classId: text(l.security),
         securityName: text(l.name),
         isin: text(l.isin),

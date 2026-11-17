@@ -51,7 +51,13 @@ export function StatusTabs({ active, onSelect, count, keys, extra = [] }) {
   return (
     <Tabs
       sub
-      items={[...STATUS_TABS.filter(([key]) => !keys || keys.includes(key)), ...extra].map(([key, title]) => [key, count(key) ? `${title} (${count(key)})` : title])}
+      items={[...STATUS_TABS.filter(([key]) => !keys || keys.includes(key)), ...extra].map(([key, title]) => [
+        key,
+        <>
+          {title}
+          <span className="ra-count">{count(key) || 0}</span>
+        </>,
+      ])}
       active={active}
       onSelect={onSelect}
     />

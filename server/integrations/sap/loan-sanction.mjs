@@ -166,13 +166,18 @@ export function buildCollateralLinePayload(l) {
 
 /* The header POST, then one POST per collateral line. Never retried: SAP numbers the
    row, so a blind repost after a timeout could create a second one. A refused line
-   removes the header again, lines included. Returns { srNo, companyCode, lines }. */
+   removes the header again, lines included. Returns { srNo, companyCode, lines, lineNos }:
+   lineNos, each line's LineNum as SAP gave it, in order (TPI's LineNo, human 2026-11-16). */
 export async function createLasSanction(p, service) {
   const header = await createLasSanctionHeader(p, service);
   const path = lasSanctionPath(header.companyCode, header.srNo) + "/_Collateral";
+  const lineNos = [];
   for (const [i, l] of (p.collateralLines || []).entries()) {
     const res = await sapRequest(service, "POST", path, "", buildCollateralLinePayload(l));
-    if (res.status === 201 || res.status === 200) continue;
+    if (res.status === 201 || res.status === 200) {
+      lineNos.push(String(res.body?.LineNum ?? res.body?.LineNo ?? "").trim());
+      continue;
+    }
     const reason =
       res.status === 502
         ? `SAP could not be reached. ${odataErrorMessage(res.body)}`
@@ -186,7 +191,7 @@ export async function createLasSanction(p, service) {
     }
     throw new DomainError(`SAP did not save collateral line ${i + 1} (security class ${l.securityClass}): ${reason} ${undone}`, res.status === 502 ? 503 : 502);
   }
-  return { ...header, lines: (p.collateralLines || []).length };
+  return { ...header, lines: (p.collateralLines || []).length, lineNos };
 }
 
 async function createLasSanctionHeader(p, service) {
@@ -492,8 +497,10 @@ export function sanctionRecords(rows, s, utilisation) {
         SecurityNumber: r.Security || "",
         Quantity: r.Quantity ?? null,
         // The collateral lines, ZFS_LAS_WEB_T003 (LasSanctionCollateral).
-        PendingCollateralLines: pending.map((c) => ({ Security: c.Security, Quantity: c.Quantity ?? null, CollateralValue: c.CollateralValue ?? null, LtvPct: c.LtvPct ?? null, MaxLoanAmount: c.MaxLoanAmount ?? null })),
+        PendingCollateralLines: pending.map((c) => ({ LineNum: String(c.LineNum ?? "").trim(), Security: c.Security, Quantity: c.Quantity ?? null, CollateralValue: c.CollateralValue ?? null, LtvPct: c.LtvPct ?? null, MaxLoanAmount: c.MaxLoanAmount ?? null })),
         CollateralLines: collateral.map((c) => ({
+          // T003's line number: TPI's LineNo, so a security pledged twice stays two lines (2026-11-16).
+          LineNum: String(c.LineNum ?? "").trim(),
           Security: c.Security,
           // The purchase security deal the checker's Approve recorded on the line.
           Transaction: String(c.PurTransaction ?? "").trim(),

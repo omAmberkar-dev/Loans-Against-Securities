@@ -15,7 +15,7 @@
  * permissions.mjs, as collateral monitoring: collateralMonitorView reads, collateralMonitorRun
  * runs; only collateralMonitorEmails sees a customer's e-mail address (masked for the others).
  */
-import { appUrlFor } from "../http/request.mjs";
+import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { limitMonitoringView, notifyLimitReport, runLimitMonitoring } from "../integrations/limit-monitor.mjs";
 import { maskEmail } from "../services/collateral-monitoring.mjs";
@@ -48,6 +48,21 @@ export async function postLimitMonitoringEodRun({ res, user }) {
 export async function postLimitReportRun({ req, res, user }) {
   if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see limit monitoring.`, 403);
   const link = appUrlFor(req);
-  const out = await notifyLimitReport({ by: user.username }, { appUrl: () => link });
+  /* The facilities and customer e-mails come from the screen, which read them from SAP (human,
+     2026-11-16: the backend makes no SAP call and no tab carries one for it). */
+  const body = await readJsonBody(req, 5 * 1024 * 1024);
+  if (!Array.isArray(body?.facilities)) throw new DomainError("Send the report's facilities (facilities: [...]) with the run.", 400);
+  const emails = body.emails && typeof body.emails === "object" ? body.emails : {};
+  const emailErrors = body.emailErrors && typeof body.emailErrors === "object" ? body.emailErrors : {};
+  const deps = {
+    appUrl: () => link,
+    readFacilities: async () => ({ facilities: body.facilities, errors: [] }),
+    emailOf: async (customerNo) => {
+      if (emailErrors[customerNo]) throw new Error(String(emailErrors[customerNo]));
+      if (!(customerNo in emails)) throw new Error("the report did not read it");
+      return { email: String(emails[customerNo] ?? "") };
+    },
+  };
+  const out = await notifyLimitReport({ by: user.username }, deps);
   return sendJson(res, 200, { ok: true, ...out, sent: out.sent.map((x) => ({ ...x })) });
 }

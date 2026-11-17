@@ -931,42 +931,7 @@
   margin: 0 0 14px;
 }
 .ra-tabs-row .tabs {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-}
-.ra-tabs-row .tabs button {
-  padding: 7px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--muted);
-}
-.ra-tabs-row .tabs button.active {
-  color: var(--blue);
-  background: var(--sunk);
-  box-shadow: inset 0 -2px 0 var(--blue);
-  font-weight: 650;
-}
-.ra-count {
-  display: inline-block;
-  min-width: 18px;
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--sunk);
-  font-size: 10px;
-  font-weight: 800;
-  text-align: center;
-}
-.ra-tabs-row .tabs button.active .ra-count {
-  background: var(--blue);
-  color: var(--text-on-primary);
+  margin-bottom: 0;
 }
 .ra-unit {
   display: inline-flex;
@@ -1913,4 +1878,270 @@
 .rc-drawer .rc-flow-table th,
 .rc-drawer .rc-flow-table td {
   padding: 4px 8px;
+}
+
+/* Refund Approval's Approve / Reject (RefundRequests.jsx): small, side by side on one line. */
+.rr-actions {
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rr-actions .button {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+
+/* The Refund pop-up (Prepayment.jsx RefundDialog, human 2026-11-17: "make that UI popup look good"):
+   the customer's card, a summary strip, then the customer and its receipts as a tree. */
+.rf-body {
+  display: grid;
+  gap: 14px;
+}
+.rf-customer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 14px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary-soft) 70%, var(--surface)), var(--surface));
+}
+.rf-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--text-on-primary);
+  font-size: 18px;
+  font-weight: 800;
+}
+.rf-who h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.rf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rf-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rf-contact {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+.rf-contact dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rf-contact dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rf-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.rf-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.rf-summary span {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rf-summary b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rf-summary .rf-total {
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+  background: color-mix(in srgb, var(--primary-soft) 60%, var(--surface));
+}
+.rf-summary .rf-total b {
+  color: var(--blue);
+}
+.rf-tree {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: min(48vh, 420px);
+  font-size: 12px;
+}
+.rf-row {
+  display: grid;
+  grid-template-columns: 34px minmax(180px, 1.5fr) minmax(130px, 1fr) repeat(3, minmax(92px, 0.8fr)) minmax(132px, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.rf-row .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rf-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-top: 0;
+  background: var(--sunk);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.rf-root {
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+  font-weight: 600;
+}
+.rf-leaf {
+  transition: background 0.12s;
+}
+.rf-leaf:hover {
+  background: var(--surface-hover);
+}
+.rf-leaf > span:nth-child(2) {
+  position: relative;
+  padding-left: 24px;
+}
+.rf-leaf > span:nth-child(2)::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -9px;
+  bottom: 50%;
+  width: 12px;
+  border-left: 1.5px solid var(--line);
+  border-bottom: 1.5px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+.rf-leaf.blocked {
+  opacity: 0.55;
+}
+.rf-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
+.rf-leaf input[inputmode] {
+  width: 118px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rf-leaf input[inputmode]:disabled {
+  background: var(--sunk);
+  color: var(--muted);
+}
+.rf-leaf .rc-err,
+.rf-wait {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+}
+.rf-wait {
+  color: var(--status-warning);
+  font-weight: 650;
+}
+.rf-toggle {
+  width: 18px;
+  margin-right: 4px;
+}
+.rf-done {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .rf-customer {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .rf-contact {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .rf-summary {
+    grid-template-columns: 1fr;
+  }
+}
+.rr-receipts {
+  display: grid;
+  gap: 2px;
+  font-size: 11.5px;
+}
+
+/* A refund request's pop-up (RefundRequests.jsx RefundView): the tree without the tick column. */
+.rf-row.rf-view {
+  grid-template-columns: minmax(190px, 1.5fr) minmax(130px, 1fr) repeat(3, minmax(92px, 0.8fr)) minmax(120px, 0.9fr);
+}
+.rf-row.rf-view.rf-leaf > span:nth-child(2) {
+  padding-left: 0;
+}
+.rf-row.rf-view.rf-leaf > span:nth-child(2)::before {
+  display: none;
+}
+.rf-row.rf-view.rf-leaf > span:first-child {
+  position: relative;
+  padding-left: 24px;
+}
+.rf-row.rf-view.rf-leaf > span:first-child::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -9px;
+  bottom: 50%;
+  width: 12px;
+  border-left: 1.5px solid var(--line);
+  border-bottom: 1.5px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+.rf-ok {
+  color: var(--green-ink, var(--status-success));
+}
+.rf-history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px 10px 30px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunk);
+  font-size: 12px;
+}
+.rf-history small {
+  display: block;
+  color: var(--muted);
 }

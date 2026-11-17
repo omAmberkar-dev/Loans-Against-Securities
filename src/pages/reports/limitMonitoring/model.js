@@ -137,6 +137,7 @@ export function facilitiesOf(records) {
       createdOn: f.createdOn,
       classIds: lines.map((l) => l.classId).filter(Boolean),
       sanctionAmount: f.sanctionAmount,
+      outstanding: f.outstanding ?? null,
       totalAtCreation,
       maxLoanAtCreation,
       totalNow,

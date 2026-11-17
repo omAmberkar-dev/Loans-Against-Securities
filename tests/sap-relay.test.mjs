@@ -166,7 +166,7 @@ test("sap-config: paths, client and defaults only; never the SAP host, the user 
   assert.doesNotMatch(text, /vhnlq|niififl|44300|FS_DEV|SAP_DS4|Basic|secret|passwordEnv/);
   assert.deepEqual(c.services.lasDrawdown, { key: "lasDrawdown", path: PATH, client: "100", timeoutMs: 30000, defaults: { StatusProperty: "Status" } });
   assert.equal(c.relayUrl, "http://localhost:3001");
-  // One switch: the tunnel moves every SAP call at once (tunnel.mjs).
+  // One switch for every area.
   assert.equal(c.mode, "relay");
   assert.ok(Object.values(c.transport).every((m) => m === "relay"));
   assert.ok(Object.values(sapTransport("")).every((m) => m === "server"), "server by default");

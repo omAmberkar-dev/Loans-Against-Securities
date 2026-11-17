@@ -55,6 +55,23 @@ export const collateralChanged = (p, lines) =>
   holding([...(p?.collateralLines || []), ...(p?.pendingCollateralLines || [])].map((l) => [l.securityClass || l.securityId, l.quantity])) !==
   holding(lines.map((l) => [l.security, l.quantity]));
 
+/* The TPI line of each of the application's lines (held, then awaiting the checker): by LineNo
+   (T003's line number) first, else by security and quantity; each TPI line used once. null when one
+   of the application's lines has no TPI line. */
+export function matchedLines(p, lines) {
+  const left = [...lines];
+  const qty = (v) => Math.round(Number(v) * 1000) / 1000;
+  const out = [];
+  for (const l of [...(p?.collateralLines || []), ...(p?.pendingCollateralLines || [])]) {
+    const sec = unpadded(l.securityClass || l.securityId);
+    let i = text(l.lineNo) ? left.findIndex((t) => text(t.lineNo) && unpadded(t.lineNo) === unpadded(l.lineNo)) : -1;
+    if (i < 0) i = left.findIndex((t) => unpadded(t.security) === sec && qty(t.quantity) === qty(l.quantity));
+    if (i < 0) return null;
+    out.push(left.splice(i, 1)[0]);
+  }
+  return out;
+}
+
 const latest = (values) => values.filter(Boolean).sort().at(-1) || "";
 const earliest = (values) => values.filter(Boolean).sort()[0] || "";
 
@@ -72,14 +89,24 @@ export function pledgingOf(p, pledging) {
   const codes = lines.map((l) => text(l.status));
   if (codes.includes(PLEDGING_LINE.initiated)) return { code: "initiated", label: "Initiated", tone: "amber", ...at };
   if (codes.every((c) => c === PLEDGING_LINE.pledged)) {
-    if (collateralChanged(p, lines)) return { code: "changed", label: "Collateral changed after pledging", tone: "red", ...at };
+    if (collateralChanged(p, lines)) {
+      /* Every line of the application is pledged and TPI holds more besides (an addition the
+         checker rejected stays in TPI, which has no delete): "Extra pledged" (human, 2026-11-16),
+         pledged as far as the application goes; `matched` its own lines. Otherwise changed. */
+      const matched = matchedLines(p, lines);
+      if (matched && matched.length < lines.length)
+        return { code: "extra", label: "Extra pledged", tone: "green", ...at, matched, pledgedAt: latest(matched.map((l) => l.updatedAt || l.createdAt)) };
+      return { code: "changed", label: "Collateral changed after pledging", tone: "red", ...at };
+    }
     return { code: "pledged", label: "Pledged", tone: "green", ...at, pledgedAt: latest(lines.map((l) => l.updatedAt || l.createdAt)) };
   }
   const odd = lines.find((l) => ![PLEDGING_LINE.initiated, PLEDGING_LINE.pledged].includes(text(l.status)));
   return { code: "other", label: text(odd.statusDesc) || `TPI status ${text(odd.status) || "(blank)"}`, ...at };
 }
 
-export const isPledged = (p, pledging) => pledgingOf(p, pledging).code === "pledged";
+// "Extra pledged" is pledged too: every line of the application is.
+export const PLEDGED_CODES = new Set(["pledged", "extra"]);
+export const isPledged = (p, pledging) => PLEDGED_CODES.has(pledgingOf(p, pledging).code);
 /* A line's status as it reads: TPI's own words, else its code. */
 export const lineStatusText = (l) =>
   text(l?.statusDesc) || { [PLEDGING_LINE.initiated]: "Initiated", [PLEDGING_LINE.pledged]: "Pledged" }[text(l?.status)] || text(l?.status);
@@ -117,8 +144,13 @@ export function addedCollateral(proposals = [], pledging) {
     const seen = new Set();
     for (const t of laterLines) {
         const sec = unpadded(t.security);
-        const own = pending.get(sec) || held.get(sec);
-        const state = pending.has(sec) ? "awaiting" : held.has(sec) ? "approved" : "removed";
+        /* By TPI's LineNo first (T003's line number, human 2026-11-16): the same security pledged
+           again is a line of its own; a line without one by its security, as before. */
+        const no = unpadded(t.lineNo);
+        const pendingNo = no && (p.pendingCollateralLines || []).find((l) => unpadded(l.lineNo) === no);
+        const heldNo = no && (p.collateralLines || []).find((l) => unpadded(l.lineNo) === no);
+        const own = pendingNo || heldNo || pending.get(sec) || held.get(sec);
+        const state = pendingNo ? "awaiting" : heldNo ? "approved" : pending.has(sec) ? "awaiting" : held.has(sec) ? "approved" : "removed";
         seen.add(sec);
         rows.push({
           key: `${p.id}/${t.id ?? sec}/${t.createdAt}`,

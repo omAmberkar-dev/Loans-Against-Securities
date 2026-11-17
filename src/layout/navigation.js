@@ -21,8 +21,7 @@ import {
   ReceiptText,
   Settings,
   Users,
-  WalletCards,
-} from "lucide-react";
+  WalletCards, Undo2 } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["lifecycle", "Application lifecycle", GitBranch],
@@ -44,6 +43,8 @@ export const NAV = [
   // Below Prepayment (human, 2026-11-17), after the SAP program ZFS_DEMO_R010: the drawdown deals'
   // disbursement payments, To be posted and Posted (ZFS_SB_PAYMENTMONITOR_O4_API).
   ["paymentmonitor", "Payment Monitor", Banknote],
+  // A receipt's excess refunded to the customer, maker then checker (human, 2026-11-17).
+  ["refund", "Refund", Undo2],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
@@ -78,6 +79,7 @@ export const DESC = {
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
   prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
   paymentmonitor: "The drawdowns' disbursement payments in SAP: to be posted and posted.",
+  refund: "Refund a receipt's excess over its dues to the customer; a checker approves, then the customer is e-mailed.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",
   masterdata:
     "Approved securities and lending reference data.",

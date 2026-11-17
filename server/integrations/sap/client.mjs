@@ -4,7 +4,6 @@ import { request as httpsRequest, Agent as HttpsAgent } from 'node:https';
 import { request as httpRequest, Agent as HttpAgent } from 'node:http';
 import { createSapClient } from './sap-core.mjs';
 import { DomainError } from '../../services/errors.mjs';
-import { tabClient, currentTab } from './tunnel.mjs';
 import { checkedServices } from './registry.mjs';
 
 // Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
@@ -70,10 +69,11 @@ function send(url,{method,headers,body,rejectUnauthorized,timeoutMs=30000}){
 }
 
 /* SAP_TRANSPORT=relay (human, 2026-11-12: "totally dependent on the relay"): this server never
-   reaches SAP itself. An API request's SAP calls go through the browser tab that made it
-   (tunnel.mjs); a call with no tab (the scheduled jobs, the portal's server-to-server routes) goes
-   through the job runner's own relay, SAP_JOB_RELAY_URL (e.g. http://localhost:3001 on the
-   always-on VPN machine), as the technical user, and is refused in words when none is set.
+   reaches SAP itself. The screens' SAP calls are the frontend's own (src/local-api/); what is left
+   here (the scheduled jobs, the portal's server-to-server routes) goes through the job runner's own
+   relay, SAP_JOB_RELAY_URL (e.g. http://localhost:3001 on the always-on VPN machine), as the
+   technical user, and is refused in words when none is set. No browser tab carries a call for this
+   server (human, 2026-11-16: the SAP tunnel removed).
    Unset (or "server"): straight to SAP as before (the tests, a server on the VPN). */
 export const relayMode=()=>String(process.env.SAP_TRANSPORT||'').trim().toLowerCase()==='relay';
 export const jobRelayUrl=()=>{
@@ -107,20 +107,20 @@ function unreachableReasonFor(e){
 }
 
 /* In relay mode the server never calls SAP itself (human, 2026-11-13: "All SAP calls through the
-   FE only ... all SAP calls via the relay running at 3001"): a call with no browser tab behind it
-   is refused in words, never sent from the server. The scheduled jobs are carried by a signed-in
-   tab instead (POST /api/jobs/catch-up, controllers/jobs.controller.mjs). */
-export const NO_TAB="SAP is reached only through a signed-in browser tab and its SAP local relay (localhost:3001), and this call had none. Open LAS in the browser and try again.";
-const noTab=createSapClient({async send(){throw Object.assign(new Error('no tab'),{code:'NO_TAB'});}},{unreachable:()=>NO_TAB});
-/* The client for the call being made: the tab's (relay mode), or SAP straight. */
+   FE only ... all SAP calls via the relay running at 3001"): only through the job runner's relay,
+   else refused in words (NO_JOB_RELAY). */
+export const NO_TAB=NO_JOB_RELAY;
+/* The client for the call being made: the job runner's relay (relay mode), or SAP straight. */
 function clientNow(){
-  if(!relayMode())return direct;
-  return tabClient(relayUrlForMessages())||noTab;
+  return relayMode()?jobClient:direct;
 }
-/* Whether calls without a user can reach SAP: only outside relay mode (server/index.mjs starts the
-   schedulers then); in relay mode the tabs carry the jobs. */
-export const jobsCanReachSap=()=>!relayMode();
-export const inUserTab=()=>!!currentTab();
+/* Whether calls without a user can reach SAP (server/index.mjs starts the schedulers then): straight
+   outside relay mode; in relay mode only with a job runner's relay. */
+export const jobsCanReachSap=()=>!relayMode()||!!jobRelayUrl();
+/* No browser tab carries a call for this server. */
+export const inUserTab=()=>false;
+/* Why every SAP call of this server is stopped (a refused login), or "". */
+export const sapLoginRefused=()=>jobBlocked;
 
 /**
  * One call to SAP with credentials and CSRF token injected. Status contract: 502 means the

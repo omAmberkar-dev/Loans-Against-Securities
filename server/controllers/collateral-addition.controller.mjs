@@ -70,8 +70,13 @@ function tpiLinesOf(list, p, securities) {
 export function additionPledgeRefusal(list, p) {
   const pending = p.pendingCollateralLines || [];
   const lines = tpiLinesOf(list, p, pending.map((l) => l.securityClass));
-  // Each added line by TPI's newest line of its security (an earlier addition's may be there too).
-  const newest = (l) => lines.find((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass)));
+  /* Each added line by TPI's line of the same LineNo (T003's line number, TPI's key since
+     2026-11-16); a line without one (sent before TPI took LineNo) by the newest of its security. */
+  const sameNo = (a, b) => text(a) && text(b) && alphaOut(text(a)) === alphaOut(text(b));
+  const newest = (l) =>
+    text(l.lineNo)
+      ? lines.find((t) => sameNo(t.lineNo, l.lineNo)) || lines.find((t) => !text(t.lineNo) && alphaOut(text(t.security)) === alphaOut(text(l.securityClass)))
+      : lines.find((t) => alphaOut(text(t.security)) === alphaOut(text(l.securityClass)));
   const missing = pending.filter((l) => !newest(l));
   if (missing.length)
     return `TPI holds no pledging for ${missing.map((l) => l.securityClass).join(", ")} under Request Id ${alphaOut(text(p.sapSrNo))}, so the added collateral cannot be approved.`;
@@ -114,7 +119,9 @@ async function addCollateral(s, u, b, deps) {
   const lines = p.pendingCollateralLines;
   // 2. The TPI body of the new lines, and TPI holding none of them yet.
   const account = await deps.demat(p.partner);
-  const { body } = buildPledgingRequest({ ...p, collateralLines: lines }, { dematOf: () => account?.dematId || "" });
+  const dematOf = () => account?.dematId || "";
+  // Checked now, before SAP is touched; sent in step 4 with SAP's line numbers (LineNo).
+  buildPledgingRequest({ ...p, collateralLines: lines }, { dematOf });
   let list;
   try {
     list = await deps.read({ fresh: true });
@@ -148,7 +155,10 @@ async function addCollateral(s, u, b, deps) {
     // SAP's line number (LineNum, T003 key since 2026-11-12), to remove exactly it if TPI refuses.
     saved.push({ securityClass: l.securityClass, lineNo: text(res.body?.LineNum ?? res.body?.LineNo) });
   }
-  // 4. TPI. Refused: the lines go again.
+  // 4. TPI, each line with the LineNo SAP gave it in T003 (TPI's key of the line, human
+  //    2026-11-16). Refused: the lines go again.
+  const numbered = lines.map((l, i) => ({ ...l, lineNo: saved[i].lineNo }));
+  const { body } = buildPledgingRequest({ ...p, collateralLines: numbered }, { dematOf });
   try {
     const sent = await deps.post(body);
     return { ...pre, collateralAddition: { lines: saved.map((x) => x.securityClass), tpiStatus: sent.status } };

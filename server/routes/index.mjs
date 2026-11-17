@@ -8,16 +8,16 @@
  * only be responsible for the non SAP calls"): mounted here only outside relay mode, for the tests'
  * fake SAP gateway and a server on the VPN. The routes kept here that reach SAP have no screen of
  * their own to run them (the scheduled jobs, the portal, the vendor request: human, 2026-11-13,
- * "keep these on backend"); their SAP calls go through the signed-in tab (integrations/sap/tunnel.mjs).
+ * "keep these on backend"); in relay mode their SAP calls go through the job runner's relay (SAP_JOB_RELAY_URL, sap/client.mjs).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
-import { getSapConfig, getSapTunnel, getSapTunnelPoll, postSapTunnelReply } from "../controllers/sap-config.controller.mjs";
+import { getRefundRequests, postRefundClaim, postRefundFinish, postRefundReject, postRefundRequest } from "../controllers/refund-requests.controller.mjs";
+import { getSapConfig } from "../controllers/sap-config.controller.mjs";
 import { getPledging } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
-import { postJobsCatchUp } from "../controllers/jobs.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
 import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
 import {
@@ -61,11 +61,6 @@ export const routes = [
   { method: "GET", path: "/api/pledging", handler: getPledging },
   // What the browser needs to reach SAP through the local relay (no host, user or password).
   { method: "GET", path: "/api/sap-config", handler: getSapConfig },
-  // SAP through the browser (SAP_TRANSPORT=relay): the tab's line (Server-Sent Events) and its answers.
-  { method: "GET", path: "/api/sap-tunnel", handler: getSapTunnel },
-  // The same calls, long-polled, for hosts that buffer responses (Azure Functions): exact path match.
-  { method: "GET", path: "/api/sap-tunnel/poll", handler: getSapTunnelPoll },
-  { method: "POST", path: "/api/sap-tunnel/reply", handler: postSapTunnelReply },
   // FSDB market prices, a collateral line's per-unit value (fsdb.controller.mjs): read only.
   { method: "GET", path: "/api/fsdb/rate", handler: getFsdbRate },
   { method: "GET", path: "/api/fsdb/rates", handler: getFsdbRates },
@@ -86,8 +81,12 @@ export const routes = [
   { method: "POST", path: "/api/limit-monitoring/eod/run", handler: postLimitMonitoringEodRun },
   // The report run's same-day alerts (human, 2026-11-11).
   { method: "POST", path: "/api/limit-monitoring/report-run", handler: postLimitReportRun },
-  // The scheduled SAP jobs, carried by a signed-in tab in relay mode (human, 2026-11-13).
-  { method: "POST", path: "/api/jobs/catch-up", handler: postJobsCatchUp },
+  // Refund requests: the maker asks, the checker claims and finishes (refund-requests.controller.mjs).
+  { method: "GET", path: "/api/refund-requests", handler: getRefundRequests },
+  { method: "POST", path: "/api/refund-requests", handler: postRefundRequest },
+  { method: "POST", path: "/api/refund-requests/claim", handler: postRefundClaim },
+  { method: "POST", path: "/api/refund-requests/finish", handler: postRefundFinish },
+  { method: "POST", path: "/api/refund-requests/reject", handler: postRefundReject },
   // Request customer account (Customer onboarding → New customer): the lookups store nothing;
   // Send request saves the request in SAP (ZFS_LAS_WEB_T009).
   { method: "POST", path: "/api/vendor-request/email-verification/send", handler: sendEmailVerification },

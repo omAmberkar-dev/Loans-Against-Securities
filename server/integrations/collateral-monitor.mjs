@@ -400,7 +400,7 @@ function valueSanctionLines(p, { masterOf, prices }) {
     else if (!rate) problems.push(prices.unavailable.get(isin) || `Valuation unavailable for ${isin}.`);
     if (!Number.isFinite(ltv) || ltv <= 0) problems.push(`${cls}: no LTV on the sanction line or in the collateral master`);
     if (rate && Number.isFinite(ltv) && Number.isFinite(q)) total += Math.round(((q * rate.price * ltv) / 100) * 100);
-    return { security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, price: rate?.price ?? null, priceTimeIst: rate?.timeIst || "", priceDate: rate?.valuationDate || "" };
+    return { lineNo: text(l.lineNo), security: cls, name: text(l.name) || text(m?.longName) || cls, isin, quantity: Number.isFinite(q) ? q : null, ltvPercent: Number.isFinite(ltv) ? ltv : null, price: rate?.price ?? null, priceTimeIst: rate?.timeIst || "", priceDate: rate?.valuationDate || "" };
   });
   if (!lines.length) problems.push("The sanction has no collateral lines.");
   if (prices.error) problems.unshift(`FSDB market prices could not be read: ${prices.error}`);
@@ -454,12 +454,18 @@ export async function liveValuation(deps = {}) {
       customerNo: loan.customerNo,
       customerName: loan.customerName,
       applicationId: p.id,
+      // Os Amt (human, 2026-11-16): what the loan owes now, from SAP's dues (T008), all its drawdowns.
+      outstanding: loan.outstanding ?? null,
       /* Each line with its price now (FSDB) and as the sanction was created (SAP's T003 line:
          quantity, value of one unit, LTV), for the Limit Monitoring Report's side-by-side (human,
          2026-11-04). */
       lines: lines.map((l) => {
-        const at = (p.collateralLines || []).find((c) => unpad(c.securityClass || c.securityId) === unpad(l.security));
+        // The T003 line by its LineNo (a security pledged twice is two lines), else by security.
+        const at =
+          (text(l.lineNo) && (p.collateralLines || []).find((c) => text(c.lineNo) && unpad(c.lineNo) === unpad(l.lineNo))) ||
+          (p.collateralLines || []).find((c) => unpad(c.securityClass || c.securityId) === unpad(l.security));
         return {
+          lineNo: text(l.lineNo),
           security: l.security,
           name: l.name,
           isin: l.isin,
