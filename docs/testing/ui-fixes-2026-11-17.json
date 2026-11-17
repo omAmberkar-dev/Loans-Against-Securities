@@ -1,0 +1,191 @@
+{
+  "date": "2026-11-17",
+  "status": "Requested UI fixes implemented and verified in the running app and isolated browser regressions.",
+  "fixes": [
+    {
+      "issue": "A long FSDB failure inside a narrow price cell stretches the edit application grid and hides columns.",
+      "resolution": "Valuation loading, saved-value notes, errors, Retry, missing-LTV and shortfall messages now use the available form width below the grid. No business calculation or validation rule was changed.",
+      "source": "src/forms/CollateralLines.jsx",
+      "verifiedApplication": "10000216",
+      "screenshot": "test-results/ui-live-final-2026-11-17/live-sap-live-SAP-populate-c0103-iews-and-responsive-layouts/live-edit-application-1366.png"
+    },
+    {
+      "issue": "The mobile collateral toolbar clips Refresh rates and its valuation timestamp.",
+      "resolution": "Action buttons wrap, and the timestamp can use another line.",
+      "source": "src/styles/uniform.css"
+    },
+    {
+      "issue": "Drawdown FTR dialog is too wide.",
+      "resolution": "Reduced maximum width from 1560px to 1360px, keeping a stable width across all six tabs and viewport limits on smaller screens. The separate SAP facility dialog retains its existing sizing.",
+      "source": "src/styles/uniform.css",
+      "screenshot": "test-results/ui-ftr-final-2026-11-17/edit-application-drawdown--64fe2-eeps-its-cash-flow-readable/ftr-tab-0.png"
+    },
+    {
+      "issue": "FTR mobile labels and long values are clipped.",
+      "resolution": "Labels and text values wrap within their grid tracks; monetary values retain their numeric presentation. Readability assertions now measure FTR value bounds as well as labels and interactive controls.",
+      "source": "src/pages/loans/trm-deal/trmDeal.css",
+      "screenshot": "test-results/ui-ftr-final-2026-11-17/visual-review-390px-light--15601-realistic-populated-records/trm-deal-tab-1.png"
+    }
+  ],
+  "regression": {
+    "reproducedBeforeFix": {
+      "newChecks": 9,
+      "failed": 7,
+      "passed": 2,
+      "log": ".edit-ui-before.log"
+    },
+    "fullBrowserRun": {
+      "passed": 53,
+      "failed": 0,
+      "skipped": 2,
+      "note": "The opt-in live tests were run separately against the running app.",
+      "pages": 17,
+      "pageWidths": [
+        390,
+        768,
+        1366,
+        1920
+      ],
+      "pageThemes": [
+        "light",
+        "dark"
+      ],
+      "modalFamilies": 53,
+      "modalTabCombinations": 345,
+      "catalog": [
+        {
+          "directory": "test-results/ui-regression-final-2026-11-17/visual-review-1366px-dark--e6f04-realistic-populated-records",
+          "surfaces": 69,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-regression-final-2026-11-17/visual-review-1366px-light-1ead3-realistic-populated-records",
+          "surfaces": 69,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-regression-final-2026-11-17/visual-review-1920px-light-00f89-realistic-populated-records",
+          "surfaces": 69,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-regression-final-2026-11-17/visual-review-390px-light--15601-realistic-populated-records",
+          "surfaces": 69,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-regression-final-2026-11-17/visual-review-768px-light--46585-realistic-populated-records",
+          "surfaces": 69,
+          "findings": 0,
+          "browserErrors": 0
+        }
+      ],
+      "log": ".ui-regression-final-2026-11-17.log"
+    },
+    "finalFtrAndEditFollowup": {
+      "passed": 14,
+      "failed": 0,
+      "note": "Run after the last shared FTR value-wrapping correction, including all six FTR tabs at five viewport/theme combinations and the nine edit/FTR failure regressions.",
+      "catalog": [
+        {
+          "directory": "test-results/ui-ftr-final-2026-11-17/visual-review-1366px-dark--e6f04-realistic-populated-records",
+          "surfaces": 6,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-ftr-final-2026-11-17/visual-review-1366px-light-1ead3-realistic-populated-records",
+          "surfaces": 6,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-ftr-final-2026-11-17/visual-review-1920px-light-00f89-realistic-populated-records",
+          "surfaces": 6,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-ftr-final-2026-11-17/visual-review-390px-light--15601-realistic-populated-records",
+          "surfaces": 6,
+          "findings": 0,
+          "browserErrors": 0
+        },
+        {
+          "directory": "test-results/ui-ftr-final-2026-11-17/visual-review-768px-light--46585-realistic-populated-records",
+          "surfaces": 6,
+          "findings": 0,
+          "browserErrors": 0
+        }
+      ],
+      "log": ".ui-ftr-final-2026-11-17.log"
+    },
+    "liveAudit": {
+      "passed": true,
+      "measuredViews": 73,
+      "sapResponses": 292,
+      "failedSapResponses": 0,
+      "browserErrors": [],
+      "layoutFindings": [],
+      "editedApplication": "10000216",
+      "editWidths": [
+        1366,
+        390
+      ],
+      "reports": 7,
+      "blockedBusinessWrites": [
+        "/api/jobs/catch-up",
+        "/api/limit-monitoring/report-run"
+      ],
+      "log": ".ui-live-final-2026-11-17.log"
+    },
+    "liveTour": {
+      "passed": true,
+      "capturedViews": 70,
+      "log": ".ui-live-fixed-2026-11-17.log",
+      "note": "The screen-tour test passed. A separate audit initially assumed built assets on a dev server; that test was corrected to select the page's actual dev or built router and passed on rerun."
+    },
+    "relatedNodeTests": {
+      "passed": 15,
+      "failed": 0,
+      "files": [
+        "fsdb-collateral-ui",
+        "collateral-cover",
+        "trm-deal-cashflow",
+        "sanction-form-ui"
+      ],
+      "log": ".edit-ui-domain.log"
+    },
+    "fullNodeSuite": {
+      "tests": 784,
+      "passed": 719,
+      "failed": 61,
+      "cancelled": 0,
+      "skipped": 4,
+      "newlyFailingCheckIdentities": 0,
+      "note": "The same 61 nonpassing check identities from the previous audit remain. The former timeout failed its old application-list locator when rerun in isolation.",
+      "log": ".ui-fixed-node-regression.log"
+    },
+    "productionBuild": {
+      "passed": true,
+      "warning": "Existing large-chunk warning remains.",
+      "log": ".ui-final-build.log"
+    },
+    "diffCheck": "passed"
+  },
+  "limitations": [
+    "FSDB_RATES_CODE is missing from the running app configuration. The layout is fixed; live valuation remains unavailable until the rates key is configured.",
+    "No real SAP approval, posting, settlement or message send was performed. Mutation/retry journeys use isolated API fixtures.",
+    "The full Node suite is not green. The previously documented SAP header/line data discrepancies were not changed.",
+    "The final shared FTR value-wrap correction was verified in the focused 14-test run after the complete 53-test browser run."
+  ],
+  "evidence": {
+    "htmlBrowserReport": "test-results/browser-report/index.html",
+    "liveDesktopEdit": "test-results/ui-live-final-2026-11-17/live-sap-live-SAP-populate-c0103-iews-and-responsive-layouts/live-edit-application-1366.png",
+    "liveMobileEdit": "test-results/ui-live-final-2026-11-17/live-sap-live-SAP-populate-c0103-iews-and-responsive-layouts/live-edit-application-390.png"
+  }
+}

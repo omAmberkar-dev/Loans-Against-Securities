@@ -1,0 +1,48 @@
+/* Payment Monitor (PaymentMonitorPage.jsx): the post bar and the Initiate Payment sheet, after the
+   payment monitor app's post summary and payment sheet. Colours from styles/tokens.css. */
+.pm-post-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: var(--text-sm);
+}
+.pm-question {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+.pm-sheet {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: var(--text-sm);
+}
+.pm-sheet-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 40%) 1fr;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+}
+.pm-sheet-row:first-child {
+  border-top: 0;
+}
+.pm-sheet-row:has(> span:nth-of-type(2)) {
+  grid-template-columns: minmax(120px, 40%) 1fr auto auto;
+}
+.pm-sheet-row b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pm-sheet-head {
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-head);
+  font-weight: 700;
+}

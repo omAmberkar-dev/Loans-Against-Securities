@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { claimRefund, finishRefund, getCustomerDetails, getRefundRequests, refundReceipt, rejectRefund } from "../../api/endpoints.js";
+import { FiDocumentLink, refundDocuments } from "./FiDocument.jsx";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Panel } from "../../components/Panel.jsx";
@@ -70,6 +71,7 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
       const result = await refundReceipt({
         companyCode: r.companyCode,
         asOf: r.asOf,
+        requestId: r.id,
         lines: lines.map((l) => ({ receiptId: l.receiptId, amount: l.amount })),
         skip: r.doneReceipts || [],
         receipts: lines,
@@ -164,6 +166,28 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
       export: (r) => [...new Set(linesOf(r).map((l) => l.receipt?.sanctionNo).filter(Boolean))].join(", "),
     },
     { key: "amount", label: "Total Refund (₹)", numeric: true, render: (r) => num(r.amount), export: (r) => r.amount },
+    // The refund's FI documents in SAP, each opening the document as SAP holds it (human, 2026-11-17).
+    ...((statuses || []).includes("Approved")
+      ? [
+          {
+            key: "fiDocument",
+            label: "FI Document",
+            render: (r) => {
+              const docs = refundDocuments(r);
+              return docs.length ? (
+                <span className="rr-receipts" onClick={(e) => e.stopPropagation()}>
+                  {docs.map((d) => (
+                    <FiDocumentLink key={d} companyCode={r.companyCode} value={d} />
+                  ))}
+                </span>
+              ) : (
+                "—"
+              );
+            },
+            export: (r) => refundDocuments(r).join(", "),
+          },
+        ]
+      : []),
     { key: "requestedBy", label: "Requested By", render: (r) => dash(r.requestedBy), export: (r) => r.requestedBy },
     {
       key: "decided",

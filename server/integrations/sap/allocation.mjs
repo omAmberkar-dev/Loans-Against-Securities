@@ -25,7 +25,9 @@
  * has no service.)
  */
 import { DomainError, command } from "../../services/index.mjs";
-import { basisOf, paise, queueOrder } from "../../services/allocation-queue.mjs";
+import { basisOf, paise, queueFor, queueOrder, uninvoicedDue, uninvoicedText } from "../../services/allocation-queue.mjs";
+import { INVOICED_POSTING_STATUS } from "../../../src/utils/invoicedDues.js";
+import { readDealFlows } from "./flow-posting.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { ALLOCATE_ACTION, receiptPath, receiptRemaining } from "./receipt.mjs";
 import { readAll } from "./security-class.mjs";
@@ -181,11 +183,48 @@ function flowForBook(r, s, firstDates) {
  * drawdown for is dated by its earliest flow (the payout), as SAP's action dates it. Every
  * row is read: SAP cannot filter on an amount (ZbAmt gt 0) without its blank currency.
  */
-export async function readBook(s, { companyCode }, { allocation }) {
+export async function readBook(s, { companyCode }, { allocation, flows }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
   const filter = `Zbukrs eq '${quote(companyCode)}'`;
   const rows = await readAll(allocation, ALLOCATION_SET, `$filter=${encodeURIComponent(filter)}`, "dues");
-  return queueFlows(s, rows);
+  return withInvoiced(queueFlows(s, rows), flows);
+}
+
+/*
+ * Each open due marked `invoiced` (human, 2026-11-16: a receipt is punched any time, the allocation
+ * checks the invoice): its TRM flow (TreasuryFlow, service trmFlowPost; same deal, flow type and
+ * pay or due date, as dueOfFlow matches the other way) is posted, SAP's posting status 2. true /
+ * false; null when the deal's flows could not be read or the service is not configured. One read
+ * per deal; a due with nothing open (only an advance) is not read.
+ */
+export async function withInvoiced(dues, flows) {
+  const day = (v) => text(v).slice(0, 10);
+  const reads = new Map();
+  const flowsOf = (d) => {
+    const k = `${d.companyCode}|${unpadded(d.disbursementNo)}`;
+    if (!reads.has(k))
+      reads.set(
+        k,
+        flows
+          ? readDealFlows(flows, { companyCode: d.companyCode, deal: unpadded(d.disbursementNo) }).catch((e) => {
+              console.error(`SAP_INVOICE_READ_FAILED ${k}: ${e.message}`);
+              return null;
+            })
+          : Promise.resolve(null),
+      );
+    return reads.get(k);
+  };
+  return Promise.all(
+    dues.map(async (d) => {
+      if (!(paise(d.remaining) > 0)) return d;
+      const list = await flowsOf(d);
+      if (!list) return { ...d, invoiced: null };
+      const f = list.find(
+        (x) => text(x.flowType) === text(d.flowType) && ((day(x.paymentDate) && day(x.paymentDate) === day(d.payDate)) || (day(x.dueDate) && day(x.dueDate) === day(d.dueDate))),
+      );
+      return { ...d, invoiced: text(f?.postingStatus) === INVOICED_POSTING_STATUS };
+    }),
+  );
 }
 /* T008 rows → the dues the allocation queue pays (a T012 priority; open, or holding an advance). */
 export function queueFlows(s, rows) {
@@ -203,7 +242,7 @@ const allocating = new Set();
 
 /* One receipt as of the allocation date: SAP's action, then what each due gained (ZaAmt after −
    before; negative on a due whose advance SAP carried to another). */
-async function allocateOne(s, r, asOf, allocation, receiptService) {
+async function allocateOne(s, r, asOf, allocation, receiptService, flows) {
   const refused = (message) => ({ status: "E", srNo: r.srNo, companyCode: r.companyCode, message });
   const path = receiptPath(r.sapKey);
   const read = await sapRequest(receiptService, "GET", path);
@@ -221,6 +260,13 @@ async function allocateOne(s, r, asOf, allocation, receiptService) {
         at = text(x.ZpayDate);
       if (!firstDates.has(d) || at < firstDates.get(d)) firstDates.set(d, at);
     }
+    // Every due SAP would pay must be invoiced (human, 2026-11-16); checked before SAP is asked.
+    const queued = { companyCode: r.companyCode, sanctionNo: r.sanctionNo, customer: unpadded(r.customerCode), date: r.date, amount: r.remaining };
+    const due = uninvoicedDue(queued, await withInvoiced(queueFor(queued, queueFlows(s, before), asOf), flows), asOf);
+    if (due)
+      return refused(
+        `${uninvoicedText(due)}. Invoice it first${due.invoiced === null ? " (SAP's flows could not be read)" : ""}, or allocate as of a date before ${due.payDate}.`,
+      );
     res = await sapRequest(receiptService, "POST", `${path}/${ALLOCATE_ACTION}`, "", { AllocationDate: asOf }, { "if-match": read.body?.["@odata.etag"] || "*" });
   } catch (e) {
     return refused(e.message);
@@ -309,7 +355,7 @@ async function allocateOne(s, r, asOf, allocation, receiptService) {
  * refuses is reported with SAP's reason and the next one is still tried. Returns { results },
  * one per receipt; throws when nothing at all was allocated.
  */
-export async function allocateReceipts(s, u, b, { allocation, receipt: receiptService }) {
+export async function allocateReceipts(s, u, b, { allocation, receipt: receiptService, flows }) {
   // The role and the receipts first, on a throwaway copy (checker only, approved receipts).
   command(structuredClone(s), u, "allocationPost", b);
   const chosen = b.receiptIds
@@ -320,7 +366,7 @@ export async function allocateReceipts(s, u, b, { allocation, receipt: receiptSe
   for (const r of chosen) allocating.add(r.id);
   try {
     const results = [];
-    for (const r of chosen) results.push(await allocateOne(s, r, b.allocationDate, allocation, receiptService));
+    for (const r of chosen) results.push(await allocateOne(s, r, b.allocationDate, allocation, receiptService, flows));
     if (!results.some((x) => x.status === "S"))
       throw new DomainError(`Nothing was allocated. ${results.map((x) => `Receipt ${x.srNo}: ${x.message}`).join(" ")}`, 422);
     return { results };

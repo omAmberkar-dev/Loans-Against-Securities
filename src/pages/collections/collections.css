@@ -1501,6 +1501,9 @@
   text-transform: uppercase;
   color: var(--muted);
 }
+.pp-kv > .pp-kv-wide {
+  grid-column: 1 / -1;
+}
 .pp-kv dd {
   margin: 3px 0 0;
   font-size: var(--text-md);
@@ -2141,4 +2144,80 @@
 .rf-history small {
   display: block;
   color: var(--muted);
+}
+
+/* Sale of Securities (SaleRequestDialog.jsx, SalePage.jsx): the refund pop-up's look, its own columns. */
+.sl-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rf-row.sl-row {
+  grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(80px, 0.7fr)) minmax(120px, 0.9fr) minmax(110px, 0.8fr);
+}
+.rf-row.sl-row input[inputmode] {
+  width: 96px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: right;
+}
+.rf-row.sl-row .rc-err {
+  display: block;
+  font-size: 10.5px;
+}
+.sl-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sl-tools select {
+  height: var(--control-height-sm);
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+@media (max-width: 760px) {
+  .sl-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Sale of Securities: Settle (SalePage.jsx SaleView). */
+.sl-settle {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sl-settle h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.rf-row.sl-settle-row {
+  grid-template-columns: minmax(200px, 2fr) minmax(70px, 0.6fr) repeat(3, minmax(100px, 0.8fr));
+}
+.rf-row.sl-settle-row input {
+  width: 96px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: right;
+}
+.sl-settle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.sl-settle-meta .field input {
+  height: var(--control-height-sm);
+}
+.sl-net {
+  margin-left: auto;
+  font-size: 13px;
+}
+.sl-net b {
+  color: var(--blue);
 }

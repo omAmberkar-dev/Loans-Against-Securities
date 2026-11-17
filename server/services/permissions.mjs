@@ -62,6 +62,9 @@ export const permissions = {
   receiptRefund: ["maker", "admin"],
   refundApprove: ["checker", "admin"],
   refundView: ["maker", "checker", "admin"],
+  // Sale of Securities (docs/SALE-OF-SECURITIES.md): the checker's approval sends TPI the change of holder.
+  saleApprove: ["checker", "admin"],
+  saleRaise: ["maker", "admin"],
   // A request the checker pushed back: the maker edits and resubmits it (prepayment.mjs).
   prepaymentResubmit: ["maker", "admin"],
   // Only a checker decides a prepayment request, never its own maker (prepayment.mjs).

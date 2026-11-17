@@ -98,7 +98,7 @@ test("lifecycle filters current phases, restores the full register and opens a w
       .click();
     await until(() => count() === `${data.proposals.length} Records`);
     [...doc.querySelectorAll(".lifecycle-open")]
-      .find((button) => button.textContent.includes("origination"))
+      .find((button) => button.getAttribute("aria-label") === "Open origination")
       .click();
     await until(() => dom.window.location.hash === "#proposals");
     assert.deepEqual(errors, []);

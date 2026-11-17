@@ -159,7 +159,14 @@ export async function postRefundFinish({ req, res, user }) {
     r.status = REFUND_STATUS.approved;
     r.approvedBy = user.username;
     r.approvedAt = stamp();
-    r.result = { refunded: b.result?.refunded ?? r.amount, message: text(b.result?.message), emailed: !!b.result?.email?.sent, emailTo: text(b.result?.email?.to) };
+    r.result = {
+      refunded: b.result?.refunded ?? r.amount,
+      message: text(b.result?.message),
+      emailed: !!b.result?.email?.sent,
+      emailTo: text(b.result?.email?.to),
+      // SAP's FI documents of the refund, "number/fiscal year" (shown, with a link, on Refunded).
+      documents: (Array.isArray(b.result?.documents) ? b.result.documents : []).map(text).filter(Boolean),
+    };
     r.history.push({ at: r.approvedAt, by: user.username, action: "Approved", note: r.result.message });
   } else {
     r.status = REFUND_STATUS.pending;

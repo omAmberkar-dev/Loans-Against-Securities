@@ -313,7 +313,7 @@ li.nav-search-empty {
   overflow: hidden;
   border-radius: var(--radius-md);
   color: var(--text-on-nav-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-nav);
   font-weight: 400;
   text-align: left;
   line-height: 1.35;

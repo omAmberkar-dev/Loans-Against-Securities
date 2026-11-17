@@ -6,8 +6,8 @@ Calls → "No, Security Sale triggered" → Shares) and p.5 ("Workflow to Invoke
 
 ```
 Limit Monitoring ── below LTV 3 EOD days in a row ──▶ Authority to Sell (maker) ──▶ checker approves
-   ──▶ SAP: sale request saved (T011, lines)          ──▶ TPI: POST invocation (status 03 Invocation Initiated)
-   ──▶ TPI: depository confirms (04 Invoked: shares in our own demat)
+   ──▶ SAP: sale request saved (T019/T020)          ──▶ TPI: POST change of account holder (03 Transfer Initiated)
+   ──▶ TPI: shares in our own demat (04 Transferred)
    ──▶ TPI: sale order to broker (05 Sale Ordered) ──▶ broker confirms (06 Sold: rate, amount, charges)
    ──▶ checker confirms the sale in LAS
          SAP: sale security deal per line (TRM, TransactionType 200)
@@ -23,81 +23,58 @@ the workflow** (maker/checker, the rules, the screens) and calls both.
 
 ## 1. What LAS needs from TPI
 
-TPI already has the pledging API (`GET /pledging`, `POST /pledging`, line statuses 01 Initiated,
-02 Pledged, and since 2026-11-16 `LineNo` = T003's line number as the line key). The sale workflow
-extends it.
+Decided 2026-11-17 (human): "we are not going to handle what TPI is doing ... it must go to tpi for
+changing the account holder name (like from the actual owner to the Maker/checker)". LAS sends TPI one
+request per approved sale: **change the account holder** of the pledged shares from the customer to the
+lender (our own demat). How TPI does that with the depository is TPI's. LAS only sends the request and
+reads the status back, as it does for pledging.
 
-### 1a. `POST` invocation (new)
-
-Sent by LAS when the checker approves a sale request. One request may cover several pledged lines of
-one sanction; a line may be invoked in part.
+### 1a. `POST` transfer of ownership
 
 ```json
 {
   "CompanyCode": "9990",
-  "SanctionNo": "1234",
-  "CustomerNo": "0700000709",
-  "CustomerName": "Acme Industries Pvt Ltd",
-  "SaleRequestNo": "00000012",
+  "SanctionNo": "00000123",
+  "CustomerNo": "0700000763",
+  "CustomerName": "TEST PERSON 1",
+  "SaleReqNo": "00000001",
+  "NewAccountHolder": "Fourth Signal Capital (lender)",
   "TargetDemat": "IN30012399999999",
   "Collateral": [
-    { "LineNo": "00000002", "Security": "400118", "ISIN": "INE002A01018", "DematNumber": "IN30012312345678",
-      "InvokeQuantity": 40 }
+    { "LineNo": "00000002", "Security": "400118", "ISIN": "INE002A01018",
+      "DematNumber": "IN30012312345678", "TransferQuantity": 60 }
   ]
 }
 ```
 
-- `SanctionNo` carries the sanction's Request Id (SrNo), as pledging does.
-- `SaleRequestNo`: SAP's number of the sale request (T011 below), the key both sides share.
-- `TargetDemat`: the lender's own demat ("Initiate share transfer to own Demat"). From config, or TPI's own.
-- `InvokeQuantity` ≤ the line's pledged quantity. Refused (409) when the line is not Pledged (02) or an
-  invocation of it is still open.
-- Answer: 201 with the record as `GET` would show it; 4xx with `{ message }` in words.
+- `SanctionNo` carries the sanction's Request Id (SrNo), as pledging does; `LineNo` is T003's line number.
+- `SaleReqNo` is SAP's number of the sale request (T019), the key both sides share.
+- Refused (409) when the line is not Pledged (02) or a transfer of it is still open.
 
-### 1b. Line statuses (extended)
+### 1b. Line statuses TPI shows (extended)
 
-| Code | Text | Set by | Meaning |
-|---|---|---|---|
-| 01 | Initiated | TPI | pledge requested (existing) |
-| 02 | Pledged | depository | pledged (existing) |
-| **03** | **Invocation Initiated** | TPI | invocation sent to the depository |
-| **04** | **Invoked** | depository | shares transferred to our own demat |
-| **05** | **Sale Ordered** | TPI | sale order placed with the broker |
-| **06** | **Sold** | broker | sale executed and settled |
-| **07** | **Invocation Rejected** | depository | refused; the line stays Pledged |
-| 08 | Released | TPI | pledge cancelled (loan closure, later) |
+| Code | Text | Meaning |
+|---|---|---|
+| 01 | Initiated | pledge requested (existing) |
+| 02 | Pledged | pledged (existing) |
+| **03** | **Transfer Initiated** | TPI took the change of account holder |
+| **04** | **Transferred** | the shares are in our demat |
+| **07** | **Transfer Rejected** | refused; the line stays Pledged |
 
-A partly invoked line: the remaining quantity stays a **Pledged (02)** line; the invoked part moves on as
-its own line (same `LineNo`, its own `Id`), so status and quantity are never mixed on one line.
+On `GET`, each transferred line also gives `SaleReqNo`, `TransferredQuantity`, `TpiRef` and `TransferredAt`.
+A partly transferred line: the rest stays a Pledged line of its own, as with pledging.
 
-### 1c. `GET` (extended fields on each line)
-
-```json
-{ "Id": 91, "LineNo": "00000002", "SaleRequestNo": "00000012", "Status": "06", "StatusDesc": "Sold",
-  "Quantity": 40,
-  "InvocationRef": "NSDL-INV-889123", "InvokedAt": "2026-11-18T10:02:00Z",
-  "BrokerName": "XYZ Securities", "OrderRef": "ORD-55120", "OrderedAt": "2026-11-18T11:00:00Z",
-  "SoldQuantity": 40, "SaleRate": 1322.15, "GrossAmount": 52886.00, "Charges": 63.20,
-  "NetAmount": 52822.80, "SettlementDate": "2026-11-19", "ContractNoteNo": "CN-77812",
-  "RejectReason": "" }
-```
-
-### 1d. Callbacks or polling
-
-Pledging is polled (Refresh, and with the workspace). The same is enough here; a webhook from TPI to LAS
-on 04, 06 and 07 would be better later.
-
-### 1e. Questions for TPI
-1. Does TPI place the sale order with the broker, or does ops place it and TPI only records the contract note?
-2. Partial fill: several sale lines per invoked line, or one line with `SoldQuantity` < `Quantity`?
-3. Who pays the charges: is `NetAmount` what reaches our bank account?
-4. Our own demat (`TargetDemat`): one per company code?
+### 1c. Questions for TPI
+1. The new account holder: our demat number only, or also a name/PAN TPI needs?
+2. Polling is enough to start (as pledging); a callback to LAS on 04 and 07 would be better later.
 
 ---
 
 ## 2. What LAS needs from SAP
 
-### 2a. Sale request table `ZFS_LAS_WEB_T011` (new), OData V4 like T003
+### 2a. Sale request tables `ZFS_LAS_WEB_T019` (header) and `ZFS_LAS_WEB_T020` (lines), OData V4 like T003
+
+The full table schema and the steps to build the OData V4 service: `docs/abap/ZFS_LAS_WEB_T019-sale-request.md`.
 
 Header (`LasSaleRequest`):
 
@@ -139,7 +116,7 @@ LAS creates purchase deals today (TransactionType `100`). For a sale it needs:
 ### 2c. T003 collateral line
 
 - After the sale: `Quantity` reduced by SoldQty, or the line closed when all of it is sold.
-- New fields: `SoldQty`, `SaleTransaction` (or the link stays on T011 only, the TRM team's choice).
+- New fields: `SoldQty`, `SaleTransaction` (or the link stays on T020 only, the TRM team's choice).
 - T001 header totals (collateral value, LTV, max loan) recomputed from the remaining lines, as for added collateral.
 
 ### 2d. Receipt of sale proceeds (existing T007, `LasWebReceipt`)
@@ -150,7 +127,7 @@ LAS creates purchase deals today (TransactionType `100`). For a sale it needs:
 - Excess over Os Amt: `ZrefundAmt` / `ZrefundFlag` (already in T007, unused) for the customer refund.
 
 ### 2e. Questions for SAP / TRM
-1. Number range and authorisations for T011.
+1. Number range and authorisations for T019/T020 (number range ZFS_LAS13).
 2. Sale TransactionType, and the flow types for brokerage and charges.
 3. Does the sale deal need its own securities account (our own demat) instead of the customer's?
 4. `Zpurpose` code for sale proceeds.
@@ -165,12 +142,26 @@ LAS creates purchase deals today (TransactionType `100`). For a sale it needs:
 2. **Sale request (maker):** each pledged line (TPI 02) with its price now, LTV and quantity.
    - **Proposal:** units = ⌈ shortfall ÷ (price × LTV ÷ 100) ⌉. The most liquid line is taken first
      (highest value), capped at its pledged quantity, then the next line. The maker may change it.
-   - Saved in SAP T011 with status 01.
-3. **Checker:** approve or reject (remarks). Approve → T011 02 → TPI `POST` invocation.
+   - Saved in SAP T019/T020 with status 01.
+3. **Checker:** approve or reject (remarks). Approve → T019 02 → TPI `POST` change of account holder.
 4. **Sales tab on Collateral pledging:** each sale request with its lines' TPI status (03–07), refreshed with TPI.
 5. **Confirm sale (checker), once every line is 06:** sale deals (2b), T003 update (2c), receipt (2d),
-   T011 04 → 05. All or nothing as far as SAP allows; a step that fails is shown and retried, never repeated.
-6. **Emails:** the customer told of the invocation and of the sale (amounts, contract note).
+   T019 05 → 06. All or nothing as far as SAP allows; a step that fails is shown and retried, never repeated.
+6. **Emails:** the customer told of the transfer and of the sale (amounts, contract note).
 
 Until TPI and SAP have these, LAS can build steps 1–3 and the screens against this contract, with TPI
 and SAP calls behind one module each (as `tpi-pledging.mjs`), switched on once the services exist.
+
+## Collateral Sale (2026-11-17)
+
+The process has two stages:
+
+1. **Collateral Invocation**: raise → approve → TPI ownership transfer → **04 Transferred**. The shares are now in the lender's demat.
+2. **Collateral Sale**: the maker clicks **Initiate Sale** on a Transferred request (every transferred share) → **09 Sale Raised** → a checker approves → LAS inserts a sale order into TPI's `collateral_sale` / `collateral_sale_line` → **10 Sale Initiated** → TPI has the broker sell and records the figures → "Update from TPI" → **05 Sold** (figures copied to T020) → the checker **Settles** (T003 reduced, T001 totals) → **06 Settled**.
+
+A rejected sale goes back to **04 Transferred**: the checker's Reject, or TPI's `'07'`. The maker can then initiate it again; TPI's next order is attempt + 1.
+
+What still has to be done outside LAS:
+
+- **SAP:** add 09 and 10 to ZDO_LAS_SALE_STATUS, and widen `checkStatus` to `'01'..'10'`. See `docs/abap/ZFS_LAS_WEB_T019-sale-request.md`.
+- **TPI:** create the two tables and the Record Sale dialog. See `docs/TPI-PROMPT-COLLATERAL-SALE.md`.

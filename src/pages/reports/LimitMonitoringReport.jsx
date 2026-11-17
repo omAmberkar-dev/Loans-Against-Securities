@@ -40,6 +40,7 @@ import { handOff } from "../../utils/handoff.js";
 import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
 import { parseActionTab } from "./limitMonitoring/actionLinks.js";
 import { LimitEodAlerts } from "./LimitEodAlerts.jsx";
+import { SaleRequestDialog } from "../sale/SaleRequestDialog.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
@@ -102,8 +103,13 @@ function availabilityOf(row, { maker, checker, proposal, receipts }) {
           : (p.pendingCollateralLines || []).length
             ? { note: `Collateral added to sanction ${row.facilityId} is already waiting for TPI and the checker. Opens it.` }
             : { note: `Opens Add collateral for sanction ${row.facilityId}: saved in SAP and sent to TPI for pledging, then approved by the checker.` },
-    // Kept off until the sale workflow exists (human, 2026-11-04).
-    sell: { disabled: true, note: "Not available yet." },
+    /* Active as soon as the facility is Action Required, as the Action button itself (human, 2026-11-17,
+       for testing; the business's rule is 3 end-of-day days below in a row). */
+    sell: !maker
+      ? { disabled: true, note: "A maker raises a sale; a checker approves it on Sale of Securities." }
+      : !row.srNo
+        ? { disabled: true, note: "This facility has no SAP Request Id, so TPI's pledged lines cannot be found." }
+        : { note: "Opens the sale request: the pledged lines with the units proposed to cover the shortfall. A checker approves it; then TPI changes the account holder." },
   };
 }
 
@@ -126,6 +132,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     [busy, setBusy] = useState(false),
     [target, setTarget] = useState(null),
     [chosen, setChosen] = useState(null),
+    // Authority to Sell's request pop-up (pages/sale/SaleRequestDialog.jsx).
+    [sale, setSale] = useState(null),
     [reads, setReads] = useState(0),
     [date, setDate] = useState(localDay);
   const today = localDay();
@@ -218,6 +226,10 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
       else if (application) editProposal(p, false, { extraLine: true, shortfall });
       else if ((p.pendingCollateralLines || []).length) setModal({ type: "proposal", id: p.id });
       else addCollateral(p.id, { shortfall });
+      return;
+    }
+    if (option.id === "sell") {
+      setSale(row);
       return;
     }
     setChosen({ option, row });
@@ -360,6 +372,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           {standalone && <LimitEodAlerts />}
         </>
       ) : null}
+      {sale && <SaleRequestDialog facility={sale} onClose={() => setSale(null)} onDone={() => setSale(null)} />}
       {target && (
         <LimitActionModal
           row={target}

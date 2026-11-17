@@ -30,6 +30,7 @@ const BROWSER = {
   "server/integrations/closure-processor.mjs": "src/local-api/browser/closure-processor.js",
   "server/integrations/collateral-valuation.mjs": "src/local-api/browser/collateral-valuation.js",
   "server/integrations/vendor-checks.mjs": "src/local-api/browser/vendor-checks.js",
+  "server/integrations/tpi-transfer-db.mjs": "src/local-api/browser/tpi-transfer-db.js",
 };
 const swaps = new Map(Object.entries(BROWSER).map(([from, to]) => [at(from), path.resolve(root, to)]));
 const NODE = { fs: "src/local-api/node/fs.js", crypto: "src/local-api/node/crypto.js", url: "src/local-api/node/url.js" };
@@ -55,7 +56,7 @@ export default defineConfig(({ mode }) => {
   const page = { host: "127.0.0.1", port: fePort, strictPort: true };
   /* Deployment packages made beside the project (dist/, dist.zip, las-backend.zip) are not the app's
      sources: a zip still being written is locked, and watching it stopped the dev server (EBUSY). */
-  const watch = { ignored: ["**/*.zip", "**/dist/**"] };
+  const watch = { ignored: ["**/*.zip", "**/dist/**", "**/test-results/**", "**/*.log"] };
   return {
     plugins: [browserModules(), react()],
     // The local backend's port, for a page opened on this machine (src/api/base.js).

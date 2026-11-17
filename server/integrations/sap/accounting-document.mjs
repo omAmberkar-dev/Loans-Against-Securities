@@ -152,6 +152,80 @@ export async function postReceiptDocument(service, r) {
 }
 
 /*
+ * A receipt's excess refunded (human, 2026-11-17: "we will pass document type SA and Credit side 100100"):
+ * the receipt's posting turned round, one document per receipt refunded.
+ *
+ *   header  AccountingDocumentType SA; document and posting date the approval's; header text
+ *           "Customer Refund"; DocumentReferenceID LASRF + the receipt's SrNo + "-" + `tag` (2 characters
+ *           of the refund request), so a retry finds the document instead of posting a second
+ *   item 1  D  the receipt's customer, debit (posting key 01), the refund amount
+ *   item 2  G  GL 100100 (the bank, as receipts), credit (posting key 50), the refund amount
+ * Both lines assigned to the sanction, as the receipt's.
+ */
+export const REFUND_DOCUMENT_TYPE = "SA";
+export const refundDocumentReference = (srNo, tag) => `LASRF${text(srNo)}-${text(tag).toUpperCase().slice(0, 2)}`.slice(0, 16);
+
+export function buildRefundJournalEntry(r, { amount, tag, postingDate, reconGL = "" }) {
+  const value = Math.round(Number(amount) * 100) / 100;
+  if (!(value > 0)) throw new DomainError(`Receipt ${r.srNo} has no refund amount to post.`);
+  const currency = r.currency || "INR";
+  const assignment = text(r.sanctionNo).slice(0, 18);
+  return {
+    CompanyCode: r.companyCode,
+    AccountingDocumentType: REFUND_DOCUMENT_TYPE,
+    DocumentDate: postingDate,
+    PostingDate: postingDate,
+    DocumentReferenceID: refundDocumentReference(r.srNo, tag),
+    AccountingDocumentHeaderText: "Customer Refund",
+    TransactionCurrency: currency,
+    _Item: [
+      {
+        LineCategory: "D",
+        ...(reconGL && { GLAccount: reconGL }),
+        Customer: r.customerCode,
+        AmountInTransactionCurrency: value,
+        TransactionCurrency: currency,
+        ...(assignment && { AssignmentReference: assignment }),
+        DocumentItemText: `Refund of receipt ${text(r.srNo)}`.slice(0, 50),
+        DueCalculationBaseDate: postingDate,
+      },
+      {
+        LineCategory: "G",
+        GLAccount: BANK_GL_ACCOUNT,
+        AmountInTransactionCurrency: -value,
+        TransactionCurrency: currency,
+        ...(assignment && { AssignmentReference: assignment }),
+        DocumentItemText: "Customer Refund",
+      },
+    ],
+  };
+}
+
+/* The refund's document: the one SAP holds under its reference, else a new one. { number, fiscalYear,
+   companyCode, reused }. Throws when SAP refused or the outcome is unknown; nothing is refunded then. */
+export async function postRefundDocument(service, r, { amount, tag, postingDate }) {
+  const body = buildRefundJournalEntry(r, { amount, tag, postingDate, reconGL: postingSettings(service, r.companyCode).reconGL });
+  const filter = `CompanyCode eq '${quote(r.companyCode)}' and DocumentReferenceID eq '${quote(body.DocumentReferenceID)}'`;
+  const found = await sapRequest(service, "GET", JOURNAL_ENTRY_SET, `$filter=${encodeURIComponent(filter)}`);
+  if (found.status !== 200 || !Array.isArray(found.body?.value))
+    throw sapFailed(
+      `SAP could not be asked whether receipt ${r.srNo}'s refund already has an accounting document, so none was posted: ${odataErrorMessage(found.body, `HTTP ${found.status}.`)}`,
+      found.status === 502 ? 503 : 502,
+    );
+  const existing = found.body.value.filter((x) => x.IsReversed !== true).map(documentOf).filter(Boolean)[0];
+  if (existing) return { ...existing, reused: true };
+  const res = await sapRequest(service, "POST", JOURNAL_ENTRY_SET, "", body);
+  const doc = (res.status === 201 || res.status === 200) && documentOf(res.body);
+  if (doc) return { ...doc, companyCode: doc.companyCode || r.companyCode, reused: false };
+  if (res.status === 502 || res.status === 504)
+    throw sapFailed(
+      `SAP did not answer the posting of receipt ${r.srNo}'s refund document, so it may or may not have been posted. ${odataErrorMessage(res.body)} Approving again finds it by its reference ${body.DocumentReferenceID} instead of posting a second one.`,
+      503,
+    );
+  throw sapFailed(`SAP did not post receipt ${r.srNo}'s refund document, so nothing was refunded: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/*
  * A journal entry posted as the caller gives it (the business's trade-invoice call on
  * ZFS_SD_FIACCDOC, human 2026-10-15): header and lines in LAS's names → the JournalEntry
  * create body, with the item numbers 1, 2, … as that call sent them. Checked: company
@@ -272,4 +346,48 @@ export async function postJournalEntry(service, input) {
     );
   }
   throw sapFailed(`SAP did not ${body.TestRun ? "test-run" : "post"} the journal entry (${where}): ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/*
+ * One FI document as SAP holds it (JournalEntry with its _Item lines), to show that a posting is in SAP
+ * (human, 2026-11-17: the refund's FI document with "a hyper link to see it is created in sap properly").
+ * null when SAP holds none; throws when SAP cannot be read.
+ */
+export async function readJournalEntry(service, { companyCode, document, fiscalYear }) {
+  const cc = text(companyCode),
+    no = text(document),
+    fy = text(fiscalYear);
+  if (!cc || !no || !/^\d{4}$/.test(fy)) throw new DomainError("Give the company code, the document number and its fiscal year.");
+  const path = `${JOURNAL_ENTRY_SET}(CompanyCode='${quote(cc)}',FiscalYear='${quote(fy)}',AccountingDocument='${quote(no)}')`;
+  const res = await sapRequest(service, "GET", path, "$expand=_Item");
+  if (res.status === 404) return null;
+  if (res.status !== 200)
+    throw new DomainError(`SAP could not read FI document ${no}/${fy}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+  const h = res.body || {};
+  return {
+    companyCode: text(h.CompanyCode),
+    number: text(h.AccountingDocument),
+    fiscalYear: text(h.FiscalYear),
+    type: text(h.AccountingDocumentType),
+    documentDate: text(h.DocumentDate),
+    postingDate: text(h.PostingDate),
+    period: text(h.FiscalPeriod),
+    reference: text(h.DocumentReferenceID),
+    headerText: text(h.AccountingDocumentHeaderText),
+    currency: text(h.TransactionCurrency),
+    createdBy: text(h.AccountingDocCreatedByUser),
+    reversed: h.IsReversed === true,
+    reverseDocument: /[1-9]/.test(text(h.ReverseDocument)) ? `${text(h.ReverseDocument)}/${text(h.ReverseDocumentFiscalYear)}` : "",
+    items: (h._Item || []).map((i) => ({
+      item: text(i.AccountingDocumentItem),
+      category: text(i.LineCategory),
+      glAccount: text(i.GLAccount),
+      customer: text(i.Customer),
+      supplier: text(i.Supplier),
+      amount: Number(i.AmountInTransactionCurrency) || 0,
+      currency: text(i.TransactionCurrency),
+      assignment: text(i.AssignmentReference),
+      text: text(i.DocumentItemText),
+    })),
+  };
 }

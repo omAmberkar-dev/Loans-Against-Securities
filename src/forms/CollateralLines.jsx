@@ -15,7 +15,7 @@
  * security's ISIN in the collateral master, when a security is chosen, when the form opens
  * with lines (an edit: today's price, not the saved one, which is shown beside it when it
  * differs) and on Refresh rates. A change of security empties the value at once; an answer
- * for a security the line no longer holds is dropped. Under the value: FSDB's time
+ * for a security the line no longer holds is dropped. Below the grid: FSDB's time
  * (DD-MM-YYYY HH:mm IST), the loader while it is read, or "Valuation unavailable: <reason>"
  * with Retry. A line without a valuation cannot be saved (valuationProblem).
  *
@@ -133,21 +133,21 @@ function useList(load, empty, onLoaded) {
   return list;
 }
 
-/* Under a line's collateral value: where it came from and when, that it is being read, or
-   why there is none (with Retry). On an edit, the saved value when FSDB's differs. */
+/* Below the grid, labelled by line: the loading state, failure and Retry, or the
+   saved value when FSDB's differs. Messages never change the table's column widths. */
 function Valuation({ line: l, n, retry }) {
   const rate = l.rate?.for === l.securityId ? l.rate : null;
   if (!l.securityId || !rate) return null;
   const note = { display: "block", marginTop: 3, lineHeight: 1.3 };
   if (rate.status === "loading")
     return (
-      <small className="muted" style={note}>
+      <small className="muted collateral-valuation-note" style={note} aria-label={`Valuation, line ${n}`}>
         <Loader label={`Reading the FSDB price, line ${n}`} /> FSDB
       </small>
     );
   if (rate.status !== "ok")
     return (
-      <small role="alert" style={note} aria-label={`Valuation, line ${n}`}>
+      <small className="collateral-valuation-note" role="alert" style={note} aria-label={`Valuation, line ${n}`}>
         <em style={alert}>Valuation unavailable: {rate.error}</em>
         {rate.retry && (
           <Button type="button" small secondary style={{ marginTop: 4 }} onClick={retry}>
@@ -159,7 +159,7 @@ function Valuation({ line: l, n, retry }) {
   // The time is shown once for all lines, beside Refresh rates (human, 2026-11-03).
   if (isZero(l.saved) || l.saved === rate.price) return null;
   return (
-    <small className="muted" style={note} aria-label={`Valuation, line ${n}`}>
+    <small className="muted collateral-valuation-note" style={note} aria-label={`Valuation, line ${n}`}>
       Saved: {indian(l.saved)}
     </small>
   );
@@ -345,7 +345,7 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
   const placeholder = (list, ready) =>
     list.loading ? "Loading…" : list.error ? "Unavailable" : ready;
   return (
-    <div style={{ gridColumn: "1 / -1" }}>
+    <div className="collateral-lines" style={{ gridColumn: "1 / -1" }}>
       {[types.error, records.error].filter(Boolean).map((e) => (
         <div
           key={e}
@@ -432,7 +432,6 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
                 // Total value = quantity × collateral value; max loan = total × LTV ÷ 100.
                 total = lineValue(units(l.quantity), parsed.value ?? null),
                 max = maxLoanAmount(total, ltv),
-                noLtv = missingLtv(sec),
                 // FSDB's valuation, only while it is of the security the line holds.
                 rate = l.rate?.for === l.securityId ? l.rate : null;
               return (
@@ -545,11 +544,6 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
                         placeholder="—"
                         value={l.collateralValue}
                       />
-                      <Valuation
-                        line={l}
-                        n={i + 1}
-                        retry={() => valuate([l.key])}
-                      />
                     </td>
                     <td
                       style={cell}
@@ -587,30 +581,6 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
                       </td>
                     </tr>
                   )}
-                  {/* A shortfall's line: why it has no quantity, only when there is something to say. */}
-                  {l.shortfall > 0 &&
-                    [coverNote({ line: l, n: i + 1, ltv, rate, max })].map(
-                      (note) =>
-                        note && (
-                          <tr key="cover">
-                            <td />
-                            <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
-                              {note}
-                            </td>
-                          </tr>
-                        ),
-                    )}
-                  {/* A security without an LTV: the reason, under the line. */}
-                  {noLtv && (
-                    <tr>
-                      <td />
-                      <td colSpan="7" style={{ ...cell, paddingTop: 0 }}>
-                        <small role="alert">
-                          <em style={alert}>{noLtv}</em>
-                        </small>
-                      </td>
-                    </tr>
-                  )}
                 </React.Fragment>
               );
             })}
@@ -640,7 +610,24 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
           />
         </table>
       </div>
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+      {/* Messages use the form's available width, outside the horizontally scrollable
+          grid. A service error must never enlarge a price cell or hide the other columns. */}
+      <div className="collateral-line-notes">
+        {lines.map((l, i) => {
+          const sec = master.records.get(l.securityId), ltv = sec?.ltvPercent ?? null;
+          const rate = l.rate?.for === l.securityId ? l.rate : null;
+          const max = maxLoanAmount(lineValue(units(l.quantity), parseAmount(l.collateralValue).value ?? null), ltv);
+          const noLtv = missingLtv(sec);
+          return (
+            <div key={l.key} className="collateral-line-message" data-line={lines.length > 1 ? `Line ${i + 1}` : undefined}>
+              <Valuation line={l} n={i + 1} retry={() => valuate([l.key])} />
+              {l.shortfall > 0 && coverNote({ line: l, n: i + 1, ltv, rate, max })}
+              {noLtv && <small role="alert"><em style={alert}>{noLtv}</em></small>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="collateral-line-actions">
         <Button
           type="button"
           secondary
@@ -672,7 +659,7 @@ export function CollateralLines({ value: lines, onChange, master, error, valuati
           Refresh rates
         </Button>
         {pricedAt && (
-          <small className="muted" aria-label="FSDB valuation time" style={{ alignSelf: "center" }}>
+          <small className="muted collateral-valuation-time" aria-label="FSDB valuation time">
             Prices as of {pricedAt} · FSDB{asOf ? ` · for the start date ${asOf.split("-").reverse().join("-")}` : ""}
           </small>
         )}

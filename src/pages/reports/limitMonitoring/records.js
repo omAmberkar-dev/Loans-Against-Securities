@@ -89,6 +89,7 @@ export function limitRecords(live, sanctionsList = []) {
         ...facility,
         id: `${loan.loanKey}|${text(l.security)}|${text(l.lineNo)}`,
         classId: text(l.security),
+        lineNo: text(l.lineNo || c?.LineNum),
         securityName: text(l.name),
         isin: text(l.isin),
         quantity,

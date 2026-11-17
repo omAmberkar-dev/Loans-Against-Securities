@@ -802,7 +802,7 @@ const flowOf = (d) => `${d.flowType}${KIND[d.kind] ? ` – ${KIND[d.kind]}` : ""
 const STATUS_TONE = { Paid: "green", "Partially Paid": "amber", Overdue: "red" };
 /* One disbursement's DPD amounts, due by due and period by period, as the server worked them
    out (dpd-charges.mjs): shown to the paisa, never recalculated here. */
-function PenalBreakdown({ row, keyDate, unit, onClose }) {
+export function PenalBreakdown({ row, keyDate, unit, onClose }) {
   const dues = row.instalments || [];
   const money = (v) => (v === null || v === undefined ? "—" : num(v));
   const rate = row.penalRate;

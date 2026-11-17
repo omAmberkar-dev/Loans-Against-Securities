@@ -12,6 +12,7 @@
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
+import { getTpiSales, getTpiTransfers, postTpiSale, postTpiTransfer } from "../controllers/tpi-transfer.controller.mjs";
 import { getRefundRequests, postRefundClaim, postRefundFinish, postRefundReject, postRefundRequest } from "../controllers/refund-requests.controller.mjs";
 import { getSapConfig } from "../controllers/sap-config.controller.mjs";
 import { getPledging } from "../controllers/pledging.controller.mjs";
@@ -84,6 +85,11 @@ export const routes = [
   // The report run's same-day alerts (human, 2026-11-11).
   { method: "POST", path: "/api/limit-monitoring/report-run", handler: postLimitReportRun },
   // Refund requests: the maker asks, the checker claims and finishes (refund-requests.controller.mjs).
+  // TPI's change of account holder, in TPI's database (tpi-transfer.controller.mjs; backend-only credentials).
+  { method: "GET", path: "/api/svc/tpi-transfer", handler: getTpiTransfers },
+  { method: "POST", path: "/api/svc/tpi-transfer", handler: postTpiTransfer },
+  { method: "GET", path: "/api/svc/tpi-sale", handler: getTpiSales },
+  { method: "POST", path: "/api/svc/tpi-sale", handler: postTpiSale },
   { method: "GET", path: "/api/refund-requests", handler: getRefundRequests },
   { method: "POST", path: "/api/refund-requests", handler: postRefundRequest },
   { method: "POST", path: "/api/refund-requests/claim", handler: postRefundClaim },

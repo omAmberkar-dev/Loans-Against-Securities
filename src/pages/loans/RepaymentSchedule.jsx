@@ -136,7 +136,7 @@ export function InterestDetails({ interest, startDate, endDate, emi = false }) {
           <dt>Calc. Method</dt>
           <dd>{shown(calcMethod)}</dd>
         </div>
-        <div>
+        <div className="interest-wide">
           <dt>Interest Due Dates</dt>
           <dd>
             {dates.length
@@ -144,7 +144,7 @@ export function InterestDetails({ interest, startDate, endDate, emi = false }) {
               : "—"}
           </dd>
         </div>
-        <div>
+        <div className="interest-wide">
           <dt>Interest Amount</dt>
           <dd>{emi ? "In each EMI below (an estimate); SAP charges the exact interest" : "Charged by SAP on the deal; shown in View Cashflow once approved"}</dd>
         </div>

@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Illustration } from "./Illustration.jsx";
 import { X } from "lucide-react";
 /* Open dialogs, innermost last. A dialog opened over another (an error over the
    application under review) is the only one that answers Esc and keeps Tab. */
 const open = [];
+let bodyOverflow = "";
 /* The dialog widths a Modal takes by name (wide="…"). */
 const KINDS = ["full", "review", "preview", "form", "narrow", "compact", "deal", "memo"];
 /*
@@ -16,29 +17,48 @@ const KINDS = ["full", "review", "preview", "form", "narrow", "compact", "deal",
  */
 /* `band`: the blue header band (white type), for the workflow dialogs — an application,
    a customer, a form. The small outcome and confirmation dialogs pass band={false}. */
-export function Modal({ title, subtitle, onClose, children, wide = false, band = true, art }) {
+export function Modal({ title, subtitle, onClose, children, wide = false, band = true, art, className = "" }) {
   const ref = useRef();
+  const opener = useRef(document.activeElement);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const titleId = useId();
   useEffect(() => {
-    const old = document.activeElement;
-    const overflow = document.body.style.overflow;
+    const old = opener.current;
+    if (!open.length) bodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     open.push(ref);
     const timer = setTimeout(
-      () => ref.current?.querySelector("input,select,button")?.focus(),
+      () => {
+        if (!ref.current?.contains(document.activeElement))
+          ref.current?.querySelector("button")?.focus({ preventScroll: true });
+      },
       0,
     );
     function key(e) {
       if (open.at(-1) !== ref) return;
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        close.current();
+      }
       if (e.key === "Tab") {
         const nodes = [
           ...ref.current.querySelectorAll(
-            "button,input,select,textarea,a[href]",
+            "button,input,select,textarea,a[href],[tabindex]",
           ),
-        ].filter((x) => !x.disabled);
+        ].filter((x) =>
+          !x.disabled &&
+          x.tabIndex >= 0 &&
+          !x.closest("[hidden], [inert]") &&
+          getComputedStyle(x).display !== "none" &&
+          getComputedStyle(x).visibility !== "hidden",
+        );
         const first = nodes[0],
           last = nodes.at(-1);
-        if (e.shiftKey && document.activeElement === first) {
+        if (!first) {
+          e.preventDefault();
+          ref.current.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last?.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -50,10 +70,12 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
     document.addEventListener("keydown", key);
     return () => {
       clearTimeout(timer);
-      open.splice(open.indexOf(ref), 1);
-      document.body.style.overflow = overflow;
+      const index = open.indexOf(ref);
+      if (index !== -1) open.splice(index, 1);
+      if (!open.length) document.body.style.overflow = bodyOverflow;
       document.removeEventListener("keydown", key);
-      old?.focus();
+      if (old?.isConnected && (!open.length || open.at(-1).current?.contains(old)))
+        old.focus({ preventScroll: true });
     };
   }, []);
   return createPortal(
@@ -69,16 +91,18 @@ export function Modal({ title, subtitle, onClose, children, wide = false, band =
         // whose table needs every inch. Sized to their content (human, 2026-11-03; styles/uniform.css):
         // "narrow" a reason or remark, "compact" a short form or a partner, "deal" SAP's deal and
         // facility displays, "memo" a PDF memo.
-        className={"modal " + (wide ? "wide " : "") + (KINDS.includes(wide) ? wide : "")}
+        className={["modal", wide && "wide", KINDS.includes(wide) && wide, className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-labelledby={titleId}
+        tabIndex={-1}
       >
         <header className={"modal-head" + (band ? " band" : "") + (art ? " has-art" : "")}>
           {/* `art`: a small picture beside the heading (human, 2026-10-29), decorative. */}
           {art && <Illustration name={art} size={56} className="modal-art" />}
           <div className="modal-titles">
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button

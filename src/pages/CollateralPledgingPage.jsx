@@ -17,7 +17,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
-import { getPledgingPreview, refreshPledging } from "../api/endpoints.js";
+import { getPledgingPreview, getTpiTransfers, refreshPledging } from "../api/endpoints.js";
 import { StatusBadge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Loader } from "../components/Loader.jsx";
@@ -126,6 +126,23 @@ export function tpiOnlyRows(proposals, pledging) {
   });
 }
 
+/* A line's change of account holder (Sale of Securities), as TPI's transfer tables hold it: TPI's
+   Transfer Ownership button on its Collateral pledging (NSDL) screen settles it (human, 2026-11-17). By the
+   line's LineNo, else (TPI's list without LineNo) its security. */
+const TRANSFER = { "03": ["Transfer requested", "amber"], "04": ["Ownership transferred", "green"], "07": ["Transfer rejected", "red"] };
+const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
+export function transferOfLine(transfers, row) {
+  for (const t of transfers?.records || []) {
+    if (t.companyCode !== row.companyCode || unpad(t.sanctionNo) !== unpad(row.srNo)) continue;
+    const l =
+      t.lines.find((x) => row.lineNo && unpad(x.lineNo) === unpad(row.lineNo)) ||
+      // Else by security: a row without LineNo, or an older pledge TPI numbered itself (not as T003).
+      t.lines.find((x) => unpad(x.security) === unpad(row.security));
+    if (l) return { ...l, saleReqNo: t.saleReqNo, tpiRef: t.tpiRef };
+  }
+  return null;
+}
+
 const COLS = [
   { key: "companyCode", label: "Company code" },
   { key: "srNo", label: "Application Ref (Request Id)", render: (r) => <b>{r.srNo || r.p.id}</b>, export: (r) => r.srNo || r.p.id },
@@ -151,6 +168,22 @@ const COLS = [
     export: (r) => (r.fromTpi ? lineStatusText(r) : ""),
   },
   { key: "pledgingLabel", label: "Pledging status", render: (r) => <PledgingBadge view={r.view} />, export: (r) => r.view.label },
+  {
+    key: "transfer",
+    label: "Ownership transfer",
+    render: (r) =>
+      r.transfer ? (
+        <span title={`Sale Request ${unpad(r.transfer.saleReqNo)}${r.transfer.tpiRef ? ` · ${r.transfer.tpiRef}` : ""}`}>
+          <StatusBadge tone={TRANSFER[r.transfer.status]?.[1]}>{TRANSFER[r.transfer.status]?.[0] || r.transfer.status}</StatusBadge>{" "}
+          <small className="muted">
+            {num(r.transfer.transferredQuantity ?? r.transfer.transferQuantity)} · Sale {unpad(r.transfer.saleReqNo)}
+          </small>
+        </span>
+      ) : (
+        "—"
+      ),
+    export: (r) => (r.transfer ? `${TRANSFER[r.transfer.status]?.[0] || r.transfer.status} (Sale ${r.transfer.saleReqNo})` : ""),
+  },
 ];
 
 export function CollateralPledgingPage() {
@@ -162,7 +195,12 @@ export function CollateralPledgingPage() {
     [refreshing, setRefreshing] = useState(false),
     [failure, setFailure] = useState("");
   const pledging = data.pledging;
-  const rows = [...pledgingRows(data.proposals, pledging), ...tpiOnlyRows(data.proposals, pledging)];
+  // TPI's change-of-account-holder requests, beside each pledged line (Sale of Securities).
+  const [transfers, setTransfers] = useState(null);
+  useEffect(() => {
+    getTpiTransfers().then(setTransfers, () => setTransfers(null));
+  }, [pledging]);
+  const rows = [...pledgingRows(data.proposals, pledging), ...tpiOnlyRows(data.proposals, pledging)].map((r) => ({ ...r, transfer: transferOfLine(transfers, r) }));
   async function refresh() {
     setRefreshing(true);
     setFailure("");
@@ -271,7 +309,7 @@ const sum = (lines, k) => (lines.every((l) => l[k] != null) ? Math.round(lines.r
 /* One application's pledging: grouped as the user asked (customer, sanction, collateral,
    valuation), TPI's values once TPI holds it. Read from the workspace each render, so an
    initiation or a Refresh shows at once. */
-function PledgingPreview({ id, onClose }) {
+export function PledgingPreview({ id, onClose }) {
   const { proposal } = useWorkspace();
   const p = proposal(id);
   // Gone from the workspace (deleted, or no longer read): nothing to show.

@@ -45,13 +45,13 @@ const DETAILS = {
    master's create and edit keep theirs; a short form (one or two inputs: a reason, a
    remark) stays small. */
 const formSize = (modal) => {
-  if (/^collateralMaster/.test(modal.action)) return modal.fields.some((f) => f.wide) && "full";
+  if (/^collateralMaster/.test(modal.action)) return modal.fields.some((f) => f.wide) ? "full" : "form";
   const inputs = modal.fields.filter((f) => f.type !== "heading").length;
   return modal.fields.some((f) => f.wide) || inputs > 3 ? "form" : undefined;
 };
 
 /* Previews that keep the small size (human, 2026-10-29): a notification, and a collateral's. */
-const SMALL = new Set(["notification", "collateral", "security"]);
+const SMALL = new Set(["notification"]);
 
 /* The picture beside each preview's heading (human, 2026-10-29). */
 const PREVIEW_ART = {

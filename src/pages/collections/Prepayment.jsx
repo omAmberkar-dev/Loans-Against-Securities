@@ -1385,7 +1385,7 @@ function KvGrid({ items }) {
   return (
     <dl className="pp-kv">
       {items.map(([label, value, tone]) => (
-        <div key={label}>
+        <div key={label} className={label === "Customer" || (typeof value === "string" && value.length > 60) ? "pp-kv-wide" : undefined}>
           <dt>{label}</dt>
           <dd className={tone || ""}>{value}</dd>
         </div>

@@ -42,10 +42,7 @@
  */
 import { DomainError, command } from "../../services/index.mjs";
 import { MAX_RECEIPT_AMOUNT, RECEIPT_STATUS } from "../../services/receipts.mjs";
-import { needsInvoice, noInvoicedDueMessage, openInvoicedDue } from "../../../src/utils/invoicedDues.js";
 import { postReceiptDocument } from "./accounting-document.mjs";
-import { readDealFlows } from "./flow-posting.mjs";
-import { flowPayment, readCompanyDues } from "./allocation.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { APPROVED_STATUS, CREATE_STATUS, REJECTED_STATUS, RETURNED_STATUS, sapStamp } from "./loan-sanction.mjs";
 import { readAll } from "./security-class.mjs";
@@ -211,58 +208,6 @@ async function deleteReceiptRow(service, key) {
   if (res.status !== 204 && res.status !== 200) throw new Error(odataErrorMessage(res.body, `HTTP ${res.status}.`));
 }
 
-/*
- * Receipts against invoiced dues (src/utils/invoicedDues.js, human, 2026-11-11): each receipt
- * whose purpose needs an invoice must find, on its disbursement's TRM deal (or, with none
- * chosen, on any approved drawdown of its sanction), a flow SAP has invoiced that approved
- * receipts have not fully paid. SAP's flows (TreasuryFlow, service trmFlowPost) say what is
- * invoiced; its dues (T008, service lasAllocation) what is paid. Every receipt that fails is
- * named together; a deal SAP cannot read refuses the submission rather than letting it through.
- * `receipts` are the records receiptSubmit / receiptResubmit built and `requests` the
- * workspace's; `numbered` prefixes each problem "Receipt n: ", as a submission's are.
- */
-export async function checkInvoicedDues({ receipts, requests, numbered = true }, { flows, allocation } = {}) {
-  const pending = receipts.map((r, i) => ({ r, i })).filter(({ r }) => needsInvoice(r.purpose));
-  if (!pending.length) return;
-  if (!flows || !allocation)
-    throw new DomainError("SAP's cashflow or dues service is not configured, so LAS cannot confirm the dues are invoiced. No receipt was submitted.", 503);
-  const dealsOf = (r) => {
-    const own = unpadded(r.disbursementDeal || r.disbursementNo);
-    if (own) return [own];
-    return requests
-      .filter((x) => x.type === "Drawdown" && x.proposalId && x.proposalId === r.proposalId && x.status === "Approved")
-      .map((x) => unpadded(x.sapInstrument?.number))
-      .filter(Boolean);
-  };
-  const flowReads = new Map(),
-    dueReads = new Map();
-  const flowsOf = (companyCode, deal) => {
-    const k = `${companyCode}|${deal}`;
-    if (!flowReads.has(k)) flowReads.set(k, readDealFlows(flows, { companyCode, deal }));
-    return flowReads.get(k);
-  };
-  const duesOf = (companyCode) => {
-    if (!dueReads.has(companyCode)) dueReads.set(companyCode, readCompanyDues(allocation, companyCode));
-    return dueReads.get(companyCode);
-  };
-  const problems = [];
-  for (const { r, i } of pending) {
-    const label = numbered ? `Receipt ${i + 1}: ` : "";
-    const disbursement = r.disbursementId || r.disbursementNo || "";
-    const deals = dealsOf(r);
-    let open = false;
-    for (const deal of deals) {
-      const [dealFlows, dues] = await Promise.all([flowsOf(r.companyCode, deal), duesOf(r.companyCode)]);
-      if (dealFlows.some((f) => openInvoicedDue({ ...f, ...flowPayment(f, dues) }))) {
-        open = true;
-        break;
-      }
-    }
-    if (!open) problems.push(`${label}${noInvoicedDueMessage(r.sanctionNo, disbursement)}`);
-  }
-  if (problems.length) throw new DomainError(problems.join("\n"));
-}
-
 /* Submissions being sent to SAP, by what was asked, so a double click cannot make two sets. */
 const inFlight = new Set();
 
@@ -271,11 +216,11 @@ const inFlight = new Set();
  * first checked whole on a throwaway copy (every row, every problem named), then each
  * receipt is POSTed. SAP numbers each row, so nothing is retried blindly; a refused row
  * deletes the ones already made, so SAP keeps all of the submission or none of it.
- * Before any POST, each receipt that needs one must have an invoiced due outstanding
- * (checkInvoicedDues, read through `dues`: { flows, allocation }).
+ * A receipt is taken whatever SAP has invoiced (human, 2026-11-16); the allocation checks it
+ * (allocation.mjs, allocation-queue.mjs uninvoicedDue).
  * Returns [{ companyCode, srNo }] in the order submitted.
  */
-export async function createReceiptRows(s, u, b, service, dues) {
+export async function createReceiptRows(s, u, b, service) {
   const draft = structuredClone(s);
   const { id } = command(draft, u, "receiptSubmit", b);
   const ids = String(id).split(", ");
@@ -284,7 +229,6 @@ export async function createReceiptRows(s, u, b, service, dues) {
   const noDeal = receipts.findIndex((r) => r.disbursementId && !r.disbursementDeal);
   if (noDeal >= 0)
     throw new DomainError(`Receipt ${noDeal + 1}: Disbursement ${receipts[noDeal].disbursementId} has no TRM deal in SAP, so SAP cannot record a receipt on it.`);
-  await checkInvoicedDues({ receipts, requests: draft.requests }, dues);
   const claim = `${u.username}|${JSON.stringify(b)}`;
   if (inFlight.has(claim)) throw new DomainError("These receipts are already being sent to SAP. Wait for it to finish.", 409);
   inFlight.add(claim);
@@ -399,14 +343,11 @@ async function writeDecision(s, u, action, b, service, draft, accounting) {
   }
 }
 
-/* The maker's correction may change the purpose, so the corrected receipt is checked against
-   the invoiced dues as a new one is. One stored before the sanction was required (no
-   sanction) predates the rule and is not checked. */
-export async function resubmitReceiptRow(s, u, b, service, dues) {
+/* The maker's correction of a returned receipt, PATCHed onto its SAP row. */
+export async function resubmitReceiptRow(s, u, b, service) {
   const draft = structuredClone(s);
   command(draft, u, "receiptResubmit", b);
   const r = draft.receipts.find((x) => x.id === b.id);
-  if (text(r.sanctionNo)) await checkInvoicedDues({ receipts: [r], requests: draft.requests, numbered: false }, dues);
   if (deciding.has(b.id)) throw new DomainError(`Receipt ${r.srNo} is already being decided in SAP. Wait for it to finish.`, 409);
   deciding.add(b.id);
   try {

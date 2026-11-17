@@ -1,0 +1,520 @@
+{
+  "date": "2026-11-17",
+  "scope": "Recheck existing tests and inspect the UI; application source files were not modified.",
+  "status": "UI workflows pass; one confirmed mobile clipping issue and one fixture coverage gap remain. The full Node regression suite is not green.",
+  "regression": {
+    "command": "node --test --test-force-exit --test-timeout=20000 --test-concurrency=4 tests/*.test.mjs",
+    "tests": 784,
+    "passed": 719,
+    "failed": 60,
+    "cancelled": 1,
+    "skipped": 4,
+    "previouslyRecordedNonpassing": 61,
+    "newlyFailingChecks": 0,
+    "comparison": "Exact same totals and nonpassing check identities as the 2026-11-16 audit; matching identities do not establish that every underlying defect is a stale test.",
+    "log": ".recheck-node-2026-11-17.log",
+    "failures": [
+      {
+        "file": "tests/api-requests.test.mjs",
+        "line": 19,
+        "test": "concurrent reads share one request; the next read still fetches fresh data",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/api-requests.test.mjs",
+        "line": 46,
+        "test": "post-save refresh cannot reuse a read started before or during the save",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/approval-mail-server.test.mjs",
+        "line": 1,
+        "test": "tests\\approval-mail-server.test.mjs",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/checker-approve-ui.test.mjs",
+        "line": 25,
+        "test": "checker Approve: one request, SAP's error keeps it pending, success shows the Sanction No",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/collateral-live-valuation.test.mjs",
+        "line": 40,
+        "test": "live valuation: TPI holds no pledge → the sanction's lines at FSDB's price; no run → the value at sanction; nothing written",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/collateral-monitoring.test.mjs",
+        "line": 480,
+        "test": "the scheduler: not before the run time, once a day, a failed or source-failed run retried later",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-document-rules.test.mjs",
+        "line": 59,
+        "test": "Send request still accepts named files keyed by SAP's type codes, within each type's count",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-document-rules.test.mjs",
+        "line": 77,
+        "test": "PAN card and Aadhaar card are mandatory (human, 2026-11-11): the form names what is missing, the server refuses it",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-documents-ui.test.mjs",
+        "line": 102,
+        "test": "step 3: one slot per SAP type; files stay in the browser, then each goes to SAP on its own and a failed one is kept for Retry",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-email.test.mjs",
+        "line": 137,
+        "test": "Send request emails only the checker; the customer is not emailed until approval",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-email.test.mjs",
+        "line": 157,
+        "test": "the checker's Approve emails the customer and the maker, once",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-email.test.mjs",
+        "line": 188,
+        "test": "a failed email is reported beside the saved request, never as a failed request, and nothing private is logged",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-email.test.mjs",
+        "line": 208,
+        "test": "live SAP: no approval email while SAP refuses; after SAP creates the partner, approval and both emails follow",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-email.test.mjs",
+        "line": 234,
+        "test": "Return emails nobody; resubmission updates the same request and emails the checker; Reject emails the customer the reason",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 142,
+        "test": "Send request saves the row in SAP's table; the queue reads it from SAP; nothing is kept locally",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 161,
+        "test": "a reversed request appears in the maker queue and can be edited and reapplied to the same SAP row",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 190,
+        "test": "different customer requests can be submitted with the same email address",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 206,
+        "test": "a reapplied request may use an email another open request already uses",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 226,
+        "test": "a SAP failure on Send request is an error: no row, no email, no local copy",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 243,
+        "test": "approval creates the business partner, writes its number onto the row, then emails; a repeat does nothing",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-store-e2e.test.mjs",
+        "line": 277,
+        "test": "when SAP cannot save the partner's number, the request stays Pending, no emails, and a retry reuses the partner",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-ui.test.mjs",
+        "line": 197,
+        "test": "Send request saves a Pending request; only a different checker can approve it",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-ui.test.mjs",
+        "line": 227,
+        "test": "the checker sees the Pending request in the Approval queue and approves it",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 48,
+        "test": "Return for Correction: remarks required, request leaves Pending, keeps its id and data",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 64,
+        "test": "Reject: reason required and kept, final, and no way out of it",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 77,
+        "test": "only a checker decides, never the maker of the request, and a pending request only",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 90,
+        "test": "the maker corrects and resubmits the SAME request: no duplicate, history kept, back with the checker",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 108,
+        "test": "resubmission is for the sending maker, a returned request and valid data only",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 120,
+        "test": "one request per PAN still holds across corrections, but a rejected one does not block a new request",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 187,
+        "test": "the checker's record offers Approve, Reject and Return for Correction; Reject asks for a reason first",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 230,
+        "test": "Return for Correction: remarks required, the review shows what will be sent, and the maker can reapply",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 273,
+        "test": "the maker sees a SAP-reversed request in Reversed and can edit it before reapplying",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/customer-request-workflow.test.mjs",
+        "line": 305,
+        "test": "with SAP as the store the queue offers Approve only, and a SAP failure shows its reason with a Retry",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/demat-account-ui.test.mjs",
+        "line": 77,
+        "test": "Demat Account Details are optional; one filled in needs its depository; the three IDs are alphanumeric at SAP's lengths",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/demat-account-ui.test.mjs",
+        "line": 216,
+        "test": "step 1 has a Demat Account Details section just after the customer information: four optional fields, CDSL or NSDL; checked, kept between steps, reviewed and sent",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/domain.test.mjs",
+        "line": 30,
+        "test": "complete new application to disbursement, repayment, release and closure",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/dpd-report-ui.test.mjs",
+        "line": 315,
+        "test": "DPD / Ageing Report: the selection, its checks, Generate for each filter, empty, error, reset",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/dpd-report-ui.test.mjs",
+        "line": 565,
+        "test": "DPD / Ageing Report Analysis: KPI cards, DPD bucket comparison, ageing donut, loan distribution by customer, all from the report's rows",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/dpd-report-ui.test.mjs",
+        "line": 721,
+        "test": "DPD / Ageing Report Analysis: Top N ranks the customers; one customer shows its disbursements instead",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/drawdown-approval-ui.test.mjs",
+        "line": 33,
+        "test": "checker's drawdown approval: read-only cards, remarks to reject, the same requestDecide",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/drawdown-list-ui.test.mjs",
+        "line": 40,
+        "test": "maker's List of Drawdowns: SAP's numbers, each a link to its own drawdown",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/drawdown-memo.test.mjs",
+        "line": 232,
+        "test": "maker: the Drawdown memo on each drawdown of the List of Drawdowns, shown and downloadable",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/frontend-sap.test.mjs",
+        "line": 1,
+        "test": "tests\\frontend-sap.test.mjs",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/identity-verification-ui.test.mjs",
+        "line": 254,
+        "test": "GSTIN: verified, it fills the legal name (shown, editable), the PAN, the customer type and the address; Aadhaar fills nothing; neither blocks when not found",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/identity-verification.test.mjs",
+        "line": 240,
+        "test": "Send request: a PAN that does not verify is refused (422), before anything is saved",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/identity-verification.test.mjs",
+        "line": 322,
+        "test": "Send request, an Individual: an Aadhaar that does not verify is refused (422)",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/identity-verification.test.mjs",
+        "line": 326,
+        "test": "Send request, an Individual: a date of birth the Aadhaar record does not match is refused (422)",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/invoice-report-ui.test.mjs",
+        "line": 214,
+        "test": "Invoice Report: checker only; read once Company Code and the Due Date range are set; grouped by customer and month; filters on the rows read",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/receipts-ui.test.mjs",
+        "line": 209,
+        "test": "the maker creates and submits two receipts; the checker approves and allocates; both see the allocation",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 454,
+        "test": "Receipt, Collection and Allocation Lists: every receipt, the money collected, every allocation line; read-only",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 495,
+        "test": "Sanction List: Approved by default; criteria by company code, customer, date and status; KPIs and totals; a row opens its read-only detail",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 570,
+        "test": "Drawdown List: SAP's drawdowns; KPIs by status, the amount totalled; filter by customer and value date; opened read-only",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 633,
+        "test": "Limit Monitoring Report: heading, the cards, the columns in the business's order; a facility row with its totals over its collaterals",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 704,
+        "test": "Limit Monitoring Report: updated max loan below the sanctioned amount → enabled, Action Required; equal or above → disabled; not valued or no sanctioned amount → disabled, —",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/reports-landing-ui.test.mjs",
+        "line": 883,
+        "test": "Limit Monitoring Report: a checker can only note an action; no Run now; Refresh values again now",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/sap-lookups.test.mjs",
+        "line": 125,
+        "test": "a partner the server did not confirm, or an unknown loan type, is refused",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/sap-tunnel-e2e.test.mjs",
+        "line": 121,
+        "test": "relay mode: an API call's SAP reads go through the user's browser tab and relay, with the .env login; the server never reaches SAP",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/sap-tunnel-e2e.test.mjs",
+        "line": 145,
+        "test": "relay mode: a call from no tab is refused in words (never sent to SAP), and only the tab's own LAS user may answer for it",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/sap-tunnel-e2e.test.mjs",
+        "line": 175,
+        "test": "relay mode: the app's own browser modules (the tab's line, the API client) carry an API call through the relay",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/sap-tunnel-e2e.test.mjs",
+        "line": 238,
+        "test": "relay mode: /api/state never probes SAP from the server; its reads go through the tab",
+        "previouslyRecorded": true
+      },
+      {
+        "file": "tests/ui.test.mjs",
+        "line": 35,
+        "test": "React screens render and application form persists through the API boundary",
+        "previouslyRecorded": true
+      }
+    ]
+  },
+  "browser": {
+    "command": "node node_modules/@playwright/test/cli.js test --reporter=list --output=test-results/recheck-2026-11-17",
+    "tests": 46,
+    "passed": 44,
+    "failed": 0,
+    "skipped": 2,
+    "pages": 17,
+    "pageViewports": [
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "pageThemes": [
+      "light",
+      "dark"
+    ],
+    "modalFamilies": 51,
+    "modalTabCombinations": 305,
+    "modalResults": [
+      {
+        "directory": "test-results/recheck-2026-11-17/visual-review-1366px-dark--e6f04-realistic-populated-records",
+        "surfaces": 61,
+        "assertionFindings": 0,
+        "browserErrors": 0
+      },
+      {
+        "directory": "test-results/recheck-2026-11-17/visual-review-1366px-light-1ead3-realistic-populated-records",
+        "surfaces": 61,
+        "assertionFindings": 0,
+        "browserErrors": 0
+      },
+      {
+        "directory": "test-results/recheck-2026-11-17/visual-review-1920px-light-00f89-realistic-populated-records",
+        "surfaces": 61,
+        "assertionFindings": 0,
+        "browserErrors": 0
+      },
+      {
+        "directory": "test-results/recheck-2026-11-17/visual-review-390px-light--15601-realistic-populated-records",
+        "surfaces": 61,
+        "assertionFindings": 0,
+        "browserErrors": 0
+      },
+      {
+        "directory": "test-results/recheck-2026-11-17/visual-review-768px-light--46585-realistic-populated-records",
+        "surfaces": 61,
+        "assertionFindings": 0,
+        "browserErrors": 0
+      }
+    ],
+    "workflows": [
+      "Customer onboarding and document retry",
+      "Sanction validation, fees, approval failure and retry",
+      "Receipt creation, maker/checker separation, approval and allocation retry",
+      "Lifecycle filters and work queue navigation",
+      "Keyboard focus, nested dialogs, table search, sorting and CSV"
+    ],
+    "log": ".recheck-browser-2026-11-17.log"
+  },
+  "build": {
+    "passed": true,
+    "warning": "Main JavaScript chunk is 999.79 kB minified (307.16 kB gzip); Vite reports the existing 500 kB warning.",
+    "log": ".recheck-build-2026-11-17.log"
+  },
+  "uiFindings": [
+    {
+      "id": "UI-01",
+      "severity": "medium",
+      "status": "confirmed",
+      "title": "Mobile sanction collateral toolbar clips Refresh rates",
+      "source": {
+        "file": "src/forms/CollateralLines.jsx",
+        "line": 642,
+        "clippingRule": "src/styles/components.css:1158"
+      },
+      "reproduction": "At 390px, open New loan application, choose a collateral security and inspect Add collateral / Delete selected / Refresh rates.",
+      "observed": "The toolbar has flex-wrap: nowrap. Refresh rates extends from x=333.92 to x=468.72; the ancestor form-grid ends at x=369 and has overflow-x: hidden. Most of the enabled control and its label are clipped. Tablet (768px) and desktop (1366px) fit.",
+      "impact": "Phone users see only a narrow portion of the refresh control; the valuation timestamp also competes for the same row.",
+      "recommendation": "Allow this action row to wrap and put the valuation timestamp on its own line when needed. Add an assertion that every toolbar button stays inside its clipping ancestors.",
+      "screenshot": "test-results/ui-recheck-probe/sanction-390.png",
+      "measurements": "test-results/ui-recheck-probe/toolbar-metrics.json",
+      "testGap": "Existing modal readability assertions inspect dd/td/labels and overall dialog width, so they miss clipped buttons inside a dialog."
+    },
+    {
+      "id": "UI-02",
+      "severity": "low",
+      "status": "confirmed test-fixture gap; production behavior not established",
+      "title": "Dashboard tests do not exercise populated collateral composition",
+      "source": {
+        "file": "tests/helpers/sample-workspace.mjs",
+        "line": 203,
+        "consumer": "src/pages/OverviewPage.jsx:43"
+      },
+      "observed": "All four sanctioned fixture lines use collateralType but have no productType. Overview groups lines by productType 23B/23C, so screenshots show an empty composition ring despite a populated pledged-collateral KPI.",
+      "recommendation": "Include production-shaped productType values in the fixture and verify chart totals and segments. Verify the empty or unavailable state independently.",
+      "screenshot": "test-results/recheck-2026-11-17/ui-1366px-light-every-page-stays-within-the-viewport/overview.png"
+    }
+  ],
+  "testHarnessFindings": [
+    {
+      "id": "TEST-01",
+      "severity": "medium",
+      "title": "Forced exit produces Windows runtime failures after passing assertions",
+      "observed": "approval-mail-server.test.mjs and frontend-sap.test.mjs report the Windows libuv UV_HANDLE_CLOSING assertion under the bounded force-exit run. Both pass when rerun without --test-force-exit: 11 of 11 checks.",
+      "command": "node --test --test-timeout=20000 --test-concurrency=1 tests/approval-mail-server.test.mjs tests/frontend-sap.test.mjs",
+      "evidence": ".recheck-runtime-2026-11-17.log",
+      "limitation": "The full suite was not rerun without force-exit; this isolated result does not make the full suite green."
+    },
+    {
+      "id": "TEST-02",
+      "severity": "medium",
+      "title": "API request tests assert before asynchronous fetch dispatch",
+      "source": "tests/api-requests.test.mjs:24 and :66",
+      "observed": "The two immediate counter assertions run before apiFetch has resumed after await apiReady. An in-memory experiment adding one microtask wait before those assertions passes all five tests with unchanged production code.",
+      "evidence": ".recheck-api-timing-2026-11-17.log",
+      "limitation": "Experiment only; no test source was changed."
+    },
+    {
+      "id": "TEST-03",
+      "severity": "medium",
+      "title": "Approval UI timeout is reproducible as a locator failure in isolation",
+      "source": "tests/checker-approve-ui.test.mjs:93",
+      "observed": "With a 45-second budget and one worker the test fails after approximately 9.3 seconds with Not reached applications list, rather than timing out at 20 seconds. The real-browser sanction approval/retry test passes.",
+      "evidence": ".recheck-approval-2026-11-17.log",
+      "recommendation": "Reconcile the old JSDOM application-link locator with the current UI before changing application behavior."
+    }
+  ],
+  "limitations": [
+    "UI browser workflows use intercepted API responses and simulated SAP posting results.",
+    "The two live SAP browser tests were skipped. Frontend 3016, backend 3017 and relay 3001 were not listening during the check; earlier live SAP source-data findings were not revalidated.",
+    "Screenshots were visually sampled across desktop/mobile, light/dark, dashboard, lifecycle, sanction, drawdown, customer, invoice and allocation views; the 305-state catalog also ran automated geometry and typography assertions.",
+    "Phone data tables intentionally retain contained horizontal scrolling. The confirmed toolbar clipping is outside the scrollable table.",
+    "No real SAP business mutation or customer message delivery was performed."
+  ]
+}

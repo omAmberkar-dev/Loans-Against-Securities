@@ -118,13 +118,12 @@
    A dialog takes the width its content needs, between a readable minimum and its kind's
    maximum: a small form or a confirmation stays small; a detail view or a form with a
    table opens wider. The body scrolls inside; the dialog never outgrows the window. */
-:is(.modal, .modal.wide, .modal.wide.full) {
-  /* Compact (human, 2026-11-11): narrower and shorter than before (640 / 1060 / 980 / 1260, 90vh). */
-  --modal-max: 600px;
-  width: max-content;
+.modal {
+  --modal-max: 720px;
+  width: min(var(--modal-max), 100%);
   min-width: min(420px, 100%);
   max-width: min(var(--modal-max), 100%);
-  max-height: min(86vh, calc(100dvh - 32px));
+  max-height: calc(100dvh - 48px);
 }
 .modal.wide {
   --modal-max: 960px;
@@ -1003,16 +1002,16 @@ code {
   font-size: 12px;
 }
 .modal.wide:is(.preview, .deal) table :is(th, th button) {
-  white-space: normal;
+  white-space: nowrap;
   overflow-wrap: normal;
   word-break: normal;
 }
 .modal.wide:is(.preview, .deal) table td:not(.numeric, .num, .r, .amount) {
-  white-space: normal;
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .modal.wide:is(.preview, .deal) table .cell-clip {
-  white-space: normal;
+  white-space: nowrap;
   max-width: none;
   overflow: visible;
   text-overflow: clip;
@@ -1084,7 +1083,7 @@ code {
   :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]), select, .combo-trigger) {
   height: var(--control-height-sm) !important;
   min-height: var(--control-height-sm) !important;
-  font-size: var(--text-sm) !important;
+  font-size: var(--field-value-size, var(--text-sm)) !important;
 }
 :is(.app, .overlay) textarea {
   font-size: var(--text-md) !important;
@@ -1156,48 +1155,86 @@ code {
 
 /* ── Smaller pop-ups (human, 2026-11-12: "shrink the pop ups … and even the form … the
    sanction one specially") ──────────────────────────────────────────────────────────────
-   Every dialog a little narrower and shorter; inside it, every input, pick list and combo the
-   small size (28px, 12px type) rather than the page size (32px, 13px), labels 11px, and the
-   field widths about a tenth narrower, so a form holds more per row. The data-entry forms (the
-   sanction form, both drawdown forms) open at 960px: the sanction form's collateral grid
-   (936px) and the body's padding. The Sanction Memo keeps its PDF page width. */
+   Workflow dialogs use more of the available desktop width so their tables and fields are
+   readable without shrinking the Reporting type scale. The 28px controls remain compact;
+   forms, previews and SAP transaction displays have their own wider maximums. Every size
+   is still capped by the viewport. Short remarks and PDF memos keep their own widths. */
 :root {
-  --form-wide: 960px;
+  --form-wide: 1480px;
+  --preview-wide: 1560px;
 }
 .overlay .modal {
-  --field-xs: 88px;
-  --field-sm: 124px;
-  --field-md: 180px;
-  --field-lg: 250px;
-  --field-xl: 360px;
-  --modal-max: 560px;
-  max-height: min(82vh, calc(100dvh - 32px));
+  --field-xs: 110px;
+  --field-sm: 160px;
+  --field-md: 240px;
+  --field-lg: 360px;
+  --field-xl: 520px;
+  --modal-max: 720px;
+  width: min(var(--modal-max), 100%);
+  max-height: calc(100dvh - 48px);
 }
 .overlay .modal.wide {
-  --modal-max: 900px;
+  --modal-max: 1480px;
+  width: min(var(--modal-max), 100%);
+}
+.overlay .modal.wide.preview {
+  --modal-max: var(--preview-wide);
 }
 .overlay .modal.wide.review {
-  --modal-max: 860px;
+  --modal-max: 1440px;
 }
 .overlay .modal.wide.full {
-  --modal-max: 1080px;
+  --modal-max: 1680px;
+}
+.overlay .modal.wide.memo {
+  --modal-max: 1360px;
 }
 .overlay .modal.wide.compact {
-  --modal-max: 720px;
-  width: min(720px, 100%);
+  --modal-max: 1040px;
+  width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.narrow {
-  --modal-max: 520px;
-  width: min(520px, 100%);
+  --modal-max: 720px;
+  width: min(var(--modal-max), 100%);
 }
-.overlay .modal.wide.deal,
+.overlay .modal.wide.deal {
+  --modal-max: 1360px;
+  width: min(var(--modal-max), 100%);
+}
 .overlay .modal.wide.preview:has(.pledging-preview) {
-  --modal-max: 960px;
-  width: min(960px, 100%);
+  --modal-max: 1560px;
+  width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.deal:has(.fac) {
-  --modal-max: 820px;
-  width: min(820px, 100%);
+  --modal-max: 1560px;
+  width: min(var(--modal-max), 100%);
+}
+.overlay .modal.wide.preview:has(.receipt-preview) {
+  --modal-max: 1480px;
+}
+.overlay .modal.wide:has(.approval-fees:not([hidden])) {
+  --modal-max: 1480px;
+  width: min(var(--modal-max), 100%);
+}
+.overlay .modal:has(.kpi-drill-body) {
+  --modal-max: 1680px;
+  width: min(var(--modal-max), 100%);
+}
+.rc-drawer {
+  width: min(1560px, calc(100vw - 32px));
+}
+.rc-drawer :is(.rc-drawer-head, .rc-drawer-body) {
+  padding: 20px 24px;
+}
+.rc-drawer table {
+  width: 100%;
+}
+.rc-drawer table :is(td, td :not(svg, svg *)) {
+  font-size: var(--text-table) !important;
+  font-family: var(--font-sans);
+}
+.rc-drawer table :is(th, th :not(svg, svg *)) {
+  font-size: var(--text-xs) !important;
 }
 .overlay .modal.wide.form,
 .overlay .modal.wide.form:has(.ld-modal),
@@ -1211,43 +1248,391 @@ code {
   min-height: var(--control-height-sm) !important;
   padding-top: 3px;
   padding-bottom: 3px;
-  font-size: var(--text-sm) !important;
+  font-size: var(--field-value-size, var(--text-md)) !important;
 }
 .overlay .modal textarea {
   min-height: 48px;
   font-size: var(--text-sm) !important;
 }
 .overlay .modal :is(.field > span, .ld-check) {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .overlay .modal .modal-head.band {
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding: 14px 20px;
 }
 .overlay .modal .modal-head h2 {
-  font-size: var(--text-lg);
-  line-height: 1.3;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .overlay .modal .modal-head .modal-art {
   width: 40px;
   height: 28px;
 }
 .overlay .modal .modal-body {
-  padding: 8px 10px;
+  padding: 16px 20px;
 }
 .overlay .modal .modal-foot {
-  padding: 5px 10px;
+  padding: 12px 20px;
+  gap: 10px 16px;
+  flex-wrap: wrap;
 }
 /* The sanction form (and the other shared-form dialogs): the work surface and its sections
    tighter. */
 .overlay .modal form .form-grid {
-  gap: 4px 8px;
+  gap: 12px 20px;
 }
 .overlay .modal form .form-grid > .form-section {
-  padding-top: 2px;
-  padding-bottom: 2px;
+  padding-top: 9px;
+  padding-bottom: 9px;
 }
 .overlay .modal .data-table :is(th, td) {
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+/* Typography matches SAP - Reporting: theme/alm.css and styles.css. */
+.page-heading h1 {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stat strong,
+.lifecycle-totals dd,
+.lifecycle-phase-count > b,
+.ra-review .ra-card b {
+  font-size: 22px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.lifecycle-intro h2,
+.cq-kpi strong {
+  font-size: var(--text-xl);
+}
+.panel-head h3 {
+  font-size: var(--text-md);
+}
+.app table th,
+.overlay .modal table th,
+.app table th :not(svg, svg *),
+.overlay .modal table th :not(svg, svg *) {
+  font-size: var(--text-xs) !important;
+}
+.app table td,
+.overlay .modal table td,
+.app table td :not(svg, svg *),
+.overlay .modal table td :not(svg, svg *) {
+  --field-value-size: var(--text-table);
+  font-size: var(--text-table) !important;
+  font-family: var(--font-sans);
+}
+.app table tfoot th,
+.overlay .modal table tfoot th,
+.app table tfoot th :not(svg, svg *),
+.overlay .modal table tfoot th :not(svg, svg *) {
+  font-size: var(--text-table) !important;
+}
+.stat > div > span {
+  font-size: var(--text-xs);
+}
+.stat > small {
+  font-size: 10.5px;
+}
+.tabs button {
+  font-size: var(--text-sm);
+}
+.modal-head .icon-button {
+  flex: none;
+  margin: 0;
+}
+.overlay .modal .modal-head p {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.overlay .modal .detail-section {
+  margin-bottom: 12px;
+  padding: 8px 10px 10px;
+}
+.overlay .modal.wide:is(.preview, .form) .detail-section {
+  padding: 8px 10px 10px;
+}
+.overlay .modal .detail-section > h3 {
+  padding: 6px 8px;
+  margin: 0 0 6px;
+  font-size: var(--text-md);
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+.overlay .modal .details-grid,
+.overlay .modal.wide .details-grid,
+.overlay .modal.wide :is(.record-body, .proposal-preview, .receipt-preview) .details-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  padding: 12px;
+  gap: 12px 20px;
+  align-content: start;
+  align-items: start;
+}
+.overlay .modal .details-grid > :is(.wide, .detail-field-wide) {
+  grid-column: 1 / -1;
+}
+.overlay .modal .details-grid dt {
+  margin-bottom: 4px;
+}
+.overlay .modal .details-grid dd {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.overlay .modal :is(.record-body, .proposal-preview, .receipt-preview) {
+  gap: 14px;
+  align-items: start;
+}
+.overlay .modal .record-body {
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+}
+.overlay .modal .record-body > :is(.detail-heading, .detail-stats) {
+  margin: 0;
+}
+.overlay .modal :is(.record-body, .proposal-preview, .receipt-preview) > .detail-section {
+  margin: 0;
+}
+.overlay .modal.wide .receipt-preview {
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  gap: 14px;
+}
+.overlay .modal .receipt-preview > .detail-section:nth-of-type(3) {
+  grid-column: 1 / -1;
+}
+.overlay .modal .ra-detail {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  padding: 16px 20px;
+  gap: 12px 20px;
+}
+.overlay .modal .ra-detail > .detail-field-wide {
+  grid-column: 1 / -1;
+}
+
+/* The old specialised frames and dense tables must follow the same roomier policy. */
+.overlay .cq-modal :is(.cq-modal-body, .cq-modal-foot) {
+  padding: 16px 20px;
+  gap: 12px;
+}
+.overlay .modal :is(.ra-modal-body, .ld-modal > .modal-body) {
+  padding: 16px 20px;
+  gap: 12px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.overlay .modal :is(.ra-t, .inv-detail-t) {
+  table-layout: auto;
+}
+.overlay .modal .modal-table-heading {
+  margin: 0 0 12px;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+.collateral-lines {
+  min-width: 0;
+}
+.collateral-line-message:empty {
+  display: none;
+}
+.collateral-line-message:not(:empty) {
+  margin-top: 8px;
+  min-width: 0;
+}
+.collateral-line-message[data-line]:not(:empty)::before {
+  content: attr(data-line);
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.collateral-line-notes small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.collateral-line-notes .collateral-valuation-note[role="alert"] {
+  display: flex !important;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.collateral-line-notes .collateral-valuation-note[role="alert"]::before {
+  flex: none;
+  margin-top: 2px;
+  margin-right: 0;
+}
+.collateral-valuation-note em {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.collateral-valuation-note .button {
+  flex: none;
+  margin-top: 0 !important;
+}
+.collateral-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.collateral-valuation-time {
+  flex: 1 1 300px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.overlay .modal .table-wrap + .modal-table-heading {
+  margin-top: 16px;
+}
+.overlay .modal :is(.ra-t, .inv-detail-t) :is(th, td) {
+  padding: 9px 10px;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.overlay .modal :is(.ld-col, .ld-cols) {
+  gap: 12px 20px;
+}
+.overlay .modal .ld-facility-id > div:has(.partner-link) {
+  min-width: min(420px, 100%);
+}
+.overlay .modal .ld-modal .ld-cols .ld-grid.four {
+  gap: 12px 20px;
+}
+.overlay .modal :is(.tabs, .layout-tabs, .ftr-tabs) {
+  flex-shrink: 0;
+  min-height: 36px;
+}
+.overlay .modal .ld-facility-id > div:nth-child(2) {
+  flex: 1 1 480px;
+}
+.overlay .modal .vr-screen .form-grid.cols-3.vr-bank-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.overlay .modal .vr-screen .vr-bank-grid > [data-field="accountHolderName"] {
+  grid-column: span 2;
+}
+@media (max-width: 900px) {
+  .overlay .modal .vr-screen .form-grid.cols-3.vr-bank-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .overlay .modal .vr-screen .form-grid.cols-3.vr-bank-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overlay .modal .vr-screen .vr-bank-grid > [data-field="accountHolderName"] {
+    grid-column: auto;
+  }
+  .overlay .modal :is(.ra-modal-body, .cq-modal-body, .cq-modal-foot) {
+    padding: 16px 12px;
+  }
+}
+.modal-body,
+.modal form,
+.modal .approval-panel,
+.modal .detail-section,
+.table-tools > *,
+.cq-toolbar > * {
+  min-width: 0;
+}
+.tabs {
+  max-width: 100%;
+}
+.data-table.compact > .table-tools,
+.data-table.compact .table-layoutbar.inline {
+  flex-wrap: wrap;
+}
+.table-tools-end,
+.data-table.compact > .table-tools > .table-tools-end,
+.cq-toolbar > .cq-toolbar-end {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.table-layoutbar.inline {
+  min-width: 0;
+  max-width: 100%;
+}
+.data-table.compact .table-layoutbar.inline > .button {
+  flex-shrink: 0;
+}
+.table-footer,
+.table-footer > div {
+  flex-wrap: wrap;
+}
+.table-footer > div > span {
+  white-space: nowrap;
+}
+.combo-panel {
+  overscroll-behavior: contain;
+}
+.combo-search {
+  flex-shrink: 0;
+}
+.combo-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .page-heading h1 {
+    font-size: 21px;
+  }
+  .overlay {
+    padding: 8px;
+    align-items: center;
+  }
+  .overlay .modal {
+    min-width: 0;
+    max-height: calc(100dvh - 16px);
+    border-radius: var(--radius-xl);
+  }
+  .overlay .modal .modal-head.band,
+  .overlay .modal .modal-body {
+    padding: 12px;
+  }
+  .overlay .modal .modal-foot {
+    padding: 10px 12px;
+  }
+  .overlay .modal .modal-foot .button {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--control-height);
+    padding-top: 8px;
+    padding-bottom: 8px;
+    white-space: normal;
+    line-height: 1.4;
+  }
+  .overlay .modal .record-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .page-heading-text {
+    flex-basis: calc(100% - 50px);
+  }
+  .heading-actions {
+    margin-left: 42px;
+  }
+  .table-tools-end,
+  .cq-toolbar-end {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .table-tools .search,
+  .cq-toolbar .cq-search {
+    max-width: 100%;
+  }
 }

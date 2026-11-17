@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   HandCoins,
+  Banknote,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -20,7 +21,7 @@ import {
   ReceiptText,
   Settings,
   Users,
-  WalletCards, Undo2, FileCheck2 } from "lucide-react";
+  WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
   ["lifecycle", "Application lifecycle", GitBranch],
@@ -39,10 +40,15 @@ export const NAV = [
   ["prepayment", "Prepayment", HandCoins],
   // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.
   ["prepaymentapproval", "Prepayment Approval", BadgeCheck, "admin"],
+  // Below Prepayment (human, 2026-11-17), after the SAP program ZFS_DEMO_R010: the drawdown deals'
+  // disbursement payments, To be posted and Posted (ZFS_SB_PAYMENTMONITOR_O4_API).
+  ["paymentmonitor", "Payment Monitor", Banknote],
   // A receipt's excess refunded to the customer, maker then checker (human, 2026-11-17).
   ["refund", "Refund", Undo2],
   // The facilities past maturity with nothing outstanding, ready for the maker to close (human, 2026-11-17).
   ["closure", "Loan closure", FileCheck2],
+  // Pledged shares sold when the collateral falls short (docs/SALE-OF-SECURITIES.md).
+  ["sale", "Sale of Securities", Gavel],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
@@ -76,6 +82,8 @@ export const DESC = {
   allocations: "Approve the allocation of approved receipts and review the allocation history.",
   prepayment: "Prepay a disbursement's principal dues from the excess of approved receipts.",
   prepaymentapproval: "Approve, push back or reject the prepayment requests the makers submitted.",
+  sale: "Sale requests raised from Limit Monitoring's Authority to Sell: a checker approves, then TPI changes the account holder.",
+  paymentmonitor: "The drawdowns' disbursement payments in SAP: to be posted and posted.",
   refund: "Refund a receipt's excess over its dues to the customer; a checker approves, then the customer is e-mailed.",
   closure: "Facilities past maturity with nothing outstanding on the Key Date; the maker starts each closure here.",
   invoicing: "A read-only report of invoices, by company code, due date and customer.",

@@ -29,8 +29,23 @@ export async function postReceiptRefund({ req, res, user }) {
   const s = await loadWorkspace();
   const { results, failed } = await refundReceipts(
     s,
-    { companyCode, asOf: String(b?.asOf ?? ""), lines: lines.map((l) => ({ receiptId: String(l.receiptId).trim(), amount: l.amount })), skip },
-    { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay"), receipt: sapService("lasReceipt") },
+    {
+      companyCode,
+      asOf: String(b?.asOf ?? ""),
+      lines: lines.map((l) => ({ receiptId: String(l.receiptId).trim(), amount: l.amount })),
+      skip,
+      // The FI document's reference ends with the refund request's last 2 characters (one per request).
+      tag: String(b?.requestId ?? "").replace(/[^A-Za-z0-9]/g, "").slice(-2) || "01",
+      postingDate: localStamp().date,
+    },
+    {
+      allocation: sapService("lasAllocation"),
+      master: sapService("trmMaster"),
+      request: sapService("lasPrepay"),
+      receipt: sapService("lasReceipt"),
+      // The refund's FI document (SA, customer debit, GL 100100 credit), human 2026-11-17.
+      accounting: sapService("fiAccDoc"),
+    },
   );
   const done = [...skip, ...results.map((x) => x.receipt.id)];
   if (failed) {
@@ -39,11 +54,13 @@ export async function postReceiptRefund({ req, res, user }) {
   }
   // The receipts as the request saved them, for those an earlier try refunded (no longer in the book).
   const saved = new Map((Array.isArray(b?.receipts) ? b.receipts : []).map((x) => [String(x.receiptId), x]));
+  const documents = results.filter((x) => x.document).map((x) => `${x.document.number}/${x.document.fiscalYear}`);
   const rows = lines.map((l) => {
     const now = results.find((x) => x.receipt.id === String(l.receiptId).trim());
     const r = now?.receipt || saved.get(String(l.receiptId))?.receipt || {};
     const refunded = now ? now.refunded : Number(l.amount) || 0;
     return {
+      documentNo: now?.document ? `${now.document.number}/${now.document.fiscalYear}` : "",
       receiptNo: r.srNo,
       receiptDate: r.date,
       utrNo: r.utrNo,
@@ -79,6 +96,7 @@ export async function postReceiptRefund({ req, res, user }) {
     done,
     refunded: total,
     email,
-    message: `Refund of ${total.toFixed(2)} recorded on ${which} in SAP. ${note}`,
+    documents,
+    message: `Refund of ${total.toFixed(2)} recorded on ${which} in SAP${documents.length ? ` (FI document ${documents.join(", ")})` : ""}. ${note}`,
   });
 }

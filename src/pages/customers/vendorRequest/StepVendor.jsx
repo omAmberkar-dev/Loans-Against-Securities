@@ -108,14 +108,14 @@ function VerificationPanel({ sent, verification, label = "6-digit verification c
 /* The Verify button beside a contact field, or, once verified, the badge and Change. */
 function ContactVerifyAction({ verification, canVerify, icon, label }) {
   return verification.verified ? (
-    <>
+    <span className="vr-contact-actions">
       <span className="vr-verified">
         <BadgeCheck size={14} /> Verified
       </span>
       <button type="button" className="vr-link" onClick={verification.reset}>
         Change
       </button>
-    </>
+    </span>
   ) : (
     <button type="button" className="button secondary small" onClick={verification.send} disabled={!canVerify} aria-label={label}>
       {verification.busy && !verification.pending ? <Loader /> : icon}

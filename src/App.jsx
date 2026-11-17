@@ -32,8 +32,10 @@ import { OverviewPage } from "./pages/OverviewPage.jsx";
 import { LifecyclePage } from "./pages/LifecyclePage.jsx";
 import { RefundPage } from "./pages/RefundPage.jsx";
 import { ClosurePage } from "./pages/ClosurePage.jsx";
+import { SalePage } from "./pages/SalePage.jsx";
 import { PrepaymentPage } from "./pages/PrepaymentPage.jsx";
 import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
+import { PaymentMonitorPage } from "./pages/PaymentMonitorPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
@@ -63,8 +65,10 @@ const PAGES = {
   allocations: AllocationsPage,
   prepayment: PrepaymentPage,
   prepaymentapproval: PrepaymentApprovalPage,
+  paymentmonitor: PaymentMonitorPage,
   refund: RefundPage,
   closure: ClosurePage,
+  sale: SalePage,
   invoicing: InvoicingPage,
   masterdata: MasterDataPage,
   accounting: AccountingPage,

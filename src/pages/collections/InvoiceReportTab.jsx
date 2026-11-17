@@ -4,7 +4,8 @@
  *
  *   Selection Criteria  Company Code*, Due Date from* and to*, each a month (from its first
  *                day, to its last; SAP's filter: changing them reads SAP again), the This
- *                Month / Last Month presets and Customer (filters the rows read). Clear Data,
+ *                Month / Last Month presets, Customer, Sanction and Disbursement (filter the rows
+ *                read; Post to Finance then posts only those deals). Clear Data,
  *                Refresh.
  *   To Be Invoiced  the dues and fees of LAS's deals due in the range that SAP has not
  *                posted, one group per customer and due month with its subtotal. Pick
@@ -194,7 +195,28 @@ export function InvoiceReportTab() {
       ([a], [b]) => Number(a) - Number(b) || a.localeCompare(b),
     );
   }, [report.rows]);
-  const shown = filterRows(all, { customer: f.customer, kind, search });
+  // The sanctions read, of the customer chosen (all customers' without one).
+  const sanctions = useMemo(() => {
+    const seen = new Map();
+    for (const r of all)
+      if (unpadded(r.sanctionNo) && (!f.customer || unpadded(r.customer) === unpadded(f.customer)) && !seen.has(unpadded(r.sanctionNo)))
+        seen.set(unpadded(r.sanctionNo), r.customerName);
+    return [...seen.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b));
+  }, [report.rows, f.customer]);
+  // The disbursements read, of the customer and sanction chosen.
+  const disbursements = useMemo(() => {
+    const seen = new Map();
+    for (const r of all)
+      if (
+        unpadded(r.disbursementNo) &&
+        (!f.customer || unpadded(r.customer) === unpadded(f.customer)) &&
+        (!f.sanction || unpadded(r.sanctionNo) === unpadded(f.sanction)) &&
+        !seen.has(unpadded(r.disbursementNo))
+      )
+        seen.set(unpadded(r.disbursementNo), unpadded(r.sanctionNo));
+    return [...seen.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b));
+  }, [report.rows, f.customer, f.sanction]);
+  const shown = filterRows(all, { customer: f.customer, sanction: f.sanction, disbursement: f.disbursement, kind, search });
   const toBe = shown.filter((r) => !r.invoiced),
     invoiced = shown.filter((r) => r.invoiced);
   const active = tab === "tobe" ? toBe : invoiced;
@@ -212,7 +234,7 @@ export function InvoiceReportTab() {
   const page = (t) => (n) => setPages((p) => ({ ...p, [t]: n }));
   useEffect(
     () => setPages({ tobe: 0, invoiced: 0 }),
-    [kind, search, f.customer, report.rows],
+    [kind, search, f.customer, f.sanction, f.disbursement, report.rows],
   );
 
   const picked = toBe.filter((r) => selected.has(r.id) && postable(r));
@@ -392,7 +414,7 @@ export function InvoiceReportTab() {
                 options={companyOptions(companies.records)}
                 value={f.companyCode}
                 onChange={(v) =>
-                  setF((x) => ({ ...x, companyCode: v, customer: "" }))
+                  setF((x) => ({ ...x, companyCode: v, customer: "", sanction: "", disbursement: "" }))
                 }
                 disabled={!companies.records}
                 placeholder={
@@ -446,9 +468,60 @@ export function InvoiceReportTab() {
                   })),
                 ]}
                 value={f.customer}
-                onChange={set("customer")}
+                // A sanction of another customer is cleared.
+                onChange={(v) =>
+                  setF((x) => ({
+                    ...x,
+                    customer: v,
+                    sanction: v && x.sanction && !all.some((r) => unpadded(r.sanctionNo) === unpadded(x.sanction) && unpadded(r.customer) === unpadded(v)) ? "" : x.sanction,
+                    disbursement:
+                      v && x.disbursement && !all.some((r) => unpadded(r.disbursementNo) === unpadded(x.disbursement) && unpadded(r.customer) === unpadded(v)) ? "" : x.disbursement,
+                  }))
+                }
                 disabled={!report.rows}
                 placeholder="All customers"
+              />
+            </label>
+            <label className="field" data-size="md">
+              <span>Sanction</span>
+              <Combo
+                label="Sanction"
+                options={[
+                  { value: "", label: "All sanctions" },
+                  ...sanctions.map(([no, name]) => ({
+                    value: no,
+                    label: f.customer || !name ? no : `${no} – ${name}`,
+                  })),
+                ]}
+                value={f.sanction}
+                // A disbursement of another sanction is cleared.
+                onChange={(v) =>
+                  setF((x) => ({
+                    ...x,
+                    sanction: v,
+                    disbursement:
+                      v && x.disbursement && !all.some((r) => unpadded(r.disbursementNo) === unpadded(x.disbursement) && unpadded(r.sanctionNo) === unpadded(v)) ? "" : x.disbursement,
+                  }))
+                }
+                disabled={!report.rows}
+                placeholder="All sanctions"
+              />
+            </label>
+            <label className="field" data-size="md">
+              <span>Disbursement</span>
+              <Combo
+                label="Disbursement"
+                options={[
+                  { value: "", label: "All disbursements" },
+                  ...disbursements.map(([no, sanction]) => ({
+                    value: no,
+                    label: f.sanction || !sanction ? no : `${no} · sanction ${sanction}`,
+                  })),
+                ]}
+                value={f.disbursement}
+                onChange={set("disbursement")}
+                disabled={!report.rows}
+                placeholder="All disbursements"
               />
             </label>
             <div className="inv-criteria-shortcuts">
@@ -1173,7 +1246,7 @@ function InvoiceTable({
 }
 
 /* View: a group's flows in full (the prototype's Due / Fee Detail and Invoice Detail). */
-function DetailModal({ rows, invoiced, onClose }) {
+export function DetailModal({ rows, invoiced, onClose }) {
   const r0 = rows[0];
   const gst = rows.some((r) => gstOf(r) > 0);
   return (
@@ -1183,9 +1256,10 @@ function DetailModal({ rows, invoiced, onClose }) {
       onClose={onClose}
       wide="full"
     >
-      {/* Fits the dialog, no scrolling sideways (human, 2026-11-13): the text columns wrap, the
-          numbers and dates keep to one line (collections.css .inv-detail-t). */}
+      {/* Keep related figures together instead of squeezing fourteen columns into one row. */}
       <div className="ra-modal-body inv-detail">
+        <h3 className="modal-table-heading">Flows and amounts</h3>
+        <div className="table-wrap">
         <table className="ra-t inv-detail-t">
           <thead>
             <tr>
@@ -1194,16 +1268,8 @@ function DetailModal({ rows, invoiced, onClose }) {
               <th>Drawdown No</th>
               <th>Product Type</th>
               <th>Flow Type</th>
-              <th>GST flows</th>
               <th>Due Date</th>
               <th className="r">Amount (₹)</th>
-              {gst && <th className="r">CGST (₹)</th>}
-              {gst && <th className="r">SGST (₹)</th>}
-              {gst && <th className="r">IGST (₹)</th>}
-              <th className="r">Rate</th>
-              <th>Int Calc Method</th>
-              <th>SAP Posting Status</th>
-              {invoiced && <th>FI Document</th>}
             </tr>
           </thead>
           <tbody>
@@ -1219,37 +1285,45 @@ function DetailModal({ rows, invoiced, onClose }) {
                     "—"}
                 </td>
                 <td className="wrap">{flowText(r)}</td>
-                <td className="wrap">{r.gstFlows?.map((g) => g.flowType).join(", ") || "—"}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
-                {gst && <td className="r">{num(r.cgst)}</td>}
-                {gst && <td className="r">{num(r.sgst)}</td>}
-                {gst && <td className="r">{num(r.igst)}</td>}
-                <td className="r">{rate(r)}</td>
-                <td className="wrap">{dash(r.calcMethod)}</td>
-                <td className="wrap">
-                  {postingStatusText(r)}{" "}
-                  <span className="ra-muted">({dash(r.postingStatus)})</span>
-                </td>
-                {invoiced && <td className="wrap">{docsText(r) || "—"}</td>}
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={7}>
+              <td colSpan={6}>
                 <b>Total · {plural(rows.length, "flow")}</b>
               </td>
               <td className="r ra-alloc">
                 {totalText({ key: "amount" }, rows)}
               </td>
-              {gst && <td className="r">{totalText({ key: "cgst" }, rows)}</td>}
-              {gst && <td className="r">{totalText({ key: "sgst" }, rows)}</td>}
-              {gst && <td className="r">{totalText({ key: "igst" }, rows)}</td>}
-              <td colSpan={invoiced ? 4 : 3} />
             </tr>
           </tfoot>
         </table>
+        </div>
+        <h3 className="modal-table-heading">Tax, calculation and posting</h3>
+        <div className="table-wrap">
+          <table className="ra-t inv-detail-t">
+            <thead><tr>
+              <th>Disb No</th><th>Flow Type</th>
+              {gst && <><th className="r">CGST (₹)</th><th className="r">SGST (₹)</th><th className="r">IGST (₹)</th></>}
+              <th>GST flows</th><th className="r">Rate</th><th>Int Calc Method</th><th>SAP Posting Status</th>
+              {invoiced && <th>FI Document</th>}
+            </tr></thead>
+            <tbody>{rows.map(r => <tr key={r.id}>
+              <td>{dash(r.disbursementNo)}</td><td>{flowText(r)}</td>
+              {gst && <><td className="r">{num(r.cgst)}</td><td className="r">{num(r.sgst)}</td><td className="r">{num(r.igst)}</td></>}
+              <td>{r.gstFlows?.map(g => g.flowType).join(", ") || "—"}</td><td className="r">{rate(r)}</td><td>{dash(r.calcMethod)}</td>
+              <td>{postingStatusText(r)} <span className="ra-muted">({dash(r.postingStatus)})</span></td>
+              {invoiced && <td>{docsText(r) || "—"}</td>}
+            </tr>)}</tbody>
+            {gst && <tfoot><tr>
+              <td colSpan={2}>Tax total</td><td className="r">{totalText({ key: "cgst" }, rows)}</td><td className="r">{totalText({ key: "sgst" }, rows)}</td><td className="r">{totalText({ key: "igst" }, rows)}</td>
+              <td colSpan={invoiced ? 5 : 4} />
+            </tr></tfoot>}
+          </table>
+        </div>
       </div>
       <footer className="modal-foot">
         <Button type="button" secondary onClick={onClose}>
@@ -1265,7 +1339,7 @@ function DetailModal({ rows, invoiced, onClose }) {
  * dialog opens), then the real posting deal by deal on Confirm. A deal whose test run SAP
  * refused is not posted.
  */
-function PostModal({ batches, onCancel, onDone }) {
+export function PostModal({ batches, onCancel, onDone }) {
   const [checks, setChecks] = useState(() =>
     batches.map(() => ({ state: "checking" })),
   );
@@ -1519,7 +1593,7 @@ function PostModal({ batches, onCancel, onDone }) {
 }
 
 /* Posting Result: per deal, SAP's FI documents or its refusal. */
-function ResultModal({ results, onClose, onInvoiced }) {
+export function ResultModal({ results, onClose, onInvoiced }) {
   const ok = results.filter((r) => r.ok),
     bad = results.filter((r) => !r.ok);
   const docs = ok.reduce((a, r) => a + r.documents.length, 0);

@@ -20,11 +20,14 @@ import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readPrepaymentBook } from "./prepayment.mjs";
 import { receiptPath } from "./receipt.mjs";
+import { postRefundDocument } from "./accounting-document.mjs";
 
 const cents = (v) => Math.round(Number(v) * 100);
 
-/* One receipt of the book refunded on its T007 row. Returns { receipt, refunded, left, refundedTotal }. */
-async function refundOne(r, want, receiptService) {
+/* One receipt of the book refunded: its FI document first (SA, customer debit, GL 100100 credit:
+   accounting-document.mjs postRefundDocument, human 2026-11-17), then its T007 row. Without `accounting`
+   (no FI service) the row only. Returns { receipt, refunded, left, refundedTotal, document }. */
+async function refundOne(r, want, receiptService, { accounting, tag, postingDate } = {}) {
   if (want > r.remaining)
     throw new DomainError(`Receipt ${r.srNo} has only ${(r.remaining / 100).toFixed(2)} of excess after its dues, less than the ${(want / 100).toFixed(2)} to refund.`, 409);
   const path = receiptPath(r.sapKey);
@@ -33,6 +36,10 @@ async function refundOne(r, want, receiptService) {
   // What it holds in SAP must still be what the excess was worked out on (as a prepayment checks it).
   const sapHeld = r.unallocated ? (cents(read.body.ZbAmt) === 0 && read.body.ZaFull !== true ? r.held : -1) : read.body.ZaFull === true ? -1 : cents(read.body.ZbAmt);
   if (sapHeld !== r.held) throw new DomainError(`Receipt ${r.srNo}'s balance changed in SAP since it was read (it may have been allocated or refunded meanwhile). Refresh and try again.`, 409);
+  // The FI document before the receipt changes: a refused posting leaves the receipt as it was.
+  const document = accounting
+    ? await postRefundDocument(accounting, { ...r, customerCode: r.sapKey?.CustomerNo || r.customer }, { amount: want / 100, tag, postingDate })
+    : null;
   const left = (r.held - want) / 100;
   const refundedTotal = (cents(read.body.ZrefundAmt || 0) + want) / 100;
   const res = await sapRequest(
@@ -45,9 +52,14 @@ async function refundOne(r, want, receiptService) {
     { "if-match": read.body["@odata.etag"] || "*" },
   );
   if (res.status < 200 || res.status > 299)
-    throw new DomainError(`SAP did not record the refund on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 412 ? 409 : 502);
+    throw new DomainError(
+      `SAP did not record the refund on receipt ${r.srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}${
+        document ? ` Its FI document ${document.number} is posted: approving again reuses it and records the refund.` : ""
+      }`,
+      res.status === 412 ? 409 : 502,
+    );
   const { sapKey, ...shown } = r;
-  return { receipt: shown, refunded: want / 100, left, refundedTotal };
+  return { receipt: shown, refunded: want / 100, left, refundedTotal, document };
 }
 
 /*
@@ -56,7 +68,11 @@ async function refundOne(r, want, receiptService) {
  * receipt ids already refunded by an earlier try. Resolves with { results, failed }: what was refunded,
  * and the first line SAP refused (the rest not tried), or null.
  */
-export async function refundReceipts(s, { companyCode, asOf, lines, skip = [] }, { allocation, master, request, receipt: receiptService }) {
+export async function refundReceipts(
+  s,
+  { companyCode, asOf, lines, skip = [], tag = "", postingDate = "" },
+  { allocation, master, request, receipt: receiptService, accounting },
+) {
   const book = await readPrepaymentBook(s, { companyCode, asOf }, { allocation, master, request });
   const todo = lines
     .filter((l) => !skip.includes(l.receiptId))
@@ -72,7 +88,7 @@ export async function refundReceipts(s, { companyCode, asOf, lines, skip = [] },
   const results = [];
   for (const { r, want } of todo) {
     try {
-      results.push(await refundOne(r, want, receiptService));
+      results.push(await refundOne(r, want, receiptService, { accounting, tag, postingDate }));
     } catch (e) {
       return { results, failed: { receiptId: r.id, srNo: r.srNo, error: e.message, status: e.status } };
     }
