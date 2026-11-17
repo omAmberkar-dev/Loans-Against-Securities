@@ -622,7 +622,10 @@
    width inside it instead of stretching. Anything that is not a field (a note, a message)
    takes the whole row. Two columns on a tablet, one on a phone. */
 /* (The dialog's width: Modal wide="form", the sanction form's, styles/uniform.css.) */
-.vr-screen .form-grid.cols-3 {
+/* `.overlay .modal` outweighs `.modal.wide form .form-grid:not(.cols-1)` (uniform.css), which
+   otherwise made these grids flex rows: each field shrank to its content and the email was cut. */
+.vr-screen .form-grid.cols-3,
+.overlay .modal .vr-screen .form-grid.cols-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 16px;

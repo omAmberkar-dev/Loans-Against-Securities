@@ -1153,10 +1153,13 @@ code {
    Workflow dialogs use more of the available desktop width so their tables and fields are
    readable without shrinking the Reporting type scale. The 28px controls remain compact;
    forms, previews and SAP transaction displays have their own wider maximums. Every size
-   is still capped by the viewport. Short remarks and PDF memos keep their own widths. */
+   is still capped by the viewport. Short remarks and PDF memos keep their own widths.
+   Each width is as wide as its content needs and no wider (human, 2026-11-17: "reduce some
+   width of the modal ... until required data fits in the modal"): 1480/1560px left wide empty
+   bands beside the forms and record cards. */
 :root {
-  --form-wide: 1480px;
-  --preview-wide: 1560px;
+  --form-wide: 1180px;
+  --preview-wide: 1180px;
 }
 .overlay .modal {
   --field-xs: 110px;
@@ -1169,54 +1172,54 @@ code {
   max-height: calc(100dvh - 48px);
 }
 .overlay .modal.wide {
-  --modal-max: 1480px;
+  --modal-max: 1080px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.preview {
   --modal-max: var(--preview-wide);
 }
 .overlay .modal.wide.review {
-  --modal-max: 1440px;
+  --modal-max: 1100px;
 }
 .overlay .modal.wide.full {
-  --modal-max: 1680px;
+  --modal-max: 1400px;
 }
 .overlay .modal.wide.memo {
-  --modal-max: 1360px;
+  --modal-max: 1100px;
 }
 .overlay .modal.wide.compact {
-  --modal-max: 1040px;
+  --modal-max: 860px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.narrow {
-  --modal-max: 720px;
+  --modal-max: 600px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.deal {
-  --modal-max: 1360px;
+  --modal-max: 1180px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.preview:has(.pledging-preview) {
-  --modal-max: 1560px;
+  --modal-max: 1280px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.deal:has(.fac) {
-  --modal-max: 1560px;
+  --modal-max: 1280px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal.wide.preview:has(.receipt-preview) {
-  --modal-max: 1480px;
+  --modal-max: 1180px;
 }
 .overlay .modal.wide:has(.approval-fees:not([hidden])) {
-  --modal-max: 1480px;
+  --modal-max: 1180px;
   width: min(var(--modal-max), 100%);
 }
 .overlay .modal:has(.kpi-drill-body) {
-  --modal-max: 1680px;
+  --modal-max: 1400px;
   width: min(var(--modal-max), 100%);
 }
 .rc-drawer {
-  width: min(1560px, calc(100vw - 32px));
+  width: min(1280px, calc(100vw - 32px));
 }
 .rc-drawer :is(.rc-drawer-head, .rc-drawer-body) {
   padding: 20px 24px;
@@ -1388,6 +1391,9 @@ code {
 }
 .overlay .modal .record-body {
   grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  /* Cards side by side end level (human, 2026-11-17: "extra gaps and spaces"): with `start`
+     a short card left an empty band under it beside a taller one. */
+  align-items: stretch;
 }
 .overlay .modal .record-body > :is(.detail-heading, .detail-stats) {
   margin: 0;
@@ -1510,6 +1516,16 @@ code {
 }
 .overlay .modal .ld-facility-id > div:nth-child(2) {
   flex: 1 1 480px;
+}
+/* The list takes the header's row (beside the currency pill): shrunk to its content (444px) it
+   could not hold the 480px partner, so Facility No, Business Partner and Company Code stacked
+   one under another and left the rest of the header empty (human, 2026-11-17: extra gaps). */
+.overlay .modal .ld-facility-top > .ld-facility-id {
+  flex: 1 1 auto;
+}
+/* The partner as wide as its name, so Company Code follows it rather than the far edge. */
+.overlay .modal .ld-facility-top > .ld-facility-id > div:nth-child(2) {
+  flex: 0 1 auto;
 }
 .overlay .modal .vr-screen .form-grid.cols-3.vr-bank-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
