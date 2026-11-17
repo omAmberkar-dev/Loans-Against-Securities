@@ -1,49 +1,49 @@
 /*
  * The Payment Monitor page (human, 2026-11-17), after the SAP program ZFS_DEMO_R010 "Payment
- * Monitor": the disbursement flows of LAS's drawdown deals and the payment of each, from the
- * OData V4 service ZFS_SB_PAYMENTMONITOR_O4_API (service "paymentMonitor" in
- * config/sap-services.json). What R010 does and where LAS takes it from:
+ * Monitor", paying LAS's drawdown disbursements with F110 (human, 2026-11-17: "Currently the payment
+ * montior odata for f111 but we have to do is F110 ... all the transaction posted Tbb1 will show in
+ * to be posted once f110 done for that flow then will go to posted tab"). From the OData V4 service
+ * ZFS_SB_F110PAYMENT_O4_API (service "f110Payment" in config/sap-services.json):
  *
- *   the flows        ZFS_CDS_RAP_004 (every row) → PaymentMonitor, limited to the TRM product
- *                    types LAS's drawdowns are made with (config/product-types.json
- *                    drawdownProductType: 23A, 23E, 23F) and to one company code when given
- *   To be posted /   a row whose payment request (PAYRQ) has no clearing document is to be
- *   Posted           posted; one with a ClearingDocument is posted (R010's two tabs)
- *   Initiate payment POST_LC_FLOWS: BAPI_PAYMENTREQ_STARTPAYMENT on the flow's payment request,
- *                    a test run first, then the payment run → the bound action InitiatePayment
- *                    (SAP runs both steps; it refuses a flow without a payment request, msg 112,
- *                    and one already cleared, msg 113). The checker's only (controller). As the
- *                    payment monitor app (fi-paymon_v001.html, createPaymentViaOData): one
- *                    transaction at a time, InitiatePayment for each of its selected flows in
- *                    turn, stopping at the first SAP refuses
- *   VIEW_TXN / BP /  FTR_DISPLAY, the partner, FB03 → shown as the row's deal, partner and
- *   VIEW_ACC_DOC     accounting document; no SAP GUI is opened from the browser
+ *   the rows         F110Payment: each disbursement flow (MM1106-) of a TRM deal that TBB1 has
+ *                    posted, as its subledger line in the TBB1 document (customer or supplier;
+ *                    reversed documents left out), limited to the TRM product types LAS's drawdowns
+ *                    are made with (config/product-types.json drawdownProductType: 23A, 23E, 23F)
+ *                    and to one company code when given. Key: company code, TBB1 document, fiscal
+ *                    year, line item
+ *   To be posted /   the line is open / cleared: its ClearingDocument is the F110 payment document
+ *   Posted           (e.g. TBB1 0600000251 paid by F110 2000000227, run 20261117 IN002)
+ *   Initiate payment the bound action InitiateF110Payment: SAP runs F110 for exactly that line
+ *                    (run ID LSnnn of the day, proposal, then the payment run) and answers with the
+ *                    line as it stands after the run. The checker's only (controller)
  *
- * The service has no idempotency key: when SAP's answer to InitiatePayment is lost, the payment
- * run may or may not have started, so it is not retried and the message says to read again.
+ * The service has no idempotency key: when SAP's answer is lost, F110 may or may not have paid, so it
+ * is not retried and the message says to read again.
  */
 import { DomainError } from "../../services/index.mjs";
 import { PRODUCT_TYPES } from "../../../src/utils/productTypes.js";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 
-export const PAYMENT_MONITOR_SET = "PaymentMonitor";
-export const INITIATE_PAYMENT = "com.sap.gateway.srvd_a2x.zfs_sd_paymentmonitor.v0001.InitiatePayment";
+export const F110_SET = "F110Payment";
+export const INITIATE_F110 = "com.sap.gateway.srvd_a2x.zfs_sd_f110payment.v0001.InitiateF110Payment";
 
 const text = (v) => String(v ?? "").trim();
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/* A row's id: company code | TBB1 document | fiscal year | line item, as SAP keys it. */
+const ROW_ID = /^([A-Z0-9]{1,4})\|(\d{10})\|(\d{4})\|(\d{3})$/;
 
 /* The TRM product types of LAS's drawdown deals, once each, in configuration order. */
 export const drawdownProductTypes = (products = PRODUCT_TYPES) => [...new Set(products.map((p) => text(p.drawdownProductType)).filter(Boolean))];
 
-/* The fields the page uses (SAP__Messages and the payee's bank details left out). */
-export const PAYMENT_MONITOR_SELECT = [
-  "PositionGuid",
+/* The fields the page uses. */
+export const F110_SELECT = [
   "CompanyCode",
+  "AccountingDocument",
+  "FiscalYear",
+  "AccountingDocumentItem",
   "CompanyName",
   "FinancialTransaction",
-  "ActivityText",
   "Partner",
   "PartnerName",
   "ProductType",
@@ -57,22 +57,17 @@ export const PAYMENT_MONITOR_SELECT = [
   "FlowTypeText",
   "Amount",
   "Currency",
-  "AccountingDocument",
-  "FiscalYear",
-  "PaymentRequest",
-  "PaymentDueDate",
-  "PayeeName",
-  "AccountId",
+  "AccountType",
+  "Customer",
+  "Supplier",
+  "PostingDate",
+  "NetDueDate",
+  "PaymentMethod",
+  "PaymentBlockingReason",
   "HouseBank",
-  "PayerAccount",
-  "PartnerBankType",
-  "PayeeBankCountry",
-  "PayeeAccount",
-  "PayeeBankNumber",
-  "PayeeBankKey",
-  "AccountHolder",
-  "ClearingDate",
   "ClearingDocument",
+  "ClearingFiscalYear",
+  "ClearingDate",
 ].join(",");
 
 /* The $filter: the drawdown product types, and the company code when one is given. */
@@ -84,21 +79,29 @@ export function paymentMonitorFilter({ companyCode } = {}, productTypes = drawdo
   return code ? `CompanyCode eq '${quote(code.toUpperCase())}' and ${types}` : types;
 }
 
-/* SAP's "" for "none", R010's blank, as null for a date. */
+/* SAP's "" or null for "none", as null for a date. */
 const dateOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(text(v)) ? text(v) : null);
 /* SAP's names with their codes ("9990 - …"): the text after the code. */
 const nameOf = (v, code) => text(v).replace(new RegExp(`^0*${text(code).replace(/^0+/, "")}\\s*-\\s*`), "") || text(v);
+/* A fiscal year SAP leaves empty ("0000" or "0"), as blank. */
+const yearOf = (v) => (/^0*$/.test(text(v)) ? "" : text(v));
 
-/* One PaymentMonitor row, in LAS's names. */
+/* SAP's internal form of a number the OData service sends without its leading zeros (ALPHA
+   conversion: document "600000217", line "1"); the action's key takes the internal form. */
+const alphaIn = (v, width) => (/^\d+$/.test(text(v)) ? text(v).padStart(width, "0") : text(v));
+export const rowIdOf = (r) =>
+  `${text(r.CompanyCode)}|${alphaIn(r.AccountingDocument, 10)}|${text(r.FiscalYear)}|${alphaIn(r.AccountingDocumentItem, 3)}`;
+
+/* One F110Payment row, in LAS's names. */
 export function paymentRowOf(r) {
   const clearingDocument = text(r.ClearingDocument);
-  const paymentRequest = text(r.PaymentRequest);
+  const accountType = text(r.AccountType);
+  const paymentBlock = text(r.PaymentBlockingReason);
   return {
-    id: text(r.PositionGuid),
+    id: rowIdOf(r),
     companyCode: text(r.CompanyCode),
     companyName: nameOf(r.CompanyName, r.CompanyCode),
     deal: text(r.FinancialTransaction),
-    activity: text(r.ActivityText),
     partner: text(r.Partner),
     partnerName: nameOf(r.PartnerName, r.Partner),
     productType: text(r.ProductType),
@@ -112,27 +115,25 @@ export function paymentRowOf(r) {
     flowName: text(r.FlowTypeText),
     amount: r.Amount === null || r.Amount === undefined || r.Amount === "" ? null : Number(r.Amount),
     currency: text(r.Currency),
+    // The TBB1 document's subledger line F110 pays.
     accountingDocument: text(r.AccountingDocument),
-    // "0" when SAP has no TRM document for the flow (the view's outer join).
-    fiscalYear: /^0*$/.test(text(r.FiscalYear)) ? "" : text(r.FiscalYear),
-    paymentRequest,
-    paymentDueDate: dateOf(r.PaymentDueDate),
-    payeeName: text(r.PayeeName),
-    // The payment's bank details (PAYRQ), for the Initiate Payment sheet.
-    accountId: text(r.AccountId),
+    fiscalYear: text(r.FiscalYear),
+    item: text(r.AccountingDocumentItem),
+    postingDate: dateOf(r.PostingDate),
+    netDueDate: dateOf(r.NetDueDate),
+    // D customer, K supplier: who F110 pays.
+    accountType,
+    account: text(accountType === "K" ? r.Supplier : r.Customer),
+    // Blank: F110 takes the methods allowed in the account's master record.
+    paymentMethod: text(r.PaymentMethod),
+    paymentBlock,
     houseBank: text(r.HouseBank),
-    payerAccount: text(r.PayerAccount),
-    partnerBank: text(r.PartnerBankType),
-    bankCountry: text(r.PayeeBankCountry),
-    payeeAccount: text(r.PayeeAccount),
-    payeeBankNumber: text(r.PayeeBankNumber),
-    bankKey: text(r.PayeeBankKey),
-    accountHolder: text(r.AccountHolder),
-    clearingDate: dateOf(r.ClearingDate),
+    // The F110 payment document that cleared the line.
     clearingDocument,
+    clearingFiscalYear: yearOf(r.ClearingFiscalYear),
+    clearingDate: dateOf(r.ClearingDate),
     posted: !!clearingDocument,
-    // What Initiate payment can act on: a payment request not yet cleared (R010's POST_LC_FLOWS).
-    payable: !!paymentRequest && !clearingDocument,
+    payable: !clearingDocument && !paymentBlock,
   };
 }
 
@@ -149,51 +150,54 @@ export function splitPayments(rows) {
 export async function readPaymentMonitor(service, query = {}) {
   const productTypes = drawdownProductTypes();
   const filter = paymentMonitorFilter(query, productTypes);
-  const rows = await readAll(
-    service,
-    PAYMENT_MONITOR_SET,
-    `$filter=${encodeURIComponent(filter)}&$select=${PAYMENT_MONITOR_SELECT}`,
-    "payment monitor",
-  );
+  const rows = await readAll(service, F110_SET, `$filter=${encodeURIComponent(filter)}&$select=${F110_SELECT}`, "payment monitor");
   return { productTypes, ...splitPayments(rows.map(paymentRowOf)) };
 }
 
-/* InitiatePayment for one flow (its PositionGuid). Throws SAP's refusal, or that the answer was
-   lost and the payment run may have started. */
-async function initiateOne(service, guid) {
-  const res = await sapRequest(service, "POST", `${PAYMENT_MONITOR_SET}(PositionGuid=${guid})/${INITIATE_PAYMENT}`, "", {});
+/* The entity key of a row id, for the action's URL. */
+export function keyOf(id) {
+  const m = ROW_ID.exec(text(id));
+  if (!m) throw new DomainError("Select a line to pay (company code, TBB1 document, fiscal year and line item).");
+  const [, companyCode, document, year, item] = m;
+  return `CompanyCode='${companyCode}',AccountingDocument='${document}',FiscalYear='${year}',AccountingDocumentItem='${item}'`;
+}
+
+/* InitiateF110Payment for one line. Throws SAP's refusal, or that the answer was lost and F110 may
+   have paid. */
+async function initiateOne(service, id) {
+  const res = await sapRequest(service, "POST", `${F110_SET}(${keyOf(id)})/${INITIATE_F110}`, "", {});
   if (res.status === 200 || res.status === 201 || res.status === 204) {
-    console.log(`[Payment Monitor] InitiatePayment ${guid}: HTTP ${res.status}`);
-    return res.body && typeof res.body === "object" && res.body.PositionGuid ? paymentRowOf(res.body) : null;
+    console.log(`[Payment Monitor] InitiateF110Payment ${id}: HTTP ${res.status}`);
+    return res.body && typeof res.body === "object" && res.body.AccountingDocument ? paymentRowOf(res.body) : null;
   }
   if (res.status === 502 || res.status === 504) {
-    console.error(`[Payment Monitor] InitiatePayment ${guid}: no answer from SAP (HTTP ${res.status}); the payment run may or may not have started.`);
+    console.error(`[Payment Monitor] InitiateF110Payment ${id}: no answer from SAP (HTTP ${res.status}); F110 may or may not have paid.`);
     throw Object.assign(
-      new DomainError(`SAP did not answer, so the payment run may or may not have started. ${odataErrorMessage(res.body)} Refresh the Payment Monitor before trying again.`, 503),
+      new DomainError(`SAP did not answer, so F110 may or may not have paid. ${odataErrorMessage(res.body)} Refresh the Payment Monitor before trying again.`, 503),
       { lost: true },
     );
   }
-  throw new DomainError(`SAP did not start the payment: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  throw new DomainError(`SAP did not pay: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
 }
 
 /*
- * Initiate payment for one transaction's selected flows (`ids`, or one `id`): InitiatePayment on
- * each in turn, as the payment monitor app does. SAP checks each payment request (present, not
- * cleared), runs the test run and then the payment run. Stops at the first flow SAP refuses, or
- * whose answer is lost, and says how many were paid before it; never retried. Returns the rows as
- * SAP answers them after the run.
+ * Initiate payment for one transaction's selected lines (`ids`, or one `id`): F110 for each in
+ * turn, as the payment monitor app sends its flows. Stops at the first line SAP refuses, or whose
+ * answer is lost, and says how many were sent before it; never retried. Returns the lines as SAP
+ * answers them after the run.
  */
 export async function initiatePayment(service, { id, ids } = {}) {
   const list = (Array.isArray(ids) ? ids : [id]).map(text).filter(Boolean);
-  if (!list.length || list.some((g) => !GUID.test(g))) throw new DomainError("Select a flow to pay (its SAP position GUID).");
-  if (new Set(list).size !== list.length) throw new DomainError("A flow was selected twice.");
-  if (list.length > 50) throw new DomainError("Initiate payment for up to 50 flows at a time.");
+  if (!list.length) throw new DomainError("Select a line to pay (company code, TBB1 document, fiscal year and line item).");
+  list.forEach(keyOf);
+  if (new Set(list).size !== list.length) throw new DomainError("A line was selected twice.");
+  if (list.length > 50) throw new DomainError("Initiate payment for up to 50 lines at a time.");
   const rows = [];
-  for (const guid of list.map((g) => g.toLowerCase())) {
+  for (const one of list) {
     try {
-      rows.push(await initiateOne(service, guid));
+      rows.push(await initiateOne(service, one));
     } catch (e) {
-      if (rows.length) e.message = `${rows.length} of ${list.length} flows were sent to SAP's payment run, then: ${e.message}`;
+      if (rows.length) e.message = `${rows.length} of ${list.length} lines were sent to F110, then: ${e.message}`;
       throw e;
     }
   }

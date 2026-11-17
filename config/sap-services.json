@@ -164,7 +164,11 @@
       "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR); the maker's prepayment posts one MainFlow. FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business. PrepaymentFlowType: the prepayment's MainFlow flow type, 1108 Loan: Repayment (without Int) (human, 2026-10-15)",
       "defaults": {
         "FeeFlowTypes": ["1901"],
-        "PrepaymentFlowType": "1108"
+        "PrepaymentFlowType": "1108",
+        "$comment": "PaymentDetails: per company code, the payment details the checker's Approve gives each new drawdown deal before settle/TBB1 (payment-details.mjs; human, 2026-11-17: as deal 70000069, paid by F110 2000000227). Without them TBB1 posts the disbursement straight to the bank and the Payment Monitor has nothing to pay.",
+        "PaymentDetails": {
+          "9990": { "HouseBank": "HDF00", "AccountId": "INR01", "PaymentMethod": "T", "Currency": "INR" }
+        }
       }
     },
     "lasFee": {
@@ -271,7 +275,17 @@
       "tlsVerify": false,
       "timeoutMs": 120000,
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_paymentmonitor_o4_api/srvd_a2x/sap/zfs_sd_paymentmonitor/0001",
-      "description": "ZFS_SB_PAYMENTMONITOR_O4_API (OData V4) — the Payment Monitor page (integrations/sap/payment-monitor.mjs), after ZFS_DEMO_R010 (human, 2026-11-17): entity set PaymentMonitor, one row per disbursement flow, read for the drawdown product types of config/product-types.json; a row is Posted when its payment request has a ClearingDocument, else To be posted. The checker's Initiate payment is the bound action InitiatePayment (the payment request's payment run, BAPI_PAYMENTREQ_STARTPAYMENT; a test run first inside SAP). Since 2026-11-17 ZFS_R_PaymentMonitorTP lists every booked disbursement (valuation area 001), so 9990 LAS drawdowns show; they have no payment request (PAYRQ) and no position-posting document, so they sit on To be posted and SAP refuses Initiate payment for them (ZFS_TRM_MSG 112)"
+      "description": "ZFS_SB_PAYMENTMONITOR_O4_API (OData V4) — the F111 payment monitor of ZFS_DEMO_R010 (payment requests, BAPI_PAYMENTREQ_STARTPAYMENT). No longer read by LAS since 2026-11-17: LAS drawdowns are paid by F110 (service f110Payment)"
+    },
+    "f110Payment": {
+      "table": "SAP standard: TRM disbursement flows (TRLT_*, MM1106-), their TBB1 subledger line (TRACT_ACCITEM, I_OperationalAcctgDocItem) and its F110 clearing. No LAS table.",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "timeoutMs": 240000,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_f110payment_o4_api/srvd_a2x/sap/zfs_sd_f110payment/0001",
+      "description": "ZFS_SB_F110PAYMENT_O4_API (OData V4, published 2026-11-17) — the Payment Monitor page (integrations/sap/payment-monitor.mjs): entity set F110Payment, one row per TBB1-posted disbursement line of a drawdown deal (key company code, TBB1 document, fiscal year, line item); To be posted while the line is open, Posted once its ClearingDocument (the F110 payment document) is set. The checker's Initiate payment is the bound action InitiateF110Payment: SAP runs F110 for that line only (run ID LSnnn of the day, proposal, payment run, ZFS_RFC_F110_RUN) and waits up to 100 s per job, hence the 240 s timeout"
     },
     "trmMaster": {
       "table": "SAP standard: TRM customizing (contract, product, transaction and flow types). Read only, no LAS table.",

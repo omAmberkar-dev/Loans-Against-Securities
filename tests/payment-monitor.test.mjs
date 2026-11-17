@@ -4,8 +4,10 @@ import { startFakeSap } from "./helpers/fake-sap.mjs";
 import { loadServices } from "../server/integrations/sap/client.mjs";
 import {
   drawdownProductTypes,
-  INITIATE_PAYMENT,
+  F110_SET,
+  INITIATE_F110,
   initiatePayment,
+  keyOf,
   paymentMonitorFilter,
   paymentRowOf,
   readPaymentMonitor,
@@ -16,8 +18,8 @@ import { SAP_ROUTE_KEYS } from "../server/routes/sap-paths.mjs";
 import { NAV } from "../src/layout/navigation.js";
 
 /*
- * The Payment Monitor page (human, 2026-11-17), after ZFS_DEMO_R010, over
- * ZFS_SB_PAYMENTMONITOR_O4_API. Against a fake gateway: no call here reaches SAP.
+ * The Payment Monitor page (human, 2026-11-17), paying LAS's drawdown disbursements with F110 over
+ * ZFS_SB_F110PAYMENT_O4_API. Against a fake gateway: no call here reaches SAP.
  */
 let n = 0;
 async function gateway(options, fn) {
@@ -29,17 +31,19 @@ async function gateway(options, fn) {
   }
 }
 
-/* A row as DS4 answered it (2026-10-10, company 9800), product type made a LAS one. */
-const SAP_ROW = {
-  PositionGuid: "5254001f-e7a2-1fd1-a0d1-cf9d829da000",
+/* The business's reference (2026-11-17): TBB1 9990/0600000251/2027 line 002 for deal 70000069,
+   paid by F110 2000000227 in run 20261117 IN002, as the service answers it. */
+const PAID = {
   CompanyCode: "9990",
-  CompanyName: "9990 - NIIF Infrastructure Finance",
-  FinancialTransaction: "80000004",
-  ActivityText: "Contract settlement",
-  Partner: "9801",
-  PartnerName: "0000009801 - Motherson Global Inv BV",
+  AccountingDocument: "0600000251",
+  FiscalYear: "2027",
+  AccountingDocumentItem: "002",
+  CompanyName: "9990 - XYZ Ltd",
+  FinancialTransaction: "70000069",
+  Partner: "700000762",
+  PartnerName: "0700000762 - Brightpath Traders",
   ProductType: "23A",
-  ProductTypeText: "23A - LAS Term Loan",
+  ProductTypeText: "23A - Loan Txn: Term Loans",
   TransactionType: "100",
   TransactionTypeText: "100 - Loan Given",
   StartDate: "2026-11-13",
@@ -47,27 +51,49 @@ const SAP_ROW = {
   DueDate: "2026-11-13",
   FlowType: "MM1106-",
   FlowTypeText: "Loan: Disbursement",
-  Amount: 100000.0,
+  Amount: 21000.0,
   Currency: "INR",
-  AccountingDocument: "600000223",
-  FiscalYear: "2026",
-  PaymentRequest: "",
-  PaymentDueDate: null,
-  PayeeName: "",
-  HouseBank: "",
-  ClearingDate: null,
-  ClearingDocument: "",
+  AccountType: "D",
+  Customer: "700000762",
+  Supplier: "",
+  PostingDate: "2026-11-13",
+  NetDueDate: "2026-11-13",
+  PaymentMethod: "T",
+  PaymentBlockingReason: "",
+  HouseBank: "HDF00",
+  ClearingDocument: "2000000227",
+  ClearingFiscalYear: "2027",
+  ClearingDate: "2026-11-17",
 };
+/* An open supplier line (23E deal 80000000, TBB1 0600000217 line 001). */
+const OPEN = {
+  ...PAID,
+  AccountingDocument: "0600000217",
+  AccountingDocumentItem: "001",
+  FinancialTransaction: "80000000",
+  ProductType: "23E",
+  Amount: 100000.0,
+  AccountType: "K",
+  Customer: "",
+  Supplier: "700000762",
+  PaymentMethod: "",
+  HouseBank: "",
+  ClearingDocument: "",
+  ClearingFiscalYear: "0000",
+  ClearingDate: null,
+};
+const ID_PAID = "9990|0600000251|2027|002";
+const ID_OPEN = "9990|0600000217|2027|001";
 
-test("config: the service is registered, and the page sits below Prepayment", () => {
-  const s = loadServices().get("paymentMonitor");
-  assert.match(s.base, /\/sap\/opu\/odata4\/sap\/zfs_sb_paymentmonitor_o4_api\/srvd_a2x\/sap\/zfs_sd_paymentmonitor\/0001$/);
+test("config: the F110 service is registered, and the page sits below Prepayment", () => {
+  const s = loadServices().get("f110Payment");
+  assert.match(s.base, /\/sap\/opu\/odata4\/sap\/zfs_sb_f110payment_o4_api\/srvd_a2x\/sap\/zfs_sd_f110payment\/0001$/);
   assert.equal(s.client, "100");
   assert.ok(SAP_ROUTE_KEYS.has("GET /api/sap/payment-monitor"));
   assert.ok(SAP_ROUTE_KEYS.has("POST /api/sap/payment-monitor/initiate"));
   const ids = NAV.map((x) => x[0]);
-  assert.ok(ids.indexOf("paymentmonitor") > ids.indexOf("prepayment"));
   assert.equal(ids.indexOf("paymentmonitor"), ids.indexOf("prepaymentapproval") + 1);
+  assert.ok(ids.indexOf("paymentmonitor") > ids.indexOf("prepayment"));
 });
 
 test("filter: the drawdown product types of config/product-types.json, and the company code", () => {
@@ -76,40 +102,33 @@ test("filter: the drawdown product types of config/product-types.json, and the c
     paymentMonitorFilter({ companyCode: "9990" }),
     "CompanyCode eq '9990' and (ProductType eq '23A' or ProductType eq '23E' or ProductType eq '23F')",
   );
-  assert.equal(paymentMonitorFilter({}), "(ProductType eq '23A' or ProductType eq '23E' or ProductType eq '23F')");
   assert.throws(() => paymentMonitorFilter({ companyCode: "99' or 1" }), /company code/);
 });
 
-test("rows: SAP's names without their codes; posted means a clearing document (R010)", () => {
-  const open = paymentRowOf(SAP_ROW);
-  assert.equal(open.deal, "80000004");
-  assert.equal(open.partnerName, "Motherson Global Inv BV");
-  assert.equal(open.companyName, "NIIF Infrastructure Finance");
-  assert.equal(open.productTypeName, "LAS Term Loan");
-  assert.equal(open.amount, 100000);
-  assert.equal(open.paymentDueDate, null);
-  assert.equal(paymentRowOf({ ...SAP_ROW, AccountingDocument: "", FiscalYear: "0" }).fiscalYear, "", "no TRM document: no year");
-  assert.equal(open.posted, false);
-  assert.equal(open.payable, false, "no payment request: nothing to pay");
-  const requested = paymentRowOf({ ...SAP_ROW, PaymentRequest: "0000000003" });
-  assert.equal(requested.payable, true);
-  const paid = paymentRowOf({ ...SAP_ROW, PositionGuid: "x", PaymentRequest: "0000000003", ClearingDocument: "1500000001", ClearingDate: "2026-11-14" });
-  assert.equal(paid.posted, true);
-  assert.equal(paid.payable, false);
-  const { toPost, posted } = splitPayments([paid, requested, open]);
-  assert.equal(toPost.length, 2);
-  assert.deepEqual(posted, [paid]);
+test("rows: the TBB1 line and who is paid; posted means F110's payment document cleared it", () => {
+  const paid = paymentRowOf(PAID);
+  assert.equal(paid.id, ID_PAID);
+  assert.equal(paid.partnerName, "Brightpath Traders");
+  assert.deepEqual([paid.accountType, paid.account, paid.paymentMethod], ["D", "700000762", "T"]);
+  assert.deepEqual([paid.clearingDocument, paid.clearingFiscalYear, paid.clearingDate, paid.posted, paid.payable], ["2000000227", "2027", "2026-11-17", true, false]);
+  const open = paymentRowOf(OPEN);
+  assert.deepEqual([open.accountType, open.account, open.paymentMethod], ["K", "700000762", ""], "a supplier line, method from the master record");
+  assert.deepEqual([open.clearingFiscalYear, open.clearingDate, open.posted, open.payable], ["", null, false, true]);
+  assert.equal(paymentRowOf({ ...OPEN, PaymentBlockingReason: "A" }).payable, false, "a payment block: F110 will not pay");
+  // DS4 sends the document and line without leading zeros (ALPHA, 2026-11-17); the id takes them back.
+  assert.equal(paymentRowOf({ ...OPEN, AccountingDocument: "600000217", AccountingDocumentItem: "1" }).id, ID_OPEN);
+  const { toPost, posted } = splitPayments([paid, open]);
+  assert.deepEqual([toPost.map((r) => r.id), posted.map((r) => r.id)], [[ID_OPEN], [ID_PAID]]);
 });
 
-test("read: one filtered GET of PaymentMonitor, split by tab", async () => {
+test("read: one filtered GET of F110Payment, split by tab", async () => {
   let asked;
-  const paid = { ...SAP_ROW, PositionGuid: "5254001f-e7a2-1fd1-a0d1-cf9d829da001", PaymentRequest: "3", ClearingDocument: "1500000001" };
   await gateway(
     {
       sets: {
-        PaymentMonitor: (url) => {
+        [F110_SET]: (url) => {
           asked = url;
-          return { status: 200, body: { value: [SAP_ROW, paid] } };
+          return { status: 200, body: { value: [PAID, OPEN] } };
         },
       },
     },
@@ -117,62 +136,51 @@ test("read: one filtered GET of PaymentMonitor, split by tab", async () => {
       const r = await readPaymentMonitor(service, { companyCode: "9990" });
       assert.equal(asked.searchParams.get("$filter"), "CompanyCode eq '9990' and (ProductType eq '23A' or ProductType eq '23E' or ProductType eq '23F')");
       assert.match(asked.searchParams.get("$select"), /ClearingDocument/);
-      assert.deepEqual(r.productTypes, ["23A", "23E", "23F"]);
-      assert.deepEqual(r.toPost.map((x) => x.id), [SAP_ROW.PositionGuid]);
-      assert.deepEqual(r.posted.map((x) => x.id), [paid.PositionGuid]);
+      assert.deepEqual(r.toPost.map((x) => x.id), [ID_OPEN]);
+      assert.deepEqual(r.posted.map((x) => x.id), [ID_PAID]);
     },
   );
 });
 
-test("Initiate payment: the bound action on the flow's key; SAP's refusal is shown", async () => {
-  await gateway({ respond: () => ({ status: 200, body: { ...SAP_ROW, PaymentRequest: "3", ClearingDocument: "1500000009" } }) }, async ({ fake, service }) => {
-    const r = await initiatePayment(service, { id: SAP_ROW.PositionGuid });
-    const [sent] = fake.state.requests;
-    assert.equal(sent.method, "POST");
-    assert.ok(sent.path.endsWith(`/PaymentMonitor(PositionGuid=${SAP_ROW.PositionGuid})/${INITIATE_PAYMENT}`), sent.path);
-    assert.deepEqual(sent.payload, {});
-    assert.equal(r.row.clearingDocument, "1500000009");
-  });
-  await gateway(
-    { respond: () => ({ status: 400, body: { error: { code: "ZFS_TRM_MSG/112", message: "No payment request exists for this flow" } } }) },
-    async ({ service }) => {
-      await assert.rejects(initiatePayment(service, { id: SAP_ROW.PositionGuid }), /SAP did not start the payment: No payment request exists/);
-    },
-  );
-  await assert.rejects(initiatePayment({}, { id: "not-a-guid" }), /Select a flow to pay/);
+test("key: the row id is SAP's four-field key, checked before anything is sent", () => {
+  assert.equal(keyOf(ID_OPEN), "CompanyCode='9990',AccountingDocument='0600000217',FiscalYear='2027',AccountingDocumentItem='001'");
+  assert.throws(() => keyOf("9990|600000217|2027|1"), /Select a line to pay/);
+  assert.throws(() => keyOf("9990|0600000217|2027|001') or ('1"), /Select a line to pay/);
 });
 
-test("Initiate payment for a transaction: each selected flow in turn; the first refusal stops the rest", async () => {
-  const G = ["5254001f-e7a2-1fd1-a0d1-cf9d829da00a", "5254001f-e7a2-1fd1-a0d1-cf9d829da00b", "5254001f-e7a2-1fd1-a0d1-cf9d829da00c"];
-  let n = 0;
+test("Initiate payment: InitiateF110Payment per line in turn; the first refusal stops the rest", async () => {
+  const lines = [ID_OPEN, "9990|0600000220|2027|001", "9990|0600000221|2027|001"];
+  let k = 0;
   await gateway(
     {
       respond: () =>
-        ++n === 2
-          ? { status: 400, body: { error: { code: "ZFS_TRM_MSG/113", message: "Flow already paid" } } }
-          : { status: 200, body: { ...SAP_ROW, PositionGuid: G[n - 1], PaymentRequest: "3", ClearingDocument: "15" } },
+        ++k === 2
+          ? { status: 400, body: { error: { code: "ZFS_TRM_MSG/185", message: "F110 proposal 17.11.2026 LS002 did not propose item 600000220/1 (2027); see F110 exceptions" } } }
+          : { status: 200, body: { ...OPEN, ClearingDocument: "2000000300" } },
     },
     async ({ fake, service }) => {
-      await assert.rejects(initiatePayment(service, { ids: G }), (e) => /^1 of 3 flows were sent to SAP's payment run, then: SAP did not start the payment: Flow already paid$/.test(e.message));
-      assert.equal(fake.state.requests.length, 2, "the third flow is not sent after a refusal");
-      assert.ok(fake.state.requests[0].path.includes(G[0]) && fake.state.requests[1].path.includes(G[1]));
+      await assert.rejects(initiatePayment(service, { ids: lines }), (e) => /^1 of 3 lines were sent to F110, then: SAP did not pay: F110 proposal .* did not propose/.test(e.message));
+      assert.equal(fake.state.requests.length, 2, "the third line is not sent after a refusal");
+      const [first] = fake.state.requests;
+      assert.equal(first.method, "POST");
+      assert.ok(first.path.endsWith(`/${F110_SET}(CompanyCode='9990',AccountingDocument='0600000217',FiscalYear='2027',AccountingDocumentItem='001')/${INITIATE_F110}`), first.path);
+      assert.deepEqual(first.payload, {});
     },
   );
-  n = 0;
-  await gateway({ respond: () => ({ status: 200, body: { ...SAP_ROW, PositionGuid: G[n++], PaymentRequest: "3", ClearingDocument: "15" } }) }, async ({ service }) => {
-    const r = await initiatePayment(service, { ids: G.slice(0, 2) });
-    assert.deepEqual(r.rows.map((x) => x.id), G.slice(0, 2));
+  await gateway({ respond: () => ({ status: 200, body: { ...OPEN, ClearingDocument: "2000000300" } }) }, async ({ service }) => {
+    const r = await initiatePayment(service, { ids: [ID_OPEN] });
+    assert.equal(r.row.clearingDocument, "2000000300");
+    assert.equal(r.row.posted, true);
   });
-  await assert.rejects(initiatePayment({}, { ids: [G[0], G[0]] }), /selected twice/);
-  await assert.rejects(initiatePayment({}, { ids: [] }), /Select a flow to pay/);
+  await assert.rejects(initiatePayment({}, { ids: [ID_OPEN, ID_OPEN] }), /selected twice/);
+  await assert.rejects(initiatePayment({}, { ids: [] }), /Select a line to pay/);
 });
 
-test("rows carry the payment request's bank details for the payment sheet", () => {
-  const r = paymentRowOf({ ...SAP_ROW, PaymentRequest: "3", HouseBank: "HDFC1", AccountId: "ACC1", PayerAccount: "1234", PayeeAccount: "9876", PayeeBankKey: "HDFC0001", PartnerBankType: "0001", PayeeBankCountry: "IN", AccountHolder: "NIIF", PayeeName: "Motherson" });
-  assert.deepEqual(
-    [r.houseBank, r.accountId, r.payerAccount, r.payeeAccount, r.bankKey, r.partnerBank, r.bankCountry, r.accountHolder, r.payeeName],
-    ["HDFC1", "ACC1", "1234", "9876", "HDFC0001", "0001", "IN", "NIIF", "Motherson"],
-  );
+test("Initiate payment: a lost answer is reported as maybe-paid and not retried", async () => {
+  await gateway({ respond: () => ({ status: 504, body: { error: { message: "Gateway timeout" } } }) }, async ({ fake, service }) => {
+    await assert.rejects(initiatePayment(service, { ids: [ID_OPEN] }), (e) => e.status === 503 && /may or may not have paid/.test(e.message));
+    assert.equal(fake.state.requests.length, 1);
+  });
 });
 
 test("Initiate payment is the checker's: a maker is refused before SAP is called", async () => {
