@@ -43,8 +43,11 @@ import { flagField } from "../../utils/fieldFocus.js";
 
 export function VendorRequestScreen({ onClose, onSent, request }) {
   const { reload, setNotice } = useWorkspace();
-  // `request`: a returned request being corrected. It keeps its id; the form starts from its values.
+  // `request`: a returned request being corrected, or a pending one the maker edits (2026-11-17,
+  // `pendingEdit`). It keeps its id; the form starts from its values.
   const editing = Boolean(request);
+  const pendingEdit = editing && request.status === "Pending";
+  const title = pendingEdit ? "Edit customer request" : editing ? "Correct customer request" : "Request customer account";
   const form = useVendorForm(request?.values);
   const { values, errors } = form;
   const [step, setStep] = useState(1);
@@ -58,7 +61,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   const demat = useDematLookup(form);
   // Supporting documents: SAP's types and the draft of files (a returned request's saved ones first).
   const draft = useDocumentDraft(editing ? request.id : "");
-  // The mandatory types as they hold for this customer: an Organization's without the Aadhaar card.
+  // The mandatory types as they hold for this customer type: an Individual's Aadhaar card, an Organization's PAN card.
   const docTypes = useMemo(() => typesFor(draft.types, values), [draft.types, values.vendorType]);
   const docs = { ...draft, types: docTypes };
   // The documents' upload to SAP once the request is saved: { running } or { done, failed }.
@@ -88,8 +91,9 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       : ids.checks.GSTIN.failed
         ? ids.checks.GSTIN.message || "This GSTIN could not be verified."
         : "Verify the GSTIN to continue.";
-  /* An Individual's Aadhaar must be verified and its record's date of birth match the one
-     entered (human, 2026-11-02): { field, message } for what is wrong, or null. */
+  /* An Individual's Aadhaar must be verified and, when a date of birth is entered (optional since
+     2026-11-17), its record's date of birth match it (human, 2026-11-02): { field, message } for
+     what is wrong, or null. */
   const birthProblem = () => {
     if (values.vendorType !== "Individual" || validateVendorRequest(values).aadhaar) return null;
     if (!ids.isVerified("AADHAAR"))
@@ -97,12 +101,13 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         field: "aadhaar",
         message: ids.checks.AADHAAR.failed
           ? ids.checks.AADHAAR.message || "This Aadhaar number could not be verified."
-          : "Verify the Aadhaar number to confirm the date of birth.",
+          : "Verify the Aadhaar number to continue.",
       };
-    const mismatch = !validateVendorRequest(values).dateOfBirth && aadhaarBirthMismatch(values.dateOfBirth, ids.aadhaarBirthDate());
+    const mismatch =
+      String(values.dateOfBirth ?? "").trim() && !validateVendorRequest(values).dateOfBirth && aadhaarBirthMismatch(values.dateOfBirth, ids.aadhaarBirthDate());
     return mismatch ? { field: "dateOfBirth", message: mismatch } : null;
   };
-  /* The mandatory documents (PAN card and Aadhaar card, human 2026-11-11): why the request cannot
+  /* The mandatory documents (an Individual's Aadhaar card, an Organization's PAN card; 2026-11-17): why the request cannot
      go on without them, or "". SAP's types not loaded: they cannot be checked, so it waits. */
   const [docsTried, setDocsTried] = useState(false);
   const missingDocs = docs.types ? missingMandatory(docs.types, docs.documents) : [];
@@ -306,6 +311,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         submitting={submitting}
         declarationsComplete={declarationsComplete}
         editing={editing}
+        saving={pendingEdit}
       />
     );
   };
@@ -313,8 +319,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   if (result)
     return (
       <Modal
-        title={editing ? "Correct customer request" : "Request customer account"}
-        subtitle="Submission confirmed"
+        title={title}
+        subtitle={pendingEdit ? "Changes saved" : "Submission confirmed"}
         // A short confirmation, not a form: the narrow dialog (human, 2026-11-13: shrink it).
         wide="narrow"
         onClose={onClose}
@@ -335,7 +341,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   return (
     <>
       <Modal
-        title={editing ? "Correct customer request" : "Request customer account"}
+        title={title}
         subtitle={`${editing ? request.id + " · " : ""}${FORM_STEPS[step - 1].longTitle} · Fields marked with an asterisk are required.`}
         wide="form"
         art="onboarding"

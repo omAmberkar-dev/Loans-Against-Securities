@@ -6,12 +6,13 @@ import {
   sapService,
 } from "../integrations/sap/customer.mjs";
 import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
-import { customerMail, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
+import { customerMail, invoiceNotice, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
 import { checkPledgedForChecker, initiateAfterSave, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
 import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-addition.controller.mjs";
+import { portalDrawdownRefusal } from "../integrations/portal-drawdown-guard.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
@@ -50,6 +51,8 @@ const SAP_ACTIONS = new Set([
   "drawdownRequest",
   "requestDecide",
   "drawdownResubmit",
+  // The maker's edit of a pending drawdown: the same SAP row, still Status 01 (drawdown.mjs editDrawdownRow).
+  "drawdownEdit",
   "collateralMasterCreate",
   "collateralMasterUpdate",
   "collateralMasterDelete",
@@ -100,8 +103,16 @@ function refusal(s, b, u) {
    the next Approve reuses it instead of making it twice (facility.mjs, irate.mjs). */
 const unfinished = new Map();
 
+/* The Notification Center's notice of a memo email (approval-mail.mjs customerMail): keyed by the
+   journey's id of the sanction or drawdown (customer-journey.mjs rowId), which opens its document.
+   One notice of type "memo" per approval email: it is the email and carries its memo. */
+export const memoNotice = (kind, companyCode, srNo, extra) =>
+  companyCode && srNo
+    ? { type: "memo", source_key: `${kind}-approved:${companyCode}-${srNo}`, doc_kind: kind, doc_id: `${companyCode}-${srNo}`, ...extra }
+    : null;
+
 /* An approved prepayment posted to Finance and its invoice emailed: { posting?, email?, note?, warning? }. */
-async function billPrepayment(s, p, payload) {
+async function billPrepayment(s, p, payload, by) {
   const companyCode = String(p.companyCode || String(payload.id || "").split("/")[0] || "").trim();
   let posting;
   try {
@@ -114,7 +125,7 @@ async function billPrepayment(s, p, payload) {
   const numbers = [...posting.picked, ...posting.alsoDue].map((x) => x.invoiceNo).filter(Boolean);
   const deal = lasDeals(s, companyCode).get(posting.deal);
   if (!deal) return { posting, note: `Posted to Finance${numbers.length ? ` (Invoice No. ${numbers.join(", ")})` : ""}; deal ${posting.deal} is not a LAS drawdown, so no invoice was emailed.` };
-  const email = await customerMail(() => mailInvoicePosted({ posting, deal }, { bp: sapService("bp") }));
+  const email = await customerMail(() => mailInvoicePosted({ posting, deal }, { bp: sapService("bp") }), undefined, () => invoiceNotice({ posting, deal }, by));
   return {
     posting,
     email: { ...email, note: mailNote(email, "invoice PDF") },
@@ -134,6 +145,10 @@ export async function runCommand({ req, res, user: u }) {
   /* Collateral pledging (human, 2026-11-03): the checker decides only an application TPI has
      pledged, read from TPI now, before anything is written (pledging.controller.mjs). */
   await checkPledgedForChecker(s, b.action, payload);
+  /* A drawdown requested through the portal (integrations/portal-drawdowns.mjs): the checker decides it only
+     once the maker has forwarded it, and one returned to the customer is the customer's to correct. */
+  const held = await portalDrawdownRefusal(b.action, payload);
+  if (held) throw new DomainError(held, 409);
   // Save and Initiate Pledging: the TPI body is checked before SAP is written.
   const pledge = b.action === "proposalCreate" && payload.initiatePledging === true;
 
@@ -217,11 +232,14 @@ export async function runCommand({ req, res, user: u }) {
      the email's outcome is told, never undoes the approval. */
   if (pre?.facility) {
     const p = s.proposals.find((x) => x.id === payload.id);
-    const email = await customerMail(() =>
-      mailSanctionApproved(
-        { p, sanctionNo: pre.facility.number, productName: s.products?.find((x) => x.id === p?.productId)?.name || "" },
-        { bp: sapService("bp"), master: sapService("trmMaster") },
-      ),
+    const email = await customerMail(
+      () =>
+        mailSanctionApproved(
+          { p, sanctionNo: pre.facility.number, productName: s.products?.find((x) => x.id === p?.productId)?.name || "" },
+          { bp: sapService("bp"), master: sapService("trmMaster") },
+        ),
+      undefined,
+      memoNotice("sanction", p?.companyCode, p?.sapSrNo, { sanction_no: pre.facility.number, application_ref: `${p?.companyCode}-${p?.sapSrNo}`, sent_by: u.username }),
     );
     return sendJson(res, 200, {
       ok: true,
@@ -271,33 +289,40 @@ export async function runCommand({ req, res, user: u }) {
   /* A drawdown approved names its TRM deal. */
   if (pre?.instrument) {
     const r = s.requests.find((x) => x.id === payload.id);
-    const email = await customerMail(() =>
-      mailDrawdownApproved(
-        { r, p: s.proposals.find((x) => x.id === r?.proposalId), dealNo: pre.instrument.number },
-        { bp: sapService("bp"), master: sapService("trmMaster") },
-      ),
+    const email = await customerMail(
+      () =>
+        mailDrawdownApproved(
+          { r, p: s.proposals.find((x) => x.id === r?.proposalId), dealNo: pre.instrument.number },
+          { bp: sapService("bp"), master: sapService("trmMaster") },
+        ),
+      undefined,
+      memoNotice("drawdown", s.proposals.find((x) => x.id === r?.proposalId)?.companyCode, r?.sapSrNo, {
+        drawdown_no: pre.instrument.number,
+        sanction_no: String(s.proposals.find((x) => x.id === r?.proposalId)?.sanctionNo ?? "").trim(),
+        application_ref: `${s.proposals.find((x) => x.id === r?.proposalId)?.companyCode}-${s.proposals.find((x) => x.id === r?.proposalId)?.sapSrNo}`,
+        sent_by: u.username,
+      }),
     );
     /* The fees the disbursement posted are invoiced automatically: the customer is emailed their
        invoice PDF too, with SAP's invoice number (human, 2026-11-09; disbursement.mjs). Its
        outcome is told, and never undoes the approval. */
     const d = pre.instrument.disbursement;
     const p = s.proposals.find((x) => x.id === r?.proposalId);
-    const feeEmail = d?.feeInvoices?.length
-      ? await customerMail(() =>
-          mailInvoicePosted(
-            {
-              posting: { deal: pre.instrument.number, dueDate: d.dueDate, picked: d.feeInvoices, alsoDue: [] },
-              deal: {
-                deal: pre.instrument.number,
-                sanctionNo: String(p?.sanctionNo ?? "").trim(),
-                customer: String(p?.partner ?? "").trim().replace(/^0+(?=\d)/, ""),
-                customerName: p?.partnerDesc || "",
-                rate: r?.terms?.rate ?? null,
-              },
-            },
-            { bp: sapService("bp") },
-          ),
-        )
+    const feeInvoice = d?.feeInvoices?.length
+      ? {
+          posting: { companyCode: String(p?.companyCode ?? "").trim(), deal: pre.instrument.number, dueDate: d.dueDate, picked: d.feeInvoices, alsoDue: [] },
+          deal: {
+            deal: pre.instrument.number,
+            sanctionNo: String(p?.sanctionNo ?? "").trim(),
+            customer: String(p?.partner ?? "").trim().replace(/^0+(?=\d)/, ""),
+            customerName: p?.partnerDesc || "",
+            rate: r?.terms?.rate ?? null,
+            applicationRef: p?.companyCode && p?.sapSrNo ? `${p.companyCode}-${p.sapSrNo}` : "",
+          },
+        }
+      : null;
+    const feeEmail = feeInvoice
+      ? await customerMail(() => mailInvoicePosted(feeInvoice, { bp: sapService("bp") }), undefined, () => invoiceNotice(feeInvoice, u.username))
       : null;
     const feeNote = [
       feeEmail && mailNote(feeEmail, "fee invoice PDF"),
@@ -334,6 +359,14 @@ export async function runCommand({ req, res, user: u }) {
     };
     return sendJson(res, 200, { ok: true, ...result, message: said[payload?.decision] || said.Approve });
   }
+  /* The maker's edit of a pending drawdown: the same SAP row, still with the checker. */
+  if (pre?.drawdownEdition)
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      srNo: pre.drawdownEdition.srNo,
+      message: `Successfully updated — Drawdown Request No. ${pre.drawdownEdition.srNo}`,
+    });
   /* The maker's correction, back in SAP as Pending for the checker. */
   if (pre?.drawdownResubmission)
     return sendJson(res, 200, {
@@ -413,7 +446,7 @@ export async function runCommand({ req, res, user: u }) {
     /* Billed at once (human, 2026-11-12): the approved prepayment's flows posted to Finance and
        the customer emailed the invoice PDF, as Approve Finance on Invoicing does. Neither ever
        undoes the approval: what did not happen is told, and Invoicing can still post it. */
-    const bill = await billPrepayment(s, p, payload);
+    const bill = await billPrepayment(s, p, payload, u.username);
     return sendJson(res, 200, {
       ok: true,
       ...result,

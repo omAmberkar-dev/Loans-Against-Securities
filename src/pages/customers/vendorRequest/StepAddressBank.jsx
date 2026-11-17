@@ -261,7 +261,7 @@ function DocumentSlot({ type, entries, onChange, missing = false }) {
 
 /* Supporting documents, one slot per SAP document type (DMS category C67). `docs` is the
    screen's useDocumentDraft: the files stay in the browser and go to SAP DMS once Send request
-   has the request's id. The mandatory types (PAN card and Aadhaar card, human 2026-11-11) are
+   has the request's id. The mandatory types (an Individual's Aadhaar card, an Organization's PAN card; 2026-11-17) are
    marked *; `missing`: the codes of those still without a file, once the maker tried to go on. */
 function SupportingDocuments({ docs, missing = [] }) {
   return (

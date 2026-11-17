@@ -14,7 +14,7 @@ export const FORM_STEPS = [
 
 /* The fields each step asks for (the review step has none of its own). */
 export const STEP_FIELDS = [
-  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "dateOfBirth", "yearEstablished", "currency", "registrationNumber", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "dateOfBirth", "yearEstablished", "currency", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
   ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry"],
   ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
 ];
@@ -26,11 +26,15 @@ export const MIN_REASON_LENGTH = 5;
 
 export const VENDOR_TYPES = ["Individual", "Organization"];
 export const MSME_STATUSES = ["Registered", "Not registered", "Not applicable"];
-/* The CIN is asked for, and required, unless the customer is a registered MSME (human,
-   2026-10-28): a registered MSME gives its Udyam number instead. An Organization always gives it
-   (human, 2026-11-15: "CIN, PAN, GSTIN" mandatory, "as those would be provided by company"). */
-export const cinApplies = (msmeStatus, vendorType = "") => vendorType === "Organization" || msmeStatus !== "Registered";
-/* An Organization gives CIN, PAN and GSTIN, and no Aadhaar (human, 2026-11-15). */
+/* The MSME status decides which registration the customer gives, for every customer type (human,
+   2026-11-16, as the portal does; this replaces the 2026-11-15 rule that an Organization always
+   gives its CIN): "Registered" only its Udyam registration number (required), "Not registered" or
+   "Not applicable" only its CIN (required, 21 letters or digits). A value left over from another
+   status is neither checked, shown nor sent. Callers may still pass the customer type; it is ignored. */
+export const cinApplies = (msmeStatus) => msmeStatus !== "Registered";
+export const udyamApplies = (msmeStatus) => msmeStatus === "Registered";
+/* An Organization gives PAN and GSTIN, and no Aadhaar (human, 2026-11-15); its CIN or Udyam number
+   follows the MSME status, as for any customer (2026-11-16). */
 export const isOrganization = (values) => String(values?.vendorType ?? "").trim() === "Organization";
 export const CIN_PATTERN = /^[A-Z0-9]{21}$/;
 export const RELATIONSHIP_MANAGERS = ["Priya Nair", "Arjun Verma", "Kavita Rao"];
@@ -83,8 +87,8 @@ export function panFromGstin(gstin) {
 }
 export const PIN_PATTERN = /^[1-9]\d{5}$/;
 
-/* Demat Account Details: all four optional, but a DP ID, BO ID or Demat ID needs its
-   depository. The three IDs are alphanumeric (human, 2026-10-16: they are CHAR fields), at
+/* Demat Account Details: all four optional (2026-11-17: none is required, not even the depository
+   beside an ID; it was required with one until then). The three IDs are alphanumeric (human, 2026-10-16: they are CHAR fields), at
    the lengths SAP keeps: Demat ID 8–16, DP ID 8, BO ID 16 characters (NSDL's IN300214 and
    CDSL's 12081600 both fit). Checked trimmed, without spaces, in capitals (which is how they
    are sent to SAP). */
@@ -182,10 +186,10 @@ export function validateVendorRequest(values) {
   need("vendorPhone", "Phone number");
   if (need("vendorEmail", "Email address")) format("vendorEmail", EMAIL_PATTERN.test(text("vendorEmail")), "Enter a valid email address");
   need("vendorType", "Customer type");
-  // An Individual gives a date of birth, 21 or over, and an Aadhaar it can be checked against;
-  // an Organization its year of establishment (human, 2026-11-02).
+  // An Individual gives an Aadhaar number and may give a date of birth (optional since 2026-11-17),
+  // which, given, must be valid and 21 or over; an Organization its year of establishment (human, 2026-11-02).
   if (text("vendorType") === "Individual") {
-    if (need("dateOfBirth", "Date of birth")) {
+    if (text("dateOfBirth")) {
       const problem = dateOfBirthProblem(text("dateOfBirth"));
       if (problem) errors.dateOfBirth = problem;
     }
@@ -203,7 +207,7 @@ export function validateVendorRequest(values) {
     );
   }
   need("currency", "Currency");
-  need("registrationNumber", "Registration number");
+  // No company registration number (removed from the form 2026-11-17; an old request's stays in SAP as it was).
   need("msmeStatus", "MSME status");
   need("registeredAddress1", "Address");
   need("registeredCity", "City");
@@ -217,8 +221,8 @@ export function validateVendorRequest(values) {
   if (need("accountNumber", "Account number")) format("accountNumber", /^\d{6,17}$/.test(text("accountNumber")), "Enter a valid 6–17 digit account number");
   need("ifsc", "IFSC code");
 
-  if (text("msmeStatus") === "Registered" && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
-  if (cinApplies(text("msmeStatus"), text("vendorType")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");
+  if (udyamApplies(text("msmeStatus")) && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
+  if (cinApplies(text("msmeStatus")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");
   format("pan", PAN_PATTERN.test(text("pan")), "Enter a valid PAN, e.g. ABCDE1234F");
   format("registeredPostalCode", /^\d{6}$/.test(text("registeredPostalCode")), "Enter a valid 6-digit PIN code");
   format("gstin", GSTIN_PATTERN.test(text("gstin")), "Enter a valid 15-character GSTIN");
@@ -227,9 +231,8 @@ export function validateVendorRequest(values) {
   format("vendorPhone", phone.pattern.test(text("vendorPhone").replace(/\s/g, "")), phone.message);
   format("ifsc", /^[A-Z]{4}0[A-Z0-9]{6}$/.test(text("ifsc")), "Enter a valid IFSC, e.g. HDFC0001234");
 
-  const depository = text("depository");
-  if (!depository && DEMAT_FIELDS.some((n) => text(n))) errors.depository = "Select the depository (CDSL or NSDL)";
-  format("depository", DEPOSITORIES.includes(depository), "Select CDSL or NSDL");
+  // Every Demat field is optional; one that is filled in must still be well formed.
+  format("depository", DEPOSITORIES.includes(text("depository")), "Select CDSL or NSDL");
   for (const [name, [pattern, message]] of Object.entries(DEMAT_RULES)) format(name, pattern.test(dematText(values[name])), message);
   return errors;
 }

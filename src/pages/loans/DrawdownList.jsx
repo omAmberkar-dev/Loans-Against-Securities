@@ -23,6 +23,7 @@ import { loadProductTypes } from "./loanService.js";
 import { date } from "../../utils/format.js";
 import { DealDialog } from "./trm-deal/DealDialog.jsx";
 import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
+import { PortalBadge, portalStageLabel } from "./PortalDrawdown.jsx";
 
 /* [key, label, shown text, kind]. The search matches the shown text, so dates search as DD-MM-YYYY. */
 const COLS = [
@@ -36,7 +37,10 @@ const COLS = [
   [
     "requestSource",
     "Request source",
-    (r) => (r.drawdownNo ? "SAP" : "LAS request; no SAP number"),
+    (r) =>
+      // A drawdown the customer requested on the portal (r.portal: its workflow, LoanDrawdownsMaker.jsx): Portal and its stage.
+      [r.drawdownNo ? "SAP" : "LAS request; no SAP number", r.portal && "Portal", portalStageLabel(r.portal, r.status)].filter(Boolean).join(" · "),
+    "source",
   ],
   // The drawdown's TRM deal, which SAP makes when the checker approves: opens SAP's display of it.
   [
@@ -126,6 +130,10 @@ export const drawdownTableCols = ({ onOpen, onDeal }) => {
       ) : (
         "–"
       )
+    ) : kind === "source" && r.portal ? (
+      <>
+        {r.drawdownNo ? "SAP" : "LAS request"} <PortalBadge /> {portalStageLabel(r.portal, r.status)}
+      </>
     ) : kind === "facility" ? (
       <FacilityLink number={r.facilityNo} companyCode={r.companyCode} empty="–" />
     ) : (

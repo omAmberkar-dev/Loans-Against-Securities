@@ -24,6 +24,7 @@ import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../workspace/seed.mjs";
 import { SANCTION_LOAN_TYPE } from "../../../src/utils/productTypes.js";
+import { DEFAULT_PENAL_INTEREST, MAX_PENAL_INTEREST } from "../../../src/utils/penalInterest.js";
 import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,
@@ -155,7 +156,7 @@ function applyTermEdits(p, b, pre) {
     p.endDate = endDate;
     if (startDate && endDate) p.tenure = termMonths(startDate, endDate);
   }
-  if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, 50);
+  if (!blank(b.penalCharges)) p.penalCharges = number(b.penalCharges, 0, MAX_PENAL_INTEREST);
 }
 
 /* An approved sanction's collateral, totals worked out again from its lines (as applyLineEdits). */
@@ -296,7 +297,8 @@ export const applicationCommands = {
       endDate,
       limitCurrency: optChoice(b.limitCurrency, ["INR"], "limit currency"),
       currency: optChoice(b.currency, ["INR"], "currency"),
-      penalCharges: optNumber(b.penalCharges, 0, 50),
+      // 18% unless the maker sends another (2026-11-17; utils/penalInterest.js).
+      penalCharges: blank(b.penalCharges) ? DEFAULT_PENAL_INTEREST : number(b.penalCharges, 0, MAX_PENAL_INTEREST),
       // Fee/Charges: posted on the facility when the checker's Approve generates it.
       fees: feesOf(b.fees),
       additionalInterest: optNumber(b.additionalInterest, 0, 50),

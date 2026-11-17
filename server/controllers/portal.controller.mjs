@@ -13,8 +13,19 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { actOnApplication, getApplication, getDocument, getReturnReasons, listApplications, QUEUES } from "../integrations/portal.mjs";
+import {
+  actOnApplication,
+  actOnChangeRequest,
+  getApplication,
+  getChangeRequest,
+  getDocument,
+  getReturnReasons,
+  listApplications,
+  listChangeRequests,
+  QUEUES,
+} from "../integrations/portal.mjs";
 import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009 } from "../integrations/portal-customer.mjs";
+import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 
 /* The portal roles this user may act as: maker, checker, or both (admin). */
@@ -105,7 +116,8 @@ export async function postPortalAction({ req, res, user }) {
       e.status || 502,
     );
   }
-  return sendJson(res, 200, { ...answer, sapCustomer, adopted, t009RequestId: t009.requestId });
+  // dematConflicts: the Demat fields T009 already held differently, which LAS kept (portal-customer.mjs).
+  return sendJson(res, 200, { ...answer, sapCustomer, adopted, t009RequestId: t009.requestId, dematConflicts: t009.dematConflicts || [] });
 }
 
 /* GET /api/portal/sap-customer?id= — { sapCustomer } (null when SAP has none). */
@@ -125,5 +137,49 @@ export async function postPortalSapCustomer({ req, res, user }) {
     throw new DomainError("Only an approved application gets its SAP customer this way; approve it instead.", 409);
   const created = await createSapCustomerForApplication(app);
   const t009 = await recordInT009(app, created.sapCustomer, user.username);
-  return sendJson(res, 200, { ...created, t009RequestId: t009.requestId });
+  return sendJson(res, 200, { ...created, t009RequestId: t009.requestId, dematConflicts: t009.dematConflicts || [] });
+}
+
+/*
+ * Where an application came from (human, 2026-11-16): a customer's loan application from the portal
+ * is SAP's T001 row in the maker's queue like any other; what SAP cannot hold (applied through the
+ * portal, by whom, when, and the customer's purpose, securities and remarks) LAS keeps
+ * (integrations/portal-loan-applications.mjs). Every signed-in user reads it: the maker's list badge
+ * and the application view, the checker's too.
+ */
+
+/* GET /api/portal/loan-origins — { origins: { "<companyCode>/<SrNo>": origin } }. */
+export async function getPortalLoanOrigins({ res }) {
+  return sendJson(res, 200, { origins: portalLoanOrigins() });
+}
+
+/*
+ * Customer change requests (human, 2026-11-16; the portal's change_requests_review.py): a portal
+ * customer's request to change their details, forwarded (or returned, rejected) by the maker and
+ * approved (or returned, rejected) by the checker. The portal enforces four eyes, the disbursement
+ * lock and the stale-data check, and applies the values only on the checker's approval; its
+ * refusals pass through with its message and status.
+ */
+
+/* GET /api/portal/change-requests?queue=maker|checker|all */
+export async function getPortalChangeRequests({ res, url, user }) {
+  const queue = (url.searchParams.get("queue") || "").toLowerCase();
+  allowedQueue(user, queue);
+  return sendJson(res, 200, await listChangeRequests(queue));
+}
+
+/* GET /api/portal/change-request?id= — the request, the customer's current values, its history. */
+export async function getPortalChangeRequest({ res, url, user }) {
+  reviewer(user);
+  return sendJson(res, 200, await getChangeRequest(url.searchParams.get("id")));
+}
+
+/* POST /api/portal/change-action { id, role, action, remark? } — as a role the user holds, by their username. */
+export async function postPortalChangeAction({ req, res, user }) {
+  const { id, role, action, remark } = await readJsonBody(req);
+  const as = String(role || "").toLowerCase();
+  if (!rolesOf(user).includes(as))
+    throw new DomainError(`You are signed in as ${user.role}, so you cannot act on a change request as its ${as || "reviewer"}.`, 403);
+  const body = { role: as, action: String(action || "").toLowerCase(), by: user.username, ...(remark ? { remark: String(remark) } : {}) };
+  return sendJson(res, 200, await actOnChangeRequest(id, body));
 }

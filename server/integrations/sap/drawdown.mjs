@@ -84,7 +84,8 @@ export function buildLasDrawdownPayload(p, r, statusProperty = "", repaymentType
     DrawdownAmount: r.amount,
     Currency: p.currency || "INR",
     InterestCategory: keyOf(INTEREST_CATEGORIES, t.interestCategory),
-    InterestRate: t.rate,
+    // A portal request may arrive without a rate (the maker sets it at Verify & forward): 0 until then.
+    InterestRate: t.rate ?? 0,
     InterestCalculationMethod: keyOf(CALC_METHODS, t.interestCalc),
     InterestFrequency: keyOf(DRAWDOWN_FREQUENCIES, t.frequency),
     MonthEnd: keyOf(MONTH_END, t.monthEnd),
@@ -146,14 +147,26 @@ export async function decideDrawdownRow(s, u, b, service, transactionNo = "") {
   }
 }
 
-/* Reopens the same SAP row for its maker; it is never POSTed as a duplicate. */
-export async function resubmitDrawdownRow(s, u, b, service, scheduleService) {
+/*
+ * A maker's save of a drawdown onto its SAME SAP row (never POSTed as a duplicate), with its ETag:
+ *   drawdownResubmit  a drawdown the checker returned (Status 04): Status 01 again, the pushback remark cleared
+ *   drawdownEdit      a drawdown still waiting for the checker (Status 01, 2026-11-17): stays 01, remark kept
+ * The row must still be in that status in SAP: a checker's decision in between makes the save fail (409)
+ * instead of overwriting it.
+ */
+const SAVES = {
+  drawdownResubmit: { from: RETURNED_STATUS, verb: "resubmitted", noun: "resubmission", clearRemark: true, moved: "is no longer returned by the checker" },
+  drawdownEdit: { from: CREATE_STATUS, verb: "updated", noun: "update", clearRemark: false, moved: "is no longer waiting for the checker's approval" },
+};
+export async function saveDrawdownRow(action, s, u, b, service, scheduleService) {
+  const how = SAVES[action];
+  if (!how) throw new DomainError(`Unknown drawdown save: ${action}.`);
   const draft = structuredClone(s);
-  command(draft, u, "drawdownResubmit", b);
+  command(draft, u, action, b);
   const r = draft.requests.find((x) => x.id === b.id),
     p = draft.proposals.find((x) => x.id === r.proposalId),
     statusProperty = statusPropertyOf(service);
-  if (!statusProperty) throw new DomainError("Drawdown resubmission is unavailable: SAP's LasDrawdown service has no status field.");
+  if (!statusProperty) throw new DomainError(`Drawdown ${how.noun} is unavailable: SAP's LasDrawdown service has no status field.`);
   if (r.schedule?.length && !scheduleService)
     throw new DomainError('A User Defined schedule cannot be saved: SAP service "lasRepaySch" (ZFS_SD_LASREPAYSCH) is not configured.', 503);
   const path = drawdownRowPath(p.companyCode, r.sapSrNo);
@@ -161,13 +174,13 @@ export async function resubmitDrawdownRow(s, u, b, service, scheduleService) {
   const failed = (message, code) => Object.assign(new DomainError(message, code), { audit: "SAP_LAS_DRAWDOWN_FAILED" });
   for (let attempt = 1; ; attempt++) {
     const read = await sapRequest(service, "GET", path);
-    if (read.status === 502) throw failed(`SAP could not be reached, so drawdown ${r.sapSrNo} was not resubmitted. ${odataErrorMessage(read.body)}`, 503);
+    if (read.status === 502) throw failed(`SAP could not be reached, so drawdown ${r.sapSrNo} was not ${how.verb}. ${odataErrorMessage(read.body)}`, 503);
     if (read.status === 404) throw failed(`SAP has no drawdown ${r.sapSrNo} in company code ${p.companyCode}.`, 404);
     const etag = read.body?.["@odata.etag"];
-    if (read.status !== 200 || !etag) throw failed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so it cannot be resubmitted safely.`, 502);
-    if (String(read.body[statusProperty] ?? "") !== RETURNED_STATUS)
-      throw new DomainError(`Drawdown ${r.sapSrNo} is no longer returned by the checker. Refresh the list.`, 409);
-    // The schedule first, while the row is still returned: a resubmit that fails after this
+    if (read.status !== 200 || !etag) throw failed(`SAP did not return drawdown ${r.sapSrNo} with an ETag, so it cannot be ${how.verb} safely.`, 502);
+    if (String(read.body[statusProperty] ?? "") !== how.from)
+      throw new DomainError(`Drawdown ${r.sapSrNo} ${how.moved}. Refresh the list.`, 409);
+    // The schedule first, while the row is still in its status: a save that fails after this
     // only has to be sent again, and replaces it again.
     if (scheduleService && !scheduleReplaced) {
       await replaceSchedule(scheduleService, p.companyCode, r.sapSrNo, r.schedule || []);
@@ -175,16 +188,20 @@ export async function resubmitDrawdownRow(s, u, b, service, scheduleService) {
     }
     const body = buildLasDrawdownPayload(p, r, statusProperty, repaymentTypePropertyOf(service), repaymentFreqPropertyOf(service));
     delete body.CompanyCode;
-    // Pending again: the checker's pushback remark is answered, so it no longer stands on the row.
+    // Pending again after a pushback: the checker's remark is answered, so it no longer stands on the row.
     const remarksProperty = remarksPropertyOf(service);
-    if (remarksProperty) body[remarksProperty] = "";
+    if (remarksProperty && how.clearRemark) body[remarksProperty] = "";
     const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": etag });
     if (res.status >= 200 && res.status <= 299) return { srNo: r.sapSrNo, companyCode: p.companyCode, status: CREATE_STATUS };
     if (res.status === 412 && attempt === 1) continue;
-    if (res.status === 502) throw failed(`SAP could not confirm the resubmission of drawdown ${r.sapSrNo}. Refresh the queue to see whether SAP applied it.`, 503);
-    throw failed(`SAP did not resubmit drawdown ${r.sapSrNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+    if (res.status === 502) throw failed(`SAP could not confirm the ${how.noun} of drawdown ${r.sapSrNo}. Refresh the queue to see whether SAP applied it.`, 503);
+    throw failed(`SAP did not save the ${how.noun} of drawdown ${r.sapSrNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
   }
 }
+/* Reopens the same SAP row for its maker (drawdownResubmit). */
+export const resubmitDrawdownRow = (s, u, b, service, scheduleService) => saveDrawdownRow("drawdownResubmit", s, u, b, service, scheduleService);
+/* The maker's edit of a pending drawdown (drawdownEdit): the same row, still Status 01. */
+export const editDrawdownRow = (s, u, b, service, scheduleService) => saveDrawdownRow("drawdownEdit", s, u, b, service, scheduleService);
 
 /*
  * A User Defined drawdown's repayment schedule in SAP: ZFS_LAS_WEB_T018 through

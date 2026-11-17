@@ -46,4 +46,12 @@ const unavailable = (what) => () => {
 export const writeFileSync = unavailable("Writing a file");
 export const mkdirSync = unavailable("Making a folder");
 export const renameSync = unavailable("Renaming a file");
-export default { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync };
+/* The JSON stores' atomic writes (server/workspace/collateral-monitoring-store.mjs and the stores built on it),
+   bundled where a screen's server code reads a customer's collateral: never run in the browser. */
+export const openSync = unavailable("Opening a file");
+export const writeSync = unavailable("Writing a file");
+export const fsyncSync = unavailable("Flushing a file");
+export const closeSync = unavailable("Closing a file");
+export const rmSync = unavailable("Removing a file");
+export const statSync = unavailable("Reading a file's details");
+export default { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync, openSync, writeSync, fsyncSync, closeSync, rmSync, statSync };

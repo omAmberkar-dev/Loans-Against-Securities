@@ -98,8 +98,8 @@ export function pledgingPreflight(s, u, b, { demat = readDemat, read = readPledg
     const p = draft.proposals.find((x) => x.id === id);
     try {
       const account = await demat(p.partner);
-      // SanctionNo follows once SAP numbers the application (its SrNo).
-      checkedCollateral(p, account);
+      // SanctionNo and each line's LineNo follow once SAP numbers the application and its lines.
+      checkedCollateral(p, account, { numbered: false });
       await read();
       return { p, account };
     } catch (e) {
@@ -109,7 +109,8 @@ export function pledgingPreflight(s, u, b, { demat = readDemat, read = readPledg
   };
 }
 
-/* After the SAP save: posts the application SAP numbered. Never throws: { initiated: false, error }
+/* After the SAP save: posts the application SAP numbered, each line with the LineNum SAP gave it
+   (createLasSanction's lineNos, in the lines' order). Never throws: { initiated: false, error }
    when TPI did not take it, so the save is still reported, with that. */
 export async function initiateAfterSave(lasSanction, checked, deps) {
   // Each line with the LineNum SAP just gave it: TPI's LineNo (human, 2026-11-16).

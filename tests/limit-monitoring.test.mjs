@@ -49,7 +49,7 @@ function facilitiesOn(date, list, { priceDate: dayOfPrice = date } = {}) {
 }
 
 /* A monitor on a temporary store; `days` maps a date to its facilities (or an Error to throw). */
-function monitor({ emails = "on", send, emailOf, config = {} } = {}) {
+function monitor({ emails = "on", send, emailOf, config = {}, pushPortal } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "las-limit-"));
   const file = path.join(dir, "limit-monitoring.json");
   const sent = [];
@@ -63,6 +63,7 @@ function monitor({ emails = "on", send, emailOf, config = {} } = {}) {
     env: { LIMIT_MONITOR_EMAILS: emails },
     transportReady: () => true,
     emailOf: emailOf || (async (customer) => ({ email: `c${customer}@example.com` })),
+    ...(pushPortal && { pushPortal }),
     send:
       send ||
       (async (m) => {
@@ -413,4 +414,31 @@ test("the alert e-mail carries the report's three options as links to the facili
     assert.ok(mail.text.includes(`${label}: ${url}`), label);
     assert.ok(mail.html.includes(`href="${url}"`) && mail.html.includes(`>${label}</a>`), label + " button");
   }
+});
+
+/* A portal customer (PORTAL-<id> on its business partner, human 2026-11-16) finds the alert in the
+   portal's Notification Center too: told once with the email as sent, keyed by the alert. */
+test("a portal customer's alert is told to the portal once, keyed by the alert; another customer's is not", async (t) => {
+  const told = [];
+  const m = monitor({
+    emailOf: async (customer) => ({ email: `c${customer}@example.com`, externalId: customer === "70000100091" ? "PORTAL-84" : "" }),
+    pushPortal: async (mail, notice, copy) => {
+      told.push({ mail, notice, copy });
+      return { pushed: true };
+    },
+  });
+  t.after(m.close);
+  for (const d of [MON, TUE, WED]) m.on(d, [["100091", SANCTION, BELOW], ["100092", SANCTION, BELOW]]);
+  for (const d of [MON, TUE, WED]) await m.run(d);
+  await m.run(WED, "20:00");
+  assert.equal(m.sent.length, 2);
+  // Both emails are offered; only the portal customer's carries its external id (pushPortalNotice skips the other).
+  const mine = told.filter((x) => x.mail.externalId === "PORTAL-84");
+  assert.equal(mine.length, 1);
+  const [{ mail, notice, copy }] = mine;
+  const alert = m.store().alerts.find((a) => a.facilityId === "100091");
+  assert.deepEqual(notice, { type: "email", source_key: `limit-alert:${alert.id}`, sanction_no: "100091", sent_by: "LAS" });
+  assert.deepEqual([mail.to, mail.subject], ["c70000100091@example.com", "Action Required: Collateral Value Monitoring Alert – Facility 100091"]);
+  assert.match(copy.body, /Wednesday 04-11-2026 EOD Updated Max Loan Amount/);
+  assert.match(copy.summary, /facility 100091/);
 });

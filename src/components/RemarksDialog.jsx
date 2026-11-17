@@ -13,8 +13,9 @@ import { Modal } from "./Modal.jsx";
  *
  *   kind     "reject" (red) or "pushback" (amber): the confirm button's colour and words
  *   record   what is decided, for the title ("Reject drawdown 10000168")
+ *   title    the title's verb instead of Reject / Pushback (the maker's "Return to customer")
  */
-export function RemarksDialog({ kind, record = "", label, placeholder, minLength = 1, maxLength = 200, onSubmit, onClose }) {
+export function RemarksDialog({ kind, record = "", label, title, placeholder, minLength = 1, maxLength = 200, onSubmit, onClose }) {
   const reject = kind === "reject";
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -45,7 +46,7 @@ export function RemarksDialog({ kind, record = "", label, placeholder, minLength
     }
   };
   return (
-    <Modal title={`${reject ? "Reject" : "Pushback"}${record ? ` ${record}` : ""}`} wide="narrow" onClose={() => !busy && onClose()}>
+    <Modal title={`${title || (reject ? "Reject" : "Pushback")}${record ? ` ${record}` : ""}`} wide="narrow" onClose={() => !busy && onClose()}>
       <form className="remarks-dialog" onSubmit={send} noValidate>
         <div className="modal-body">
           <label className={"field" + (error ? " has-error" : "")} data-size="full">

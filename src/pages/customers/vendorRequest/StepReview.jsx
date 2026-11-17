@@ -11,7 +11,7 @@ import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { Panel } from "../../../components/Panel.jsx";
-import { joinPhone } from "../../../../server/services/vendor-request-rules.mjs";
+import { cinApplies, joinPhone, udyamApplies } from "../../../../server/services/vendor-request-rules.mjs";
 import { typeLabel } from "../../../../server/services/customer-document-rules.mjs";
 import { shownEntries } from "../CustomerDocuments.jsx";
 import { CheckboxField } from "./controls.jsx";
@@ -19,6 +19,8 @@ import { displayValue, maskAccountNumber } from "./formatters.js";
 
 /* Shown only when filled: the date of birth (an Individual) or the year (an Organization). */
 const BY_TYPE = ["dateOfBirth", "yearEstablished"];
+/* Shown only when the MSME status asks for it (2026-11-16): the CIN, or the Udyam number. */
+const BY_MSME = { cin: cinApplies, udyamNumber: udyamApplies };
 const SECTIONS = [
   {
     title: "Customer information",
@@ -28,7 +30,7 @@ const SECTIONS = [
       ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"],
       // One or the other, by the customer type (human, 2026-11-02); an empty one is not shown.
       ["Date of birth", "dateOfBirth"], ["Year of establishment", "yearEstablished"],
-      ["Currency", "currency"], ["Registration no.", "registrationNumber"], ["MSME status", "msmeStatus"],
+      ["Currency", "currency"], ["MSME status", "msmeStatus"],
       ["CIN", "cin"], ["Relationship manager", "assignedRm"], ["Udyam no.", "udyamNumber"],
     ],
   },
@@ -148,7 +150,8 @@ const documentText = (entries) =>
   ].join(", ");
 
 /* `docs`: the screen's useDocumentDraft (SAP's types and the files picked). */
-export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitting, declarationsComplete, editing = false }) {
+/* `editing`: a returned request being reapplied; `saving`: a pending one the maker is editing (2026-11-17). */
+export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitting, declarationsComplete, editing = false, saving = false }) {
   const { values } = form;
   const [termsOpen, setTermsOpen] = useState(false);
   // The terms are accepted from inside the policy, not by ticking the box.
@@ -167,7 +170,7 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
       {SECTIONS.map((section) => (
         <Panel key={section.title} title={section.title} action={<Edit step={section.step} />} className="vr-section">
           <dl className="vr-review">
-            {section.fields.filter(([, key]) => !(BY_TYPE.includes(key) && !values[key])).map(([label, key, secret]) => (
+            {section.fields.filter(([, key]) => !(BY_TYPE.includes(key) && !values[key]) && !(BY_MSME[key] && !BY_MSME[key](values.msmeStatus))).map(([label, key, secret]) => (
               <div key={key} className={key === "registeredAddress1" ? "wide" : ""}>
                 <dt>{label}</dt>
                 <dd>
@@ -217,7 +220,7 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
               <ArrowLeft size={16} /> Back
             </Button>
             <Button type="submit" disabled={!declarationsComplete || submitting}>
-              {submitting ? <><Loader /> {editing ? "Reapplying…" : "Sending…"}</> : <><Send size={16} /> {editing ? "Reapply to checker" : "Send request"}</>}
+              {submitting ? <><Loader /> {saving ? "Saving…" : editing ? "Reapplying…" : "Sending…"}</> : <><Send size={16} /> {saving ? "Save changes" : editing ? "Reapply to checker" : "Send request"}</>}
             </Button>
           </div>
         </div>
@@ -241,6 +244,7 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
    then { done, failed }; `onRetry` sends what failed again. Null when there were none. */
 export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew, onClose }) {
   const again = Boolean(result.resubmitted);
+  const edited = Boolean(result.edited);
   const submitted = localDate(new Date(result.submittedAt));
   const details = [
     ["Customer name", maskedName ?? result.vendorName],
@@ -250,7 +254,11 @@ export function SubmissionSuccess({ result, maskedName, uploads, onRetry, onNew,
     ["Customer Id", "Pending checker approval"],
   ];
   return (
-    <Panel title={again ? "Request resubmitted" : "Request sent"} subtitle={again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."} className="vr-section">
+    <Panel
+      title={edited ? "Request updated" : again ? "Request resubmitted" : "Request sent"}
+      subtitle={edited ? "Your changes are saved; the request is still with the checker for approval." : again ? "Corrected and back with the checker for approval." : "Saved and waiting for the checker's approval."}
+      className="vr-section"
+    >
       <div className="vr-body vr-success">
         <Illustration name="success" size={72} label="Customer request saved in SAP" />
         <p className="vr-success-label">Customer RAQ No.</p>

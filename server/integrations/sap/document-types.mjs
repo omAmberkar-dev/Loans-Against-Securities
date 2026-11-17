@@ -8,7 +8,9 @@
  *
  * IsRequired is not what LAS goes by (human, 2026-10-28: optional, whatever it says). The
  * mandatory types are the service's defaults.MandatoryDocTypes (human, 2026-11-11: D01 PAN card
- * and D02 Aadhaar card): `required` on those, and a request cannot be sent without them.
+ * and D02 Aadhaar card): `required` on those, and a request cannot be sent without them. Since
+ * 2026-11-17 those two follow the customer type instead (customer-document-rules.mjs typesFor /
+ * mandatoryCodesFor: an Individual's Aadhaar card, an Organization's PAN card).
  */
 import { DomainError } from "../../services/index.mjs";
 import { maxFiles } from "../../services/customer-document-rules.mjs";

@@ -56,29 +56,54 @@ export async function createInSap(values, user) {
 }
 
 /*
- * The maker's correction of a reversed request with no SAP customer (human, 2026-10-19): the SAME
- * row gets the corrected values, Status 01 again and the remark cleared. Only its maker may reapply;
- * an approved customer whose approval was reversed cannot be resubmitted. A changed email or
- * phone number is verified first (`verifyNewEmail`, `verifyNewPhone`), before SAP is written.
+ * The maker's save of a request already in SAP, on the SAME row (never a new one):
+ *
+ *   Reversed (returned for correction, no SAP customer; human, 2026-10-19): Edit & Reapply. Only its
+ *     maker may reapply; the row gets the corrected values, Status 01 again and the remark cleared.
+ *   Pending (waiting for the checker; 2026-11-17, as a sanction's Edit before approval,
+ *     commands/applications.mjs proposalEdit): Edit. Any maker may correct it (customerRequestEdit);
+ *     it stays Status 01 and in the checker's queue. The checker then cannot be the one who edited it
+ *     (`changedBy`, checked at approve / reject / return).
+ *
+ * An approved, rejected or reversed-after-approval request is never edited. A changed email or phone
+ * number is verified first (`verifyNewEmail`, `verifyNewPhone`), before SAP is written. SAP's ETag,
+ * read here, makes a save that races the checker's decision fail instead of overwriting it.
+ * Returns { request, edited } (edited: the Pending case).
  */
-export async function resubmitInSap(id, values, user, verifyNewEmail = async () => {}, verifyNewPhone = async () => {}) {
+export async function saveRequestInSap(id, values, user, verifyNewEmail = async () => {}, verifyNewPhone = async () => {}) {
   const row = await getRequest(store(), id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
-  if (String(user.username).toLowerCase() !== String(request.createdBy).toLowerCase())
-    throw new DomainError("Only the maker who sent this request can correct and resubmit it.");
-  if (request.status !== "Reversed" || request.sapCustomer)
-    throw new DomainError("Only a reversed request awaiting maker correction can be reapplied.");
+  const edited = request.status === "Pending" && !request.sapCustomer;
+  if (edited) {
+    if (!permissions.customerRequestEdit.includes(user.role)) throw new DomainError("Only a maker can edit a customer request.", 403);
+  } else {
+    if (String(user.username).toLowerCase() !== String(request.createdBy).toLowerCase())
+      throw new DomainError("Only the maker who sent this request can correct and resubmit it.");
+    if (request.status !== "Reversed" || request.sapCustomer)
+      throw new DomainError("Only a request waiting for the checker, or a reversed request awaiting maker correction, can be edited.");
+  }
   const pan = String(values.pan || "").trim().toUpperCase();
   const { rows } = await listRequests(store(), { where: filterFor({ pan }), top: 2 });
   const other = rows.find((r) => r.RequestID !== id);
   if (other) throw new DomainError(`A customer request for this PAN already exists in SAP (${other.RequestID}).`);
   if (String(values.vendorEmail || "").trim().toLowerCase() !== String(request.email || "").trim().toLowerCase()) await verifyNewEmail();
   if (joinPhone(values.vendorPhoneCode, String(values.vendorPhone ?? "").replace(/\s/g, "")) !== String(request.phone || "").trim()) await verifyNewPhone();
-  const resubmitted = await decideRequest(store(), id, { etag: request.etag, code: LAS_STATUS.pending, remark: "", by: user.username, values });
-  auditLog(user, "Resubmitted", id);
-  return resubmitted;
+  const saved = await decideRequest(store(), id, { etag: request.etag, code: LAS_STATUS.pending, remark: "", by: user.username, values });
+  auditLog(user, edited ? "Edited" : "Resubmitted", id);
+  return { request: saved, edited };
 }
+
+/* The Reversed case only, under its old name (Edit & Reapply). */
+export async function resubmitInSap(id, values, user, verifyNewEmail, verifyNewPhone) {
+  const { request } = await saveRequestInSap(id, values, user, verifyNewEmail, verifyNewPhone);
+  return request;
+}
+
+/* The maker who last edited a pending request may not decide it too (four eyes, as with its creator). */
+const editedBy = (request, user) =>
+  request.status === "Pending" && request.changedBy && String(user.username).toLowerCase() === request.changedBy;
+const EDITOR_DECIDES = "You edited this request, so another checker must decide it (maker and checker must be different users).";
 
 /*
  * The checker's approval: SAP creates the customer business partner first, then the number is written
@@ -92,6 +117,7 @@ async function forChecker(user, action, id) {
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
   if (user.username === request.createdBy) throw new DomainError("Maker and checker must be different users.");
+  if (editedBy(request, user)) throw new DomainError(EDITOR_DECIDES);
   return request;
 }
 
@@ -133,6 +159,7 @@ async function decide({ res, user, action, payload }) {
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
   if (user.username === request.createdBy) throw new DomainError("Maker and checker must be different users.");
+  if (editedBy(request, user)) throw new DomainError(EDITOR_DECIDES);
   if (request.status !== "Pending") throw new DomainError(reject ? "Only a pending request can be rejected." : "Only a pending request can be returned for correction.");
   const text = String((reject ? payload.reason : payload.remarks) ?? "").trim();
   if (text.length < MIN_REASON_LENGTH)
@@ -146,7 +173,7 @@ async function decide({ res, user, action, payload }) {
     return sendJson(res, 200, { ok: true, id: request.id, message: `Request ${request.id} returned to ${request.createdBy} for correction. SAP keeps it as returned (Status 04) with your remarks.` });
   let failure = "";
   try {
-    await notifyRequestRejected({ request: decided, reason: text });
+    await notifyRequestRejected({ request: decided, reason: text, rejectedBy: user.username });
   } catch (e) {
     failure = e.message;
     console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${request.id}: ${e.message}`);
@@ -171,7 +198,7 @@ async function reject({ res, user, id, reason }) {
   auditLog(user, "Rejected", id, `reason=${JSON.stringify(why)}`);
   let failure = "";
   try {
-    await notifyRequestRejected({ request, reason: why });
+    await notifyRequestRejected({ request, reason: why, rejectedBy: user.username });
   } catch (e) {
     failure = e.message;
     console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${id}: ${e.message}`);

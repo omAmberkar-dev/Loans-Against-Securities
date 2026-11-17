@@ -6,7 +6,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { customerMail, mailRefund } from "../integrations/approval-mail.mjs";
+import { customerMail, mailRefund, refundNotice } from "../integrations/approval-mail.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { refundReceipts } from "../integrations/sap/receipt-refund.mjs";
 import { DomainError, localStamp, permissions } from "../services/index.mjs";
@@ -86,7 +86,8 @@ export async function postReceiptRefund({ req, res, user }) {
     // The one-receipt fields, as before, for a refund of one receipt.
     ...(rows.length === 1 && { ...rows[0] }),
   };
-  const email = await customerMail(() => mailRefund({ refund }, { bp: sapService("bp") }));
+  // A portal customer finds the email and its Refund Details in the portal's Notification Center too.
+  const email = await customerMail(() => mailRefund({ refund }, { bp: sapService("bp") }), undefined, refundNotice(refund, user.username));
   const note = !email.sent
     ? `The customer was not emailed: ${email.error}`
     : `The customer was emailed the Refund Details at ${email.toFromSap ? email.to : `${email.to} (SAP has no email for this customer)`}.`;

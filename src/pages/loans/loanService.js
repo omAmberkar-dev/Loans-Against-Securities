@@ -117,8 +117,10 @@ export async function createDrawdown(facility, form) {
   return { srNo: r.srNo || "", requestId: r.id, message: r.message || "" };
 }
 
-export async function resubmitDrawdown(request, form) {
-  const r = await runCommand("drawdownResubmit", {
+/* The maker's save of a drawdown already in SAP, on its same row: Edit & Resubmit of a returned one
+   (drawdownResubmit), or Edit of one still waiting for the checker (drawdownEdit, 2026-11-17). */
+export async function resubmitDrawdown(request, form, action = "drawdownResubmit") {
+  const r = await runCommand(action, {
     id: request.id,
     // SAP's TRM product type by the Product Type picked: 23A / 23E / 23F (human, 2026-11-13).
     productType: drawdownProductTypeOf(form.drawdownProduct),

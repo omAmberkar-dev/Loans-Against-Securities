@@ -155,6 +155,18 @@ async function addCollateral(s, u, b, deps) {
     // SAP's line number (LineNum, T003 key since 2026-11-12), to remove exactly it if TPI refuses.
     saved.push({ securityClass: l.securityClass, lineNo: text(res.body?.LineNum ?? res.body?.LineNo) });
   }
+  // TPI requires each line's LineNo (SAP's LineNum): one SAP did not answer with is never sent blank.
+  const unnumbered = saved.filter((x) => !x.lineNo).map((x) => x.securityClass);
+  if (unnumbered.length) {
+    const left = await removeLines(service, p, saved);
+    throw new DomainError(
+      `SAP saved the added collateral without a line number for ${unnumbered.join(", ")}, and TPI requires one, so it was not sent for pledging.${
+        left.length ? ` SAP still holds these added lines; remove them in SAP: ${left.join("; ")}.` : " The lines were removed from SAP again; nothing was kept."
+      }`,
+      502,
+    );
+  }
+  body.Collateral.forEach((c, i) => (c.LineNo = saved[i].lineNo));
   // 4. TPI, each line with the LineNo SAP gave it in T003 (TPI's key of the line, human
   //    2026-11-16). Refused: the lines go again.
   const numbered = lines.map((l, i) => ({ ...l, lineNo: saved[i].lineNo }));

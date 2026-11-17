@@ -9,14 +9,20 @@
  *   GET /api/customer-portal/documents/<sanction|drawdown|invoice>/<id>?portalId=<vendor id>
  *   GET /api/customer-portal/finance?portalId=<vendor id>   facilities, drawdowns, dues, payments
  *                                                            and transactions (customer-finance.mjs)
+ *   POST /api/customer-portal/loan-applications             the customer's loan application, made a
+ *   GET  /api/customer-portal/loan-applications?portalId=   T001 row (Status 01) in the maker's queue,
+ *                                                            and their own (portal-loan-applications.mjs)
  *
  * What reaches the portal is for the customer to read: a failure in SAP is logged here with
  * its detail and answered with a plain 503, never SAP's own text.
  */
+import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
+import { createPortalLoanApplication, listPortalLoanApplications } from "../integrations/portal-loan-applications.mjs";
 import { customerFinance } from "../integrations/customer-finance.mjs";
 import { customerDocument, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
 import { DomainError } from "../services/index.mjs";
+import { portalReadFailure } from "../integrations/sap/client.mjs";
 
 const PREFIX = "/api/customer-portal/documents/";
 export const UNAVAILABLE = "Your loan details cannot be loaded right now. Please try again in a little while.";
@@ -32,7 +38,8 @@ async function fromSap(portalId, read) {
   try {
     return await read();
   } catch (e) {
-    console.error(`CUSTOMER_PORTAL_FAILED portal=${portalId}: ${e.message}`);
+    // reason: why the job relay road failed (integrations/sap/client.mjs portalReadFailure), else SAP's own error.
+    console.error(`CUSTOMER_PORTAL_FAILED portal=${portalId} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
     throw new DomainError(UNAVAILABLE, 503);
   }
 }
@@ -65,4 +72,24 @@ export async function getCustomerDocument({ res, url }) {
     "X-Content-Type-Options": "nosniff",
   });
   res.end(bytes);
+}
+
+/* POST /api/customer-portal/loan-applications — 201 { application }; 400, 409 and 422 as said;
+   anything SAP or the relay did is a plain 503, its reason in the log. */
+export const NOT_SUBMITTED = "Your loan application could not be submitted right now. Please try again in a little while.";
+export async function postCustomerLoanApplication({ req, res }) {
+  const body = await readJsonBody(req);
+  try {
+    return sendJson(res, 201, { application: await createPortalLoanApplication(body) });
+  } catch (e) {
+    if (e.customerSafe) throw e;
+    console.error(`CUSTOMER_PORTAL_FAILED loan-application portal=${String(body?.portalId ?? "").slice(0, 12)} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
+    throw new DomainError(NOT_SUBMITTED, 503);
+  }
+}
+
+/* GET /api/customer-portal/loan-applications?portalId= — 200 { applications }. */
+export async function getCustomerLoanApplications({ res, url }) {
+  const portalId = portalIdOf(url);
+  return sendJson(res, 200, { applications: await fromSap(portalId, () => listPortalLoanApplications(portalId)) });
 }

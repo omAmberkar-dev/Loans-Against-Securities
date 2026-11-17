@@ -306,7 +306,9 @@ export function PortalApplications() {
           onDone={(r, action, to) => {
             const name = openRow?.legal_name || "The application";
             const sap = r.sapCustomer
-              ? ` SAP customer ${r.sapCustomer}${r.adopted ? " (already in SAP)" : " created"}${r.t009RequestId ? `, kept in T009 as request ${r.t009RequestId}` : ""}.`
+              ? ` SAP customer ${r.sapCustomer}${r.adopted ? " (already in SAP)" : " created"}${r.t009RequestId ? `, kept in T009 as request ${r.t009RequestId}` : ""}.` +
+                // T009 already held another demat account for the customer: LAS kept it, nothing of the portal's was merged in.
+                (r.dematConflicts?.length ? ` T009 already holds a different ${r.dematConflicts.join(", ")} for this customer; LAS kept its own Demat details.` : "")
               : "";
             if (action === "sap") return setNotice(`${name}:${sap}`);
             setNotice(

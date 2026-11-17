@@ -4,6 +4,9 @@ import { dateText } from "../../utils/format.js";
 
 /* A value worth a line: not missing, not blank, not the "—" placeholder. */
 const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" && v !== "—";
+/* A value shown exactly as it is, not as an SAP number or a date: an ID whose leading zeros are
+   part of it (a Demat ID, DP ID or BO ID). Blank stays blank, so the pair is still left out. */
+export const verbatim = (v) => (shown(v) ? <>{v}</> : "");
 
 // Names, contact details and narrative values need a whole row inside their card.
 // Giving these the same narrow track as an amount split partner names and emails.

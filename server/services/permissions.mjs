@@ -12,6 +12,8 @@ export const permissions = {
   customerRequestReverse: ["checker", "admin"],
   customerRequestReturn: ["checker", "admin"],
   customerRequestResubmit: ["maker", "admin"],
+  // The maker's edit of a request still waiting for the checker (2026-11-17, as proposalEdit).
+  customerRequestEdit: ["maker", "admin"],
   customerOpsApprove: ["operations", "admin"],
   // Applications from the Customer Onboarding portal (portal.controller.mjs): the maker
   // submits, returns or rejects; the checker approves, returns or rejects.
@@ -45,6 +47,8 @@ export const permissions = {
   drawdownRequest: ["maker", "admin"],
   requestDecide: ["checker", "admin"],
   drawdownResubmit: ["maker", "admin"],
+  // The maker's edit of a drawdown still waiting for the checker (2026-11-17, as proposalEdit).
+  drawdownEdit: ["maker", "admin"],
   receiptSubmit: ["maker", "admin"],
   receiptApprove: ["checker", "admin"],
   receiptReject: ["checker", "admin"],

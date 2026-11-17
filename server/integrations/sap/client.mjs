@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { request as httpsRequest, Agent as HttpsAgent } from 'node:https';
 import { request as httpRequest, Agent as HttpAgent } from 'node:http';
@@ -99,7 +100,7 @@ const jobClient=createSapClient({
 },{
   simulate:simulatedRequest,
   blocked:()=>jobBlocked,
-  onStatus:(service,status)=>{if(status===401&&!jobBlocked){jobBlocked=`SAP refused the technical user ${service.user||''} for the scheduled jobs (HTTP 401). The jobs stop calling SAP until the password in ${service.passwordEnv||'.env'} is corrected and LAS restarts.`;console.error(`SAP_JOB_LOGIN_REFUSED ${jobBlocked}`);}},
+  onStatus:(service,status)=>{if(status===401&&!jobBlocked){jobBlocked=`SAP refused the technical user ${service.user||''} for the calls without a user (the portal's reads through the job relay) (HTTP 401). They stop calling SAP until the password in ${service.passwordEnv||'.env'} is corrected and LAS restarts.`;console.error(`SAP_JOB_LOGIN_REFUSED ${jobBlocked}`);}},
   unreachable:(e)=>e?.code==='NO_JOB_RELAY'?NO_JOB_RELAY:(unreachableReasonFor(e)),
 });
 function unreachableReasonFor(e){
@@ -109,12 +110,97 @@ function unreachableReasonFor(e){
 }
 
 /* In relay mode the server never calls SAP itself (human, 2026-11-13: "All SAP calls through the
-   FE only ... all SAP calls via the relay running at 3001"): only through the job runner's relay,
-   else refused in words (NO_JOB_RELAY). */
-export const NO_TAB=NO_JOB_RELAY;
-/* The client for the call being made: the job runner's relay (relay mode), or SAP straight. */
+   FE only ... all SAP calls via the relay running at 3001"): a call with no browser tab behind it
+   is refused in words, never sent from the server. The scheduled jobs are carried by a signed-in
+   tab instead (POST /api/jobs/catch-up, controllers/jobs.controller.mjs). */
+export const NO_TAB="SAP is reached only through a signed-in browser tab and its SAP local relay (localhost:3001), and this call had none. Open LAS in the browser and try again.";
+const noTab=createSapClient({async send(){throw Object.assign(new Error('no tab'),{code:'NO_TAB'});}},{unreachable:()=>NO_TAB});
+/* The customer portal's server-to-server reads (human, 2026-11-16, option A: app.mjs runs the
+   /api/customer-portal/* GETs in runPortalRead): with no tab, in relay mode, they go through the job
+   runner's relay as the technical user (jobClient, its 401 guard included). Read only: a write in
+   this scope is refused here, before anything (a CSRF fetch included) is sent. Every other call
+   without a tab is refused as before (noTab); outside relay mode nothing changes (direct).
+   portalReadFailure() names, for the server log, why a portal read failed: JOB_USER_REFUSED,
+   NO_JOB_RELAY, JOB_RELAY_UNREACHABLE or PORTAL_READ_ONLY ('' when none of these). */
+export const PORTAL_READ_ONLY="The customer portal's SAP access is read only: a write was refused and nothing was sent to SAP.";
+const portalReads=new AsyncLocalStorage();
+export const runPortalRead=(fn)=>portalReads.run({failure:''},fn);
+/* The portal's loan application (human, 2026-11-16: "pass the application from the portal to the
+   LAS maker as it is, with status 01-Pending"): the same scope, plus POST/PATCH (with the CSRF fetch
+   they make) to the loan application's own rows only, ZFS_LAS_WEB_T001 (LasSanction) and its
+   collateral lines T003 (LasSanctionCollateral, or LasSanction(...)/_Collateral), on the lasSanction
+   service. Any other write (another entity set or service, a DELETE, a PUT) is refused, not sent.
+   PORTAL_WRITE_REFUSED is the failure it notes. */
+export const PORTAL_WRITE_REFUSED="The customer portal may write only its customer's loan application rows to SAP: this write was refused and nothing was sent to SAP.";
+export const runPortalLoanWrite=(fn)=>portalReads.run({failure:'',loanWrite:true},fn);
+const LOAN_WRITE_PATHS=[/^LasSanction$/,/^LasSanction\([^()/]*\)$/,/^LasSanction\([^()/]*\)\/_Collateral$/,/^LasSanctionCollateral\([^()/]*\)$/];
+/* And the customer's drawdown request (human, 2026-11-16; integrations/portal-drawdowns.mjs): its own
+   LasDrawdown row (ZFS_SD_LASDRAWDOWN, service lasDrawdown), POST to create it, PATCH to resubmit it. */
+const DRAWDOWN_WRITE_PATHS=[/^LasDrawdown$/,/^LasDrawdown\([^()/]*\)$/];
+/* LAS's own New loan application and New drawdown forms from the portal (human, 2026-11-16;
+   integrations/portal-las-forms.mjs). No Fee/Charge (T005) is ever written from the portal: fees are the LAS
+   maker's ("don't show fees and charges for the customer"). When a save fails part-way, LAS's own undo deletes
+   the row it has just created (customer.mjs prepareCommand / loan-sanction.mjs): a DELETE allowed only for the
+   very row a POST created earlier in the SAME portal request (noted in the scope's `created`), never another. */
+const UNDO_SETS={lasSanction:'LasSanction',lasDrawdown:'LasDrawdown'};
+/* A keyed row's identity: "<set>|<CompanyCode>|<SrNo>" (SrNo without its leading zeros), or ''. */
+const rowIdOf=(set,companyCode,srNo)=>set&&companyCode&&srNo?`${set}|${String(companyCode).trim()}|${String(srNo).trim().replace(/^0+(?=\d)/,'')}`:'';
+const rowIdOfPath=(p)=>{
+  const m=/^([A-Za-z]+)\(([^()/]*)\)$/.exec(p);
+  if(!m)return '';
+  const key=(name)=>(new RegExp(`${name}='([^']*)'`).exec(m[2])||[])[1];
+  return rowIdOf(m[1],key('CompanyCode'),key('SrNo'));
+};
+const loanWriteAllowed=(service,method,path)=>{
+  const p=String(path||'').replace(/^\/+/,'').split('?')[0];
+  if(method==='DELETE'){
+    const id=UNDO_SETS[service?.key]&&p.startsWith(`${UNDO_SETS[service.key]}(`)?rowIdOfPath(p):'';
+    return !!id&&!!portalReads.getStore()?.created?.has(id);
+  }
+  return ['POST','PATCH'].includes(method)&&(
+    (service?.key==='lasSanction'&&LOAN_WRITE_PATHS.some((re)=>re.test(p)))||
+    (service?.key==='lasDrawdown'&&DRAWDOWN_WRITE_PATHS.some((re)=>re.test(p))));
+};
+export const portalReadFailure=()=>portalReads.getStore()?.failure||'';
+const noteFailure=(reason)=>{const s=portalReads.getStore();if(s&&!s.failure)s.failure=reason;};
+function noteAnswer(status){
+  if(status===401&&jobBlocked)noteFailure('JOB_USER_REFUSED');
+  else if(status===502)noteFailure(jobRelayUrl()?'JOB_RELAY_UNREACHABLE':'NO_JOB_RELAY');
+}
+const portalReadClient={
+  async sapRequest(service,method,...rest){
+    const verb=String(method||'').toUpperCase();
+    const writing=portalReads.getStore()?.loanWrite;
+    if(verb!=='GET'&&!(writing&&loanWriteAllowed(service,verb,rest[0]))){
+      const code=writing?'PORTAL_WRITE_REFUSED':'PORTAL_READ_ONLY';
+      noteFailure(code);
+      console.error(`CUSTOMER_PORTAL_WRITE_REFUSED ${method} on ${service?.key||'?'}${writing?` ${String(rest[0]||'').split('(')[0]}`:''}: not sent to SAP.`);
+      throw Object.assign(new Error(writing?PORTAL_WRITE_REFUSED:PORTAL_READ_ONLY),{code});
+    }
+    const r=await jobClient.sapRequest(service,method,...rest);
+    noteAnswer(r.status);
+    // A row this request created (LasSanction / LasDrawdown): the only one its undo may delete.
+    const store=portalReads.getStore();
+    if(writing&&verb==='POST'&&r.status>=200&&r.status<300&&UNDO_SETS[service?.key]===String(rest[0]||'').replace(/^\/+/,'').split('?')[0]){
+      const d=r.body?.d||r.body||{};
+      // SAP may leave CompanyCode out of its answer: the one the POST sent, as createLasSanction does.
+      const id=rowIdOf(UNDO_SETS[service.key],d.CompanyCode||rest[2]?.CompanyCode,d.SrNo);
+      if(id)(store.created??=new Set()).add(id);
+    }
+    return r;
+  },
+  async sapGetRaw(...args){
+    const r=await jobClient.sapGetRaw(...args);
+    noteAnswer(r.status);
+    return r;
+  },
+};
+/* The client for the call being made. Relay mode: no browser tab carries a call for this server (the SAP
+   tunnel was removed, 2026-11-17), so everything without a user goes through the job runner's relay, and a
+   portal call does so through its read-only / own-rows guard (portalReadClient). Otherwise SAP straight. */
 function clientNow(){
-  return relayMode()?jobClient:direct;
+  if(!relayMode())return direct;
+  return portalReads.getStore()?portalReadClient:jobClient;
 }
 /* Whether calls without a user can reach SAP (server/index.mjs starts the schedulers then): straight
    outside relay mode; in relay mode only with a job runner's relay. */

@@ -30,8 +30,13 @@ const repaymentOptionsOf = (product) => REPAYMENT_TYPE_OPTIONS.filter((o) => rep
 
 export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const { data } = useWorkspace();
+  // `request`: a returned drawdown being corrected, or a pending one the maker edits (2026-11-17).
+  const pendingEdit = String(request?.status || "") === "Pending";
+  // A pending drawdown being edited is among the pending requests: its own amount is drawable again.
+  const ownPending = pendingEdit ? Number(request.amount) || 0 : 0;
   // What the sanction may still draw (LAS's drawing power, net of pending requests).
-  const drawable = data.drawingPower?.[facility.applicationId];
+  const power = data.drawingPower?.[facility.applicationId];
+  const drawable = power == null ? power : power + ownPending;
   /* The Product Type the sanction's other drawdowns carry (human, 2026-11-13): a further drawdown
      inherits it, filled in and not changeable (the server refuses any other); null for its first.
      A correction does not count for itself. Read once, as the form opens. */
@@ -106,7 +111,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     clearError(k);
   };
   // The same figure the server checks against (LoanDrawdownsMaker.jsx rows).
-  const available = facility.available ?? facility.limit - facility.utilised;
+  const available = (facility.available ?? facility.limit - facility.utilised) + ownPending;
   const amount = parseDrawdownAmount(form.amountText);
   // Whether the amount has been left or entered once: its error shows from then on.
   const [amountLeft, setAmountLeft] = useState(false);
@@ -187,7 +192,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
   const err = (k) => errors[k] && <small className="ld-err">{errors[k]}</small>;
 
   return (
-    <Modal wide="form" art="drawdown" title={request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
+    <Modal wide="form" art="drawdown" title={pendingEdit ? "Edit drawdown" : request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
           <div className="ld-facility">
@@ -366,10 +371,11 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
             {busy ? (
               <>
-                <Loader label={request ? "Resubmitting drawdown" : "Creating drawdown"} /> {request ? "Resubmitting…" : "Creating…"}
+                <Loader label={pendingEdit ? "Saving drawdown" : request ? "Resubmitting drawdown" : "Creating drawdown"} />{" "}
+                {pendingEdit ? "Saving…" : request ? "Resubmitting…" : "Creating…"}
               </>
             ) : (
-              request ? "Resubmit Drawdown" : "Create Drawdown"
+              pendingEdit ? "Save changes" : request ? "Resubmit Drawdown" : "Create Drawdown"
             )}
           </Button>
         </footer>

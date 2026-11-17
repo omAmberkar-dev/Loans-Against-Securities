@@ -167,7 +167,8 @@ export function buildCollateralLinePayload(l) {
 /* The header POST, then one POST per collateral line. Never retried: SAP numbers the
    row, so a blind repost after a timeout could create a second one. A refused line
    removes the header again, lines included. Returns { srNo, companyCode, lines, lineNos }:
-   lineNos, each line's LineNum as SAP gave it, in order (TPI's LineNo, human 2026-11-16). */
+   lineNos is SAP's LineNum for each line, in order ("" where SAP's answer did not carry one),
+   which TPI's pledging needs. */
 export async function createLasSanction(p, service) {
   const header = await createLasSanctionHeader(p, service);
   const path = lasSanctionPath(header.companyCode, header.srNo) + "/_Collateral";
@@ -176,7 +177,10 @@ export async function createLasSanction(p, service) {
     const res = await sapRequest(service, "POST", path, "", buildCollateralLinePayload(l));
     if (res.status === 201 || res.status === 200) {
       lineNos.push(String(res.body?.LineNum ?? res.body?.LineNo ?? "").trim());
+      {
+      lineNos.push(lineNoOf(res.body || {}));
       continue;
+    }
     }
     const reason =
       res.status === 502
@@ -364,6 +368,31 @@ export async function deleteLasSanction(p, service) {
   if (res.status !== 204 && res.status !== 200)
     throw new DomainError(`SAP did not delete the loan application: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
   return { alreadyGone: false };
+}
+
+/*
+ * One T003 line (LasSanctionCollateral, as a row's _Collateral gives it) as a customer reads it
+ * (human, 2026-11-16: the portal shows what the maker filled in). `securityOf(securityClass)` is the
+ * collateral master's entry ({ longName, isin }) when known. Value = quantity × unit value.
+ */
+export function collateralLineOf(c, securityOf = () => undefined) {
+  const securityClass = String(c?.Security ?? "").trim();
+  const m = securityOf(securityClass);
+  const num = (v) => (v == null || v === "" ? null : Number(v));
+  const quantity = num(c?.Quantity),
+    unitValue = num(c?.CollateralValue);
+  return {
+    lineNo: String(c?.LineNum ?? c?.LineNo ?? "").trim(),
+    security: m?.longName || m?.shortName || securityClass,
+    securityClass,
+    isin: m?.isin || "",
+    quantity,
+    unitValue,
+    value: quantity == null || unitValue == null ? null : Math.round(quantity * unitValue * 100) / 100,
+    ltvPct: num(c?.LtvPct),
+    maxLoanAmount: num(c?.MaxLoanAmount),
+    currency: String(c?.Currency ?? "").trim() || COLLATERAL_CURRENCY,
+  };
 }
 
 /* Every row, in SAP's own shape. */

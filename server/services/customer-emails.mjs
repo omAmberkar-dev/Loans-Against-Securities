@@ -6,6 +6,10 @@
  *
  *   submitted   the maker sent the request to the checker for approval
  *   approved    the checker approved it and the customer was created in SAP
+ *   rejected    the checker rejected it (the customer and the maker; 2026-11-17)
+ *
+ * and, in the same layout, the email-verification code (verificationCodeEmail, 2026-11-17), so every
+ * customer-facing email LAS sends looks and reads the same.
  *
  * Pure: customerEmail() returns { subject, html, text }; integrations/mailer.mjs sends it, with
  * the logo attached inline as cid:las-logo.
@@ -69,6 +73,26 @@ const CONTENT = {
       note: "The customer and the maker have been emailed.",
     }),
   },
+  /* The checker rejected the request (2026-11-17: LAS's own template in place of the shared
+     service's vendor_registration_rejected, so the customer reads customer wording). */
+  rejected: {
+    customer: (d) => ({
+      subject: `Update on your customer onboarding request: ${d.customerName}`,
+      title: "Update on your customer onboarding request",
+      greeting: d.customerName,
+      body: "Thank you for your interest. After reviewing your customer onboarding request, we are unable to approve it at this time. The reason is given below.",
+      note: d.supportEmail
+        ? `If you have any questions about this decision, or would like to submit a fresh request, please write to us at ${d.supportEmail}.`
+        : "If you have any questions about this decision, or would like to submit a fresh request, please contact your relationship manager.",
+    }),
+    maker: (d) => ({
+      subject: `Customer request ${d.requestId} rejected: ${d.customerName}`,
+      title: `Customer request ${d.requestId} rejected`,
+      greeting: d.makerName || "Maker",
+      body: `The customer onboarding request below was rejected by ${d.checkerName}. The customer has been emailed the reason.`,
+      note: "No further action is needed on this request.",
+    }),
+  },
 };
 
 /* The details table: the same rows for everyone, those with no value left out. */
@@ -86,7 +110,8 @@ const rows = (event, d) =>
           ["Approved on", dateOf(d.at)],
         ]
       : []),
-    ["Status", event === "approved" ? "Approved · Customer created" : "Pending approval"],
+    ...(event === "rejected" ? [["Reason", d.reason]] : []),
+    ["Status", { approved: "Approved · Customer created", rejected: "Rejected" }[event] || "Pending approval"],
   ].filter(([, v]) => v);
 
 function html(c, table, at) {
@@ -116,9 +141,19 @@ function html(c, table, at) {
     <p style="margin:0 0 14px;font-size:16px;line-height:1.6;">Dear ${esc(c.greeting)},</p>
     <p style="margin:0 0 22px;font-size:16px;line-height:1.6;">${esc(c.body)}</p>
   </td></tr>
-  <tr><td style="padding:0 32px;">
+  ${
+    // A verification code: shown large, on its own, above the details (verificationCodeEmail).
+    c.code
+      ? `<tr><td style="padding:0 32px 22px;"><div style="border:1px solid #e5e7eb;background:#f9fafb;text-align:center;padding:20px 18px;"><div style="font-size:13px;color:#6b7280;letter-spacing:.04em;text-transform:uppercase;padding-bottom:8px;">Verification code</div><div style="font-size:34px;font-weight:700;letter-spacing:10px;color:#111827;font-family:'Courier New',Courier,monospace;">${esc(c.code)}</div></div></td></tr>`
+      : ""
+  }
+  ${
+    tableRows
+      ? `<tr><td style="padding:0 32px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;">${tableRows}</table>
-  </td></tr>
+  </td></tr>`
+      : ""
+  }
   <tr><td style="padding:22px 32px 0;">
     <div style="background:#eef6f1;border-left:4px solid #1e7b47;padding:16px 18px;font-size:15px;line-height:1.5;color:#1f2937;">${esc(c.note)}</div>
   </td></tr>
@@ -131,7 +166,8 @@ function html(c, table, at) {
 }
 
 /*
- * One email: `event` "submitted" | "approved", `role` "customer" | "maker" | "checker", and the
+ * One email: `event` "submitted" | "approved" | "rejected", `role` "customer" | "maker" | "checker" (a
+ * rejection: customer and maker; its details also carry `reason` and `supportEmail`), and the
  * request's details { requestId, customerName, customerType, makerName, submittedAt,
  * checkerName, sapCustomer, reviewUrl, at }.
  */
@@ -163,4 +199,21 @@ export function applicationReturnedEmail({ requestId, customerName, returnedBy, 
   ].filter(([, v]) => v);
   const text = [c.title, "", `Dear ${c.greeting},`, "", c.body, "", ...table.map(([k, v]) => `${k}: ${v}`), "", c.note, ...(c.action ? ["", `${c.action.label}: ${c.action.url}`] : []), "", "Regards,", "LAS Central · Fourth Signal"].join("\n");
   return { subject: `Application ${requestId} returned for correction: ${customerName}`, html: html(c, table, at), text };
+}
+
+/*
+ * The email-verification code a customer is sent while their customer onboarding request is filled
+ * in (2026-11-17: LAS's own template, in the same layout, in place of the shared service's), with
+ * the code shown large: { code, minutes, at }. Pure, like customerEmail(). The code is never logged.
+ */
+export function verificationCodeEmail({ code, minutes = 10, at = new Date().toISOString() }) {
+  const c = {
+    title: "Verify your email address",
+    greeting: "Customer",
+    body: "Use the verification code below to confirm your email address for your customer onboarding request with LAS Central.",
+    code: String(code),
+    note: `This code expires in ${minutes} minutes and can be used once. If you did not ask for it, you can ignore this email: nothing changes until the code is entered.`,
+  };
+  const text = [c.title, "", `Dear ${c.greeting},`, "", c.body, "", `Verification code: ${c.code}`, "", c.note, "", "Regards,", "LAS Central · Fourth Signal"].join("\n");
+  return { subject: `${c.code} is your LAS Central verification code`, html: html(c, [], at), text };
 }

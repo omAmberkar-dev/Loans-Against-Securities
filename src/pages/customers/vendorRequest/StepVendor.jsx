@@ -20,6 +20,7 @@ import {
   cinApplies,
   isValidPhone,
   isoDate,
+  udyamApplies,
 } from "../../../../server/services/vendor-request-rules.mjs";
 import { AadhaarField, PhoneField, SelectField, Section, TextField } from "./controls.jsx";
 
@@ -234,9 +235,9 @@ const latestBirthDate = () => {
 /* What the date of birth field says under it: whether it matches the verified Aadhaar record. */
 function birthHint(ids, values) {
   const recorded = ids.aadhaarBirthDate();
-  if (!ids.isVerified("AADHAAR")) return `At least ${MIN_AGE} years old. Verify the Aadhaar number to confirm it.`;
-  if (!isoDate(recorded)) return "The Aadhaar record gives no date of birth to compare with.";
-  return values.dateOfBirth && !aadhaarBirthMismatch(values.dateOfBirth, recorded) ? "Matches the Aadhaar record." : `At least ${MIN_AGE} years old; must match the Aadhaar record.`;
+  if (!ids.isVerified("AADHAAR")) return `Optional. At least ${MIN_AGE} years old; verify the Aadhaar number to confirm it.`;
+  if (!isoDate(recorded)) return "Optional. The Aadhaar record gives no date of birth to compare with.";
+  return values.dateOfBirth && !aadhaarBirthMismatch(values.dateOfBirth, recorded) ? "Matches the Aadhaar record." : `Optional. At least ${MIN_AGE} years old; must match the Aadhaar record.`;
 }
 
 export function VendorInformation({ form, ids, disabled }) {
@@ -293,10 +294,10 @@ export function VendorInformation({ form, ids, disabled }) {
           required
           hint={ids.isVerified("GSTIN") && values.vendorLegalName ? "Filled from GSTIN verification; you can edit it." : undefined}
         />
-        <TextField form={form} name="registrationNumber" label="Company registration number" required example="U12345MH2014PTC123456" />
+        {/* No company registration number (removed 2026-11-17). */}
         <SelectField form={form} name="vendorType" label="Customer type" options={VENDOR_TYPES} required />
-        {/* An Individual gives a date of birth, checked against the Aadhaar record; an
-            Organization its year of establishment (human, 2026-11-02). */}
+        {/* An Individual may give a date of birth (optional since 2026-11-17), checked against the
+            Aadhaar record when given; an Organization its year of establishment (human, 2026-11-02). */}
         {individual && (
           <TextField
             form={form}
@@ -304,7 +305,6 @@ export function VendorInformation({ form, ids, disabled }) {
             label="Date of birth"
             type="date"
             max={latestBirthDate()}
-            required
             hint={birthHint(ids, values)}
           />
         )}
@@ -313,8 +313,9 @@ export function VendorInformation({ form, ids, disabled }) {
         )}
         <SelectField form={form} name="currency" label="Transaction currency" options={CURRENCIES} required />
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
-        {cinApplies(values.msmeStatus, values.vendorType) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
-        {values.msmeStatus === "Registered" && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
+        {/* One or the other, by the MSME status, for every customer type (2026-11-16). */}
+        {cinApplies(values.msmeStatus) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
+        {udyamApplies(values.msmeStatus) && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
         <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
       </fieldset>
     </Section>
@@ -328,8 +329,8 @@ const DEMAT_EXAMPLES = {
   "": { dpId: "IN300214 or 12081600", boId: "1208160012345678" },
 };
 
-/* Optional: the customer's demat account. Any one of them filled in needs its depository.
-   Locked, as the customer information is, until the contact details are done. The Verify
+/* Optional: the customer's demat account. Every field is optional (2026-11-17: the depository too,
+   even beside an ID); one filled in must be well formed. Locked, as the customer information is, until the contact details are done. The Verify
    beside the Demat ID fetches the rest of the account (useDematLookup). */
 export function DematDetails({ form, demat, disabled }) {
   const example = DEMAT_EXAMPLES[form.values.depository] || DEMAT_EXAMPLES[""];

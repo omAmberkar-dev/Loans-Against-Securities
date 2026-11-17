@@ -48,7 +48,8 @@ export async function checkChangedEmail(body, values) {
 export const checkChangedPhone = (body, values) => assertPhoneVerified(body.phoneVerificationId, values);
 
 /* A new request: its email and phone verified; its PAN (mandatory) verifies, as does an
-   Individual's Aadhaar with the date of birth on its record (human, 2026-10-16 and 2026-11-02):
+   Individual's Aadhaar, with the date of birth on its record when one is entered (human, 2026-10-16
+   and 2026-11-02; the date of birth optional since 2026-11-17):
    checked again here, so a request cannot be sent with numbers the screen did not verify. */
 export async function checkNewRequest(body) {
   const verificationId = body.verificationId;
@@ -67,7 +68,8 @@ export async function checkNewRequest(body) {
   if (body.values.vendorType === "Individual") {
     const aadhaar = await verifyNumber("AADHAAR", body.values.aadhaar);
     if (!aadhaar.verified) throw new DomainError(`The Aadhaar number could not be verified: ${aadhaar.message}`, 422);
-    const mismatch = aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate);
+    // The date of birth is optional (2026-11-17): compared with the record only when one is given.
+    const mismatch = String(body.values.dateOfBirth ?? "").trim() ? aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate) : "";
     if (mismatch) throw new DomainError(`${mismatch}.`, 422);
   }
 }

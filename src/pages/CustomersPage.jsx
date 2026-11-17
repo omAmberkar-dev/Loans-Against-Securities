@@ -3,11 +3,14 @@
  * + Customer (the Request customer account dialog); the checker approves it from the queue.
  * Portal applications (human, 2026-10-27): the applications customers submit on the Customer
  * Onboarding portal, the maker's queue or the checker's (customers/PortalApplications.jsx).
+ * Portal change requests: the changes customers request on the portal to their saved details
+ * (customers/PortalChangeRequests.jsx).
  */
 import React from "react";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { CustomerRequestQueue } from "./customers/CustomerRequestQueue.jsx";
 import { PortalApplications } from "./customers/PortalApplications.jsx";
+import { PortalChangeRequests } from "./customers/PortalChangeRequests.jsx";
 import { VendorRequestScreen } from "./customers/VendorRequestScreen.jsx";
 export function CustomersPage() {
   const { checker, data, maker, tab, tabs } = useWorkspace();
@@ -19,9 +22,12 @@ export function CustomersPage() {
         tabs([
           ["requests", "Customer requests"],
           ["portal", "Portal applications"],
+          ["portal-changes", "Portal change requests"],
         ])}
       {portal && tab === "portal" ? (
         <PortalApplications />
+      ) : portal && tab === "portal-changes" ? (
+        <PortalChangeRequests />
       ) : (
         <CustomerRequestQueue
           requests={data.customerRequests || []}

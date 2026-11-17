@@ -73,6 +73,8 @@ export function ModalHost() {
   const { modal, setModal, error, setError, act } = workspace;
   // A refusal shown at the top of a detail scrolled down to its buttons: brought into view.
   const errorRef = useRef(null);
+  // The form save in flight: { modal, promise } (the command's own promise), else null.
+  const saving = useRef(null);
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [error]);
@@ -84,6 +86,36 @@ export function ModalHost() {
   // The outcome of an SAP action, in place of the dialog it came from.
   if (modal.type === "result")
     return <ResultModal tone={modal.tone} title={modal.title} lines={modal.lines} onClose={close} />;
+  /* A form closed without saving runs its onCancel (App.jsx form), e.g. to release a portal
+     application locked while its LAS application is created. A save closes it without this.
+     Closed while its save is still in flight (Cancel, Esc, the backdrop): onCancel waits for the
+     save and runs only if it failed. The server checks the portal lock before writing SAP and
+     forwards after; releasing it mid-save would leave an LAS application the portal never hears of. */
+  const cancelForm = () => {
+    const current = modal;
+    const inFlight = saving.current?.modal === current ? saving.current.promise : null;
+    if (!current.onCancel) close();
+    else if (inFlight) {
+      inFlight.then(
+        () => {},
+        () => current.onCancel(),
+      );
+      close();
+    } else {
+      current.onCancel();
+      close();
+    }
+  };
+  const submitForm = (v) => {
+    const current = modal;
+    const promise = act(current.action, { ...v, ...current.extra });
+    saving.current = { modal: current, promise };
+    const settled = () => {
+      if (saving.current?.promise === promise) saving.current = null;
+    };
+    promise.then(settled, settled);
+    return promise.then((r) => current.after?.(r));
+  };
   if (modal.type === "form")
     return (
       <Modal
@@ -94,7 +126,7 @@ export function ModalHost() {
         wide={modal.size || formSize(modal)}
         // The sanction form's heading carries its picture, as the previews' do.
         art={/^proposal/.test(modal.action) ? "approval" : undefined}
-        onClose={close}
+        onClose={cancelForm}
       >
         <Form
           fields={modal.fields}
@@ -104,12 +136,8 @@ export function ModalHost() {
           confirm={modal.confirm}
           // Every form's action is SAP's (LAS keeps no data of its own).
           waiting="Waiting for SAP"
-          onClose={close}
-          onSubmit={(v) =>
-            act(modal.action, { ...v, ...modal.extra }).then((r) =>
-              modal.after?.(r),
-            )
-          }
+          onClose={cancelForm}
+          onSubmit={submitForm}
         />
       </Modal>
     );

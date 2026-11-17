@@ -532,3 +532,28 @@ test("the screen: a maker sees the events with the address masked, a checker in 
   await assert.rejects(call("operations"), (e) => e.status === 403);
   assert.equal(eventView({ recipient: null, notifications: [] }, { fullEmail: false }).recipient, null);
 });
+
+/* A portal customer (PORTAL-<id> on its business partner, human 2026-11-16) finds the shortfall
+   notice in the portal's Notification Center too: once, with the email as sent, keyed by the event,
+   the notice type and the day; a notice not sent is not told. */
+test("a portal customer's shortfall notice is told to the portal once; one not sent is not", async () => {
+  const told = [];
+  const pushPortal = async (mail, notice, copy) => {
+    told.push({ mail, notice, copy });
+    return { pushed: true };
+  };
+  const off = harness({ emails: "off" });
+  await off.run({}, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
+  assert.equal(told.length, 0, "emails off: nothing sent, nothing told");
+  const h = harness();
+  await h.run({}, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
+  await h.run({ force: true }, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
+  assert.equal(h.sent.length, 1);
+  assert.equal(told.length, 1, "Run now again sends nothing more, so tells nothing more");
+  const [e] = h.store().events;
+  const { mail, notice, copy } = told[0];
+  assert.deepEqual(notice, { type: "email", source_key: `collateral-shortfall:${e.id}:${e.notifications[0].type}:2026-11-03`, sanction_no: "100442", sent_by: "LAS" });
+  assert.deepEqual([mail.to, mail.subject, mail.externalId], ["finance@osprey.example.test", h.sent[0].subject, "PORTAL-84"]);
+  assert.ok(copy.body.includes("Collateral Shortfall"), "the email's HTML as sent");
+  assert.match(copy.summary, /Sanction 100442/);
+});

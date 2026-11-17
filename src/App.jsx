@@ -261,8 +261,9 @@ export function App() {
      `columns` (optional, 3) lays the form out three fields to a row; `submit`
      (optional) names the save button; `confirm` (optional, { title, message, ok }) is asked
      before the save is sent (Form.jsx); `size` (optional) names the dialog's width (Modal.jsx
-     wide: "narrow", "compact"…), else ModalHost works it out from the fields. */
-  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit, confirm, size) =>
+     wide: "narrow", "compact"…), else ModalHost works it out from the fields; `onCancel`
+     (optional) runs when the form is closed without saving (Cancel, Esc, the backdrop). */
+  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit, confirm, size, onCancel) =>
     setModal({
       type: "form",
       title,
@@ -275,6 +276,7 @@ export function App() {
       submit,
       confirm,
       size,
+      onCancel,
     });
   const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
   async function signOut() {

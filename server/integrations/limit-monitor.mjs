@@ -49,6 +49,7 @@ import { facilitiesOf } from "../../src/pages/reports/limitMonitoring/model.js";
 import { liveValuation, readMonitoringConfig } from "./collateral-monitor.mjs";
 import { istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
+import { emailCopy, pushPortalNotice } from "./approval-mail.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { sanctionRecords } from "./sap/loan-sanction.mjs";
@@ -96,10 +97,11 @@ export async function readFacilities({ now = Date.now } = {}) {
   return { facilities: facilitiesOf(limitRecords(live, feed)), errors: live.errors || [] };
 }
 
-/* The customer's registered e-mail in SAP ("" when SAP holds none). A failed read throws. */
+/* The customer's registered e-mail in SAP ("" when SAP holds none), with its external id
+   (PORTAL-<id> for a portal customer, whose alerts reach the portal too). A failed read throws. */
 async function registeredEmail(partner) {
   const c = await readCustomerDetails(sapService("bp"), partner);
-  return { email: text(c.email) };
+  return { email: text(c.email), externalId: text(c.externalId) };
 }
 const transportReady = () => mailMode() === "json" || smtpConfigured();
 
@@ -108,9 +110,12 @@ async function notify(alert, { deps, footer, date, runId, stamp }) {
   const reasons = [];
   const gaps = configGaps(footer);
   if (gaps.length) reasons.push(`${gaps.join(" and ")} ${gaps.length > 1 ? "are" : "is"} not set in config/collateral-monitoring.json`);
-  let email = "";
+  let email = "",
+    externalId = "";
   try {
-    email = text((await (deps.emailOf || registeredEmail)(alert.customerNo)).email);
+    const who = await (deps.emailOf || registeredEmail)(alert.customerNo);
+    email = text(who.email);
+    externalId = text(who.externalId);
     if (!validEmail(email)) reasons.push(email ? `the registered email "${email}" is not a valid address` : `SAP holds no email address for customer ${alert.customerNo}`);
   } catch (e) {
     reasons.push(`the customer's email could not be read from SAP: ${e.message}`);
@@ -125,7 +130,14 @@ async function notify(alert, { deps, footer, date, runId, stamp }) {
   const attempt = { id: randomUUID().slice(0, 8), at: stamp(), date, runId, recipient: email, status: "", messageId: "", reason: "", error: "" };
   if (reasons.length) return { ...attempt, status: DELIVERY.notSent, reason: reasons.join("; ") };
   try {
-    const sent = await (deps.send || sendMail)({ to: email, ...limitAlertEmail(fields) });
+    const message = limitAlertEmail(fields);
+    const sent = await (deps.send || sendMail)({ to: email, ...message });
+    // A portal customer finds the alert in the portal's Notification Center too (never fails the run).
+    await (deps.pushPortal || pushPortalNotice)(
+      { to: email, subject: message.subject, externalId, partner: alert.customerNo },
+      { type: "email", source_key: `limit-alert:${alert.id}`, sanction_no: alert.sanctionNo, sent_by: "LAS" },
+      emailCopy(message.html, `Limit alert for facility ${alert.facilityId} (Sanction ${alert.sanctionNo}): the updated maximum loan amount is below the sanctioned amount.`),
+    );
     return { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) };
   } catch (e) {
     return { ...attempt, status: DELIVERY.failed, error: e.message };

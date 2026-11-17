@@ -12,6 +12,7 @@ import { applyCors } from "./middleware/cors.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
+import { runPortalLoanWrite, runPortalRead } from "./integrations/sap/client.mjs";
 import { invalidateLookups } from "./services/lookup-cache.mjs";
 
 const NO_DATA_CHANGE = new Set(["/api/login", "/api/logout"]);
@@ -26,6 +27,11 @@ export async function handleRequest(req, res) {
     if (match?.public) return await match.handler({ req, res, url });
     if (match?.portalKey) {
       requirePortalKey(req);
+      // The customer portal's reads: in relay mode, with no tab, through the job relay as the
+      // technical user, read only (integrations/sap/client.mjs runPortalRead).
+      if (req.method === "GET" && route.startsWith("/api/customer-portal/")) return await runPortalRead(() => match.handler({ req, res, url }));
+      // Its loan application: the same, plus writing that customer's T001 / T003 rows only (runPortalLoanWrite).
+      if (req.method === "POST" && route === "/api/customer-portal/loan-applications") return await runPortalLoanWrite(() => match.handler({ req, res, url }));
       return await match.handler({ req, res, url });
     }
     // Anything but the API is not here: the screens are the static frontend's.

@@ -55,6 +55,7 @@ import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
+import { emailCopy, pushPortalNotice } from "./approval-mail.mjs";
 import { readPledging } from "./tpi-pledging.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { ALLOCATION_SET, gstTypesOf, readFlowTypes } from "./sap/allocation.mjs";
@@ -101,10 +102,11 @@ async function pricesOf(isins, { prices = fsdbRates, now, asOf = "" }) {
   return out;
 }
 
-/* The customer's registered email in SAP: { email } ("" when SAP holds none). A failed read throws. */
+/* The customer's registered email in SAP: { email } ("" when SAP holds none), with its external id
+   (PORTAL-<id> for a portal customer, whose notices reach the portal too). A failed read throws. */
 async function registeredEmail(partner) {
   const c = await readCustomerDetails(sapService("bp"), partner);
-  return { email: text(c.email) };
+  return { email: text(c.email), externalId: text(c.externalId) };
 }
 
 /* Sends (or records why not) the notice the event owes. */
@@ -113,9 +115,12 @@ async function notify(e, loan, v, type, ctx) {
   const reasons = [];
   const gaps = configGaps(cfg);
   if (gaps.length) reasons.push(`${gaps.join(" and ")} ${gaps.length > 1 ? "are" : "is"} not set in config/collateral-monitoring.json`);
-  let email = "";
+  let email = "",
+    externalId = "";
   try {
-    email = text((await emailOf(loan.customerNo)).email);
+    const who = await emailOf(loan.customerNo);
+    email = text(who.email);
+    externalId = text(who.externalId);
     e.recipient = { email, source: "SAP business partner (default email)", checkedAt: now() };
     e.emailIssue = validEmail(email) ? "" : email ? `The registered email "${email}" is not a valid address.` : `SAP holds no email address for customer ${loan.customerNo}.`;
   } catch (err) {
@@ -140,8 +145,15 @@ async function notify(e, loan, v, type, ctx) {
   const attempt = { id: randomUUID().slice(0, 8), type, recipient: email, attemptAt: now(), monitoringDate: date, runId, shortfall: v.shortfall, status: "", messageId: "", reason: "", error: "" };
   if (reasons.length) return recordNotice(e, { ...attempt, status: DELIVERY.notSent, reason: reasons.join("; ") }, v);
   try {
-    const sent = await (deps.send || sendMail)({ to: email, ...shortfallEmail(fields) });
+    const message = shortfallEmail(fields);
+    const sent = await (deps.send || sendMail)({ to: email, ...message });
     recordNotice(e, { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) }, v);
+    // A portal customer finds the notice in the portal's Notification Center too (never fails the run).
+    await (deps.pushPortal || pushPortalNotice)(
+      { to: email, subject: message.subject, externalId, partner: loan.customerNo },
+      { type: "email", source_key: `collateral-shortfall:${e.id}:${type}:${date}`, sanction_no: loan.sanctionNo, sent_by: "LAS" },
+      emailCopy(message.html, `Collateral shortfall (${type}) on Sanction ${loan.sanctionNo}, valuation date ${v.valuationDate}.`),
+    );
   } catch (err) {
     recordNotice(e, { ...attempt, status: DELIVERY.failed, error: err.message }, v);
   }

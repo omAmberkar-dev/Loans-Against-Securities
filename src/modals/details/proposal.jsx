@@ -22,7 +22,8 @@ import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
-import { PledgingSummary, tpiLineOf } from "./pledging.jsx";
+import { InitiatePledgingButton, PledgingSummary, canInitiatePledging, tpiLineOf } from "./pledging.jsx";
+import { PortalOriginSection } from "./portalOrigin.jsx";
 import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
 import { closureOf } from "../../utils/closure.js";
 
@@ -276,6 +277,8 @@ export function proposalDetail(workspace) {
         ],
         "Application",
       )}
+      {/* Applied through the portal: the customer's own words, for the maker and the checker alike. */}
+      <PortalOriginSection p={p} />
       {details(
         [
           ["Customer", c ? `${c.customerCode || p.customerId} – ${c.name}` : p.customerId],
@@ -468,6 +471,9 @@ export function proposalDetail(workspace) {
           server refuses it to a maker too (proposalAdvance). The maker may edit a pending one. */}
       {maker && pendingApproval(p) && !p.approvedBy && <EditTermsButton p={p} />}
       {maker && p.returned && <EditTermsButton p={p} resubmit />}
+      {/* The maker's next step, after Edit as every screen orders it (the forwarding action
+          rightmost, human 2026-11-17): sends the collateral to TPI for pledging. */}
+      {canInitiatePledging(p, pledging, maker) && <InitiatePledgingButton p={p} inFooter />}
       {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
       {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>

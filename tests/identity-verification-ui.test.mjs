@@ -171,7 +171,6 @@ test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN 
   for (const label of ["PAN", "GSTIN", "Aadhaar number"]) assert.ok(a.button(`Verify ${label}`), label);
   const order = [...a.doc.querySelectorAll(".vr-fieldset [data-field]")].map((f) => f.dataset.field);
   assert.deepEqual(order.slice(0, 3), ["gstin", "pan", "aadhaar"]);
-  a.type("registrationNumber", "REG123");
   a.type("cin", "U12345MH2014PTC123456");
 
   // Not verified: Continue is refused, and says why.
@@ -207,9 +206,10 @@ test("PAN: Verify beside it; Continue refused until it verifies; a verified PAN 
   await a.until(() => a.field("dateOfBirth"), "the date of birth field");
   assert.equal(a.field("yearEstablished"), null, "no year for an Individual");
   a.button("Continue").click();
-  await a.until(() => a.error("dateOfBirth"), "date of birth required");
-  assert.equal(a.error("dateOfBirth"), "Date of birth is required");
+  // The date of birth is optional (2026-11-17); the Aadhaar number is not.
+  await a.until(() => a.error("aadhaar"), "aadhaar required");
   assert.equal(a.error("aadhaar"), "Aadhaar number is required");
+  assert.equal(a.error("dateOfBirth") || "", "", "no date of birth is not an error");
   a.type("dateOfBirth", "1990-05-15");
   a.type("aadhaar", "2345 6789 6012");
   a.button("Verify Aadhaar number").click();
@@ -254,7 +254,6 @@ test("GSTIN not on record: its PAN is still taken from the number itself, and th
 test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the customer type and the address; Aadhaar fills nothing; neither blocks when not found", async () => {
   const a = await openScreen();
   await contactDone(a);
-  a.type("registrationNumber", "REG123");
   a.type("cin", "U12345MH2014PTC123456");
 
   // An optional GSTIN not on record: its reason under it, nothing filled.

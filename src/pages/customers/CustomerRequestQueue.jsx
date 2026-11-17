@@ -61,8 +61,7 @@ const COLUMNS = [
   { key: "id", label: "Customer RAQ No.", width: "9%" },
   { key: "sapCustomerText", label: "Customer Id", width: "9%" },
   { key: "type", label: "Customer Type", width: "8%" },
-  { key: "registrationNumber", label: "Registration No", width: "9%" },
-  { key: "gstin", label: "GSTIN", width: "10%" },
+  { key: "gstin", label: "GSTIN", width: "12%" },
   { key: "city", label: "City", width: "7%" },
   { key: "phone", label: "Contact No", width: "8%" },
   { key: "email", label: "Email", width: "10%" },
@@ -92,7 +91,6 @@ const toRow = (r) => ({
   sapCustomer: r.sapCustomer,
   name: r.name,
   type: r.type,
-  registrationNumber: r.values.registrationNumber,
   gstin: r.values.gstin,
   city: r.values.registeredCity,
   phone: r.phone,
@@ -236,11 +234,20 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const [rejecting, setRejecting] = useState(null); // the requests a Reject pop-up is open for
   const [returning, setReturning] = useState(null); // the request a Return for Correction pop-up is open for
   const [reversing, setReversing] = useState(null); // the approved request a Reverse Approval pop-up is open for
-  const [editing, setEditing] = useState(null); // a returned request the maker is correcting
+  const [editing, setEditing] = useState(null); // a request the maker is editing (pending) or correcting (returned)
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  /* The maker's Edit on a request (2026-11-17, as a sanction's Edit before approval): any maker on one
+     still waiting for the checker; its own maker on one returned for correction (Edit & Reapply).
+     Never once SAP has a customer for it. The server checks the same (saveRequestInSap). */
+  const canEditRequest = (r) =>
+    Boolean(r) &&
+    canResubmit &&
+    ["maker", "admin"].includes(user.role) &&
+    !r.sapCustomer &&
+    (r.status === "Pending" || (["Returned", "Reversed"].includes(r.status) && r.createdBy === user.username));
   const rows = useMemo(() => requests.map(toRow), [requests]);
   const pending = (r) => r.status === "Pending";
   const options = useMemo(
@@ -793,14 +800,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           canAct={canAct}
           // A maker (or admin) changes a request's documents; the server checks the role and the lock.
           canChangeDocuments={["maker", "admin"].includes(user.role)}
-          canEdit={
-            canResubmit &&
-            requests.find((r) => r.id === open)?.createdBy === user.username &&
-            ["Returned", "Reversed"].includes(
-              requests.find((r) => r.id === open)?.status,
-            ) &&
-            !requests.find((r) => r.id === open)?.sapCustomer
-          }
+          canEdit={canEditRequest(requests.find((r) => r.id === open))}
           pending={busy}
           error={error}
           onApprove={async () => {
@@ -890,7 +890,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       {editing && (
         <VendorRequestScreen
           request={editing}
-          // Reapplied, the request is Pending again: the queue opens on that tab.
+          // Saved or reapplied, the request is Pending: the queue opens on that tab.
           onSent={() => setTab("pending")}
           onClose={() => setEditing(null)}
         />

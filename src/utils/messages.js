@@ -14,6 +14,7 @@ const DONE = {
   proposalDelete: "Application deleted from SAP.",
   drawdownRequest: "Drawdown request created and sent to the checker for approval.",
   drawdownResubmit: "Drawdown request corrected and resubmitted for the checker's approval.",
+  drawdownEdit: "Drawdown request updated. It is still waiting for the checker's approval.",
   receiptSubmit: "Receipts submitted. They are waiting for the checker's approval.",
   receiptApprove: "Receipt approved. It can now be allocated against the customer's dues.",
   receiptReject: "Receipt rejected. Your remark is saved with it, and the maker can see it.",

@@ -7,21 +7,39 @@
  * The document types are SAP's: those of DMS category C67 "Customer Documents" in ZFS_T_018
  * (read through ZFS_SD_DMSCATEGORY, integrations/sap/document-types.mjs), never a list of LAS's
  * own. Every one is optional (human, 2026-10-28), even one SAP marks IsRequired, except the
- * mandatory ones (human, 2026-11-11: PAN card and Aadhaar card, for every customer): the types
- * lasDocTypes.defaults.MandatoryDocTypes names, which a request cannot be sent without. The file rules are the form's (vendor-request-rules.mjs): PDF,
+ * mandatory ones, which a request cannot be sent without: the customer type's identity card
+ * (2026-11-17: an Individual's Aadhaar card, an Organization's PAN card; identityCardFor) and any
+ * other type lasDocTypes.defaults.MandatoryDocTypes names. The file rules are the form's (vendor-request-rules.mjs): PDF,
  * JPG or PNG, up to 5 MB each.
  * A type, as the server hands it to the screens: { code, label, hint, required, max }.
  */
 import { documentProblem, isOrganization } from "./vendor-request-rules.mjs";
 
-/* SAP's Aadhaar card type (C67 D02): mandatory for an Individual only. An Organization gives no
-   Aadhaar (human, 2026-11-15: "if its organization then we dont require aadhar"). */
+/* The identity document each customer type must attach (2026-11-17, replacing "PAN card and Aadhaar
+   card for every customer, an Organization without the Aadhaar card"): an Individual the Aadhaar card
+   (SAP's C67 D02), an Organization the PAN card (D01). The other is optional. Any further type SAP's
+   lasDocTypes.defaults.MandatoryDocTypes names stays mandatory for both. No customer type chosen yet:
+   neither (the form asks for the type first). */
+export const PAN_CARD = "D01";
 export const AADHAAR_CARD = "D02";
-/* The mandatory type codes for these form values: an Organization's without the Aadhaar card. */
-export const mandatoryCodesFor = (codes, values) => (codes || []).filter((c) => !(isOrganization(values) && c === AADHAAR_CARD));
+const IDENTITY_CARDS = [PAN_CARD, AADHAAR_CARD];
+export const identityCardFor = (values) => {
+  const type = String(values?.vendorType ?? "").trim();
+  return type === "Individual" ? AADHAAR_CARD : isOrganization(values) ? PAN_CARD : "";
+};
+/* The mandatory type codes for these form values: SAP's other mandatory ones and the customer type's card. */
+export const mandatoryCodesFor = (codes, values) => {
+  const card = identityCardFor(values);
+  return [...(codes || []).filter((c) => !IDENTITY_CARDS.includes(c)), ...(card ? [card] : [])];
+};
 /* SAP's types with `required` as it holds for these form values (mandatoryCodesFor). */
 export const typesFor = (types, values) =>
-  types && types.map((t) => (t.required && isOrganization(values) && t.code === AADHAAR_CARD ? { ...t, required: false } : t));
+  types &&
+  types.map((t) => {
+    if (!IDENTITY_CARDS.includes(t.code)) return t;
+    const required = t.code === identityCardFor(values);
+    return t.required === required ? t : { ...t, required };
+  });
 
 /* The mandatory types a request's documents leave without a file: the types themselves (the
    screen names them by label). `documents`: { [code]: entries } as the screen's draft holds

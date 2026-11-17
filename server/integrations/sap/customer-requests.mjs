@@ -29,7 +29,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DomainError, localStamp } from "../../services/index.mjs";
-import { dematText, joinPhone } from "../../services/vendor-request-rules.mjs";
+import { dematText, joinPhone, udyamApplies } from "../../services/vendor-request-rules.mjs";
 import { odataErrorMessage, sapGetRaw, sapRequest } from "./client.mjs";
 import { countryCode, countryName } from "./countries.mjs";
 import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
@@ -188,7 +188,8 @@ export function toRow(v, { createdBy, id, limits = LIMITS }) {
     // An Individual has no year of establishment; a value left from before the type changed is not sent.
     YearEst: v.vendorType === "Individual" ? "" : str(v.yearEstablished),
     MsmeStatus: code("msmeStatus", v.msmeStatus, "MSME status"),
-    UdyamRegNo: str(v.udyamNumber),
+    // Only a registered MSME gives its Udyam number (2026-11-16); one left from another status is not sent.
+    UdyamRegNo: udyamApplies(v.msmeStatus) ? str(v.udyamNumber) : "",
     // The relationship manager is a business partner number in SAP; a name with no number is left blank.
     Rm: v.assignedRm ? c.rm?.[v.assignedRm] || "" : "",
     ClientName: str(v.vendorLegalName),
@@ -291,6 +292,9 @@ export function rowToRequest(row) {
     // The LAS user who sent it. SAP upper-cases it (MAKER); LAS user names are lower case, so it
     // is read back as LAS knows it: the maker's Edit & Reapply and the four-eyes checks compare it.
     createdBy: String(row.CreatedBy ?? "").toLowerCase(),
+    // Who last wrote the row (lower case, as createdBy): on a Pending request, its maker or the maker
+    // who edited it since (2026-11-17), whom the checker's four-eyes checks compare too.
+    changedBy: String(row.ChangedBy ?? "").toLowerCase(),
     createdAt: row.CreatedDate || "",
     // The row keeps only its last change: who made it and when is the approval, rejection or reversal.
     approvedBy: approved ? row.ChangedBy : "",
@@ -455,14 +459,19 @@ export async function markApproved(service, id, { etag, businessPartner, approve
   throw tell(refusal(res, "update the request"));
 }
 
-/* Fill only missing Demat Account Details on an existing customer row; never replace SAP's values. */
+/*
+ * Fill only missing Demat Account Details on an existing customer row; never replace SAP's values,
+ * and a blank never empties one. A value the row already holds that differs from the portal's (told
+ * apart as the form keeps them: no spaces, capitals) is another demat account: then nothing is
+ * filled, so no DP ID, BO ID or depository of one account is joined to another's, and the differing
+ * columns come back in `conflicts` for the caller to report. { row, filled, conflicts }.
+ */
 export async function fillMissingDematDetails(service, row, values, changedBy) {
-  const patch = Object.fromEntries(
-    Object.entries(DEMAT_COLUMNS)
-      .map(([field, column]) => [column, dematText(values[field])])
-      .filter(([column, value]) => value && !str(row[column])),
-  );
-  if (!Object.keys(patch).length) return row;
+  const offered = Object.entries(DEMAT_COLUMNS).map(([field, column]) => [column, dematText(values[field])]);
+  const conflicts = offered.filter(([column, value]) => value && str(row[column]) && dematText(row[column]) !== value).map(([column]) => column);
+  if (conflicts.length) return { row, filled: [], conflicts };
+  const patch = Object.fromEntries(offered.filter(([column, value]) => value && !str(row[column])));
+  if (!Object.keys(patch).length) return { row, filled: [], conflicts };
 
   for (const [column, value] of Object.entries(patch))
     if (value.length > DEMAT_LIMITS[column])
@@ -476,15 +485,16 @@ export async function fillMissingDematDetails(service, row, values, changedBy) {
     ChangedTime: stamp.time,
   };
   const matches = (saved) => saved && Object.entries(patch).every(([column, value]) => str(saved[column]) === value);
+  const done = (saved) => ({ row: saved, filled: Object.keys(patch), conflicts });
   const res = await sapRequest(service, "PATCH", key(row.RequestID), "", write, { "if-match": row["@odata.etag"] || "*" });
   if (res.status >= 200 && res.status < 300) {
     const saved = await getRequest(service, row.RequestID);
-    if (matches(saved)) return saved;
+    if (matches(saved)) return done(saved);
     throw new DomainError(`SAP accepted the Demat Account Details update for request ${row.RequestID}, but the values could not be confirmed by reading the row.`);
   }
   if (res.status === 502 || res.status === 412) {
     const saved = await getRequest(service, row.RequestID).catch(() => null);
-    if (matches(saved)) return saved;
+    if (matches(saved)) return done(saved);
   }
   throw refusal(res, `save the Demat Account Details on request ${row.RequestID}`);
 }

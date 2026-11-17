@@ -43,7 +43,8 @@ const tpiLine = (security, status) => ({ security, quantity: 100, status, status
 const newLines = [{ productType: "23C", entitySet: "Stock", securityClass: "700000457", quantity: 100, collateralValue: 1400, ltvPercent: 50 }];
 
 async function withSap({ sets = {}, respond }, fn) {
-  const sap = await startFakeSap({ sets, respond: respond || (() => ({ status: 201, body: {} })) });
+  // SAP numbers a line it saves (LineNum), as the real service answers the POST.
+  const sap = await startFakeSap({ sets, respond: respond || (() => ({ status: 201, body: { LineNum: "10000040" } })) });
   const service = { ...sap.service, defaults: { TransactionType: "100", SecuritiesAccount: "1000", ValuationClass: "3", ValuationClassBy: { Stock: "7" } } };
   try {
     await fn({ sap, service });
@@ -76,6 +77,8 @@ test("the maker's lines go to T003 with no purchase deal, then to TPI under the 
     assert.equal(sent[0].SanctionNo, "201");
     assert.deepEqual(sent[0].Collateral.map((l) => l.ISIN), ["INE002A01018"], "only the added line");
     assert.equal(sent[0].Collateral[0].DematNumber, "IN30012345678901");
+    // TPI requires each line's LineNo: the LineNum SAP gave the line just saved.
+    assert.equal(sent[0].Collateral[0].LineNo, "10000040");
     assert.deepEqual(pre.collateralAddition.lines, ["700000457"]);
     // The rules then hold it pending on the workspace.
     const s = workspace();
@@ -100,9 +103,24 @@ test("refused before anything is written: a pledge of the same security TPI has 
   });
 });
 
-test("TPI refusing the pledging removes the added lines from SAP again", async () => {
+test("SAP saving a line without a line number: never sent to TPI with a blank LineNo, the line removed again", async () => {
   const sets = { [NEW_LINE]: () => ({ status: 200, body: { "@odata.etag": "W/\"1\"" } }) };
   await withSap({ sets, respond: (p, url, method) => ({ status: method === "DELETE" ? 204 : 201, body: {} }) }, async ({ sap, service }) => {
+    const sent = [];
+    await assert.rejects(
+      prepareCollateralAddition(workspace(), maker, "collateralAddition", { id: "9990/201", collateralLines: newLines }, deps(service, { post: async (b) => (sent.push(b), { status: 201 }) })),
+      (e) => e.status === 502 && /without a line number for 700000457, and TPI requires one.*removed from SAP again/.test(e.message),
+    );
+    assert.equal(sent.length, 0, "nothing sent to TPI");
+    assert.deepEqual(sap.state.requests.map((r) => r.method), ["POST", "DELETE"]);
+  });
+});
+
+test("TPI refusing the pledging removes the added lines from SAP again", async () => {
+  // The line SAP numbered is removed by its LineNum (T003's key).
+  const NUMBERED_LINE = "LasSanctionCollateral(CompanyCode='9990',SrNo='201',LineNum='10000040')";
+  const sets = { [NUMBERED_LINE]: () => ({ status: 200, body: { "@odata.etag": "W/\"1\"" } }) };
+  await withSap({ sets, respond: (p, url, method) => ({ status: method === "DELETE" ? 204 : 201, body: method === "DELETE" ? {} : { LineNum: "10000040" } }) }, async ({ sap, service }) => {
     const refuse = async () => {
       throw Object.assign(new Error("TPI refused the pledging request (HTTP 422): bad ISIN"), { status: 422 });
     };
@@ -111,7 +129,7 @@ test("TPI refusing the pledging removes the added lines from SAP again", async (
       /TPI did not take the pledging .* removed from SAP again/,
     );
     assert.deepEqual(sap.state.requests.map((r) => r.method), ["POST", "DELETE"]);
-    assert.match(sap.state.requests[1].path, /Security='700000457'/);
+    assert.match(sap.state.requests[1].path, /LineNum='10000040'/);
   });
 });
 

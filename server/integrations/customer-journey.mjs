@@ -34,7 +34,8 @@ import { sapService } from "./sap/customer.mjs";
 import { POSTED } from "./sap/disbursement.mjs";
 import { LAS_DRAWDOWN_SET } from "./sap/drawdown.mjs";
 import { invoiceRows, lasDeals, latestActivity, readDealsFlows } from "./sap/invoice-report.mjs";
-import { readLasSanctionRows, sapStamp } from "./sap/loan-sanction.mjs";
+import { sapStamp } from "./sap/loan-sanction.mjs";
+import { collateralRead, customerCollateral, NO_COLLATERAL, readSanctionRowsWithCollateral } from "./customer-collateral.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
@@ -194,7 +195,7 @@ export async function readCustomerLoans(portalId) {
   if (!partner) return null;
   const bp = unpadded(partner);
   const [applications, drawdowns] = await Promise.all([
-    readLasSanctionRows(sapService("lasSanction")),
+    readSanctionRowsWithCollateral(sapService("lasSanction")),
     readAll(sapService("lasDrawdown"), LAS_DRAWDOWN_SET, "", "drawdown list"),
   ]);
   const s = workspaceFromSap({ applications, drawdowns });
@@ -227,7 +228,9 @@ export async function readCustomerLoans(portalId) {
     console.error(`CUSTOMER_JOURNEY_FLOWS_FAILED portal=${portalId}: ${e.message}`);
     invoices = null;
   }
-  return { partner: bp, proposals: s.proposals, requests: s.requests, products: s.products, deals, invoices };
+  // Whether the customer's own rows came with their T003 collateral lines (customer-collateral.mjs).
+  const collateral = collateralRead(applications.filter((a) => unpadded(a.CustomerCode) === bp));
+  return { partner: bp, proposals: s.proposals, requests: s.requests, products: s.products, deals, invoices, collateralRead: collateral };
 }
 
 const productName = (loans, p) => loans.products?.find((x) => x.id === p.productId)?.name || "";
@@ -329,10 +332,15 @@ export function journeySteps({ sanctions, drawdowns, invoices }) {
 }
 
 /* GET journey: everything the "My loans" page shows. Not yet a SAP customer: onboarded false. */
-export async function customerJourney(portalId) {
+export async function customerJourney(portalId, deps = {}) {
   const loans = await readCustomerLoans(portalId);
-  if (!loans) return { onboarded: false, steps: [], sanctions: [], drawdowns: [], invoices: [], invoicesAvailable: true };
-  const sanctions = loans.proposals.map((p) => sanctionOf(loans, p)).sort((a, b) => b.appliedOn.localeCompare(a.appliedOn));
+  if (!loans) return { onboarded: false, steps: [], sanctions: [], drawdowns: [], invoices: [], invoicesAvailable: true, ...NO_COLLATERAL() };
+  // The collateral (customer-collateral.mjs): a failure there never fails the journey.
+  const c = await customerCollateral(loans.proposals, { read: loans.collateralRead }, deps).catch((e) => {
+    console.error(`CUSTOMER_COLLATERAL_FAILED portal=${portalId}: ${e.message}`);
+    return { collateralOf: () => [], ...NO_COLLATERAL(false) };
+  });
+  const sanctions = loans.proposals.map((p) => ({ ...sanctionOf(loans, p), collateral: c.collateralOf(p) })).sort((a, b) => b.appliedOn.localeCompare(a.appliedOn));
   const drawdowns = loans.requests.map((r) => drawdownOf(loans, r)).sort((a, b) => b.requestedOn.localeCompare(a.requestedOn));
   const invoices = (loans.invoices || []).map(invoiceOf).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
   return {
@@ -344,6 +352,9 @@ export async function customerJourney(portalId) {
     drawdowns,
     invoices,
     invoicesAvailable: loans.invoices !== null,
+    collateralSummary: c.collateralSummary,
+    collateralAvailable: c.collateralAvailable,
+    collateralRequests: c.collateralRequests,
   };
 }
 

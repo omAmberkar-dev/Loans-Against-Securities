@@ -171,14 +171,35 @@ export async function notifyRequestApproved({ request, approvedBy, reviewUrl }) 
   return failures;
 }
 
-/* The checker rejected the request → the customer, at their own registered email, gets the vendor
-   app's rejection notice (vendor_registration_rejected: vendor_name, rejection_reason, next_steps,
-   support_email) with the checker's reason. The support address is the checker's, as the vendor
-   app uses its checker group when no support group is set. */
-export const notifyRequestRejected = ({ request, reason }) =>
-  sendEmail(
+/* The checker rejected the request → the customer, at their own registered email. With SMTP set up,
+   LAS's own rejection email in the LAS Central layout (customer-emails.mjs, 2026-11-17), to the
+   customer with the reason, and the maker group told it was rejected (only logged if that fails).
+   Without SMTP, the vendor app's rejection notice (vendor_registration_rejected: vendor_name,
+   rejection_reason, next_steps, support_email) as before. The support address is the checker's,
+   as the vendor app uses its checker group when no support group is set. A failure of the
+   customer's email is thrown for the caller to report. */
+export async function notifyRequestRejected({ request, reason, rejectedBy = "" }) {
+  if (smtpConfigured()) {
+    const details = {
+      requestId: request.id,
+      customerName: request.name,
+      customerType: request.type,
+      makerName: request.createdBy,
+      submittedAt: request.createdAt,
+      checkerName: rejectedBy,
+      reason,
+      supportEmail: notifyCheckerEmails[0] || "",
+    };
+    await sendMail([customerAddress(request.email)], customerEmail("rejected", "customer", details));
+    if (notifyMakerEmails.length)
+      await sendMail(notifyMakerEmails, customerEmail("rejected", "maker", details)).catch((e) =>
+        console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${request.id}: ${e.message}`),
+      );
+    return;
+  }
+  return sendEmail(
     TEMPLATE_REJECTED,
-    [String(request.email || "").trim().toLowerCase() || notifyCustomerFallbackEmail],
+    [customerAddress(request.email)],
     `Update on your customer onboarding request: ${request.name}`,
     {
       vendor_name: request.name,
@@ -188,3 +209,4 @@ export const notifyRequestRejected = ({ request, reason }) =>
       support_email: notifyCheckerEmails[0] || "",
     },
   );
+}

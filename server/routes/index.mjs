@@ -20,7 +20,14 @@ import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.c
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
-import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
+import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
+import { postServicePortalNotify } from "../controllers/frontend-services.controller.mjs";
+import {
+  getPortalChangeRequest,
+  getPortalChangeRequests,
+  getPortalLoanOrigins,
+  postPortalChangeAction,
+} from "../controllers/portal.controller.mjs";
 import {
   emailVerificationStatus,
   phoneVerificationStatus,
@@ -41,7 +48,24 @@ import {
   postPortalAction,
   postPortalSapCustomer,
 } from "../controllers/portal.controller.mjs";
-import { getCustomerDocument, getCustomerFinance, getCustomerJourney } from "../controllers/customer-portal.controller.mjs";
+import {
+  getCustomerDocument,
+  getCustomerFinance,
+  getCustomerJourney,
+  getCustomerLoanApplications,
+  postCustomerLoanApplication,
+} from "../controllers/customer-portal.controller.mjs";
+import { getPortalCustomerDocumentContent, getPortalCustomerDocuments } from "../controllers/customer-portal-documents.controller.mjs";
+import {
+  DRAWDOWN_PREFIX,
+  getPortalDrawdownOptions,
+  getPortalDrawdownOrigins,
+  getPortalDrawdowns,
+  postPortalDrawdown,
+  postPortalDrawdownAction,
+  putPortalDrawdown,
+} from "../controllers/customer-portal-drawdowns.controller.mjs";
+import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
 import { relayMode } from "../integrations/sap/client.mjs";
 import { findSapRoute } from "./sap-routes.mjs";
 
@@ -117,11 +141,44 @@ export const routes = [
   { method: "POST", path: "/api/portal/action", handler: postPortalAction },
   { method: "GET", path: "/api/portal/sap-customer", handler: getPortalSapCustomer },
   { method: "POST", path: "/api/portal/sap-customer", handler: postPortalSapCustomer },
+  // Which applications customers made on the portal, with what they wrote (the maker's Portal badge
+  // and the application view; integrations/portal-loan-applications.mjs), and the portal's customer
+  // change requests (maker, then checker).
+  { method: "GET", path: "/api/portal/loan-origins", handler: getPortalLoanOrigins },
+  { method: "GET", path: "/api/portal/change-requests", handler: getPortalChangeRequests },
+  { method: "GET", path: "/api/portal/change-request", handler: getPortalChangeRequest },
+  { method: "POST", path: "/api/portal/change-action", handler: postPortalChangeAction },
+  // The portal's key for the frontend's SAP routes (portal-sync.mjs): the Notification Center's
+  // copy of each customer e-mail.
+  { method: "POST", path: "/api/svc/portal-notify", handler: postServicePortalNotify },
   // A portal customer's own loan journey and documents, for the portal's "My loans" page
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
   { method: "GET", path: "/api/customer-portal/finance", handler: getCustomerFinance, portalKey: true },
   { method: "GET", prefix: "/api/customer-portal/documents/", handler: getCustomerDocument, portalKey: true },
+  // A customer's loan application: a T001 row (Status 01) in the maker's queue, and their own list
+  // (human, 2026-11-16; integrations/portal-loan-applications.mjs). The POST is the portal's only SAP write.
+  { method: "POST", path: "/api/customer-portal/loan-applications", handler: postCustomerLoanApplication, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/loan-applications", handler: getCustomerLoanApplications, portalKey: true },
+  // The customer's own KYC / onboarding documents held in SAP DMS (T017 links to their T009 request):
+  // read only, scoped to that customer (controllers/customer-portal-documents.controller.mjs).
+  { method: "GET", path: "/api/customer-portal/kyc-documents", handler: getPortalCustomerDocuments, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/kyc-documents/content", handler: getPortalCustomerDocumentContent, portalKey: true },
+  // A customer's drawdown requests (human, 2026-11-16; integrations/portal-drawdowns.mjs): LAS's own
+  // drawdownRequest, Customer → maker → checker; the writes are LasDrawdown rows only.
+  { method: "GET", path: "/api/customer-portal/drawdowns/options", handler: getPortalDrawdownOptions, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/drawdowns", handler: getPortalDrawdowns, portalKey: true },
+  { method: "POST", path: "/api/customer-portal/drawdowns", handler: postPortalDrawdown, portalKey: true },
+  { method: "PUT", prefix: DRAWDOWN_PREFIX, handler: putPortalDrawdown, portalKey: true },
+  // LAS's own New loan application and New drawdown forms, run by the portal (human, 2026-11-16;
+  // controllers/customer-portal-las-forms.controller.mjs): the read APIs those forms call, this customer's
+  // drawdown workspace, and the application through LAS's proposalCreate (Customer → maker → checker).
+  { method: "GET", prefix: LAS_MIRROR_PREFIX, handler: getLasMirror, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/las-drawdown-context", handler: getLasDrawdownContext, portalKey: true },
+  { method: "POST", path: "/api/customer-portal/sanctions", handler: postPortalSanction, portalKey: true },
+  // The portal drawdowns' workflow for LAS's screens and the checker's guard, and the maker's actions on them.
+  { method: "GET", path: "/api/portal/drawdown-origins", handler: getPortalDrawdownOrigins },
+  { method: "POST", path: "/api/portal/drawdown-action", handler: postPortalDrawdownAction },
 ];
 
 /* A SAP route asked of the backend in relay mode: said in words, never run here. */

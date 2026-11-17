@@ -58,6 +58,10 @@ const LINE = {
   CollateralValue: "market rate",
   LTV: "LTV",
 };
+/* TPI requires each line's LineNo (human, 2026-11-17: refused "Collateral 1: LineNo is required"):
+   SAP's line number (ZFS_LAS_WEB_T003 line_no, the service's LineNum, e.g. 10000034), which SAP
+   gives a line only when it saves it. */
+const NUMBERED = { LineNo: "line number (SAP has not numbered the line)" };
 const missing = (v) => (typeof v === "number" ? !(v > 0) : v == null || !text(v));
 
 /*
@@ -101,15 +105,16 @@ export function tpiCollateralBody(p, { dematOf = () => "", rateOf = (l) => l.uni
 }
 
 /* What the body lacks, one entry per place: "customer name", "collateral line 2 (400007): ISIN,
-   demat number". Empty when it can be sent. */
-export function tpiCollateralProblems(body) {
+   demat number". Empty when it can be sent. `numbered: false` skips the line number, for the
+   checks made before SAP has saved (and so numbered) the lines. */
+export function tpiCollateralProblems(body, { numbered = true } = {}) {
   const out = [];
   const head = Object.entries(HEADER).filter(([k]) => missing(body?.[k])).map(([, label]) => label);
   if (head.length) out.push(head.join(", "));
   const lines = Array.isArray(body?.Collateral) ? body.Collateral : [];
   if (!lines.length) out.push("collateral lines (the application has none)");
   lines.forEach((l, i) => {
-    const gaps = Object.entries(LINE).filter(([k]) => missing(l[k])).map(([, label]) => label);
+    const gaps = Object.entries(numbered ? { ...NUMBERED, ...LINE } : LINE).filter(([k]) => missing(l[k])).map(([, label]) => label);
     if (l.LTV > 100) gaps.push("LTV above 100%");
     if (gaps.length) out.push(`collateral line ${i + 1}${l.Security ? ` (${l.Security})` : ""}: ${gaps.join(", ")}`);
   });
@@ -120,9 +125,9 @@ export function tpiCollateralProblems(body) {
  * The checked body: { body, sanctionNoOmitted }. A DomainError (422) naming everything missing
  * when it cannot be sent.
  */
-export function buildTpiCollateralRequest(p, options) {
+export function buildTpiCollateralRequest(p, options = {}) {
   const body = tpiCollateralBody(p, options);
-  const problems = tpiCollateralProblems(body);
+  const problems = tpiCollateralProblems(body, { numbered: options.numbered !== false });
   if (problems.length) {
     const e = new DomainError(`The collateral cannot be sent to TPI. Missing or zero: ${problems.join("; ")}.`, 422);
     e.missing = problems;

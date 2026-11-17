@@ -135,8 +135,10 @@ async function sapOnlyApp(lasSanction = {}, tpiRecords = [structuredClone(PLEDGE
     },
     respond: (payload, url, method) => {
       if (method === "POST" && url.pathname.endsWith("/_Collateral")) {
-        db.row._Collateral = [...(db.row._Collateral || []), payload];
-        return { status: 201, body: payload };
+        // SAP numbers the line it saves (LineNum, number range ZFS_LAS12), as the real service answers.
+        const line = { ...payload, LineNum: String(10000034 + (db.row._Collateral || []).length) };
+        db.row._Collateral = [...(db.row._Collateral || []), line];
+        return { status: 201, body: line };
       }
       if (method === "POST") {
         db.row = { ...payload, SrNo: "10000004", Status: "01", CreatedBy: "FS_DEV3", CreatedDate: "2026-10-01", CreatedTime: "12:00:00" };
@@ -304,6 +306,8 @@ test("Save and Initiate Pledging: saved in SAP, sent to TPI with the SrNo; the c
     assert.deepEqual(writes(), [["POST", "LasSanction", undefined], ["POST", "_Collateral", undefined]]);
     assert.equal(tpi.state.posts.length, 1);
     assert.deepEqual([tpi.state.posts[0].CompanyCode, tpi.state.posts[0].SanctionNo, tpi.state.posts[0].Collateral[0].DematNumber], ["1000", "10000004", "1208160001234567"]);
+    // Each line with the LineNum SAP gave it (TPI requires LineNo, 2026-11-17).
+    assert.equal(tpi.state.posts[0].Collateral[0].LineNo, "10000034");
     // The workspace carries TPI's record: Initiated, so not yet with the checker.
     const state = (await req("state", undefined, checker)).data;
     assert.deepEqual(state.pledging.records.map((r) => [r.sanctionNo, r.lines[0].status]), [["10000004", "01"]]);

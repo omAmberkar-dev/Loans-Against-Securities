@@ -190,3 +190,21 @@ export const actOnPortalApplication = (id, { role, action, remark, items, to }) 
 // The application's SAP customer: found by its portal id, or created for an approved one.
 export const getPortalSapCustomer = (id) => request(`/portal/sap-customer?${new URLSearchParams({ id })}`);
 export const createPortalSapCustomer = (id) => request("/portal/sap-customer", { id });
+
+// Applications customers made on the Customer Onboarding portal (SAP rows in the maker's queue): where
+// each came from and what the customer wrote, { origins: { "<companyCode>/<SrNo>": origin } }
+// (server/integrations/portal-loan-applications.mjs).
+export const getPortalLoanOrigins = () => request("/portal/loan-origins");
+// Changes customers request on the portal to their saved details: the list (queue "maker",
+// "checker" or "all"), one with its old / requested / current values, and an action by role
+// (maker: forward | return | reject; checker: approve | return | reject; a remark for return and reject).
+export const getPortalChangeRequests = (queue) => request(`/portal/change-requests?${new URLSearchParams({ queue })}`);
+export const getPortalChangeRequest = (id) => request(`/portal/change-request?${new URLSearchParams({ id })}`);
+export const actOnPortalChangeRequest = (id, { role, action, remark }) => request("/portal/change-action", { id, role, action, remark });
+// Drawdowns customers requested on the portal (server/integrations/portal-drawdowns.mjs): each one's
+// workflow { drawdowns: { "<companyCode>/<SrNo>": { stage, round, history, ... } } }, and the maker's
+// action on one still with them (forward | return | reject; a remark for return and reject).
+export const getPortalDrawdownOrigins = () => request("/portal/drawdown-origins");
+// `fees` (forward only): the maker's Fee/Charges for the drawdown, as FeeCharges serializes them (none is fine).
+export const actOnPortalDrawdown = (id, { action, remark, fees, rate, interestCalc }) =>
+  request("/portal/drawdown-action", { id, action, remark, ...(fees && { fees }), ...(rate != null && { rate }), ...(interestCalc && { interestCalc }) });

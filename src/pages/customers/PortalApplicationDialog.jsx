@@ -15,8 +15,9 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, RotateCcw, Send, UserPlus, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
-import { details, section } from "../../modals/details/detailsGrid.jsx";
+import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
+import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
 import { actOnPortalApplication, createPortalSapCustomer, getPortalApplication, getPortalDocument, getPortalSapCustomer } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
@@ -73,6 +74,14 @@ function EarlierReturns({ history }) {
   );
 }
 
+/* The Demat section is never left out, as an empty section otherwise is: the securities a LAS loan is
+   made against are pledged from this account (the depository pledge names the borrower's BO ID), so a
+   maker must see that it is missing and return the application for it. The portal sends no demat
+   fields at all while its database lacks the columns (its demat_account.sql not run). */
+const DEMAT_TITLE = "Demat Account Details";
+export const DEMAT_MISSING =
+  "The portal sent no demat account details for this customer. A loan against securities needs the demat account the securities are pledged from: return the application for correction and flag the demat fields.";
+
 /* [label, value, kind] by tab and section; kind "wide" spans the row, "mono" is a code. */
 function tabs(a, d, sap) {
   return [
@@ -99,9 +108,10 @@ function tabs(a, d, sap) {
           fields: [
             ["PAN", d.pan, "mono"],
             ["GSTIN", d.gstin, "mono"],
-            ["CIN", d.cin, "mono"],
+            // The MSME status decides which one the customer gives (2026-11-16); a leftover of the other is not shown.
+            ["CIN", cinApplies(d.msme_status) ? d.cin : "", "mono"],
             ["Registration No", d.registration_number, "mono"],
-            ["Udyam No", d.udyam_number, "mono"],
+            ["Udyam No", udyamApplies(d.msme_status) ? d.udyam_number : "", "mono"],
             ["MSME Status", d.msme_status],
             ["Aadhaar No", d.aadhaar_no, "mono"],
           ],
@@ -118,11 +128,12 @@ function tabs(a, d, sap) {
           ],
         },
         {
-          title: "Demat Account Details",
+          title: DEMAT_TITLE,
           fields: [
-            ["Demat ID", d.demat_id, "mono"],
-            ["DP ID", d.dp_id, "mono"],
-            ["BO ID", d.bo_id, "mono"],
+            // As entered: a numeric ID keeps its leading zeros (not an SAP number to ALPHA-convert).
+            ["Demat ID", verbatim(d.demat_id), "mono"],
+            ["DP ID", verbatim(d.dp_id), "mono"],
+            ["BO ID", verbatim(d.bo_id), "mono"],
             ["Depository", d.depository],
           ],
         },
@@ -277,7 +288,10 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
             <>
               <EarlierReturns history={app.history} />
               {sections.map((s) => (
-                <React.Fragment key={s.title}>{details(s.fields.map(([label, value]) => [label, value]), s.title)}</React.Fragment>
+                <React.Fragment key={s.title}>
+                  {details(s.fields.map(([label, value]) => [label, value]), s.title) ??
+                    (s.title === DEMAT_TITLE && section(DEMAT_TITLE, <p className="muted demat-missing">{DEMAT_MISSING}</p>))}
+                </React.Fragment>
               ))}
               {section(
                 "Supporting Documents",

@@ -30,6 +30,10 @@ const BROWSER = {
   "server/integrations/closure-processor.mjs": "src/local-api/browser/closure-processor.js",
   "server/integrations/collateral-valuation.mjs": "src/local-api/browser/collateral-valuation.js",
   "server/integrations/vendor-checks.mjs": "src/local-api/browser/vendor-checks.js",
+  // The Customer Onboarding portal's key is the backend's (POST /api/svc/portal-loan, /api/svc/portal-notify).
+  "server/integrations/portal-sync.mjs": "src/local-api/browser/portal-sync.js",
+  // The portal drawdowns' stages are the backend's store (GET /api/portal/drawdown-origins).
+  "server/integrations/portal-drawdown-guard.mjs": "src/local-api/browser/portal-drawdown-guard.js",
   "server/integrations/tpi-transfer-db.mjs": "src/local-api/browser/tpi-transfer-db.js",
 };
 const swaps = new Map(Object.entries(BROWSER).map(([from, to]) => [at(from), path.resolve(root, to)]));

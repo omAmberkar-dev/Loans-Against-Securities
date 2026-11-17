@@ -11,8 +11,9 @@ import React from "react";
 import { Pencil, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
-import { details, section } from "../../modals/details/detailsGrid.jsx";
+import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
+import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
 import { localDate } from "../../utils/format.js";
 import { RequestDocuments } from "./CustomerDocuments.jsx";
 import { RecordId, StatusBadge } from "./cqShared.jsx";
@@ -44,9 +45,10 @@ function tabs(r) {
           fields: [
             ["PAN", v.pan, "pan"],
             ["GSTIN", v.gstin, "gstin"],
-            ["CIN", v.cin, "cin"],
+            // The MSME status decides which one the customer gives (2026-11-16); a leftover of the other is not shown.
+            ["CIN", cinApplies(v.msmeStatus) ? v.cin : "", "cin"],
             ["Registration No", v.registrationNumber, "registrationNumber"],
-            ["Udyam No", v.udyamNumber, "udyamNumber"],
+            ["Udyam No", udyamApplies(v.msmeStatus) ? v.udyamNumber : "", "udyamNumber"],
             ["MSME Status", v.msmeStatus],
             ["Aadhaar No", v.aadhaar, "aadhaar"],
           ],
@@ -65,9 +67,10 @@ function tabs(r) {
         {
           title: "Demat Account Details",
           fields: [
-            ["Demat ID", v.dematId, "dematId"],
-            ["DP ID", v.dpId, "dpId"],
-            ["BO ID", v.boId, "boId"],
+            // As entered: a numeric ID keeps its leading zeros (not an SAP number to ALPHA-convert).
+            ["Demat ID", verbatim(v.dematId), "dematId"],
+            ["DP ID", verbatim(v.dpId), "dpId"],
+            ["BO ID", verbatim(v.boId), "boId"],
             ["Depository", v.depository],
           ],
         },
@@ -226,6 +229,13 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
       {canEdit && ["Returned", "Reversed"].includes(request.status) && !request.sapCustomer && (
         <Button onClick={onEdit}>
           <Pencil size={14} /> Edit &amp; Reapply
+        </Button>
+      )}
+      {/* The maker's Edit of a request still waiting for the checker (2026-11-17, as a sanction's Edit):
+          the whole form, filled in as saved, saved to this same request. */}
+      {canEdit && isPending && !request.sapCustomer && (
+        <Button secondary onClick={onEdit} tip="Change the customer's details before the checker decides">
+          <Pencil size={14} /> Edit
         </Button>
       )}
         </span>

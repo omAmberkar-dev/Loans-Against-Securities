@@ -29,6 +29,7 @@ import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { repaymentTypeName } from "./drawdownCodes.js";
+import { PortalCheckerGate, PortalDrawdownSection, PortalMakerActions } from "./PortalDrawdown.jsx";
 import { RepaymentScheduleEditor, scheduleEntries } from "./RepaymentSchedule.jsx";
 
 const DASH = "–";
@@ -320,12 +321,34 @@ export function drawdownApprovalDetail(workspace, d) {
         {d.srNo ? `Drawdown Request ID ${alphaOut(d.srNo)}` : d.requestId} <Badge tone={tone}>{text}</Badge>
       </span>
     ),
-    body: <DrawdownApprovalBody d={d} canDecide={decides} />,
+    // A drawdown requested through the portal says so, with its round and remarks (PortalDrawdown.jsx).
+    body: (
+      <>
+        <PortalDrawdownSection d={d} />
+        <DrawdownApprovalBody d={d} canDecide={decides} />
+      </>
+    ),
     // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).
     tools: <DrawdownMemoButton d={d} />,
     actions: workspace.checker
-      ? d.status === "Pending" && d.requestId && <DrawdownDecision d={d} />
-      : // The maker's correction of a reversed drawdown (LoanDrawdownsMaker.jsx onEdit).
-        workspace.modal?.onEdit && <Button onClick={workspace.modal.onEdit}>Edit &amp; Resubmit</Button>,
+      ? d.status === "Pending" &&
+        d.requestId && (
+          // A portal request only once the maker has forwarded it (the server refuses it too).
+          <PortalCheckerGate d={d}>
+            <DrawdownDecision d={d} />
+          </PortalCheckerGate>
+        )
+      : (
+          <>
+            {/* A portal request still with the maker: forward, return to the customer, reject. */}
+            <PortalMakerActions d={d} />
+            {/* The maker's correction of a reversed drawdown, or Edit of a pending one (LoanDrawdownsMaker.jsx onEdit). */}
+            {workspace.modal?.onEdit && (
+              <Button secondary={workspace.modal.editLabel === "Edit"} onClick={workspace.modal.onEdit}>
+                {workspace.modal.editLabel || "Edit & Resubmit"}
+              </Button>
+            )}
+          </>
+        ),
   };
 }

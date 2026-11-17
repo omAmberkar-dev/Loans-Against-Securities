@@ -1,12 +1,12 @@
 import { CUSTOMER_ROLES } from "./bp-roles.mjs";
-import { cinApplies } from "../../services/vendor-request-rules.mjs";
+import { cinApplies, udyamApplies } from "../../services/vendor-request-rules.mjs";
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
 import { ensureSiAuthorizations } from "./si-authorizations.mjs";
 import { DomainError, checkOpsApprovalAllowed, command, permissions } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
-import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, resubmitDrawdownRow } from "./drawdown.mjs";
+import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, editDrawdownRow, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
 import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction, updateApplicationLines } from "./loan-sanction.mjs";
@@ -218,10 +218,10 @@ export function customerFromRequest(request) {
     foundationYear: v.yearEstablished,
     bank: { ifsc: v.ifsc, account: v.accountNumber, holder: v.accountHolderName, name: v.bankName, branch: v.branchName },
     identifications: [
-      { type: types.cin, number: cinApplies(v.msmeStatus, v.vendorType) ? v.cin : "" },
+      { type: types.cin, number: cinApplies(v.msmeStatus) ? v.cin : "" },
       { type: types.registrationNumber, number: v.registrationNumber },
       { type: types.aadhaar, number: str(v.aadhaar).replace(/\s/g, "") },
-      { type: types.udyamNumber, number: v.udyamNumber },
+      { type: types.udyamNumber, number: udyamApplies(v.msmeStatus) ? v.udyamNumber : "" },
     ],
   };
 }
@@ -593,6 +593,10 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
      kept 04, and the drawdown stayed in the maker's Reversed tab (fixed 2026-11-04). */
   if (action === "drawdownResubmit")
     return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
+  /* The maker's edit of a drawdown still waiting for the checker (2026-11-17): the SAME row gets the
+     corrected terms and stays Status 01 (drawdown.mjs editDrawdownRow); no new row is POSTed. */
+  if (action === "drawdownEdit")
+    return { drawdownEdition: await editDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */

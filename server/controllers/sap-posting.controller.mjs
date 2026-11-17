@@ -23,7 +23,7 @@ import { optionalSapService, sapService } from "../integrations/sap/customer.mjs
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
 import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs";
 import { lasDeals, postInvoiceFlows, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
-import { customerMail, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
+import { customerMail, invoiceNotice, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { DomainError } from "../services/index.mjs";
 
@@ -82,7 +82,8 @@ export async function postInvoice({ req, res, user }) {
      email went: human, 2026-10-26). The email's outcome is told; it never undoes the posting. */
   if (!result.testRun) {
     const deal = lasDeals(s, result.companyCode).get(result.deal);
-    const email = await customerMail(() => mailInvoicePosted({ posting: result, deal }, { bp: sapService("bp") }));
+    // A portal customer finds it in the portal's Notification Center too (approval-mail.mjs).
+    const email = await customerMail(() => mailInvoicePosted({ posting: result, deal }, { bp: sapService("bp") }), undefined, () => invoiceNotice({ posting: result, deal }, user.username));
     return sendJson(res, 200, { source: "sap", ...result, email: { ...email, note: mailNote(email, "invoice PDF") } });
   }
   return sendJson(res, 200, { source: "sap", ...result });

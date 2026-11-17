@@ -9,6 +9,13 @@
  * The recipient is the customer's email in SAP (the business partner's address, bp-details.mjs),
  * else NOTIFY_CUSTOMER_EMAIL. An email that fails never undoes the approval: customerMail
  * returns what happened, for the approval's message.
+ *
+ * A customer created from the Customer Onboarding portal (PORTAL-<id> on its business partner,
+ * portal-customer.mjs) also finds each communication in the portal's Notification Center (human,
+ * 2026-11-16): customerMail's `notice` pushes it there once the email went (portal-sync.mjs), with
+ * the email's content and, since 2026-11-17, the PDFs it carried, byte for byte (portalFiles), so the
+ * portal shows the very memo, invoice or Refund Details the customer was sent. The push never fails,
+ * delays or undoes the approval; its outcome is the result's `portal`.
  */
 import { productOfLoanType } from "../../src/utils/productTypes.js";
 import { readFileSync } from "node:fs";
@@ -17,6 +24,7 @@ import { localStamp } from "../services/index.mjs";
 import { mailMode, sendMail } from "./mailer.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { readAll } from "./sap/security-class.mjs";
+import { notifyPortal } from "./portal-sync.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
 import { invoicePdf } from "../../src/pages/collections/invoicePdf.js";
@@ -109,14 +117,60 @@ export async function productTypeName(master, code) {
   }
 }
 
-/* The customer's email in SAP, else the configured fallback. A failed read throws. */
+/* The customer's email in SAP, else the configured fallback. A failed read throws. Its partner and
+   external id (PORTAL-<id> for a portal customer) go back with the email, for the portal's notice. */
 async function recipient(bp, partner) {
   const c = await readCustomerDetails(bp, partner);
-  return { email: c.email || notifyCustomerFallbackEmail, name: c.name, fromSap: !!c.email };
+  return { email: c.email || notifyCustomerFallbackEmail, name: c.name, fromSap: !!c.email, partner: c.partner, externalId: c.externalId || "" };
 }
 
 const pdf = (bytes, filename) => ({ filename, content: Buffer.from(bytes), contentType: "application/pdf" });
 const logo = { filename: "las-logo.png", content: LOGO, contentType: "image/png", cid: "las-logo" };
+/* The PDFs a portal notice carries (human, 2026-11-17: "the pdf and the mail content must reflect in
+   the customer onboarding portal"): the very bytes emailed, so the portal keeps the copy the customer
+   was sent (a memo rebuilt later from SAP could differ: its date, a renamed product, a new address).
+   Within the portal's limits (notification_center.py): a larger set goes without its files, and the
+   portal still opens memos and invoices by doc_kind / doc_id, rebuilt by LAS. */
+export const PORTAL_FILE_MAX = 5 * 1024 * 1024;
+export const PORTAL_FILES_MAX = 10;
+export const PORTAL_FILES_TOTAL_MAX = 15 * 1024 * 1024;
+export function portalFiles(attachments = []) {
+  const pdfs = attachments.filter((a) => a && !a.cid && a.contentType === "application/pdf" && a.content);
+  const sizes = pdfs.map((a) => a.content.length);
+  const total = sizes.reduce((t, n) => t + n, 0);
+  if (pdfs.length > PORTAL_FILES_MAX || sizes.some((n) => n > PORTAL_FILE_MAX) || total > PORTAL_FILES_TOTAL_MAX) {
+    console.error(`PORTAL_NOTIFICATION_FILES_OMITTED ${pdfs.length} PDF(s), ${total} bytes: over the portal's limits`);
+    return [];
+  }
+  return pdfs.map((a) => ({ file_name: String(a.filename), content_type: "application/pdf", content_base64: toBase64(a.content) }));
+}
+/* By hand with btoa, as the browser build (relay mode) runs this too and its Buffer may not know base64. */
+function toBase64(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/* What the portal's notice copies from the email (pushPortalNotice): its content as sent, without
+   the inline logo (cid:, nothing to show outside the email), a one-line summary and its PDF
+   attachments as emailed (each notice takes its own: pdfsOfNotice). Not enumerable, so it never
+   rides along in an approval's answer. */
+export const emailCopy = (html, summary, attachments = []) => ({
+  body: String(html || "").replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ""),
+  summary,
+  pdfs: attachments.filter((a) => a && !a.cid && a.contentType === "application/pdf" && a.content),
+});
+/* The PDFs of the email that belong to one of its notices: an email of one notice gives it all of
+   them; an email of several (one per invoice) gives each the file it names (`attachment`), else the
+   file in its place (both lists come from postedInvoices, in the same order). */
+export function pdfsOfNotice(pdfs = [], notice, index, count) {
+  if (count <= 1) return pdfs;
+  const named = pdfs.filter((a) => notice?.attachment && a.filename === notice.attachment);
+  if (named.length) return named;
+  return pdfs.length === count && pdfs[index] ? [pdfs[index]] : [];
+}
+const withCopy = (result, html, summary, attachments) =>
+  Object.defineProperty(result, "portalCopy", { value: emailCopy(html, summary, attachments), enumerable: false });
 
 /* The sanction approved: its Sanction Memo with SAP's Sanction No. `p` is the application. */
 export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, { bp, master }) {
@@ -139,14 +193,21 @@ export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, 
     closing: "Drawdowns can now be requested against this sanction, subject to its terms and your available drawing power.",
     date: today,
   });
+  const subject = `Sanction ${sanctionNo} approved – Sanction Memo attached`;
+  const memoPdf = pdf(sanctionMemoPdf(memo), memoFileName(memo));
   const sent = await sendMail({
     to: to.email,
-    subject: `Sanction ${sanctionNo} approved – Sanction Memo attached`,
+    subject,
     html,
     text,
-    attachments: [logo, pdf(sanctionMemoPdf(memo), memoFileName(memo))],
+    attachments: [logo, memoPdf],
   });
-  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: memoFileName(memo) };
+  return withCopy(
+    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: memoFileName(memo), subject, partner: to.partner, externalId: to.externalId },
+    html,
+    `Sanction ${sanctionNo} approved: limit ${money(p.sanction, p.currency || "INR")}. The Sanction Memo is attached.`,
+    [memoPdf],
+  );
 }
 
 /* The drawdown approved: its Drawdown Memo with SAP's deal number. `r` is the request, `p` its application. */
@@ -173,14 +234,21 @@ export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
     closing: "Interest and repayments will follow the terms set out in the attached memo and your loan agreement.",
     date: today,
   });
+  const subject = `Drawdown ${dealNo} approved – Drawdown Memo attached`;
+  const memoPdf = pdf(drawdownMemoPdf(memo), drawdownMemoFileName(memo));
   const sent = await sendMail({
     to: to.email,
-    subject: `Drawdown ${dealNo} approved – Drawdown Memo attached`,
+    subject,
     html,
     text,
-    attachments: [logo, pdf(drawdownMemoPdf(memo), drawdownMemoFileName(memo))],
+    attachments: [logo, memoPdf],
   });
-  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: drawdownMemoFileName(memo) };
+  return withCopy(
+    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: drawdownMemoFileName(memo), subject, partner: to.partner, externalId: to.externalId },
+    html,
+    `Drawdown ${dealNo} approved: ${money(d.amount, d.currency)} against Sanction ${d.sanctionNo}. The Drawdown Memo is attached.`,
+    [memoPdf],
+  );
 }
 
 /*
@@ -212,12 +280,12 @@ export function postedInvoices(posting, deal) {
     if (!inv.invoiceNo && f.invoiceNo) inv.invoiceNo = f.invoiceNo;
   }
   for (const f of flows.filter((x) => !DUE_FLOWS.has(x.flowType) && !GST_FLOWS.has(x.flowType)))
-    invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
+    invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, flowId: f.id, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
   // Each GST flow on the fee of its due date (the first such fee), else an invoice of its own.
   for (const f of flows.filter((x) => GST_FLOWS.has(x.flowType))) {
     const fee = [...invoices.values()].find((i) => i.kind === "Fee" && i.dueDate === f.dueDate);
     if (fee) fee.lines.push(line(f));
-    else invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
+    else invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, flowId: f.id, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
   }
   return [...invoices.values()].map((i) => ({ ...i, amount: Math.round(i.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0) * 100) / 100 }));
 }
@@ -259,14 +327,155 @@ export async function mailInvoicePosted({ posting, deal }, { bp }) {
     closing: "Please arrange payment by the due dates shown, through the payment channels communicated to you.",
     date: today,
   });
+  const subject = `Invoice${invoices.length === 1 ? "" : "s"} for drawdown ${posting.deal} – PDF attached`;
   const sent = await sendMail({
     to: to.email,
-    subject: `Invoice${invoices.length === 1 ? "" : "s"} for drawdown ${posting.deal} – PDF attached`,
+    subject,
     html,
     text,
     attachments: [logo, ...attachments],
   });
-  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: attachments.map((a) => a.filename).join(", ") };
+  return withCopy(
+    {
+      ...sent,
+      to: to.email || sent.to,
+      toFromSap: to.fromSap,
+      attachment: attachments.map((a) => a.filename).join(", "),
+      subject,
+      partner: c.partner || String(deal.customer ?? "").trim(),
+      externalId: c.externalId || "",
+    },
+    html,
+    `${invoices.length === 1 ? "Invoice" : `${invoices.length} invoices`} for drawdown ${posting.deal}: ${money(total)}. The PDF${invoices.length === 1 ? " is" : "s are"} attached.`,
+    attachments,
+  );
+}
+
+/* The portal's key for one communication: letters, digits and . : / | - _ only, at most 160 (its
+   notification_center.py); a longer one keeps its start and a hash of the whole, so it stays one key. */
+export function portalSourceKey(raw) {
+  const key = String(raw ?? "").replace(/[^\w.:/|-]+/g, "_");
+  if (key.length <= 160) return key;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
+  return `${key.slice(0, 151)}-${h.toString(16).padStart(8, "0")}`;
+}
+
+/* The id the portal's GET /api/customer-portal/documents/invoice/<id> serves for an invoice
+   (customer-journey.mjs invoiceId of invoiceReport.js invoiceKey): a month's dues are one invoice
+   per company code, customer and month (D|cc|customer|YYYY-MM), a fee its own (F|<treasury flow
+   id>: CompanyCode|deal|activity|created on|at|flow no., invoice-report.mjs treasuryFlowId). A fee
+   known only by another id (a disbursement's, disbursement.mjs) has none: null. base64url by hand,
+   as the browser's Buffer may not know it. */
+const base64url = (s) => Buffer.from(s).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
+export function invoiceDocId(companyCode, customer, inv) {
+  const cc = String(companyCode ?? "").trim();
+  if (!cc) return null;
+  if (inv.kind === "Due") return base64url(`D|${cc}|${unpad(customer)}|${inv.month}`);
+  const id = String(inv.flowId ?? "");
+  return id.split("|").length === 6 && id.startsWith(`${cc}|`) ? base64url(`F|${id}`) : null;
+}
+
+/*
+ * An invoice email's notices for the portal: one per invoice in it (each is its own document),
+ * keyed invoice:<cc>-<deal>-<YYYY-MM>-<due | the fee's flow type>:<SAP's invoice number, else the
+ * posting's due date>, so the same invoice told again is the portal's duplicate and a later
+ * posting's invoice for the same month is a notice of its own.
+ */
+export function invoiceNotice({ posting, deal }, sentBy) {
+  const cc = String(posting.companyCode || deal?.companyCode || "").trim();
+  const customer = unpad(deal?.customer);
+  const seen = new Set();
+  return postedInvoices(posting, deal).map((inv) => {
+    const base = `invoice:${cc}-${posting.deal}-${inv.month}-${inv.kind === "Due" ? "due" : inv.flowType}:${inv.invoiceNo || posting.dueDate}`;
+    let key = portalSourceKey(base);
+    for (let n = 2; seen.has(key); n++) key = portalSourceKey(`${base}-${n}`);
+    seen.add(key);
+    const docId = invoiceDocId(cc, customer, inv);
+    const what = inv.kind === "Due" ? `Dues for ${longDate(`${inv.month}-01`).replace(/^1 /, "")}` : inv.lines[0]?.paymentHead || "Fee";
+    return {
+      type: "invoice",
+      source_key: key,
+      summary: `${what}: ${money(inv.amount)}${inv.invoiceNo ? `, Invoice No. ${inv.invoiceNo}` : ""} (drawdown ${posting.deal}).`,
+      sanction_no: deal?.sanctionNo || "",
+      drawdown_no: posting.deal,
+      ...(docId && { doc_kind: "invoice", doc_id: docId }),
+      attachment: invoiceFileName(customer, inv),
+      ...(deal?.applicationRef && { application_ref: deal.applicationRef }),
+      ...(sentBy && { sent_by: sentBy }),
+    };
+  });
+}
+
+const PORTAL_CUSTOMER = /^PORTAL-(\d+)$/;
+const PORTAL_WAIT = 6000;
+
+/*
+ * The email that went, told to the portal's Notification Center when its customer is a portal one:
+ * { pushed: true } | { duplicate: true } | { queued: true, error } (the portal was down: LAS's
+ * outbox pushes it later, portal-outbox.mjs) | { skipped: reason } | { error }. Never throws.
+ * `notice` is { type, source_key, subject?, summary?, body?, application_ref?, sanction_no?,
+ * drawdown_no?, doc_kind?, doc_id?, attachment?, sent_by? }, a list of them (one email, several
+ * notices: each invoice it carries), or a function of the email's result giving either; a list
+ * answers { notices: [each one's outcome] }. `copy` is what the email gives every notice of it
+ * (its body as sent and a summary: withCopy).
+ */
+export async function pushPortalNotice(mail, notice, copy = mail?.portalCopy) {
+  try {
+    const given = typeof notice === "function" ? await notice(mail) : notice;
+    const list = [].concat(given || []).filter(Boolean);
+    if (!list.length) return { skipped: "nothing to tell the portal" };
+    const portalId = PORTAL_CUSTOMER.exec(String(mail.externalId ?? "").trim())?.[1];
+    if (!portalId) {
+      console.debug(`PORTAL_NOTIFICATION_SKIPPED partner=${mail?.partner || ""}: not a portal customer`);
+      return { skipped: "not a portal customer" };
+    }
+    const sentAt = new Date().toISOString();
+    const one = async (n, i) => {
+      try {
+        const summary = n.summary || copy?.summary;
+        // The PDFs as emailed, so the portal keeps the very copy the customer was sent.
+        const files = portalFiles(pdfsOfNotice(copy?.pdfs, n, i, list.length));
+        const body = Object.fromEntries(
+          Object.entries({
+            portal_id: portalId,
+            source_key: portalSourceKey(n.source_key),
+            type: n.type,
+            subject: String(n.subject || mail.subject || "").slice(0, 300),
+            summary: summary && String(summary).slice(0, 1000),
+            body: n.body ?? copy?.body,
+            // Only the customer's own address: a fallback address (SAP has none) is LAS's, not theirs.
+            sent_to: mail.toFromSap === false ? "" : [].concat(mail.to || []).join(", "),
+            application_ref: n.application_ref,
+            sanction_no: n.sanction_no,
+            drawdown_no: n.drawdown_no,
+            doc_kind: n.doc_kind,
+            doc_id: n.doc_id,
+            attachment: n.attachment ?? mail.attachment,
+            sent_at: sentAt,
+            sent_by: n.sent_by,
+            attachments: files.length ? files : undefined,
+          }).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ""),
+        );
+        let timer;
+        const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer from the portal within ${PORTAL_WAIT / 1000}s`)), PORTAL_WAIT)));
+        const answer = await Promise.race([notifyPortal(body), late]).finally(() => clearTimeout(timer));
+        if (answer?.queued) return { queued: true, error: answer.error };
+        if (answer?.skipped) return { skipped: answer.skipped };
+        return answer?.duplicate ? { duplicate: true } : { pushed: true };
+      } catch (e) {
+        console.error(`PORTAL_NOTIFICATION_FAILED ${mail?.externalId || ""} ${n?.source_key || ""}: ${e.message}`);
+        return { error: e.message };
+      }
+    };
+    // The notices of one email side by side: an approval waits on one portal round trip at most.
+    const outcomes = await Promise.all(list.map((n, i) => one(n, i)));
+    return Array.isArray(given) ? { notices: outcomes } : outcomes[0];
+  } catch (e) {
+    console.error(`PORTAL_NOTIFICATION_FAILED ${mail?.externalId || ""}: ${e.message}`);
+    return { error: e.message };
+  }
 }
 
 /* A receipt's excess refunded (human, 2026-11-17): the customer told, with the Refund Details PDF.
@@ -293,14 +502,38 @@ export async function mailRefund({ refund }, { bp }) {
     closing: "The amount will be credited to the bank account registered with us. Please allow up to three working days for it to reflect.",
     date: today,
   });
+  const subject = `Refund from ${several ? `${receipts.length} receipts` : `receipt ${nos}`} – Refund Details attached`;
+  const details = pdf(refundPdf(m), refundFileName(m));
   const sent = await sendMail({
     to: to.email,
-    subject: `Refund from ${several ? `${receipts.length} receipts` : `receipt ${nos}`} – Refund Details attached`,
+    subject,
     html,
     text,
-    attachments: [logo, pdf(refundPdf(m), refundFileName(m))],
+    attachments: [logo, details],
   });
-  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: refundFileName(m) };
+  return withCopy(
+    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: refundFileName(m), subject, partner: to.partner, externalId: to.externalId },
+    html,
+    `Refund of ${money(m.refundAmount, m.currency || "INR")} from ${several ? `${receipts.length} receipts` : `receipt ${nos}`}. The Refund Details are attached.`,
+    [details],
+  );
+}
+
+/* The Notification Center's notice of a refund email: keyed by the company code and the refunded
+   receipts, so the same refund told again is the portal's duplicate. */
+export function refundNotice(refund, sentBy) {
+  const receipts = refund?.receipts?.length ? refund.receipts : [refund || {}];
+  const nos = receipts.map((x) => String(x.receiptNo ?? "").trim()).filter(Boolean);
+  if (!nos.length) return null;
+  const sanctions = [...new Set(receipts.map((x) => String(x.sanctionNo ?? "").trim()).filter(Boolean))];
+  const drawdowns = [...new Set(receipts.map((x) => String(x.disbursementNo ?? "").trim()).filter(Boolean))];
+  return {
+    type: "email",
+    source_key: portalSourceKey(`refund:${String(refund.companyCode ?? "").trim()}-${nos.join("-")}:${refund.date || ""}`),
+    ...(sanctions.length === 1 && { sanction_no: sanctions[0] }),
+    ...(drawdowns.length === 1 && { drawdown_no: drawdowns[0] }),
+    ...(sentBy && { sent_by: sentBy }),
+  };
 }
 
 /* The two documents of a loan closure, as the maker previewed them and the checker approved them
@@ -347,19 +580,24 @@ export async function mailClosure({ p, documents }, { bp }) {
 
 /*
  * Runs one notice for an approval that already went through: { sent, to, mode, previewUrl }
- * or { sent: false, error }. Never throws, and gives up after `ms`.
+ * or { sent: false, error }. Never throws, and gives up after `ms`. With `notice` (see
+ * pushPortalNotice), an email that went to a portal customer is also pushed to the portal, in
+ * whichever mail mode: the outcome is the result's `portal`.
  */
-export async function customerMail(send, ms = 30000) {
+export async function customerMail(send, ms = 30000, notice) {
+  let m;
   try {
     let timer;
     const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer from the mailbox within ${ms / 1000}s`)), ms)));
-    const m = await Promise.race([send(), late]).finally(() => clearTimeout(timer));
+    m = await Promise.race([send(), late]).finally(() => clearTimeout(timer));
     if (m.previewUrl) console.log(`CUSTOMER_MAIL_SENT to=${m.to} preview=${m.previewUrl}`);
-    return { sent: true, ...m };
   } catch (e) {
     console.error(`CUSTOMER_MAIL_FAILED: ${e.message}`);
     return { sent: false, error: e.message, mode: mailMode() };
   }
+  const result = { sent: true, ...m };
+  if (notice !== undefined) result.portal = await pushPortalNotice(result, notice, m?.portalCopy);
+  return result;
 }
 
 /* What happened to the email, in one sentence for the approval's result (its preview link,

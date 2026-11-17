@@ -8,6 +8,7 @@ import { Send } from "lucide-react";
 import { initiatePledging } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
+import { ResultModal } from "../ResultModal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { dateTime } from "../../utils/format.js";
@@ -38,9 +39,12 @@ export function pledgingNote(view) {
 /*
  * Initiate Pledging: the server builds the body from SAP again and sends it to TPI (POST
  * /api/pledging/initiate), refusing a second record. Disabled from the first click until TPI has
- * answered; the outcome shows in place, then the workspace is read again.
+ * answered; then the workspace is read again. A refusal shows in place above the button (the
+ * Collateral Pledging page's row), or, in a dialog's footer (`inFooter`, human 2026-11-17: placed as
+ * the form's other actions), in a result pop-up as the checker's Approve does, so the footer
+ * keeps its one row of buttons.
  */
-export function InitiatePledgingButton({ p, onDone }) {
+export function InitiatePledgingButton({ p, onDone, inFooter = false }) {
   const { reload, setModal, setNotice } = useWorkspace();
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
@@ -66,6 +70,31 @@ export function InitiatePledgingButton({ p, onDone }) {
       setBusy(false);
     }
   }
+  const button = (
+    <Button
+      loading={busy}
+      aria-busy={busy || undefined}
+      onClick={go}
+      tip={inFooter ? "Send this application's collateral to TPI for pledging; the Sanction Checker sees it once TPI has pledged every line" : undefined}
+    >
+      <Send size={14} />
+      {busy ? "Sending to TPI…" : "Initiate Pledging"}
+    </Button>
+  );
+  if (inFooter)
+    return (
+      <>
+        {button}
+        {failure && (
+          <ResultModal
+            tone="error"
+            title="Pledging not initiated"
+            lines={[failure, "Nothing was sent to TPI for pledging. Correct the cause and choose Initiate Pledging again."]}
+            onClose={() => setFailure("")}
+          />
+        )}
+      </>
+    );
   return (
     <>
       {failure && (
@@ -73,13 +102,14 @@ export function InitiatePledgingButton({ p, onDone }) {
           Pledging was not initiated: {failure}
         </div>
       )}
-      <Button loading={busy} aria-busy={busy || undefined} onClick={go}>
-        <Send size={14} />
-        {busy ? "Sending to TPI…" : "Initiate Pledging"}
-      </Button>
+      {button}
     </>
   );
 }
+
+/* Whether the maker's Initiate Pledging belongs on application `p` now: nothing in TPI under its
+   key, and the application waiting for the checker (not pushed back). */
+export const canInitiatePledging = (p, view, maker) => !!maker && mayInitiate(view) && [10, 20, 30].includes(p.stage) && !p.returned;
 
 /* A collateral line's TPI line: matched on the security class (TPI's `security`), as
    utils/pledging.js compares holdings. */
@@ -90,8 +120,9 @@ export const tpiLineOf = (view, line) =>
  * The pledging summary inside the application's merged "Collateral & pledging (TPI)" section
  * (human, 2026-11-09: "collateral and collateral pledging (TPI) can we merge and have a compact no
  * scroll view"): TPI's status for the application and what it means, when it was submitted and
- * pledged, and the maker's Initiate Pledging. The lines' own TPI status and demat number are
- * columns of the collateral table (proposal.jsx), so no second table repeats the collateral.
+ * pledged. The maker's Initiate Pledging is in the dialog's footer with its other actions
+ * (proposal.jsx, human 2026-11-17). The lines' own TPI status and demat number are columns of the
+ * collateral table (proposal.jsx), so no second table repeats the collateral.
  */
 export function PledgingSummary({ p, error }) {
   const { data, maker } = useWorkspace();
@@ -105,17 +136,15 @@ export function PledgingSummary({ p, error }) {
     <>
       <div className="detail-heading">
         <PledgingBadge view={view} />
-        <span>{pledgingNote(view)}</span>
+        <span>
+          {pledgingNote(view)}
+          {canInitiatePledging(p, view, maker) && " Choose Initiate Pledging below to send it."}
+        </span>
       </div>
       {when.length > 0 && <p className="muted pledging-when">{when.join(" · ")}</p>}
       {error && (
         <div className="error" role="alert">
           The application is saved in SAP (Request Id {alphaOut(p.sapSrNo)}), but collateral pledging was not initiated: {error}
-        </div>
-      )}
-      {maker && mayInitiate(view) && [10, 20, 30].includes(p.stage) && !p.returned && (
-        <div className="button-row">
-          <InitiatePledgingButton p={p} />
         </div>
       )}
     </>

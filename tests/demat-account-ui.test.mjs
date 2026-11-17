@@ -74,10 +74,10 @@ const demat = (values) => {
   return Object.fromEntries(["dematId", "dpId", "boId", "depository"].filter((k) => errors[k]).map((k) => [k, errors[k]]));
 };
 
-test("Demat Account Details are optional; one filled in needs its depository; the three IDs are alphanumeric at SAP's lengths", () => {
+test("Demat Account Details are all optional, the depository beside an ID too (2026-11-17); the three IDs are alphanumeric at SAP's lengths", () => {
   assert.deepEqual(demat({}), {}, "all four may be left out");
-  assert.deepEqual(demat({ dpId: "IN300214" }), { depository: "Select the depository (CDSL or NSDL)" });
-  assert.deepEqual(demat({ boId: "1208160012345678" }).depository, "Select the depository (CDSL or NSDL)");
+  assert.deepEqual(demat({ dpId: "IN300214" }), {});
+  assert.equal(demat({ boId: "1208160012345678" }).depository, undefined);
   // Letters and digits, either depository's shape. Typed in small letters or with spaces is fine.
   assert.deepEqual(demat({ depository: "NSDL", dpId: "in300214", boId: "IN300214 12345678", dematId: "12345678" }), {});
   assert.deepEqual(demat({ depository: "CDSL", dpId: "12081600", boId: "1208160012345678", dematId: "AB12CD34EF" }), {});
@@ -236,7 +236,6 @@ test("step 1 has a Demat Account Details section just after the customer informa
 
   // The customer information in, the PAN verified; the demat details left empty do not stop the step.
   a.type("vendorLegalName", VALID.vendorLegalName);
-  a.type("registrationNumber", "REG123");
   a.type("cin", "U12345MH2014PTC123456");
   // The customer type is the maker's to give: only a GSTIN check fills it.
   await a.pick("vendorType", VALID.vendorType);

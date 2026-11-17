@@ -88,18 +88,23 @@ export async function findSapCustomerForApplication(appId, configPath) {
 
 /* Who T009 names as the maker of a row from the portal (CreatedBy, 12 characters). */
 export const PORTAL_MAKER = "PORTAL";
+/* The T009 Demat columns as the screens name them. */
+const DEMAT_LABELS = { demat_id: "Demat ID", dp_id: "DP ID", bo_id: "BO ID", depository: "Depository" };
 
 /* The application's customer in T009 with its SAP partner, approved: the row there, or a new
    one (created, then marked approved with the partner). Missing Demat details are filled on an
-   existing row from the portal, without replacing values SAP already holds. */
+   existing row from the portal, without replacing values SAP already holds; when the row holds a
+   different demat account, nothing is filled and `dematConflicts` names the fields that differ. */
 export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
   const service = sapService("lasWeb", configPath);
   const bp = str(sapCustomer);
   const { rows } = await listRequests(service, { where: `BusinessPartner eq '${bp.replace(/'/g, "''")}'`, top: 1 });
   const values = requestFromApplication(app).values;
   if (rows[0]) {
-    await fillMissingDematDetails(service, rows[0], values, approvedBy);
-    return { requestId: str(rows[0].RequestID), adopted: true };
+    const { conflicts } = await fillMissingDematDetails(service, rows[0], values, approvedBy);
+    if (conflicts.length)
+      console.warn(`PORTAL_DEMAT_KEPT application ${app.id}: T009 request ${str(rows[0].RequestID)} already holds a different ${conflicts.join(", ")}; LAS kept its own values.`);
+    return { requestId: str(rows[0].RequestID), adopted: true, ...(conflicts.length && { dematConflicts: conflicts.map((c) => DEMAT_LABELS[c]) }) };
   }
   const created = await createRequest(service, values, PORTAL_MAKER);
   try {

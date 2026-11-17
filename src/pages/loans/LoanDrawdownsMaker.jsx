@@ -16,6 +16,8 @@ import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
 import { statusOf } from "./loanRules.js";
 import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
 import { drawdownBlock, sanctionDrawdownProduct } from "../../utils/productTypes.js";
+import { PORTAL_STAGES } from "../../utils/portalDrawdowns.js";
+import { usePortalDrawdowns } from "./PortalDrawdown.jsx";
 import "./loans.css";
 
 export function LoanDrawdownsMaker() {
@@ -27,6 +29,13 @@ export function LoanDrawdownsMaker() {
     // Bumped by a resubmit: the List opens again on Pending, where the drawdown now is.
     [resubmits, setResubmits] = useState(0);
   const drawdowns = useApiDrawdowns(data, true);
+  // Drawdowns customers requested on the portal: their workflow, by id (PortalDrawdown.jsx).
+  const portal = usePortalDrawdowns();
+  const listRows = drawdownRows(drawdowns.records).map((r) => (portal[r.id] ? { ...r, portal: portal[r.id] } : r));
+  // A portal request returned to the customer is theirs to correct, not the maker's.
+  const withCustomer = (r) => r.portal?.stage === PORTAL_STAGES.returned;
+  // A portal request still with the maker opens with their actions (PortalDrawdown.jsx PortalMakerActions).
+  const makerActs = (r) => r.portal?.stage === PORTAL_STAGES.maker && r.status === "Pending";
   useEffect(() => {
     let current = true;
     loadFacilities(data)
@@ -55,32 +64,45 @@ export function LoanDrawdownsMaker() {
   );
 
   async function create(facility, form, request) {
-    const record = request ? await resubmitDrawdown(request, form) : await createDrawdown(facility, form);
+    // A pending drawdown is edited in place (drawdownEdit); a returned one corrected and resubmitted.
+    const editing = request && pendingRequest(request);
+    const record = request ? await resubmitDrawdown(request, form, editing ? "drawdownEdit" : "drawdownResubmit") : await createDrawdown(facility, form);
     setTarget(null);
     if (request) setResubmits((n) => n + 1);
     /* The shared success notice, only once SAP has saved the request: the server's message
        names SAP's Drawdown Request No. as SAP gave it (command.controller.mjs). */
     // The outcome and the number only (human, 2026-10-29); without an SAP row, LAS's request id.
-    setNotice(record.message || `Successfully ${request ? "resubmitted" : "created"} — LAS request ${record.requestId}`);
+    setNotice(record.message || `Successfully ${editing ? "updated" : request ? "resubmitted" : "created"} — LAS request ${record.requestId}`);
     await reload();
   }
 
+  /* A drawdown still waiting for the checker, with LAS's request behind it (2026-11-17: the maker's
+     Edit, as an application's Edit before approval). A portal request returned to its customer is not. */
+  const pendingRequest = (rec) => String(rec?.status || "") === "Pending";
+  const editable = (r) => r.status === "Pending" && r.requestId && !withCustomer(r);
   // The drawdown's own detail (DrawdownApproval.jsx through the request modal), from its API
   // record: a view only, except that a reversed drawdown offers Edit & Resubmit there (onEdit),
-  // as an application does on the Sanction screen (human, 2026-10-27).
+  // as an application does on the Sanction screen (human, 2026-10-27), and a pending one Edit
+  // (2026-11-17), next to a portal request's own maker actions.
+  const editFrom = (r, label) => ({
+    onEdit: () => {
+      setModal(null);
+      editReturned(r.record);
+    },
+    editLabel: label,
+  });
   const openDrawdown = (r) =>
     setModal({
       type: "request",
       id: r.requestId || r.id,
       drawdown: r.record,
-      ...(inStatusTab("reversed", r.status) && r.requestId
-        ? {
-            onEdit: () => {
-              setModal(null);
-              editReturned(r.record);
-            },
-          }
-        : { view: true }),
+      ...(inStatusTab("reversed", r.status) && r.requestId && !withCustomer(r)
+        ? editFrom(r, "Edit & Resubmit")
+        : editable(r)
+          ? editFrom(r, "Edit")
+          : makerActs(r)
+            ? {}
+            : { view: true }),
     });
   // A facility's LAS application; with none, why not (modals/details/facility.jsx).
   const openFacility = (f) =>
@@ -107,7 +129,7 @@ export function LoanDrawdownsMaker() {
   function editReturned(request) {
     const facility = facilities?.find((f) => f.applicationId === request.proposalId);
     if (!facility) {
-      setError("This returned drawdown's facility is not available for editing.");
+      setError("This drawdown's facility is not available for editing.");
       return;
     }
     setTarget({ facility, request });
@@ -118,7 +140,7 @@ export function LoanDrawdownsMaker() {
      drawdowns the checker returned for correction, which wait on the maker's Edit & Resubmit. */
   const expiring = rows.filter((f) => statusOf(f.endDate) === "EXPIRING SOON").length;
   // The same rows the List's Edit & Resubmit button appears on (DrawdownList.jsx).
-  const returned = drawdownRows(drawdowns.records).filter((r) => inStatusTab("reversed", r.status) && r.requestId).length;
+  const returned = listRows.filter((r) => inStatusTab("reversed", r.status) && r.requestId && !withCustomer(r)).length;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   return (
@@ -147,7 +169,7 @@ export function LoanDrawdownsMaker() {
       <div hidden={view !== "list"}>
         <DrawdownList
           key={resubmits}
-          drawdowns={drawdownRows(drawdowns.records)}
+          drawdowns={listRows}
           loading={drawdowns.loading}
           error={drawdowns.error}
           onOpen={openDrawdown}

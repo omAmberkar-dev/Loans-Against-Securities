@@ -20,6 +20,7 @@ import { PledgedLines, SanctionFees } from "./PledgedLines.jsx";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPE_OPTIONS } from "../pages/loans/drawdownCodes.js";
 import { nf, remarks } from "./fields.js";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
+import { DEFAULT_PENAL_INTEREST, MAX_PENAL_INTEREST, penalText } from "../utils/penalInterest.js";
 import { alphaOut } from "../utils/sapNumber.js";
 import { applicationId } from "../utils/display.js";
 import { DRAWDOWN_PRODUCT_OPTIONS, DRAWDOWN_PRODUCT_TYPE_CODE, productByKey, repaymentAllowed, sanctionDrawdownProduct } from "../utils/productTypes.js";
@@ -134,24 +135,31 @@ export function workflowForms(workspace) {
   /* `shortfall` (₹, with extraLine): the facility's shortfall, the max loan its line must bring:
      the quantity is worked out from the security's LTV and live price (human, 2026-11-12;
      CollateralLines.jsx coverQuantity). */
-  const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0 } = {}) => {
+  /* `portal` (a new application only): one created from a loan application customers submitted on
+     the Customer Onboarding portal (pages/applications/PortalLoanApplicationDialog.jsx):
+     { initial: { partner, requested, startDate }, extra: { portalLoanApplicationId }, onCancel,
+     onSaved(result) }. The Customer list then offers only that business partner (picked, so it
+     cannot be changed); onCancel runs when the form is closed without saving. */
+  const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0, portal = null } = {}) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
+    const portalPartner = !existing && portal?.initial?.partner ? String(portal.initial.partner) : "";
     const { master, serializeLines, collateralProblem } = collateralKit();
     const editing = !!existing;
     /* The saved application as the form holds values: lines, figures and fees as typed. An
        amount never saved opens empty, not 0 (human, 2026-11-03): SAP reads a blank amount as 0,
        and the Sanction Amount (at least ₹1) and a fee (above 0) cannot have been saved as 0, so
        there 0 is none. The penal interest too (human, 2026-11-03: "wherever the value is 0 keep
-       it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. */
+       it blank"): SAP holds an unset PenalInterest as 0; a real 0% is typed again. Since
+       2026-11-17 an unset one opens at the default 18% (utils/penalInterest.js), as a new one does. */
     const saved = editing && {
       collateralLines: (existing.collateralLines || []).length
         ? [...existing.collateralLines.map(lineFrom), ...(extraLine ? [newLine(shortfall > 0 ? { shortfall } : {})] : [])]
         : [newLine()],
       requested: existing.requested > 0 ? indian(existing.requested) : "",
       startDate: existing.startDate || localDay(),
-      penalCharges: existing.penalCharges ? existing.penalCharges + "%" : "",
+      penalCharges: penalText(existing.penalCharges || DEFAULT_PENAL_INTEREST),
       fees: (existing.fees || []).length
         ? existing.fees.map((f) => ({ ...newFee(), flowType: f.flowType, amount: f.amount > 0 ? indian(f.amount) : "", date: f.date }))
         : initialFees(),
@@ -199,11 +207,13 @@ export function workflowForms(workspace) {
         /* SAP's business partners. The BP number is the value submitted (as
            `partner`); the name shows beside it and is never sent in its place. */
         nf("partner", "Customer", {
-          tip: "An SAP business partner. Its BP number is saved.",
+          tip: portalPartner
+            ? "The portal customer's SAP business partner. It cannot be changed."
+            : "An SAP business partner. Its BP number is saved.",
           size: "lg",
           load: () =>
             getBusinessPartners().then((r) =>
-              r.records.map((p) => {
+              r.records.filter((p) => !portalPartner || p.partner === portalPartner).map((p) => {
                 partners.set(p.partner, p);
                 const shown = unpadded(p.partner);
                 return {
@@ -212,7 +222,9 @@ export function workflowForms(workspace) {
                 };
               }),
             ),
-          empty: "SAP returned no customers.",
+          empty: portalPartner
+            ? `SAP's customer list does not hold business partner ${unpadded(portalPartner)}.`
+            : "SAP returned no customers.",
           check: (v) =>
             v.partner && !partners.get(v.partner)?.customerType
               ? "SAP does not record this partner as an individual or an organization."
@@ -292,15 +304,18 @@ export function workflowForms(workspace) {
               ? `Cannot exceed the max loan amount of ${indian(v.maxLoanAmount, true)}.`
               : "",
         }),
-        // The application's existing penalCharges; the server caps it at 50%.
+        /* 18% by default (2026-11-17, utils/penalInterest.js); this form is the maker's (proposalCreate /
+           proposalEdit / proposalResubmit are maker-only), so only the maker changes it. Left blank, the
+           server saves the default. The server caps it at 50%. */
         nf("penalCharges", "Penal interest (%)", {
-          tip: "Extra interest charged on overdue amounts, up to 50%",
+          tip: `Extra interest charged on overdue amounts: ${penalText(DEFAULT_PENAL_INTEREST)} by default. Only the maker can change it (up to ${MAX_PENAL_INTEREST}%).`,
           type: "percent",
           row: "terms",
           size: "xs",
-          placeholder: "e.g. 2%",
+          default: penalText(DEFAULT_PENAL_INTEREST),
+          placeholder: penalText(DEFAULT_PENAL_INTEREST),
           check: (v) =>
-            v.penalCharges > 50 ? "Cannot be more than 50%." : undefined,
+            v.penalCharges > MAX_PENAL_INTEREST ? `Cannot be more than ${MAX_PENAL_INTEREST}%.` : undefined,
         }),
         // Fee/Charges: flow type, amount and date per row; posted on the facility when the
         // checker's Approve generates the Sanction No (server/integrations/sap/fees.mjs).
@@ -316,10 +331,10 @@ export function workflowForms(workspace) {
           check: (v) => feeProblem(v.fees),
         }),
       ],
-      saved || {},
+      saved || (!editing && portal?.initial) || {},
       // An edit names the application it changes. A new one is saved, then initiated for collateral pledging in TPI (human,
-      // 2026-11-03: server/controllers/pledging.controller.mjs).
-      editing ? { id: existing.id } : { initiatePledging: true },
+      // 2026-11-03: server/controllers/pledging.controller.mjs). One from the portal names its portal application too.
+      editing ? { id: existing.id } : { initiatePledging: true, ...(portal?.extra || {}) },
       (r) => {
         // A resubmitted application is pending again: shown on the Pending tab, not left under Reversed.
         if (resubmit) setTab?.("pending");
@@ -330,6 +345,7 @@ export function workflowForms(workspace) {
           id: editing ? existing.id : r.id,
           ...(r?.pledging && !r.pledging.initiated && { pledgingError: r.pledging.error }),
         });
+        if (!editing) portal?.onSaved?.(r);
       },
       3,
       editing ? (resubmit ? "Resubmit for approval" : "Save changes") : "Save and Initiate Pledging",
@@ -341,9 +357,14 @@ export function workflowForms(workspace) {
               "Your Sanction Application will be saved and initiated for Collateral Pledging. The application will be forwarded to the Sanction Checker only after collateral approval.",
             ok: "Confirm and Initiate Pledging",
           },
+      undefined,
+      // Closed without saving (Cancel, Esc): the portal application is released (portal only).
+      editing ? undefined : portal?.onCancel,
     );
   };
   const newProposal = () => proposalForm();
+  /* A new application from a portal loan application, pre-filled ({ initial, extra, onCancel, onSaved }). */
+  const portalProposal = (portal) => proposalForm(null, false, { portal });
   const editProposal = (p, resubmit = false, options) => proposalForm(p, resubmit, options);
   /* Add collateral to an approved sanction (human, 2026-11-04): the same collateral grid as the
      loan application (collateral type, then the security from SAP's collateral master, FSDB's
@@ -854,5 +875,5 @@ export function workflowForms(workspace) {
       {},
       { id: r.id },
     );
-  return { newCustomer, newProposal, editProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, returnReceipt, securityForm, advance, approveRequest };
+  return { newCustomer, newProposal, portalProposal, editProposal, addCollateral, substitutionOptions, drawdown, receipt, allocateReceipt, rejectReceipt, returnReceipt, securityForm, advance, approveRequest };
 }

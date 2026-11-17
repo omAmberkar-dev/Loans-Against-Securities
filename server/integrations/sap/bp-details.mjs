@@ -14,6 +14,9 @@ const SELECT = [
   "BusinessPartner",
   "BusinessPartnerFullName",
   "OrganizationBPName1",
+  // PORTAL-<id> on a customer created from the Customer Onboarding portal (portal-customer.mjs):
+  // its communications go to the portal's Notification Center too (approval-mail.mjs).
+  "BusinessPartnerIDByExtSystem",
   ...["StreetPrefixName", "HouseNumber", "StreetName", "District", "CityName", "PostalCode", "Region", "Country"].map((f) => `to_BusinessPartnerAddress/${f}`),
   "to_BusinessPartnerTax/BPTaxType",
   "to_BusinessPartnerTax/BPTaxNumber",
@@ -51,5 +54,6 @@ export async function readCustomerDetails(service, partner) {
     country: text(a.Country),
     gstin: text(gst?.BPTaxNumber),
     email,
+    externalId: text(d.BusinessPartnerIDByExtSystem),
   };
 }

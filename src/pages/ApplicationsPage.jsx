@@ -27,6 +27,7 @@ import { ADDED_STATE, addedCollateral, isPledged, lineStatusText, lineTone, pled
 import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
+import { usePortalOrigins, withPortalBadge } from "../modals/details/portalOrigin.jsx";
 /*
  * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
  * checker), Approved (02), Reversed (04, pushed back to the maker to edit and resubmit) and
@@ -34,9 +35,11 @@ import { applicationId } from "../utils/display.js";
  * Approved, Rejected and All are SAP's sanction records, with their limit and utilisation.
  */
 export function ApplicationsPage() {
-  const { checker, data, maker, mc, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
+  const { checker, data, maker, mc: lasCols, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
   const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA ? tab : DEFAULT_STATUS_TAB;
+  /* An application a customer made on the portal carries a Portal badge (modals/details/portalOrigin.jsx). */
+  const mc = withPortalBadge(lasCols, usePortalOrigins());
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
      TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
   const applied = proposalRows.filter((p) => pendingApproval(p) && (maker || !checker || isPledged(p, data.pledging)));

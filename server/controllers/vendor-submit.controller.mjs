@@ -13,19 +13,23 @@ import { notifyRequestSent } from "../integrations/notifications.mjs";
 import { checkChangedEmail, checkChangedPhone, checkNewRequest } from "../integrations/vendor-checks.mjs";
 import { optionalSapService } from "../integrations/sap/customer.mjs";
 import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
-import { createInSap, resubmitInSap } from "./customer-request-sap.controller.mjs";
+import { createInSap, saveRequestInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { assertValidRequest } from "../services/vendor-request.mjs";
 import { mandatoryCodesFor } from "../services/customer-document-rules.mjs";
 
-/* The document types a request must name a file of (lasDocTypes MandatoryDocTypes: PAN card and
-   Aadhaar card, human 2026-11-11). SAP not set up: none here, and SAP's save refuses the request. */
-const requiredDocuments = () => {
+/* The document types a request must name a file of: lasDocTypes MandatoryDocTypes, with the customer
+   type's identity card in place of the PAN and Aadhaar cards (customer-document-rules.mjs
+   mandatoryCodesFor, 2026-11-17: an Individual's Aadhaar card, an Organization's PAN card). None when
+   SAP's document types are not set up (no document could then be attached), as before. */
+const requiredDocuments = (values) => {
+  let service;
   try {
-    return mandatoryDocTypes(optionalSapService("lasDocTypes"));
+    service = optionalSapService("lasDocTypes");
   } catch {
     return [];
   }
+  return service ? mandatoryCodesFor(mandatoryDocTypes(service), values) : [];
 };
 
 const allowed = (user) => {
@@ -41,24 +45,43 @@ const allowed = (user) => {
 export async function submitVendorRequest({ req, res, user }) {
   allowed(user);
   const body = await readJsonBody(req);
-  // An Organization's request needs no Aadhaar card (customer-document-rules.mjs mandatoryCodesFor).
-  assertValidRequest(body, { required: mandatoryCodesFor(requiredDocuments(), body?.values) });
+  // An Individual's request needs the Aadhaar card, an Organization's the PAN card (mandatoryCodesFor).
+  assertValidRequest(body, { required: requiredDocuments(body?.values) });
   /* A body naming `requestId` is the maker's correction of a returned request: the same request
      is updated, not a new one made. Its email was verified when it was first sent, so it needs
      no new verification unless the maker changed it. */
   const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
-  /* A correction: SAP's own row is updated (Status 01 again) and the checker is emailed. Its
-     email was verified when it was first sent; a changed email needs verifying again. */
+  /* A save onto SAP's own row (customer-request-sap.controller.mjs saveRequestInSap): a returned
+     request's Edit & Reapply (Status 01 again, the checker and the customer emailed), or the maker's
+     Edit of one still waiting for the checker (still Status 01; nobody emailed, as a sanction's Edit).
+     Its email and phone were verified when it was first sent; a changed one needs verifying again. */
   if (requestId) {
     const { values } = body;
     // A changed email must be verified before SAP's row is touched; an unchanged one was verified already.
     const verifyNewEmail = () => checkChangedEmail(body, values);
     // A changed phone number must be verified on WhatsApp again; an unchanged one was verified already.
     const verifyNewPhone = () => checkChangedPhone(body, values);
-    const request = await resubmitInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
+    const { request, edited } = await saveRequestInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
+    if (edited)
+      return sendJson(res, 200, {
+        requestId,
+        message: `Successfully updated — Customer RAQ No. ${requestId}`,
+        vendorName: request.name,
+        submittedAt: new Date().toISOString(),
+        status: "Pending",
+        edited: true,
+      });
     let notificationError = "";
     try {
-      await notifyRequestSent({ requestId, customerName: request.name, sentBy: user.username, reviewUrl: `${appUrlFor(req)}/#customers` });
+      await notifyRequestSent({
+        requestId,
+        customerName: request.name,
+        // The customer's own address and type (without them the customer's copy went to the fallback address).
+        customerEmail: request.email,
+        customerType: request.type,
+        sentBy: user.username,
+        reviewUrl: `${appUrlFor(req)}/#customers`,
+      });
     } catch (e) {
       notificationError = e.message;
       console.error(`CUSTOMER_REQUEST_EMAIL_FAILED request=${requestId}: ${e.message}`);

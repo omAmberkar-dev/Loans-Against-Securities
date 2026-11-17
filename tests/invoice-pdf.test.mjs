@@ -165,6 +165,7 @@ test("the customer's details: name, first address, the IN3 GSTIN, the region's s
       country: "IN",
       gstin: "27AAAPL1234C1Z5",
       email: "treasury@abfl.example",
+      externalId: "",
     });
     await assert.rejects(readCustomerDetails(service, "ABC"), (e) => e.status === 400);
   } finally {

@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { mask, verificationRequest, verificationResult } from "../server/services/identity-verification.mjs";
 import { callVerification, serviceUrl } from "../server/integrations/identity-verification.mjs";
 import { submitVendorRequest, verifyIdentity } from "../server/controllers/vendor-request.controller.mjs";
+/* The customer type's mandatory card (2026-11-17: an Individual's Aadhaar card D02, an Organization's PAN card D01), so a
+   request is refused for what each test checks, not for a missing document. */
+const IDENTITY_CARDS = { D01: [{ name: "pan.pdf", size: 10 }], D02: [{ name: "aadhaar.pdf", size: 10 }] };
 import { emptyRequest } from "../server/services/vendor-request-rules.mjs";
 import { sendPhoneCode } from "../server/integrations/phone-verification.mjs";
 
@@ -266,7 +269,7 @@ test("Send request: a PAN that does not verify is refused (422), before anything
       termsDeclaration: true,
     };
     await assert.rejects(
-      submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } }),
+      submitVendorRequest({ req: bodyReq({ values, documents: IDENTITY_CARDS, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } }),
       (e) => e.status === 422 && /The PAN could not be verified: No active record found for this PAN/.test(e.message),
     );
     // The email was checked, then the PAN, and nothing more was sent (no SAP call).
@@ -313,7 +316,7 @@ const individualSubmit = async (aadhaarAnswer, values = INDIVIDUAL) => {
         : { body: PAN_OK },
   );
   try {
-    await submitVendorRequest({ req: bodyReq({ values, documents: {}, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } });
+    await submitVendorRequest({ req: bodyReq({ values, documents: IDENTITY_CARDS, verificationId: "v1", phoneVerificationId: await phoneVerified(values) }), res: reply().res, user: { role: "maker", username: "maker" } });
   } finally {
     s.restore();
   }
@@ -328,9 +331,10 @@ test("Send request, an Individual: a date of birth the Aadhaar record does not m
   await assert.rejects(individualSubmit(aadhaar), (e) => e.status === 422 && /does not match the Aadhaar record/.test(e.message));
 });
 
-test("an Individual needs a date of birth, 21 or over; an Organization a year of establishment", async () => {
+test("an Individual's date of birth is optional (2026-11-17) but, given, 21 or over; an Organization a year of establishment", async () => {
   const { validateVendorRequest, dateOfBirthProblem, aadhaarBirthMismatch } = await import("../server/services/vendor-request-rules.mjs");
-  assert.equal(validateVendorRequest({ ...INDIVIDUAL, dateOfBirth: "" }).dateOfBirth, "Date of birth is required");
+  assert.equal(validateVendorRequest({ ...INDIVIDUAL, dateOfBirth: "" }).dateOfBirth, undefined);
+  assert.equal(validateVendorRequest({ ...INDIVIDUAL, dateOfBirth: "2015-01-01" }).dateOfBirth, "The customer must be at least 21 years old");
   assert.equal(validateVendorRequest({ ...INDIVIDUAL, aadhaar: "" }).aadhaar, "Aadhaar number is required");
   assert.equal(dateOfBirthProblem("2005-11-03", "2026-11-02"), "The customer must be at least 21 years old");
   assert.equal(dateOfBirthProblem("2005-11-02", "2026-11-02"), "");

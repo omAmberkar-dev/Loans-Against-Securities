@@ -72,7 +72,13 @@ export const keyOf = (map, value) => Object.keys(map).find((k) => map[k] === val
  * line's further drawdown may carry a different rate or frequency from the ones before it
  * (human, 2026-10-30).
  */
-function drawdownTerms(s, p, b) {
+/* The customer portal's own LAS user (integrations/portal-drawdowns.mjs PORTAL_USER). A customer's request may
+   come without an interest rate (human, 2026-11-17: "don't make Interest rate mandatory" on the portal's form):
+   the LAS maker sets it at Verify & forward, which requires one, and the checker can decide the request only
+   after that (portal-drawdown-guard.mjs), so no drawdown is approved without a rate. */
+const PORTAL_USERNAME = "PORTAL";
+const blankValue = (v) => v === undefined || v === null || String(v).trim() === "";
+function drawdownTerms(s, p, b, u) {
   const startDate = date(b.startDate),
     endDate = date(b.endDate);
   check(startDate <= endDate, "The drawdown end date cannot be before its start date.");
@@ -112,7 +118,7 @@ function drawdownTerms(s, p, b) {
     productType: drawdownProductTypeOf(product?.key),
     ...(product && { drawdownProduct: product.key }),
     interestCategory: INTEREST_CATEGORIES[b.interestCategory],
-    rate: number(b.rate, 0.01, 50),
+    rate: u?.username === PORTAL_USERNAME && blankValue(b.rate) ? null : number(b.rate, 0.01, 50),
     frequency: DRAWDOWN_FREQUENCIES[b.frequency],
     interestCalc: CALC_METHODS[b.interestCalc],
     monthEnd: MONTH_END[b.monthEnd],
@@ -136,7 +142,8 @@ function repaymentScheduleOf(terms, amount, b) {
     return rows;
   }
   if (terms.repaymentFreq) {
-    const { error } = plannedSchedule({ type: terms.repaymentType, frequency: terms.repaymentFreq, amount, rate: terms.rate, startDate: terms.startDate, endDate: terms.endDate });
+    // A portal request without a rate yet: the instalment count is checked at 0%; SAP works the schedule out on the deal.
+    const { error } = plannedSchedule({ type: terms.repaymentType, frequency: terms.repaymentFreq, amount, rate: terms.rate ?? 0, startDate: terms.startDate, endDate: terms.endDate });
     check(!error, error);
   }
   return undefined;
@@ -179,13 +186,37 @@ function servicingRequest(s, u, b, { action }) {
   entity = r.id;
   return entity;
 }
+/*
+ * A maker's correction of a drawdown request in place (drawdownResubmit, drawdownEdit): new terms,
+ * amount and schedule on the SAME request, checked as a new drawdown is. A correction keeps the
+ * Product Type of the sanction's other drawdowns (human, 2026-11-13: one sanction, one product). The
+ * other drawdowns waiting for the checker count against the drawing power too; this one's old amount
+ * never counts twice (a Pending one being edited is among them, with its new amount).
+ */
+function correctDrawdown(s, u, b, r) {
+  const p = find(s.proposals, r.proposalId);
+  check(drawable(p), "Facility is not available for drawing.");
+  const terms = drawdownTerms(s, p, b, u);
+  const others = sanctionDrawdownProduct(s.requests, p.id, r.id);
+  const picked = productByKey(terms.drawdownProduct);
+  check(!others || !picked || others.key === picked.key, `This sanction's drawdowns are ${others?.label}: this drawdown must be ${others?.label} too.`);
+  r.amount = number(b.amount, 1);
+  r.terms = terms;
+  const schedule = repaymentScheduleOf(r.terms, r.amount, b);
+  if (schedule) r.schedule = schedule;
+  else delete r.schedule;
+  check(
+    (r.status === "Pending" ? 0 : r.amount) + pendingDrawdowns(s, p.id) <= drawingPower(s, p),
+    "Amount exceeds available drawing power, including pending requests.",
+  );
+}
 export const loanCommands = {
   drawdownRequest(s, u, b, { pre } = {}) {
     let entity;
     const p = find(s.proposals, b.proposalId);
     check(drawable(p), "Only an approved sanction can be drawn.");
     const amount = number(b.amount, 1);
-    const terms = drawdownTerms(s, p, b);
+    const terms = drawdownTerms(s, p, b, u);
     /* The products' drawdown rules (human, 2026-11-13): a Term Loan has one drawdown and no
        further one; a credit line takes more, each of the product its first was (one sanction,
        one product). A rejected drawdown does not count. */
@@ -413,27 +444,24 @@ export const loanCommands = {
     /* Any maker may correct it (the role is checked in permissions.mjs): SAP records every
        drawdown as created by its technical user (LasDrawdown CreatedBy, e.g. FS_DEV), never
        the LAS maker, so "the maker who raised it" cannot be told from SAP (human, 2026-10-27). */
-    const p = find(s.proposals, r.proposalId);
-    check(drawable(p), "Facility is not available for drawing.");
-    const terms = drawdownTerms(s, p, b);
-    /* A correction keeps the Product Type of the sanction's other drawdowns (human, 2026-11-13:
-       one sanction, one product), as a new drawdown must. */
-    const others = sanctionDrawdownProduct(s.requests, p.id, r.id);
-    const picked = productByKey(terms.drawdownProduct);
-    check(!others || !picked || others.key === picked.key, `This sanction's drawdowns are ${others?.label}: this drawdown must be ${others?.label} too.`);
-    r.amount = number(b.amount, 1);
-    r.terms = terms;
-    const schedule = repaymentScheduleOf(r.terms, r.amount, b);
-    if (schedule) r.schedule = schedule;
-    else delete r.schedule;
-    // The other drawdowns waiting for the checker count too, as on a new request (this one is Reversed, so not among them).
-    check(
-      r.amount + pendingDrawdowns(s, p.id) <= drawingPower(s, p),
-      "Amount exceeds available drawing power, including pending requests.",
-    );
+    correctDrawdown(s, u, b, r);
     r.status = "Pending";
     r.resubmittedBy = u.username;
     r.resubmittedOn = today();
+  },
+  /* The maker's edit of a drawdown still waiting for the checker (2026-11-17, as a sanction's Edit
+     before approval, applications.mjs proposalEdit): the same fields and rules as Edit & Resubmit, on
+     the same request and SAP row (no new drawdown), which stays Pending with the checker. Any maker,
+     as for a resubmission. Only before the checker decides: an approved, rejected or returned one is
+     not edited here (a returned one goes through Edit & Resubmit). A portal request returned to its
+     customer is the customer's (portal-drawdown-guard.mjs). The Fees & Charges are not changed. */
+  drawdownEdit(s, u, b) {
+    const r = find(s.requests, b.id);
+    check(r.type === "Drawdown", "Select a drawdown request.");
+    check(r.status === "Pending" && !r.approvedBy, "Only a drawdown waiting for the checker's approval can be edited.");
+    correctDrawdown(s, u, b, r);
+    r.editedBy = u.username;
+    r.editedOn = today();
   },
   closeLoan(s, u, b) {
     const p = find(s.proposals, b.id);

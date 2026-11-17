@@ -35,7 +35,7 @@ const ROW = {
   StartDate: "2026-10-01",
   EndDate: "2027-09-30",
   SanctionNo: "0000000001234",
-  _Collateral: [{ Security: "400007", Quantity: 100, CollateralValue: 1250.5, LtvPct: 60, MaxLoanAmount: 75030, PurTransaction: "" }],
+  _Collateral: [{ LineNum: "10000034", Security: "400007", Quantity: 100, CollateralValue: 1250.5, LtvPct: 60, MaxLoanAmount: 75030, PurTransaction: "" }],
 };
 const app = (row = ROW) => applicationFromSap(row, { securityOf: (k) => MASTER[k] });
 const DEMAT = { dematId: "1208160001234567", dpId: "12081600", boId: "1208160001234567", depository: "CDSL", requestId: "CR1A2B3C4D" };
@@ -49,7 +49,7 @@ test("the body is the user's shape, every value from the application, nothing el
     CustomerNo: "0700000461",
     CustomerName: "Osprey Security Solutions",
     Collateral: [
-      { CollateralType: "23C", Security: "400007", ISIN: "INE397D01024", DematNumber: "1208160001234567", Quantity: 100, CollateralValue: 1250.5, TotalValue: 125050, LTV: 60, MaxLoanAmount: 75030 },
+      { LineNo: "10000034", CollateralType: "23C", Security: "400007", ISIN: "INE397D01024", DematNumber: "1208160001234567", Quantity: 100, CollateralValue: 1250.5, TotalValue: 125050, LTV: 60, MaxLoanAmount: 75030 },
     ],
   });
   // None of the Sanction Maker form's other fields (dates, amounts, type, penal interest).
@@ -68,8 +68,8 @@ test("each line carries its own ISIN and demat number; by default the customer's
   const row = {
     ...ROW,
     _Collateral: [
-      { Security: "400007", Quantity: 10, CollateralValue: 1500, LtvPct: 50 },
-      { Security: "400012", Quantity: 250.5, CollateralValue: 4000.25, LtvPct: 80 },
+      { LineNum: "10000034", Security: "400007", Quantity: 10, CollateralValue: 1500, LtvPct: 50 },
+      { LineNum: "10000035", Security: "400012", Quantity: 250.5, CollateralValue: 4000.25, LtvPct: 80 },
     ],
   };
   const shared = buildTpiCollateralRequest(app(row), { dematOf: () => DEMAT.dematId }).body.Collateral;
@@ -84,7 +84,7 @@ test("each line carries its own ISIN and demat number; by default the customer's
 });
 
 test("TotalValue = Quantity × CollateralValue and MaxLoanAmount = TotalValue × LTV ÷ 100, to the paisa", () => {
-  const row = { ...ROW, _Collateral: [{ Security: "400007", Quantity: 7, CollateralValue: 1250.456, LtvPct: 55 }, { Security: "400012", Quantity: 12.345, CollateralValue: 10.1, LtvPct: 90 }] };
+  const row = { ...ROW, _Collateral: [{ LineNum: "1", Security: "400007", Quantity: 7, CollateralValue: 1250.456, LtvPct: 55 }, { LineNum: "2", Security: "400012", Quantity: 12.345, CollateralValue: 10.1, LtvPct: 90 }] };
   const [a, b] = buildTpiCollateralRequest(app(row), { dematOf: () => DEMAT.dematId }).body.Collateral;
   assert.deepEqual([a.CollateralValue, a.TotalValue, a.MaxLoanAmount], [1250.46, 8753.22, 4814.27]);
   assert.deepEqual([b.CollateralValue, b.TotalValue, b.MaxLoanAmount], [10.1, 124.68, 112.21]);
@@ -98,7 +98,7 @@ test("a missing field is refused before sending: 422, naming every one", () => {
     ...ROW,
     CustomerName: "",
     _Collateral: [
-      { Security: "400007", Quantity: 0, CollateralValue: null, LtvPct: 60 },
+      { LineNum: "10000034", Security: "400007", Quantity: 0, CollateralValue: null, LtvPct: 60 },
       { Security: "499999", Quantity: 5, CollateralValue: 10, LtvPct: null },
     ],
   };
@@ -109,7 +109,7 @@ test("a missing field is refused before sending: 422, naming every one", () => {
       assert.deepEqual(e.missing, [
         "customer name",
         "collateral line 1 (400007): quantity, market rate",
-        "collateral line 2 (499999): collateral type, ISIN, LTV",
+        "collateral line 2 (499999): line number (SAP has not numbered the line), collateral type, ISIN, LTV",
       ]);
       assert.match(e.message, /^The collateral cannot be sent to TPI\. Missing or zero: customer name; collateral line 1 \(400007\): quantity, market rate; collateral line 2/);
       return true;
@@ -119,6 +119,10 @@ test("a missing field is refused before sending: 422, naming every one", () => {
     "company code, customer number",
     "collateral lines (the application has none)",
   ]);
+  // TPI requires each line's LineNo (2026-11-17), SAP's LineNum; a check made before SAP has saved the lines skips it.
+  const unnumbered = app({ ...ROW, _Collateral: [{ ...ROW._Collateral[0], LineNum: "" }] });
+  assert.throws(() => buildTpiCollateralRequest(unnumbered, { dematOf: () => "X" }), (e) => e.status === 422 && /line number \(SAP has not numbered the line\)/.test(e.message));
+  assert.equal(buildTpiCollateralRequest(unnumbered, { dematOf: () => "X", numbered: false }).body.Collateral[0].LineNo, "");
   assert.deepEqual(tpiCollateralProblems({ ...tpiCollateralBody(app(), { dematOf: () => "X" }), Collateral: [{ ...tpiCollateralBody(app(), { dematOf: () => "X" }).Collateral[0], LTV: 120 }] }), [
     "collateral line 1 (400007): LTV above 100%",
   ]);

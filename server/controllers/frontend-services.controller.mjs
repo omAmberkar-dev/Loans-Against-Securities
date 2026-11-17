@@ -10,6 +10,10 @@
  *   POST /api/svc/notify         one of the shared notification service's messages (its key)
  *   GET  /api/svc/tpi-pledging   TPI's pledging list (its key); ?fresh=1 skips the 5-second cache
  *   POST /api/svc/tpi-pledging   one pledging request to TPI
+ *   POST /api/svc/portal-notify  one communication emailed to a portal customer, to the portal's
+ *                                Notification Center (approval-mail.mjs). Checkers only, as the mail.
+ *                                Through the outbox (portal-outbox.mjs): a portal that is down gets
+ *                                it later ({ result: { queued: true } }), never lost
  *   POST /api/svc/closure-sim    DEV ONLY: one call to the simulated loan closure service (closure-sim.mjs)
  *   POST /api/svc/closure-kick   run the loan closure steps now (closure-processor.mjs), after an Approve
  *
@@ -25,6 +29,7 @@ import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
 import { notifyRequestApproved, notifyRequestRejected, notifyRequestSent } from "../integrations/notifications.mjs";
 import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
+import { deliverNotice } from "../integrations/portal-outbox.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const MAIL_LIMIT = 25 * 1024 * 1024; // a few PDFs, base64
@@ -77,6 +82,22 @@ export async function postServicePledging({ req, res }) {
   const body = await readJsonBody(req);
   try {
     return sendJson(res, 200, await postPledging(body));
+  } catch (e) {
+    return failure(res, e);
+  }
+}
+
+const NOTICE_TYPES = ["memo", "invoice", "email"];
+export async function postServicePortalNotify({ req, res, user }) {
+  if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker's approval or posting tells a customer anything.", 403);
+  // The email's PDFs ride along (base64), so the same limit as the email itself.
+  const { notification } = await readJsonBody(req, MAIL_LIMIT);
+  if (!notification || typeof notification !== "object" || Array.isArray(notification)) throw new DomainError("The notification is missing.");
+  if (!/^\d+$/.test(String(notification.portal_id ?? ""))) throw new DomainError("portal_id must be the portal customer's id.");
+  if (!NOTICE_TYPES.includes(notification.type)) throw new DomainError(`type must be one of ${NOTICE_TYPES.join(", ")}.`);
+  try {
+    // Who sent it is the signed-in user, never the tab's word.
+    return sendJson(res, 200, { result: await deliverNotice({ ...notification, sent_by: user.username }) });
   } catch (e) {
     return failure(res, e);
   }

@@ -27,6 +27,8 @@ const goodValues = () => ({
   registrationNumber: "U12345MH2014PTC12",
   cin: "U12345MH2014PTC123456",
   pan: "ABCDE1234F",
+  // An Organization's GSTIN is mandatory (2026-11-15).
+  gstin: "27ABCDE1234F1Z5",
   registeredAddress1: "Plot 12, MIDC, Andheri East",
   registeredCity: "Mumbai",
   registeredState: "Maharashtra",
@@ -55,6 +57,10 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
         return json(200, { success: true });
       }
       if (req.url === "/api/pan/verify") return json(200, { verified: true, data: { name: "Acme Industries Private Limited" } });
+      // An Organization's GSTIN and an Individual's Aadhaar verify too (2026-11-15 / 2026-11-02); the
+      // Aadhaar record carries a date of birth, which an optional, blank one (2026-11-17) is not compared with.
+      if (req.url === "/api/gstin/verify") return json(200, { verified: true, data: { name: "Acme Industries Private Limited" } });
+      if (req.url === "/api/aadhaar/verify") return json(200, { verified: true, data: { name: "Asha Rao", birth_date: "1980-05-01" } });
       if (req.url.startsWith("/api/email-verification/")) return json(200, { status: "verified", email: "customer@acme.example" });
       // The Customer Onboarding portal's WhatsApp phone verification (PORTAL_API_URL points here too).
       if (req.url === "/vendors/phone-verification/send") return json(200, { success: true, verification_id: `p-${JSON.parse(body).phone}`, resend_available_at: new Date().toISOString() });
@@ -89,7 +95,8 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
     }),
   );
   const verifications = path.join(dir, "verifications.json");
-  writeFileSync(verifications, JSON.stringify({ PAN: `http://127.0.0.1:${shared.address().port}/api/pan/verify` }));
+  const verifyAt = (what) => `http://127.0.0.1:${shared.address().port}/api/${what}/verify`;
+  writeFileSync(verifications, JSON.stringify({ PAN: verifyAt("pan"), GSTIN: verifyAt("gstin"), AADHAAR: verifyAt("aadhaar") }));
   const dataDir = path.join(dir, "data");
   const port = 3800 + Math.floor(Math.random() * 150);
   const log = [];
@@ -319,4 +326,79 @@ test("SAP down when the queue loads: an empty list with the reason, never record
   assert.match(down.customerStore.error, /could not read the customer requests/);
   lasWeb.state.failReads = false;
   assert.equal((await sapState()).customerStore.error, undefined, "a retry reads SAP again");
+});
+
+/* 2026-11-17: the maker edits a request still waiting for the checker, as a sanction's Edit. An Organization
+   gives its GSTIN (mandatory since 2026-11-15; goodValues() predates that). */
+const orgValues = () => ({ ...goodValues(), gstin: "27ABCDE1234F1Z5" });
+test("a maker edits a pending request in place: the same SAP row, still Status 01, nobody emailed again", async (t) => {
+  const app = await setup(t, { statusFields: true });
+  const maker = await app.as("maker");
+  const checker = await app.as("checker");
+  const sent = await maker.post("/api/vendor-request/submit", { values: orgValues(), documents: {}, verificationId: "v1" });
+  assert.equal(sent.r.status, 201, JSON.stringify(sent.json));
+  const id = sent.json.requestId;
+  const emailsBefore = app.emails.length;
+  // Not the checker.
+  const byChecker = await checker.post("/api/vendor-request/submit", { requestId: id, values: { ...orgValues(), branchName: "Fort" }, documents: {} });
+  assert.equal(byChecker.r.status, 403);
+  const edited = await maker.post("/api/vendor-request/submit", {
+    requestId: id,
+    values: { ...orgValues(), registeredPostalCode: "400069", branchName: "Nariman Point" },
+    documents: {},
+  });
+  assert.equal(edited.r.status, 200, JSON.stringify(edited.json));
+  assert.equal(edited.json.edited, true);
+  assert.equal(edited.json.requestId, id);
+  assert.equal(edited.json.message, `Successfully updated — Customer RAQ No. ${id}`);
+  assert.equal(app.lasWeb.state.rows.length, 1, "no second request");
+  assert.equal(app.lasWeb.state.posts.length, 1);
+  assert.equal(app.lasWeb.state.rows[0].status, "01", "still with the checker");
+  assert.equal(app.lasWeb.state.rows[0].PostalCode, "400069");
+  assert.equal(app.lasWeb.state.rows[0].Branch, "Nariman Point");
+  assert.equal(app.emails.length, emailsBefore, "an edit emails nobody");
+
+  // The checker then decides it as usual.
+  const done = await checker.post("/api/command", { action: "customerRequestApprove", payload: { id } });
+  assert.equal(done.r.status, 200, JSON.stringify(done.json));
+  // Approved, it can no longer be edited.
+  const late = await maker.post("/api/vendor-request/submit", { requestId: id, values: orgValues(), documents: {} });
+  assert.equal(late.r.status, 400);
+  assert.match(late.json.error, /waiting for the checker/);
+});
+
+test("whoever edited a pending request cannot also approve, reject or return it", async (t) => {
+  const app = await setup(t, { statusFields: true });
+  const maker = await app.as("maker");
+  const admin = await app.as("admin");
+  const checker = await app.as("checker");
+  const sent = await maker.post("/api/vendor-request/submit", { values: orgValues(), documents: {}, verificationId: "v1" });
+  const id = sent.json.requestId;
+  const edited = await admin.post("/api/vendor-request/submit", { requestId: id, values: { ...orgValues(), branchName: "Fort" }, documents: {} });
+  assert.equal(edited.r.status, 200, JSON.stringify(edited.json));
+  for (const [action, payload] of [
+    ["customerRequestApprove", { id }],
+    ["customerRequestReject", { id, reason: "Not eligible here" }],
+    ["customerRequestReturn", { id, remarks: "Please fix the branch" }],
+  ]) {
+    const r = await admin.post("/api/command", { action, payload });
+    assert.equal(r.r.status, 400, action);
+    assert.match(r.json.error, /You edited this request/, action);
+  }
+  assert.equal(app.sap.state.writes, 0, "no customer created");
+  const done = await checker.post("/api/command", { action: "customerRequestApprove", payload: { id } });
+  assert.equal(done.r.status, 200, JSON.stringify(done.json));
+});
+
+test("an Individual's request goes through without a date of birth or a registration number (2026-11-17)", async (t) => {
+  const app = await setup(t, { statusFields: true });
+  const maker = await app.as("maker");
+  const values = { ...goodValues(), vendorType: "Individual", vendorLegalName: "Asha Rao", yearEstablished: "", aadhaar: "234567890123", dateOfBirth: "", registrationNumber: "" };
+  const sent = await maker.post("/api/vendor-request/submit", { values, documents: {}, verificationId: "v1" });
+  assert.equal(sent.r.status, 201, JSON.stringify(sent.json));
+  assert.equal(app.lasWeb.state.rows[0].CompRegno ?? "", "");
+  // Given, a date of birth must match the Aadhaar record.
+  const wrong = await maker.post("/api/vendor-request/submit", { values: { ...values, pan: "ABCDE1235F", dateOfBirth: "1970-01-01" }, documents: {}, verificationId: "v1" });
+  assert.equal(wrong.r.status, 422);
+  assert.match(wrong.json.error, /does not match the Aadhaar record/);
 });

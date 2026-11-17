@@ -38,7 +38,7 @@ const ROW = {
   StartDate: "2026-10-01",
   EndDate: "2027-09-30",
   SanctionNo: "",
-  _Collateral: [{ Security: "400007", Quantity: 100, CollateralValue: 1250.5, LtvPct: 60, MaxLoanAmount: 75030 }],
+  _Collateral: [{ LineNum: "10000034", Security: "400007", Quantity: 100, CollateralValue: 1250.5, LtvPct: 60, MaxLoanAmount: 75030 }],
 };
 const app = (row = ROW) => applicationFromSap(row, { securityOf: (k) => MASTER[k] });
 const line = (Status, StatusDesc, extra = {}) => ({
@@ -182,7 +182,7 @@ test("the pledging body: buildTpiCollateralRequest's rules, with the SAP SrNo as
     SanctionNo: "42",
     CustomerNo: "0700000461",
     CustomerName: "Osprey Security Solutions",
-    Collateral: [{ CollateralType: "23C", Security: "400007", ISIN: "INE397D01024", DematNumber: "1208160001234567", Quantity: 100, CollateralValue: 1250.5, TotalValue: 125050, LTV: 60, MaxLoanAmount: 75030 }],
+    Collateral: [{ LineNo: "10000034", CollateralType: "23C", Security: "400007", ISIN: "INE397D01024", DematNumber: "1208160001234567", Quantity: 100, CollateralValue: 1250.5, TotalValue: 125050, LTV: 60, MaxLoanAmount: 75030 }],
   });
   // No demat: still a body, its demat number blank (human, 2026-11-04: not needed).
   assert.equal(buildPledgingRequest(app()).body.Collateral[0].DematNumber, "");
@@ -271,13 +271,25 @@ test("Save and Initiate Pledging checks the TPI body and TPI itself before SAP i
   assert.equal(ok.account.dematId, "1208160001234567");
   assert.deepEqual([ok.p.companyCode, ok.p.partner, ok.p.collateralLines[0].isin], ["1000", "1000000042", "INE002A07018"]);
   assert.equal(s.proposals.some((p) => p.partner === "1000000042" && p.companyCode === "1000"), false, "the workspace itself is untouched");
-  // After the save, the body carries SAP's SrNo as SanctionNo.
+  // Before the save SAP has numbered no line, so the line number is not asked for yet.
+  assert.equal(ok.p.collateralLines[0].lineNo || "", "");
+  // After the save, the body carries SAP's SrNo as SanctionNo and each line SAP's LineNum as LineNo
+  // (TPI requires it, 2026-11-17: "Collateral 1: LineNo is required").
   const posted = [];
-  const out = await initiateAfterSave({ companyCode: "1000", srNo: "10000004" }, ok, {
+  const deps = {
     read: async () => list(posted.length ? [{ ...tpiRecord([line("01", "Initiated")], "10000004"), CompanyCode: "1000" }] : []),
     post: async (body) => (posted.push(body), { status: 201, answer: null }),
-  });
-  assert.deepEqual([out.initiated, out.confirmed, posted[0].SanctionNo, posted[0].Collateral[0].DematNumber], [true, true, "10000004", "1208160001234567"]);
+  };
+  const out = await initiateAfterSave({ companyCode: "1000", srNo: "10000004", lineNos: ["10000034"] }, ok, deps);
+  assert.deepEqual(
+    [out.initiated, out.confirmed, posted[0].SanctionNo, posted[0].Collateral[0].DematNumber, posted[0].Collateral[0].LineNo],
+    [true, true, "10000004", "1208160001234567", "10000034"],
+  );
+  // SAP's answer without a line number: never sent with a blank LineNo; the save stands, the maker initiates again.
+  posted.length = 0;
+  const unnumbered = await initiateAfterSave({ companyCode: "1000", srNo: "10000005", lineNos: [""] }, ok, deps);
+  assert.deepEqual([unnumbered.initiated, unnumbered.status, posted.length], [false, 422, 0]);
+  assert.match(unnumbered.error, /line number \(SAP has not numbered the line\)/);
   // No demat for the customer: not needed (human, 2026-11-04), the save goes ahead.
   const noDemat = await pledgingPreflight(s, u, b, { demat: async () => null, read: async () => list([]) })(pre);
   assert.equal(noDemat.account, null);
