@@ -34,7 +34,6 @@ import { Tabs } from "../../components/Tabs.jsx";
 import { RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { RemarksDialog } from "../../components/RemarksDialog.jsx";
 import { Panel } from "../../components/Panel.jsx";
@@ -65,6 +64,7 @@ import {
   workOut,
 } from "../../../server/services/prepayment.mjs";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -686,10 +686,7 @@ export function Prepayment({ only = "" } = {}) {
             </p>
           )}
           {book.loading && (
-            <p className="panel-note rc-criteria-note">
-              <Loader label="Loading" /> Loading disbursements, dues and
-              receipts from SAP…
-            </p>
+            <Skeleton variant="table" rows={4} label="Loading disbursements, dues and receipts from SAP" />
           )}
           {book.error && (
             <p className="rc-err rc-criteria-note" role="alert">
@@ -723,7 +720,7 @@ export function Prepayment({ only = "" } = {}) {
             </div>
           )}
           {short.loading && !short.facilities ? (
-            <Loader label="Valuing the facilities at today's prices" />
+            <Skeleton variant="table" rows={4} label="Valuing the facilities at today's prices" />
           ) : (
             <Table
               name="Limit shortfall"
@@ -1214,10 +1211,7 @@ function PostingDetail({ request: r, d }) {
   }, [r.id]);
   if (state.loading)
     return (
-      <p className="panel-note">
-        <Loader label="Loading" /> Reading the flows posted on deal{" "}
-        {r.disbursementNo} from SAP…
-      </p>
+      <Skeleton variant="lines" rows={3} label={`Reading the flows posted on deal ${r.disbursementNo} from SAP`} />
     );
   if (state.error)
     return (

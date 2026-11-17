@@ -23,7 +23,7 @@ const bundle = build({
   bundle: true,
   write: false,
   format: "iife",
-  loader: { ".png": "dataurl" },
+  loader: { ".png": "dataurl", ".svg": "dataurl" },
   plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
   define: { "process.env.NODE_ENV": '"test"' },
   logLevel: "silent",
@@ -235,6 +235,8 @@ async function openApp(answer, role = "checker", hash = "reports/dpd") {
     [...(doc.querySelector('table[aria-label="DPD analysis"]')?.querySelectorAll("tbody tr, tfoot tr") || [])].map((tr) => [...tr.children].map((c) => c.textContent));
   const problems = () => [...doc.querySelectorAll(".dpd-problems li")].map((li) => li.textContent);
   const body = () => doc.querySelector(".report-body").textContent;
+  // The loading state is a skeleton, announced by its label (components/Skeleton.jsx), not by visible text.
+  const loadingDues = () => !!doc.querySelector(`.report-body [role=status][aria-busy=true][aria-label="Reading the disbursements' dues from SAP"]`);
   // The charts: the bucket comparison, the ageing donut, the customers (not the summary table's card).
   const cards = () => [...doc.querySelectorAll(".dpd-chart-card:not(.dpd-summary-card)")];
   const groups = (card) => [...card.querySelectorAll(".dpd-group")].map((g) => g.getAttribute("aria-label"));
@@ -242,7 +244,7 @@ async function openApp(answer, role = "checker", hash = "reports/dpd") {
   const slices = (card) => [...card.querySelectorAll(".dpd-donut-legend li")].map((li) => li.textContent);
 
   const showing = () => [...doc.querySelectorAll(".dpd > div")].map((d) => d.querySelector(".panel-head h3")?.textContent);
-  return { dom, doc, asked, commands, until, pause, input, type, select, pick, options, button, table, heads, cells, analysis, problems, body, cards, groups, choose, slices, showing };
+  return { dom, doc, asked, commands, until, pause, input, type, select, pick, options, button, table, heads, cells, analysis, problems, body, loadingDues, cards, groups, choose, slices, showing };
 }
 
 const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
@@ -300,7 +302,7 @@ test("DPD / Ageing Report: one screen, no tabs; the selection, then the KPI card
   // Generate: loading under the selection, then the KPI cards, the report, the charts and the all-time insights.
   a.type("Key Date", "2026-10-31");
   a.button("Generate Report").click();
-  await a.until(() => /Reading the disbursements' dues from SAP/.test(a.body()), "loading");
+  await a.until(() => a.loadingDues(), "loading");
   assert.deepEqual(a.showing(), ["DPD / Ageing Report", "Generated Report"]);
   release();
   await a.until(() => a.table(), "report table");
@@ -382,7 +384,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   reply = () => new Promise((r) => (release = () => r(json(200, REPORT))));
   await a.pause();
   a.button("Generate Report").click();
-  await a.until(() => a.asked.length === 1 && /Reading the disbursements' dues from SAP/.test(a.body()), "loading");
+  await a.until(() => a.asked.length === 1 && a.loadingDues(), "loading");
   assert.ok(a.doc.querySelector(".dpd-run button[type=submit]").disabled);
   a.doc.querySelector(".dpd-criteria").dispatchEvent(new a.dom.window.Event("submit", { bubbles: true, cancelable: true }));
   await a.pause();
@@ -468,7 +470,7 @@ test("DPD / Ageing Report: the selection, its checks, Generate for each filter, 
   // Reset while loading: the answer is dropped; the prototype's start again.
   reply = () => new Promise((r) => (release = () => r(json(200, REPORT))));
   a.button("Generate Report").click();
-  await a.until(() => /Reading the disbursements' dues/.test(a.body()), "loading again");
+  await a.until(() => a.loadingDues(), "loading again");
   a.button("Reset").click();
   release();
   await a.pause();

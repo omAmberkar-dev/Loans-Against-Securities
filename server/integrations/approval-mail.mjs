@@ -43,8 +43,21 @@ const longDate = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || "") ? `${Number(iso.
  * the logo inline (cid:las-logo), the title, the greeting, what was approved as label/value
  * rows, the attached memo, the sign-off and an automated-message footer.
  */
-export function approvalEmail({ title, customerName, intro, rows, memoName, closing, date }) {
+export function approvalEmail({ title, customerName, intro, rows, table, memoName, closing, date }) {
   const kept = rows.filter(([, v]) => v !== undefined && v !== null && v !== "");
+  // An optional list under the rows (human, 2026-11-17: the securities unpledged on a closure): a heading, columns, rows.
+  const list = table?.rows?.length ? table : null;
+  const cell = "padding:8px 12px;border-top:1px solid #eef0f3;font-size:13px;color:#111827;";
+  const listHtml = list
+    ? `  <tr><td style="padding:14px 28px 4px;">
+    <p style="margin:0 0 8px;font-size:14px;font-weight:bold;color:#111827;">${esc(list.heading)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;">
+      <tr>${list.columns.map((c, i) => `<td style="padding:8px 12px;background:#f9fafb;font-size:12px;color:#6b7280;${i === list.columns.length - 1 ? "text-align:right;" : ""}">${esc(c)}</td>`).join("")}</tr>
+${list.rows.map((r) => `      <tr>${r.map((v, i) => `<td style="${cell}${i === r.length - 1 ? "text-align:right;" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("\n")}
+    </table>
+  </td></tr>
+`
+    : "";
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 0;">
@@ -72,7 +85,7 @@ ${kept
   .join("\n")}
     </table>
   </td></tr>
-  <tr><td style="padding:16px 28px 4px;">
+${listHtml}  <tr><td style="padding:16px 28px 4px;">
     <p style="margin:0 0 16px;padding:12px 14px;background:#f0f7f2;border-left:3px solid #1d7a3c;font-size:13px;line-height:1.5;">The ${esc(memoName)} ${/s$/.test(memoName) ? "are" : "is"} attached to this email as ${/s$/.test(memoName) ? "PDFs" : "a PDF"}.</p>
     <p style="margin:0 0 16px;font-size:14px;line-height:1.6;">${esc(closing)}</p>
     <p style="margin:0 0 24px;font-size:14px;line-height:1.6;">Regards,<br><b>Credit Operations</b><br>LAS Central</p>
@@ -92,6 +105,7 @@ ${kept
     "",
     ...kept.map(([l, v]) => `${l}: ${v}`),
     "",
+    ...(list ? [list.heading, ...list.rows.map((r) => `- ${r.join(" | ")}`), ""] : []),
     `The ${memoName} ${/s$/.test(memoName) ? "are" : "is"} attached to this email as ${/s$/.test(memoName) ? "PDFs" : "a PDF"}.`,
     "",
     closing,
@@ -552,9 +566,11 @@ export function closureDocuments(p, closure) {
 
 /* A loan closed (human, 2026-11-17): the customer told, with the Loan Closure Letter and the No Dues
    Certificate attached. `documents` is closureDocuments(p, closure).documents. */
-export async function mailClosure({ p, documents }, { bp }) {
+export async function mailClosure({ p, documents, closure }, { bp }) {
   const today = localStamp().date;
   const to = await recipient(bp, p.partner);
+  const securities = closureDocumentModel(p, closure).securities;
+  const units = (n) => (n == null ? "" : new Intl.NumberFormat("en-IN").format(Number(n)));
   const sanctionNo = String(p.sanctionNo ?? "").replace(/^0+(?=\d)/, "");
   const { html, text } = approvalEmail({
     title: `Your Loan Facility ${sanctionNo} Is Closed`,
@@ -564,6 +580,7 @@ export async function mailClosure({ p, documents }, { bp }) {
       ["Sanction No.", sanctionNo],
       ["Closed On", longDate(today)],
     ],
+    table: { heading: "Securities Unpledged", columns: ["Security", "ISIN", "Quantity"], rows: securities.map((s) => [s.name, s.isin || "-", units(s.quantity)]) },
     memoName: "closure documents",
     closing: "The Loan Closure Letter and the No Dues Certificate are attached. Please keep them for your records.",
     date: today,

@@ -22,7 +22,7 @@ import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
-import { InitiatePledgingButton, PledgingSummary, canInitiatePledging, tpiLineOf } from "./pledging.jsx";
+import { PledgingHeading, InitiatePledgingButton, PledgingSummary, canInitiatePledging, tpiLineOf } from "./pledging.jsx";
 import { PortalOriginSection } from "./portalOrigin.jsx";
 import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
 import { closureOf } from "../../utils/closure.js";
@@ -307,7 +307,7 @@ export function proposalDetail(workspace) {
           (human, 2026-11-09: "merge and have a compact no scroll view"): TPI's status above the
           lines, each line's own TPI status and demat number as columns. */}
       {section(
-        showPledging ? "Collateral & pledging (TPI)" : "Collateral",
+        showPledging ? <PledgingHeading p={p} /> : "Collateral",
         <>
           {showPledging && <PledgingSummary p={p} error={modal.pledgingError} />}
           <Table

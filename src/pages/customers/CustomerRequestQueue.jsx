@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Plus,
+  Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -38,7 +39,7 @@ import {
 } from "../../components/Tabs.jsx";
 import { CustomerRequestDialog } from "./CustomerRequestDialog.jsx";
 import { VendorRequestScreen } from "./VendorRequestScreen.jsx";
-import { StatusBadge, initials, statusTone } from "./cqShared.jsx";
+import { StatusBadge, statusTone } from "./cqShared.jsx";
 import { Illustration } from "../../components/Illustration.jsx";
 import { statusText } from "../../utils/lasStatus.js";
 
@@ -739,7 +740,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                   onClick={() => setOpen(r.id)}
                                 >
                                   <span className="cq-avatar">
-                                    {initials(r.name)}
+                                    <Building2 aria-hidden="true" />
                                   </span>
                                   <span>{r.name}</span>
                                 </button>

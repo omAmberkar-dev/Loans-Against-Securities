@@ -575,7 +575,7 @@ export function Table({
                   .slice(current * pageSize, (current + 1) * pageSize)
                   .map((r, i) => row(r, i))}
           </tbody>
-          {hasTotals && (
+          {hasTotals && list.length > 0 && (
             <tfoot>
               <tr>{totalCells(list, "Filtered total")}</tr>
             </tfoot>

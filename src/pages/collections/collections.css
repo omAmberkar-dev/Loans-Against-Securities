@@ -1656,9 +1656,10 @@
   border-radius: 5px;
   font-size: 11px;
 }
-/* The table's search keeps room for its icon: the rule above is as specific as the table's own
-   search padding and comes later, so the icon sat on the placeholder. */
-:is(.pp-page, .pp-dialog) .search input {
+/* The table's search keeps room for its icon. The input rule above carries two :not() terms, so it
+   outranks a plain `.search input` here whatever the order and set the padding to 7px, which put the
+   icon on the placeholder; this repeats them so the icon room wins. */
+:is(.pp-page, .pp-dialog) .search input:not([type="checkbox"]):not([type="radio"]) {
   padding-left: 26px;
 }
 :is(.pp-page, .pp-dialog) textarea {
@@ -1879,12 +1880,12 @@
 .rf-avatar {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 2.0625rem;
+  height: 2.0625rem;
   border-radius: 50%;
   background: var(--blue);
   color: var(--text-on-primary);
-  font-size: 18px;
+  font-size: 0.8438rem;
   font-weight: 800;
 }
 .rf-who h3 {

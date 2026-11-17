@@ -807,22 +807,33 @@ button.stat:hover {
   outline-offset: -2px;
   border-radius: 4px;
 }
-/* A tab's record count (StatusTabs, Prepayment's tabs): a quiet number after the title, blue with the selected tab. */
+/* A tab's record count (StatusTabs, Prepayment's tabs): a filled circle after the title, the same gap from the
+   title on every tab and centred in its own circle (a 3-digit count widens it into a pill with the same padding);
+   blue with white type on the selected tab. */
+.tabs button:has(.ra-count) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .ra-count {
-  display: inline;
-  min-width: 0;
-  margin-left: 6px;
-  padding: 0;
-  border-radius: 0;
-  background: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--text-primary);
   font-size: 11px;
-  font-weight: 600;
-  opacity: 0.75;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .tabs button.active .ra-count {
-  background: none;
-  color: inherit;
-  opacity: 1;
+  background: var(--blue);
+  color: var(--text-on-primary);
 }
 .panel > .tabs.sub {
   margin: 0 var(--space-6) var(--space-4);
@@ -1020,6 +1031,8 @@ td {
   padding: 6px var(--space-3);
   border-bottom: 1px solid var(--divider);
   color: var(--text-primary);
+  /* 500, not the 400 default: the 12px cell text read thin (human, 2026-11-17). Emphasis stays a step up, td b at 700. */
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
   white-space: nowrap;
@@ -1030,12 +1043,13 @@ td small {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-xs);
+  font-weight: 500;
 }
 td.nowrap {
   white-space: nowrap;
 }
 td b {
-  font-weight: 600;
+  font-weight: 700;
 }
 td.wrap {
   min-width: 240px;
@@ -1749,12 +1763,13 @@ tfoot td {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
+  /* 75% of the former 32px, in rem so it follows the root font size (human, 2026-11-17). */
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
   background: var(--primary-fill);
   color: var(--text-on-primary);
-  font-size: var(--text-sm);
+  font-size: 0.6563rem;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -2215,4 +2230,19 @@ tfoot tr.total-row td {
 }
 .closure-criteria .rc-criteria-actions {
   justify-content: flex-start;
+}
+
+/* A small info icon beside a heading: its tooltip (data-tip) holds the detail the heading does not show. */
+.info-tip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  color: var(--muted);
+  vertical-align: middle;
+  cursor: help;
+}
+.info-tip:hover,
+.info-tip:focus-visible {
+  color: var(--blue);
+  outline: none;
 }

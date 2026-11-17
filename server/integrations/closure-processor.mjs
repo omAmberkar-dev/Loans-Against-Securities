@@ -107,7 +107,7 @@ async function documentsStep(closure, p, deps) {
   const fields = {};
   const notes = [];
   if (!closure.mailedAt) {
-    const mail = await deps.mail({ p, documents });
+    const mail = await deps.mail({ p, documents, closure });
     if (!mail.sent) return { status: STEP_STATE.failed, note: `The customer was not emailed: ${mail.error}` };
     fields.ZmailedOn = new Date().toISOString();
     notes.push(mail.mode === "simulated" ? "Simulated: the customer was not emailed." : mailNote(mail, "Loan Closure Letter and No Dues Certificate"));

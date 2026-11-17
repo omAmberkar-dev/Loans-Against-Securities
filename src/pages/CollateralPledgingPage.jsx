@@ -20,7 +20,6 @@ import { ExternalLink, RefreshCw } from "lucide-react";
 import { getPledgingPreview, getTpiTransfers, refreshPledging } from "../api/endpoints.js";
 import { StatusBadge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
-import { Loader } from "../components/Loader.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
@@ -34,6 +33,7 @@ import { CompanyCode } from "../components/SapName.jsx";
 import { date, dateTime, isZero, num, pctText } from "../utils/format.js";
 import { addedCollateral, keyOfApplication, keyOfRecord, lineStatusText, lineTone, pledgingOf } from "../utils/pledging.js";
 import { alphaOut } from "../utils/sapNumber.js";
+import { Skeleton } from "../components/Skeleton.jsx";
 
 // None: the dash; 0: blank (human, 2026-11-03).
 const qty = (v) => (v == null ? "—" : isZero(v) ? "" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 }));
@@ -358,9 +358,7 @@ function PreviewOf({ p, onClose }) {
           "Sanction information",
         )}
         {view.code === "none" && preview.loading && (
-          <p className="ld-busy">
-            <Loader label="Building the TPI request" /> Building the request from SAP…
-          </p>
+          <Skeleton variant="lines" rows={4} label="Building the TPI request from SAP" />
         )}
         {view.code === "none" && preview.error && (
           <div className="error" role="alert">

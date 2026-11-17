@@ -12,7 +12,7 @@ test("navigation reuses workspace sanctions and hidden tabs pause SAP polling", 
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     logLevel: "silent",
     plugins: [
       {

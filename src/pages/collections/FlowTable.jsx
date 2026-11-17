@@ -6,9 +6,9 @@
  * with `drawdown` set to the deal it belongs to.
  */
 import React from "react";
-import { Loader } from "../../components/Loader.jsx";
 import { date, day, num } from "../../utils/format.js";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* A flow's amount with its sign: SAP's direction "-" is money out. */
 export const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
@@ -111,7 +111,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
             {loading && !rows.length ? (
               <tr>
                 <td colSpan={cols} className="rc-flow-empty">
-                  <Loader label="Loading cashflows" /> Loading cashflows…
+                  <Skeleton variant="lines" rows={3} label="Loading cashflows" />
                 </td>
               </tr>
             ) : !rows.length ? (

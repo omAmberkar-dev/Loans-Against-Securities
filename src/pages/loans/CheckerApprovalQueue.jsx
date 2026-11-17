@@ -9,7 +9,6 @@ import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useEffect, useMemo, useState } from "react";
 import { StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { Badge } from "../../components/Badge.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { getDrawdowns } from "../../api/endpoints.js";
@@ -17,6 +16,7 @@ import { unpadded } from "../../forms/workflowForms.js";
 import { date, num } from "../../utils/format.js";
 import { facilityNoCol } from "../../tables/facilityNo.jsx";
 import { applicationId } from "../../utils/display.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* The drawdowns from the API: { loading } → { records } or { records: [], error }.
    Keyed on the workspace's content, not its object: the 10-second poll hands over a new
@@ -101,9 +101,7 @@ export function CheckerApprovalQueue({ queue, rows, setModal }) {
   return (
     <Panel title="Drawdown approvals" subtitle="Disbursement requests awaiting credit sign-off">
       {queue.loading ? (
-        <p className="ld-busy">
-          <Loader label="Loading drawdowns" /> Loading drawdowns from SAP…
-        </p>
+        <Skeleton variant="table" rows={5} label="Loading drawdowns from SAP" />
       ) : (
         <>
           {queue.error && (

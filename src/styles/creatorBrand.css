@@ -1,0 +1,38 @@
+/* The Fourth Signal mark (components/CreatorBrand.jsx). */
+.creator-brand {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  line-height: 1;
+}
+.creator-brand__link {
+  display: inline-flex;
+  border-radius: 4px;
+  transition: transform 150ms ease;
+}
+.creator-brand__link:hover {
+  transform: translateY(-2px);
+}
+.creator-brand__link:focus-visible {
+  outline: 2px solid var(--primary-blue);
+  outline-offset: 3px;
+}
+.creator-brand__logo {
+  display: block;
+  width: auto;
+  height: 22px;
+}
+
+/* Sidebar foot: the sidebar is a flex column, so an auto top margin pins it to the bottom. */
+.sidebar > .creator-brand {
+  margin: auto 0 0;
+  padding: 16px 0 16px 12px;
+}
+
+/* Sign-in: the bottom-right corner of the form side (.login-panel is positioned). */
+.login-panel > .creator-brand {
+  position: absolute;
+  right: clamp(16px, 3vw, 32px);
+  bottom: clamp(12px, 2.4vw, 22px);
+  z-index: 1;
+}

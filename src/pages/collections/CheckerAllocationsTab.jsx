@@ -5,10 +5,10 @@
  */
 import React, { useEffect, useState } from "react";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* `gate` is the loading or error panel, or null once read. */
 export function useFresh(title, what = "allocations") {
@@ -21,9 +21,7 @@ export function useFresh(title, what = "allocations") {
   useEffect(refresh, []);
   const gate = load.loading ? (
     <Panel className="rc-card" title={title}>
-      <small className="rc-busy">
-        <Loader label={"Loading " + what} /> Loading {what}…
-      </small>
+      <Skeleton variant="table" label={"Loading " + what} />
     </Panel>
   ) : load.error ? (
     <Panel className="rc-card" title={title}>

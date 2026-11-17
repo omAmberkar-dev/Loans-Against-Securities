@@ -2,15 +2,7 @@
  * Overview: portfolio totals, work queues and asset mix.
  */
 import React from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  ChevronRight,
-  FileText,
-  ShieldCheck,
-  TrendingUp,
-  WalletCards,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, ShieldCheck, TrendingUp, WalletCards } from "lucide-react";
 import { Panel } from "../components/Panel.jsx";
 import { stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
@@ -18,13 +10,13 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, money } from "../utils/format.js";
 import { SANCTION_COLLATERAL_TYPES } from "../forms/collateralMaster.js";
 import { overviewPortfolio, topPortfolioExposures } from "../state/portfolioExposure.js";
+import { AgeingByProduct, BorrowerConcentration, CollateralConcentration } from "./overview/OverviewAnalytics.jsx";
 export function OverviewPage() {
   const {
     customer,
     data,
     go,
     mc,
-    pending,
     product,
     proposalRows,
     setModal,
@@ -75,7 +67,11 @@ export function OverviewPage() {
           "amber",
         )}
       </div>
-      <div className="dashboard-grid">
+      <div className="oa-grid-2">
+        <BorrowerConcentration />
+        <CollateralConcentration />
+      </div>
+      <div className="oa-grid-2">
         <Panel
           title="Portfolio exposure"
           subtitle="Top 5 facilities by outstanding · by customer"
@@ -118,51 +114,10 @@ export function OverviewPage() {
             Total portfolio outstanding <b>{money(total("outstanding"))}</b>
           </footer>
         </Panel>
-        <Panel
-          title="Needs your attention"
-          subtitle="Pending actions across the loan book"
-        >
-          {[
-            [
-              data.proposals.filter((p) => p.stage === 30).length +
-                " sanctions to review",
-              "Check eligibility and approve limits",
-              "proposals",
-              FileText,
-              "blue",
-            ],
-            [
-              awaitingValuation ? "Collateral valuation pending" : portfolio.shortfalls + " facilities with shortfalls",
-              awaitingValuation ? "Review current values in Limit monitoring" : "Run EOD and review margin calls",
-              "limits",
-              AlertTriangle,
-              "amber",
-            ],
-            [
-              pending.length + " requests awaiting approval",
-              "Review drawdowns and servicing requests",
-              "loans",
-              WalletCards,
-              "navy",
-            ],
-          ].map(([title, sub, target, Icon, tone]) => (
-            <button
-              className="attention"
-              key={title}
-              onClick={() => go(target)}
-            >
-              <i className={tone}>
-                <Icon size={19} />
-              </i>
-              <span>
-                <b>{title}</b>
-                <small>{sub}</small>
-              </span>
-              <ChevronRight size={17} />
-            </button>
-          ))}
-        </Panel>
+        <AgeingByProduct />
       </div>
+      {/* Application pipeline and the product-type collateral pie, commented out (human, 2026-11-17):
+          the concentration charts above replace them.
       <div className="dashboard-grid lower">
         <Panel
           title="Application pipeline"
@@ -225,6 +180,7 @@ export function OverviewPage() {
           </div>
         </Panel>
       </div>
+      */}
       <Panel
         title="Recent applications"
         subtitle="Track your latest lending opportunities"

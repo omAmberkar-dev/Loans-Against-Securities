@@ -14,7 +14,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { getClosureReady } from "../api/endpoints.js";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
-import { Loader } from "../components/Loader.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
@@ -22,6 +21,7 @@ import { InitiateDialog } from "../modals/details/ClosureSection.jsx";
 import { closureOf, isOpenClosure } from "../utils/closure.js";
 import { date, num } from "../utils/format.js";
 import "./collections/collections.css";
+import { Skeleton } from "../components/Skeleton.jsx";
 
 const localToday = () => {
   const d = new Date();
@@ -131,9 +131,7 @@ export function ClosurePage() {
           For testing, the Key Date stands in for today: facilities whose loans all matured before it, with nothing outstanding in SAP, are listed.
         </p>
         {state.loading && (
-          <p className="panel-note rc-criteria-note">
-            <Loader label="Reading facilities" /> Reading each facility's dues from SAP…
-          </p>
+          <Skeleton variant="table" rows={4} label="Reading each facility's dues from SAP" />
         )}
         {state.error && (
           <p className="rc-err rc-criteria-note" role="alert">

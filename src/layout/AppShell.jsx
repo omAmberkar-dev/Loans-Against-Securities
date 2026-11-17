@@ -8,9 +8,6 @@
  * item's description is its tooltip); a phone hides it behind the menu button.
  */
 import React from "react";
-import { localDate } from "../utils/format.js";
-import { Clock } from "lucide-react";
-import { Badge } from "../components/Badge.jsx";
 import { Illustration } from "../components/Illustration.jsx";
 import { Notification } from "../components/Notification.jsx";
 import { PageHeader } from "../components/PageHeader.jsx";
@@ -47,7 +44,7 @@ const PAGE_ART = {
 };
 
 export function AppShell({ children }) {
-  const { checker, error, maker, notice, page, setError, setNotice, user } = useWorkspace();
+  const { checker, error, maker, notice, page, setError, setNotice } = useWorkspace();
   const current = NAV.find((n) => n[0] === page) || NAV[0];
   const overview = page === "overview";
   /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
@@ -76,17 +73,6 @@ export function AppShell({ children }) {
               /* The compact heading (human, 2026-11-11): icon, breadcrumb and title on one band
                  with a small picture, and no description line, so the page's data starts higher. */
               illustration={PAGE_ART[page] && <Illustration name={PAGE_ART[page]} size={72} />}
-              actions={
-                overview ? (
-                  // No New application here (human, 2026-10-27): it is on Applications & sanctions.
-                  <span className="date-chip">
-                    <Clock size={14} aria-hidden="true" />
-                    {localDate(new Date())}
-                  </span>
-                ) : (
-                  <Badge>{user.role + " workspace"}</Badge>
-                )
-              }
             />
             {error && (
               <div className="error global-error" role="alert">

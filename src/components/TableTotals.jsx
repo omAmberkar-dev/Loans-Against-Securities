@@ -11,6 +11,8 @@ export function TableTotals({
   unit = "actual",
   highlight = false,
 }) {
+  // A table with no rows has nothing to total.
+  if (!rows?.length) return null;
   const labelAt = columns.findIndex((c) => !c);
   return (
     <tfoot>

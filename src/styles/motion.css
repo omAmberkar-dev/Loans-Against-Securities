@@ -129,14 +129,14 @@ tbody tr {
 /* The whole picture breathes: a slow float. */
 @keyframes float {
   50% {
-    transform: translate3d(0, -4px, 0);
+    transform: translate(0, -5px);
   }
 }
 .empty-state .illo,
 .loading-state .illo,
 .page-illustration .illo,
 .result .illo {
-  animation: float 4.5s ease-in-out infinite;
+  animation: float 1.5s linear infinite;
 }
 /* Accent dots twinkle, each on its own beat. */
 @keyframes twinkle {

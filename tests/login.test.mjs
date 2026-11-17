@@ -36,7 +36,7 @@ test("DSA-style login preserves role selection, password toggle and sign-in beha
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     define: { "process.env.NODE_ENV": '"test"' },
     logLevel: "silent",
   });

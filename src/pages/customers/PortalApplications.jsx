@@ -12,7 +12,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { localDate } from "../../utils/format.js";
-import { AlertCircle, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Building2, RefreshCw, Search } from "lucide-react";
 import { Illustration } from "../../components/Illustration.jsx";
 import { getPortalApplications } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
@@ -28,13 +28,14 @@ import {
   resubmittedLabel,
 } from "./PortalApplicationDialog.jsx";
 import { Badge } from "../../components/Badge.jsx";
-import { StatusBadge, initials } from "./cqShared.jsx";
+import { StatusBadge } from "./cqShared.jsx";
 
 import {
   LayoutToolbar,
   useTableLayout,
 } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const COLUMNS = [
   { key: "legal_name", label: "Customer Legal Name", width: "24%" },
@@ -207,10 +208,7 @@ export function PortalApplications() {
 
         {rows === null ? (
           !error && (
-            <div className="cq-empty plain">
-              <Loader />
-              <span>Loading the queue from the portal…</span>
-            </div>
+            <Skeleton variant="table" rows={5} label="Loading the queue from the portal" />
           )
         ) : (
           <div className="cq-table-wrap">
@@ -273,7 +271,7 @@ export function PortalApplications() {
                               onClick={() => setOpen(r.id)}
                             >
                               <span className="cq-avatar">
-                                {initials(r.legal_name || "?")}
+                                <Building2 aria-hidden="true" />
                               </span>
                               <span>{r.legal_name}</span>
                               {r.submission_round > 1 && (

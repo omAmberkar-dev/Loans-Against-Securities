@@ -18,7 +18,6 @@ import React, { useEffect, useState } from "react";
 import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
 import { getCompanyCodes, getPrepaymentBook } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -26,6 +25,7 @@ import { date, figure, num } from "../../utils/format.js";
 import { ALLOCATION_METHODS, FULL, PREPAYMENT_TYPES, labelOf } from "../../../server/services/prepayment.mjs";
 import { EMPTY_BOOK, REQUEST_STATUS, RequestReview, STATUS_PILL, useHotspots } from "./Prepayment.jsx";
 import "./collections.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 const cr = (p) => `${((p || 0) / 1e9).toFixed(2)} Cr`;
@@ -147,9 +147,7 @@ export function PrepaymentApproval() {
         }
       >
         {book.loading && (
-          <p className="panel-note rc-criteria-note">
-            <Loader label="Loading" /> Loading the prepayment requests from SAP…
-          </p>
+          <Skeleton variant="table" rows={4} label="Loading the prepayment requests from SAP" />
         )}
         {book.error && (
           <p className="rc-err rc-criteria-note" role="alert">

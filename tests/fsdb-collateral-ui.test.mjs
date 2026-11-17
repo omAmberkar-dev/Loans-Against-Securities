@@ -38,7 +38,7 @@ const bundle = () =>
     bundle: true,
     write: false,
     format: "iife",
-    loader: { ".png": "dataurl" },
+    loader: { ".png": "dataurl", ".svg": "dataurl" },
     plugins: [omitStyles],
     define: { "process.env.NODE_ENV": '"test"' },
     logLevel: "silent",

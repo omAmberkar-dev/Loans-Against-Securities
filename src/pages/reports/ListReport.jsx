@@ -23,10 +23,10 @@
 import React, { useMemo, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { date, localDate } from "../../utils/format.js";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 const listed = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }));
 
@@ -171,9 +171,7 @@ export function ListReport({
         <div className="dpd-results">
           <Panel title="Generated Report">
             <div className="dpd-body">
-              <p className="lm-busy">
-                <Loader label={`Loading ${title}`} /> Reading from SAP…
-              </p>
+              <Skeleton variant="table" rows={5} label={`Loading ${title} from SAP`} />
             </div>
           </Panel>
         </div>

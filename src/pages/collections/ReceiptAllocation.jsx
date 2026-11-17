@@ -34,7 +34,6 @@ import {
 import { getAllocationBook, getCompanyCodes } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
@@ -58,6 +57,7 @@ import { DealDialog } from "../loans/trm-deal/DealDialog.jsx";
 import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
 import "./collections.css";
 import "./allocation.css";
+import { Skeleton } from "../../components/Skeleton.jsx";
 
 /* The disbursement's TRM deal number: opens SAP's display of the deal, as the Drawdown No
    does on the List of Drawdowns (trm-deal/DealDialog.jsx; human, 2026-11-02). Without a
@@ -614,9 +614,7 @@ export function ReceiptAllocation() {
           </div>
         )}
         {book.loading && (
-          <p className="panel-note rc-criteria-note">
-            <Loader label="Loading dues" /> Loading the open dues from SAP…
-          </p>
+          <Skeleton variant="table" rows={4} label="Loading the open dues from SAP" />
         )}
         {book.error && (
           <p className="rc-err rc-criteria-note" role="alert">

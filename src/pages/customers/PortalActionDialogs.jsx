@@ -7,12 +7,11 @@
  * no reason code and so need a remark each. Nothing changes until the confirm button.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, Building2, RotateCcw, XCircle } from "lucide-react";
 import { getPortalReturnReasons } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
 import { Frame, tooShort } from "./CustomerRequestActions.jsx";
-import { initials } from "./cqShared.jsx";
 
 /* The fields the portal accepts by field_key alone (its DEMAT_LABELS). */
 export const DEMAT_FIELDS = [
@@ -32,7 +31,7 @@ const Problem = ({ error }) =>
 
 const Who = ({ app }) => (
   <div className="cq-modal-customer">
-    <span className="cq-avatar large">{initials(app.legal_name || "?")}</span>
+    <span className="cq-avatar large"><Building2 aria-hidden="true" /></span>
     <div>
       <p>Portal application</p>
       <h4>{app.legal_name}</h4>

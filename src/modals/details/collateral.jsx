@@ -60,7 +60,7 @@ export function collateralDetail(workspace) {
       )}
       {c.status === "Pending" && (
         <>
-          <h3 className="section-label">Depository pledge progress</h3>
+          <h3 className="section-label">Depository Pledge Progress</h3>
           <ol className="pledge-flow">
             {data.pledgeStages.map((label, i) => (
               <li
