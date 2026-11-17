@@ -1,0 +1,59 @@
+/*
+ * The portal review screens (pages/customers/PortalQueue.jsx and the portal loan application /
+ * change request dialogs): a compact table inside a dialog section and the warning note, on the
+ * reference UI's tokens (tokens.css), light and dark.
+ */
+.prv-table-wrap {
+  overflow-x: auto;
+}
+.prv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.prv-table th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted, var(--surface));
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.prv-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.prv-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.prv-table td.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.prv-table tr.changed td.requested {
+  font-weight: 700;
+}
+.prv-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--status-warning-border);
+  border-radius: 8px;
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.prv-note {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}

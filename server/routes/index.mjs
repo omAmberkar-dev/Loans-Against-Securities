@@ -20,7 +20,14 @@ import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.c
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
-import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
+import {
+  postServiceMail,
+  postServiceNotify,
+  getServicePledging,
+  postServicePledging,
+  postServiceClosureSim,
+  postServiceClosureKick,
+} from "../controllers/frontend-services.controller.mjs";
 import { postServicePortalNotify } from "../controllers/frontend-services.controller.mjs";
 import {
   getPortalChangeRequest,
