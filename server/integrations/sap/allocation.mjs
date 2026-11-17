@@ -25,7 +25,7 @@
  * has no service.)
  */
 import { DomainError, command } from "../../services/index.mjs";
-import { basisOf, paise, queueFor, queueOrder, uninvoicedDue, uninvoicedText } from "../../services/allocation-queue.mjs";
+import { basisOf, invoiceChecked, paise, queueFor, queueOrder, sapAllocationDate, uninvoicedDue, uninvoicedText } from "../../services/allocation-queue.mjs";
 import { INVOICED_POSTING_STATUS } from "../../../src/utils/invoicedDues.js";
 import { readDealFlows } from "./flow-posting.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
@@ -248,7 +248,10 @@ async function allocateOne(s, r, asOf, allocation, receiptService, flows) {
   const read = await sapRequest(receiptService, "GET", path);
   if (read.status !== 200) return refused(`SAP did not return the receipt: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`);
   // Paid dues too: one holding an advance gives it up to the open ones (its ZaAmt goes down).
-  const due = `Zbukrs eq '${quote(r.companyCode)}' and ZpayDate le ${asOf}`;
+  // Sale proceeds (purpose 04) reach dues not yet due as well: every due of the company code.
+  const proceeds = !invoiceChecked(r);
+  const due = proceeds ? `Zbukrs eq '${quote(r.companyCode)}'` : `Zbukrs eq '${quote(r.companyCode)}' and ZpayDate le ${asOf}`;
+  let sapDate = asOf;
   let prior, res;
   // Earliest open pay date per disbursement, before SAP pays: the date of a disbursement LAS has no drawdown for.
   const firstDates = new Map();
@@ -261,13 +264,15 @@ async function allocateOne(s, r, asOf, allocation, receiptService, flows) {
       if (!firstDates.has(d) || at < firstDates.get(d)) firstDates.set(d, at);
     }
     // Every due SAP would pay must be invoiced (human, 2026-11-16); checked before SAP is asked.
-    const queued = { companyCode: r.companyCode, sanctionNo: r.sanctionNo, customer: unpadded(r.customerCode), date: r.date, amount: r.remaining };
-    const due = uninvoicedDue(queued, await withInvoiced(queueFor(queued, queueFlows(s, before), asOf), flows), asOf);
-    if (due)
+    const queued = { companyCode: r.companyCode, sanctionNo: r.sanctionNo, customer: unpadded(r.customerCode), date: r.date, amount: r.remaining, purpose: r.purpose };
+    const uninvoiced = uninvoicedDue(queued, await withInvoiced(queueFor(queued, queueFlows(s, before), asOf), flows), asOf);
+    if (uninvoiced)
       return refused(
-        `${uninvoicedText(due)}. Invoice it first${due.invoiced === null ? " (SAP's flows could not be read)" : ""}, or allocate as of a date before ${due.payDate}.`,
+        `${uninvoicedText(uninvoiced)}. Invoice it first${uninvoiced.invoiced === null ? " (SAP's flows could not be read)" : ""}, or allocate as of a date before ${uninvoiced.payDate}.`,
       );
-    res = await sapRequest(receiptService, "POST", `${path}/${ALLOCATE_ACTION}`, "", { AllocationDate: asOf }, { "if-match": read.body?.["@odata.etag"] || "*" });
+    // Sale proceeds: SAP is asked as of the last due their amount reaches, so it pays them all.
+    sapDate = sapAllocationDate(queued, queueFlows(s, before), asOf);
+    res = await sapRequest(receiptService, "POST", `${path}/${ALLOCATE_ACTION}`, "", { AllocationDate: sapDate }, { "if-match": read.body?.["@odata.etag"] || "*" });
   } catch (e) {
     return refused(e.message);
   }
@@ -336,6 +341,7 @@ async function allocateOne(s, r, asOf, allocation, receiptService, flows) {
     sanctionNo: unpadded(r.sanctionNo),
     customer: unpadded(r.customerCode),
     allocationNo: noAllocationNo ? "" : unpadded(done.ZallcNo),
+    ...(sapDate !== asOf && { allocationDate: sapDate }),
     received: rupees(paise(r.remaining)),
     allocated: rupees(dues.reduce((a, d) => a + paise(d.allocation), 0)),
     // What the receipt left as advances on its dues (the balance it gave them beyond their amounts).

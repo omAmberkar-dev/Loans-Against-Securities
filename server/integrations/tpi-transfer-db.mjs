@@ -222,6 +222,10 @@ export async function readSaleOrdersDb({ companyCode = "" } = {}) {
           BrokerRef: h.broker_ref || "",
           ContractNote: h.contract_note || "",
           SettlementDate: h.settlement_date ? day(h.settlement_date) : "",
+          // The proceeds' payment to the lender (TPI is the broker): LAS makes the receipt from these.
+          UtrType: h.utr_type || "",
+          UtrNo: h.utr_no || "",
+          PaymentDate: h.payment_date ? day(h.payment_date) : "",
           RejectReason: h.reject_reason || "",
           CreatedAt: iso(h.created_at),
           UpdatedAt: iso(h.updated_at),

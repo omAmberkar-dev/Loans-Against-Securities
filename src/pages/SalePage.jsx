@@ -34,7 +34,6 @@ import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { RemarksDialog } from "../components/RemarksDialog.jsx";
 import { Table } from "../components/Table.jsx";
-import { Tabs } from "../components/Tabs.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { date, num } from "../utils/format.js";
@@ -44,12 +43,30 @@ import "./collections/collections.css";
 const VIEWS = {
   todo: { title: "Invocation Approval", statuses: ["01"] },
   progress: { title: "Invocation in Progress", statuses: ["02", "03"] },
-  ready: { title: "Ready for Sale", statuses: ["04"] },
+  ready: { title: "Ready for Sale", hint: "Invocation completed", statuses: ["04"] },
   saleTodo: { title: "Sale Approval", statuses: ["09"] },
   saleProgress: { title: "Sale in Progress", statuses: ["10"] },
   settle: { title: "To Settle", statuses: ["05"] },
   done: { title: "Completed", statuses: ["06", "07", "08"] },
 };
+/* The page's two stages, each with its views (human, 2026-11-17: company code on the left, the two
+   buttons Invocation and Sale, the stage's views under them, the list on the right). */
+const STAGES = {
+  invocation: {
+    label: "Invocation",
+    title: "Invocation of Securities",
+    subtitle:
+      "Sale requests raised from Limit Monitoring's Authority to Sell. A checker's approval sends TPI the change of account holder: the shares move to the lender's demat.",
+    views: ["todo", "progress", "ready"],
+  },
+  sale: {
+    label: "Sale",
+    title: "Sale of Securities",
+    subtitle: "Once the shares are in the lender's demat, the maker initiates the sale, a checker approves it and TPI sells them. Sold sales are settled here.",
+    views: ["saleTodo", "saleProgress", "settle", "done"],
+  },
+};
+const stageOf = (view) => Object.keys(STAGES).find((k) => STAGES[k].views.includes(view));
 const TONE = { "01": "amber", "02": "amber", "03": "amber", "04": "green", "05": "green", "06": "green", "07": "red", "08": "", "09": "amber", "10": "amber" };
 const TPI_TEXT = { "03": "Transfer Initiated", "04": "Transferred", "07": "Transfer Rejected" };
 const ORDER_TEXT = { "03": "Sale Initiated", "05": "Sold", "07": "Sale Rejected" };
@@ -57,10 +74,23 @@ const ORDER_TEXT = { "03": "Sale Initiated", "05": "Sold", "07": "Sale Rejected"
 const tpiText = (s) =>
   s.order ? ORDER_TEXT[s.order.status] || s.order.status : s.tpi ? TPI_TEXT[s.tpi.status] || s.tpi.status : s.status === "02" ? "Not sent yet" : "—";
 const unpad = (v) => String(v ?? "").trim().replace(/^0+(?=\d)/, "");
+/* The proceeds' receipt LAS made from TPI's payment (T019 ReceiptSrNo), as the workspace reads it, or null. */
+const receiptOf = (receipts, s) =>
+  /[1-9]/.test(s.receiptSrNo || "")
+    ? (receipts || []).find((r) => r.companyCode === s.companyCode && unpad(r.srNo) === unpad(s.receiptSrNo)) || { srNo: s.receiptSrNo, missing: true }
+    : null;
+/* What the receipt waits on, in words (human, 2026-11-17: "so that no user is confused what next is to be done"). */
+const RECEIPT_STEP = {
+  Pending: { tone: "amber", text: "Awaiting the receipt checker's approval" },
+  Approved: { tone: "amber", text: "Approved: to be allocated against the sanction's dues" },
+  Allocated: { tone: "green", text: "Allocated" },
+  Rejected: { tone: "red", text: "Rejected" },
+  Reversed: { tone: "red", text: "Returned to the maker" },
+};
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
 export function SalePage() {
-  const { checker, maker } = useWorkspace();
+  const { checker, maker, data, setModal } = useWorkspace();
   const [companies, setCompanies] = useState([]);
   const [companyCode, setCompanyCode] = useState(DEFAULT_COMPANY_CODE);
   const [view, setView] = useState("todo");
@@ -103,6 +133,9 @@ export function SalePage() {
   const all = list.requests || [];
   const shown = all.filter((s) => VIEWS[view].statuses.includes(s.status));
   const count = (k) => all.filter((s) => VIEWS[k].statuses.includes(s.status)).length;
+  const stage = stageOf(view);
+  // Open work in a stage (Completed is not counted on its button).
+  const stageCount = (k) => STAGES[k].views.filter((v) => v !== "done").reduce((t, v) => t + count(v), 0);
 
   const cols = [
     { key: "saleReqNo", label: "Sale Request No.", render: (s) => <b>{unpad(s.saleReqNo)}</b>, export: (s) => s.saleReqNo },
@@ -114,36 +147,71 @@ export function SalePage() {
     { key: "shortfall", label: "Shortfall (₹)", numeric: true, render: (s) => num(s.shortfall), export: (s) => s.shortfall },
     { key: "tpi", label: "TPI", render: tpiText, export: tpiText },
     { key: "createdBy", label: "Raised By", render: (s) => `${dash(s.createdBy)} · ${date(s.createdOn)}` },
+    // The proceeds' receipt, where a sale has one (To Settle, Completed).
+    ...(["settle", "done"].includes(view)
+      ? [
+          {
+            key: "receipt",
+            label: "Receipt",
+            render: (s) => {
+              const r = receiptOf(data?.receipts, s);
+              if (!r) return s.status === "05" ? <StatusBadge tone="amber">Not yet made</StatusBadge> : "—";
+              return (
+                <span>
+                  {unpad(r.srNo)} {!r.missing && <StatusBadge tone={RECEIPT_STEP[r.status]?.tone}>{r.status}</StatusBadge>}
+                </span>
+              );
+            },
+            export: (s) => receiptOf(data?.receipts, s)?.srNo || "",
+          },
+        ]
+      : []),
   ];
   return (
-    <div className="rc-workflow">
-      <div className="ra-tabs-row">
-        <Tabs
-          items={Object.entries(VIEWS).map(([k, v]) => [k, <>{v.title}<span className="ra-count">{count(k)}</span></>])}
-          active={view}
-          onSelect={setView}
-        />
-        <span className="sl-tools">
-          <select aria-label="Co. Code" value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
+    <div className="rc-workflow sl-page">
+      <header className="sl-head">
+        <div>
+          <h2>{STAGES[stage].title}</h2>
+          <p>{STAGES[stage].subtitle}</p>
+        </div>
+        <Button secondary small onClick={() => run("sync", () => syncSales(companyCode))} loading={busy === "sync"} tip="Copy TPI's Transferred / Sold / Rejected into SAP">
+          <RefreshCw size={13} /> Update from TPI
+        </Button>
+      </header>
+      <aside className="sl-side">
+        <label className="sl-company">
+          <span>Company Code</span>
+          <select value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
             {(companies.length ? companies : [{ code: DEFAULT_COMPANY_CODE }]).map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name ? `${c.code} - ${c.name}` : c.code}
               </option>
             ))}
           </select>
-          <Button secondary small onClick={() => run("sync", () => syncSales(companyCode))} loading={busy === "sync"} tip="Copy TPI's Transferred / Sold / Rejected into SAP">
-            <RefreshCw size={13} /> Update from TPI
-          </Button>
-        </span>
-      </div>
+        </label>
+        <div className="sl-stages" role="tablist" aria-label="Stage">
+          {Object.entries(STAGES).map(([k, st]) => (
+            <button key={k} type="button" role="tab" aria-selected={stage === k} className={stage === k ? "active" : ""} onClick={() => stage !== k && setView(st.views[0])}>
+              {st.label}
+              {stageCount(k) > 0 && <span className="ra-count">{stageCount(k)}</span>}
+            </button>
+          ))}
+        </div>
+        <nav className="sl-views" aria-label={STAGES[stage].title}>
+          {STAGES[stage].views.map((k) => (
+            <button key={k} type="button" aria-current={view === k ? "page" : undefined} className={view === k ? "active" : ""} onClick={() => setView(k)}>
+              <span>
+                {VIEWS[k].title}
+                {VIEWS[k].hint && <small>{VIEWS[k].hint}</small>}
+              </span>
+              <span className="ra-count">{count(k)}</span>
+            </button>
+          ))}
+        </nav>
+      </aside>
       <Panel
-        className="rc-card"
+        className="rc-card sl-main"
         title={VIEWS[view].title}
-        subtitle={
-          ["ready", "saleTodo", "saleProgress", "settle"].includes(view)
-            ? "Collateral Sale: once the shares are in the lender's demat, the maker initiates the sale, a checker approves it and TPI has the broker sell them. Sold sales are settled here."
-            : "Collateral Invocation: sale requests raised from Limit Monitoring's Authority to Sell. A checker's approval sends TPI the change of account holder (the shares move to the lender's demat)."
-        }
         action={
           <Button secondary small onClick={load}>
             Refresh
@@ -170,6 +238,11 @@ export function SalePage() {
       {open && (
         <SaleView
           sale={open}
+          receipt={receiptOf(data?.receipts, open)}
+          onOpenReceipt={(r) => {
+            setOpen(null);
+            setModal({ type: "receipt", id: r.id });
+          }}
           checker={checker}
           maker={maker}
           busy={!!busy}
@@ -221,7 +294,7 @@ export function SalePage() {
 
 /* One sale request: the customer, the facility's figures, each line (the checker sets the approved
    units of a Raised one), TPI's transfer and sale order; the step its status waits on. */
-function SaleView({ sale: s, checker, maker, busy, onClose, onApprove, onReject, onSettle, onInitiate, onApproveSale }) {
+function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClose, onApprove, onReject, onSettle, onInitiate, onApproveSale }) {
   const customer = useCustomerDetails(s.customerNo);
   const decides = checker && s.status === "01";
   const retry = checker && s.status === "02";
@@ -256,7 +329,8 @@ function SaleView({ sale: s, checker, maker, busy, onClose, onApprove, onReject,
   );
   const [contractNote, setContractNote] = useState(() => sold.find((l) => l.contractNote)?.contractNote || "");
   // The proceeds' receipt (T007 SrNo), optional: empty leaves T019's ReceiptSrNo empty.
-  const [receiptSrNo, setReceiptSrNo] = useState("");
+  // The receipt LAS made from TPI's payment, when it has one.
+  const [receiptSrNo, setReceiptSrNo] = useState(() => (/[1-9]/.test(s.receiptSrNo || "") ? String(s.receiptSrNo).replace(/^0+/, "") : ""));
   const [settlementDate, setSettlementDate] = useState(() => sold.find((l) => l.settlementDate && !/^0+$/.test(l.settlementDate.replace(/-/g, "")))?.settlementDate || new Date().toISOString().slice(0, 10));
   const settleBad = sold.some((l) => {
     const x = sale[l.lineNum] || {};
@@ -370,6 +444,33 @@ function SaleView({ sale: s, checker, maker, busy, onClose, onApprove, onReject,
           <p className="notice info" role="note">
             The maker asks to sell every transferred share. Approve sends the sale order to TPI; Reject returns it to the maker.
           </p>
+        )}
+        {/* The proceeds' receipt: where it is, and the button to the next step. */}
+        {s.status === "05" && (
+          <section className="sl-receipt" aria-label="Proceeds' receipt">
+            <div>
+              <h4>Proceeds' receipt</h4>
+              {!receipt ? (
+                <p className="panel-note">
+                  No receipt yet. LAS makes it from TPI's payment (UTR) on <b>Update from TPI</b>; if it still isn't here, TPI has not given a valid UTR.
+                </p>
+              ) : receipt.missing ? (
+                <p className="panel-note">Receipt {unpad(receipt.srNo)} is in SAP but not loaded here yet. Refresh the page to see its status.</p>
+              ) : (
+                <p className="panel-note">
+                  Receipt <b>{unpad(receipt.srNo)}</b> · ₹ {num(receipt.amount)} · UTR {receipt.utrNo} ·{" "}
+                  <StatusBadge tone={RECEIPT_STEP[receipt.status]?.tone}>{RECEIPT_STEP[receipt.status]?.text || receipt.status}</StatusBadge>
+                  {receipt.status === "Pending" && !checker && " A checker approves it."}
+                  {receipt.status === "Approved" && " Allocate it on Receipt Allocation; if nothing on the sanction is due yet, use Prepayment to reduce the principal with it."}
+                </p>
+              )}
+            </div>
+            {receipt && !receipt.missing && (
+              <Button secondary={receipt.status !== "Pending" || !checker} onClick={() => onOpenReceipt(receipt)}>
+                {receipt.status === "Pending" && checker ? "Approve Receipt" : "View Receipt"}
+              </Button>
+            )}
+          </section>
         )}
         {settles && (
           <section className="sl-settle" aria-label="Settlement">

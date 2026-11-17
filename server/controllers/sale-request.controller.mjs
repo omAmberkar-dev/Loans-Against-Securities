@@ -15,6 +15,10 @@
  *   POST /api/sap/sale-request/initiate-sale      maker: { companyCode, saleReqNo, remarks } → 09 Sale Raised
  *   POST /api/sap/sale-request/approve-sale       checker: → TPI sale order (every transferred share) → 10
  *   POST /api/sap/sale-request/reject-sale        checker: { remarks } → back to 04, the maker may initiate again
+ *                                                 TPI is the broker (human, 2026-11-17): with its Sold it
+ *                                                 gives the proceeds' UTR, and the sync makes the receipt
+ *                                                 (T007, purpose 04, sanction level, Pending for the
+ *                                                 receipt checker) and writes its number to ReceiptSrNo
  *   POST /api/sap/sale-request/settle             checker: { companyCode, saleReqNo, contractNote,
  *                                                 settlementDate, receiptSrNo, lines: [{ lineNum, soldQty,
  *                                                 saleRate, charges }] } on a Sold (05) request (TPI's
@@ -32,6 +36,10 @@ import { sendJson } from "../http/response.mjs";
 import { sapLasSanctionService, sapService } from "../integrations/sap/customer.mjs";
 import { COLLATERAL_CURRENCY, collateralLinePath, readCollateralLines, updateLasSanction } from "../integrations/sap/loan-sanction.mjs";
 import { odataErrorMessage, sapRequest } from "../integrations/sap/client.mjs";
+import { LAS_RECEIPT_SET, buildReceiptPayload, productTypeOf, readReceiptRows } from "../integrations/sap/receipt.mjs";
+import { REJECTED_STATUS } from "../integrations/sap/loan-sanction.mjs";
+import { UTR_TYPES } from "../services/receipts.mjs";
+import { normalizeUtr, utrProblem } from "../services/utr-rules.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import {
   SALE_STATUS,
@@ -256,8 +264,71 @@ export async function postSaleSync({ req, res, user }) {
       user.username,
     );
     changed.push(`${s.saleReqNo} → ${sold ? "Sold" : "Sale Rejected (back to Transferred)"}`);
+    if (sold) await receiptInto(s, o, changed);
+  }
+  // A Sold sale whose receipt was not made by an earlier sync (TPI's UTR missing then, or SAP failed).
+  for (const s of sales.filter((x) => x.status === SALE_STATUS.sold && !/[1-9]/.test(x.receiptSrNo))) {
+    const o = saleOrderOf(orders, companyCode, s.saleReqNo);
+    if (o?.status === SALE_ORDER_STATUS.sold) await receiptInto(s, o, changed);
   }
   return sendJson(res, 200, { ok: true, changed, message: changed.length ? `Updated from TPI: ${changed.join(", ")}.` : "Nothing new from TPI." });
+}
+
+/* The proceeds' receipt made and written to the sale's ReceiptSrNo; a failure is reported in `changed`
+   (the sale stays Sold; the next sync tries again). */
+async function receiptInto(sale, order, changed) {
+  try {
+    const srNo = await proceedsReceipt(sale, order);
+    await updateSaleRequest(service(), sale.companyCode, sale.saleReqNo, { ReceiptSrNo: srNo.replace(/\D/g, "").padStart(8, "0").slice(-8) }, "TPI");
+    changed.push(`${sale.saleReqNo}: proceeds' receipt ${unpad(srNo)} (Pending, for the receipt checker)`);
+  } catch (e) {
+    changed.push(`${sale.saleReqNo}: no receipt yet (${e.message})`);
+  }
+}
+
+/*
+ * The receipt of a Sold sale's net proceeds (human, 2026-11-17: TPI is the broker, and "when the sale is
+ * done the TPI responds with the update and in LAS i will get the response with the reciept"): T007,
+ * the sanction's (no disbursement: allocation spreads it over the sanction's dues), purpose 04 Asset
+ * Sold, TPI's UTR and payment date, created by "TPI" and Pending, so a receipt checker approves it as any
+ * receipt. One UTR, one receipt: a receipt SAP already holds with that UTR (not rejected) is the one.
+ * Returns its SrNo.
+ */
+async function proceedsReceipt(sale, order) {
+  const utrType = text(order.utrType),
+    utrNo = normalizeUtr(order.utrNo);
+  if (!utrNo) throw new DomainError("TPI has not given the payment's UTR.", 422);
+  if (!UTR_TYPES.some((t) => t.value === utrType)) throw new DomainError(`TPI's UTR type "${utrType}" is not one LAS knows (${UTR_TYPES.map((t) => t.value).join(", ")}).`, 422);
+  const bad = utrProblem(utrType, utrNo);
+  if (bad) throw new DomainError(`TPI's UTR ${utrNo}: ${bad}`, 422);
+  const amount = Math.round(order.lines.filter((l) => l.status === SALE_ORDER_STATUS.sold).reduce((t, l) => t + (Number(l.netAmount) || 0), 0) * 100) / 100;
+  if (!(amount > 0)) throw new DomainError("TPI's sold lines have no net amount.", 422);
+  const receipts = sapService("lasReceipt");
+  const held = (await readReceiptRows(receipts)).find(
+    (r) => text(r.CompanyCode) === sale.companyCode && normalizeUtr(r.UtrNo) === utrNo && text(r.Zstatus) !== REJECTED_STATUS,
+  );
+  if (held) return text(held.SrNo);
+  const s = await loadWorkspace();
+  const p = s.proposals.find((x) => x.companyCode === sale.companyCode && unpad(x.sapSrNo) === unpad(sale.srNo));
+  if (!p?.sanctionNo) throw new DomainError(`SAP holds no LAS sanction with Request Id ${unpad(sale.srNo)}.`, 404);
+  const body = buildReceiptPayload(
+    {
+      companyCode: sale.companyCode,
+      customerCode: p.partner,
+      sanctionNo: String(p.sanctionNo),
+      date: order.paymentDate || order.settlementDate || new Date().toISOString().slice(0, 10),
+      utrType,
+      utrNo,
+      purpose: "04",
+      amount,
+      createdBy: "TPI",
+    },
+    { productType: productTypeOf(receipts), currency: p.currency || "INR" },
+  );
+  const res = await sapRequest(receipts, "POST", LAS_RECEIPT_SET, "", body);
+  const srNo = text(res.body?.SrNo);
+  if ((res.status === 201 || res.status === 200) && srNo) return srNo;
+  throw new DomainError(`SAP did not save the receipt (UTR ${utrNo}): ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
 }
 
 /* A sale request in the state asked, else a DomainError. */

@@ -2221,3 +2221,155 @@
 .sl-net b {
   color: var(--blue);
 }
+
+/* Sale of Securities (SalePage.jsx): a header across the top, the company code, the two stages and
+   the stage's views on the left, the list on the right (human, 2026-11-17). */
+.sl-page {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-areas: "head head" "side main";
+  gap: 14px;
+  align-items: start;
+}
+.sl-head {
+  grid-area: head;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.sl-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.sl-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.sl-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sl-main {
+  grid-area: main;
+  min-width: 0;
+}
+.sl-company {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.sl-company select {
+  height: var(--control-height-sm);
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.sl-stages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--sunk);
+}
+.sl-stages button,
+.sl-views button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.sl-stages button {
+  justify-content: center;
+  padding: 6px 8px;
+  font-weight: 600;
+}
+.sl-stages button.active {
+  background: var(--surface);
+  color: var(--blue);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.sl-views {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.sl-views button {
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+}
+.sl-views button small {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.sl-views button:hover {
+  background: var(--sunk);
+}
+.sl-views button.active {
+  background: var(--primary-soft);
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .sl-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "side" "main";
+  }
+  .sl-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+/* The Sale page's list title without the blue accent bar (human, 2026-11-17). */
+.sl-main > .panel-head h3::before {
+  content: none;
+}
+/* A sold sale's proceeds' receipt: its state, and the button to it. */
+.sl-receipt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunk);
+}
+.sl-receipt h4 {
+  margin: 0 0 4px;
+}
+.sl-receipt .panel-note {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .sl-receipt {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

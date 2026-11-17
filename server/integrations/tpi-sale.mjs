@@ -65,6 +65,9 @@ export const saleOrderFromTpi = (r) => ({
   brokerRef: text(r?.BrokerRef),
   contractNote: text(r?.ContractNote),
   settlementDate: text(r?.SettlementDate).slice(0, 10),
+  utrType: text(r?.UtrType).toUpperCase(),
+  utrNo: text(r?.UtrNo).toUpperCase(),
+  paymentDate: text(r?.PaymentDate).slice(0, 10),
   rejectReason: text(r?.RejectReason),
   updatedAt: text(r?.UpdatedAt),
   lines: (Array.isArray(r?.Collateral) ? r.Collateral : []).map((l) => ({

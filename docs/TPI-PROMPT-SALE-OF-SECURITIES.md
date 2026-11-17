@@ -3,6 +3,10 @@
 > Prompt for the **FS-TPI-App** repository (branch adil-dev). Paste it to the coding assistant, or give it
 > to the TPI team as is. Written by LAS on 2026-11-17, after reading the repository as it stands.
 > Follows the Transfer Ownership work (`docs/NSDL-OWNERSHIP-TRANSFER-PLAN.md`, `server/ownership.mjs`).
+>
+> **Changed 2026-11-17:** TPI itself is the broker, and returns the proceeds' payment (UTR), from which LAS
+> creates the receipt. Section 1's broker lookup in `demat_details` no longer applies; see
+> `docs/TPI-PROMPT-SALE-TPI-AS-BROKER.md`.
 
 ## 0. Where we are
 

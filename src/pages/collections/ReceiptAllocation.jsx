@@ -379,6 +379,8 @@ export function ReceiptAllocation() {
       date: r.date,
       // What it has left: the invoice check looks only at the dues it reaches.
       amount: r.remaining,
+      // Sale proceeds (04) are not held to the invoice check (allocation-queue.mjs invoiceChecked).
+      purpose: r.purpose,
     };
   }
   /* The receipts' allocation as SAP will post it, oldest receipt first (SAP's order), each against

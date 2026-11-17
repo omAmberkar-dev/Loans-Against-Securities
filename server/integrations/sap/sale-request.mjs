@@ -219,7 +219,10 @@ export async function updateSaleLine(service, companyCode, saleReqNo, lineNum, f
   const path = saleLinePath(companyCode, saleReqNo, lineNum);
   const read = await sapRequest(service, "GET", path);
   if (read.status !== 200) throw new DomainError(`SAP did not return line ${lineNum} of sale request ${saleReqNo}: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`, read.status === 502 ? 503 : 502);
-  const res = await sapRequest(service, "PATCH", path, "", fields, { "if-match": read.body?.["@odata.etag"] || "*" });
+  // An amount (CURR) goes with its currency: SAP refuses "Charges" etc. without "Currency" in the same PATCH.
+  const amounts = ["Price", "SaleRate", "GrossAmount", "Charges", "NetAmount"].some((k) => k in fields);
+  const body = amounts && !fields.Currency ? { ...fields, Currency: text(read.body?.Currency) || "INR" } : fields;
+  const res = await sapRequest(service, "PATCH", path, "", body, { "if-match": read.body?.["@odata.etag"] || "*" });
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not update line ${lineNum} of sale request ${saleReqNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 412 ? 409 : 502);
 }

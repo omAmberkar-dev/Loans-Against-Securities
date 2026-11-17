@@ -43,13 +43,32 @@ const byCustomer = (a, b) =>
 /* The comparator SAP pays a receipt of this basis in ("sanction" | "customer"). */
 export const queueOrder = (basis) => (basis === "sanction" ? bySanction : byCustomer);
 
-/* The receipt's eligible dues as of the allocation date, in the order SAP pays them. */
+/* The receipt's eligible dues as of the allocation date, in the order SAP pays them. Sale proceeds
+   (purpose 04) take the sanction's open dues whatever their pay date (human, 2026-11-17: "if the
+   Purpose is AssetSold/reposold it would allow me to allocate and for others it wont"): the sale
+   recovers the loan, due or not; allocation.mjs then asks SAP as of the last pay date they reach. */
 export function queueFor(receipt, flows, asOf = receipt.date) {
   const basis = basisOf(receipt);
   const inScope = basis === "sanction" ? (f) => un(f.sanctionNo) === un(receipt.sanctionNo) : (f) => un(f.customer) === un(receipt.customer);
+  const anyDate = !invoiceChecked(receipt);
   return flows
-    .filter((f) => f.companyCode === receipt.companyCode && Number(f.priority) > 0 && String(f.payDate) <= String(asOf) && paise(f.remaining) > 0 && inScope(f))
+    .filter((f) => f.companyCode === receipt.companyCode && Number(f.priority) > 0 && (anyDate || String(f.payDate) <= String(asOf)) && paise(f.remaining) > 0 && inScope(f))
     .sort(basis === "sanction" ? bySanction : byCustomer);
+}
+
+/* The allocation date SAP is asked with: the date chosen; for sale proceeds, the pay date of the last
+   due their amount reaches when that is later (SAP pays dues on or before the date it is given). */
+export function sapAllocationDate(receipt, flows, asOf) {
+  if (invoiceChecked(receipt)) return asOf;
+  const amount = paise(receipt.amount);
+  let ahead = 0,
+    last = String(asOf);
+  for (const f of queueFor(receipt, flows, asOf)) {
+    if (amount > 0 && ahead >= amount) break;
+    if (String(f.payDate) > last) last = String(f.payDate);
+    ahead += paise(f.remaining);
+  }
+  return last;
 }
 
 /*
@@ -59,8 +78,14 @@ export function queueFor(receipt, flows, asOf = receipt.date) {
  * on a due (allocation.mjs withInvoiced): true, false, or null when SAP's flows could not be read
  * (counted as not invoiced: it cannot be confirmed); a due without the field is not checked.
  * receipt.amount: what it has left (rupees); none checks the whole queue.
+ * Not checked for the proceeds of a sale of collateral (purpose 04 Asset Sold/Repo Sale; human,
+ * 2026-11-17: "its not a due its other than due which is sale of the collateral"): it recovers the
+ * loan whatever is invoiced, so it pays the queue as SAP orders it.
  */
+export const SALE_PROCEEDS_PURPOSE = "04";
+export const invoiceChecked = (receipt) => String(receipt?.purpose ?? "").trim() !== SALE_PROCEEDS_PURPOSE;
 export function uninvoicedDue(receipt, flows, asOf = receipt.date) {
+  if (!invoiceChecked(receipt)) return null;
   const amount = paise(receipt.amount);
   let ahead = 0;
   for (const f of queueFor(receipt, flows, asOf)) {
@@ -77,7 +102,11 @@ export const uninvoicedText = (f) =>
 /* Why a receipt cannot be allocated as of the date, or "". */
 export function blockReason(receipt, flows, asOf = receipt.date) {
   if (String(receipt.date) > String(asOf)) return "Receipt dated after the allocation date";
-  if (!queueFor(receipt, flows, asOf).length) return "No open dues on or before the allocation date";
+  if (!queueFor(receipt, flows, asOf).length)
+    // Sale proceeds with nothing due yet reduce the principal: the Prepayment screen takes them.
+    return invoiceChecked(receipt)
+      ? "No open dues on or before the allocation date"
+      : "No open dues on the sanction: use Prepayment to reduce the principal with these sale proceeds";
   const due = uninvoicedDue(receipt, flows, asOf);
   return due ? uninvoicedText(due) : "";
 }

@@ -13,7 +13,7 @@
  *     interestCalc, monthEnd }) → Uint8Array
  */
 import { clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
-import { amount, dMonY, dmy } from "../../modals/details/sanctionMemo.js";
+import { SIGN_HEIGHT, amount, dMonY, dmy, signatureBlocks, signer } from "../../modals/details/sanctionMemo.js";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, labelOf, monthEndLabel } from "./drawdownCodes.js";
 
 const L = 30,
@@ -55,6 +55,11 @@ export function drawdownMemoOf(d, { productTypeName = "", today = "" } = {}) {
     frequency: labelOf(FREQUENCIES, d.frequency || ""),
     interestCalc: labelOf(CALC_METHODS, d.interestCalc || ""),
     monthEnd: monthEndLabel(d.monthEnd || ""),
+    // The maker and when it was raised; when it was approved, where known (who approved, SAP does not say).
+    signOff: {
+      prepared: signer(d.maker || d.createdBy, d.createdOn || d.createdAt),
+      approved: signer("", d.status === "Approved" ? d.decidedOn : ""),
+    },
   };
 }
 /*
@@ -78,6 +83,10 @@ export const drawdownOfRequest = (r, p) => ({
   frequency: r.terms?.frequency || "",
   interestCalc: r.terms?.interestCalc || "",
   monthEnd: r.terms?.monthEnd || "",
+  // For the sign-off.
+  createdBy: r.createdBy || "",
+  createdAt: r.createdAt || "",
+  decidedOn: r.decidedOn || "",
 });
 /* The file's name: the Drawdown No once approved, else the Drawdown Request No. */
 export const drawdownMemoFileName = (m) => `Drawdown_Memo_${m.drawdownNo || `Request_${m.requestNo || "draft"}`}.pdf`;
@@ -155,15 +164,11 @@ export function drawdownMemoPdf(m) {
   y += 22;
   for (const t of TERMS) paragraph(t);
 
-  // The three signatures, left blank to sign: as low as the sanction memo's, kept on the page.
-  const sign = Math.min(Math.max(y + 150, 700), doc.height - 52);
-  [
-    [L + (R - L) / 6, "Prepared By"],
-    [L + (R - L) / 2, "Reviewed By"],
-    [L + (5 * (R - L)) / 6, "Approved By"],
-  ].forEach(([x, by]) => {
-    doc.text(x, sign, "Name of Authority", { align: "center" });
-    doc.text(x, sign + 15, by, { font: "F2", align: "center" });
-  });
+  // The sign-off blocks, to complete by hand: on a page of their own when this one is full.
+  if (y + 40 + SIGN_HEIGHT > doc.height - 30) {
+    doc.page();
+    y = 40;
+  }
+  signatureBlocks(doc, Math.min(Math.max(y + 40, 690), doc.height - 30 - SIGN_HEIGHT), m.signOff);
   return doc.bytes();
 }

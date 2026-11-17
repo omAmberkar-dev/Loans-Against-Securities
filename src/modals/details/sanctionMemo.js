@@ -23,6 +23,42 @@ const iso = /^(\d{4})-(\d{2})-(\d{2})/;
    2026-10-29: DD/MM/YYYY across the application, its memos included). */
 export const dmy = (v) => (iso.test(v || "") ? v.replace(iso, "$3-$2-$1").slice(0, 10) : "");
 export const dMonY = dmy;
+
+/*
+ * The memos' sign-off (human, 2026-11-17, "A. Fill-in blocks"): Prepared By, Reviewed By and
+ * Approved By, each with Name, Designation, Date and Signature lines to complete by hand. What LAS
+ * knows is printed on its line: the maker and the creation date under Prepared By, the approval date
+ * under Approved By. SAP's technical user (FS_DEV, "SAP") is not a person, so it is never printed.
+ *   signer(name, date) → { name, date }   (date "YYYY-MM-DD" or "")
+ */
+const technicalUser = (u) => !String(u ?? "").trim() || /^(FS_|SAP$)/i.test(String(u).trim());
+export const signer = (name, date) => ({ name: technicalUser(name) ? "" : String(name).trim(), date: dmy(date || "") });
+export const SIGN_HEIGHT = 112;
+export function signatureBlocks(doc, top, { prepared = {}, reviewed = {}, approved = {} } = {}) {
+  const w = (R - L) / 3;
+  [
+    ["Prepared By", prepared],
+    ["Reviewed By", reviewed],
+    ["Approved By", approved],
+  ].forEach(([title, s], i) => {
+    const x = L + i * w + 4,
+      right = L + (i + 1) * w - 12,
+      vx = x + 60;
+    doc.text(x, top, title, { font: "F2", size: 10 });
+    doc.line(x, top + 5, right, top + 5, { rgb: [0.6, 0.6, 0.6] });
+    [
+      ["Name", s.name],
+      ["Designation", s.designation],
+      ["Date", s.date],
+      ["Signature", ""],
+    ].forEach(([label, v], j) => {
+      const at = top + 26 + j * 22;
+      doc.text(x, at, `${label}:`, { size: 9 });
+      if (v) doc.text(vx + 2, at - 1, clip(v, right - vx - 2, "F1", 9), { size: 9 });
+      doc.line(vx, at + 3, right, at + 3);
+    });
+  });
+}
 export const amount = (v) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
 
 const units = (v) => (v == null ? "-" : new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(Number(v) || 0));
@@ -86,6 +122,8 @@ export function memoOf(p, { productName = "", productTypeName = "", today = "", 
     additionalRate: p.penalCharges ?? "",
     collateral,
     collateralTotals: collateralTotals(collateral),
+    // The maker and when it was raised; when it was approved (who approved, SAP does not say).
+    signOff: { prepared: signer(p.createdBy, p.createdAt), approved: signer("", p.approvedOn) },
   };
 }
 /*
@@ -108,6 +146,10 @@ export const applicationOfSanction = (s, p) => ({
   penalCharges: s.PenalCharges,
   // The application's collateral lines (SAP's T003), for the memo's Collateral Details.
   collateralLines: p?.collateralLines || [],
+  // For the sign-off: the maker and the dates (sap-loan-sanction sanctionRecords).
+  createdBy: s.CreatedBy || p?.createdBy || "",
+  createdAt: s.CreatedOn || p?.createdAt || "",
+  approvedOn: s.ApprovedOn || p?.approvedOn || "",
 });
 /* The file's name: the Sanction No once approved, else the Request Id */
 export const memoFileName = (m) => `Sanction_Memo_${m.sanctionNo || `Request_${m.requestNo || "draft"}`}.pdf`;
@@ -223,19 +265,11 @@ export function sanctionMemoPdf(m) {
   y += 22;
   for (const t of TERMS) paragraph(t);
 
-  // The three signatures, left blank to sign: on a page of their own when this one is full.
-  if (y + 60 > 800) {
+  // The sign-off blocks, to complete by hand: on a page of their own when this one is full.
+  if (y + 40 + SIGN_HEIGHT > 810) {
     doc.page();
     y = 40;
   }
-  const sign = Math.min(Math.max(y + 60, 700), 800);
-  [
-    [L + (R - L) / 6, "Prepared By"],
-    [L + (R - L) / 2, "Reviewed By"],
-    [L + (5 * (R - L)) / 6, "Approved By"],
-  ].forEach(([x, by]) => {
-    doc.text(x, sign, "Name of Authority", { align: "center" });
-    doc.text(x, sign + 15, by, { font: "F2", align: "center" });
-  });
+  signatureBlocks(doc, Math.min(Math.max(y + 40, 690), 810 - SIGN_HEIGHT), m.signOff);
   return doc.bytes();
 }

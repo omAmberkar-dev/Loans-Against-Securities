@@ -45,11 +45,6 @@ const COLS = [
     (r) => r.transactionNo || NOT_ASSIGNED,
     "link",
   ],
-  [
-    "numberingNote",
-    "Drawdown numbering",
-    (r) => (r.transactionNo ? "" : notAssignedWhy(r)),
-  ],
   ["facilityNo", "Facility No", (r) => r.facilityNo, "facility"],
   /* The sanction's Product Type and the Loan Account Number it gives (human, 2026-11-12): the
      Sanction No. for a Term Loan or a Regular line, each tranche's own Drawdown No for a Tranche
@@ -84,7 +79,14 @@ const notAssignedWhy = (r) =>
     ? "Rejected: SAP gives no Drawdown No"
     : "SAP assigns it when the checker approves";
 function DrawdownNo({ r, onDeal }) {
-  if (!r.transactionNo) return <>{NOT_ASSIGNED}</>;
+  // Why there is no number, under it (no separate column: it was blank on every numbered row).
+  if (!r.transactionNo)
+    return (
+      <>
+        {NOT_ASSIGNED}
+        <span className="ld-sub">{notAssignedWhy(r)}</span>
+      </>
+    );
   return (
     <button
       type="button"
