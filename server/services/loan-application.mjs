@@ -5,6 +5,8 @@
  */
 /* The collateral types of applications raised before the collateral master drove
    them (the seed's), still accepted from a caller that sends no collateral lines. */
+import { tenureEndDate } from "../../src/utils/format.js";
+
 export const COLLATERAL_TYPES = ["Equity Shares", "Equity MF", "Debt MF"];
 const paise = (n) => Math.round(n * 100) / 100;
 /* A line's total value: quantity × collateral value (per unit), to the paisa, as
@@ -95,9 +97,11 @@ export function collateralLinesFromMaster(lines, records, fail) {
   };
 }
 
-/* A sanction's end date when none is entered (human, 2026-11-04: "by default store the end date
-   as 31-12-2999"): the sanction form has no end date; each drawdown has its own. */
-export const SANCTION_END_DATE = "2999-12-31";
+/* A sanction's end date when none is entered: the 36th month's end from its start date (human,
+   2026-11-18; it was the open-ended 31-12-2999 before). The sanction form has no end date. */
+export const sanctionEndDate = (startDate) => tenureEndDate(startDate);
+/* The open-ended end date applications got before 2026-11-18: replaced by the default on their next edit. */
+export const OPEN_ENDED_END_DATE = "2999-12-31";
 
 /* Whole months from start to end date, the end date counted in and any part month
    rounded up: 25-09-2026 → 24-09-2029 is 36. */

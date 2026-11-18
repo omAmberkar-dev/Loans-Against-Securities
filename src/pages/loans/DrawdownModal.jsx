@@ -12,7 +12,7 @@ import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { indian } from "../../utils/amount.js";
-import { date, localDay } from "../../utils/format.js";
+import { date, localDay, tenureEndDate } from "../../utils/format.js";
 import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, INTEREST_FREQUENCY, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES, REPAYMENT_TYPE_OPTIONS, AWAITING_STRUCTURE, labelOf } from "./drawdownCodes.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
@@ -52,14 +52,19 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       /* A new drawdown starts today, or on the facility's start if that is later (as the drawdown
          form does), so the Fees & Charges Date defaults to it at once (human, 2026-11-05). */
       startDate: request?.startDate || (facility.startDate && facility.startDate > localDay() ? facility.startDate : localDay()),
-      endDate: request?.endDate || "",
+      /* A new drawdown ends at the 36th month's end from its start (human, 2026-11-18), or at the
+         facility's end when that is sooner; the maker may change it. A correction keeps its own. */
+      endDate:
+        request?.endDate ||
+        tenureEndDate(facility.startDate && facility.startDate > localDay() ? facility.startDate : localDay(), { cap: facility.endDate }),
       amountText: request ? formatDrawdownAmount(request.amount, request.currency || facility.currency) : "",
       interestCategory: optionValue(INTEREST_CATEGORIES, request?.interestCategory) || INTEREST_CATEGORIES[0].value,
       rate: request?.rate == null ? "" : String(request.rate),
       calcMethod: optionValue(CALC_METHODS, request?.interestCalc) || CALC_METHODS[0].value,
       // Always Monthly (drawdownCodes.js INTEREST_FREQUENCY), a correction too.
       frequency: INTEREST_FREQUENCY,
-      monthEnd: request?.monthEnd === "Yes" || request?.monthEnd === MONTH_END.yes,
+      // Checked for a new drawdown (human, 2026-11-18); a correction keeps its own.
+      monthEnd: request ? request.monthEnd === "Yes" || request.monthEnd === MONTH_END.yes : true,
       // No default: the maker picks one (a correction keeps its own when its Product Type allows it).
       // An inherited Product Type that allows only one (a credit line: Bullet) starts with it, as picking it would.
       repaymentType:

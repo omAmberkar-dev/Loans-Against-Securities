@@ -4,7 +4,7 @@
  */
 import { getBusinessPartners, getCompanyCodes } from "../api/endpoints.js";
 import { indian, lineValue, maxLoanAmount, parseAmount } from "../utils/amount.js";
-import { date, day, localDay } from "../utils/format.js";
+import { date, day, localDay, tenureEndDate } from "../utils/format.js";
 import {
   CollateralLines,
   collateralMaster,
@@ -236,9 +236,8 @@ export function workflowForms(workspace) {
         }),
         ]),
         /* The start date first (human, 2026-11-14): the collateral below is valued at FSDB's prices
-           of that day (CollateralLines valuationDateOf). No end date (human, 2026-11-04): SAP keeps
-           the sanction open-ended, 31-12-2999 (the server's SANCTION_END_DATE); each drawdown has
-           its own end date. */
+           of that day (CollateralLines valuationDateOf). No end date: the server sets the 36th month's
+           end from the start date (human, 2026-11-18; sanctionEndDate). Each drawdown has its own. */
         nf("startDate", "Start date", {
           type: "date",
           default: localDay(),
@@ -550,8 +549,9 @@ export function workflowForms(workspace) {
     const termsFrom = (p) => ({
       // The sanction's start date (human, 2026-11-15: a drawdown may start before today); today when it has none.
       startDate: p?.startDate || localDay(),
-      // An open-ended sanction (31-12-2999) gives the drawdown no end date: the maker enters it.
-      endDate: p?.endDate && p.endDate < "2999-12-31" ? p.endDate : "",
+      /* The 36th month's end from that start (human, 2026-11-18), or the sanction's end when sooner;
+         the maker may change it. None until a sanction is picked. */
+      endDate: p ? tenureEndDate(p.startDate || localDay(), { cap: p.endDate }) : "",
       // SAP's sanction holds no rate: then the maker enters it.
       rate: p?.rate ? `${p.rate}%` : "",
       // The sanction's frequency as SAP's code ("Monthly" → "01").
@@ -697,7 +697,8 @@ export function workflowForms(workspace) {
             { value: MONTH_END.no, label: "No" },
             { value: MONTH_END.yes, label: "Yes" },
           ],
-          default: MONTH_END.no,
+          // Checked by default (human, 2026-11-18); the maker may set it to No.
+          default: MONTH_END.yes,
         }),
         // Required, no default (human, 2026-11-06), as in the + Drawdown popup.
         // User Defined needs its own schedule grid, which only the + Drawdown popup has

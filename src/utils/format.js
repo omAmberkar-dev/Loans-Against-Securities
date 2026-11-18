@@ -56,6 +56,22 @@ export const localDay = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 /*
+ * The default tenure's end date (human, 2026-11-18: "from the start date to the 36th month end
+ * date"): the last day of the month in which the 36th month from `start` ends, i.e. start + 36
+ * months − 1 day, carried to its month end. 18-11-2026 → 30-11-2029; 01-12-2026 → 30-11-2029.
+ * A sanction's end date when none is entered, and a new drawdown's default (capped at `cap`, the
+ * sanction's end, when that is sooner). "" without a valid start.
+ */
+export const TENURE_MONTHS = 36;
+export function tenureEndDate(start, { months = TENURE_MONTHS, cap = "" } = {}) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(start ?? ""));
+  if (!m) return "";
+  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1 + months, Number(m[3]) - 1));
+  const end = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  const c = String(cap ?? "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(c) && c < end ? c : end;
+}
+/*
  * Dates are DISPLAYED as DD-MM-YYYY (human, 2026-11-03: one format across the application)
  * and stored, sent and compared as ISO YYYY-MM-DD.
  * That split is deliberate, not an oversight: the server's services compare dates as plain

@@ -30,7 +30,8 @@ import {
   COLLATERAL_TYPES,
   collateralLinesFromMaster,
   maxLoanAmount,
-  SANCTION_END_DATE,
+  OPEN_ENDED_END_DATE,
+  sanctionEndDate,
   termMonths,
 } from "../loan-application.mjs";
 /* The sanction fields the application form adds. They are optional here so a caller
@@ -148,9 +149,14 @@ function applyTermEdits(p, b, pre) {
       `Requested amount cannot exceed the max loan amount of ${p.maxLoanAmount?.toLocaleString("en-IN")}.`,
     );
   }
-  // The form has no end date (human, 2026-11-04): one never set becomes the open-ended default.
+  /* The form has no end date: the 36th month's end from the start date (human, 2026-11-18), worked
+     out again when the start date changes, and for one still open-ended (31-12-2999, before). */
   const startDate = blank(b.startDate) ? p.startDate : date(b.startDate),
-    endDate = blank(b.endDate) ? p.endDate || SANCTION_END_DATE : date(b.endDate);
+    endDate = !blank(b.endDate)
+      ? date(b.endDate)
+      : startDate && (startDate !== p.startDate || !p.endDate || p.endDate === OPEN_ENDED_END_DATE)
+        ? sanctionEndDate(startDate)
+        : p.endDate;
   check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
   if (startDate !== p.startDate || endDate !== p.endDate) {
     p.startDate = startDate;
@@ -226,10 +232,10 @@ export const applicationCommands = {
       // LAS's product record (its rate and SAP drawdown product).
       prod = find(s.products, product.productId),
       startDate = optDate(b.startDate),
-      /* The sanction form sends no end date (human, 2026-11-04): SAP keeps the open-ended
-         31-12-2999 (SANCTION_END_DATE); each drawdown has its own end date. A caller that
-         sends the tenure instead keeps it, with no end date. */
-      endDate = optDate(b.endDate) || (blank(b.tenure) ? SANCTION_END_DATE : "");
+      /* The sanction form sends no end date: it is the 36th month's end from the start date
+         (human, 2026-11-18; 31-12-2999 before). A caller that sends the tenure instead keeps it,
+         with no end date. */
+      endDate = optDate(b.endDate) || (blank(b.tenure) && startDate ? sanctionEndDate(startDate) : "");
     check(
       !startDate || !endDate || endDate >= startDate,
       "End date cannot be before the start date.",
@@ -250,8 +256,7 @@ export const applicationCommands = {
       tenure: number(
         blank(b.tenure) ? termMonths(startDate, endDate) : b.tenure,
         1,
-        // Up to 10 years, except the open-ended default's, which runs to 2999.
-        blank(b.tenure) && endDate === SANCTION_END_DATE ? termMonths(startDate, endDate) : 120,
+        120,
       ),
       frequency: b.frequency === "Quarterly" ? "Quarterly" : "Monthly",
       repayment: b.repayment === "Installment" ? "Installment" : "Bullet",
