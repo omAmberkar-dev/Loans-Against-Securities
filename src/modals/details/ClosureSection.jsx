@@ -251,7 +251,7 @@ export function ClosureSales({ p, closure }) {
         showSearch={false}
         grouping={false}
         rows={rows}
-        rowKey="lineNo"
+        rowKey={(r) => r.lineNo}
         emptyMessage="No securities on this closure."
         cols={[
           { key: "name", label: "Security", render: (r) => <b>{r.name}</b> },

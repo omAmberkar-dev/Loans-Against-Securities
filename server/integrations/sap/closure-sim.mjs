@@ -123,3 +123,8 @@ export function simulatedPledgingList(srNo, lines, now = Date.now()) {
   const status = done ? { status: "03", statusDesc: "Unpledged" } : { status: "02", statusDesc: "Pledged" };
   return { records: [{ sanctionNo: text(srNo), lines: Array.from({ length: Math.max(1, lines) }, () => ({ ...status })) }] };
 }
+
+/* CLOSURE_SIMULATION=steps (dev only): the closure rows are SAP's own (T021/T022, the real service), but the outside
+   steps named in CLOSURE_SIM_STEPS (default all four: TPI, the sale, the email, DMS) are simulated, so nothing but
+   those two tables is touched. Anything else leaves the real steps. */
+export const closureStepsOnly = (v) => String(v || "").trim().toLowerCase() === "steps";

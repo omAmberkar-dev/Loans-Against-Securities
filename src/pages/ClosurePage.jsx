@@ -17,8 +17,8 @@ import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { InitiateDialog } from "../modals/details/ClosureSection.jsx";
-import { closureOf, isOpenClosure } from "../utils/closure.js";
+import { ClosureDecision, InitiateDialog } from "../modals/details/ClosureSection.jsx";
+import { CLOSURE_STATUS, closureOf, isOpenClosure } from "../utils/closure.js";
 import { date, num } from "../utils/format.js";
 import "./collections/collections.css";
 import { Skeleton } from "../components/Skeleton.jsx";
@@ -32,7 +32,7 @@ const localToday = () => {
 const closable = (p, closures) => !!p && p.stage === 80 && !isOpenClosure(closureOf(p, closures));
 
 export function ClosurePage() {
-  const { data, maker } = useWorkspace();
+  const { checker, data, maker, setModal } = useWorkspace();
   const [keyDate, setKeyDate] = useState(localToday);
   const [reads, setReads] = useState(0);
   const [state, setState] = useState({ rows: null, loading: !!keyDate, error: "" });
@@ -67,6 +67,38 @@ export function ClosurePage() {
   useEffect(() => {
     if (target && !dialogOpen) setTarget("");
   }, [target, dialogOpen]);
+
+  /* The checker's table (human, 2026-11-18): the closures the maker initiated, waiting for the decision. An
+     Approve sends the unpledge request to TPI (the closure steps, integrations/closure-processor.mjs). */
+  const waiting = useMemo(
+    () =>
+      (data.closures || [])
+        .filter((c) => c.status === CLOSURE_STATUS.pending)
+        .map((c) => {
+          const p = data.proposals.find((x) => x.id === c.proposalId);
+          return { ...c, customerName: p?.partnerDesc || "", sanction: p?.sanction ?? null };
+        }),
+    [data.closures, data.proposals],
+  );
+  const waitingCols = [
+    { key: "sanctionNo", label: "Sanction No", link: true },
+    { key: "customerName", label: "Customer" },
+    { key: "sanction", label: "Sanctioned Amount", amount: true, total: false, render: (r) => num(r.sanction) },
+    { key: "initiatedBy", label: "Initiated By" },
+    { key: "initiatedOn", label: "Initiated On", render: (r) => date(r.initiatedOn), sortValue: (r) => r.initiatedOn },
+    { key: "remarks", label: "Remarks" },
+    {
+      key: "action",
+      label: "Decision",
+      required: true,
+      render: (r) => (
+        <span className="button-row">
+          <ClosureDecision closure={r} />
+        </span>
+      ),
+      export: () => "",
+    },
+  ];
 
   const withExcess = rows.filter((r) => r.excess > 0).length;
   const cols = [
@@ -105,6 +137,28 @@ export function ClosurePage() {
 
   return (
     <div className="rc-workflow">
+      {checker && (
+        <Panel
+          className="rc-card"
+          title="Pending Approval"
+          subtitle={`${waiting.length} ${waiting.length === 1 ? "closure" : "closures"} initiated by the maker, waiting for your decision`}
+        >
+          <Table
+            name="Closures pending approval"
+            layoutId="closure-pending"
+            cols={waitingCols}
+            rows={waiting}
+            rowKey={(r) => r.id}
+            onRow={(r) => setModal({ type: "proposal", id: r.proposalId })}
+            initialSort={[{ col: "initiatedOn", desc: true }]}
+            grouping={false}
+            units={false}
+            emptyMessage="No closure is waiting for approval."
+          />
+        </Panel>
+      )}
+      {maker && (
+      <>
       <Panel
         className="rc-card"
         title="Selection Criteria"
@@ -165,6 +219,8 @@ export function ClosurePage() {
           emptyMessage={state.loading ? "Reading from SAP…" : state.error ? "The list could not be read." : "No facility is ready for closure on this Key Date."}
         />
       </Panel>
+      </>
+      )}
 
       {dialogOpen && <InitiateDialog p={targetFacility} onClose={() => setTarget("")} />}
     </div>

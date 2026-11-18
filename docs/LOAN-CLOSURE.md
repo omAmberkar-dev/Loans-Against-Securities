@@ -127,6 +127,10 @@ simulation mode).
   unset for all). E.g. `CLOSURE_SIM_STEPS=sale,dms` runs TPI (the real `request-unpledge` and the polling of its list) and the
   customer email for real, with only the sale and DMS simulated; the email goes to the customer's address in SAP. The
   closure rows themselves are still the simulation's (`CLOSURE_SIMULATION`) while SAP's service is not answering.
+- `CLOSURE_SIMULATION=steps` (2026-11-18): the closure rows are **SAP's own** (T021/T022, through the real
+  `lasClosure` service; leave `VITE_CLOSURE_SIMULATION` off), while the outside steps named in `CLOSURE_SIM_STEPS`
+  (default all four) stay simulated: nothing leaves SAP's two tables. Verified live: Initiate, Approve and the steps wrote
+  T021 (status 01 to 05, step notes, DMS refs) and T022 (the line, its `SIM…` sale number).
 - The processor runs every `CLOSURE_POLL_SECONDS` (default 60) and at once on an Approve.
 
 ## What LAS does

@@ -34,7 +34,7 @@ import { optionalSapService, sapService } from "./sap/customer.mjs";
 import { sapStamp } from "./sap/loan-sanction.mjs";
 import { createSaleDeal } from "./sap/security-deal.mjs";
 import { today } from "../services/validation.mjs";
-import { simulatedPledgingList, simulatedRequestUnpledge } from "./sap/closure-sim.mjs";
+import { closureStepsOnly, simulatedPledgingList, simulatedRequestUnpledge } from "./sap/closure-sim.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const STEP_CODE_OF = { [STEP_STATE.pending]: STEP_CODE.pending, [STEP_STATE.running]: STEP_CODE.running, [STEP_STATE.done]: STEP_CODE.done, [STEP_STATE.failed]: STEP_CODE.failed };
@@ -207,7 +207,7 @@ export function simulatedDeps(service, steps = new Set(SIMULABLE_STEPS)) {
 
 /* The dependencies for `service`: the real ones, except what the dev simulation stands in for. */
 function liveDeps(service) {
-  return service.simulated ? simulatedDeps(service, simulatedSteps(process.env.CLOSURE_SIM_STEPS)) : realDeps(service);
+  return service.simulated || closureStepsOnly(process.env.CLOSURE_SIMULATION) ? simulatedDeps(service, simulatedSteps(process.env.CLOSURE_SIM_STEPS)) : realDeps(service);
 }
 
 /* The real dependencies. */
