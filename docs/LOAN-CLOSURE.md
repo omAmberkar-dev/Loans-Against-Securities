@@ -104,7 +104,7 @@ not available yet", or runs on the simulation below):
   "auth": "sap-ds4-las",
   "client": "100",
   "tlsVerify": false,
-  "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd_a2x/sap/zfs_sd_lasclosure/0001",
+  "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd/sap/zfs_sd_lasclosure/0001",
   "description": "ZFS_SD_LASCLOSURE (OData V4) - the loan closure and its steps"
 }
 ```

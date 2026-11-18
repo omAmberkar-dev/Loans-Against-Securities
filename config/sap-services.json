@@ -279,8 +279,8 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd_a2x/sap/zfs_sd_lasclosure/0001",
-      "description": "ZFS_SD_LASCLOSURE (OData V4) - the loan closure (LasClosure) and its security lines (LasClosureLine, _Lines): the maker's Initiate POSTs the row with its lines (SAP numbers ZclosureNo); the checker's decision and the closure steps PATCH it"
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd/sap/zfs_sd_lasclosure/0001",
+      "description": "ZFS_SD_LASCLOSURE (OData V4) - binding ZFS_SB_LASCLOSURE_O4_API is of type OData V4 - UI, so its path is srvd, not srvd_a2x as the API bindings (2026-11-18). The loan closure (LasClosure) and its security lines (LasClosureLine, _Lines): the maker's Initiate POSTs the row with its lines (SAP numbers ZclosureNo); the checker's decision and the closure steps PATCH it"
     },
     "paymentMonitor": {
       "table": "SAP standard: TRM disbursement flows (TRLV_TRANS_POS, MM1106-) with their payment request (PAYRQ). Read, plus the action InitiatePayment; no LAS table.",
