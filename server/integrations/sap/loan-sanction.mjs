@@ -39,6 +39,7 @@
  *     lines.
  */
 import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
+import { AGREEMENT_STAGE } from "../../../src/utils/sanctionAgreement.js";
 import { DomainError, command, localStamp } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
@@ -58,9 +59,28 @@ export const lasSanctionStatus = (p) =>
     ? REJECTED_STATUS
     : p.returned
       ? RETURNED_STATUS
-      : p.approvedBy
-        ? APPROVED_STATUS
-        : CREATE_STATUS;
+      : // Approved by the checker but waiting for the agreement and the pledge: still 01 (sanctionAgreement.js).
+        p.stage === AGREEMENT_STAGE
+        ? CREATE_STATUS
+        : p.approvedBy
+          ? APPROVED_STATUS
+          : CREATE_STATUS;
+
+/*
+ * The T001 field of the sanction's agreement stage (lasSanction defaults.StageProperty, "SancStage"
+ * once SAP has it: docs/abap/ZFS_LAS_WEB_T001-T015-sanction-agreement.md), or "" while SAP has none.
+ * Set, it switches the checker's Approve to the agreement flow (sanction-agreement.mjs).
+ */
+export const stagePropertyOf = (service) => String(service?.defaults?.StageProperty ?? "").trim();
+/* The agreement flow's other T001 fields, sent with the stage. */
+export const STAGE_FIELDS = { checkerApprovedBy: "CheckerApprovedBy", checkerApprovedOn: "CheckerApprovedOn", agreementSignedOn: "AgreementSignedOn", pledgedOn: "PledgedOn" };
+/* The stage and its fields of application `p`, for a T001 write: {} while SAP has no stage field. */
+export function stagePayload(p, stageProperty) {
+  if (!stageProperty) return {};
+  const out = { [stageProperty]: String(p.sancStage ?? "").trim() };
+  for (const [k, field] of Object.entries(STAGE_FIELDS)) if (p[k]) out[field] = k === "checkerApprovedBy" ? String(p[k]).slice(0, 12) : p[k];
+  return out;
+}
 
 /*
  * The checker's remarks on a decision: the rejection's reason (Status 03) or the reason for
@@ -94,10 +114,12 @@ export const lineKey = (line) => (lineNoOf(line) ? `L${lineNoOf(line).replace(/^
  * on create also CompanyCode. Status is lasSanctionStatus. Dates are only sent when set:
  * SAP has no use for an empty Edm.Date string.
  */
-export function buildLasSanctionPayload(p, { create, remarksProperty = "" }) {
+export function buildLasSanctionPayload(p, { create, remarksProperty = "", stageProperty = "" }) {
   return {
     ...(create ? { CompanyCode: p.companyCode } : {}),
     Status: lasSanctionStatus(p),
+    // The agreement stage, once SAP has its field (stagePropertyOf): never on create (blank then).
+    ...(create ? {} : stagePayload(p, stageProperty)),
     // The checker's remarks, once SAP has a field for them (remarksPropertyOf).
     ...(remarksProperty && { [remarksProperty]: String(lasSanctionRemarks(p) || "").slice(0, 255) }),
     ...(p.proposalDate ? { ProposalDate: p.proposalDate } : {}),
@@ -227,10 +249,31 @@ export async function updateLasSanction(p, service) {
   const path = lasSanctionPath(p.companyCode, p.sapSrNo);
   const etag = await etagOf(service, path);
   if (!etag) throw new DomainError(`SAP has no row for serial number ${p.sapSrNo} in company code ${p.companyCode}.`, 404);
-  const res = await sapRequest(service, "PATCH", path, "", buildLasSanctionPayload(p, { create: false, remarksProperty: remarksPropertyOf(service) }), { "if-match": etag });
+  const res = await sapRequest(
+    service,
+    "PATCH",
+    path,
+    "",
+    buildLasSanctionPayload(p, { create: false, remarksProperty: remarksPropertyOf(service), stageProperty: stagePropertyOf(service) }),
+    { "if-match": etag },
+  );
   if (res.status === 502) throw unreachable("change", res.body, "");
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not accept the change: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/*
+ * Only the given T001 fields of a saved application (the agreement stage's moves: sanction-agreement.mjs),
+ * with a fresh ETag. `fields` are SAP's names. 404 when SAP has no such row.
+ */
+export async function patchLasSanction(companyCode, srNo, fields, service) {
+  const path = lasSanctionPath(companyCode, srNo);
+  const etag = await etagOf(service, path);
+  if (!etag) throw new DomainError(`SAP has no row for serial number ${srNo} in company code ${companyCode}.`, 404);
+  const res = await sapRequest(service, "PATCH", path, "", fields, { "if-match": etag });
+  if (res.status === 502) throw unreachable("change", res.body, "");
+  if (res.status < 200 || res.status > 299)
+    throw new DomainError(`SAP did not accept the change of application ${srNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
 }
 
 /*

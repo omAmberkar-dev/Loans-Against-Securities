@@ -1,5 +1,17 @@
 # Collateral pledging (human, 2026-11-03)
 
+> **Changed 2026-11-17, once SAP has T001 SancStage** (`lasSanction.defaults.StageProperty`; see
+> docs/LAS-PROMPT-SANCTION-AGREEMENT.md and `src/utils/sanctionAgreement.js`). Pledging no longer
+> comes before the checker:
+>
+> 1. The checker approves on the Dossier.
+> 2. The customer signs the agreement.
+> 3. LAS initiates pledging when it receives the signed agreement. A retry is the job's, or the
+>    maker's Initiate Pledging at SancStage 20.
+> 4. The facility is created after TPI pledges (`server/integrations/sanction-pipeline.mjs`).
+>
+> While `StageProperty` is blank, the flow below applies unchanged.
+
 A stage between the Sanction Maker and the Sanction Checker:
 
     Sanction Maker  →  Collateral Pledging (TPI)  →  Sanction Checker

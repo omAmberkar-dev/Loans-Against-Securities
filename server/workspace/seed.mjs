@@ -16,6 +16,8 @@ export const PLEDGE_FINAL = pledgeStages.length - 1;
 export const stages = {
   10: "Application created",
   20: "Credit assessment",
+  // Approved by the checker, waiting for the customer's signed agreement and TPI's pledge (src/utils/sanctionAgreement.js).
+  25: "Agreement & pledging",
   30: "Sanction approval",
   31: "Fee collection",
   40: "KYC checks",

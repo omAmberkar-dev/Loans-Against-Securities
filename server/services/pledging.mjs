@@ -11,6 +11,7 @@
 import { alphaOut } from "../../src/utils/sapNumber.js";
 import { keyOfRecord, pledgingKey, pledgingOf } from "../../src/utils/pledging.js";
 import { DomainError } from "./errors.mjs";
+import { SANC_STAGE, awaitingAgreement } from "../../src/utils/sanctionAgreement.js";
 import { buildTpiCollateralRequest } from "./tpi-collateral.mjs";
 
 /* The checker's decisions on a pending application (command.controller.mjs refuses each one
@@ -31,9 +32,18 @@ export function buildPledgingRequest(p, options = {}) {
   return buildTpiCollateralRequest(p, { ...options, ...pledgingBodyOptions(p) });
 }
 
-/* Why application `p` may not be initiated now ("" when it may). */
-export function initiateRefusal(p) {
+/* Why application `p` may not be initiated now ("" when it may). In the agreement flow (human,
+   2026-11-17; `agreementFlow`) only once the customer has signed the agreement (SancStage 20). */
+export function initiateRefusal(p, { agreementFlow = false } = {}) {
   if (!p) return "";
+  if (awaitingAgreement(p))
+    return p.sancStage === SANC_STAGE.signed
+      ? ""
+      : p.sancStage === SANC_STAGE.offered
+        ? `Application ${requestId(p)} waits for the customer's signed agreement; its collateral is pledged after that.`
+        : `Application ${requestId(p)} is already pledged.`;
+  if (agreementFlow)
+    return `Collateral of application ${requestId(p)} is pledged once the checker has approved it and the customer has signed the agreement.`;
   if (p.returned) return `Application ${requestId(p)} was pushed back to the maker: resubmit it first.`;
   if (!awaitingChecker(p)) return `Only an application waiting for the checker's approval can be initiated for pledging; ${requestId(p)} is not.`;
   return "";

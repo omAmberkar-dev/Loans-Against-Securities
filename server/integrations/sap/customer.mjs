@@ -9,6 +9,8 @@ import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, editDrawdownRow, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
 import { approveApplication } from "./facility.mjs";
+import { agreementFlowOn, offerAgreement, recordSignature, withdrawAgreement } from "./sanction-agreement.mjs";
+import { base64ToBytes } from "../../../src/utils/sanctionAgreement.js";
 import { createApplicationSanction, deleteApplicationSanction, deleteLasSanction, updateApplicationLines } from "./loan-sanction.mjs";
 import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow, updateFeeRow } from "./fee-register.mjs";
 import { feesOf } from "../../services/fees.mjs";
@@ -447,6 +449,36 @@ async function saveFee(fees, row, undo, configPath) {
   }
 }
 
+/* The SAP services the facility's creation calls (facility.mjs approveApplication): the checker's
+   Approve in the old flow, LAS's job after the pledge in the agreement flow (sanction-pipeline.mjs). */
+export function approvalServices(configPath) {
+  return {
+    // The borrower's Treasury role (TR0151), given before its deals when it lacks it.
+    bp: sapService("bp", configPath),
+    securityDeal: sapService("trmSecDeal", configPath),
+    facility: sapFacilityService(configPath),
+    lasSanction: sapLasSanctionService(configPath),
+    // Only looked up when there is a fee to post: an approval without fees needs none.
+    get dealItem() {
+      return sapService("trmDealItem", configPath);
+    },
+    get feeRegister() {
+      return sapService("lasFee", configPath);
+    },
+  };
+}
+/* The SAP services of the agreement flow (sanction-agreement.mjs). */
+export function agreementServices(configPath) {
+  return {
+    lasSanction: sapLasSanctionService(configPath),
+    documents: sapService("lasSanctionDoc", configPath),
+    dms: sapService("lasDms", configPath),
+    // SAP's names of the document types (DMS category C65).
+    docTypes: sapService("lasDocTypes", configPath),
+    bp: sapService("bp", configPath),
+  };
+}
+
 /* `beforeSave` (optional): proposalCreate's last check before SAP is written, given the save's
    `pre`; a refusal refuses the save, and what it resolves with is returned as pre.pledgingDraft
    (Save and Initiate Pledging, controllers/pledging.controller.mjs pledgingPreflight). */
@@ -682,23 +714,28 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     // Stage 30, or the checker's Approve from stage 10 or 20 (proposalAdvance's b.approve).
     const stage = s.proposals.find((p) => p.id === b.id)?.stage;
     if (!(stage === 30 || (b.approve === true && [10, 20].includes(stage)))) return undefined;
+    /* The agreement flow (human, 2026-11-17), once SAP's T001 has SancStage: the checker's Approve
+       offers the customer the agreement; the facility follows the signature and the pledge
+       (sanction-agreement.mjs, sanction-pipeline.mjs). */
+    if (agreementFlowOn(sapLasSanctionService(configPath))) return await offerAgreement(s, u, b, agreementServices(configPath));
     const service = sapFacilityService(configPath);
     if (!service) return undefined;
     // SecurityDeal per collateral line → Facility (Sanction No) → LasSanction (facility.mjs).
-    return await approveApplication(s, u, b, {
-      // The borrower's Treasury role (TR0151), given before its deals when it lacks it.
-      bp: sapService("bp", configPath),
-      securityDeal: sapService("trmSecDeal", configPath),
-      facility: service,
-      lasSanction: sapLasSanctionService(configPath),
-      // Only looked up when there is a fee to post: an approval without fees needs none.
-      get dealItem() {
-        return sapService("trmDealItem", configPath);
-      },
-      get feeRegister() {
-        return sapService("lasFee", configPath);
-      },
-    });
+    return await approveApplication(s, u, b, approvalServices(configPath));
+  }
+  /* The checker withdraws an offered agreement (back to the maker); the maker uploads a copy the
+     customer signed on paper (human, 2026-11-18). */
+  if (action === "agreementWithdraw") return await withdrawAgreement(s, u, b, agreementServices(configPath));
+  if (action === "agreementSignedUpload") {
+    const p = s.proposals.find((x) => x.id === b.id);
+    if (!["maker", "admin"].includes(u.role)) throw new DomainError("Only a maker uploads the customer's signed agreement.", 403);
+    let bytes;
+    try {
+      bytes = base64ToBytes(b.content);
+    } catch {
+      throw new DomainError("The signed agreement could not be read: upload the PDF again.", 422);
+    }
+    return { agreementSigned: await recordSignature(p, { bytes, by: u.username }, agreementServices(configPath)) };
   }
   /* Collateral master maintenance is a write to SAP and nothing else. */
   if (COLLATERAL_MASTER_ACTIONS.includes(action)) {

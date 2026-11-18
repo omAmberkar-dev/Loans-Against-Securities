@@ -161,6 +161,19 @@ const loanWriteAllowed=(service,method,path)=>{
     (service?.key==='lasSanction'&&LOAN_WRITE_PATHS.some((re)=>re.test(p)))||
     (service?.key==='lasDrawdown'&&DRAWDOWN_WRITE_PATHS.some((re)=>re.test(p))));
 };
+/* The customer's loan agreement signed or declined on the portal (human, 2026-11-17; integrations/
+   portal-agreements.mjs): the same read scope, plus the agreement's own writes only: PATCH of a
+   LasSanction row (T001: its SancStage and dates, or Status 03 on a decline), POST of a
+   LasSanctionDocument row (T015, lasSanctionDoc), the DMS Upload of the signed PDF (lasDms), and the
+   DMS deletion flag that undoes an upload whose T015 row SAP refused. Nothing else is sent. */
+export const runPortalAgreementWrite=(fn)=>portalReads.run({failure:'',agreementWrite:true},fn);
+const agreementWriteAllowed=(service,method,path)=>{
+  const p=String(path||'').replace(/^\/+/,'').split('?')[0];
+  if(service?.key==='lasSanction')return method==='PATCH'&&/^LasSanction\([^()/]*\)$/.test(p);
+  if(service?.key==='lasSanctionDoc')return method==='POST'&&p==='LasSanctionDocument';
+  if(service?.key==='lasDms')return method==='POST'&&(p==='Document/SAP__self.Upload'||/^Document\([^()/]*\)\/SAP__self\.SetDeletionFlag$/.test(p));
+  return false;
+};
 export const portalReadFailure=()=>portalReads.getStore()?.failure||'';
 const noteFailure=(reason)=>{const s=portalReads.getStore();if(s&&!s.failure)s.failure=reason;};
 function noteAnswer(status){
@@ -170,8 +183,10 @@ function noteAnswer(status){
 const portalReadClient={
   async sapRequest(service,method,...rest){
     const verb=String(method||'').toUpperCase();
-    const writing=portalReads.getStore()?.loanWrite;
-    if(verb!=='GET'&&!(writing&&loanWriteAllowed(service,verb,rest[0]))){
+    const scope=portalReads.getStore();
+    const writing=scope?.loanWrite||scope?.agreementWrite;
+    const allowed=(scope?.loanWrite&&loanWriteAllowed(service,verb,rest[0]))||(scope?.agreementWrite&&agreementWriteAllowed(service,verb,rest[0]));
+    if(verb!=='GET'&&!allowed){
       const code=writing?'PORTAL_WRITE_REFUSED':'PORTAL_READ_ONLY';
       noteFailure(code);
       console.error(`CUSTOMER_PORTAL_WRITE_REFUSED ${method} on ${service?.key||'?'}${writing?` ${String(rest[0]||'').split('(')[0]}`:''}: not sent to SAP.`);

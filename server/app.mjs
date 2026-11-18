@@ -12,7 +12,7 @@ import { applyCors } from "./middleware/cors.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
-import { runPortalLoanWrite, runPortalRead } from "./integrations/sap/client.mjs";
+import { runPortalAgreementWrite, runPortalLoanWrite, runPortalRead } from "./integrations/sap/client.mjs";
 import { invalidateLookups } from "./services/lookup-cache.mjs";
 
 const NO_DATA_CHANGE = new Set(["/api/login", "/api/logout"]);
@@ -32,6 +32,8 @@ export async function handleRequest(req, res) {
       if (req.method === "GET" && route.startsWith("/api/customer-portal/")) return await runPortalRead(() => match.handler({ req, res, url }));
       // Its loan application: the same, plus writing that customer's T001 / T003 rows only (runPortalLoanWrite).
       if (req.method === "POST" && route === "/api/customer-portal/loan-applications") return await runPortalLoanWrite(() => match.handler({ req, res, url }));
+      // Its loan agreement's signature or decline: that application's T001 row, its T015 rows and DMS uploads only.
+      if (req.method === "POST" && route.startsWith("/api/customer-portal/agreements/")) return await runPortalAgreementWrite(() => match.handler({ req, res, url }));
       return await match.handler({ req, res, url });
     }
     // Anything but the API is not here: the screens are the static frontend's.

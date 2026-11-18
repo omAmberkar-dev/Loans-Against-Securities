@@ -25,6 +25,10 @@ export const permissions = {
   proposalAdvance: ["maker", "checker", "admin"],
   proposalReject: ["checker", "admin"],
   proposalReverse: ["checker", "admin"],
+  // The agreement flow (src/utils/sanctionAgreement.js): the checker withdraws an offer; the maker
+  // uploads the copy the customer signed on paper.
+  agreementWithdraw: ["checker", "admin"],
+  agreementSignedUpload: ["maker", "admin"],
   proposalResubmit: ["maker", "admin"],
   // The maker's correction of an application still pending approval (applications.mjs).
   proposalEdit: ["maker", "admin"],

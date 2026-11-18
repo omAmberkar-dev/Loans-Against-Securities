@@ -143,6 +143,29 @@ export async function createSaleDeal(p, l, transaction, service, date) {
   return postSecurityDeal(buildSaleDealPayload(p, l, purchase, defaults, date), p, l, service);
 }
 
+/*
+ * The sale of collateral invoked for a shortfall (Sale of Securities, settle; human, 2026-11-18: "transaction 200").
+ * As a closure's sale (the purchase's security, product type, securities account and valuation class), but at what
+ * the shares were actually sold for (docs/SALE-OF-SECURITIES.md 2b): `sold` = { units (SoldQty), price (SaleRate),
+ * date (SettlementDate) }. Charges are not on the deal (their flow type is not given yet).
+ */
+export function buildCollateralSaleDealPayload(p, l, purchase, defaults, sold) {
+  return {
+    ...buildSaleDealPayload(p, l, purchase, defaults, sold.date),
+    NumberOfUnits: sold.units,
+    Price: sold.price,
+    PaymentAmount: cents(sold.units * sold.price),
+  };
+}
+
+/* One sale deal (TransactionType 200) for sold collateral line `l`, whose purchase deal is `transaction`. */
+export async function createCollateralSaleDeal(p, l, transaction, sold, service) {
+  const defaults = { ...dealDefaults(service), SaleTransactionType: saleType(service) };
+  const purchase = await readPurchaseDeal(p, transaction, service);
+  if (!purchase) throw new DomainError(`Purchase deal ${transaction} of security class ${l.securityClass} was not found in SAP, so there is nothing to sell against.`, 409);
+  return postSecurityDeal(buildCollateralSaleDealPayload(p, l, purchase, defaults, sold), p, l, service);
+}
+
 /* The POST both deals share. */
 async function postSecurityDeal(payload, p, l, service) {
   const res = await sapRequest(service, "POST", SECURITY_DEAL_SET, "", payload);

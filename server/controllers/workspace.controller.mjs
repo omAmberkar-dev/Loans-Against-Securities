@@ -6,6 +6,18 @@ import { sapState } from "./customer-request-sap.controller.mjs";
 import { snapshot, stressTest } from "../services/index.mjs";
 import { sanctionRecords } from "../integrations/sap/loan-sanction.mjs";
 import { pledgingSnapshot, readPledgingSafely } from "./pledging.controller.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { agreementFlowOn } from "../integrations/sap/sanction-agreement.mjs";
+
+/* Whether the checker's Approve offers the agreement (SAP's T001 has SancStage): the screens show
+   that flow's steps and leave out pledging before the checker (src/utils/sanctionAgreement.js). */
+const agreementFlow = () => {
+  try {
+    return agreementFlowOn(sapService("lasSanction"));
+  } catch {
+    return false;
+  }
+};
 
 /* GET /api/state — the whole workspace as the client sees it, read from SAP now: LAS keeps no
    data of its own (sap-workspace.mjs). The customer requests are SAP's rows too
@@ -25,6 +37,7 @@ export async function getState({ res }) {
       customerStore: { ...CAPABILITIES, error: connection.reason },
       sanctions: { source: "sap", records: [] },
       pledging: { source: "tpi", records: [] },
+      agreementFlow: agreementFlow(),
       offline: { reason: connection.reason, checkedAt: connection.checkedAt },
     });
   }
@@ -38,7 +51,7 @@ export async function getState({ res }) {
     source: "sap",
     records: sanctionRecords(s.sapRows.applications, s, (p) => workspace.valuations[p.id]?.outstanding || 0),
   };
-  return sendJson(res, 200, { ...workspace, ...requests, sanctions, pledging: pledgingSnapshot(s, tpi) });
+  return sendJson(res, 200, { ...workspace, ...requests, sanctions, pledging: pledgingSnapshot(s, tpi), agreementFlow: agreementFlow() });
 }
 
 /* GET /api/scenario?shock=N — read-only what-if.

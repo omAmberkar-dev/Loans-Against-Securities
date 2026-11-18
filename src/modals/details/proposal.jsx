@@ -22,8 +22,10 @@ import { SanctionMemoButton } from "./SanctionMemo.jsx";
 import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
-import { PledgingHeading, InitiatePledgingButton, PledgingSummary, canInitiatePledging, tpiLineOf } from "./pledging.jsx";
+import { PledgingHeading, PledgingSummary, tpiLineOf } from "./pledging.jsx";
 import { PortalOriginSection } from "./portalOrigin.jsx";
+import { AgreementSection, DossierButton } from "./agreement.jsx";
+import { awaitingAgreement } from "../../utils/sanctionAgreement.js";
 import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
 import { closureOf } from "../../utils/closure.js";
 
@@ -37,7 +39,9 @@ import { closureOf } from "../../utils/closure.js";
  * anything twice. onDone runs once the approval is saved, before the result opens.
  */
 export function ApproveButton({ p, onDone }) {
-  const { reload, setModal, setNotice } = useWorkspace();
+  const { data, reload, setModal, setNotice } = useWorkspace();
+  // The agreement flow (src/utils/sanctionAgreement.js): Approve offers the agreement, no facility yet.
+  const agreement = !!data?.agreementFlow;
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
   const going = useRef(false);
@@ -56,7 +60,7 @@ export function ApproveButton({ p, onDone }) {
          not stamped, the customer not emailed) opens in red instead of being folded in. */
       const issues = [r.warning, r.email && !r.email.sent && r.email.note].filter(Boolean);
       setModal(issues.length ? { type: "result", tone: "error", title: "Approved, with a problem", lines: issues } : null);
-      setNotice(r.message || `Successfully approved — Sanction No. ${sanctionNo}`);
+      setNotice(r.message || (agreement ? "Approved — the agreement is sent to the customer." : `Successfully approved — Sanction No. ${sanctionNo}`));
     } catch (e) {
       // Still pending: the review stays open, the button comes back, SAP's words are shown.
       setFailure(e.message);
@@ -67,7 +71,7 @@ export function ApproveButton({ p, onDone }) {
   return (
     <>
       <Button loading={busy} aria-busy={busy || undefined} onClick={approve}>
-        {busy ? "Approving in SAP…" : "Approve"}
+        {busy ? "Approving in SAP…" : agreement ? "Approve & send agreement" : "Approve"}
       </Button>
       {failure && (
         <ResultModal
@@ -97,9 +101,10 @@ export function CheckerDecision({ p, onDone }) {
   const { data, form } = useWorkspace();
   if (!pendingApproval(p)) return null;
   /* Only once TPI has pledged its collateral (human, 2026-11-03); the server refuses the
-     decisions otherwise too (pledging.controller.mjs checkPledgedForChecker). */
+     decisions otherwise too (pledging.controller.mjs checkPledgedForChecker). Not in the agreement
+     flow (human, 2026-11-17): the checker decides on the Dossier, and the pledge follows the signature. */
   const pledging = pledgingOf(p, data.pledging);
-  if (pledging.code !== "pledged" && pledging.code !== "extra")
+  if (!data.agreementFlow && pledging.code !== "pledged" && pledging.code !== "extra")
     return (
       <span className="form-waiting" role="status">
         No decision yet: collateral pledging is {pledging.label}.
@@ -113,6 +118,7 @@ export function CheckerDecision({ p, onDone }) {
   // The checker's order on every screen (human, 2026-10-29): Reject, Pushback, Approve.
   return (
     <>
+      {data.agreementFlow && <DossierButton p={p} />}
       <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection remarks")}>
         Reject
       </Button>
@@ -242,7 +248,7 @@ export function proposalDetail(workspace) {
   // TPI's pledging, in the collateral section: with the checker before the decision, with the
   // maker until it is pledged.
   const pledging = pledgingOf(p, data.pledging);
-  const showPledging = pendingApproval(p) || pledging.lines.length > 0;
+  const showPledging = (pendingApproval(p) && !data.agreementFlow) || awaitingAgreement(p) || pledging.lines.length > 0;
   // The facility's closure (src/utils/closure.js); whether the maker may start one is read when the popup opens.
   const closure = closureOf(p, data.closures);
   body = (
@@ -263,6 +269,8 @@ export function proposalDetail(workspace) {
             "Facility No",
             p.sanctionNo ? (
               <FacilityLink number={p.sanctionNo} companyCode={p.companyCode} />
+            ) : awaitingAgreement(p) ? (
+              "Created once the agreement is signed and the collateral pledged"
             ) : p.stage < 31 ? (
               "Pending sanction approval"
             ) : (
@@ -277,6 +285,8 @@ export function proposalDetail(workspace) {
         ],
         "Application",
       )}
+      {/* After the checker's Approve in the agreement flow: the agreement, the pledge, the facility. */}
+      <AgreementSection p={p} />
       {/* Applied through the portal: the customer's own words, for the maker and the checker alike. */}
       <PortalOriginSection p={p} />
       {details(
@@ -471,9 +481,9 @@ export function proposalDetail(workspace) {
           server refuses it to a maker too (proposalAdvance). The maker may edit a pending one. */}
       {maker && pendingApproval(p) && !p.approvedBy && <EditTermsButton p={p} />}
       {maker && p.returned && <EditTermsButton p={p} resubmit />}
-      {/* The maker's next step, after Edit as every screen orders it (the forwarding action
-          rightmost, human 2026-11-17): sends the collateral to TPI for pledging. */}
-      {canInitiatePledging(p, pledging, maker) && <InitiatePledgingButton p={p} inFooter />}
+      {/* No Initiate Pledging for the maker (human, 2026-11-18): pledging starts with the saved
+          application, or, in the agreement flow, with the customer's signature; a TPI failure is
+          retried by LAS's job (sanction-pipeline.mjs). */}
       {/* Stages 10 and 20 have no maker step: the checker decides them directly. */}
       {p.stage >= 31 && p.stage < 70 && maker && (
         <Button onClick={() => advance(p)}>

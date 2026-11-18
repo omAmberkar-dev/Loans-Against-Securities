@@ -29,6 +29,8 @@ import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
 import { Skeleton } from "../components/Skeleton.jsx";
 import { usePortalOrigins, withPortalBadge } from "../modals/details/portalOrigin.jsx";
+import { SancStageBadge } from "../modals/details/agreement.jsx";
+import { SANC_STAGE_NEXT, awaitingAgreement, sancStageLabel } from "../utils/sanctionAgreement.js";
 /*
  * The sanction stage by status (human, 2026-10-27): Pending (Status 01, waiting for the
  * checker), Approved (02), Reversed (04, pushed back to the maker to edit and resubmit) and
@@ -38,19 +40,42 @@ import { usePortalOrigins, withPortalBadge } from "../modals/details/portalOrigi
 export function ApplicationsPage() {
   const { checker, data, maker, mc: lasCols, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
-  const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA ? tab : DEFAULT_STATUS_TAB;
+  const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA || tab === AGREEMENT ? tab : DEFAULT_STATUS_TAB;
   /* An application a customer made on the portal carries a Portal badge (modals/details/portalOrigin.jsx). */
   const mc = withPortalBadge(lasCols, usePortalOrigins());
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
      TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
-  const applied = proposalRows.filter((p) => pendingApproval(p) && (maker || !checker || isPledged(p, data.pledging)));
-  const pendingCols = [
+  /* In the agreement flow (human, 2026-11-17; src/utils/sanctionAgreement.js) the checker sees every
+     pending application (the pledge follows the customer's signature), and Pending has no Pledging column. */
+  const agreementFlow = !!data.agreementFlow;
+  const applied = proposalRows.filter((p) => pendingApproval(p) && (agreementFlow || maker || !checker || isPledged(p, data.pledging)));
+  const pendingCols = agreementFlow
+    ? mc
+    : [
+        ...mc,
+        {
+          key: "pledging",
+          label: "Pledging",
+          render: (r) => <PledgingBadge view={pledgingOf(r, data.pledging)} />,
+          export: (r) => pledgingOf(r, data.pledging).label,
+        },
+      ];
+  /* Approved by the checker, before the facility: the agreement offered or signed, the pledge. */
+  const inAgreement = proposalRows.filter(awaitingAgreement);
+  const agreementCols = [
     ...mc,
     {
-      key: "pledging",
-      label: "Pledging",
-      render: (r) => <PledgingBadge view={pledgingOf(r, data.pledging)} />,
-      export: (r) => pledgingOf(r, data.pledging).label,
+      key: "sancStage",
+      label: "Agreement stage",
+      render: (r) => <SancStageBadge code={r.sancStage} />,
+      export: (r) => sancStageLabel(r.sancStage),
+    },
+    { key: "next", label: "Next", render: (r) => SANC_STAGE_NEXT[r.sancStage] || "—", export: (r) => SANC_STAGE_NEXT[r.sancStage] || "" },
+    {
+      key: "checkerApprovedOn",
+      label: "Approved on",
+      render: (r) => (r.checkerApprovedOn ? date(r.checkerApprovedOn) : "—"),
+      export: (r) => r.checkerApprovedOn || "",
     },
   ];
   const returned = proposalRows.filter((p) => p.returned);
@@ -58,7 +83,7 @@ export function ApplicationsPage() {
   const ofStatus = (code) => records.filter((r) => (code === APPROVED ? isApprovedSanction(r) : r.Status === code));
   const added = addedCollateral(proposalRows, data.pledging);
   const count = (key) =>
-    ({ [EXTRA]: added.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
+    ({ [EXTRA]: added.length, [AGREEMENT]: inAgreement.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
   /* New application in the table's toolbar row on every tab (human, 2026-11-11), as Add New
      Customer is on every Customer onboarding tab. A maker's (an admin's too) only. */
   const newApplication = maker && (
@@ -97,9 +122,20 @@ export function ApplicationsPage() {
   );
   return (
     <>
-      <StatusTabs active={status} onSelect={setTab} count={count} extra={[[EXTRA, "Extra collateral"]]} />
+      <StatusTabs
+        active={status}
+        onSelect={setTab}
+        count={count}
+        extra={[...(agreementFlow || inAgreement.length ? [[AGREEMENT, "Agreement & pledging"]] : []), [EXTRA, "Extra collateral"]]}
+      />
       {status === EXTRA
         ? <ExtraCollateral added={added} />
+        : status === AGREEMENT
+        ? (
+          <Panel>
+            <Table cols={agreementCols} rows={inAgreement} name="Agreement and pledging" toolsAction={newApplication} onRow={(r) => setModal({ type: "proposal", id: r.id })} />
+          </Panel>
+        )
         : status === "pending"
         ? pending()
         : status === "reversed"
@@ -135,6 +171,8 @@ export function ApplicationsPage() {
    Monitoring e-mail's Pledge Extra Collateral opens this tab (#proposals/extra), with the
    facility's Add collateral form over it. pledging.js addedCollateral. */
 const EXTRA = "extra";
+/* Approved by the checker, waiting for the signed agreement, the pledge and the facility (#proposals/agreement). */
+const AGREEMENT = "agreement";
 /* The Extra collateral list: here and on Collateral pledging too (human, 2026-11-16).
    `added`: pledging.js addedCollateral of the workspace's applications. */
 export function ExtraCollateral({ added }) {

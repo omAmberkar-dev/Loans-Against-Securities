@@ -55,6 +55,7 @@ import {
   postCustomerDocumentUpload,
 } from "../controllers/customer-document.controller.mjs";
 import { getScenario, getState } from "../controllers/workspace.controller.mjs";
+import { getSanctionDocumentContent, getSanctionDocuments } from "../controllers/sanction-document.controller.mjs";
 import { getClosureCheck, getClosureReady } from "../controllers/closure.controller.mjs";
 import { getPaymentMonitor, postInitiatePayment } from "../controllers/payment-monitor.controller.mjs";
 import { getLiveValuation } from "../controllers/collateral-live.controller.mjs";
@@ -97,6 +98,9 @@ export const sapRoutes = [
   { method: "POST", path: "/api/customer-documents/upload", handler: postCustomerDocumentUpload },
   { method: "POST", path: "/api/customer-documents/replace", handler: postCustomerDocumentReplace },
   { method: "POST", path: "/api/customer-documents/remove", handler: postCustomerDocumentRemove },
+  // A sanction's Dossier and agreement (ZFS_LAS_WEB_T015 + DMS), read only (sanction-document.controller.mjs).
+  { method: "GET", path: "/api/sanction-documents", handler: getSanctionDocuments },
+  { method: "GET", path: "/api/sanction-documents/content", handler: getSanctionDocumentContent },
   { method: "GET", path: "/api/sap/allocation-book", handler: getAllocationBook },
   // The Invoicing screen (sap-posting.controller.mjs): the Invoice Report (read only) and its
   // Post to Finance (TBB1 per deal; checker only, a test run unless testRun is false).

@@ -24,6 +24,7 @@ import { feesOf } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../workspace/seed.mjs";
 import { SANCTION_LOAN_TYPE } from "../../../src/utils/productTypes.js";
+import { AGREEMENT_STAGE, SANC_STAGE } from "../../../src/utils/sanctionAgreement.js";
 import { DEFAULT_PENAL_INTEREST, MAX_PENAL_INTEREST } from "../../../src/utils/penalInterest.js";
 import {
   COLLATERAL_TYPES,
@@ -417,6 +418,40 @@ export const applicationCommands = {
   proposalAdvance(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id),
       c = find(s.customers, p.customerId);
+    /* The agreement flow (human, 2026-11-17; src/utils/sanctionAgreement.js). The checker's Approve
+       (pre.agreementOffer, sap/sanction-agreement.mjs offerAgreement) creates no facility: it moves the
+       application to the agreement stage, Status still 01, every sanction check made as before. */
+    if (pre?.agreementOffer) {
+      check(b.approve === true && [10, 20, 30].includes(p.stage), "Only an application pending the checker's approval can be approved.");
+      check(!p.returned, "This application was returned to the maker. The maker must resubmit it first.");
+      check(["checker", "admin"].includes(u.role), "Sanction requires a checker.");
+      own(u, p);
+      check(p.sanction <= collateralCover(s, p, false), "Sanction exceeds eligible collateral value.");
+      p.stage = AGREEMENT_STAGE;
+      p.sancStage = SANC_STAGE.offered;
+      p.checkerApprovedBy = u.username;
+      p.checkerApprovedOn = dateNow();
+      audit(s, u, "SANCTION_AGREEMENT_OFFERED", p.id, `Approved by the checker; agreement ${pre.agreementOffer.agreementId} offered to the customer`);
+      return;
+    }
+    /* Then, once the customer signed and TPI pledged (SancStage 30), the facility: LAS's job
+       (sanction-pipeline.mjs) approves it in the name of the checker who approved it. */
+    if (p.stage === AGREEMENT_STAGE) {
+      check(b.approve === true && p.sancStage === SANC_STAGE.pledged, "The facility is created only once the customer has signed the agreement and TPI has pledged the collateral.");
+      check(["checker", "admin"].includes(u.role), "Sanction requires a checker.");
+      own(u, p);
+      check(pre?.facility?.number, "SAP did not return a facility number, so the sanction was not approved.");
+      p.approvedBy = u.username;
+      p.approvedOn = dateNow();
+      p.approvedTime = timeNow();
+      p.sanctionNo = pre.facility.number;
+      p.securityDeals = pre?.securityDeals || [];
+      p.sancStage = SANC_STAGE.facility;
+      delete p.sapApproval;
+      audit(s, u, "SAP_FACILITY_CREATED", p.id, `Sanction No ${pre.facility.number} (SAP facility) in company code ${pre.facility.companyCode}, after the signed agreement and the pledge`);
+      p.stage = 31;
+      return;
+    }
     /* The checker's Approve (b.approve) sanctions an application the maker has saved,
        whether it is still at stage 10, in credit assessment (20) or at sanction
        approval (30): it goes straight to fee collection, with every sanction check. */
@@ -536,6 +571,30 @@ export const applicationCommands = {
     p.returnedOn = dateNow();
     p.returned = true;
     p.stage = 10;
+  },
+  /* The checker withdraws an agreement the customer has not signed (human, 2026-11-18): the
+     application goes back to the maker, as a pushback does, with the reason. sap/sanction-agreement.mjs
+     withdrawAgreement marks the offer withdrawn and sets T001 Status 04 first. */
+  agreementWithdraw(s, u, b, { pre } = {}) {
+    const p = find(s.proposals, b.id);
+    check(p.stage === AGREEMENT_STAGE && p.sancStage === SANC_STAGE.offered, "Only an agreement the customer has not signed yet can be withdrawn.");
+    check(pre?.agreementWithdrawn, "SAP did not record the withdrawal, so nothing was changed.");
+    p.returnReason = `Agreement withdrawn: ${text(b.reference, "Reason for withdrawing")}`;
+    p.returnedBy = u.username;
+    p.returnedOn = dateNow();
+    p.returned = true;
+    p.stage = 10;
+    p.sancStage = "";
+  },
+  /* The maker records the copy the customer signed on paper (human, 2026-11-18: customers without a
+     portal account), as the portal's signature does: sap/sanction-agreement.mjs recordSignature
+     stores it and sets T001 SancStage 20; pledging is initiated next (command.controller.mjs). */
+  agreementSignedUpload(s, u, b, { pre } = {}) {
+    const p = find(s.proposals, b.id);
+    check(p.stage === AGREEMENT_STAGE, "This application has no agreement waiting for a signature.");
+    check(pre?.agreementSigned, "SAP did not store the signed agreement, so nothing was changed.");
+    p.sancStage = SANC_STAGE.signed;
+    p.agreementSignedOn = pre.agreementSigned.signedOn;
   },
   /* The maker sends a returned application back to the checker, pending again, with the
      corrections the checker asked for (human, 2026-10-27): the sanction amount, the dates and

@@ -111,6 +111,13 @@ export const removeCustomerDocument = (requestId, docNumber) => request(`${DOCS}
 /* The file as a Blob; disposition "inline" (View) or "attachment" (Download). */
 export const getCustomerDocumentFile = (requestId, docNumber, disposition) =>
   requestFile(`${DOCS}/content?${new URLSearchParams({ requestId, docNumber, disposition })}`);
+// A sanction's Dossier and loan agreement (ZFS_LAS_WEB_T015 + SAP DMS), and the agreement job's last
+// run and an admin's Run now (src/utils/sanctionAgreement.js).
+export const getSanctionDocuments = (companyCode, srNo) => request(`/sanction-documents?${new URLSearchParams({ companyCode, srNo })}`, undefined, { fresh: true });
+export const getSanctionDocumentFile = (companyCode, srNo, docNumber, disposition) =>
+  requestFile(`/sanction-documents/content?${new URLSearchParams({ companyCode, srNo, docNumber, disposition })}`);
+export const getSanctionPipeline = () => request("/sanction-pipeline", undefined, { fresh: true });
+export const runSanctionPipeline = () => request("/sanction-pipeline/run", {});
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
 export const getAllocationBook = (companyCode) => request(`/sap/allocation-book?${new URLSearchParams({ companyCode })}`);
 // The Invoicing screen: the Invoice Report of a company code and due date range, and Post

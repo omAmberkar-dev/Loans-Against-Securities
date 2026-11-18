@@ -27,7 +27,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { Tabs } from "../components/Tabs.jsx";
 import { ExtraCollateral } from "./ApplicationsPage.jsx";
 import { details, section } from "../modals/details/detailsGrid.jsx";
-import { InitiatePledgingButton, PledgingBadge, mayInitiate, pledgingNote } from "../modals/details/pledging.jsx";
+import { PledgingBadge, pledgingNote } from "../modals/details/pledging.jsx";
 import { isApproved, pendingApproval } from "../modals/details/proposal.jsx";
 import { CompanyCode } from "../components/SapName.jsx";
 import { date, dateTime, isZero, num, pctText } from "../utils/format.js";
@@ -316,7 +316,7 @@ export function PledgingPreview({ id, onClose }) {
   return p ? <PreviewOf p={p} onClose={onClose} /> : null;
 }
 function PreviewOf({ p, onClose }) {
-  const { data, maker, setModal } = useWorkspace();
+  const { data, setModal } = useWorkspace();
   const view = pledgingOf(p, data.pledging);
   const preview = useBodyPreview(p, view.code === "none");
   const lines = view.lines.length ? view.lines : preview.body ? preview.body.Collateral.map(bodyLine) : (p.collateralLines || []).map(lasLine);
@@ -395,7 +395,7 @@ function PreviewOf({ p, onClose }) {
             <ExternalLink size={14} />
             Open application
           </Button>
-          {maker && mayInitiate(view) && <InitiatePledgingButton p={p} />}
+          {/* No Initiate Pledging for the maker here either (human, 2026-11-18). */}
         </div>
       </footer>
     </Modal>

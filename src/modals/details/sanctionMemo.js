@@ -11,6 +11,11 @@
  *   sanctionMemoPdf({ date, customerNo, customerName, sanctionNo, requestNo, productCategory,
  *     productType, limit, currency, startDate, endDate, additionalRate, collateral,
  *     collateralTotals }) → Uint8Array
+ *
+ * The Sanction Dossier (human, 2026-11-17: what the checker approves, kept in SAP DMS with the
+ * agreement) is the same document with a title and three more sections, each optional:
+ *   title "Sanction Dossier", customerDetails [[label, value]], fees [{ name, amount }],
+ *   approval [[label, value]]  (dossierOf below).
  */
 import { productOf } from "../../utils/productTypes.js";
 import { clip, pdfDocument, textWidth, wrap } from "../../utils/pdf.js";
@@ -151,6 +156,37 @@ export const applicationOfSanction = (s, p) => ({
   createdAt: s.CreatedOn || p?.createdAt || "",
   approvedOn: s.ApprovedOn || p?.approvedOn || "",
 });
+/*
+ * The Sanction Dossier: the memo of application `p` as the checker approves it, with the customer
+ * as SAP's business partner holds them (bp-details.mjs readCustomerDetails: name, address, e-mail,
+ * GSTIN), its Fee/Charges (T005) and who approved it when. `customer` and `approval` may be {}.
+ */
+export function dossierOf(p, { productName = "", productTypeName = "", today = "", customer = {}, approval = {}, typeName, tickers } = {}) {
+  const memo = memoOf(p, { productName, productTypeName, today, typeName, tickers });
+  const address = [customer.address, customer.city, customer.state, customer.postalCode, customer.country].filter(Boolean).join(", ");
+  return {
+    ...memo,
+    title: "Sanction Dossier",
+    customerDetails: [
+      ["Customer No.", memo.customerNo],
+      ["Name", memo.customerName || customer.name],
+      ["Customer type", p.customerType],
+      ["Address", address],
+      ["E-mail", customer.email],
+      ["GSTIN", customer.gstin],
+      ["Company code", p.companyCode],
+    ].filter(([, v]) => v),
+    fees: (p.fees || []).map((f) => ({ name: f.description || f.flowTypeName || f.flowType || "Fee", amount: f.amount ?? null })),
+    approval: [
+      ["Approved by (checker)", approval.by || ""],
+      ["Approved on", dmy(approval.on || "")],
+      ["Next step", "Loan agreement to the customer for signature; the facility is created once the collateral is pledged"],
+    ],
+    signOff: { ...memo.signOff, approved: signer(approval.by, approval.on) },
+  };
+}
+export const dossierFileName = (p) => `Sanction_Dossier_${p.companyCode}_${String(p.sapSrNo ?? "").replace(/^0+(?=\d)/, "")}.pdf`;
+
 /* The file's name: the Sanction No once approved, else the Request Id */
 export const memoFileName = (m) => `Sanction_Memo_${m.sanctionNo || `Request_${m.requestNo || "draft"}`}.pdf`;
 
@@ -223,27 +259,34 @@ export function sanctionMemoPdf(m) {
   const mid = (L + R) / 2;
   doc.text(mid, 34, "Template", { font: "F2", size: 11, align: "center" });
   doc.text(mid, 52, clip(m.customerName || "", 300, "F2", 11), { font: "F2", size: 11, align: "center" });
-  doc.text(mid, 70, "Sanction Memo", { font: "F2", size: 11, align: "center" });
+  doc.text(mid, 70, m.title || "Sanction Memo", { font: "F2", size: 11, align: "center" });
   const date = dmy(m.date);
   doc.text(R - 6 - textWidth(date, "F2", 9), 34, date, { font: "F2", size: 9 });
   doc.text(R - 6 - textWidth(date, "F2", 9), 34, "Date : ", { size: 9, align: "right" });
   doc.line(L, 87, R, 87, { rgb: [0.55, 0.55, 0.55] });
   y = 96;
 
-  section("1. Sanction Overview");
+  // Sections numbered as they come: the Dossier adds Customer Details and Fees & Charges.
+  let n = 0;
+  const numbered = (title) => section(`${++n}. ${title}`);
+  numbered("Sanction Overview");
   row("Customer Details", [m.customerNo, m.customerName].filter(Boolean).join(" - "));
   row("Sanction Details", sanctionDetails(m));
   row("Product Category", m.productCategory);
   row("Product Type", m.productType);
 
-  section("2. Financial Terms");
+  if (m.customerDetails?.length) {
+    numbered("Customer Details");
+    for (const [label, value] of m.customerDetails) row(label, value);
+  }
+  numbered("Financial Terms");
   row("Sanction Limit Amount", amount(m.limit));
   row("Currency", m.currency || "INR");
   row("Sanction Start Date", dMonY(m.startDate));
   row("Sanction End Date", dMonY(m.endDate));
   row("Additional Interest Rate", m.additionalRate === null || m.additionalRate === undefined || m.additionalRate === "" ? "-" : `${m.additionalRate}%`);
 
-  section("3. Collateral Details");
+  numbered("Collateral Details");
   const lines = m.collateral || [];
   if (!lines.length) row("Collateral", "No collateral lines recorded");
   else {
@@ -255,13 +298,24 @@ export function sanctionMemoPdf(m) {
   }
   y += 8;
 
+  if (m.fees) {
+    room(60);
+    numbered("Fees & Charges");
+    if (!m.fees.length) row("Fees & Charges", "None");
+    for (const f of m.fees) row(f.name, f.amount == null ? "-" : amount(f.amount));
+  }
+  if (m.approval) {
+    room(60);
+    numbered("Approval");
+    for (const [label, value] of m.approval) row(label, value);
+  }
   room(60);
-  section("4. Recommendations");
+  numbered("Recommendations");
   y += 22;
   paragraph(RECOMMENDATION);
   y += 10;
   room(60);
-  section("5. Terms and Conditions");
+  numbered("Terms and Conditions");
   y += 22;
   for (const t of TERMS) paragraph(t);
 

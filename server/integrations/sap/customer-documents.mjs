@@ -38,7 +38,7 @@ export const CUSTOMER_DOCUMENT_SET = "LasCustomerDocument";
 
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 const unpad = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
-const dmsPath = (number, version) =>
+export const dmsPath = (number, version) =>
   `Document(DocumentNumber='${quote(unpad(number).padStart(25, "0"))}',DocumentVersion='${quote(version)}')`;
 export const linkPath = (requestId, docNumber) =>
   `${CUSTOMER_DOCUMENT_SET}(RequestID='${quote(requestId)}',DocNumber='${quote(unpad(docNumber))}')`;
@@ -80,7 +80,7 @@ async function flagDeleted(services, number, version) {
 }
 /* A link refused after DMS took the file: flag the new document/version for deletion, and if even
    that fails, add it to the error, so nobody assumes DMS is clean. */
-async function undone(services, number, version, error) {
+export async function undone(services, number, version, error) {
   const why = await flagDeleted(services, number, version);
   if (why) error.message += ` Document ${unpad(number)} (version ${version}) could not be flagged for deletion in DMS either: ${why}`;
   return error;

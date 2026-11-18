@@ -224,6 +224,54 @@ export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, 
   );
 }
 
+/*
+ * The checker approved the application (agreement flow, human 2026-11-17): the customer gets the loan
+ * agreement to sign, with how. A portal customer signs it on the portal (the notice below opens it
+ * there); any other customer signs the attached copy and returns it to LAS, whose maker uploads it.
+ * `offer` is sanction-agreement.mjs offerAgreement's agreementOffer; `file` its agreementFile.
+ */
+export async function mailAgreementOffered({ p, offer, file }, { bp }) {
+  const today = localStamp().date;
+  const to = await recipient(bp, p.partner);
+  const portal = PORTAL_CUSTOMER.test(String(to.externalId ?? "").trim());
+  const { html, text } = approvalEmail({
+    title: "Your loan agreement is ready to sign",
+    customerName: p.partnerDesc || to.name,
+    intro: "Your loan against securities application has been approved. Please read and sign the loan agreement attached. Your securities are pledged, and your loan becomes available, once we receive the signed agreement.",
+    rows: [
+      ["Application", `${p.companyCode}-${String(p.sapSrNo ?? "").replace(/^0+(?=\d)/, "")}`],
+      ["Sanction amount", money(p.sanction ?? p.requested, p.currency || "INR")],
+      ["Start date", longDate(p.startDate)],
+      ["End date", longDate(p.endDate)],
+      ["Sign by", longDate(offer.expiresOn)],
+    ],
+    memoName: "Loan Agreement",
+    closing: portal
+      ? "Sign it on the customer portal: open My loans and choose Review and sign."
+      : "Sign the attached agreement and return it to us; we will record it and pledge your securities.",
+    date: today,
+  });
+  const subject = "Your loan agreement is ready to sign";
+  const attachment = file ? pdf(file.bytes, file.fileName) : null;
+  const sent = await sendMail({ to: to.email, subject, html, text, attachments: [logo, ...(attachment ? [attachment] : [])] });
+  return withCopy(
+    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: file?.fileName || "", subject, partner: to.partner, externalId: to.externalId },
+    html,
+    `Your loan agreement for ${money(p.sanction ?? p.requested, p.currency || "INR")} is ready to sign, by ${longDate(offer.expiresOn)}.`,
+    attachment ? [attachment] : [],
+  );
+}
+/* The portal's notice of an offered agreement: it opens the agreement to sign (docs/CO-PROMPT-SANCTION-AGREEMENT.md). */
+export const agreementNotice = (p, offer, sentBy) => ({
+  type: "agreement",
+  source_key: `agreement-offered:${offer.agreementId}`,
+  subject: "Your loan agreement is ready to sign",
+  application_ref: `${p.companyCode}-${String(p.sapSrNo ?? "").replace(/^0+(?=\d)/, "")}`,
+  doc_kind: "agreement",
+  doc_id: offer.agreementId,
+  sent_by: sentBy,
+});
+
 /* The drawdown approved: its Drawdown Memo with SAP's deal number. `r` is the request, `p` its application. */
 export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
   const today = localStamp().date;

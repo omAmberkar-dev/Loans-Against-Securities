@@ -6,11 +6,12 @@ import {
   sapService,
 } from "../integrations/sap/customer.mjs";
 import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
-import { customerMail, invoiceNotice, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
+import { agreementNotice, customerMail, invoiceNotice, mailAgreementOffered, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
+import { agreementFlowOn } from "../integrations/sap/sanction-agreement.mjs";
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
-import { checkPledgedForChecker, initiateAfterSave, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
+import { checkPledgedForChecker, initiateAfterSave, initiateAfterSignature, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
 import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-addition.controller.mjs";
 import { portalDrawdownRefusal } from "../integrations/portal-drawdown-guard.mjs";
 import { DomainError, command } from "../services/index.mjs";
@@ -45,6 +46,9 @@ const SAP_ACTIONS = new Set([
   "proposalReject",
   "proposalReverse",
   "proposalDelete",
+  // The agreement flow (src/utils/sanctionAgreement.js): T015 and T001 (sap/sanction-agreement.mjs).
+  "agreementWithdraw",
+  "agreementSignedUpload",
   // Collateral added to an approved sanction: T003, TPI, the checker's deals (collateral-addition.controller.mjs).
   "collateralAddition",
   "collateralAdditionDecide",
@@ -143,13 +147,17 @@ export async function runCommand({ req, res, user: u }) {
   const refused = refusal(s, b, u);
   if (refused) throw new DomainError(refused);
   /* Collateral pledging (human, 2026-11-03): the checker decides only an application TPI has
-     pledged, read from TPI now, before anything is written (pledging.controller.mjs). */
-  await checkPledgedForChecker(s, b.action, payload);
+     pledged, read from TPI now, before anything is written (pledging.controller.mjs). Not in the
+     agreement flow (human, 2026-11-17): there the pledge follows the customer's signature. */
+  const agreementFlow = agreementFlowOn(sapLasSanctionService());
+  if (!agreementFlow) await checkPledgedForChecker(s, b.action, payload);
   /* A drawdown requested through the portal (integrations/portal-drawdowns.mjs): the checker decides it only
      once the maker has forwarded it, and one returned to the customer is the customer's to correct. */
   const held = await portalDrawdownRefusal(b.action, payload);
   if (held) throw new DomainError(held, 409);
-  // Save and Initiate Pledging: the TPI body is checked before SAP is written.
+  // Save and Initiate Pledging: the TPI body is checked before SAP is written. Not in the agreement flow.
+  if (agreementFlow && b.action === "proposalCreate" && payload.initiatePledging === true)
+    throw new DomainError("Collateral is pledged once the customer has signed the agreement, not when the application is saved. Save it and send it to the checker.", 409);
   const pledge = b.action === "proposalCreate" && payload.initiatePledging === true;
 
   const kept = unfinished.get(payload.id);
@@ -226,6 +234,42 @@ export async function runCommand({ req, res, user: u }) {
           ? `Added collateral approved — Sanction No. ${p?.sanctionNo}: purchase deal${pre.securityDeals?.length === 1 ? "" : "s"} ${(pre.securityDeals || []).map((d) => d.number).join(", ")}.`
           : `Added collateral rejected — removed from Sanction No. ${p?.sanctionNo} in SAP. TPI keeps its pledging record (TPI has no delete).`;
     return sendJson(res, 200, { ok: true, ...result, message });
+  }
+  /* The agreement flow: the checker's Approve offered the agreement (no facility yet). The customer
+     is e-mailed it and, on the portal, told to sign it; neither undoes the approval. */
+  if (pre?.agreementOffer) {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    const offer = pre.agreementOffer;
+    const email = await customerMail(
+      () => mailAgreementOffered({ p, offer, file: pre.agreementFile }, { bp: sapService("bp") }),
+      undefined,
+      agreementNotice(p, offer, u.username),
+    );
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      agreement: { agreementId: offer.agreementId, version: offer.version, expiresOn: offer.expiresOn },
+      email: { ...email, note: mailNote(email, "Loan Agreement") },
+      message: `Approved — the loan agreement is sent to the customer for signature (Request Id ${p?.sapSrNo}). The facility is created once the customer signs and TPI pledges the collateral.`,
+    });
+  }
+  if (pre?.agreementWithdrawn)
+    return sendJson(res, 200, { ok: true, ...result, message: "Agreement withdrawn. The application is back with the maker (Reversed)." });
+  /* The maker recorded the customer's signed copy: pledging is initiated with TPI at once. A TPI
+     failure is said, never folded into the success; LAS's job initiates it again (sanction-pipeline.mjs). */
+  if (pre?.agreementSigned) {
+    const p = s.proposals.find((x) => x.id === payload.id);
+    const pledging = await initiateAfterSignature(p);
+    const done = pre.agreementSigned.duplicate ? "This signed agreement was already recorded." : "Signed agreement saved.";
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      pledging,
+      message: pledging.initiated ? `${done} Collateral pledging initiated with TPI.` : done,
+      ...(!pledging.initiated && {
+        warning: `TPI did not take the pledging request: ${pledging.error} LAS tries again automatically; you can also choose Initiate Pledging on the application.`,
+      }),
+    });
   }
   /* A facility SAP created goes back with the result, so the screen can name it. */
   /* An approval that went through in SAP emails the customer its memo (approval-mail.mjs);

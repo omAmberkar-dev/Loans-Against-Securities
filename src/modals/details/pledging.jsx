@@ -3,6 +3,7 @@
  * the maker's Initiate Pledging. TPI pledges (no approval in LAS); the Sanction Checker sees the
  * application only once TPI holds every line Pledged (src/utils/pledging.js).
  */
+import { SANC_STAGE, awaitingAgreement } from "../../utils/sanctionAgreement.js";
 import React, { useRef, useState } from "react";
 import { Info, Send } from "lucide-react";
 import { initiatePledging } from "../../api/endpoints.js";
@@ -109,7 +110,13 @@ export function InitiatePledgingButton({ p, onDone, inFooter = false }) {
 
 /* Whether the maker's Initiate Pledging belongs on application `p` now: nothing in TPI under its
    key, and the application waiting for the checker (not pushed back). */
-export const canInitiatePledging = (p, view, maker) => !!maker && mayInitiate(view) && [10, 20, 30].includes(p.stage) && !p.returned;
+/* Before the checker (the old flow), or, in the agreement flow (src/utils/sanctionAgreement.js), only
+   once the customer has signed: a retry when TPI did not take it at the signature. */
+export const canInitiatePledging = (p, view, maker, agreementFlow = false) =>
+  !!maker &&
+  mayInitiate(view) &&
+  !p.returned &&
+  (awaitingAgreement(p) ? p.sancStage === SANC_STAGE.signed : !agreementFlow && [10, 20, 30].includes(p.stage));
 
 /* A collateral line's TPI line: matched on the security class (TPI's `security`), as
    utils/pledging.js compares holdings. */

@@ -1647,3 +1647,13 @@ code {
     max-width: 100%;
   }
 }
+
+/* The sanction's agreement stage on an application (modals/details/agreement.jsx): its documents and
+   the maker's / checker's next step, in one wrapping row. */
+.agreement-docs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}

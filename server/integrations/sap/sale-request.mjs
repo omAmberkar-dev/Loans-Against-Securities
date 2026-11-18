@@ -140,6 +140,7 @@ export function saleFromSap(row) {
     netAmount: Number(l.NetAmount) || 0,
     contractNote: String(l.ContractNote ?? "").trim(),
     settlementDate: String(l.SettlementDate ?? "").trim(),
+    saleTransaction: text(l.SaleTransaction),
     status: text(l.Status),
     etag: l["@odata.etag"] || "",
   }));

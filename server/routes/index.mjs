@@ -66,6 +66,13 @@ import {
   putPortalDrawdown,
 } from "../controllers/customer-portal-drawdowns.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
+import {
+  getPortalAgreementContent,
+  getPortalAgreements,
+  postPortalAgreementDecline,
+  postPortalAgreementSign,
+} from "../controllers/customer-portal-agreements.controller.mjs";
+import { getSanctionPipeline, postSanctionPipelineRun } from "../controllers/sanction-pipeline.controller.mjs";
 import { relayMode } from "../integrations/sap/client.mjs";
 import { findSapRoute } from "./sap-routes.mjs";
 
@@ -176,6 +183,16 @@ export const routes = [
   { method: "GET", prefix: LAS_MIRROR_PREFIX, handler: getLasMirror, portalKey: true },
   { method: "GET", path: "/api/customer-portal/las-drawdown-context", handler: getLasDrawdownContext, portalKey: true },
   { method: "POST", path: "/api/customer-portal/sanctions", handler: postPortalSanction, portalKey: true },
+  // The customer's loan agreement, read, signed or declined on the portal (human, 2026-11-17;
+  // controllers/customer-portal-agreements.controller.mjs). The sign and decline write only that
+  // application's T001 row, its T015 rows and DMS uploads (app.mjs runPortalAgreementWrite).
+  { method: "GET", path: "/api/customer-portal/agreements", handler: getPortalAgreements, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/agreements/content", handler: getPortalAgreementContent, portalKey: true },
+  { method: "POST", path: "/api/customer-portal/agreements/sign", handler: postPortalAgreementSign, portalKey: true },
+  { method: "POST", path: "/api/customer-portal/agreements/decline", handler: postPortalAgreementDecline, portalKey: true },
+  // The agreement stage's job: its last run, and an admin's Run now (integrations/sanction-pipeline.mjs).
+  { method: "GET", path: "/api/sanction-pipeline", handler: getSanctionPipeline },
+  { method: "POST", path: "/api/sanction-pipeline/run", handler: postSanctionPipelineRun },
   // The portal drawdowns' workflow for LAS's screens and the checker's guard, and the maker's actions on them.
   { method: "GET", path: "/api/portal/drawdown-origins", handler: getPortalDrawdownOrigins },
   { method: "POST", path: "/api/portal/drawdown-action", handler: postPortalDrawdownAction },

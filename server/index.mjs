@@ -18,6 +18,7 @@ import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
 import { startPortalOutbox } from "./integrations/portal-outbox.mjs";
 import { startClosureProcessor } from "./integrations/closure-processor.mjs";
+import { startSanctionPipeline } from "./integrations/sanction-pipeline.mjs";
 import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
 
 const server = http.createServer(handleRequest);
@@ -50,4 +51,7 @@ server.listen(listenPort, "127.0.0.1", () => {
   startLimitMonitor();
   // The steps of every approved loan closure: TPI unpledge polling, the sale, the letters, CIBIL (closure-processor.mjs).
   startClosureProcessor();
+  // The sanction's agreement stage: unsigned offers expired, pledging after the signature, the facility
+  // after the pledge (sanction-pipeline.mjs). Idle until SAP's T001 has SancStage.
+  startSanctionPipeline();
 });

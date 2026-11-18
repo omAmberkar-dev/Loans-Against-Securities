@@ -1,0 +1,66 @@
+{
+  "version": "las-agreement-2026.1-draft",
+  "title": "Loan Against Securities Agreement",
+  "place": "Mumbai",
+  "company": {
+    "name": "Fourth Signal Finance Private Limited",
+    "address": "Level 9, One Lodha Place, Lower Parel, Mumbai, Maharashtra 400013",
+    "noticeEmail": "las.operations@example.test"
+  },
+  "terms": {
+    "noticeDays": 7,
+    "marginCallDays": 3,
+    "arbitrationCity": "Mumbai",
+    "jurisdictionCity": "Mumbai"
+  },
+  "clauses": [
+    {
+      "title": "Facility",
+      "body": "The Lender sanctions to the Borrower a loan against securities facility of {{currency}} {{sanction_amount}} (the \"Facility\") under Request Id {{request_no}}, available from {{start_date}} to {{end_date}} ({{tenure_text}}), on the terms of this Agreement. The Facility is available only after the securities in Schedule 1 are pledged in favour of the Lender."
+    },
+    {
+      "title": "Security",
+      "body": "The Borrower pledges, and shall keep pledged with the depository in favour of the Lender, the securities listed in Schedule 1 and any securities later pledged as additional security. The Borrower authorises the Lender and its agent to create, hold, monitor and, on default, invoke the pledge, and shall not sell, transfer or create any other encumbrance on the pledged securities while any amount is outstanding."
+    },
+    {
+      "title": "Drawdowns and Drawing Power",
+      "body": "The Borrower may draw down within the Facility limit and the drawing power the Lender determines from time to time on the value of the pledged securities and the applicable loan-to-value ratio. Each drawdown is subject to the Lender's approval and to the terms of its drawdown memo."
+    },
+    {
+      "title": "Interest, Fees and Charges",
+      "body": "Interest is charged on each drawdown at the rate stated in its drawdown memo. The fees and charges in Schedule 2 are payable as stated there, with GST as applicable. Any amount not paid on its due date carries additional interest at {{penal_interest}} per annum from the due date until it is paid."
+    },
+    {
+      "title": "Margin",
+      "body": "If the outstanding exceeds the drawing power, the Lender shall notify the Borrower, who shall within {{margin_call_days}} business days of the notice pledge additional securities or repay the shortfall. If the Borrower does not, the Lender may sell or invoke the pledged securities to make good the shortfall without further notice."
+    },
+    {
+      "title": "Repayment and Prepayment",
+      "body": "The Borrower shall pay interest and repay each drawdown on its due dates, and shall repay the whole outstanding by {{end_date}}. The Borrower may prepay any amount at any time; prepayment is applied first to charges and interest due and then to principal."
+    },
+    {
+      "title": "Events of Default",
+      "body": "Each of the following is an event of default: non-payment of any amount on its due date; failure to meet a margin call in time; any representation proving untrue; the Borrower's insolvency; or any attachment of the pledged securities. On an event of default the Lender may cancel the Facility, declare all amounts outstanding immediately payable, and sell or invoke the pledged securities, applying the proceeds to the amounts due."
+    },
+    {
+      "title": "Release of Security",
+      "body": "When every amount under the Facility has been paid in full and the Facility is closed, the Lender shall release the pledge on the securities within {{notice_days}} business days."
+    },
+    {
+      "title": "Know Your Customer and Information",
+      "body": "The Borrower confirms that the information and documents given to the Lender are true and complete, shall inform the Lender of any change in them, and consents to the Lender obtaining and sharing credit information with credit information companies and regulators as the law permits."
+    },
+    {
+      "title": "Notices",
+      "body": "Notices under this Agreement shall be in writing and sent by email: to the Borrower at {{borrower_email}}, and to the Lender at {{lender_notice_email}}. A notice is effective on the business day after it is sent."
+    },
+    {
+      "title": "Governing Law and Disputes",
+      "body": "This Agreement is governed by the laws of India. Any dispute shall be referred to a sole arbitrator appointed by the Lender under the Arbitration and Conciliation Act, 1996, with the seat of arbitration at {{arbitration_city}}. Subject to that, the courts at {{jurisdiction_city}} have exclusive jurisdiction."
+    },
+    {
+      "title": "Execution",
+      "body": "This Agreement is executed by the Borrower's signature below, electronically on the Lender's customer portal or by hand; an electronically signed copy is as valid as a signed original. The Lender's sanction of the Facility under Request Id {{request_no}} is its acceptance, and no separate signature of the Lender is required."
+    }
+  ]
+}

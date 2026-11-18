@@ -42,6 +42,8 @@ import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfReques
 import { invoicePdf } from "../../src/pages/collections/invoicePdf.js";
 import { groupsOf, invoiceKey, invoiceLines, monthLabel, monthOf, totalOf } from "../../src/pages/collections/invoiceReport.js";
 
+import { AGREEMENT_STAGE, SANC_STAGE } from "../../src/utils/sanctionAgreement.js";
+
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
 /* The workspace's stages (sap-workspace.mjs STAGE): SAP's Approved and Rejected. */
@@ -64,6 +66,10 @@ export const DRAWDOWN_LABELS = {
  */
 export const STAGE_LABELS = {
   with_checker: "With the checker for approval",
+  // The agreement flow (src/utils/sanctionAgreement.js): approved, then the customer's signature and the pledge.
+  agreement_to_sign: "Approved: your loan agreement is ready to sign",
+  pledging: "Agreement signed: your securities are being pledged",
+  activating: "Securities pledged: your loan is being activated",
   returned_to_maker: "Returned to your relationship manager for correction",
   approved: "Approved",
   disbursed: "Amount disbursed",
@@ -76,6 +82,9 @@ export const STEP_LABELS = {
   resubmitted: "Updated and sent to the checker again",
   returned_to_maker: "Returned to your relationship manager for correction",
   approved: "Approved",
+  agreement_offered: "Approved: loan agreement sent to you to sign",
+  agreement_signed: "Loan agreement signed",
+  pledged: "Securities pledged",
   not_approved: "Not approved",
   disbursed: "Amount disbursed",
   settled: "Settled",
@@ -89,7 +98,13 @@ export function sanctionStages(p) {
   const created = p.createdAt || p.proposalDate || "";
   const steps = [step("raised", created), step("with_checker", created)];
   let stage = "with_checker";
-  if (p.stage === APPROVED_STAGE) {
+  // The agreement flow's steps, as far as the application got (SancStage and its dates on T001).
+  if (p.checkerApprovedOn) steps.push(step("agreement_offered", p.checkerApprovedOn));
+  if (p.agreementSignedOn) steps.push(step("agreement_signed", p.agreementSignedOn));
+  if (p.pledgedOn) steps.push(step("pledged", p.pledgedOn));
+  if (p.stage === AGREEMENT_STAGE) {
+    stage = { [SANC_STAGE.offered]: "agreement_to_sign", [SANC_STAGE.signed]: "pledging", [SANC_STAGE.pledged]: "activating" }[p.sancStage] || "with_checker";
+  } else if (p.stage === APPROVED_STAGE) {
     stage = "approved";
     steps.push(step("approved", p.approvedOn));
   } else if (p.stage === REJECTED_STAGE) {

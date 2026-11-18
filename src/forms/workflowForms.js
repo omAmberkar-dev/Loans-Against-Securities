@@ -334,7 +334,8 @@ export function workflowForms(workspace) {
       saved || (!editing && portal?.initial) || {},
       // An edit names the application it changes. A new one is saved, then initiated for collateral pledging in TPI (human,
       // 2026-11-03: server/controllers/pledging.controller.mjs). One from the portal names its portal application too.
-      editing ? { id: existing.id } : { initiatePledging: true, ...(portal?.extra || {}) },
+      // In the agreement flow (data.agreementFlow, src/utils/sanctionAgreement.js) pledging follows the customer's signature.
+      editing ? { id: existing.id } : { ...(!data.agreementFlow && { initiatePledging: true }), ...(portal?.extra || {}) },
       (r) => {
         // A resubmitted application is pending again: shown on the Pending tab, not left under Reversed.
         if (resubmit) setTab?.("pending");
@@ -348,8 +349,8 @@ export function workflowForms(workspace) {
         if (!editing) portal?.onSaved?.(r);
       },
       3,
-      editing ? (resubmit ? "Resubmit for approval" : "Save changes") : "Save and Initiate Pledging",
-      editing
+      editing ? (resubmit ? "Resubmit for approval" : "Save changes") : data.agreementFlow ? "Save and send to checker" : "Save and Initiate Pledging",
+      editing || data.agreementFlow
         ? undefined
         : {
             title: "Save and initiate pledging",

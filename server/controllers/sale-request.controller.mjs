@@ -36,6 +36,7 @@ import { sendJson } from "../http/response.mjs";
 import { sapLasSanctionService, sapService } from "../integrations/sap/customer.mjs";
 import { COLLATERAL_CURRENCY, collateralLinePath, readCollateralLines, updateLasSanction } from "../integrations/sap/loan-sanction.mjs";
 import { odataErrorMessage, sapRequest } from "../integrations/sap/client.mjs";
+import { createCollateralSaleDeal } from "../integrations/sap/security-deal.mjs";
 import { LAS_RECEIPT_SET, buildReceiptPayload, productTypeOf, readReceiptRows } from "../integrations/sap/receipt.mjs";
 import { REJECTED_STATUS } from "../integrations/sap/loan-sanction.mjs";
 import { UTR_TYPES } from "../services/receipts.mjs";
@@ -395,7 +396,9 @@ export async function postSaleRejectOrder({ req, res, user }) {
 
 /*
  * Settle a sold sale (human, 2026-11-17: "after settling we have to update the T003 table"). For each
- * line, once: its T003 line's Quantity less the shares that left the pledge (TPI's transferred quantity,
+ * line, once: a TRM sale deal, TransactionType 200, of SoldQty at SaleRate on the settlement date against
+ * the T003 line's purchase deal (human, 2026-11-18), its number on the sale line's SaleTransaction (T020)
+ * and, once SAP has the field, on the T003 line (lasSanction defaults.SaleTransactionProperty); its T003 line's Quantity less the shares that left the pledge (TPI's transferred quantity,
  * else the approved one), its MaxLoanAmount worked out again (Quantity × CollateralValue × LtvPct ÷ 100);
  * a line with nothing left is kept at quantity 0 (never deleted). The sale line then gets the sale's details and 06, so a retry never
  * takes a line's shares twice. Then the sanction's T001 totals from what T003 holds now, and the request
@@ -420,6 +423,7 @@ export async function postSaleSettle({ req, res, user }) {
   const p = s.proposals.find((x) => x.companyCode === companyCode && unpad(x.sapSrNo) === unpad(sale.srNo));
   if (!p) throw new DomainError(`SAP holds no LAS sanction with Request Id ${unpad(sale.srNo)} in company code ${companyCode}.`, 404);
   const lasSanction = sapLasSanctionService();
+  const t003SaleField = text(lasSanction.defaults?.SaleTransactionProperty);
   const onSap = await readCollateralLines(p, lasSanction);
   const done = [];
   const taken = new Set(); // T003 lines already matched to a sale line
@@ -449,6 +453,25 @@ export async function postSaleSettle({ req, res, user }) {
         );
     }
     taken.add(text(c.LineNum));
+    const doneTail = done.length ? ` Done: ${done.join("; ")}.` : "";
+    // The TRM sale deal (TransactionType 200) of the sold shares, against the line's purchase deal, made once: its
+    // number goes on the sale line straight away, so a retry finds it there and never posts a second.
+    let saleTxn = l.saleTransaction;
+    if (!saleTxn) {
+      const purchaseTxn = text(c.PurTransaction);
+      if (!purchaseTxn) throw new DomainError(`Collateral line ${unpad(c.LineNum)} (${l.security}) has no purchase deal in SAP, so no sale deal can be posted against it.${doneTail}`, 409);
+      const fl = (p.collateralLines || []).find((x) => x.transaction === purchaseTxn) || { securityClass: text(c.Security), quantity: soldQty, unitValue: saleRate, value: 0 };
+      const deal = await createCollateralSaleDeal(p, fl, purchaseTxn, { units: soldQty, price: saleRate, date: settlementDate }, sapService("trmSecDeal"));
+      saleTxn = deal.number;
+      try {
+        await updateSaleLine(service(), companyCode, saleReqNo, l.lineNum, { SaleTransaction: saleTxn });
+      } catch (e) {
+        throw new DomainError(
+          `SAP made sale deal ${saleTxn} for line ${unpad(l.lineNum)} (${l.security}), but did not record it on the sale line: ${e.message} Put ${saleTxn} in the line's SaleTransaction in SAP before settling again, or a second deal will be made.${doneTail}`,
+          e.status || 502,
+        );
+      }
+    }
     const before = Number(c.Quantity) || 0;
     const qty = Math.round((before - leftPledge) * 1000) / 1000;
     if (qty < 0) throw new DomainError(`T003 line ${unpad(c.LineNum)} holds ${before} units, fewer than the ${leftPledge} sold.`, 409);
@@ -465,6 +488,8 @@ export async function postSaleSettle({ req, res, user }) {
         Quantity: qty,
         MaxLoanAmount: Math.round(qty * (Number(c.CollateralValue) || 0) * (Number(c.LtvPct) || 0)) / 100,
         Currency: COLLATERAL_CURRENCY,
+        // The sale deal on the T003 line too, once SAP has its field (lasSanction defaults.SaleTransactionProperty).
+        ...(t003SaleField && { [t003SaleField]: saleTxn }),
       },
       { "if-match": etag },
     );
@@ -482,9 +507,10 @@ export async function postSaleSettle({ req, res, user }) {
       NetAmount: Math.round((gross - charges) * 100) / 100,
       ContractNote: (text(b?.contractNote) || l.contractNote).slice(0, 40),
       SettlementDate: settlementDate,
+      SaleTransaction: saleTxn,
       Status: SALE_STATUS.settled,
     });
-    done.push(`${l.security} ${before} → ${qty}`);
+    done.push(`${l.security} ${before} → ${qty} (sale deal ${saleTxn})`);
   }
 
   // The sanction's totals from what T003 holds now (as an approved addition updates them).

@@ -28,6 +28,7 @@
 import { productOfLoanType } from "../../src/utils/productTypes.js";
 import { productOfDrawdownType } from "../../src/utils/productTypes.js";
 import { lasStatusLabel } from "../../src/utils/lasStatus.js";
+import { AGREEMENT_STAGE, inAgreement } from "../../src/utils/sanctionAgreement.js";
 import { DomainError } from "../services/index.mjs";
 import { round } from "../services/validation.mjs";
 import { CALC_METHODS, DRAWDOWN_FREQUENCIES, INTEREST_CATEGORIES, MONTH_END, REPAYMENT_FREQUENCIES, REPAYMENT_TYPES } from "../services/commands/loans.mjs";
@@ -37,6 +38,7 @@ import { stageWithClosure } from "../services/closure.mjs";
 import { LAS_DRAWDOWN_SET, repaymentFreqPropertyOf, repaymentTypePropertyOf } from "../integrations/sap/drawdown.mjs";
 import {
   APPROVED_STATUS,
+  CREATE_STATUS,
   REJECTED_STATUS,
   RETURNED_STATUS,
   readLasSanctionRows,
@@ -69,6 +71,10 @@ const STAGE = { [APPROVED_STATUS]: 80, [REJECTED_STATUS]: 99, [RETURNED_STATUS]:
 /* One ZFS_LAS_WEB_T001 row (with _Collateral) → the application the rules work on. */
 export function applicationFromSap(r, { securityOf = () => undefined, customerOf = () => undefined, remarksProperty = "" } = {}) {
   const status = text(r.Status);
+  /* The agreement stage (ZFS_LAS_WEB_T001 SancStage, src/utils/sanctionAgreement.js): approved by the
+     checker, still Status 01, waiting for the customer's signature, the pledge or the facility. */
+  const sancStage = text(r.SancStage);
+  const agreement = status === CREATE_STATUS && inAgreement(sancStage);
   const created = sapStamp(r.CreatedDate, r.CreatedTime),
     changed = sapStamp(r.ChangedDate, r.ChangedTime);
   const lines = (Array.isArray(r._Collateral) ? r._Collateral : []).map((c) => {
@@ -116,7 +122,7 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     loanType: text(r.LoanType),
     requested,
     sanction: requested,
-    stage: STAGE[status] ?? 10,
+    stage: agreement ? AGREEMENT_STAGE : (STAGE[status] ?? 10),
     returned: status === RETURNED_STATUS,
     rate: null,
     tenure: months(r.StartDate, r.EndDate),
@@ -144,6 +150,12 @@ export function applicationFromSap(r, { securityOf = () => undefined, customerOf
     ...(status === RETURNED_STATUS && { returnedOn: changed.date || null, returnReason: remarksProperty ? text(r[remarksProperty]) : "" }),
     feePaid: status === APPROVED_STATUS,
     agreement: status === APPROVED_STATUS,
+    // The agreement flow (blank before it, and while SAP has no SancStage).
+    sancStage,
+    checkerApprovedBy: text(r.CheckerApprovedBy),
+    checkerApprovedOn: r.CheckerApprovedOn || "",
+    agreementSignedOn: r.AgreementSignedOn || "",
+    pledgedOn: r.PledgedOn || "",
   };
 }
 

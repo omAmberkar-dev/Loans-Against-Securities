@@ -34,6 +34,8 @@ import {
 import { keyOfApplication, keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
 import { alphaOut } from "../../src/utils/sapNumber.js";
 import { checkedCollateral, readDemat, tpiCollateralFor } from "./tpi-collateral.controller.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { agreementFlowOn } from "../integrations/sap/sanction-agreement.mjs";
 
 const shownNo = (v) => alphaOut(String(v ?? ""));
 /* Initiations under way, by key: a second one at the same moment is refused, not raced. */
@@ -129,6 +131,21 @@ export async function initiateAfterSave(lasSanction, checked, deps) {
   }
 }
 
+/*
+ * The agreement flow (human, 2026-11-17): the customer's signed agreement recorded (SancStage 20),
+ * pledging is initiated at once with the body built from SAP again. Never throws: { initiated: false,
+ * error } when TPI did not take it (or already holds it: then `held`), so the signature still stands;
+ * LAS's job initiates it again (sanction-pipeline.mjs).
+ */
+export async function initiateAfterSignature(p, deps) {
+  try {
+    const built = await tpiCollateralFor({ companyCode: p.companyCode, srNo: p.sapSrNo }, {}, pledgingBodyOptions);
+    return await initiatePledging({ companyCode: p.companyCode, srNo: p.sapSrNo, body: built.body }, deps);
+  } catch (e) {
+    return { initiated: false, error: e.message, status: e.status || 502, ...(e.status === 409 && { held: true }) };
+  }
+}
+
 /* The checker's Approve, Reject or Pushback of a pending application: TPI read again, and
    refused unless it is Pledged (409), or when TPI cannot be read (503). */
 export async function checkPledgedForChecker(s, action, payload, { read = readPledging } = {}) {
@@ -166,7 +183,7 @@ export async function postPledgingInitiate({ req, res, user }) {
   const { companyCode, srNo } = await readJsonBody(req);
   const built = await tpiCollateralFor({ companyCode, srNo }, {}, pledgingBodyOptions);
   const p = built.application;
-  const refused = initiateRefusal(p);
+  const refused = initiateRefusal(p, { agreementFlow: agreementFlowOn(sapService("lasSanction")) });
   if (refused) throw new DomainError(refused, 409);
   const r = await initiatePledging({ companyCode: p.companyCode, srNo: p.sapSrNo, body: built.body });
   return sendJson(res, 200, { ok: true, ...r, body: built.body, ...initiationOutcome(p.sapSrNo, r) });
