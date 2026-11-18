@@ -865,6 +865,12 @@
 .lm-head .button {
   flex: none;
 }
+/* Icon-only Refresh, level with the Key Date field's input. */
+.lm-head .lm-refresh {
+  align-self: flex-end;
+  min-width: 0;
+  padding-inline: 10px;
+}
 .lm-spin {
   animation: lm-spin 0.9s linear infinite;
 }
@@ -932,15 +938,14 @@
 }
 /* The Action column holds the button alone (the status has its own column), so the buttons line
    up down the column whatever a row's status says (human, 2026-11-04). */
+/* Kept a real table cell (not display: flex), so the row's tint and borders run through it
+   and no gap shows beside the button (human, 2026-11-19). */
 .lm-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
+  vertical-align: middle;
+  text-align: left;
   white-space: nowrap;
 }
 .lm-action > .button {
-  flex: none;
   min-width: 72px;
   justify-content: center;
 }
@@ -1246,6 +1251,7 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   margin-bottom: var(--space-2);
+  padding-inline: var(--space-4, 16px);
 }
 .lm-tree-tools .search {
   flex: 1 1 260px;
@@ -1337,6 +1343,7 @@
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  padding-inline: var(--space-4, 16px);
 }
 
 /* The tree without a sideways scroll (human, 2026-11-04): headings wrap onto two lines, the
@@ -1388,42 +1395,15 @@
   padding-inline: 10px;
 }
 
-/* Limit Monitoring's two groups of figures (human, 2026-11-04): the values at creation and the
-   sanctioned amount in light sky blue, today's values in light orange, heading and cells alike;
-   the facility rows a shade deeper. Darker tints in dark mode. */
-.lm-tree {
-  --lm-then: #eaf5fd;
-  --lm-then-strong: #d7ecfb;
-  --lm-now: #fff4e2;
-  --lm-now-strong: #ffe8c2;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .lm-tree {
-    --lm-then: rgba(86, 170, 230, 0.12);
-    --lm-then-strong: rgba(86, 170, 230, 0.2);
-    --lm-now: rgba(245, 166, 35, 0.1);
-    --lm-now-strong: rgba(245, 166, 35, 0.18);
-  }
-}
-:root[data-theme="dark"] .lm-tree {
-  --lm-then: rgba(86, 170, 230, 0.12);
-  --lm-then-strong: rgba(86, 170, 230, 0.2);
-  --lm-now: rgba(245, 166, 35, 0.1);
-  --lm-now-strong: rgba(245, 166, 35, 0.18);
-}
+/* Limit Monitoring's two groups of figures (human, 2026-11-19): no column colouring. The values at
+   creation (lm-then) are grayed out; today's values (lm-now) are darker and bolder. */
 .lm-tree :is(th, td).lm-then {
-  background: var(--lm-then);
+  color: var(--text-secondary);
+  font-weight: 400;
 }
 .lm-tree :is(th, td).lm-now {
-  background: var(--lm-now);
-}
-.lm-tree thead th.lm-then,
-.lm-tree .lm-facility > td.lm-then {
-  background: var(--lm-then-strong);
-}
-.lm-tree thead th.lm-now,
-.lm-tree .lm-facility > td.lm-now {
-  background: var(--lm-now-strong);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .lm-tree .lm-status {
   align-items: flex-start;
@@ -1437,8 +1417,12 @@
 .lm-tree .lm-now .lm-on {
   white-space: nowrap;
 }
+/* On its own page the controls sit directly on the page: no card behind them (human, 2026-11-19). */
 .lm-head.standalone {
-  padding: 6px 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 /* A Table as a tree (Table.jsx `tree`, tables/tree.jsx; human, 2026-11-12): the Limit Monitoring

@@ -10,10 +10,10 @@
  * is enabled when the facility's Updated Max Loan Amount is below its Sanctioned Amount.
  */
 import React, { useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { date, dateText, num, pctText } from "../../utils/format.js";
+import { dateText, num, pctText } from "../../utils/format.js";
 import { SecurityClassLink } from "../CollateralMasterPage.jsx";
 import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
 import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
@@ -29,12 +29,13 @@ const round = (v) => Math.round(v * 100) / 100;
 
 /* A figure now with its change from the same figure at creation: red when it fell, green when it rose. */
 function Change({ now, then, sub }) {
+  /* `sub`: when the price was valued; shown as a tooltip on hover, not as a line under the figure. */
   if (now == null) return <span className="lm-unvalued">—</span>;
   const d = then == null ? null : round(now - then);
   const dir = d == null ? "" : d < 0 ? "down" : d > 0 ? "up" : "same";
   const Arrow = dir === "down" ? ArrowDownRight : ArrowUpRight;
   return (
-    <span className="lm-value">
+    <span className="lm-value" title={sub ? `Valued on ${sub}` : undefined}>
       <span>{amount(now)}</span>
       {dir && (
         <span className={"lm-change " + dir} aria-label={dir === "same" ? "No change" : `${dir === "down" ? "Down" : "Up"} by ${num(Math.abs(d))}`}>
@@ -48,7 +49,6 @@ function Change({ now, then, sub }) {
           )}
         </span>
       )}
-      {sub && <small className="lm-on">{sub}</small>}
     </span>
   );
 }
@@ -64,23 +64,24 @@ const Status = ({ status, note }) =>
 
 /* The facility is the tree's root and the collaterals its leaves (human, 2026-11-04): the root
    row names the facility and its customer, a leaf its security class. */
-/* [label, numeric, colour group]: "then" the values at creation (light blue), "now" today's (light
-   orange), human 2026-11-04. */
+/* [label, numeric, text group]: "then" the values at creation (grayed text), "now" today's (bolder
+   text); no column colouring, human 2026-11-19. */
 const HEADS = [
   ["", false, ""],
   ["Facility ID", false, ""],
   ["Class ID", false, ""],
   ["Quantity", true, ""],
+  // Each figure's old and new value side by side (human, 2026-11-19).
   ["Actual Price (₹)", true, "then"],
-  ["LTV (%)", true, "then"],
+  ["Updated Price (₹)", true, "now"],
   ["Total Amount (₹)", true, "then"],
+  ["Updated Total Amount (₹)", true, "now"],
+  ["LTV (%)", true, "then"],
   ["Max Loan Amount (₹)", true, "then"],
+  ["Updated Max Loan Amount (₹)", true, "now"],
   ["Sanctioned Amount (₹)", true, "then"],
   // The outstanding amount (human, 2026-11-16): shown only, not part of the rule.
   ["Os Amt (₹)", true, ""],
-  ["Updated Price (₹)", true, "now"],
-  ["Updated Total Amount (₹)", true, "now"],
-  ["Updated Max Loan Amount (₹)", true, "now"],
   ["Status", false, ""],
   ["Action", false, ""],
 ];
@@ -120,6 +121,7 @@ export function LimitTree({ rows, onAction }) {
     <div className="lm-tree">
       <div className="lm-tree-tools">
         <div className="search">
+          <Search size={15} aria-hidden="true" />
           <input
             className="input"
             type="search"
@@ -196,27 +198,27 @@ export function LimitTree({ rows, onAction }) {
                     </td>
                     <td />
                     <td className={cellClass(3)} />
-                    <td className={cellClass(4)}>{f.createdOn && <small className="lm-on">{date(f.createdOn)}</small>}</td>
-                    <td className={cellClass(5)}>{f.ltv == null ? "—" : pctText(f.ltv)}</td>
+                    <td className={cellClass(4)} />
+                    <td className={cellClass(5)} />
                     <td className={cellClass(6)}>
                       <b>{amount(f.totalAtCreation)}</b>
                     </td>
-                    <td className={cellClass(7)}>
-                      <b>{amount(f.maxLoanAtCreation)}</b>
-                    </td>
-                    {/* The sanction's amount (SAP's T001): what the updated max loan must cover. */}
-                    <td className={cellClass(8)}>
-                      <b>{amount(f.sanctionAmount)}</b>
-                    </td>
-                    <td className={cellClass(9)}>
-                      <b>{amount(f.outstanding)}</b>
-                    </td>
-                    <td className={cellClass(10)} />
-                    <td className={cellClass(11) + " lm-total"}>
+                    <td className={cellClass(7) + " lm-total"}>
                       <Change now={f.totalNow} then={f.totalAtCreation} />
                     </td>
-                    <td className={cellClass(12) + " lm-total"}>
+                    <td className={cellClass(8)}>{f.ltv == null ? "—" : pctText(f.ltv)}</td>
+                    <td className={cellClass(9)}>
+                      <b>{amount(f.maxLoanAtCreation)}</b>
+                    </td>
+                    <td className={cellClass(10) + " lm-total"}>
                       <Change now={f.maxLoanNow} then={f.maxLoanAtCreation} />
+                    </td>
+                    {/* The sanction's amount (SAP's T001): what the updated max loan must cover. */}
+                    <td className={cellClass(11)}>
+                      <b>{amount(f.sanctionAmount)}</b>
+                    </td>
+                    <td className={cellClass(12)}>
+                      <b>{amount(f.outstanding)}</b>
                     </td>
                     <td>
                       <span className="lm-value lm-status">
@@ -264,13 +266,7 @@ export function LimitTree({ rows, onAction }) {
                             amount(l.actualPrice)
                           )}
                         </td>
-                        <td className={cellClass(5)}>{l.ltv == null ? "—" : pctText(l.ltv)}</td>
-                        <td className={cellClass(6)}>{amount(l.totalAtCreation)}</td>
-                        <td className={cellClass(7)}>{amount(l.maxLoanAtCreation)}</td>
-                        {/* The sanctioned amount is the facility's, not a collateral's. */}
-                        <td className={cellClass(8)} />
-                        <td className={cellClass(9)} />
-                        <td className={cellClass(10)}>
+                        <td className={cellClass(5)}>
                           {l.updatedPrice == null ? (
                             <span className="lm-unvalued" title={l.note || "Not valued"}>
                               —<small>Not valued</small>
@@ -279,12 +275,18 @@ export function LimitTree({ rows, onAction }) {
                             <Change now={l.updatedPrice} then={l.actualPrice} sub={l.valuedAt ? dateText(l.valuedAt) : ""} />
                           )}
                         </td>
-                        <td className={cellClass(11)}>
+                        <td className={cellClass(6)}>{amount(l.totalAtCreation)}</td>
+                        <td className={cellClass(7)}>
                           <Change now={l.totalNow} then={l.totalAtCreation} />
                         </td>
-                        <td className={cellClass(12)}>
+                        <td className={cellClass(8)}>{l.ltv == null ? "—" : pctText(l.ltv)}</td>
+                        <td className={cellClass(9)}>{amount(l.maxLoanAtCreation)}</td>
+                        <td className={cellClass(10)}>
                           <Change now={l.maxLoanNow} then={l.maxLoanAtCreation} />
                         </td>
+                        {/* The sanctioned amount is the facility's, not a collateral's. */}
+                        <td className={cellClass(11)} />
+                        <td className={cellClass(12)} />
                         <td />
                         <td />
                       </tr>

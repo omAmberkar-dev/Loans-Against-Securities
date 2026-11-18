@@ -120,7 +120,7 @@ export function LimitEodAlerts() {
           )}
         </>
       )}
-      <h4 style={{ margin: "14px 0 6px", display: "flex", alignItems: "center", gap: 6 }}>
+      <h4 style={{ margin: "20px 0 10px", padding: "0 12px", display: "flex", alignItems: "center", gap: 8 }}>
         <BellRing size={15} /> Alerts
       </h4>
       {view.alerts.length === 0 ? (

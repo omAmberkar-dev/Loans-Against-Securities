@@ -226,7 +226,7 @@ const TREE = [
   },
   {
     id: "workbook",
-    label: "Workbook · Sheet4",
+    label: "Reference data",
     items: [
       ["loanMaster", "Loan master"],
       ["ltv", "LTV table"],
@@ -260,7 +260,7 @@ const alignmentClass = (v) =>
 const codeCols = (hasProduct) =>
   [
     { key: "code", label: "Code" },
-    { key: "workbook", label: "Workbook description", wrap: true },
+    { key: "workbook", label: "Reference description", wrap: true },
     hasProduct && { key: "product", label: "In LAS Central", wrap: true },
     {
       key: "alignment",
@@ -329,13 +329,13 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
         });
         return panel(
           "Loan master",
-          "Workbook Sheet4 A9:F13",
+          "Reference loan master",
           [
             { key: "code", label: "Code" },
             { key: "workbook", label: "Product type", wrap: true },
-            { key: "sheetSap", label: "SAP product · Sheet4" },
+            { key: "sheetSap", label: "SAP product · Reference" },
             { key: "productSap", label: "SAP product · LAS Central" },
-            { key: "rate", label: "Rate · Sheet4" },
+            { key: "rate", label: "Rate · Reference" },
             { key: "liveRate", label: "Rate · LAS Central" },
             {
               key: "alignment",
@@ -349,7 +349,7 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
           ],
           rows,
           "Loan master",
-          "Sheet4 gives the SAP product type as 20A/20B/20C while the Customizing sheet gives 23A/23B/23C. This product posts 23A and keeps Sheet4's value beside it, because the live SAP mapping is not yet approved. Sheet4's 'LTV% From' and 'LTV% To' columns are mislabelled — they hold dates, and the end date precedes the start date, so they are not imported as a validity range. The loan master itself is seeded and is not editable in the application.",
+          "The reference gives the SAP product type as 20A/20B/20C while the SAP customizing gives 23A/23B/23C. This product posts 23A and keeps the reference value beside it, because the live SAP mapping is not yet approved. The loan master itself is seeded and is not editable in the application.",
         );
       }
       case "ltv": {
@@ -372,18 +372,18 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
           code: "—",
           workbook: "Insurance (surrender value)",
           sheetSap: "—",
-          sheet: "Not in Sheet4",
+          sheet: "Not in reference",
           live: `${data.settings?.insuranceLtv ?? "—"}%`,
           alignment: "Added by this product",
         });
         return panel(
           "LTV table",
-          "Workbook Sheet4 A15:F19 · live percentages read from the current policy settings",
+          "Reference LTV table · live percentages read from the current policy settings",
           [
             { key: "code", label: "Code" },
             { key: "workbook", label: "Collateral type", wrap: true },
-            { key: "sheetSap", label: "SAP product · Sheet4" },
-            { key: "sheet", label: "LTV · Sheet4" },
+            { key: "sheetSap", label: "SAP product · Reference" },
+            { key: "sheet", label: "LTV · Reference" },
             { key: "live", label: "LTV · LAS Central" },
             {
               key: "alignment",
@@ -397,17 +397,17 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
           ],
           rows,
           "LTV table",
-          "These are the initial lending values, which cap drawing. Each asset class also carries a maintenance level a configurable number of points above it, which is where a margin call begins. An administrator maintains all of these in Settings, so the LAS Central column shows what this workspace is actually running — not a copy of the workbook.",
+          "These are the initial lending values, which cap drawing. Each asset class also carries a maintenance level a configurable number of points above it, which is where a margin call begins. An administrator maintains all of these in Settings, so the LAS Central column shows what this workspace is actually running — not a copy of the reference.",
         );
       }
       case "proposal":
         return panel(
           "Proposal status · pre-disbursement",
-          "Workbook Sheet4 A27:C36 · codes as issued by the source workbook",
+          "Codes as issued in the reference",
           codeCols(true),
           rowsFrom(PROPOSAL, data.stages),
           "Proposal status",
-          `The workbook codes the pre-disbursement journey only. This product adds ${[
+          `The reference codes the pre-disbursement journey only. This product adds ${[
             80, 90, 99,
           ]
             .map((c) => `${c} ${data.stages?.[c] || ""}`.trim())
@@ -416,38 +416,38 @@ export function MasterData({ data, view, setView, securitiesScreen }) {
       case "loan":
         return panel(
           "LAS loan status",
-          "Workbook Sheet4 A38:B45",
+          "Reference loan status",
           codeCols(true),
           rowsFrom(LOAN),
           "LAS loan status",
-          "The workbook holds loan state, margin state and collateral state in one coded list. This product keeps them as three separate fields, so each concept exists but none carries the workbook's code.",
+          "The reference holds loan state, margin state and collateral state in one coded list. This product keeps them as three separate fields, so each concept exists but none carries the reference code.",
         );
       case "margin":
         return panel(
           "Margin call status",
-          "Workbook Sheet4 D38:E45",
+          "Reference margin call status",
           codeCols(true),
           rowsFrom(MARGIN),
           "Margin call status",
-          "A call here moves Open → Notice prepared → Resolved. The workbook's three cure routes — repayment, additional pledge and sale — are the ways a call reaches Resolved rather than statuses of their own.",
+          "A call here moves Open → Notice prepared → Resolved. The three cure routes — repayment, additional pledge and sale — are the ways a call reaches Resolved rather than statuses of their own.",
         );
       case "regulatory":
         return panel(
           "Loan status · regulatory",
-          "Workbook Sheet4 A47:B52",
+          "Reference regulatory status",
           codeCols(false),
           rowsFrom(REGULATORY.map(([c, d, a]) => [c, d, "Not implemented", a])),
           "Regulatory status",
-          "Deliberately not implemented. The workbook lists SMA 1, SMA 2 and SMA 3 without approved thresholds, so this product reports numeric days past due and leaves the regulatory classification to be supplied rather than inventing one.",
+          "Deliberately not implemented. The reference lists SMA 1, SMA 2 and SMA 3 without approved thresholds, so this product reports numeric days past due and leaves the regulatory classification to be supplied rather than inventing one.",
         );
       case "sale":
         return panel(
           "Sale of securities workflow",
-          "Workbook Sheet4 D47:E53 · reached when the borrower takes no action within the cure window",
+          "Reached when the borrower takes no action within the cure window",
           codeCols(true),
           rowsFrom(SALE),
           "Sale workflow",
-          "The only workbook table this product implements step for step, in the same order.",
+          "The only reference table this product implements step for step, in the same order.",
         );
       case "pledge": {
         const stages = (data.pledgeStages || []).map((s, i) => [

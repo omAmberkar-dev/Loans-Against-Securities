@@ -34,7 +34,7 @@ import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { getCustomerDetails, limitReportRun } from "../../api/endpoints.js";
-import { dateText, localDay } from "../../utils/format.js";
+import { localDay } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
 import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
 import { parseActionTab } from "./limitMonitoring/actionLinks.js";
@@ -115,13 +115,6 @@ function availabilityOf(row, { maker, checker, proposal, receipts }) {
 
 /* `load` and `onSelect` are the screen's two integration points (the data, the chosen action);
    their defaults are the monitoring run's results and the workflows above. */
-/* Which basis the previous values use: the last daily run's, SAP's value at sanction, or both. */
-const previousText = ({ run = 0, sanction = 0 } = {}) =>
-  run && sanction
-    ? `the last daily run's value (${run}), else the value at sanction (${sanction})`
-    : run
-      ? "the last daily run's value"
-      : "the value at sanction (SAP's sanction lines), as no daily run has valued them yet";
 
 /* `standalone`: on its own sidebar page (LimitMonitoringPage.jsx), whose heading the app shell draws. */
 export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, standalone = false }) {
@@ -272,29 +265,20 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
               <p>Monitor collateral valuation changes and identify facilities requiring attention.</p>
             </>
           )}
-          {result && (
-            <p className="lm-meta">
-              Eligible collateral value (quantity × price × LTV). Updated: FSDB's price
-              {result.valuedAt ? ` at ${dateText(result.valuedAt)}` : " now"}. Previous: {previousText(result.previousBases)}. Per
-              security: Actual Price, Total and Max Loan Amount as SAP holds them on the collateral line (T003). Action
-              Required when the Updated Max Loan Amount is below the Sanctioned Amount.
-            </p>
-          )}
         </div>
         <label className="field lm-date">
-          <span>Report date</span>
+          <span>Key Date</span>
           <input
             className="input"
             type="date"
             value={date}
             max={today}
             onChange={(e) => setDate(e.target.value && e.target.value <= today ? e.target.value : today)}
-            aria-label="Report date"
+            aria-label="Key Date"
           />
         </label>
-        <Button secondary small onClick={() => setReads((n) => n + 1)} disabled={busy} aria-label="Refresh">
+        <Button secondary small className="lm-refresh" onClick={() => setReads((n) => n + 1)} disabled={busy} aria-label="Refresh" tip="Refresh">
           <RefreshCw size={14} aria-hidden="true" className={busy ? "lm-spin" : undefined} />
-          Refresh
         </Button>
       </header>
       {error && (

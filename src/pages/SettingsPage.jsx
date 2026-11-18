@@ -287,7 +287,7 @@ export function SettingsPage() {
               { key: "id", label: "LAS product" },
               { key: "name", label: "Description" },
               { key: "sap", label: "Configured SAP product" },
-              { key: "referenceSap", label: "Sheet4 alternative" },
+              { key: "referenceSap", label: "Reference SAP product" },
               {
                 key: "rate",
                 label: "Default annual rate",

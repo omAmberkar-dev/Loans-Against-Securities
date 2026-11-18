@@ -74,7 +74,7 @@ const TREE = [
       ["reconciliation", "Customer reconciliation"],
       ["audit", "Audit trail"],
       ["notifications", "Notification drafts"],
-      ["requirements", "Workbook coverage"],
+      ["requirements", "Requirements coverage"],
     ],
   },
 ];

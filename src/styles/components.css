@@ -1231,7 +1231,7 @@ tfoot td {
 .field > input[type="checkbox"] {
   margin-top: 4px;
 }
-/* Read-only (ReadonlyField): grey surface, grey border, a lock at the leading edge. */
+/* Read-only (ReadonlyField): grayed-out input, solid hairline border, a small quiet lock at the trailing edge. */
 .readonly-control {
   position: relative;
   display: flex;
@@ -1239,17 +1239,18 @@ tfoot td {
 }
 .readonly-control > svg {
   position: absolute;
-  left: 11px;
-  color: var(--status-neutral);
+  right: 11px;
+  color: var(--text-muted, var(--status-neutral));
+  opacity: 0.7;
   pointer-events: none;
 }
 .readonly-control input {
-  padding-left: 32px;
-  border-style: dashed;
-  border-color: var(--status-neutral-border);
+  padding-right: 32px;
+  border-style: solid;
+  border-color: var(--divider, var(--status-neutral-border));
   background: var(--surface-readonly);
-  color: var(--text-primary);
-  font-weight: 550;
+  color: var(--text-secondary, var(--text-primary));
+  font-weight: 400;
 }
 .form-section {
   grid-column: 1 / -1;

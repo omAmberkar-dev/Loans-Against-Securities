@@ -18,10 +18,10 @@ export function WorkbookCoverage() {
         ],
         [
           "Links",
-          "Reviewed SwiffyLabs, Tata Capital, Bajaj Finserv and Upstox references. Workbook rules are the initial implementation baseline.",
+          "Reviewed SwiffyLabs, Tata Capital, Bajaj Finserv and Upstox references. Reference rules are the initial implementation baseline.",
         ],
         [
-          "Sheet4",
+          "Reference data",
           "Three loan products, proposal stages 10–70, margin cure and sale workflow, loan servicing, securities master and reports.",
         ],
         [
