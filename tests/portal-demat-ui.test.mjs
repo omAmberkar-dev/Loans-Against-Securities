@@ -21,7 +21,7 @@ const bundle = build({
   bundle: true,
   write: false,
   format: "iife",
-  loader: { ".png": "dataurl" },
+  loader: { ".png": "dataurl", ".svg": "dataurl" },
   plugins: [{ name: "omit-styles", setup: (b) => b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" })) }],
   define: { "process.env.NODE_ENV": '"test"' },
   logLevel: "silent",
@@ -88,10 +88,13 @@ async function app(role, { requests = [], application = APP } = {}) {
   }
   const button = (text, root = doc) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(text));
   const dialog = () => [...doc.querySelectorAll("[role=dialog]")].at(-1);
-  /* A titled details section of the open dialog: { label: value }. */
+  /* A titled section of the open dialog: { label: value }, from its definition list, or from the maker's form (label and input). */
   const sectionOf = (title) => {
     const s = [...dialog().querySelectorAll("section.detail-section")].find((x) => x.querySelector("h3")?.textContent === title);
-    return s ? Object.fromEntries([...s.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling.textContent])) : null;
+    if (!s) return null;
+    const pairs = [...s.querySelectorAll("dt")];
+    if (pairs.length) return Object.fromEntries(pairs.map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+    return Object.fromEntries([...s.querySelectorAll("label")].map((l) => [l.querySelector("span").textContent.replace(/\s*\*$/, ""), l.querySelector("input, select")?.value ?? ""]));
   };
   /* Clicks what `find` gives until `opened` holds: the lists re-render with each workspace refresh. */
   const openUntil = (find, opened, what) =>
@@ -126,8 +129,14 @@ for (const role of ["maker", "checker"]) {
     t.after(() => ui.dom.window.close());
     await ui.openUntil(() => ui.button("Portal applications"), () => ui.doc.querySelector(`[aria-label="Open ${NAME}"]`), "the application row");
     await ui.openUntil(() => ui.doc.querySelector(`[aria-label="Open ${NAME}"]`), () => ui.dialog() && ui.sectionOf("Demat Account Details"), "the Demat section");
-    assert.deepEqual(ui.sectionOf("Demat Account Details"), {}, "no fields, only the note");
-    assert.match(ui.dialog().querySelector(".demat-missing").textContent, /portal sent no demat account details.*return the application for correction/);
+    if (role === "maker") {
+      // The maker fills the four in: empty inputs, and the note says so.
+      assert.deepEqual(Object.values(ui.sectionOf("Demat Account Details")), ["", "", "", ""]);
+      assert.match(ui.dialog().querySelector(".demat-missing").textContent, /portal sent no demat account details.*Fill in the Demat ID/);
+    } else {
+      assert.deepEqual(ui.sectionOf("Demat Account Details"), {}, "no fields, only the note");
+      assert.match(ui.dialog().querySelector(".demat-missing").textContent, /portal sent no demat account details.*return the application for correction/);
+    }
   });
 
   test(`the ${role} sees the approved customer's four Demat fields on its customer record`, async (t) => {

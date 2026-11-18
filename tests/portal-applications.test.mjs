@@ -31,6 +31,11 @@ const DETAILS = {
   dp_id: "IN300123",
   bo_id: "IN30012345678901",
   depository: "NSDL",
+  account_holder_name: "Acme Industries Private Limited",
+  bank_name: "HDFC Bank",
+  branch_name: "Bangalore",
+  bank_account_no: "50100123456789",
+  ifsc_code: "HDFC0001234",
   street: "12 MG Road",
   city: "Bangalore",
   region: "Karnataka",
@@ -57,6 +62,7 @@ const portal = createServer((req, res) => {
     if (url.pathname === "/las/applications/7/documents/content") return send(200, "%PDF-1.4 test", "application/pdf");
     if (url.pathname === "/las/return-reasons") return send(200, [{ reason_code: "PAN_MISMATCH", section: "KYC" }]);
     if (url.pathname === "/las/applications/7/actions") return send(200, { id: 7, status: "01" });
+    if (url.pathname === "/las/applications/7/edit") return send(200, { id: 7, status: "Pending", queue: "maker", changed: Object.keys(json.values) });
     send(404, { error: "Application not found." });
   });
 });
@@ -91,6 +97,10 @@ const t009Sap = await startFakeSap({
     return { status: 204, body: {} };
   },
 });
+/* The bank master (zfs_sd_bankmaster): every IFSC's bank key is there, so no key is created. */
+const bankSap = await startFakeSap({
+  sets: new Proxy({}, { get: (_, name) => (String(name).startsWith("BankMaster(") ? () => ({ status: 200, body: { BankInternalID: "key" } }) : undefined) }),
+});
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-"));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
 process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
@@ -102,6 +112,7 @@ writeFileSync(
       bp: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
       bpSiAuth: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: sap.base },
       lasWeb: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: t009Sap.base },
+      bankMaster: { kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: bankSap.base },
     },
   }),
 );
@@ -110,6 +121,7 @@ test.after(() => {
   portal.close();
   sap.close();
   t009Sap.close();
+  bankSap.close();
 });
 
 const maker = { username: "maker", role: "maker" };
@@ -160,6 +172,38 @@ test("an action goes as the signed-in user's role, by their username", async () 
   assert.deepEqual(calls[0].body, { role: "maker", action: "return", by: "maker", to: "customer", items: [{ field_key: "demat_id", remark: "Wrong" }] });
   await assert.rejects(post(maker, { id: 7, role: "checker", action: "approve" }), { status: 403 });
   await assert.rejects(post(checker, { id: "7/../8", role: "checker", action: "approve" }), { status: 400 });
+});
+
+test("the maker's edit goes to the portal as the maker, by their username, with the values; only a maker may edit", async () => {
+  calls.length = 0;
+  const r = res();
+  await controller.postPortalEdit({ req: Readable.from([Buffer.from(JSON.stringify({ id: 7, values: { city: "Mysuru" }, by: "someone-else" }))]), res: r, user: maker });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json().changed, ["city"]);
+  assert.deepEqual(calls[0].body, { by: "maker", values: { city: "Mysuru" } });
+  assert.equal(calls[0].url, "/las/applications/7/edit");
+  const refused = res();
+  await assert.rejects(
+    controller.postPortalEdit({ req: Readable.from([Buffer.from(JSON.stringify({ id: 7, values: { city: "Mysuru" } }))]), res: refused, user: checker }),
+    { status: 403 },
+  );
+  await assert.rejects(
+    controller.postPortalEdit({ req: Readable.from([Buffer.from(JSON.stringify({ id: 7, values: "city" }))]), res: res(), user: maker }),
+    { status: 400 },
+  );
+});
+
+test("a submit or an approval without the Demat and Bank details is refused before the portal or SAP is called", async () => {
+  calls.length = 0;
+  const ifsc = DETAILS.ifsc_code;
+  delete DETAILS.ifsc_code;
+  try {
+    await assert.rejects(post(maker, { id: 7, role: "maker", action: "submit" }), (e) => e.status === 400 && /IFSC/.test(e.message));
+    await assert.rejects(post(checker, { id: 7, role: "checker", action: "approve" }), (e) => e.status === 400 && /before approving it/.test(e.message));
+    assert.equal(calls.filter((c) => c.url.endsWith("/actions")).length, 0, "the portal saw no action");
+  } finally {
+    DETAILS.ifsc_code = ifsc;
+  }
 });
 
 test("the portal's refusal keeps its message and status", async () => {

@@ -197,6 +197,8 @@ export const getPortalDocument = (id, blobName) =>
 export const getPortalReturnReasons = () => request("/portal/return-reasons");
 export const actOnPortalApplication = (id, { role, action, remark, items, to }) =>
   request("/portal/action", { id, role, action, remark, items, to });
+// The maker fills in the empty fields of the application (2026-11-18); the portal refuses any field the customer filled in or that is verified.
+export const editPortalApplication = (id, values) => request("/portal/edit", { id, values });
 // The application's SAP customer: found by its portal id, or created for an approved one.
 export const getPortalSapCustomer = (id) => request(`/portal/sap-customer?${new URLSearchParams({ id })}`);
 export const createPortalSapCustomer = (id) => request("/portal/sap-customer", { id });

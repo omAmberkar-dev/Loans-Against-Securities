@@ -1418,3 +1418,51 @@
   font-style: italic;
   color: var(--text-tertiary);
 }
+
+/* The maker's form on a portal application (PortalApplicationDialog.jsx, 2026-11-18): fields in sections, two to a row. */
+.pa-edit-section {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.pa-edit-section legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0;
+  margin-bottom: 6px;
+}
+.pa-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px 14px;
+}
+.pa-edit-grid .wide {
+  grid-column: 1 / -1;
+}
+/* The Verify under the Demat ID: the button (or the Verified badge) and the answer's message. */
+.pa-verify {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.pa-verify small {
+  flex: 1 1 100%;
+}
+.pa-saved {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--surface-muted, rgba(0, 0, 0, 0.04));
+}
+.pa-gate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 420px;
+  font-size: 12px;
+}

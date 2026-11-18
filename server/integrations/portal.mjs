@@ -10,6 +10,7 @@
  *   GET  /las/applications/{id}/documents/content?blob_name=…
  *   GET  /las/return-reasons
  *   POST /las/applications/{id}/actions   {role, action, by, remark, items, to}
+ *   POST /las/applications/{id}/edit      {by, values}: the maker's correction of the form, still with the maker
  *
  * Its customer change requests and Notification Center (human, 2026-11-16; the portal's
  * change_requests_review.py, notification_center.py). Its loan applications are no longer the
@@ -106,6 +107,7 @@ export const listApplications = (queue) => json(`/applications?queue=${encodeURI
 export const getApplication = (appId) => json(`/applications/${id(appId)}`);
 export const getReturnReasons = () => json("/return-reasons");
 export const actOnApplication = (appId, body) => json(`/applications/${id(appId)}/actions`, { method: "POST", json: body });
+export const editApplication = (appId, body) => json(`/applications/${id(appId)}/edit`, { method: "POST", json: body });
 
 /* One document's file: { contentType, bytes }. */
 export async function getDocument(appId, blobName) {

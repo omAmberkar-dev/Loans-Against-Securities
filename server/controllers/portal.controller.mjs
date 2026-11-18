@@ -16,6 +16,7 @@ import { sendJson } from "../http/response.mjs";
 import {
   actOnApplication,
   actOnChangeRequest,
+  editApplication,
   getApplication,
   getChangeRequest,
   getDocument,
@@ -27,6 +28,7 @@ import {
 import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009 } from "../integrations/portal-customer.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
+import { REQUIRED_LABELS, missingRequired } from "../services/portal-application-rules.mjs";
 
 /* The portal roles this user may act as: maker, checker, or both (admin). */
 const rolesOf = (user) => ["maker", "checker"].filter((role) => permissions[role === "maker" ? "portalMakerAct" : "portalCheckerAct"].includes(user.role));
@@ -82,6 +84,19 @@ export async function getPortalReturnReasons({ res, user }) {
   return sendJson(res, 200, await getReturnReasons());
 }
 
+/*
+ * POST /api/portal/edit { id, values } (human, 2026-11-18): the maker fills in the fields the customer left EMPTY, while
+ * the application is still with the maker. Filled-in and verified fields are refused by the portal. Only a maker
+ * (portalMakerAct) may; the application stays with the maker.
+ */
+export async function postPortalEdit({ req, res, user }) {
+  const { id, values } = await readJsonBody(req);
+  if (!rolesOf(user).includes("maker"))
+    throw new DomainError(`You are signed in as ${user.role}; only a maker edits a portal application.`, 403);
+  if (!values || typeof values !== "object" || Array.isArray(values)) throw new DomainError("values: the form fields to save.");
+  return sendJson(res, 200, await editApplication(id, { by: user.username, values }));
+}
+
 /* POST /api/portal/action { id, role, action, remark?, items?, to? } */
 export async function postPortalAction({ req, res, user }) {
   const { id, role, action, remark, items, to } = await readJsonBody(req);
@@ -97,10 +112,22 @@ export async function postPortalAction({ req, res, user }) {
     ...(Array.isArray(items) && items.length ? { items } : {}),
     ...(to ? { to: String(to).toLowerCase() } : {}),
   };
-  if (as !== "checker" || act !== "approve") return sendJson(res, 200, await actOnApplication(id, body));
+  const submitting = as === "maker" && act === "submit";
+  const approving = as === "checker" && act === "approve";
+  if (!submitting && !approving) return sendJson(res, 200, await actOnApplication(id, body));
+
+  // The maker's submit and the checker's approve need the Demat and Bank details complete (human, 2026-11-18). Checked
+  // before anything is written, and before SAP: no SAP customer is created for an application that is not complete.
+  const app = await getApplication(id);
+  const missing = missingRequired(app.details || {});
+  if (missing.length)
+    throw new DomainError(
+      `Complete the Demat and Bank details before ${submitting ? "submitting it for approval" : "approving it"}: ${missing.map((k) => REQUIRED_LABELS[k]).join(", ")}.`,
+      400,
+    );
+  if (submitting) return sendJson(res, 200, await actOnApplication(id, body));
 
   // Approve: the SAP customer first, so nothing is approved on the portal that SAP refused.
-  const app = await getApplication(id);
   if (app.queue !== "checker")
     throw new DomainError(`The application is not with the checker (status ${app.status}). Refresh the list.`, 409);
   const { sapCustomer, adopted } = await createSapCustomerForApplication(app);

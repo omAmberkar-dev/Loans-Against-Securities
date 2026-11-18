@@ -39,6 +39,12 @@ const details = (demat) => ({
   region: "Maharashtra",
   postal_code: "400021",
   year_established: "2011",
+  // The bank details the LAS maker completes before approval (portal-application-rules.mjs).
+  account_holder_name: "Kestrel Holdings Private Limited",
+  bank_name: "HDFC Bank",
+  branch_name: "Mumbai",
+  bank_account_no: "50100123456789",
+  ifsc_code: "HDFC0001234",
   ...demat,
 });
 const DEMAT = { demat_id: "0012345678", dp_id: "12081600", bo_id: "1208160000123456", depository: "CDSL" };
@@ -65,6 +71,10 @@ const portal = await startFakePortal({
 });
 const sap = await startFakeSap();
 const lasWeb = await startFakeLasWeb();
+/* The bank master (zfs_sd_bankmaster): every IFSC's bank key is there, so no key is created. */
+const bankSap = await startFakeSap({
+  sets: new Proxy({}, { get: (_, name) => (String(name).startsWith("BankMaster(") ? () => ({ status: 200, body: { BankInternalID: "key" } }) : undefined) }),
+});
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-demat-"));
 const entry = (base) => ({ kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base });
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
@@ -73,17 +83,19 @@ writeFileSync(
   process.env.SAP_SERVICES_CONFIG,
   JSON.stringify({
     auth: { "sap-ds4": { kind: "basic", systemId: "TEST", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } },
-    services: { bp: entry(sap.base), bpSiAuth: entry(sap.base), lasWeb: entry(lasWeb.base) },
+    services: { bp: entry(sap.base), bpSiAuth: entry(sap.base), lasWeb: entry(lasWeb.base), bankMaster: entry(bankSap.base) },
   }),
 );
 process.env.PORTAL_API_URL = portal.url;
 process.env.PORTAL_LAS_KEY = KEY;
 const controller = await import("../server/controllers/portal.controller.mjs");
 const { sapState } = await import("../server/controllers/customer-request-sap.controller.mjs");
+const { recordInT009 } = await import("../server/integrations/portal-customer.mjs");
 test.after(async () => {
   await portal.close();
   await sap.close();
   await lasWeb.close();
+  await bankSap.close();
 });
 
 const read = async (user, id) => {
@@ -130,10 +142,15 @@ test("an existing LAS customer's Demat details are not overwritten by blanks fro
   const kept = { demat_id: "IN30021412345678", dp_id: "IN300214", bo_id: "IN30021412345678", depository: "NSDL" };
   seedRow("1000000501", "300000501", kept);
   adoptable(22, "300000501");
-  apps.set(22, { status: "01", details: details({ demat_id: "", dp_id: null, bo_id: "", depository: "" }) });
+  const blank = details({ demat_id: "", dp_id: null, bo_id: "", depository: "" });
+  // The Demat details are required before approval (2026-11-18): the blanks are refused, and nothing is written to SAP.
+  apps.set(22, { status: "01", details: blank });
   const patches = lasWeb.state.patches.length;
-  const approved = await act(CHECKER, { id: 22, role: "checker", action: "approve" });
-  assert.deepEqual([approved.adopted, approved.t009RequestId], [true, "1000000501"]);
+  await assert.rejects(act(CHECKER, { id: 22, role: "checker", action: "approve" }), (e) => e.status === 400 && /Demat ID/.test(e.message));
+  assert.equal(lasWeb.state.patches.length, patches, "nothing written to the row");
+  // Where the SAP row already exists, the blanks still never overwrite it (the T009 write itself).
+  const result = await recordInT009({ id: 22, legal_name: "Kestrel Holdings Private Limited", details: blank }, "300000501", "checker");
+  assert.equal(result.requestId, "1000000501");
   assert.equal(lasWeb.state.patches.length, patches, "nothing written to the row");
   assert.deepEqual(columns(lasWeb.state.rows.find((r) => r.RequestID === "1000000501")), columns(kept));
 });
