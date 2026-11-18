@@ -36,6 +36,11 @@ import { TooltipLayer } from "./components/Tooltip.jsx";
 // Last: the application-wide uniform layer (field widths, dialog sizes, buttons, errors,
 // total rows), after the screens' own sheets that App.jsx pulls in above.
 import "./styles/uniform.css";
+// After it: the record pop-ups' flat summary-strip-and-sections look (styles/modalDetails.css).
+import "./styles/modalDetails.css";
+// Record pop-up group titles with an icon chip (option 4). To go back to the plain bold title with a
+// rule under it (option 1), delete this line.
+document.documentElement.dataset.detailHeader = "chip";
 
 createRoot(document.getElementById("root")).render(
   <>

@@ -5,7 +5,7 @@ import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { nf } from "../../forms/fields.js";
 import { date, money } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 export function saleDetail(workspace) {
   const { checker, customerName, data, form, modal } = workspace;
   let title = "",
@@ -17,14 +17,16 @@ export function saleDetail(workspace) {
   sub = s.id;
   body = (
     <>
-      <Badge>{s.status}</Badge>
+      {strip([
+        ["Proceeds", s.proceeds ? money(s.proceeds) : "", "lead"],
+        ["Quantity", s.quantity],
+        ["Settlement date", date(s.settlementDate)],
+        ["Status", <Badge>{s.status}</Badge>],
+      ])}
       {details(
         [
           ["Customer", customerName(s.proposalId)],
-          ["Quantity", s.quantity],
           ["Broker", s.broker],
-          ["Settlement date", date(s.settlementDate)],
-          ["Proceeds", s.proceeds ? money(s.proceeds) : ""],
           ["Maker", s.createdBy],
         ],
         "Sale instruction",

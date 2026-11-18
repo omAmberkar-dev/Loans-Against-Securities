@@ -6,7 +6,7 @@ import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { download } from "../../utils/export.js";
 import { date, money } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 import { applicationId } from "../../utils/display.js";
 export function invoiceDetail(workspace) {
   const { customerName, data, modal } = workspace;
@@ -19,21 +19,18 @@ export function invoiceDetail(workspace) {
   sub = i.id;
   body = (
     <>
-      <Badge>{i.status}</Badge>
+      {strip([
+        ["Amount", money(i.amount), "lead"],
+        ["Balance", money(i.balance)],
+        ["Due date", date(i.due)],
+        ["Status", <Badge>{i.status}</Badge>],
+      ])}
       {details(
         [
           ["Borrower", customerName(i.proposalId)],
           ["Invoice date", date(i.date)],
-          ["Due date", date(i.due)],
         ],
         "Invoice",
-      )}
-      {details(
-        [
-          ["Amount", money(i.amount)],
-          ["Balance", money(i.balance)],
-        ],
-        "Amounts",
       )}
     </>
   );

@@ -5,7 +5,7 @@ import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { date } from "../../utils/format.js";
 import { nf, remarks } from "../../forms/fields.js";
-import { details, section } from "./detailsGrid.jsx";
+import { details, section, strip } from "./detailsGrid.jsx";
 export function customerDetail(workspace) {
   const {
     act,
@@ -27,15 +27,15 @@ export function customerDetail(workspace) {
   sub = c.id + " · Customer onboarding";
   body = (
     <>
-      <div className="detail-heading">
-        <Badge>{c.status}</Badge>
-        <Badge>{c.dedupe}</Badge>
-      </div>
+      {strip([
+        ["Customer code", c.customerCode, "lead"],
+        ["SAP business partner", c.sapCustomer],
+        ["Customer type", c.type],
+        ["Status", <Badge>{c.status}</Badge>],
+        ["Dedupe", c.dedupe && <Badge>{c.dedupe}</Badge>],
+      ])}
       {details(
         [
-          ["Customer code", c.customerCode],
-          ["SAP business partner", c.sapCustomer],
-          ["Customer type", c.type],
           ["PAN", c.pan],
           ["GST / TAN / LEI", [c.gst, c.tan, c.lei].filter(Boolean).join(" / ")],
         ],

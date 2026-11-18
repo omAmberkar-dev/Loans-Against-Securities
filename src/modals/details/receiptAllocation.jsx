@@ -2,12 +2,13 @@
    due it paid, by Allocation No., with what this receipt paid and what the due has left now
    (T008). Opened from a receipt's amount (ReceiptAmountLink) and from the receipt's detail. */
 import React from "react";
+import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { date, money, num } from "../../utils/format.js";
 import { allocatedOf } from "../../pages/collections/ReceiptAmountLink.jsx";
 import { purposeLabel, statusLabel } from "../../pages/collections/receiptCodes.js";
-import { details, section } from "./detailsGrid.jsx";
+import { details, section, strip } from "./detailsGrid.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
@@ -148,12 +149,14 @@ export function receiptAllocationDetail(workspace) {
     sub: r.customerName ? `${r.customerName} (${r.customerCode})` : "",
     body: (
       <>
+        {strip([
+          ["Receipt Amount", money(r.amount), "lead"],
+          ["Allocated", money(allocated)],
+          ["Remaining", money(Math.round((r.amount - allocated) * 100) / 100)],
+          ["Status", <Badge>{statusLabel(r.status)}</Badge>],
+        ])}
         {details(
           [
-            ["Receipt Amount", money(r.amount)],
-            ["Allocated", money(allocated)],
-            ["Remaining", money(Math.round((r.amount - allocated) * 100) / 100)],
-            ["Status", statusLabel(r.status)],
             ["Receipt Date", date(r.date)],
             ["Purpose", r.purpose ? purposeLabel(r.purpose) : ""],
             ["Upload Basis", r.sanctionNo ? `Sanction wise (${r.sanctionNo})` : "Customer wise (all sanctions)"],

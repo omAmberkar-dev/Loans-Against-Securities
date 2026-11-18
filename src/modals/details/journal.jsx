@@ -3,7 +3,7 @@
 import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { money } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 export function journalDetail(workspace) {
   const { data, modal } = workspace;
   let title = "",
@@ -15,12 +15,14 @@ export function journalDetail(workspace) {
   sub = j.id;
   body = (
     <>
-      <Badge>{j.status}</Badge>
+      {strip([
+        ["Amount", money(j.amount), "lead"],
+        ["Debit", j.debit],
+        ["Credit", j.credit],
+        ["Status", <Badge>{j.status}</Badge>],
+      ])}
       {details(
         [
-          ["Debit", j.debit],
-          ["Credit", j.credit],
-          ["Amount", money(j.amount)],
           ["Flow / condition", j.flow],
         ],
         "Entry",

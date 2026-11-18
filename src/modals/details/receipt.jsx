@@ -9,7 +9,7 @@ import { date, money } from "../../utils/format.js";
 import { AllocationHistoryTable, historyNote } from "./receiptAllocation.jsx";
 import { ReceiptAmountLink, allocatedOf } from "../../pages/collections/ReceiptAmountLink.jsx";
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
-import { details, section } from "./detailsGrid.jsx";
+import { details, section, strip } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 /* Approve, with the loader while SAP approves it (and never sent twice). */
 function ApproveReceipt({ id, disabled, tip, run }) {
@@ -42,12 +42,16 @@ export function receiptDetail(workspace) {
   // .receipt-preview: the same fields, packed tighter (human, 2026-11-04; uniform.css).
   body = (
     <div className="receipt-preview">
-      <Badge>{statusLabel(r.status)}</Badge>
+      {strip([
+        ["Receipt Amount", <ReceiptAmountLink receipt={r}>{money(r.amount)}</ReceiptAmountLink>, "lead"],
+        ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
+        ["Sanction", dash(r.sanctionNo)],
+        ["Receipt Date", date(r.date)],
+        ["Status", <Badge>{statusLabel(r.status)}</Badge>],
+      ])}
       {details(
         [
           ["Company Code", r.companyCode && <CompanyCode code={r.companyCode} />],
-          ["Customer", r.customerName ? `${r.customerCode} – ${r.customerName}` : dash(customerName(r.proposalId))],
-          ["Sanction", dash(r.sanctionNo)],
           ["Disbursement (TRM deal)", dash(r.disbursementNo)],
         ],
         "Customer & sanction",
@@ -57,8 +61,6 @@ export function receiptDetail(workspace) {
           ["Purpose of Collection", r.purpose ? `${purposeLabel(r.purpose)} (${r.purpose})` : "—"],
           ["UTR Type", r.utrType ? `${utrTypeLabel(r.utrType)} (${r.utrType})` : "—"],
           ["UTR No.", dash(r.utrNo || r.reference)],
-          ["Receipt Date", date(r.date)],
-          ["Receipt Amount", <ReceiptAmountLink receipt={r}>{money(r.amount)}</ReceiptAmountLink>],
           ["TDS", r.tds ? money(r.tds) : ""],
           ["Unallocated", r.status === "Allocated" ? money(r.unallocated) : ""],
           ["Principal allocation", r.principal ? "Enabled" : ""],

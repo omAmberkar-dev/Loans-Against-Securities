@@ -4,7 +4,7 @@ import React from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { date, money } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 import { drawdownApprovalDetail } from "../../pages/loans/DrawdownApproval.jsx";
 import { DrawdownMemoButton } from "../../pages/loans/DrawdownMemo.jsx";
 import { drawdownOfRequest } from "../../pages/loans/drawdownMemo.js";
@@ -24,13 +24,15 @@ export function requestDetail(workspace) {
   sub = r.id;
   body = (
     <>
-      <Badge>{r.status}</Badge>
+      {strip([
+        ["Amount", money(r.amount), "lead"],
+        ["Customer", customerName(r.proposalId)],
+        ["Facility No", facilityNo || "No facility no. yet"],
+        ["Status", <Badge>{r.status}</Badge>],
+      ])}
       {details(
         [
-          ["Customer", customerName(r.proposalId)],
-          ["Facility No", facilityNo || "No facility no. yet"],
           ["LAS application", applicationId(r.proposalId)],
-          ["Amount", money(r.amount)],
           ["Reference", r.reference],
         ],
         "Request",

@@ -1,4 +1,5 @@
 import React from "react";
+import { Banknote, ClipboardCheck, FileText, Landmark, MapPin, Phone, ShieldCheck, User, Wallet } from "lucide-react";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { dateText, titleCase } from "../../utils/format.js";
 
@@ -8,12 +9,10 @@ const shown = (v) => v !== undefined && v !== null && v !== false && v !== "" &&
    part of it (a Demat ID, DP ID or BO ID). Blank stays blank, so the pair is still left out. */
 export const verbatim = (v) => (shown(v) ? <>{v}</> : "");
 
-// Names, contact details and narrative values need a whole row inside their card.
-// Giving these the same narrow track as an amount split partner names and emails.
+// Only prose needs a whole row (an address, remarks, a description, a long value); a name, an ID or an
+// email wraps inside its own column, so every group keeps the same column grid (human, 2026-11-19).
 const needsRow = (label, value) =>
-  /^(?:customer(?: legal)?(?: name)?|borrower(?: name)?|partner|(?:SAP )?business partner(?: \(SAP\))?|company code|account holder(?: name)?)$/i.test(label) ||
-  /address|remarks|reference|issuer|long name|description|email/i.test(label) ||
-  (typeof value === "string" && value.length > 32);
+  /address|remarks|description|long name/i.test(label) || (typeof value === "string" && value.length > 60);
 
 /*
  * Label/value pairs as a definition grid. Pairs with no value are left out, so a pop-up
@@ -38,7 +37,7 @@ export const details = (entries, title) => {
   );
   return title ? (
     <section className="detail-section">
-      <h3>{titleCase(title)}</h3>
+      <h3>{heading(title)}</h3>
       {grid}
     </section>
   ) : (
@@ -46,10 +45,55 @@ export const details = (entries, title) => {
   );
 };
 
+/*
+ * The summary strip at the top of a record pop-up (human, 2026-11-19): the few fields that say
+ * what this record is, on one line above its sections. An entry whose third value is "lead" is
+ * the headline figure, set large (a receipt's amount, a sanction's limit). Empty values are
+ * left out like in `details`.
+ */
+export const strip = (entries) => {
+  const kept = entries.filter(([, v]) => shown(v));
+  if (!kept.length) return null;
+  return (
+    <dl className="detail-strip">
+      {kept.map(([a, b, className]) => (
+        <div key={a} className={className}>
+          <dt>{a}</dt>
+          <dd>{dateText(alphaOut(b))}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
+
+/* A group title with its icon chip (drawn only when <html data-detail-header="chip"> is set, src/main.jsx;
+   without it the chip is hidden and the title stands alone). The icon follows the title's wording. */
+const ICONS = [
+  [/contact|phone|email/i, Phone],
+  [/bank/i, Landmark],
+  [/payment|receipt|amount|fee|charge|invoice|allocat|appropriation/i, Wallet],
+  [/address/i, MapPin],
+  [/collateral|security|securities|pledg/i, ShieldCheck],
+  [/customer|identity|partner|borrower|party/i, User],
+  [/workflow|approval|decision|record|status/i, ClipboardCheck],
+  [/terms|loan|interest|sanction|facility|drawdown|application/i, Banknote],
+];
+const heading = (title) => {
+  const Icon = (typeof title === "string" && ICONS.find(([re]) => re.test(title))?.[1]) || FileText;
+  return (
+    <>
+      <span className="detail-icon" aria-hidden="true">
+        <Icon size={14} />
+      </span>
+      {typeof title === "string" ? titleCase(title) : title}
+    </>
+  );
+};
+
 /* A titled section around anything else: a table, a list, a note. */
 export const section = (title, children) => (
   <section className="detail-section">
-    <h3>{titleCase(title)}</h3>
+    <h3>{heading(title)}</h3>
     <div className="detail-section-body">{children}</div>
   </section>
 );

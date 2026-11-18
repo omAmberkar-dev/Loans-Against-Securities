@@ -5,7 +5,7 @@ import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { nf, remarks } from "../../forms/fields.js";
 import { date, money } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 export function collateralDetail(workspace) {
   const {
     checker,
@@ -28,20 +28,22 @@ export function collateralDetail(workspace) {
   sub = c.id + " · " + customerName(c.proposalId);
   body = (
     <>
-      <Badge>{c.status}</Badge>
+      {strip([
+        ["Market value", money(s.price * c.quantity), "lead"],
+        ["Quantity", c.quantity],
+        ["Market price", money(s.price)],
+        ["Status", <Badge>{c.status}</Badge>],
+      ])}
       {details(
         [
           ["ISIN", s.isin],
           ["Class ID", s.classId],
-          ["Market price", money(s.price)],
           ["Price date", date(s.priceDate)],
         ],
         "Security",
       )}
       {details(
         [
-          ["Quantity", c.quantity],
-          ["Market value", money(s.price * c.quantity)],
           ["Depository", c.depository],
           ["Pledge reference", c.reference],
           ["Borrower OTP", c.otpReference],

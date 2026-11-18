@@ -6,7 +6,7 @@ import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
 import { nf } from "../../forms/fields.js";
 import { date, day, money, num } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 export function marginDetail(workspace) {
   const {
     addCollateral,
@@ -28,13 +28,15 @@ export function marginDetail(workspace) {
   sub = customerName(m.proposalId);
   body = (
     <>
-      <Badge>{m.status}</Badge>
+      {strip([
+        ["Shortfall", money(m.shortfall), "lead"],
+        ["Actual LTV", m.ltv + "%"],
+        ["Cure deadline", date(m.due)],
+        ["Status", <Badge>{m.status}</Badge>],
+      ])}
       {details(
         [
-          ["Shortfall", money(m.shortfall)],
-          ["Actual LTV", m.ltv + "%"],
           ["Opened", date(m.opened)],
-          ["Cure deadline", date(m.due)],
         ],
         "Margin call",
       )}

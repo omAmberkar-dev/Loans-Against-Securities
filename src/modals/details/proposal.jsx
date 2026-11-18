@@ -10,7 +10,7 @@ import { date, num, pctText } from "../../utils/format.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { ResultModal } from "../ResultModal.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
-import { details, section } from "./detailsGrid.jsx";
+import { details, section, strip } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
@@ -259,25 +259,32 @@ export function proposalDetail(workspace) {
         label="Application Details"
         details={
           <>
+      {/* The summary strip (human, 2026-11-19): the amount, who it is for, and where it stands. */}
+      {strip([
+        p.stage >= 31 && p.sanction != null
+          ? ["Sanctioned amount (₹)", num(p.sanction), "lead"]
+          : ["Requested amount (₹)", p.requested > 0 && num(p.requested), "lead"],
+        ["Customer", c ? `${c.customerCode || p.customerId} – ${c.name}` : p.customerId],
+        // SAP's facility number (FinancialTransaction), set when the checker approves.
+        // It opens SAP's display of the facility (FacilityLink; human, 2026-11-02).
+        [
+          "Facility No",
+          p.sanctionNo ? (
+            <FacilityLink number={p.sanctionNo} companyCode={p.companyCode} />
+          ) : awaitingAgreement(p) ? (
+            "Created once the agreement is signed and the collateral pledged"
+          ) : p.stage < 31 ? (
+            "Pending sanction approval"
+          ) : (
+            ""
+          ),
+        ],
+        ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
+      ])}
       {details(
         [
           ["Request Id", p.sapSrNo],
           ["Company code", p.companyCode && <CompanyCode code={p.companyCode} />],
-          // SAP's facility number (FinancialTransaction), set when the checker approves.
-          // It opens SAP's display of the facility (FacilityLink; human, 2026-11-02).
-          [
-            "Facility No",
-            p.sanctionNo ? (
-              <FacilityLink number={p.sanctionNo} companyCode={p.companyCode} />
-            ) : awaitingAgreement(p) ? (
-              "Created once the agreement is signed and the collateral pledged"
-            ) : p.stage < 31 ? (
-              "Pending sanction approval"
-            ) : (
-              ""
-            ),
-          ],
-          ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
           ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
           ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],
           // LAS's own reference, only where SAP has not numbered the application.
@@ -291,7 +298,6 @@ export function proposalDetail(workspace) {
       <PortalOriginSection p={p} />
       {details(
         [
-          ["Customer", c ? `${c.customerCode || p.customerId} – ${c.name}` : p.customerId],
           ["Customer type", c?.type],
           ["Business partner (SAP)", p.partner && `${p.partner}${p.partnerDesc ? ` – ${p.partnerDesc}` : ""}`],
         ],
@@ -447,9 +453,9 @@ export function proposalDetail(workspace) {
         )}
       {details(
         [
-          // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was).
-          ["Requested amount (₹)", p.requested > 0 && num(p.requested)],
-          ["Sanctioned amount (₹)", p.stage >= 31 && p.sanction != null && num(p.sanction)],
+          // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was); the
+          // summary strip leads with the sanctioned amount once there is one, so the requested one stays here.
+          ["Requested amount (₹)", p.sanction != null && p.stage >= 31 && p.requested > 0 && num(p.requested)],
           ["Start date", p.startDate && date(p.startDate)],
           ["End date", p.endDate && date(p.endDate)],
           // 0 reads blank (human, 2026-11-03): SAP holds an unset PenalInterest as 0.

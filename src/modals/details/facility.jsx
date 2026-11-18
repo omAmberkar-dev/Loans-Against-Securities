@@ -5,7 +5,7 @@
 import React from "react";
 import { fmtAmount } from "../../pages/loans/loanRules.js";
 import { date } from "../../utils/format.js";
-import { details } from "./detailsGrid.jsx";
+import { details, strip } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 
 /* The reason, as the workbench row's note and this dialog give it. */
@@ -25,14 +25,16 @@ export function facilityDetail(workspace) {
         <div className="notice info" role="note">
           <span>{noApplicationReason(f)}</span>
         </div>
+        {strip([
+          ["Limit", fmtAmount(f.limit, f.currency || "INR"), "lead"],
+          ["Facility No", f.facilityNo],
+          ["Business partner", [f.bp, f.bpName].filter(Boolean).join(" – ")],
+        ])}
         {details(
           [
             ["Company code", f.coCode && <CompanyCode code={f.coCode} />],
-            ["Facility No", f.facilityNo],
-            ["Business partner", [f.bp, f.bpName].filter(Boolean).join(" – ")],
             ["Start date", f.startDate && date(f.startDate)],
             ["End date", f.endDate && date(f.endDate)],
-            ["Limit", fmtAmount(f.limit, f.currency || "INR")],
           ],
           "Facility in SAP",
         )}
