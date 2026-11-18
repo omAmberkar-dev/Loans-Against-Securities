@@ -34,7 +34,22 @@ const APP = {
   submitted_at: "2026-10-27T10:00:00",
 };
 
-async function openApp(role, { actionAnswer, round = 1, history } = {}) {
+/* The Demat and Bank details the maker must complete (portal-application-rules.mjs): all present here. */
+const COMPLETE = {
+  vendor_legal_name: "Osprey Security Solutions",
+  demat_id: "IN30012345678901",
+  dp_id: "IN300214",
+  bo_id: "IN30021412345678",
+  depository: "NSDL",
+  account_holder_name: "Osprey Security Solutions",
+  bank_name: "HDFC Bank",
+  branch_name: "Pune",
+  bank_account_no: "123456789012",
+  ifsc_code: "HDFC0001234",
+};
+const INCOMPLETE = { vendor_legal_name: "Osprey Security Solutions", demat_id: "IN30012345678901", depository: "NSDL" };
+
+async function openApp(role, { actionAnswer, round = 1, history, details = COMPLETE } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: "http://localhost/#customers",
     runScripts: "outside-only",
@@ -51,10 +66,11 @@ async function openApp(role, { actionAnswer, round = 1, history } = {}) {
     if (url === "/api/state") return ok(snapshot(state));
     if (url.startsWith("/api/portal/")) calls.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
     if (url.startsWith("/api/portal/applications?")) return ok([app]);
-    if (url.startsWith("/api/portal/application?")) return ok({ ...app, details: { vendor_legal_name: app.legal_name, demat_id: "IN30012345678901", depository: "NSDL" }, documents: [], ...(history ? { history } : {}) });
+    if (url.startsWith("/api/portal/application?")) return ok({ ...app, details, documents: [], ...(history ? { history } : {}) });
     if (url === "/api/portal/return-reasons")
       return ok([{ reason_code: "PAN_MISMATCH", section: "KYC", field_key: "pan", field_label: "PAN", reason_label: "PAN does not match" }]);
     if (url === "/api/portal/action") return actionAnswer ? actionAnswer(ok) : ok({ ...app, status: "01" });
+    if (url === "/api/portal/edit") return ok({ ...app, changed: Object.keys(JSON.parse(init.body).values) });
     return ok({ records: [] });
   };
   dom.window.eval(await bundle);
@@ -82,7 +98,7 @@ test("the maker reviews a portal application and submits it for approval", async
   t.after(() => ui.dom.window.close());
   assert.equal(ui.calls[0].url, "/api/portal/applications?queue=all");
   await ui.until(() => /Demat Account Details/.test(ui.dialog().textContent), "the Demat section");
-  assert.match(ui.dialog().textContent, /IN30012345678901/);
+  assert.ok(ui.dialog().querySelector('input[value="IN30012345678901"]'), "the Demat ID, read-only");
   ui.button("Submit for Approval", ui.dialog()).click();
   await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/action"), "the action");
   assert.deepEqual(ui.calls.find((c) => c.url === "/api/portal/action").body, { id: 84, role: "maker", action: "submit" });
@@ -164,4 +180,37 @@ test("a resubmitted application is marked with its round and shows the earlier c
   assert.match(text, /Please correct the PAN\./);
   assert.match(text, /PAN: PAN does not match \(Typo\) · changed by the customer/);
   assert.ok(ui.button("Return for Correction", ui.dialog()));
+});
+
+test("the maker fills in the empty Demat and Bank fields; Submit waits for them; the customer's own values stay locked", async (t) => {
+  const ui = await openApp("maker", { details: INCOMPLETE });
+  t.after(() => ui.dom.window.close());
+  const field = (label) => [...ui.dialog().querySelectorAll("label")].find((l) => l.querySelector("span")?.textContent.replace(/\s*\*$/, "") === label).querySelector("input, select");
+  const submit = () => ui.button("Submit for Approval", ui.dialog());
+  await ui.until(() => field("Branch") && submit(), "the maker's form");
+  // The customer's own values and the verified ones are read-only; the empty fields are open for the maker.
+  assert.equal(field("Customer Legal Name").readOnly, true);
+  assert.equal(field("Demat ID").readOnly, true);
+  assert.equal(field("Branch").readOnly, false);
+  assert.equal(field("DP ID").readOnly, false);
+  assert.ok(submit().disabled, "Submit is held while the Demat and Bank details are missing");
+  assert.match(ui.dialog().textContent, /Complete .*Bank.*to submit this application/);
+
+  const type = (el, value) => {
+    Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new ui.dom.window.Event("input", { bubbles: true }));
+  };
+  type(field("Branch"), "Pune");
+  await ui.until(() => ui.button("Save Details", ui.dialog()), "the Save Details button");
+  ui.button("Save Details", ui.dialog()).click();
+  await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/edit"), "the save");
+  assert.deepEqual(ui.calls.find((c) => c.url === "/api/portal/edit").body, { id: 84, values: { branch_name: "Pune" } });
+  await ui.until(() => /Saved 1 detail\. The application stays with you/.test(ui.dialog().textContent), "the saved notice");
+  assert.ok(submit().disabled, "still held: the other required details are empty");
+
+  const checker = await openApp("checker", { details: INCOMPLETE });
+  t.after(() => checker.dom.window.close());
+  await checker.until(() => checker.button("Approve", checker.dialog()), "the checker's Approve");
+  assert.ok(checker.button("Approve", checker.dialog()).disabled, "the checker cannot approve an incomplete application");
+  assert.equal([...checker.dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === "Save Details"), undefined);
 });

@@ -46,6 +46,7 @@ import {
   getPortalReturnReasons,
   getPortalSapCustomer,
   postPortalAction,
+  postPortalEdit,
   postPortalSapCustomer,
 } from "../controllers/portal.controller.mjs";
 import {
@@ -142,6 +143,7 @@ export const routes = [
   { method: "GET", path: "/api/portal/document", handler: getPortalDocument },
   { method: "GET", path: "/api/portal/return-reasons", handler: getPortalReturnReasons },
   { method: "POST", path: "/api/portal/action", handler: postPortalAction },
+  { method: "POST", path: "/api/portal/edit", handler: postPortalEdit },
   { method: "GET", path: "/api/portal/sap-customer", handler: getPortalSapCustomer },
   { method: "POST", path: "/api/portal/sap-customer", handler: postPortalSapCustomer },
   // Which applications customers made on the portal, with what they wrote (the maker's Portal badge
