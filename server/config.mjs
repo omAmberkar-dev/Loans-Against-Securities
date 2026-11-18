@@ -55,3 +55,10 @@ export const portalLasKey = process.env.PORTAL_LAS_KEY || "";
    LAS (controllers/customer-portal.controller.mjs), sending this key in X-Portal-Key. The
    portal's .env holds the same value under the same name; the browser never sees it. */
 export const portalJourneyKey = process.env.PORTAL_JOURNEY_KEY || "";
+
+/* Agreement signing, contract v2 (docs/LAS-AGREEMENT-INTEGRATION.md of the portal). The portal's backend calls
+   /api/integrations/customer-portal/v1 with this static key in X-Integration-Key (the portal's
+   LAS_CENTRAL_INTEGRATION_KEY); LAS pushes its "agreement sent" notice to the portal signed with
+   LAS_CALLBACK_SECRET (HMAC-SHA256 of the raw body, X-LAS-Signature). Unset, each refuses with a 503. */
+export const portalIntegrationKey = process.env.LAS_CENTRAL_INTEGRATION_KEY || "";
+export const lasCallbackSecret = process.env.LAS_CALLBACK_SECRET || "";

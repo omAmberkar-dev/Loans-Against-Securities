@@ -8,6 +8,7 @@ import {
 import { kickClosureProcessor } from "../integrations/closure-processor.mjs";
 import { agreementNotice, customerMail, invoiceNotice, mailAgreementOffered, mailDrawdownApproved, mailInvoicePosted, mailNote, mailSanctionApproved } from "../integrations/approval-mail.mjs";
 import { agreementFlowOn } from "../integrations/sap/sanction-agreement.mjs";
+import { notifyAgreementSent } from "../integrations/portal-agreement-sync.mjs";
 import { statusPropertyOf } from "../integrations/sap/drawdown.mjs";
 import { remarksPropertyOf, syncApplicationSanction } from "../integrations/sap/loan-sanction.mjs";
 import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs";
@@ -245,6 +246,12 @@ export async function runCommand({ req, res, user: u }) {
       undefined,
       agreementNotice(p, offer, u.username),
     );
+    // Contract v2: tell the portal an agreement is ready to sign (kept and retried until it answers; never undoes the approval).
+    if (offer.portalCustomerId)
+      await notifyAgreementSent({ customerId: offer.portalCustomerId, agreementId: offer.agreementId, version: offer.version, reissue: offer.reissue }).catch((e) =>
+        console.error(`PORTAL_AGREEMENT_NOTICE_NOT_QUEUED ${offer.agreementId}: ${e.message}`),
+      );
+    else console.error(`PORTAL_AGREEMENT_NOTICE_SKIPPED ${offer.agreementId}: the customer has no PORTAL-<id> in SAP, so it is not a portal customer.`);
     return sendJson(res, 200, {
       ok: true,
       ...result,

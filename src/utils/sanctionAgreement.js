@@ -47,11 +47,13 @@ export const AGREEMENT_DOC_LABELS = { D03: "Sanction Dossier", D04: "Loan Agreem
 /* Days an offered agreement stays open (SANCTION_AGREEMENT_DAYS on the server; this is the default). */
 export const AGREEMENT_DAYS = 15;
 
-/* "<companyCode>/<srNo>/<version>": the agreement's id, as the portal knows it. */
+/* "<companyCode>-<srNo>-<version>" (e.g. 1000-55-1): the agreement's id on the portal. URL-safe, as the
+   portal uses it as a path segment (^[A-Za-z0-9_-]{1,40}$, contract v2); the slash form is the customer-facing
+   `reference` (agreementPdf.js agreementReference). The older slash form still parses. */
 export const agreementId = (companyCode, srNo, version) =>
-  `${String(companyCode ?? "").trim()}/${String(srNo ?? "").trim().replace(/^0+(?=\d)/, "")}/${Number(version) || 1}`;
+  `${String(companyCode ?? "").trim()}-${String(srNo ?? "").trim().replace(/^0+(?=\d)/, "")}-${Number(version) || 1}`;
 export function parseAgreementId(id) {
-  const m = /^([A-Za-z0-9]{1,4})\/(\d{1,8})\/(\d{1,3})$/.exec(String(id ?? "").trim());
+  const m = /^([A-Za-z0-9]{1,4})[-/](\d{1,8})[-/](\d{1,3})$/.exec(String(id ?? "").trim());
   return m ? { companyCode: m[1], srNo: m[2], version: Number(m[3]) } : null;
 }
 

@@ -19,3 +19,5 @@ export const customerStore = "sap";
 export const portalApiUrl = "";
 export const portalLasKey = "";
 export const portalJourneyKey = "";
+export const portalIntegrationKey = "";
+export const lasCallbackSecret = "";

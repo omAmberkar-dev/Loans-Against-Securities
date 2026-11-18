@@ -30,6 +30,7 @@ import { notifyRequestApproved, notifyRequestRejected, notifyRequestSent } from 
 import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
 import { deliverNotice } from "../integrations/portal-outbox.mjs";
+import { queueSentNotice } from "../integrations/portal-agreement-notice.mjs";
 import { DomainError } from "../services/index.mjs";
 
 const MAIL_LIMIT = 25 * 1024 * 1024; // a few PDFs, base64
@@ -101,6 +102,16 @@ export async function postServicePortalNotify({ req, res, user }) {
   } catch (e) {
     return failure(res, e);
   }
+}
+
+/* The "agreement sent" notice of an agreement the checker's Approve (in the browser) just offered: kept and sent to the portal (contract v2). */
+export async function postServiceAgreementSent({ req, res, user }) {
+  if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker's approval offers an agreement.", 403);
+  const b = (await readJsonBody(req)) || {};
+  if (!/^\d{1,10}$/.test(String(b.customerId ?? ""))) throw new DomainError("customerId must be the portal customer's id.");
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(b.agreementId ?? ""))) throw new DomainError("agreementId is not valid.");
+  const n = await queueSentNotice({ customerId: String(b.customerId), agreementId: b.agreementId, version: Number(b.version) || 1, reissue: !!b.reissue });
+  return sendJson(res, 200, { result: { state: n.state } });
 }
 
 /* DEV ONLY: a call to the simulated closure service, from the browser (which has no store of its own). */

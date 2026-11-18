@@ -7,7 +7,7 @@
  */
 import { sendJson } from "./http/response.mjs";
 import { requireUser } from "./middleware/auth.mjs";
-import { requirePortalKey } from "./middleware/portal-key.mjs";
+import { requireIntegrationKey, requirePortalKey } from "./middleware/portal-key.mjs";
 import { applyCors } from "./middleware/cors.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
@@ -25,6 +25,12 @@ export async function handleRequest(req, res) {
     assertSameOrigin(req);
     const match = findRoute(req.method, route);
     if (match?.public) return await match.handler({ req, res, url });
+    if (match?.integrationKey) {
+      requireIntegrationKey(req);
+      // The agreement API (contract v2): reads as the portal's other reads; the signed agreement writes only that
+      // application's T001 row, its T015 rows and DMS uploads (integrations/sap/client.mjs runPortalAgreementWrite).
+      return await (req.method === "POST" ? runPortalAgreementWrite : runPortalRead)(() => match.handler({ req, res, url }));
+    }
     if (match?.portalKey) {
       requirePortalKey(req);
       // The customer portal's reads: in relay mode, with no tab, through the job relay as the
@@ -32,8 +38,6 @@ export async function handleRequest(req, res) {
       if (req.method === "GET" && route.startsWith("/api/customer-portal/")) return await runPortalRead(() => match.handler({ req, res, url }));
       // Its loan application: the same, plus writing that customer's T001 / T003 rows only (runPortalLoanWrite).
       if (req.method === "POST" && route === "/api/customer-portal/loan-applications") return await runPortalLoanWrite(() => match.handler({ req, res, url }));
-      // Its loan agreement's signature or decline: that application's T001 row, its T015 rows and DMS uploads only.
-      if (req.method === "POST" && route.startsWith("/api/customer-portal/agreements/")) return await runPortalAgreementWrite(() => match.handler({ req, res, url }));
       return await match.handler({ req, res, url });
     }
     // Anything but the API is not here: the screens are the static frontend's.

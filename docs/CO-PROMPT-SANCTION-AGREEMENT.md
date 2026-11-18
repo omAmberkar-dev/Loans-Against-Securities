@@ -1,5 +1,11 @@
 # Prompt for the Customer Onboarding team: the sanction agreement, signed on the portal
 
+> **SUPERSEDED (2026-11-18).** The integration is now contract v2: LAS Central is the system of record and
+> the portal is stateless. The contract is `LAS-Customer-Onboarding/docs/LAS-AGREEMENT-INTEGRATION.md`
+> (Central pushes an HMAC-signed `las.agreement.sent.v1`; the portal reads and posts at
+> `/api/integrations/customer-portal/v1` with X-Integration-Key; agreement ids are `<company>-<srNo>-<version>`;
+> no decline). The `/api/customer-portal/agreements*` routes described below no longer exist. Kept for history.
+
 > Hand this to the Customer Onboarding (portal) team as it is. It describes only the portal's side.
 > LAS builds its own side (docs/LAS-PROMPT-SANCTION-AGREEMENT.md); nothing here asks the portal to
 > change LAS or SAP.

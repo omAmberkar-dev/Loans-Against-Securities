@@ -117,6 +117,9 @@ export const getSanctionDocuments = (companyCode, srNo) => request(`/sanction-do
 export const getSanctionDocumentFile = (companyCode, srNo, docNumber, disposition) =>
   requestFile(`/sanction-documents/content?${new URLSearchParams({ companyCode, srNo, docNumber, disposition })}`);
 export const getSanctionPipeline = () => request("/sanction-pipeline", undefined, { fresh: true });
+// What the portal was told about an agreement (the "agreement sent" notice) and any renewal request; Send again.
+export const getAgreementNotice = (agreementId) => request(`/agreement-notice?${new URLSearchParams({ agreementId })}`, undefined, { fresh: true });
+export const resendAgreementNotice = (agreementId) => request("/agreement-notice/resend", { agreementId });
 export const runSanctionPipeline = () => request("/sanction-pipeline/run", {});
 // The open dues (T008) of a company code up to a key date, for the allocation waterfall.
 export const getAllocationBook = (companyCode) => request(`/sap/allocation-book?${new URLSearchParams({ companyCode })}`);

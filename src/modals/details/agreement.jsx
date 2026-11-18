@@ -9,14 +9,14 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Download, FileSignature, FileText, Upload } from "lucide-react";
-import { getCustomerDetails, getSanctionDocumentFile, getSanctionDocuments, runCommand } from "../../api/endpoints.js";
+import { getAgreementNotice, getCustomerDetails, getSanctionDocumentFile, getSanctionDocuments, resendAgreementNotice, runCommand } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { remarks } from "../../forms/fields.js";
 import { date } from "../../utils/format.js";
-import { SANC_STAGE, SANC_STAGE_NEXT, SIGNED_PDF_MAX, agreementExpiry, awaitingAgreement, sancStageLabel } from "../../utils/sanctionAgreement.js";
+import { SANC_STAGE, SANC_STAGE_NEXT, SIGNED_PDF_MAX, agreementExpiry, agreementId, awaitingAgreement, sancStageLabel } from "../../utils/sanctionAgreement.js";
 import { details, section } from "./detailsGrid.jsx";
 import { dossierFileName, dossierOf, sanctionMemoPdf } from "./sanctionMemo.js";
 
@@ -118,6 +118,24 @@ export function AgreementSection({ p }) {
       live = false;
     };
   }, [shown, p?.companyCode, p?.sapSrNo, p?.sancStage]);
+  const currentId = docs?.agreement?.current ? agreementId(p.companyCode, p.sapSrNo, docs.agreement.current.version) : "";
+  const [portal, setPortal] = useState(null);
+  const loadPortal = () => (currentId ? getAgreementNotice(currentId).then(setPortal, () => setPortal(null)) : undefined);
+  useEffect(() => {
+    loadPortal();
+  }, [currentId, p?.sancStage]);
+  async function resend() {
+    setBusy(true);
+    setError("");
+    try {
+      await resendAgreementNotice(currentId);
+      await loadPortal();
+    } catch (x) {
+      setError(x.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!shown) return null;
 
   const offered = p.sancStage === SANC_STAGE.offered;
@@ -169,6 +187,24 @@ export function AgreementSection({ p }) {
         ["Pledged (TPI)", p.pledgedOn && date(p.pledgedOn)],
         ["Facility No", p.sanctionNo],
       ])}
+      {portal?.notice && (
+        <p className="panel-note" role="status">
+          Customer portal:{" "}
+          {{ delivered: "told to sign the agreement", pending: "will be told shortly (retrying)", sending: "being told now", dead: `did not accept the notice (${portal.notice.lastError || "refused"}); the customer cannot see the agreement yet` }[portal.notice.state] || portal.notice.state}
+          .{" "}
+          {portal.notice.state === "dead" && checker && (
+            <Button secondary onClick={resend} disabled={busy}>
+              Send again
+            </Button>
+          )}
+        </p>
+      )}
+      {portal?.renewal && (
+        <p className="panel-note" role="status">
+          The customer asked to renew this agreement on {date(String(portal.renewal.requestedAt).slice(0, 10))}
+          {portal.renewal.note ? `: "${portal.renewal.note}"` : ""}. A person decides; nothing is renewed automatically.
+        </p>
+      )}
       {error && (
         <div className="error" role="alert">
           {error}

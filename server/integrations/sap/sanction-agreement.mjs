@@ -8,7 +8,6 @@
  *                      and the application goes back to the maker (T001 Status 04, SancStage blank)
  *   recordSignature    the customer's signed agreement (from the portal, or the maker's upload of a
  *                      copy signed on paper): D05 to DMS + T015, T001 SancStage 20 with AgreementSignedOn
- *   declineAgreement   the customer declines on the portal: T001 Status 03, SancStage 91
  *   expireAgreement    an offer past its last day (the job): T001 Status 03, SancStage 92
  *
  * Every step can be repeated after a failure: a document already linked for this version is not
@@ -176,6 +175,9 @@ export async function offerAgreement(s, u, b, services) {
       dossier: { docNumber: dossier.docNumber, fileName: dossier.fileName },
       offered: { docNumber: offered.docNumber, fileName: offered.fileName },
       customerEmail: customer.email || "",
+      // The customer on the portal (SAP's BusinessPartnerIDByExtSystem is PORTAL-<id>): who the "agreement sent" notice is for.
+      portalCustomerId: /^PORTAL-(\d{1,10})$/.exec(String(customer.externalId || "").trim())?.[1] || "",
+      reissue: version > 1,
     },
     // The file as offered, for the customer's e-mail (command.controller.mjs); never sent back to the screen.
     ...(agreementBytes && { agreementFile: { fileName: offered.fileName, bytes: agreementBytes } }),
@@ -249,19 +251,6 @@ export async function recordSignature(p, input, services, { today = localStamp()
   );
   await patchLasSanction(p.companyCode, p.sapSrNo, { [prop]: SANC_STAGE.signed, AgreementSignedOn: today }, services.lasSanction);
   return { agreementId: id, version: state.current.version, sha256, signedOn: today };
-}
-
-/* The customer declines an offered agreement: rejected, with the reason. */
-export async function declineAgreement(p, { reason }, services) {
-  const prop = stageProperty(services);
-  if (!p || p.stage !== AGREEMENT_STAGE || p.sancStage !== SANC_STAGE.offered) throw new DomainError("This agreement can no longer be declined.", 409);
-  const remarks = remarksPropertyOf(services.lasSanction);
-  await patchLasSanction(
-    p.companyCode,
-    p.sapSrNo,
-    { Status: LAS_STATUS.rejected, [prop]: SANC_STAGE.declined, ...(remarks && { [remarks]: `Declined by the customer: ${String(reason || "no reason given")}`.slice(0, 255) }) },
-    services.lasSanction,
-  );
 }
 
 /* An offer past its last day (the job): rejected as expired. */

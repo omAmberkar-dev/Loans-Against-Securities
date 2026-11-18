@@ -21,7 +21,7 @@ import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } f
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
 import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
-import { postServicePortalNotify, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
+import { postServiceAgreementSent, postServicePortalNotify, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
 import {
   getPortalChangeRequest,
   getPortalChangeRequests,
@@ -66,12 +66,8 @@ import {
   putPortalDrawdown,
 } from "../controllers/customer-portal-drawdowns.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
-import {
-  getPortalAgreementContent,
-  getPortalAgreements,
-  postPortalAgreementDecline,
-  postPortalAgreementSign,
-} from "../controllers/customer-portal-agreements.controller.mjs";
+import { V1_PREFIX, getAgreementApi, postAgreementEvent } from "../controllers/portal-agreements-v1.controller.mjs";
+import { getAgreementNotice, postAgreementNoticeResend } from "../controllers/agreement-notice.controller.mjs";
 import { getSanctionPipeline, postSanctionPipelineRun } from "../controllers/sanction-pipeline.controller.mjs";
 import { relayMode } from "../integrations/sap/client.mjs";
 import { findSapRoute } from "./sap-routes.mjs";
@@ -158,6 +154,7 @@ export const routes = [
   // The portal's key for the frontend's SAP routes (portal-sync.mjs): the Notification Center's
   // copy of each customer e-mail.
   { method: "POST", path: "/api/svc/portal-notify", handler: postServicePortalNotify },
+  { method: "POST", path: "/api/svc/agreement-sent", handler: postServiceAgreementSent },
   // A portal customer's own loan journey and documents, for the portal's "My loans" page
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
@@ -183,14 +180,14 @@ export const routes = [
   { method: "GET", prefix: LAS_MIRROR_PREFIX, handler: getLasMirror, portalKey: true },
   { method: "GET", path: "/api/customer-portal/las-drawdown-context", handler: getLasDrawdownContext, portalKey: true },
   { method: "POST", path: "/api/customer-portal/sanctions", handler: postPortalSanction, portalKey: true },
-  // The customer's loan agreement, read, signed or declined on the portal (human, 2026-11-17;
-  // controllers/customer-portal-agreements.controller.mjs). The sign and decline write only that
-  // application's T001 row, its T015 rows and DMS uploads (app.mjs runPortalAgreementWrite).
-  { method: "GET", path: "/api/customer-portal/agreements", handler: getPortalAgreements, portalKey: true },
-  { method: "GET", path: "/api/customer-portal/agreements/content", handler: getPortalAgreementContent, portalKey: true },
-  { method: "POST", path: "/api/customer-portal/agreements/sign", handler: postPortalAgreementSign, portalKey: true },
-  { method: "POST", path: "/api/customer-portal/agreements/decline", handler: postPortalAgreementDecline, portalKey: true },
+  // Agreement signing, contract v2 (human, 2026-11-18; controllers/portal-agreements-v1.controller.mjs): the portal reads the
+  // customer's agreements and their PDFs from LAS Central and posts the signed agreement and renewal events,
+  // with X-Integration-Key. The POST writes only that application's T001 row, its T015 rows and DMS uploads (app.mjs).
+  { method: "GET", prefix: `${V1_PREFIX}/customers/`, handler: getAgreementApi, integrationKey: true },
+  { method: "POST", path: `${V1_PREFIX}/agreement-events`, handler: postAgreementEvent, integrationKey: true },
   // The agreement stage's job: its last run, and an admin's Run now (integrations/sanction-pipeline.mjs).
+  { method: "GET", path: "/api/agreement-notice", handler: getAgreementNotice },
+  { method: "POST", path: "/api/agreement-notice/resend", handler: postAgreementNoticeResend },
   { method: "GET", path: "/api/sanction-pipeline", handler: getSanctionPipeline },
   { method: "POST", path: "/api/sanction-pipeline/run", handler: postSanctionPipelineRun },
   // The portal drawdowns' workflow for LAS's screens and the checker's guard, and the maker's actions on them.

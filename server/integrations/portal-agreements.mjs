@@ -1,204 +1,322 @@
 /*
- * A portal customer's loan agreements (human, 2026-11-17; the contract the portal builds against is
- * docs/CO-PROMPT-SANCTION-AGREEMENT.md). The customer is found by PORTAL-<portalId> (portal-customer.mjs);
- * only their own applications' agreements are listed, opened, signed or declined: another's is a 404,
- * like one that does not exist.
+ * LAS Central's side of agreement signing with the Customer Onboarding portal (contract v2: the portal's
+ * docs/LAS-AGREEMENT-INTEGRATION.md; human, 2026-11-18). LAS Central is the system of record: the PDFs are in
+ * SAP DMS (ZFS_LAS_WEB_T015), the stage in T001, the signing evidence, the replay ledger and the renewal
+ * requests in workspace/portal-agreement-store.mjs. The portal keeps none of it and reads it from here:
  *
- *   listAgreements(portalId)                       every agreement offered to the customer, with its status
- *   agreementContent(portalId, agreementId)        the PDF: the signed copy once signed, else as offered
- *   signAgreement(body)                            the signed PDF from the portal (sanction-agreement.mjs
- *                                                  recordSignature), its evidence kept (portal-agreement-store.mjs),
- *                                                  then pledging initiated (pledging.controller.mjs)
- *   declineAgreement(body)                         the customer's decline, with the reason
+ *   listAgreements(customerId)                   the customer's agreements, newest first (v2 list item)
+ *   issuedDocument / signedDocument              the PDFs, as stored, with their SHA-256
+ *   ingestEvent(body)                            portal.agreement.signed.v1, ...renewal_requested.v1,
+ *                                                ...renewal_withdrawn.v1 (replies as the contract's table)
  *
- * SAP is read and written through the portal's scope of the job relay (app.mjs, sap/client.mjs
- * runPortalAgreementWrite): only this application's T001 row, its T015 rows and DMS uploads.
+ * `customerId` is the portal's customer (vendor) id, a number; the customer is found by PORTAL-<id>
+ * (portal-customer.mjs) and only their own agreements are visible: another's is agreement_not_found. A
+ * refusal is an AgreementError: { status, code, message, field? } (the controller shapes the JSON).
+ * An "agreement id" is <companyCode>-<srNo>-<version> (sanctionAgreement.js), URL-safe.
  */
-import { DomainError, localStamp } from "../services/index.mjs";
-import {
-  SANC_STAGE,
-  agreementExpiry,
-  agreementId,
-  base64ToBytes,
-  parseAgreementId,
-} from "../../src/utils/sanctionAgreement.js";
-import { BELONGS_TO, feeFromSap, readFeeRows } from "./sap/fee-register.mjs";
+import { createHash } from "node:crypto";
+import { localStamp } from "../services/index.mjs";
+import { SANC_STAGE, agreementExpiry, agreementId, base64ToBytes, parseAgreementComments, parseAgreementId } from "../../src/utils/sanctionAgreement.js";
 import { agreementReference } from "../../src/modals/details/agreementPdf.js";
-import { agreementServices, sapService } from "./sap/customer.mjs";
-import { agreementDaysOf, agreementFlowOn, declineAgreement as declineInSap, readAgreement, recordSignature } from "./sap/sanction-agreement.mjs";
+import { agreementServices } from "./sap/customer.mjs";
+import { agreementDaysOf, agreementFlowOn, readAgreement, recordSignature } from "./sap/sanction-agreement.mjs";
 import { sanctionDocuments } from "./sap/sanction-documents.mjs";
 import { readCustomerLoans } from "./customer-journey.mjs";
 import { initiateAfterSignature } from "../controllers/pledging.controller.mjs";
-import { readAgreementEvidence, recordAgreementEvidence } from "../workspace/portal-agreement-store.mjs";
+import { readStore, updateStore } from "../workspace/portal-agreement-store.mjs";
+import { signatoryOf } from "./portal-signatory.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
-/* A refusal the customer may read as it is. */
-const refuse = (message, status) => Object.assign(new DomainError(message, status), { customerSafe: true });
-const NOT_FOUND = "No such agreement for this customer.";
+const metaOf = (d) => parseAgreementComments(d.comments);
+/* The signed copy (D05) of `version` among the application's T015 rows, with its parsed Comments, or null. */
+const signedCopy = (state, version) => {
+  const d = state.docs.find((x) => x.docType === state.types.signed && metaOf(x).version === version);
+  return d ? { ...d, ...metaOf(d) } : null;
+};
 
-/* The portal status of an offer (`offer` from agreementState), by the application's stage. */
-function statusOf(p, offer, today, days) {
-  if (offer.withdrawn) return "withdrawn";
-  if (p.sancStage === SANC_STAGE.declined) return "declined";
-  if (p.sancStage === SANC_STAGE.expired) return "expired";
-  if ([SANC_STAGE.signed, SANC_STAGE.pledged, SANC_STAGE.facility].includes(p.sancStage)) return "signed";
-  if (p.sancStage === SANC_STAGE.offered) {
-    const expires = agreementExpiry(p.checkerApprovedOn, days);
-    return expires && today > expires ? "expired" : "awaiting_signature";
+export class AgreementError extends Error {
+  constructor(status, code, message, field) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    if (field) this.field = field;
   }
-  return "withdrawn";
 }
+const notFound = () => new AgreementError(404, "agreement_not_found", "No such agreement for this customer.");
+const invalid = (message, field) => new AgreementError(422, "invalid_event", message, field);
+
+export const CONTRACT_VERSION = "1.0";
+const SIGNED_MAX = 5 * 1024 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/* JSON with its keys sorted at every level: the same event always digests the same. */
+const stable = (v) =>
+  Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v ?? null);
+const digestOf = (body) => sha(stable(body));
+
+/* One signing at a time: the SAP write and the ledger entry that follows it are one step to the portal. */
+let chain = Promise.resolve();
+const serial = (run) => {
+  const next = chain.then(run, run);
+  chain = next.catch(() => {});
+  return next;
+};
+
+const customerIdOf = (v) => {
+  const s = text(v);
+  if (!/^\d{1,10}$/.test(s)) throw new AgreementError(422, "invalid_customer", "customer_id must be the portal's customer id (a number).", "customer_id");
+  return s;
+};
+const idOf = (v) => {
+  const s = text(v);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(s) || !parseAgreementId(s)) throw notFound();
+  return s;
+};
 
 /* The customer's applications that have been offered an agreement (now or before). */
-async function customerApplications(portalId) {
-  const loans = await readCustomerLoans(portalId);
+async function customerApplications(customerId) {
+  const loans = await readCustomerLoans(customerId);
   if (!loans) return [];
   return loans.proposals.filter((p) => p.sancStage || p.checkerApprovedOn);
 }
 
-/* The application and its agreement state for `agreementId`, only when it is this customer's. */
-async function ownAgreement(portalId, id) {
-  const key = parseAgreementId(id);
-  if (!key) throw refuse("agreementId must be <companyCode>/<srNo>/<version>.", 400);
+/* The application and its agreement state for `id`, only when it is this customer's. */
+async function ownAgreement(customerId, id) {
+  const key = parseAgreementId(idOf(id));
+  if (!key) throw notFound();
   const services = agreementServices();
-  if (!agreementFlowOn(services.lasSanction)) throw refuse(NOT_FOUND, 404);
-  const p = (await customerApplications(portalId)).find((x) => x.companyCode === key.companyCode && unpad(x.sapSrNo) === key.srNo);
-  if (!p) throw refuse(NOT_FOUND, 404);
+  if (!agreementFlowOn(services.lasSanction)) throw notFound();
+  const p = (await customerApplications(customerId)).find((x) => x.companyCode === key.companyCode && unpad(x.sapSrNo) === key.srNo);
+  if (!p) throw notFound();
   const state = await readAgreement(services, p);
   const offer = state.offers.find((o) => o.version === key.version);
-  if (!offer) throw refuse(NOT_FOUND, 404);
-  return { p, state, offer, key, services };
+  if (!offer) throw notFound();
+  return { p, state, offer, signedDoc: signedCopy(state, key.version), key, services, id: agreementId(p.companyCode, p.sapSrNo, key.version) };
 }
 
-export async function listAgreements(portalId, { today = localStamp().date } = {}) {
+/* sent: on offer and not yet signed; signed: its signed copy is held; superseded: withdrawn, replaced, or past its last day. */
+function statusOf({ p, state, offer, signedDoc }, today, days) {
+  if (signedDoc) return "signed";
+  if (offer.withdrawn || state.current?.version !== offer.version) return "superseded";
+  if (p.sancStage !== SANC_STAGE.offered) return "superseded";
+  const expires = agreementExpiry(p.checkerApprovedOn, days);
+  return expires && today > expires ? "superseded" : "sent";
+}
+
+/* Whole months between two YYYY-MM-DD days: { years, months }, informational (contract: end_date drives expiry). */
+export function tenureOf(start, end) {
+  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(start)),
+    b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(end));
+  if (!a || !b) return { years: 0, months: 0 };
+  let months = (Number(b[1]) - Number(a[1])) * 12 + (Number(b[2]) - Number(a[2])) + (Number(b[3]) >= Number(a[3]) ? 0 : -1);
+  months = Math.max(0, months);
+  return { years: Math.floor(months / 12), months: months % 12 };
+}
+
+function itemOf(ctx, store, today, days, signatory) {
+  const { p, offer, signedDoc, id } = ctx;
+  const status = statusOf(ctx, today, days);
+  const e = store.agreements[id] || {};
+  const r = store.renewals[id];
+  return {
+    agreement_id: id,
+    version: offer.version,
+    reference: agreementReference(p.companyCode, p.sapSrNo, offer.version),
+    status,
+    issued_at: offer.createdOn || p.checkerApprovedOn || "",
+    effective_date: p.startDate || "",
+    end_date: p.endDate || "",
+    tenure: tenureOf(p.startDate, p.endDate),
+    issued_sha256: offer.sha256,
+    document: { filename: offer.fileName, byte_size: Number(offer.size) || 0 },
+    signatory: signatory || null,
+    signature_blocks: offer.signatureBlock ? { customer: offer.signatureBlock } : null,
+    signed: signedDoc
+      ? { signed_at: e.signedAt || signedDoc.createdOn || "", signed_sha256: signedDoc.sha256, filename: signedDoc.fileName, byte_size: Number(signedDoc.size) || 0 }
+      : null,
+    renewal: r ? { state: r.state, requested_at: r.requestedAt || "" } : { state: "none", requested_at: "" },
+  };
+}
+
+/* `{ items }`, newest first (by issue date, then version). */
+export async function listAgreements(customerId, { today = localStamp().date, signatory = signatoryOf } = {}) {
+  const customer = customerIdOf(customerId);
   const services = agreementServices();
-  if (!agreementFlowOn(services.lasSanction)) return { agreements: [] };
-  const applications = await customerApplications(portalId);
-  if (!applications.length) return { agreements: [] };
+  if (!agreementFlowOn(services.lasSanction)) return { items: [] };
+  const applications = await customerApplications(customer);
   const days = agreementDaysOf(services.documents);
-  const evidence = readAgreementEvidence();
-  let fees = [];
-  try {
-    fees = (await readFeeRows(sapService("lasFee"))).map(feeFromSap).filter((f) => f.belongsTo === BELONGS_TO.sanction);
-  } catch (e) {
-    console.error(`CUSTOMER_PORTAL_AGREEMENT_FEES_UNREAD portal=${portalId}: ${e.message}`);
-  }
-  const agreements = [];
+  const store = readStore();
+  const items = [];
   for (const p of applications) {
     const state = await readAgreement(services, p);
     for (const offer of state.offers) {
       const id = agreementId(p.companyCode, p.sapSrNo, offer.version);
-      const current = state.current?.version === offer.version;
-      const status = current ? statusOf(p, offer, today, days) : "withdrawn";
-      const signed = current ? state.signed : null;
-      const e = evidence[id] || {};
-      agreements.push({
-        agreementId: id,
-        applicationRef: `${p.companyCode}-${unpad(p.sapSrNo)}`,
-        status,
-        offeredAt: offer.createdOn || p.checkerApprovedOn || "",
-        expiresAt: agreementExpiry(p.checkerApprovedOn || offer.createdOn, days),
-        summary: {
-          sanctionAmount: p.sanction ?? p.requested,
-          currency: p.currency || "INR",
-          startDate: p.startDate,
-          endDate: p.endDate,
-          penalInterest: p.penalCharges ?? null,
-          fees: fees.filter((f) => f.srNo === p.sapSrNo).map((f) => ({ name: f.flowType, amount: f.amount })),
-          collateral: (p.collateralLines || []).map((l) => ({ security: l.name || l.securityClass, isin: l.isin || "", quantity: l.quantity, value: l.value })),
-        },
-        reference: agreementReference(p.companyCode, p.sapSrNo, offer.version),
-        documentSha256: offer.sha256,
-        // Where the customer's signature is stamped: page, x, y, width, height in PDF points from the
-        // page's bottom-left (agreementPdf.js). The Borrower alone signs: there is no Lender's block.
-        signatureBlock: offer.signatureBlock,
-        signedAt: signed ? e.signedAt || signed.createdOn || "" : "",
-        declinedAt: status === "declined" ? e.declinedAt || "" : "",
-        declineReason: status === "declined" ? e.reason || "" : "",
-      });
+      const ctx = { p, state, offer, signedDoc: signedCopy(state, offer.version), id };
+      items.push({ item: itemOf(ctx, store, today, days, await signatory(p, { customerId: customer })), at: offer.createdOn || "" });
     }
   }
-  return { agreements };
+  items.sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : b.item.version - a.item.version));
+  return { items: items.map((x) => x.item) };
 }
 
-/* The PDF to show: the signed copy of this version once there is one, else the offer. */
-export async function agreementContent(portalId, id) {
-  const { p, state, offer, services } = await ownAgreement(portalId, id);
-  const doc = state.signed && state.signed.version === offer.version ? state.signed : offer;
+/* The PDF as offered (`signed` false) or the signed copy: { fileName, bytes, sha256 }. */
+async function documentOf(customerId, id, signed) {
+  const customer = customerIdOf(customerId);
+  const { p, offer, services, state, key } = await ownAgreement(customer, id);
+  let doc = offer;
+  if (signed) {
+    doc = signedCopy(state, key.version);
+    if (!doc) throw notFound();
+  }
   const file = await sanctionDocuments.content(services, p.companyCode, p.sapSrNo, doc.docNumber);
-  return { fileName: file.fileName, mimeType: "application/pdf", bytes: file.bytes };
+  return { fileName: file.fileName, bytes: Buffer.from(file.bytes), sha256: doc.sha256 };
+}
+export const issuedDocument = (customerId, id) => documentOf(customerId, id, false);
+export const signedDocument = (customerId, id) => documentOf(customerId, id, true);
+
+/* ---- inbound events -------------------------------------------------------------------------------- */
+
+/* The evidence keys LAS keeps (the contract's allow-list), each cut to 300 characters. */
+export const EVIDENCE_KEYS = [
+  "issued_sha256", "signed_sha256", "signer_name", "signer_designation", "signer_mobile_masked", "otp_channel", "otp_verified_at",
+  "otp_proof_id", "signature_method", "details_confirmed_at", "signed_at", "ip", "user_agent", "signature_block_applied",
+];
+
+function envelope(body, type) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("The event must be a JSON object.");
+  if (body.contract_version !== CONTRACT_VERSION) throw invalid(`contract_version must be ${CONTRACT_VERSION}.`, "contract_version");
+  if (body.event_type !== type) throw invalid("event_type does not match.", "event_type");
+  if (!UUID.test(text(body.event_id))) throw invalid("event_id must be a UUID.", "event_id");
+  if (text(body.source_system) !== "LAS-Customer-Portal") throw invalid("source_system must be LAS-Customer-Portal.", "source_system");
+  if (!Number.isFinite(Date.parse(text(body.occurred_at)))) throw invalid("occurred_at must be an ISO timestamp.", "occurred_at");
+  customerIdOf(body.customer_id);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(text(body.agreement_id))) throw invalid("agreement_id is not valid.", "agreement_id");
+  return { eventId: text(body.event_id).toLowerCase(), customerId: customerIdOf(body.customer_id), agreementId: text(body.agreement_id) };
 }
 
-const field = (v, name, max = 300) => {
-  const t = text(v);
-  if (!t) throw refuse(`${name} is required.`, 422);
-  return t.slice(0, max);
-};
+/* The ledger entry of an event seen before: "same" (answer as a duplicate), or a conflict. */
+function replayOf(store, eventId, digest) {
+  const seen = store.events[eventId];
+  if (!seen) return null;
+  if (seen.digest === digest) return "same";
+  throw new AgreementError(409, "event_conflict", "This event_id was used for a different event.", "event_id");
+}
 
-export async function signAgreement(body) {
-  const portalId = text(body.portalId);
-  if (!/^\d{1,10}$/.test(portalId)) throw refuse("portalId must be the portal's customer id (a number).", 400);
-  const id = field(body.agreementId, "agreementId", 40);
-  const originalSha256 = field(body.originalSha256, "originalSha256", 64).toLowerCase();
-  const signedSha256 = field(body.signedPdfSha256, "signedPdfSha256", 64).toLowerCase();
-  const method = field(body.method, "method", 20);
-  const signedAt = field(body.signedAt, "signedAt", 40);
-  let bytes;
+function validBase64(b64) {
+  const s = text(b64);
+  if (!s || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return null;
   try {
-    bytes = base64ToBytes(field(body.signedPdf, "signedPdf", 20 * 1024 * 1024));
-  } catch (e) {
-    if (e.customerSafe) throw e;
-    throw refuse("signedPdf must be the PDF in base64.", 422);
+    return Buffer.from(base64ToBytes(s));
+  } catch {
+    return null;
   }
-  const { p, state, offer, services } = await ownAgreement(portalId, id);
-  if (state.current?.version !== offer.version) throw refuse("This agreement was withdrawn.", 409);
-  let signed;
-  try {
-    signed = await recordSignature(p, { bytes, by: "PORTAL", originalSha256, signedSha256 }, services);
-  } catch (e) {
-    // LAS's own refusals (409 / 422) are the customer's to read; anything else stays a plain 503.
-    if ([409, 422].includes(e.status)) throw refuse(e.message, e.status);
-    throw e;
-  }
-  if (!signed.duplicate)
-    await recordAgreementEvidence(signed.agreementId, {
-      portalId,
-      method,
-      otpReference: text(body.otpReference).slice(0, 100),
-      signedAt,
-      ip: text(body.ip).slice(0, 64),
-      userAgent: text(body.userAgent).slice(0, 300),
-      signer: {
-        name: text(body.signer?.name).slice(0, 200),
-        mobileMasked: text(body.signer?.mobileMasked).slice(0, 40),
-        emailMasked: text(body.signer?.emailMasked).slice(0, 200),
-      },
-      originalSha256,
-      signedSha256: signed.sha256,
+}
+
+async function signedEvent(body, { pledge, today }) {
+  const { eventId, customerId, agreementId: id } = envelope(body, "portal.agreement.signed.v1");
+  const digest = digestOf(body);
+  const store0 = readStore();
+  if (replayOf(store0, eventId, digest) === "same") return { status: 200, body: { accepted: true, duplicate: true } };
+
+  const ev = body.signing?.evidence;
+  if (!body.signing || body.signing.method !== "esign") throw invalid("signing.method must be esign.", "signing.method");
+  if (!ev || typeof ev !== "object" || Array.isArray(ev)) throw invalid("signing.evidence is required.", "signing.evidence");
+  const doc = body.document;
+  if (!doc || typeof doc !== "object") throw invalid("document is required.", "document");
+  if (text(doc.mime_type) !== "application/pdf") throw invalid("document.mime_type must be application/pdf.", "document.mime_type");
+  const bytes = validBase64(doc.base64);
+  if (!bytes) throw invalid("document.base64 is not valid base64.", "document.base64");
+  if (!bytes.length || bytes.length > SIGNED_MAX) throw invalid("The signed PDF must be between 1 byte and 5 MB.", "document.base64");
+  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw invalid("The signed document is not a PDF.", "document.base64");
+  const signedSha = sha(bytes);
+  if (text(doc.sha256).toLowerCase() !== signedSha) throw invalid("document.sha256 does not match the document.", "document.sha256");
+  if (text(ev.signed_sha256).toLowerCase() !== signedSha) throw invalid("evidence.signed_sha256 does not match the document.", "signing.evidence.signed_sha256");
+  if (!Number.isFinite(Date.parse(text(body.signed_at)))) throw invalid("signed_at must be an ISO timestamp.", "signed_at");
+  const proofId = text(ev.otp_proof_id);
+  if (!proofId || proofId.length > 100) throw invalid("evidence.otp_proof_id is required.", "signing.evidence.otp_proof_id");
+
+  return serial(async () => {
+    const ctx = await ownAgreement(customerId, id);
+    const store = readStore();
+    // Written twice (a lost reply): the second is the first, whichever of the two arrived.
+    if (ctx.signedDoc) {
+      if (ctx.signedDoc.sha256 !== signedSha) throw new AgreementError(409, "agreement_already_signed", "This agreement is already signed.");
+      await keep(store, ctx, { eventId, digest, proofId, body, ev, signedSha, type: "portal.agreement.signed.v1" });
+      return { status: 200, body: { accepted: true, duplicate: true } };
+    }
+    if (statusOf(ctx, today, agreementDaysOf(ctx.services.documents)) !== "sent")
+      throw new AgreementError(409, "agreement_superseded", "This agreement is no longer open for signature.");
+    if (text(ev.issued_sha256).toLowerCase() !== ctx.offer.sha256)
+      throw new AgreementError(409, "agreement_reissued", "The agreement was re-issued: the document signed is not the current one.");
+    if (store.otpProofs[proofId]) throw new AgreementError(409, "otp_proof_used", "This verification code was already used.");
+    let signed;
+    try {
+      signed = await recordSignature(ctx.p, { bytes: new Uint8Array(bytes), by: "PORTAL", originalSha256: ctx.offer.sha256, signedSha256: signedSha }, ctx.services, { today });
+    } catch (e) {
+      if (e.status === 409) throw new AgreementError(409, /expired/.test(e.message) ? "agreement_superseded" : "agreement_already_signed", e.message);
+      if (e.status === 422) throw invalid(e.message);
+      throw e;
+    }
+    await keep(store, ctx, { eventId, digest, proofId, body, ev, signedSha, type: "portal.agreement.signed.v1" });
+    // Pledging at once (human, 2026-11-17). Not taken now: the signature stands and LAS's job initiates it again.
+    const pledging = await pledge({ ...ctx.p, sancStage: SANC_STAGE.signed });
+    if (!pledging.initiated && !pledging.held) console.error(`SANCTION_AGREEMENT_PLEDGING_PENDING ${id}: ${pledging.error}`);
+    console.log(`PORTAL_AGREEMENT_SIGNED ${id} duplicate=${!!signed.duplicate} pledging=${pledging.initiated || pledging.held ? "initiated" : "pending"}`);
+    return { status: 200, body: { accepted: true, duplicate: !!signed.duplicate } };
+  });
+}
+
+/* The ledger entry, the proof as used, and the evidence: one write. */
+function keep(store, ctx, { eventId, digest, proofId, body, ev, signedSha, type }) {
+  const evidence = {};
+  for (const k of EVIDENCE_KEYS) if (ev[k] !== undefined && ev[k] !== null) evidence[k] = String(ev[k]).slice(0, 300);
+  return updateStore((st) => {
+    st.events[eventId] = { digest, type, agreementId: ctx.id, at: new Date().toISOString() };
+    st.otpProofs[proofId] = ctx.id;
+    st.agreements[ctx.id] = {
+      customerId: text(body.customer_id),
+      signedAt: text(body.signed_at),
+      signedBy: text(body.signed_by).slice(0, 200),
+      ip: text(body.client_ip).slice(0, 64),
+      evidence,
+      signedSha256: signedSha,
       receivedAt: new Date().toISOString(),
-    });
-  // Pledging at once (human, 2026-11-17: "the Initiate Pledging is triggered at the same time of receiving
-  // the signed agreement"). Not taken now: the signature stands and LAS's job initiates it again.
-  const pledging = await initiateAfterSignature({ ...p, sancStage: SANC_STAGE.signed });
-  if (!pledging.initiated && !pledging.held) console.error(`SANCTION_AGREEMENT_PLEDGING_PENDING ${signed.agreementId}: ${pledging.error}`);
-  return { status: "signed", agreementId: signed.agreementId, pledging: pledging.initiated || pledging.held ? "initiated" : "pending" };
+    };
+  });
 }
 
-export async function declineAgreement(body) {
-  const portalId = text(body.portalId);
-  if (!/^\d{1,10}$/.test(portalId)) throw refuse("portalId must be the portal's customer id (a number).", 400);
-  const id = field(body.agreementId, "agreementId", 40);
-  const reason = field(body.reason, "reason", 100);
-  const remarks = text(body.remarks).slice(0, 140);
-  const { p, state, offer, services } = await ownAgreement(portalId, id);
-  if (state.current?.version !== offer.version) throw refuse("This agreement was withdrawn.", 409);
-  try {
-    await declineInSap(p, { reason: [reason, remarks].filter(Boolean).join(": ") }, services);
-  } catch (e) {
-    if (e.status === 409) throw refuse(e.message, 409);
-    throw e;
-  }
-  await recordAgreementEvidence(id, { portalId, declinedAt: new Date().toISOString(), reason, remarks });
-  return { status: "declined", agreementId: id };
+/* Renewal asks: a task for a person, never an automatic new version. One open request per agreement. */
+async function renewalEvent(body, type, { today }) {
+  const { eventId, customerId, agreementId: id } = envelope(body, type);
+  const digest = digestOf(body);
+  const requested = type === "portal.agreement.renewal_requested.v1";
+  return serial(async () => {
+    if (replayOf(readStore(), eventId, digest) === "same") return { status: 200, body: { accepted: true, duplicate: true } };
+    const ctx = await ownAgreement(customerId, id);
+    const at = requested ? text(body.requested_at) : text(body.withdrawn_at);
+    if (!Number.isFinite(Date.parse(at))) throw invalid(`${requested ? "requested_at" : "withdrawn_at"} must be an ISO timestamp.`, requested ? "requested_at" : "withdrawn_at");
+    const status = statusOf(ctx, today, agreementDaysOf(ctx.services.documents));
+    let outcome = { accepted: true };
+    await updateStore((st) => {
+      const open = st.renewals[ctx.id]?.state === "requested";
+      if (requested) {
+        if (status === "superseded") outcome = { accepted: true, ignored: "superseded" };
+        else if (open) outcome = { accepted: true, ignored: "already_requested" };
+        else st.renewals[ctx.id] = { state: "requested", requestedAt: at, note: text(body.note).slice(0, 500), eventId };
+      } else if (!open) outcome = { accepted: true, ignored: "not_requested" };
+      else st.renewals[ctx.id] = { state: "none", requestedAt: st.renewals[ctx.id].requestedAt, withdrawnAt: at };
+      st.events[eventId] = { digest, type, agreementId: ctx.id, at: new Date().toISOString() };
+    });
+    if (!outcome.ignored) console.log(`PORTAL_AGREEMENT_RENEWAL ${requested ? "REQUESTED" : "WITHDRAWN"} ${ctx.id} customer=${customerId}`);
+    return { status: 200, body: outcome };
+  });
+}
+
+/* One event from the portal: { status, body } as the contract's reply table, or an AgreementError. */
+export async function ingestEvent(body, { pledge = initiateAfterSignature, today = localStamp().date } = {}) {
+  const type = text(body?.event_type);
+  if (type === "portal.agreement.signed.v1") return signedEvent(body, { pledge, today });
+  if (type === "portal.agreement.renewal_requested.v1" || type === "portal.agreement.renewal_withdrawn.v1") return renewalEvent(body, type, { today });
+  throw invalid("event_type is not one LAS takes.", "event_type");
 }

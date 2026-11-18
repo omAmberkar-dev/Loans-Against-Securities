@@ -17,6 +17,7 @@ import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
 import { startLimitMonitor } from "./integrations/limit-monitor.mjs";
 import { startPortalOutbox } from "./integrations/portal-outbox.mjs";
+import { startAgreementNotices } from "./integrations/portal-agreement-notice.mjs";
 import { startClosureProcessor } from "./integrations/closure-processor.mjs";
 import { startSanctionPipeline } from "./integrations/sanction-pipeline.mjs";
 import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
@@ -40,6 +41,7 @@ server.listen(listenPort, "127.0.0.1", () => {
   // The portal notifications the portal did not take yet, pushed again (portal-outbox.mjs). No SAP
   // call: in relay mode too, as the browser's pushes go through this server.
   startPortalOutbox();
+  startAgreementNotices();
   // The schedulers call SAP without a user: in relay mode only through a job runner's relay.
   if (!jobsCanReachSap()) return;
   // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
