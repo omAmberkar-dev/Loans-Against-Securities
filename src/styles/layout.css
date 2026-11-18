@@ -56,11 +56,14 @@
   place-items: center;
   width: 38px;
   height: 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--illo-on-accent);
   flex-shrink: 0;
 }
 .brand img {
-  height: 30px;
-  width: 30px;
+  height: 26px;
+  width: auto;
 }
 .brand strong {
   display: block;

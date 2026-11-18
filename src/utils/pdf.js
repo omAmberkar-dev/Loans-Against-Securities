@@ -78,10 +78,11 @@ export function pdfDocument({ width = A4.width, height = A4.height } = {}) {
       ops = [];
       pages.push(ops);
     },
-    text(x, top, s, { font = "F1", size = 10, align = "left" } = {}) {
+    /* rgb: the text's colour (default black), put back to black after. */
+    text(x, top, s, { font = "F1", size = 10, align = "left", rgb = null } = {}) {
       const w = textWidth(s, font, size);
       const dx = align === "right" ? w : align === "center" ? w / 2 : 0;
-      ops.push(`BT /${font} ${size} Tf ${n2(x - dx)} ${Y(top)} Td (${esc(s)}) Tj ET`);
+      ops.push(`${rgb ? `${color(rgb)} rg ` : ""}BT /${font} ${size} Tf ${n2(x - dx)} ${Y(top)} Td (${esc(s)}) Tj ET${rgb ? " 0 0 0 rg" : ""}`);
     },
     line(x1, top1, x2, top2, { width: lw = 0.6, rgb = [0.75, 0.75, 0.75] } = {}) {
       ops.push(`${color(rgb)} RG ${n2(lw)} w ${n2(x1)} ${Y(top1)} m ${n2(x2)} ${Y(top2)} l S`);

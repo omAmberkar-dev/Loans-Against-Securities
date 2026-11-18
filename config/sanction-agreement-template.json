@@ -13,6 +13,13 @@
     "arbitrationCity": "Mumbai",
     "jurisdictionCity": "Mumbai"
   },
+  "interestStructure": [
+    { "label": "Interest rate", "body": "Charged on each drawdown at the rate stated in its drawdown memo, which is fixed for that drawdown." },
+    { "label": "Basis of interest", "body": "On the principal of the drawdown outstanding from time to time, for the period and on the day-count stated in the drawdown memo." },
+    { "label": "Payment of interest", "body": "On the due dates stated in the drawdown memo, and in any case when the drawdown is repaid." },
+    { "label": "Penal (additional) interest", "body": "{{penal_interest}} per annum, over and above the interest rate, on any amount not paid on its due date." },
+    { "label": "Penal interest runs", "body": "From the due date until the day the amount is paid in full." }
+  ],
   "clauses": [
     {
       "title": "Facility",
@@ -28,7 +35,7 @@
     },
     {
       "title": "Interest, Fees and Charges",
-      "body": "Interest is charged on each drawdown at the rate stated in its drawdown memo. The fees and charges in Schedule 2 are payable as stated there, with GST as applicable. Any amount not paid on its due date carries additional interest at {{penal_interest}} per annum from the due date until it is paid."
+      "body": "Interest is charged on each drawdown at the rate stated in its drawdown memo. The penal interest and the interest conditions are set out in Schedule 2, and the fees and charges in Schedule 3 are payable as stated there, with GST as applicable. Any amount not paid on its due date carries additional interest at {{penal_interest}} per annum from the due date until it is paid."
     },
     {
       "title": "Margin",

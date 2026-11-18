@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Building2, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
-import logo from "../assets/las-logo.svg";
+import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { NotificationBell } from "./NotificationBell.jsx";
 
@@ -100,7 +100,7 @@ export function Navbar() {
       </button>
       <a className="brand" href="#overview">
         <span className="brand-mark">
-          <img src={logo} alt="LAS Central" />
+          <img src={logo} alt="Fourth Signal" />
         </span>
         <div>
           <strong>LAS Central</strong>
