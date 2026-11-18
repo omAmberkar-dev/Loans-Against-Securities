@@ -374,6 +374,24 @@
 .cq-identity.table-link:hover > .cq-avatar + span {
   text-decoration-color: var(--primary-blue);
 }
+.cq-identity .cq-resubmitted {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--primary-blue);
+}
+.cq-identity .cq-resubmitted svg {
+  width: 14px;
+  height: 14px;
+}
+/* The name stays the identity's text when the resubmitted icon follows it. */
+.cq-identity > .cq-avatar + span {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cq-identity span:last-child {
   overflow: hidden;
   font-size: 12px;

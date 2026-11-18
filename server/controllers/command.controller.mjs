@@ -454,13 +454,22 @@ export async function runCommand({ req, res, user: u }) {
   /* An approval names the accounting document SAP posted for it. */
   if (pre?.receiptDecision) {
     const { srNo, document: doc } = pre.receiptDecision;
+    // A sale's proceeds are allocated on approval (integrations/sap/customer.mjs allocateSaleProceeds).
+    const a = pre.autoAllocation;
+    const allocated = !a
+      ? ""
+      : a.status === "S"
+        ? ` Sale proceeds allocated automatically: ${Number(a.allocated || 0).toFixed(2)}${a.allocationNo ? `, Allocation No. ${a.allocationNo}` : ""}; ${Number(a.remaining || 0).toFixed(2)} left on the receipt.`
+        : ` The sale proceeds were not allocated automatically (${a.message}); allocate the receipt on the allocation screen.`;
     return sendJson(res, 200, {
       ok: true,
       ...result,
       ...(doc && { documentNo: doc.number, fiscalYear: doc.fiscalYear }),
-      message: doc
-        ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
-        : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`,
+      ...(a && { allocationRun: { results: [a] } }),
+      message:
+        (doc
+          ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
+          : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`) + allocated,
     });
   /* An allocation names, per receipt, the Allocation No. SAP gave it. */
   }

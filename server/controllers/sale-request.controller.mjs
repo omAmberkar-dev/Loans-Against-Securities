@@ -398,7 +398,7 @@ export async function postSaleRejectOrder({ req, res, user }) {
  * Settle a sold sale (human, 2026-11-17: "after settling we have to update the T003 table"). For each
  * line, once: a TRM sale deal, TransactionType 200, of SoldQty at SaleRate on the settlement date against
  * the T003 line's purchase deal (human, 2026-11-18), its number on the sale line's SaleTransaction (T020)
- * and, once SAP has the field, on the T003 line (lasSanction defaults.SaleTransactionProperty); its T003 line's Quantity less the shares that left the pledge (TPI's transferred quantity,
+ * and on the T003 line (SaleCoCode, SalePrdType, SaleTransaction, SaleQuantity, SalesCollateral); its T003 line's Quantity less the shares that left the pledge (TPI's transferred quantity,
  * else the approved one), its MaxLoanAmount worked out again (Quantity × CollateralValue × LtvPct ÷ 100);
  * a line with nothing left is kept at quantity 0 (never deleted). The sale line then gets the sale's details and 06, so a retry never
  * takes a line's shares twice. Then the sanction's T001 totals from what T003 holds now, and the request
@@ -423,7 +423,6 @@ export async function postSaleSettle({ req, res, user }) {
   const p = s.proposals.find((x) => x.companyCode === companyCode && unpad(x.sapSrNo) === unpad(sale.srNo));
   if (!p) throw new DomainError(`SAP holds no LAS sanction with Request Id ${unpad(sale.srNo)} in company code ${companyCode}.`, 404);
   const lasSanction = sapLasSanctionService();
-  const t003SaleField = text(lasSanction.defaults?.SaleTransactionProperty);
   const onSap = await readCollateralLines(p, lasSanction);
   const done = [];
   const taken = new Set(); // T003 lines already matched to a sale line
@@ -457,12 +456,18 @@ export async function postSaleSettle({ req, res, user }) {
     // The TRM sale deal (TransactionType 200) of the sold shares, against the line's purchase deal, made once: its
     // number goes on the sale line straight away, so a retry finds it there and never posts a second.
     let saleTxn = l.saleTransaction;
+    // The deal's company code and product type for T003 (as a purchase's on PurCoCode / PurPrdType); a deal made by
+    // an earlier try is SAP's on the purchase's.
+    let saleCo = p.companyCode,
+      salePrd = text(c.PurPrdType);
     if (!saleTxn) {
       const purchaseTxn = text(c.PurTransaction);
       if (!purchaseTxn) throw new DomainError(`Collateral line ${unpad(c.LineNum)} (${l.security}) has no purchase deal in SAP, so no sale deal can be posted against it.${doneTail}`, 409);
       const fl = (p.collateralLines || []).find((x) => x.transaction === purchaseTxn) || { securityClass: text(c.Security), quantity: soldQty, unitValue: saleRate, value: 0 };
       const deal = await createCollateralSaleDeal(p, fl, purchaseTxn, { units: soldQty, price: saleRate, date: settlementDate }, sapService("trmSecDeal"));
       saleTxn = deal.number;
+      saleCo = deal.companyCode || saleCo;
+      salePrd = deal.productType || salePrd;
       try {
         await updateSaleLine(service(), companyCode, saleReqNo, l.lineNum, { SaleTransaction: saleTxn });
       } catch (e) {
@@ -488,8 +493,12 @@ export async function postSaleSettle({ req, res, user }) {
         Quantity: qty,
         MaxLoanAmount: Math.round(qty * (Number(c.CollateralValue) || 0) * (Number(c.LtvPct) || 0)) / 100,
         Currency: COLLATERAL_CURRENCY,
-        // The sale deal on the T003 line too, once SAP has its field (lasSanction defaults.SaleTransactionProperty).
-        ...(t003SaleField && { [t003SaleField]: saleTxn }),
+        // The sale on the T003 line (human, 2026-11-18): the deal (as Pur* holds the purchase), the units sold and their value.
+        SaleCoCode: saleCo,
+        SalePrdType: salePrd,
+        SaleTransaction: saleTxn,
+        SaleQuantity: soldQty,
+        SalesCollateral: Math.round(soldQty * saleRate * 100) / 100,
       },
       { "if-match": etag },
     );

@@ -50,8 +50,7 @@
       "defaults": {
         "RemarksProperty": "Remark",
         "CollateralSanctionNo": true,
-        "StageProperty": "SancStage",
-        "SaleTransactionProperty": ""
+        "StageProperty": "SancStage"
       }
     },
     "lasSanctionDoc": {

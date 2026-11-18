@@ -17,6 +17,35 @@ import { feesOf } from "../../services/fees.mjs";
 import { prepareCollateralMaster, readCollateralMaster } from "./security-class.mjs";
 import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
 import { allocateReceipts } from "./allocation.mjs";
+import { RECEIPT_STATUS } from "../../services/receipts.mjs";
+
+/* Purpose of Collection 04 Asset Sold: a sale of securities' proceeds (sale-request.controller.mjs proceedsReceipt). */
+const SALE_PROCEEDS = "04";
+/*
+ * A sale's proceeds receipt, once approved, is allocated straight away (human, 2026-11-18: "do it automatically"),
+ * as the checker's Allocate would (allocation.mjs: purpose 04 reaches every due of the sanction, open or not yet
+ * due), as of today. The approval stands whatever happens here: a refusal is reported, and the receipt stays
+ * Approved on the allocation screen to be allocated by hand. undefined for any other receipt.
+ */
+async function allocateSaleProceeds(s, u, id, configPath) {
+  const r = s.receipts.find((x) => x.id === id);
+  if (String(r?.purpose ?? "").trim() !== SALE_PROCEEDS) return undefined;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  // The workspace still holds the receipt as pending: as approved, its whole amount to allocate.
+  const draft = structuredClone(s);
+  Object.assign(draft.receipts.find((x) => x.id === id), { status: RECEIPT_STATUS.approved, remaining: r.amount, unallocated: r.amount });
+  try {
+    const { results } = await allocateReceipts(draft, u, { receiptIds: [id], allocationDate: String(r.date) > today ? String(r.date) : today }, {
+      allocation: sapService("lasAllocation", configPath),
+      receipt: sapService("lasReceipt", configPath),
+      flows: optionalSapService("trmFlowPost", configPath),
+    });
+    return results[0];
+  } catch (e) {
+    return { status: "E", srNo: r.srNo, message: e.message };
+  }
+}
 import { checkApprovable, checkDecision } from "../../services/closure.mjs";
 import { decideClosure, initiateClosure, readFacilityCheck } from "./loan-closure.mjs";
 import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
@@ -633,17 +662,18 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
   if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
-  if (action === "receiptApprove" || action === "receiptReject" || action === "receiptReturn")
-    return {
-      receiptDecision: await decideReceiptRow(
-        s,
-        u,
-        action,
-        b,
-        sapService("lasReceipt", configPath),
-        action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
-      ),
-    };
+  if (action === "receiptApprove" || action === "receiptReject" || action === "receiptReturn") {
+    const receiptDecision = await decideReceiptRow(
+      s,
+      u,
+      action,
+      b,
+      sapService("lasReceipt", configPath),
+      action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
+    );
+    const autoAllocation = action === "receiptApprove" ? await allocateSaleProceeds(s, u, b.id, configPath) : undefined;
+    return { receiptDecision, ...(autoAllocation && { autoAllocation }) };
+  }
   if (action === "receiptResubmit")
     return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };
   /* The checker's allocation: SAP's action `allocate` on each chosen receipt (allocation.mjs). */

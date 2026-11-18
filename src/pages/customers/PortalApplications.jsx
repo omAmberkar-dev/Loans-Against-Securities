@@ -8,11 +8,11 @@
  * other role shows under All only. The user acts as whichever queue an application is in.
  * Laid out as the Customer Onboarding Approvals panel (styles/customerQueue.css, .cq); a
  * name opens the application (PortalApplicationDialog.jsx). One the customer corrected and
- * resubmitted after a return carries "Resubmitted · round N" under its name.
+ * resubmitted after a return carries a small icon after its name ("Resubmitted · round N" on hover).
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { localDate } from "../../utils/format.js";
-import { AlertCircle, Building2, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Building2, History, RefreshCw, Search } from "lucide-react";
 import { Illustration } from "../../components/Illustration.jsx";
 import { getPortalApplications } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
@@ -27,7 +27,6 @@ import {
   portalStatus,
   resubmittedLabel,
 } from "./PortalApplicationDialog.jsx";
-import { Badge } from "../../components/Badge.jsx";
 import { StatusBadge } from "./cqShared.jsx";
 
 import {
@@ -275,7 +274,14 @@ export function PortalApplications() {
                               </span>
                               <span>{r.legal_name}</span>
                               {r.submission_round > 1 && (
-                                <Badge tone="blue">{resubmittedLabel(r.submission_round)}</Badge>
+                                <span
+                                  className="cq-resubmitted"
+                                  role="img"
+                                  aria-label={resubmittedLabel(r.submission_round)}
+                                  data-tip={resubmittedLabel(r.submission_round)}
+                                >
+                                  <History aria-hidden="true" />
+                                </span>
                               )}
                             </button>
                           ) : c.key === "status" ? (
