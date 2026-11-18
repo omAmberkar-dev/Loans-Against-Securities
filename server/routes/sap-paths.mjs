@@ -24,6 +24,8 @@ export const SAP_ROUTE_KEYS = new Set([
   "GET /api/sap/trm-facility",
   "GET /api/sap/fee-flow-types",
   "GET /api/sap/collateral-master",
+  "GET /api/sanction-documents",
+  "GET /api/sanction-documents/content",
   "GET /api/customer-documents/types",
   "GET /api/customer-documents",
   "GET /api/customer-documents/content",

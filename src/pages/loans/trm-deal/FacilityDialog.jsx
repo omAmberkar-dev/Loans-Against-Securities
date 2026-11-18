@@ -12,7 +12,7 @@
  * Balance and status, as the Collections cashflow shows them), Drawdowns, Status.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { LoadNote } from "./LoadNote.jsx";
 import { getDrawdowns, getTreasuryFlows, getTrmFacility } from "../../../api/endpoints.js";
 import { FlowTable, shownFlow } from "../../collections/FlowTable.jsx";
 import { Button } from "../../../components/Button.jsx";
@@ -93,16 +93,7 @@ export function FacilityDialog({ target, onClose }) {
             Loading from SAP…
           </p>
         )}
-        {error && (
-          <div className="td-error" role="alert">
-            <AlertCircle size={16} />
-            <span>{error}</span>
-            <Button secondary small onClick={load}>
-              <RefreshCw size={14} />
-              Retry
-            </Button>
-          </div>
-        )}
+        {error && <LoadNote message={error} onRetry={load} />}
         {f && !loading && (
           <>
             {details(

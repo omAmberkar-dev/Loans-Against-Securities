@@ -5,7 +5,7 @@
  * API_BUSINESS_PARTNER): name, first address, GSTIN and email. Read only.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { LoadNote } from "./LoadNote.jsx";
 import { getCustomerDetails } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
@@ -57,16 +57,7 @@ export function PartnerDialog({ partner, onClose }) {
             Loading from SAP…
           </p>
         )}
-        {error && (
-          <div className="td-error" role="alert">
-            <AlertCircle size={16} />
-            <span>{error}</span>
-            <Button secondary small onClick={load}>
-              <RefreshCw size={14} />
-              Retry
-            </Button>
-          </div>
-        )}
+        {error && <LoadNote message={error} onRetry={load} />}
         {bp && !loading && (
           <div className="ftr">
             <div className="ftr-head">

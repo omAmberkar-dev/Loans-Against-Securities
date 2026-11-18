@@ -601,13 +601,14 @@ const HEADS = [
   "Class ID",
   "Quantity",
   "Actual Price (₹)",
-  "LTV (%)",
-  "Total Amount (₹)",
-  "Max Loan Amount (₹)",
-  "Sanctioned Amount (₹)",
   "Updated Price (₹)",
+  "Total Amount (₹)",
   "Updated Total Amount (₹)",
+  "LTV (%)",
+  "Max Loan Amount (₹)",
   "Updated Max Loan Amount (₹)",
+  "Sanctioned Amount (₹)",
+  "Os Amt (₹)",
   "Status",
   "Action",
 ];
@@ -626,16 +627,19 @@ const allRows = (a) =>
       const td = [...tr.querySelectorAll("td")];
       const lines = [];
       for (let n = tr.nextElementSibling; n && n.classList.contains("lm-line"); n = n.nextElementSibling) lines.push([...n.querySelectorAll("td")]);
-      return [td[1].querySelector("b .table-link").textContent, { tr, td, button: td[13].querySelector("button"), lines }];
+      return [td[1].querySelector("b .table-link").textContent, { tr, td, button: td[14].querySelector("button"), lines }];
     }),
   );
 
 test("Limit Monitoring Report: heading, the cards, the columns in the business's order; a facility row with its totals over its collaterals", async (t) => {
   const a = await openLm(t);
+  // The tree starts collapsed: open every facility to read its collaterals.
+  a.button("Expand all").click();
+  await a.until(() => allRows(a)["100601"].lines.length === 1, "opened");
   // Its own sidebar page: the shell's heading and description, not the report's.
   assert.equal(a.doc.querySelector(".lm-head h2"), null);
-  assert.match(a.doc.body.textContent, /against its sanctioned amount; act where it falls short\./, "the page's description");
-  assert.match(a.doc.querySelector(".lm-meta").textContent, /Updated: FSDB's price at 04-11-2026 15:25.*Previous: the last daily run's value \(3\), else the value at sanction \(9\)\./);
+  // The explanatory paragraph under the heading was removed (human, 2026-11-19).
+  assert.equal(a.doc.querySelector(".lm-meta"), null);
   assert.deepEqual(
     [...a.doc.querySelectorAll(".lm-stats .stat")].map((s) => [s.querySelector("span").textContent, s.querySelector("strong").textContent]),
     [
@@ -648,23 +652,25 @@ test("Limit Monitoring Report: heading, the cards, the columns in the business's
   assert.deepEqual(a.heads(LM), HEADS);
   assert.match(a.doc.querySelector(".lm-unvalued-note").textContent, /2 facilities have no comparison/);
   const r = allRows(a);
-  // The root: facility 100601 and its customer, the creation date, its totals at creation and now; no class.
+  // The root: facility 100601 and its customer; no class and no price (a price belongs to a collateral).
   const f = r["100601"].td.map((td) => td.textContent);
   assert.equal(f[1], "100601 · 1 collateralCustomer 1");
   assert.equal(f[2], "", "the root is the facility only");
-  assert.equal(f[4], "11-10-2026");
+  assert.equal(f[4], "", "no creation date: the price is the collateral's");
+  assert.equal(f[5], "");
+  // Each old figure sits right beside its updated one: total, then LTV, then the max loan.
   assert.equal(f[6], "2,00,000.00");
-  // T003's sum, and the previous value the rule compares with when it is a daily run's.
-  assert.equal(f[7], "1,00,000.00");
-  // The sanctioned amount (SAP's T001), and the updated max loan below it: Action Required, by how much.
-  assert.equal(f[8], "1,00,000.00");
-  assert.equal(f[10], "1,80,000.00−20,000.00");
-  assert.equal(f[11], "90,000.00−10,000.00");
-  assert.equal(f[12], "Action RequiredShort by 10,000.00");
-  // The two colour groups: at creation (Actual Price … Sanctioned Amount) and now.
+  assert.equal(f[7], "1,80,000.00−20,000.00");
+  assert.equal(f[8], "50%");
+  // T003's sum, and the updated max loan below the sanctioned amount (SAP's T001): Action Required, by how much.
+  assert.equal(f[9], "1,00,000.00");
+  assert.equal(f[10], "90,000.00−10,000.00");
+  assert.equal(f[11], "1,00,000.00");
+  assert.equal(f[13], "Action RequiredShort by 10,000.00");
+  // The text groups: at creation grayed (Actual Price … Sanctioned Amount), now bolder; no column colouring.
   assert.deepEqual(
     [...a.table(LM).querySelectorAll("thead th")].map((th) => (th.classList.contains("lm-then") ? "then" : th.classList.contains("lm-now") ? "now" : "")),
-    ["", "", "", "", "then", "then", "then", "then", "then", "now", "now", "now", "", ""],
+    ["", "", "", "", "then", "now", "then", "now", "then", "then", "now", "then", "", "", ""],
   );
   // Its collateral: the class and ISIN, quantity, the price at creation and now, totals and max loans.
   const [line] = r["100601"].lines;
@@ -675,21 +681,22 @@ test("Limit Monitoring Report: heading, the cards, the columns in the business's
   assert.equal(l[2], "TEST-CLASS-1INE000TEST1");
   assert.equal(l[3], "10");
   assert.equal(l[4], "20,000.00");
-  assert.equal(l[5], "50%");
+  // The valuation's date and time are the updated price's tooltip, not text under it (human, 2026-11-19).
+  assert.equal(l[5], "18,000.00−2,000.00");
+  assert.match(line[5].querySelector(".lm-value").title, /04-11-2026 15:25/);
   assert.equal(l[6], "2,00,000.00");
-  assert.equal(l[7], "1,00,000.00");
-  assert.equal(l[8], "", "the sanctioned amount is the facility's");
-  // The valuation's date and time alone, on one line (human, 2026-11-04).
-  assert.equal(l[9], "18,000.00−2,000.0004-11-2026 15:25");
-  assert.equal(l[12], "", "the status is the facility's");
-  assert.equal(line[13].querySelector("button"), null, "the Action is the facility's");
+  assert.equal(l[8], "50%");
+  assert.equal(l[9], "1,00,000.00");
+  assert.equal(l[11], "", "the sanctioned amount is the facility's");
+  assert.equal(l[13], "", "the status is the facility's");
+  assert.equal(line[14].querySelector("button"), null, "the Action is the facility's");
   // The numbers are links, as in the other tables: the class, the facility and its customer.
   assert.ok(line[2].querySelector("button.table-link"), "Class ID link");
   assert.equal(r["100601"].td[1].querySelectorAll("button.table-link").length, 2, "Facility ID and customer links");
   // Every Action cell holds its button alone, so the buttons line up down the column.
   for (const { td } of Object.values(r)) {
-    assert.equal(td[13].querySelectorAll("button").length, 1);
-    assert.equal(td[13].textContent, "Action");
+    assert.equal(td[14].querySelectorAll("button").length, 1);
+    assert.equal(td[14].textContent, "Action");
   }
   // The tree: a facility closes and opens; Collapse all and Expand all.
   r["100601"].td[0].querySelector("button").click();
@@ -703,23 +710,26 @@ test("Limit Monitoring Report: heading, the cards, the columns in the business's
 
 test("Limit Monitoring Report: updated max loan below the sanctioned amount → enabled, Action Required; equal or above → disabled; not valued or no sanctioned amount → disabled, —", async (t) => {
   const a = await openLm(t);
+  // The tree starts collapsed: open every facility to read its collaterals.
+  a.button("Expand all").click();
+  await a.until(() => allRows(a)["100601"].lines.length === 1, "opened");
   const r = allRows(a);
   const fell = r["100601"];
   assert.equal(fell.button.disabled, false);
-  assert.match(fell.td[12].textContent, /^Action Required/);
-  assert.equal(fell.td[11].querySelector(".lm-change.down").textContent, "−10,000.00");
+  assert.match(fell.td[13].textContent, /^Action Required/);
+  assert.equal(fell.td[10].querySelector(".lm-change.down").textContent, "−10,000.00");
   for (const [id, change] of [["100602", "+10,000.00"], ["100603", "No change"]]) {
     assert.equal(r[id].button.disabled, true, id);
-    assert.equal(r[id].td[12].textContent, "No Action Required", id);
-    assert.equal(r[id].td[11].querySelector(".lm-change").textContent, change, id);
+    assert.equal(r[id].td[13].textContent, "No Action Required", id);
+    assert.equal(r[id].td[10].querySelector(".lm-change").textContent, change, id);
   }
   for (const id of ["100604", "100605"]) {
     assert.equal(r[id].button.disabled, true, id);
-    assert.equal(r[id].td[12].textContent, "—", id);
+    assert.equal(r[id].td[13].textContent, "—", id);
   }
-  assert.match(r["100604"].lines[0][9].textContent, /Not valued/);
-  assert.match(r["100604"].lines[0][9].querySelector("[title]").title, /Valuation unavailable for INE000TEST4/);
-  assert.match(r["100605"].td[12].querySelector("[title]").title, /SAP holds no sanctioned amount/);
+  assert.match(r["100604"].lines[0][5].textContent, /Not valued/);
+  assert.match(r["100604"].lines[0][5].querySelector("[title]").title, /Valuation unavailable for INE000TEST4/);
+  assert.match(r["100605"].td[13].querySelector("[title]").title, /SAP holds no sanctioned amount/);
   assert.match(r["100605"].lines[0][4].querySelector("[title]").title, /SAP holds no collateral value at creation/);
   // A disabled Action cannot be triggered.
   r["100602"].button.click();
@@ -892,7 +902,7 @@ test("Limit Monitoring Report: a checker can only note an action; no Run now; Re
   await a.until(() => !a.dialog(), "closed");
   assert.equal(a.button("Run valuation now"), undefined, "no Run now");
   assert.ok(a.asked.some(([, url]) => url === "/api/collateral-monitoring/live"), "valued on opening");
-  a.button("Refresh").click();
+  a.doc.querySelector('button[aria-label="Refresh"]').click();
   await a.until(() => a.asked.some(([, url]) => url === "/api/collateral-monitoring/live?fresh=1"), "valued again");
   assert.ok(!a.asked.some(([m]) => m === "POST"), "nothing run or written");
 });

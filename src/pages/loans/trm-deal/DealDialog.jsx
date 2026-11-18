@@ -8,7 +8,7 @@
  * name texts: the footer says so. Read only.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { LoadNote } from "./LoadNote.jsx";
 import { getTrmDeal } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
@@ -107,16 +107,7 @@ export function DealDialog({ target, onClose }) {
             Loading from SAP…
           </p>
         )}
-        {error && (
-          <div className="td-error" role="alert">
-            <AlertCircle size={16} />
-            <span>{error}</span>
-            <Button secondary small onClick={load}>
-              <RefreshCw size={14} />
-              Retry
-            </Button>
-          </div>
-        )}
+        {error && <LoadNote message={error} onRetry={load} />}
         {deal && !loading && (
           <div className="ftr">
             {money ? <MoneyMarketHeader deal={deal} /> : <Header deal={deal} />}

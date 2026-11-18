@@ -297,3 +297,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A failed read: a muted line, the message in its tooltip (LoadNote.jsx). */
+.td-load-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.td-load-note-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: help;
+}
