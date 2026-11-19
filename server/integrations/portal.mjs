@@ -22,6 +22,16 @@
  *   POST /las/notifications                    one communication LAS sent the customer, with its PDFs as
  *                                              emailed (`attachments`, base64) (201, or 200 {duplicate})
  *
+ * Its customer change requests and Notification Center (human, 2026-11-16; the portal's
+ * change_requests_review.py, notification_center.py). Its loan applications are no longer the
+ * portal's: they are SAP rows the portal creates through LAS (integrations/portal-loan-applications.mjs).
+ *
+ *   GET  /las/change-requests?queue=maker|checker|all
+ *   GET  /las/change-requests/{id}
+ *   POST /las/change-requests/{id}/actions     {role, action, by, remark}
+ *   POST /las/notifications                    one communication LAS sent the customer, with its PDFs as
+ *                                              emailed (`attachments`, base64) (201, or 200 {duplicate})
+ *
  * A portal refusal keeps its own message and status (400, 404, 409), so the screen shows
  * what the portal said; a missing or wrong key, or a portal that does not answer, is a 503
  * that says what to fix in LAS.
