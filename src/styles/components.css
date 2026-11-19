@@ -2247,3 +2247,126 @@ tfoot tr.total-row td {
   color: var(--blue);
   outline: none;
 }
+
+/* The checker's application pop-up in the agreement flow (modals/details/proposal.jsx, agreement.jsx
+   DossierPane; human, 2026-11-19): the application as entered on the left, the Dossier PDF on the right,
+   side by side to compare, each scrolling on its own. */
+.overlay .modal.wide:has(.dossier-review) {
+  --modal-max: 96vw;
+  width: 96vw;
+  height: 94vh;
+  max-height: 94vh;
+  overflow: hidden;
+}
+.overlay .modal.wide:has(.dossier-review) > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dossier-review {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.dossier-review-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.dossier-review-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 32px;
+  margin-bottom: var(--space-2);
+}
+.dossier-review-head > h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dossier-review-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-right: var(--space-2);
+}
+.dossier-review-pane > .memo-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+/* A narrow window: the two stack, the Dossier below, each half the height. */
+@media (max-width: 900px) {
+  .dossier-review {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* The drawdown form's collateral: the security's name as a link that opens its details under the line. */
+.collateral-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-blue);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary-blue) 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.collateral-link:hover {
+  color: var(--primary-active);
+  text-decoration-color: currentColor;
+}
+.collateral-link svg {
+  flex: none;
+  transition: transform 0.2s var(--ease);
+}
+.collateral-link[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.collateral-detail-row > td {
+  padding: 0 10px 10px !important;
+  background: var(--surface-subtle);
+}
+.collateral-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  animation: rise 0.25s var(--ease);
+}
+.collateral-details dt {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.collateral-details dd {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

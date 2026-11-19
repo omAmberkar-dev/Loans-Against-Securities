@@ -104,6 +104,8 @@ export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payl
 // remove, one file per call ({ requestId, docType | docNumber, fileName, size, content }).
 const DOCS = "/customer-documents";
 export const getCustomerDocumentTypes = () => request(`${DOCS}/types`);
+// What a customer provided at onboarding, every request of theirs (the Sanction Dossier): { types, documents }.
+export const getPartnerDocuments = (partner) => request(`${DOCS}/of-partner?${new URLSearchParams({ partner })}`, undefined, { fresh: true });
 export const getCustomerDocuments = (requestId) => request(`${DOCS}?${new URLSearchParams({ requestId })}`, undefined, { fresh: true });
 export const uploadCustomerDocument = (payload) => request(`${DOCS}/upload`, payload);
 export const replaceCustomerDocument = (payload) => request(`${DOCS}/replace`, payload);
@@ -130,7 +132,9 @@ export const getInvoiceReport = ({ companyCode, dueFrom, dueTo }, options) =>
 export const postInvoice = ({ companyCode, deal, dueDate, flowIds, testRun = true }) =>
   request("/sap/invoice-posting", { companyCode, deal, dueDate, flowIds, testRun });
 // A customer's name, address and GSTIN (API_BUSINESS_PARTNER), for its invoice PDF.
-export const getCustomerDetails = (partner) => request(`/sap/customer-details?${new URLSearchParams({ partner })}`);
+// identity: also its PAN, Aadhaar, Udyam and demat numbers, masked (the Sanction Dossier).
+export const getCustomerDetails = (partner, { identity = false } = {}) =>
+  request(`/sap/customer-details?${new URLSearchParams({ partner, ...(identity && { identity: "1" }) })}`);
 // One TRM product type's name (ZFS_SD_TRMMASTER), for the Sanction Memo.
 export const getProductType = (code) => request(`/sap/product-type?${new URLSearchParams({ code })}`);
 // Reports & audit: the DPD / Ageing Report (key date required; ranges optional).

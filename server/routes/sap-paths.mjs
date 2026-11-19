@@ -28,6 +28,7 @@ export const SAP_ROUTE_KEYS = new Set([
   "GET /api/sanction-documents/content",
   "GET /api/customer-documents/types",
   "GET /api/customer-documents",
+  "GET /api/customer-documents/of-partner",
   "GET /api/customer-documents/content",
   "POST /api/customer-documents/upload",
   "POST /api/customer-documents/replace",

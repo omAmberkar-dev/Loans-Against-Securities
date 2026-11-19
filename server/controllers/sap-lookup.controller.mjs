@@ -1,6 +1,7 @@
 import { sendJson } from "../http/response.mjs";
 import { cachedLookup } from "../services/lookup-cache.mjs";
 import { readCustomerDetails } from "../integrations/sap/bp-details.mjs";
+import { readCustomerIdentity } from "../integrations/tpi-collateral.mjs";
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { readDrawdowns } from "../integrations/sap/drawdown.mjs";
 import { readTrmDeal } from "../integrations/sap/trm-deal.mjs";
@@ -24,10 +25,19 @@ import {
   SANCTION_COLLATERAL_CATEGORIES,
 } from "../integrations/sap/security-class.mjs";
 
-/* GET /api/sap/customer-details?partner= — a business partner's name, address and GSTIN,
-   for its invoice PDF (bp-details.mjs). */
+/* GET /api/sap/customer-details?partner=[&identity=1] — a business partner's name, address and GSTIN,
+   for its invoice PDF (bp-details.mjs). identity=1 (the Sanction Dossier) adds `identity`: its PAN,
+   Aadhaar, Udyam and demat numbers from T009, masked (tpi-collateral.mjs readCustomerIdentity); null
+   when T009 has no row or could not be read, and the details still answer. */
 export async function getCustomerDetails({ res, url }) {
-  return sendJson(res, 200, { source: "sap", ...(await readCustomerDetails(sapService("bp"), url.searchParams.get("partner"))) });
+  const partner = url.searchParams.get("partner");
+  const details = await readCustomerDetails(sapService("bp"), partner);
+  if (url.searchParams.get("identity") !== "1") return sendJson(res, 200, { source: "sap", ...details });
+  const identity = await readCustomerIdentity(sapService("lasWeb"), partner).catch((e) => {
+    console.error(`CUSTOMER_IDENTITY_UNREAD partner=${partner}: ${e.message}`);
+    return null;
+  });
+  return sendJson(res, 200, { source: "sap", ...details, identity });
 }
 
 /* GET /api/sap/product-type?code= — one TRM product type and its name (ZFS_SD_TRMMASTER

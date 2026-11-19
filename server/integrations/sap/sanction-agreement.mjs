@@ -31,9 +31,12 @@ import {
 } from "../../../src/utils/sanctionAgreement.js";
 import { readFileSync } from "node:fs";
 import { agreementFileName, agreementPdf, agreementValues } from "../../../src/modals/details/agreementPdf.js";
-import { dossierFileName, dossierOf, sanctionMemoPdf } from "../../../src/modals/details/sanctionMemo.js";
+import { dossierFileName, dossierOf } from "../../../src/modals/details/sanctionMemo.js";
+import { sanctionDossierPdf } from "../../../src/modals/details/sanctionDossierPdf.js";
+import { documentsOfPartner } from "./customer-documents.mjs";
 import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
 import { readCustomerDetails } from "./bp-details.mjs";
+import { readCustomerIdentity } from "../tpi-collateral.mjs";
 import { patchLasSanction, remarksPropertyOf, stagePropertyOf } from "./loan-sanction.mjs";
 import { sanctionDocTypes, sanctionDocuments } from "./sanction-documents.mjs";
 
@@ -117,11 +120,26 @@ export async function offerAgreement(s, u, b, services) {
   } catch (e) {
     console.error(`SANCTION_AGREEMENT_CUSTOMER_UNREAD application=${p.id}: ${e.message}`);
   }
+  // Its PAN, Aadhaar, Udyam and demat numbers for the Dossier, masked (human, 2026-11-19). Not
+  // readable: the Dossier goes without them, and the approval goes on.
+  try {
+    if (services.customerDocs?.requests) customer = { ...customer, identity: await readCustomerIdentity(services.customerDocs.requests, p.partner) };
+  } catch (e) {
+    console.error(`SANCTION_AGREEMENT_IDENTITY_UNREAD application=${p.id}: ${e.message}`);
+  }
   const productName = s.products?.find((x) => x.id === p.productId)?.name || "";
+  // The documents the customer provided at onboarding (human, 2026-11-19). Not readable: the Dossier
+  // says so, and the approval goes on.
+  let documents = null;
+  try {
+    if (services.customerDocs) documents = await documentsOfPartner(services.customerDocs, p.partner);
+  } catch (e) {
+    console.error(`SANCTION_AGREEMENT_DOCUMENTS_UNREAD application=${p.id}: ${e.message}`);
+  }
 
   let dossier = state.dossier && state.dossier.version === version ? state.dossier : null;
   if (!dossier) {
-    const bytes = sanctionMemoPdf(dossierOf(p, { productName, today, customer, approval: { by: u.username, on: today } }));
+    const bytes = sanctionDossierPdf(dossierOf(p, { productName, today, customer, documents, approval: { by: u.username, on: today } }));
     dossier = await sanctionDocuments.upload(
       services,
       {

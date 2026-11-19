@@ -18,9 +18,50 @@ import { prepareCollateralMaster, readCollateralMaster } from "./security-class.
 import { createReceiptRows, decideReceiptRow, resubmitReceiptRow } from "./receipt.mjs";
 import { allocateReceipts } from "./allocation.mjs";
 import { RECEIPT_STATUS } from "../../services/receipts.mjs";
+import { checkSaleReceipt, linkSaleReceipt, settleSaleOfReceipt } from "./sale-settlement.mjs";
 
-/* Purpose of Collection 04 Asset Sold: a sale of securities' proceeds (sale-request.controller.mjs proceedsReceipt). */
+/* Purpose of Collection 04 Asset Sold: a sale of securities' proceeds, uploaded by the maker from the sale
+   (Upload Receipt, human 2026-11-19; sale-settlement.mjs). */
 const SALE_PROCEEDS = "04";
+/* The SAP services a sale's settlement writes to (sale-settlement.mjs). */
+const settlementServices = (configPath) => ({
+  sale: sapService("lasSale", configPath),
+  lasSanction: sapLasSanctionService(configPath),
+  secDeal: sapService("trmSecDeal", configPath),
+});
+/* The receipt checker's approval of a sale's proceeds settles the sale with TPI's figures (human,
+   2026-11-19: the Settle button is gone from the sale). undefined for any other receipt; a failure is
+   reported and the approval stands (Update from TPI settles it later). */
+async function settleSaleProceeds(s, u, id, configPath) {
+  const r = s.receipts.find((x) => x.id === id);
+  if (String(r?.purpose ?? "").trim() !== SALE_PROCEEDS) return undefined;
+  return settleSaleOfReceipt(s, r, settlementServices(configPath), u.username);
+}
+/* receiptSubmit for a sale's proceeds: each row naming a sale (saleReqNo) is checked against it before
+   SAP saves anything, and its number goes on the sale after. A link that fails leaves the receipt saved
+   and says so: the maker cannot upload a second one for that sale, so it is named for SAP. */
+async function submitReceipts(s, u, b, configPath) {
+  const rows = Array.isArray(b?.receipts) ? b.receipts : [];
+  const forSale = rows.map((x, i) => [i, String(x?.saleReqNo ?? "").trim()]).filter(([, no]) => no);
+  // One receipt per sale: two rows of one submission naming the same sale are refused before SAP.
+  const twice = forSale.find(([, no], k) => forSale.findIndex(([, x]) => x === no) !== k);
+  if (twice) throw new DomainError(`Receipt ${twice[0] + 1}: sale request ${twice[1]} already has a receipt in this submission.`, 409);
+  const saleService = forSale.length ? sapService("lasSale", configPath) : null;
+  for (const [i, no] of forSale) {
+    try {
+      await checkSaleReceipt(s, saleService, String(rows[i].companyCode ?? "").trim(), no);
+    } catch (e) {
+      throw new DomainError(`Receipt ${i + 1}: ${e.message}`, e.status || 409);
+    }
+  }
+  const receipts = await createReceiptRows(s, u, b, sapService("lasReceipt", configPath));
+  const unlinked = [];
+  for (const [i, no] of forSale)
+    await linkSaleReceipt(saleService, receipts[i].companyCode, no, receipts[i].srNo, u.username).catch((e) =>
+      unlinked.push(`receipt ${receipts[i].srNo} was saved, but SAP did not record it on sale request ${no} (${e.message}): put ${receipts[i].srNo} in the sale's ReceiptSrNo in SAP`),
+    );
+  return { receipts, ...(unlinked.length && { saleLinkWarning: unlinked.join("; ") }) };
+}
 /*
  * A sale's proceeds receipt, once approved, is allocated straight away (human, 2026-11-18: "do it automatically"),
  * as the checker's Allocate would (allocation.mjs: purpose 04 reaches every due of the sanction, open or not yet
@@ -505,6 +546,12 @@ export function agreementServices(configPath) {
     // SAP's names of the document types (DMS category C65).
     docTypes: sapService("lasDocTypes", configPath),
     bp: sapService("bp", configPath),
+    // The customer's onboarding documents, for the Dossier (customer-documents.mjs documentsOfPartner).
+    customerDocs: {
+      requests: sapService("lasWeb", configPath),
+      documents: sapService("lasCustomerDoc", configPath),
+      docTypes: sapService("lasDocTypes", configPath),
+    },
   };
 }
 
@@ -661,7 +708,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */
-  if (action === "receiptSubmit") return { receipts: await createReceiptRows(s, u, b, sapService("lasReceipt", configPath)) };
+  if (action === "receiptSubmit") return submitReceipts(s, u, b, configPath);
   if (action === "receiptApprove" || action === "receiptReject" || action === "receiptReturn") {
     const receiptDecision = await decideReceiptRow(
       s,
@@ -671,8 +718,10 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
       sapService("lasReceipt", configPath),
       action === "receiptApprove" ? sapService("fiAccDoc", configPath) : undefined,
     );
+    // A sale's proceeds: the sale settled (its collateral off T003), then the receipt allocated.
+    const saleSettlement = action === "receiptApprove" ? await settleSaleProceeds(s, u, b.id, configPath) : undefined;
     const autoAllocation = action === "receiptApprove" ? await allocateSaleProceeds(s, u, b.id, configPath) : undefined;
-    return { receiptDecision, ...(autoAllocation && { autoAllocation }) };
+    return { receiptDecision, ...(saleSettlement && { saleSettlement }), ...(autoAllocation && { autoAllocation }) };
   }
   if (action === "receiptResubmit")
     return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };

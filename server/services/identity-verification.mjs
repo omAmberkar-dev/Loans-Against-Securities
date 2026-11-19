@@ -76,6 +76,16 @@ export function mask(value) {
   return text(value).replace(/[A-Za-z0-9]+/g, (word) => word[0] + "*".repeat(word.length - 1));
 }
 
+/* An identity number as a document prints it (human, 2026-11-19, the Sanction Dossier): every letter
+   and digit X but the last `keep`, separators kept. "ABCDE1234F" → "XXXXXX234F",
+   "1234 5678 9012" → "XXXX XXXX 9012". "" stays "". */
+export function maskNumber(value, keep = 4) {
+  const s = text(value);
+  const total = s.replace(/[^A-Za-z0-9]/g, "").length;
+  let seen = 0;
+  return s.replace(/[A-Za-z0-9]/g, (c) => (++seen > total - keep ? c : "X"));
+}
+
 /*
  * The service's answer as the screen takes it. `answer` is { status, body } or null (the
  * service could not be reached, or did not answer JSON): a DomainError (502) then, as it is

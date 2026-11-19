@@ -84,9 +84,37 @@ export function FlowTable({ flows, loading, errors, empty }) {
   };
   const paidTotal = sumOf(paidOf),
     balanceTotal = sumOf(balanceOf);
+  // Past due and unpaid (flowStatus Pending), and the next due still open (human, 2026-11-19: the totals at a glance).
+  const late = rows.filter((f) => flowStatus(f).tone === "pending");
+  const lateTotal = late.reduce((a, f) => a + (balanceOf(f) ?? Math.abs(signed(f))), 0);
+  const next = rows.find((f) => !isPrepayment(f) && (balanceOf(f) ?? 1) > 0 && String(f.dueDate || f.paymentDate || "").slice(0, 10) >= day());
   const cols = 9;
   return (
     <>
+      {rows.length > 0 && (
+        <div className="rc-flow-sum" aria-label="Cashflow totals">
+          <div>
+            <span>Lines</span>
+            <b>{rows.length}</b>
+          </div>
+          <div>
+            <span>Net amount</span>
+            <b>{amountText(total)}</b>
+          </div>
+          <div>
+            <span>Paid</span>
+            <b>{paidTotal == null ? "—" : num(paidTotal)}</b>
+          </div>
+          <div className={late.length ? "late" : balanceTotal > 0 ? "due" : ""}>
+            <span>{late.length ? `Balance · ${late.length} overdue` : "Balance"}</span>
+            <b title={late.length ? `Overdue ${num(lateTotal)}` : undefined}>{balanceTotal == null ? "—" : num(balanceTotal)}</b>
+          </div>
+          <div>
+            <span>Next due</span>
+            <b>{next ? `${date(next.dueDate || next.paymentDate)} · ${num(balanceOf(next) ?? Math.abs(signed(next)))}` : "—"}</b>
+          </div>
+        </div>
+      )}
       {errors.length > 0 && (
         <div className="rc-cashflow-note rc-cashflow-error" role="alert">
           Some cashflows could not be loaded: {errors.join("; ")}
@@ -126,7 +154,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
                   <td>{f.drawdown || ""}</td>
                   <td>{f.dueDate || f.paymentDate ? date(f.dueDate || f.paymentDate) : ""}</td>
                   <td>{f.flowType || ""}</td>
-                  <td>{flowInfo(f).description || ""}</td>
+                  <td className="rc-flow-desc">{flowInfo(f).description || ""}</td>
                   <td className={`num ${signed(f) < 0 ? "negative" : "positive"}`}>
                     {f.amount == null ? "" : amountText(signed(f))}
                   </td>

@@ -4,6 +4,7 @@
  *
  *   GET  /api/customer-documents/types                    SAP's document types (DMS category C67)
  *   GET  /api/customer-documents?requestId=               the request's documents
+ *   GET  /api/customer-documents/of-partner?partner=      a customer's documents, all requests (the Sanction Dossier)
  *   GET  /api/customer-documents/content?requestId=&docNumber=&disposition=inline|attachment
  *   POST /api/customer-documents/upload   { requestId, docType, fileName, size, content }
  *   POST /api/customer-documents/replace  { requestId, docNumber, fileName, size, content }
@@ -17,7 +18,7 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
-import { customerDocuments } from "../integrations/sap/customer-documents.mjs";
+import { customerDocuments, documentsOfPartner } from "../integrations/sap/customer-documents.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { UPLOAD_BODY_LIMIT, viewMode } from "../services/customer-document-rules.mjs";
 
@@ -44,6 +45,12 @@ export async function getCustomerDocumentTypes({ res }) {
 export async function getCustomerDocuments({ res, url }) {
   const requestId = (url.searchParams.get("requestId") || "").trim();
   return sendJson(res, 200, { records: await customerDocuments.list(services(), requestId) });
+}
+
+/* GET /api/customer-documents/of-partner?partner= — { types, documents }: what the customer provided at
+   onboarding, for the Sanction Dossier (human, 2026-11-19). */
+export async function getPartnerDocuments({ res, url }) {
+  return sendJson(res, 200, await documentsOfPartner(services(), (url.searchParams.get("partner") || "").trim()));
 }
 
 /* GET /api/customer-documents/content — the file. View (disposition=inline) shows a PDF or an

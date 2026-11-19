@@ -4,9 +4,14 @@
  * again: the security, its product type, ISIN and issuer come from the collateral master
  * (Collateral Master Maintenance), and the quantity, per-unit value and LTV from the line
  * the application saved. Each line's max loan is quantity × collateral value × LTV ÷ 100.
+ *
+ * The Security column shows the security's name alone (human, 2026-11-19: the class code before it, "400119 –", only
+ * repeated what the name says), as a link: it opens a row under the line with the details, the SAP security class
+ * among them.
  */
 import { productTypeText } from "./collateralMaster.js";
-import React, { useEffect, useState } from "react";
+import React, { Fragment, useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { TableTotals } from "../components/TableTotals.jsx";
 import { indian, lineValue, maxLoanAmount } from "../utils/amount.js";
 import { isZero } from "../utils/format.js";
@@ -34,9 +39,10 @@ export function drawdownLine(l, records) {
       : (l.value ?? null);
   return {
     key: l.securityClass || l.securityId || l.isin,
-    security: l.securityClass
-      ? [l.securityClass, r && securityName(r)].filter(Boolean).join(" – ")
-      : l.name || l.securityId || "",
+    // The name; the code only when the collateral master has no name for it.
+    security: (r && securityName(r)) || l.name || l.securityClass || l.securityId || "",
+    code: l.securityClass || l.securityId || "",
+    shortName: r?.shortName || "",
     productType: l.productType || l.collateralType || "",
     isin: r?.isin || l.isin || "",
     issuer: r?.issuerName || r?.issuer || "",
@@ -48,8 +54,33 @@ export function drawdownLine(l, records) {
   };
 }
 
+/* A line's details, under it when its security is opened. */
+function LineDetails({ l }) {
+  const facts = [
+    ["Security class", l.code],
+    ["Security name", l.security],
+    ["Short name", l.shortName],
+    ["ISIN", l.isin],
+    ["Issuer", l.issuer],
+    ["Product type", productTypeText(l.productType)],
+    ["Collateral value (₹)", figure(l.unit)],
+    ["LTV", isZero(l.ltv) ? "" : `${l.ltv}%`],
+  ].filter(([, v]) => v);
+  return (
+    <dl className="collateral-details">
+      {facts.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function DrawdownCollateral({ values, sanction }) {
   const p = sanction(values.proposalId);
+  const [opened, setOpened] = useState(null);
   const [master, setMaster] = useState({ records: new Map(), error: "" });
   useEffect(() => {
     let open = true;
@@ -139,8 +170,21 @@ export function DrawdownCollateral({ values, sanction }) {
           <tbody>
             {lines.length ? (
               lines.map((l) => (
-                <tr key={l.key}>
-                  <td style={cell}>{l.security}</td>
+                <Fragment key={l.key}>
+                <tr className={opened === l.key ? "is-open" : undefined}>
+                  <td style={cell}>
+                    <button
+                      type="button"
+                      className="collateral-link"
+                      aria-expanded={opened === l.key}
+                      aria-controls={`collateral-${l.key}`}
+                      data-tip="Show this security's details"
+                      onClick={() => setOpened(opened === l.key ? null : l.key)}
+                    >
+                      {l.security}
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </button>
+                  </td>
                   <td style={cell}>{productTypeText(l.productType)}</td>
                   <td style={cell}>{l.isin}</td>
                   <td style={cell}>{l.issuer}</td>
@@ -164,6 +208,14 @@ export function DrawdownCollateral({ values, sanction }) {
                     {figure(l.maxLoan)}
                   </td>
                 </tr>
+                {opened === l.key && (
+                  <tr className="collateral-detail-row" id={`collateral-${l.key}`}>
+                    <td colSpan={9}>
+                      <LineDetails l={l} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))
             ) : (
               <tr>

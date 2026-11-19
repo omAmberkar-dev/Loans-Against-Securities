@@ -7,10 +7,11 @@
  * (light blue): Actual Price, LTV, Total Amount, Max Loan Amount, Sanctioned Amount; now (light
  * orange): Updated Price, Updated Total Amount, Updated Max Loan Amount; Status, Action. A figure now
  * carries its change from the same figure at creation. The rule (model.js limitCheck): the Action
- * is enabled when the facility's Updated Max Loan Amount is below its Sanctioned Amount.
+ * is enabled when the facility's Updated Max Loan Amount is below its Outstanding (Os Amt), i.e. its
+ * Current LTV (outstanding ÷ market value × 100) is above the LTV allowed (human, 2026-11-19).
  */
 import React, { useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Bell, BellOff, BellRing, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { dateText, num, pctText } from "../../utils/format.js";
@@ -62,6 +63,32 @@ const Status = ({ status, note }) =>
     <StatusBadge tone={TONE[status]}>{STATUS_LABEL[status]}</StatusBadge>
   );
 
+/* Whether the customer was told of the facility's shortfall (human, 2026-11-19: "a simple icon against the
+   facility which on hover shows notified"), from the alert the server keeps (LimitMonitoringReport.jsx
+   noticesOf): a ringing bell once the mail server took it, a plain bell while it is owed, a struck bell
+   when it was not sent or failed. The words are the tooltip. */
+const stamp = (iso) =>
+  iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\//g, "-") : "";
+function Notice({ n }) {
+  const sent = n?.status === "Accepted by mail server",
+    owed = !n || n.status === "Owed";
+  const Icon = sent ? BellRing : owed ? Bell : BellOff;
+  const tone = sent ? "sent" : owed ? "owed" : "failed";
+  const kind = n?.eod ? "end-of-day alert" : "shortfall alert";
+  const tip = !n
+    ? "Customer not notified yet"
+    : sent
+      ? `Customer notified${n.at ? ` on ${stamp(n.at)}` : ""} (${kind})`
+      : owed
+        ? `Customer not notified yet: the ${kind} is waiting to be sent`
+        : `Customer not notified: ${n.status}${n.reason ? ` (${n.reason})` : ""}`;
+  return (
+    <span className={`lm-notice ${tone}`} title={tip} aria-label={tip} role="img">
+      <Icon size={14} aria-hidden="true" />
+    </span>
+  );
+}
+
 /* The facility is the tree's root and the collaterals its leaves (human, 2026-11-04): the root
    row names the facility and its customer, a leaf its security class. */
 /* [label, numeric, text group]: "then" the values at creation (grayed text), "now" today's (bolder
@@ -80,8 +107,10 @@ const HEADS = [
   ["Max Loan Amount (₹)", true, "then"],
   ["Updated Max Loan Amount (₹)", true, "now"],
   ["Sanctioned Amount (₹)", true, "then"],
-  // The outstanding amount (human, 2026-11-16): shown only, not part of the rule.
+  // The outstanding amount: what the Updated Max Loan Amount must cover (the rule since 2026-11-19).
   ["Os Amt (₹)", true, ""],
+  // Outstanding ÷ the pledged shares' market value now × 100 (human, 2026-11-19).
+  ["Current LTV (%)", true, "now"],
   ["Status", false, ""],
   ["Action", false, ""],
 ];
@@ -95,7 +124,8 @@ const matches = (f, q) =>
     .filter(Boolean)
     .some((v) => String(v).toLowerCase().includes(q));
 
-export function LimitTree({ rows, onAction }) {
+/* `notices`: Map "companyCode/facilityId" → the facility's shortfall notice (Notice above). */
+export function LimitTree({ rows, onAction, notices = new Map() }) {
   const facilities = useMemo(() => facilitiesOf(rows), [rows]);
   const [query, setQuery] = useState(""),
     // Every facility starts closed, its collaterals shown on a click (human, 2026-11-15).
@@ -213,20 +243,32 @@ export function LimitTree({ rows, onAction }) {
                     <td className={cellClass(10) + " lm-total"}>
                       <Change now={f.maxLoanNow} then={f.maxLoanAtCreation} />
                     </td>
-                    {/* The sanction's amount (SAP's T001): what the updated max loan must cover. */}
+                    {/* The sanction's amount (SAP's T001), shown. */}
                     <td className={cellClass(11)}>
                       <b>{amount(f.sanctionAmount)}</b>
                     </td>
+                    {/* The outstanding: what the updated max loan must cover. */}
                     <td className={cellClass(12)}>
                       <b>{amount(f.outstanding)}</b>
                     </td>
+                    {/* Red above the LTV allowed (the facility's blended LTV at creation). */}
+                    <td className={cellClass(13)} title="Outstanding ÷ current market value of the pledged shares × 100">
+                      {f.currentLtv == null ? (
+                        "—"
+                      ) : (
+                        <b className={f.ltv != null && f.currentLtv > f.ltv ? "lm-ltv-over" : undefined}>{pctText(f.currentLtv)}</b>
+                      )}
+                    </td>
                     <td>
                       <span className="lm-value lm-status">
-                        <Status status={f.status} note={f.note} />
+                        <span className="lm-status-line">
+                          <Status status={f.status} note={f.note} />
+                          {f.status === STATUS.action && <Notice n={notices.get(`${f.companyCode}/${f.facilityId}`)} />}
+                        </span>
                         {f.status === STATUS.action && <small className="lm-short">Short by {num(f.shortfall)}</small>}
                       </span>
                     </td>
-                    {/* Enabled only when the updated max loan is below the sanctioned amount; the handler refuses otherwise too. */}
+                    {/* Enabled only when the updated max loan is below the outstanding; the handler refuses otherwise too. */}
                     <td className="lm-action">
                       <Button
                         small
@@ -284,9 +326,10 @@ export function LimitTree({ rows, onAction }) {
                         <td className={cellClass(10)}>
                           <Change now={l.maxLoanNow} then={l.maxLoanAtCreation} />
                         </td>
-                        {/* The sanctioned amount is the facility's, not a collateral's. */}
+                        {/* The sanctioned amount, outstanding and current LTV are the facility's, not a collateral's. */}
                         <td className={cellClass(11)} />
                         <td className={cellClass(12)} />
+                        <td className={cellClass(13)} />
                         <td />
                         <td />
                       </tr>

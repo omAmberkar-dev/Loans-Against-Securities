@@ -30,7 +30,7 @@ import {
   LOCKED_MESSAGE, baseName, docNumberProblem, documentFileProblem, documentsLocked, mimeTypeOf, requestIdProblem, toSapBase64,
 } from "../../services/customer-document-rules.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { getRequest, rowToRequest } from "./customer-requests.mjs";
+import { getRequest, listRequests, rowToRequest } from "./customer-requests.mjs";
 import { readCustomerDocumentTypes } from "./document-types.mjs";
 import { readAll } from "./security-class.mjs";
 
@@ -242,3 +242,23 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
 }
 
 export const customerDocuments = makeCustomerDocumentStore();
+
+/*
+ * What a customer provided at onboarding, for the Sanction Dossier (human, 2026-11-19): SAP's types of
+ * category C67 and every file linked (T017) to the customer requests (T009) that hold this business
+ * partner. A customer created without a LAS request has none: documents []. Read only.
+ * services: { requests (lasWeb), documents (lasCustomerDoc), docTypes (lasDocTypes) }.
+ */
+const MAX_PARTNER_REQUESTS = 20;
+export async function documentsOfPartner(services, partner) {
+  const bp = unpad(partner);
+  if (!/^\d{1,10}$/.test(bp)) throw new DomainError("Enter the customer's business partner number.", 400);
+  const [{ types }, { rows }] = await Promise.all([
+    readCustomerDocumentTypes(services.docTypes),
+    listRequests(services.requests, { where: `BusinessPartner eq '${quote(bp)}'`, top: MAX_PARTNER_REQUESTS }),
+  ]);
+  const ids = [...new Set(rows.filter((r) => unpad(r.BusinessPartner) === bp).map((r) => String(r.RequestID ?? "").trim()).filter(Boolean))];
+  const documents = [];
+  for (const id of ids) documents.push(...(await customerDocuments.list(services, id)));
+  return { types, documents };
+}

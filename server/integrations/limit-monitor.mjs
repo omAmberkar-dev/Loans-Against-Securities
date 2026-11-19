@@ -133,12 +133,17 @@ async function notify(alert, { deps, footer, date, runId, stamp }) {
     const message = limitAlertEmail(fields);
     const sent = await (deps.send || sendMail)({ to: email, ...message });
     // A portal customer finds the alert in the portal's Notification Center too (never fails the run).
-    await (deps.pushPortal || pushPortalNotice)(
+    // Its answer is kept on the attempt (pushed / duplicate / queued / skipped / error), so "is it in the
+    // portal?" can be answered from the store.
+    const portal = await (deps.pushPortal || pushPortalNotice)(
       { to: email, subject: message.subject, externalId, partner: alert.customerNo },
       { type: "email", source_key: `limit-alert:${alert.id}`, sanction_no: alert.sanctionNo, sent_by: "LAS" },
-      emailCopy(message.html, `Limit alert for facility ${alert.facilityId} (Sanction ${alert.sanctionNo}): the updated maximum loan amount is below the sanctioned amount.`),
+      emailCopy(message.html, `Limit alert for facility ${alert.facilityId} (Sanction ${alert.sanctionNo}): the outstanding is above the updated maximum loan amount.`),
     );
-    return { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) };
+    // An error, a queued retry, in either answer shape (one notice, or { notices: [...] }).
+    const portalErrors = [portal, ...(portal?.notices || [])].map((x) => x?.error).filter(Boolean);
+    if (portalErrors.length) console.error(`LIMIT_ALERT_PORTAL_FAILED ${alert.id} facility=${alert.facilityId}: ${portalErrors.join("; ")}`);
+    return { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId), portal: portal || null };
   } catch (e) {
     return { ...attempt, status: DELIVERY.failed, error: e.message };
   }
@@ -213,7 +218,7 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
         try {
           const a = alertDue(data.days, key, date, cfg.consecutiveDays);
           const snap = day.snapshots[key];
-          const result = { facilityKey: key, facilityId: snap.facilityId, sanctionAmount: snap.sanctionAmount, updatedMaxLoan: snap.updatedMaxLoan, due: a.due, reason: a.reason || "" };
+          const result = { facilityKey: key, facilityId: snap.facilityId, sanctionAmount: snap.sanctionAmount, outstanding: snap.outstanding ?? null, updatedMaxLoan: snap.updatedMaxLoan, due: a.due, reason: a.reason || "" };
           if (a.due) {
             // One alert per breach: an alert of this facility whose first day is in the breach.
             const held = data.alerts.find((x) => x.kind !== SAME_DAY && x.facilityKey === key && a.run.some((d) => d.date === x.windowStart));
@@ -231,11 +236,13 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
                 customerNo: snap.customerNo,
                 customerName: snap.customerName,
                 sanctionAmount: last.sanctionAmount,
+                outstanding: last.outstanding,
+                currentLtv: last.currentLtv ?? null,
                 // The days it stands on, as configured now (the e-mail says so).
                 consecutiveDays: cfg.consecutiveDays,
                 windowStart: a.window[0].date,
                 windowEnd: last.date,
-                window: a.window.map((d) => ({ date: d.date, sanctionAmount: d.sanctionAmount, updatedMaxLoan: d.updatedMaxLoan })),
+                window: a.window.map((d) => ({ date: d.date, sanctionAmount: d.sanctionAmount, outstanding: d.outstanding, updatedMaxLoan: d.updatedMaxLoan, currentLtv: d.currentLtv ?? null })),
                 raisedOn: date,
                 raisedAt: stamp(),
                 runId: run.runId,
@@ -283,8 +290,8 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
 /*
  * The Limit Monitoring Report's same-day alert (human, 2026-11-11: "as soon as the user executes
  * the Limit Report, automatically trigger the email for that day ... prevent duplicate triggers").
- * When the report is run, every facility whose Updated Max Loan Amount is below its Sanctioned
- * Amount now (the report's own rule, model.js limitCheck, on the same figures: readFacilities) gets
+ * When the report is run, every facility whose Updated Max Loan Amount is below its Outstanding
+ * now (the report's own rule, model.js limitCheck, on the same figures: readFacilities) gets
  * one alert for today, sent at once to the customer's registered e-mail, by the same notify() as
  * the EOD alert and under the same switches (LIMIT_MONITOR_EMAILS, SMTP, the footer).
  *
@@ -316,7 +323,8 @@ export async function notifyLimitReport({ by = "system" } = {}, deps = {}) {
     const data = readStore(file);
     data.alerts ||= [];
     for (const f of read.facilities) {
-      const rule = limitCheck(f.sanctionAmount, f.maxLoanNow);
+      // The report's own rule: the Outstanding against the Updated Max Loan Amount (model.js limitCheck).
+      const rule = limitCheck(f.outstanding, f.maxLoanNow);
       if (rule.status !== "action") continue;
       const key = facilityKeyOf(f);
       let alert = data.alerts.find((x) => x.kind === SAME_DAY && x.facilityKey === key && x.raisedOn === date);
@@ -334,9 +342,11 @@ export async function notifyLimitReport({ by = "system" } = {}, deps = {}) {
           customerNo: snap.customerNo,
           customerName: snap.customerName,
           sanctionAmount: snap.sanctionAmount,
+          outstanding: snap.outstanding,
+          currentLtv: snap.currentLtv,
           windowStart: date,
           windowEnd: date,
-          window: [{ date, sanctionAmount: snap.sanctionAmount, updatedMaxLoan: snap.updatedMaxLoan }],
+          window: [{ date, sanctionAmount: snap.sanctionAmount, outstanding: snap.outstanding, updatedMaxLoan: snap.updatedMaxLoan, currentLtv: snap.currentLtv }],
           raisedOn: date,
           raisedAt: stamp(),
           runId,
@@ -436,7 +446,7 @@ export function limitMonitoringView({ file = limitStoreFile(), env = process.env
       status: d.status,
       capturedAt: d.capturedAt,
       reason: d.reason,
-      facilities: Object.values(d.snapshots || {}).map((x) => ({ facilityKey: x.facilityKey, facilityId: x.facilityId, customerName: x.customerName, sanctionAmount: x.sanctionAmount, updatedMaxLoan: x.updatedMaxLoan, complete: x.complete, reason: x.reason })),
+      facilities: Object.values(d.snapshots || {}).map((x) => ({ facilityKey: x.facilityKey, facilityId: x.facilityId, customerName: x.customerName, sanctionAmount: x.sanctionAmount, outstanding: x.outstanding ?? null, updatedMaxLoan: x.updatedMaxLoan, complete: x.complete, reason: x.reason })),
     })),
     alerts: data.alerts || [],
     runs: (data.runs || []).slice(0, 20).map(({ results, ...r }) => r),

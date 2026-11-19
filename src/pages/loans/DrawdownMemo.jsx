@@ -10,6 +10,7 @@ import React, { useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
+import { SignOffTrail } from "../../components/SignOffTrail.jsx";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf } from "./drawdownMemo.js";
 import { loadProductTypes } from "./loanService.js";
 
@@ -35,7 +36,7 @@ export function DrawdownMemoButton({ d }) {
     try {
       const memo = drawdownMemoOf(d, { productTypeName: await productTypeName(d.productType), today: today() });
       const url = URL.createObjectURL(new Blob([drawdownMemoPdf(memo)], { type: "application/pdf" }));
-      setOpen({ url, name: drawdownMemoFileName(memo), drawdownNo: memo.drawdownNo, rejected: memo.status === "Rejected" });
+      setOpen({ url, name: drawdownMemoFileName(memo), drawdownNo: memo.drawdownNo, rejected: memo.status === "Rejected", signOff: memo.signOff });
     } finally {
       setBusy(false);
     }
@@ -63,7 +64,9 @@ export function DrawdownMemoButton({ d }) {
           url={open.url}
           fileName={open.name}
           onClose={close}
-        />
+        >
+          <SignOffTrail signOff={open.signOff} />
+        </PdfViewer>
       )}
     </>
   );

@@ -9,7 +9,10 @@
  *            valuation is refused as not set up (503), never fatal. The key goes into the
  *            request URL only: never into an answer, a message or the log
  *   request  GET <url>?symbol=all&interval=intraday&from=D&to=D&code=<key>: every security
- *            FSDB tracks, with its 5-minute ticks of IST day D in time order
+ *            FSDB tracks, with its 5-minute ticks of IST day D in time order. For a day before
+ *            today interval=daily instead (human, 2026-11-19: a past date is always valued at
+ *            its end-of-day close): rates [{ date, open, high, low, close, volume }], whose close
+ *            is the price, stamped 15:30 IST (checked 17-11-2026: close 814.95, last tick 814.00)
  *   answer   { timezone: "Asia/Kolkata", data: [{ symbol, isin, name, type, exchange, count,
  *            rates: [{ time (UTC ISO), timeIst, price, prevClose, change, changePct }] }] }.
  *            A weekend or holiday answers every security with no ticks (checked 01-11-2026)
@@ -19,7 +22,8 @@
  *            price is made up for the future. A day without a valid tick of the security
  *            (before the open, a weekend, a holiday) walks back one day at a time, up to
  *            lookbackDays (7) days before that day; the latest valid tick of the first day that
- *            has one is the price, and that day its valuationDate
+ *            has one is the price (today's live tick, an earlier day's close), and that day its
+ *            valuationDate
  *   match    by ISIN, trimmed and upper-cased on both sides. Not in today's answer: FSDB
  *            does not track it
  *   valid    a tick with a finite price above zero and a readable time. Never 0, never made up
@@ -84,9 +88,20 @@ export function fsdbConfig() {
 /* Anything FSDB says, with the key taken out should it ever be echoed. */
 const scrub = (s, code) => (code ? String(s).split(code).join("***") : String(s)).slice(0, 300);
 
-/* One IST day's answer, checked: [{ isin, symbol, name, exchange, rates }]. */
-export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis.fetch } = {}) {
-  const q = new URLSearchParams({ symbol: "all", interval: "intraday", from: day, to: day, code: cfg.code });
+/* NSE's close, 15:30 IST: the time a day's end-of-day close is stamped with. */
+const CLOSE_IST = "15:30:00";
+const CLOSE_UTC = "10:00:00Z";
+/* A daily (end-of-day) rate, { date, open, high, low, close, volume } → the tick shape latestTick
+   reads: the close as the price, at the market's close on its date. */
+const closeTick = (r) => {
+  const date = text(r?.date).slice(0, 10);
+  return IST_DAY.test(date) ? { price: r.close, time: `${date}T${CLOSE_UTC}`, timeIst: `${date} ${CLOSE_IST}` } : null;
+};
+
+/* One IST day's answer, checked: [{ isin, symbol, name, exchange, rates }]. interval "intraday"
+   gives the day's ticks; "daily" its end-of-day close, as one tick at 15:30 IST. */
+export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis.fetch, interval = "intraday" } = {}) {
+  const q = new URLSearchParams({ symbol: "all", interval, from: day, to: day, code: cfg.code });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
   let status, body;
@@ -119,22 +134,26 @@ export async function fetchFsdbDay(day, { cfg = fsdbConfig(), fetch = globalThis
   return body.data.map((s, i) => {
     if (!s || typeof s !== "object" || !isinKey(s.isin)) throw bad(`entry ${i + 1} has no ISIN`);
     if (s.rates != null && !Array.isArray(s.rates)) throw bad(`the rates of ${isinKey(s.isin)} are not a list`);
-    return { isin: isinKey(s.isin), symbol: text(s.symbol), name: text(s.name), exchange: text(s.exchange), rates: s.rates || [] };
+    const rates = interval === "daily" ? (s.rates || []).map(closeTick).filter(Boolean) : s.rates || [];
+    return { isin: isinKey(s.isin), symbol: text(s.symbol), name: text(s.name), exchange: text(s.exchange), rates };
   });
 }
 const timedOut = (cfg) =>
   new DomainError(`FSDB did not answer within ${Math.round(cfg.timeoutMs / 1000)} s, so the market price could not be read. Try again shortly.`, 504);
 
-/* The answers kept: IST day → { at, promise }. */
+/* The answers kept: IST day → { at, interval, promise }. Today is read intraday (the live price); an
+   earlier day daily, its end-of-day close (human, 2026-11-19). A day kept intraday that has since
+   become past is read again, daily. */
 const cache = new Map();
 export const clearFsdbCache = () => cache.clear();
 
 function cachedDay(day, today, { cfg, fetch, now, refresh }) {
+  const interval = day < today ? "daily" : "intraday";
   const hit = cache.get(day);
-  const age = hit ? now() - hit.at : Infinity;
+  const age = hit && hit.interval === interval ? now() - hit.at : Infinity;
   const ttl = day === today ? cfg.todayTtlMs : cfg.pastTtlMs;
-  if (hit && age < (refresh && day === today ? Math.min(ttl, REFRESH_MIN_MS) : ttl)) return hit.promise;
-  const entry = { at: now(), promise: fetchFsdbDay(day, { cfg, fetch }) };
+  if (age < (refresh && day === today ? Math.min(ttl, REFRESH_MIN_MS) : ttl)) return hit.promise;
+  const entry = { at: now(), interval, promise: fetchFsdbDay(day, { cfg, fetch, interval }) };
   cache.set(day, entry);
   entry.promise.catch(() => cache.get(day) === entry && cache.delete(day));
   /* Earlier days go once they expire, except the one just read (an asOf day can be long ago), and

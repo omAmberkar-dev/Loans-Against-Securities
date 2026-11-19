@@ -10,9 +10,11 @@
  *             keeps its own schedule (human, 2026-11-04).
  *   Date      the day the report is run for (human, 2026-11-14): today by default; an earlier day
  *             values the loans with FSDB's prices of that day, against the last run on or before
- *             it. Today's alert e-mails go only with today's report.
+ *             it. Today's alert e-mails go when the report opens or refreshes, on the Action button,
+ *             on a chosen option and from the e-mail's link (human, 2026-11-19), once a day each.
  *   Rule      limitCheck (model.js; human, 2026-11-04): the facility's Updated Max Loan Amount
- *             below its Sanctioned Amount → Action Required, Action enabled; equal or above → No
+ *             below its Outstanding (2026-11-19; Current LTV above the LTV allowed) → Action
+ *             Required, Action enabled; equal or above → No
  *             Action Required, disabled; a value missing → "—", disabled, with why. Collateral Value
  *             Decreased still counts a fall from the previous valuation. No two-day rule.
  *   Action    LimitActionModal.jsx, then (human, 2026-11-04):
@@ -33,23 +35,27 @@ import { EmptyState } from "../../components/EmptyState.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { KpiCard } from "../../components/StatCard.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import { getCustomerDetails, limitReportRun } from "../../api/endpoints.js";
+import { getCustomerDetails, getLimitMonitoringEod, limitReportRun } from "../../api/endpoints.js";
 import { localDay } from "../../utils/format.js";
 import { handOff } from "../../utils/handoff.js";
 import { LIMIT_ACTIONS, LimitActionModal } from "./LimitActionModal.jsx";
 import { parseActionTab } from "./limitMonitoring/actionLinks.js";
-import { LimitEodAlerts } from "./LimitEodAlerts.jsx";
 import { SaleRequestDialog } from "../sale/SaleRequestDialog.jsx";
 import { STATUS, compareValuation, summariseFacilities } from "./limitMonitoring/model.js";
 import { LimitTree, facilitiesOf } from "./LimitTree.jsx";
 import { loadLimitMonitoring } from "./limitMonitoring/source.js";
 import { Skeleton } from "../../components/Skeleton.jsx";
 
-/* What today's alerts need, read here (human, 2026-11-16: the backend makes no SAP call, and no tab
-   carries one for it): the facilities below their sanctioned amount, as this report values them,
-   and each one's customer e-mail from SAP (or why it could not be read). The backend sends. */
-async function alertsOf(records) {
-  const facilities = facilitiesOf(records).filter((f) => f.status === STATUS.action);
+/* What today's alert of one facility needs, read here (human, 2026-11-16: the backend makes no SAP call,
+   and no tab carries one for it): the facility (`row`, the one whose Action was pressed; human,
+   2026-11-19: the e-mail goes on the Action button, not on opening the report), as this report values
+   it while still below its sanctioned amount, and its customer's e-mail from SAP (or why it could not
+   be read). The backend sends. */
+async function alertsOf(records, row = null) {
+  // One facility (`row`), else every facility below its sanctioned amount.
+  const facilities = facilitiesOf(records).filter(
+    (f) => f.status === STATUS.action && (!row || (String(f.companyCode) === String(row.companyCode) && String(f.facilityId) === String(row.facilityId))),
+  );
   const customers = [...new Set(facilities.map((f) => f.customerNo).filter(Boolean))];
   const emails = {},
     emailErrors = {};
@@ -62,6 +68,22 @@ async function alertsOf(records) {
     ),
   );
   return { facilities, emails, emailErrors };
+}
+
+/* Whether each facility's customer was told of its shortfall (human, 2026-11-19: no End-of-Day Alerts
+   table, an icon against the facility instead): the newest alert the server keeps for it (GET
+   /api/limit-monitoring/eod: the report's same-day alerts and the EOD three-day ones) → Map
+   "companyCode/facilityId" → { status, at, reason, raisedOn, eod }. Unreadable: an empty Map. */
+async function noticesOf() {
+  const v = await getLimitMonitoringEod().catch(() => null);
+  const map = new Map();
+  for (const a of Array.isArray(v?.alerts) ? v.alerts : []) {
+    const key = `${a.companyCode}/${a.facilityId}`;
+    if (map.has(key) && String(map.get(key).raisedOn) >= String(a.raisedOn)) continue;
+    const last = (a.attempts || [])[0];
+    map.set(key, { status: a.status, at: last?.at || "", reason: last?.reason || last?.error || "", raisedOn: a.raisedOn, eod: a.kind !== "sameDay" });
+  }
+  return map;
 }
 
 /* The receipts that can fund a prepayment of this facility now (human, 2026-11-04: a prepayment
@@ -133,11 +155,16 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
   const forToday = !date || date >= today;
   /* Read again on Refresh and when the sanctions change, not on every workspace poll. */
   const sanctionsKey = useMemo(() => JSON.stringify(data?.sanctions ?? null), [data]);
-  /* Each run of the report (opening it, Refresh) sends today's alerts at once (human, 2026-11-11):
-     the server sends each facility's once a day, so running it again sends nothing twice. One
-     trigger per run: `triggered` holds the run it was sent for. */
+  /* Today's alert e-mails (human, 2026-11-19: "make all the options Yes"): sent when the report opens or
+     refreshes (every facility below its sanctioned amount, maker or checker), when a facility's Action
+     button is pressed, when an option is chosen, and when the report opens from the e-mail's own link;
+     the server sends each facility's once a day, so the later triggers send nothing twice (mailAlert). */
   const [mail, setMail] = useState(null);
-  const triggered = useRef(-1);
+  // Each facility's notice (noticesOf), read on opening and again after every send.
+  const [notices, setNotices] = useState(() => new Map());
+  useEffect(() => {
+    noticesOf().then(setNotices);
+  }, [mail]);
   const shownFor = useRef("");
   useEffect(() => {
     let live = true;
@@ -152,13 +179,14 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           if (!live) return;
           setResult(r);
           setError("");
-          // Today's alerts go with today's report only, never with an earlier day's.
-          if (!forToday || triggered.current === reads) return;
-          triggered.current = reads;
-          alertsOf(r.records).then(limitReportRun).then(
-            (m) => live && setMail(m),
-            (e) => live && setMail({ error: e.message || String(e) }),
-          );
+          // Opening or refreshing today's report: every facility's alert (an earlier day's report sends none).
+          if (forToday)
+            alertsOf(r.records)
+              .then(limitReportRun)
+              .then(
+                (m) => live && setMail(m),
+                (e) => live && setMail({ error: e.message || String(e) }),
+              );
         },
         (e) => live && setError(e.message || String(e)),
       )
@@ -174,10 +202,23 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
   // The cards count facilities; the rows are their collateral lines.
   const counts = summariseFacilities(rows);
   const unknown = facilitiesOf(rows).filter((f) => f.status === STATUS.unknown).length;
+  /* The Action button: its facility's alert too. */
   const openAction = (r) => {
     if (r.status !== STATUS.action) return;
     setChosen(null);
     setTarget(r);
+    mailAlert(r);
+  };
+  /* One facility's alert e-mail, on today's report, whoever acts (maker or checker); it does not hold up
+     the pop-up or the workflow. */
+  const mailAlert = (row) => {
+    if (!forToday || !result) return;
+    alertsOf(result.records, row)
+      .then(limitReportRun)
+      .then(
+        (m) => setMail(m),
+        (e) => setMail({ error: e.message || String(e) }),
+      );
   };
   /* The chosen option's workflow (unless the caller gives its own). */
   const workflow = (option, row) => {
@@ -227,8 +268,10 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     }
     setChosen({ option, row });
   };
+  /* A chosen option (from the pop-up, or the e-mail's link): its facility's alert too. */
   const select = (option, row) => {
     setTarget(null);
+    mailAlert(row);
     (onSelect || workflow)(option, row);
   };
   /* A link from the alert e-mail (human, 2026-11-11), #limits/<action>.<company code>.<facility>
@@ -246,7 +289,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     if (!row || row.status !== STATUS.action || linked.id === "sell") go("limits");
     if (!row) return setLinkNote(`Facility ${linked.facilityId} (company code ${linked.companyCode}) from the e-mail is not on the report.`);
     if (row.status !== STATUS.action)
-      return setLinkNote(`Facility ${linked.facilityId} no longer needs action: its Updated Max Loan Amount covers the Sanctioned Amount now.`);
+      return setLinkNote(`Facility ${linked.facilityId} no longer needs action: its Updated Max Loan Amount covers the Outstanding now.`);
     setLinkNote("");
     select(option, row);
   }, [result, workspace.tab]);
@@ -292,7 +335,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           <span>{linkNote}</span>
         </p>
       )}
-      {/* This run's alert e-mails (human, 2026-11-11): what went, once a day per facility. */}
+      {/* The alert e-mail the last Action sent (human, 2026-11-19): what went, once a day per facility. */}
       {mail && (mail.error || mail.sent?.length > 0) && (
         <p className={"notice " + (mail.error || mail.sent.some((x) => x.status !== "Accepted by mail server") ? "amber" : "")} role="status">
           <AlertTriangle size={16} aria-hidden="true" />
@@ -337,7 +380,7 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
               <AlertTriangle size={16} aria-hidden="true" />
               <span>
                 {unknown === 1 ? "1 facility has" : `${unknown} facilities have`} no comparison (a collateral FSDB could not
-                price now, or no sanctioned amount in SAP), so {unknown === 1 ? "it shows" : "they show"} "—" and no action.
+                price now, or no outstanding in SAP), so {unknown === 1 ? "it shows" : "they show"} "—" and no action.
                 Hover the "—" for why.
               </span>
             </p>
@@ -352,10 +395,8 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
             title="Facilities"
             subtitle="Each approved facility with its totals; open it for each security's price at creation and now. Action is available where the max loan fell."
           >
-            <LimitTree rows={rows} onAction={openAction} />
+            <LimitTree rows={rows} onAction={openAction} notices={notices} />
           </Panel>
-          {/* The end-of-day check's captured values and its alert e-mails (limit-monitor.mjs). */}
-          {standalone && <LimitEodAlerts />}
         </>
       ) : null}
       {sale && <SaleRequestDialog facility={sale} onClose={() => setSale(null)} onDone={() => setSale(null)} />}

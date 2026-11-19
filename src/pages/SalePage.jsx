@@ -10,7 +10,10 @@
  *     Ready for Sale         04 Transferred: the maker initiates the sale (every transferred share)
  *     Sale Approval          09 Sale Raised: a checker approves (the order goes to TPI) or rejects (back to 04)
  *     Sale in Progress       10 Sale Initiated: with TPI
- *     To Settle              05 Sold (TPI's figures): the checker settles (T003, T001)
+ *     Awaiting Receipt       05 Sold (TPI's figures and payment): the maker's Upload Receipt opens Create
+ *                            Receipt with TPI's payment filled in; the receipt checker's approval of it
+ *                            settles the sale (T003, T001) and allocates the proceeds (human, 2026-11-19:
+ *                            no Receipt or Settle button here any more; sap/sale-settlement.mjs)
  *   Completed              06 Settled, 07 Rejected, 08 Cancelled
  *
  * Update from TPI copies TPI's outcomes into SAP (sale-request.controller.mjs postSaleSync).
@@ -25,9 +28,10 @@ import {
   initiateSale,
   rejectSale,
   rejectSaleOrder,
-  settleSale,
   syncSales,
 } from "../api/endpoints.js";
+import { handOff } from "../utils/handoff.js";
+import { utrTypeLabel } from "./collections/receiptCodes.js";
 import { StatusBadge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -46,7 +50,7 @@ const VIEWS = {
   ready: { title: "Ready for Sale", hint: "Invocation completed", statuses: ["04"] },
   saleTodo: { title: "Sale Approval", statuses: ["09"] },
   saleProgress: { title: "Sale in Progress", statuses: ["10"] },
-  settle: { title: "To Settle", statuses: ["05"] },
+  settle: { title: "Awaiting Receipt", hint: "Sold: receipt, then settlement", statuses: ["05"] },
   done: { title: "Completed", statuses: ["06", "07", "08"] },
 };
 /* The page's two stages, each with its views (human, 2026-11-17: company code on the left, the two
@@ -62,7 +66,8 @@ const STAGES = {
   sale: {
     label: "Sale",
     title: "Sale of Securities",
-    subtitle: "Once the shares are in the lender's demat, the maker initiates the sale, a checker approves it and TPI sells them. Sold sales are settled here.",
+    subtitle:
+      "Once the shares are in the lender's demat, the maker initiates the sale, a checker approves it and TPI sells them. For a sold sale the maker uploads the proceeds' receipt; its approval settles the sale.",
     views: ["saleTodo", "saleProgress", "settle", "done"],
   },
 };
@@ -79,18 +84,35 @@ const receiptOf = (receipts, s) =>
   /[1-9]/.test(s.receiptSrNo || "")
     ? (receipts || []).find((r) => r.companyCode === s.companyCode && unpad(r.srNo) === unpad(s.receiptSrNo)) || { srNo: s.receiptSrNo, missing: true }
     : null;
-/* What the receipt waits on, in words (human, 2026-11-17: "so that no user is confused what next is to be done"). */
+/* What the receipt of a Sold sale waits on, in words (human, 2026-11-17: "so that no user is confused what next
+   is to be done"). An approved one has settled the sale; one still here (05) did not finish settling. */
 const RECEIPT_STEP = {
-  Pending: { tone: "amber", text: "Awaiting the receipt checker's approval" },
-  Approved: { tone: "amber", text: "Approved: to be allocated against the sanction's dues" },
-  Allocated: { tone: "green", text: "Allocated" },
-  Rejected: { tone: "red", text: "Rejected" },
-  Reversed: { tone: "red", text: "Returned to the maker" },
+  Pending: { tone: "amber", text: "Awaiting the receipt checker's approval; approving it settles the sale" },
+  Approved: { tone: "amber", text: "Approved, but the sale did not settle: Update from TPI settles it" },
+  Allocated: { tone: "amber", text: "Approved, but the sale did not settle: Update from TPI settles it" },
+  Rejected: { tone: "red", text: "Rejected: upload the receipt again" },
+  Reversed: { tone: "red", text: "Returned to the maker: correct it on Collections" },
 };
+/* A receipt that frees the sale for another upload. */
+const reupload = (r) => !r || r.status === "Rejected";
+/* TPI's payment of a sold sale's proceeds: UTR, date, and the net of its sold lines (TPI's order, else SAP's lines). */
+function proceedsOf(s) {
+  const o = s.order || {};
+  const sold = (o.lines || []).filter((l) => l.status === "05");
+  const net = sold.length ? sold.reduce((t, l) => t + (Number(l.netAmount) || 0), 0) : s.lines.reduce((t, l) => t + (Number(l.netAmount) || 0), 0);
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) && !/^0000/.test(String(v)) ? String(v).slice(0, 10) : "");
+  return {
+    utrType: String(o.utrType || "").trim(),
+    utrNo: String(o.utrNo || "").trim(),
+    date: day(o.paymentDate) || day(o.settlementDate) || day(s.lines.find((l) => day(l.settlementDate))?.settlementDate),
+    amount: Math.round(net * 100) / 100,
+    contractNote: o.contractNote || s.lines.find((l) => l.contractNote)?.contractNote || "",
+  };
+}
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
 export function SalePage() {
-  const { checker, maker, data, setModal } = useWorkspace();
+  const { checker, maker, data, go } = useWorkspace();
   const [companies, setCompanies] = useState([]);
   const [companyCode, setCompanyCode] = useState(DEFAULT_COMPANY_CODE);
   const [view, setView] = useState("todo");
@@ -155,7 +177,7 @@ export function SalePage() {
             label: "Receipt",
             render: (s) => {
               const r = receiptOf(data?.receipts, s);
-              if (!r) return s.status === "05" ? <StatusBadge tone="amber">Not yet made</StatusBadge> : "—";
+              if (!r) return s.status === "05" ? <StatusBadge tone="amber">Not uploaded</StatusBadge> : "—";
               return (
                 <span>
                   {unpad(r.srNo)} {!r.missing && <StatusBadge tone={RECEIPT_STEP[r.status]?.tone}>{r.status}</StatusBadge>}
@@ -239,9 +261,22 @@ export function SalePage() {
         <SaleView
           sale={open}
           receipt={receiptOf(data?.receipts, open)}
-          onOpenReceipt={(r) => {
+          onUploadReceipt={() => {
+            // Create Receipt opens with TPI's payment filled in (CreateReceiptTab.jsx prefill, purpose 04).
+            const s = open,
+              pay = proceedsOf(s);
+            handOff("receipt", {
+              companyCode: s.companyCode,
+              sanctionNo: s.sanctionNo,
+              customerName: s.customerName,
+              saleReqNo: unpad(s.saleReqNo),
+              amount: pay.amount,
+              utrType: pay.utrType,
+              utrNo: pay.utrNo,
+              date: pay.date,
+            });
             setOpen(null);
-            setModal({ type: "receipt", id: r.id });
+            go("collections");
           }}
           checker={checker}
           maker={maker}
@@ -266,11 +301,6 @@ export function SalePage() {
             setOpen(null);
             run(s.id, () => approveSaleOrder({ companyCode: s.companyCode, saleReqNo: s.saleReqNo }));
           }}
-          onSettle={(payload) => {
-            const s = open;
-            setOpen(null);
-            run(s.id, () => settleSale({ companyCode: s.companyCode, saleReqNo: s.saleReqNo, ...payload }));
-          }}
         />
       )}
       {rejecting && (
@@ -294,7 +324,7 @@ export function SalePage() {
 
 /* One sale request: the customer, the facility's figures, each line (the checker sets the approved
    units of a Raised one), TPI's transfer and sale order; the step its status waits on. */
-function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClose, onApprove, onReject, onSettle, onInitiate, onApproveSale }) {
+function SaleView({ sale: s, receipt, onUploadReceipt, checker, maker, busy, onClose, onApprove, onReject, onInitiate, onApproveSale }) {
   const customer = useCustomerDetails(s.customerNo);
   const decides = checker && s.status === "01";
   const retry = checker && s.status === "02";
@@ -311,36 +341,12 @@ function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClo
   });
   // By LineNo; else by security (an older pledge: TPI numbers its line itself, not as T003).
   const tpiLine = (l) => s.tpi?.lines?.find((x) => unpad(x.lineNo) === unpad(l.collLineNo)) || s.tpi?.lines?.find((x) => unpad(x.security) === unpad(l.security));
-  // Settle (checker, a Sold request): TPI's figures per line, which the checker may correct; T003 is
-  // reduced by the shares moved.
-  const settles = checker && s.status === "05";
-  const sold = s.lines.filter((l) => l.approvedQty > 0);
-  const [sale, setSale] = useState(() =>
-    Object.fromEntries(
-      sold.map((l) => [
-        l.lineNum,
-        {
-          soldQty: String(l.soldQty || l.transferredQty || l.approvedQty),
-          saleRate: l.saleRate ? String(l.saleRate) : l.price ? String(l.price) : "",
-          charges: String(l.charges || 0),
-        },
-      ]),
-    ),
-  );
-  const [contractNote, setContractNote] = useState(() => sold.find((l) => l.contractNote)?.contractNote || "");
-  // The proceeds' receipt (T007 SrNo), optional: empty leaves T019's ReceiptSrNo empty.
-  // The receipt LAS made from TPI's payment, when it has one.
-  const [receiptSrNo, setReceiptSrNo] = useState(() => (/[1-9]/.test(s.receiptSrNo || "") ? String(s.receiptSrNo).replace(/^0+/, "") : ""));
-  const [settlementDate, setSettlementDate] = useState(() => sold.find((l) => l.settlementDate && !/^0+$/.test(l.settlementDate.replace(/-/g, "")))?.settlementDate || new Date().toISOString().slice(0, 10));
-  const settleBad = sold.some((l) => {
-    const x = sale[l.lineNum] || {};
-    const q = Number(x.soldQty);
-    return !(q > 0) || q > (l.transferredQty || l.approvedQty) || !(Number(x.saleRate) > 0) || !(Number(x.charges) >= 0);
-  });
-  const net = sold.reduce((t, l) => {
-    const x = sale[l.lineNum] || {};
-    return t + (Number(x.soldQty) || 0) * (Number(x.saleRate) || 0) - (Number(x.charges) || 0);
-  }, 0);
+  // A Sold sale (human, 2026-11-19): TPI's payment shown; the maker uploads it as the proceeds' receipt
+  // (Upload Receipt → Collections, filled in); the receipt checker's approval settles the sale.
+  const soldSale = s.status === "05";
+  const pay = soldSale ? proceedsOf(s) : null;
+  const uploads = soldSale && maker && reupload(receipt);
+  const soldLines = s.lines.filter((l) => l.approvedQty > 0);
   return (
     <Modal wide title="Sale of Securities" onClose={onClose}>
       <div className="modal-body rf-body">
@@ -445,39 +451,10 @@ function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClo
             The maker asks to sell every transferred share. Approve sends the sale order to TPI; Reject returns it to the maker.
           </p>
         )}
-        {/* The proceeds' receipt: where it is, and the button to the next step. */}
-        {s.status === "05" && (
-          <section className="sl-receipt" aria-label="Proceeds' receipt">
-            <div>
-              <h4>Proceeds' receipt</h4>
-              {!receipt ? (
-                <p className="panel-note">
-                  No receipt yet. LAS makes it from TPI's payment (UTR) on <b>Update from TPI</b>; if it still isn't here, TPI has not given a valid UTR.
-                </p>
-              ) : receipt.missing ? (
-                <p className="panel-note">Receipt {unpad(receipt.srNo)} is in SAP but not loaded here yet. Refresh the page to see its status.</p>
-              ) : (
-                <p className="panel-note">
-                  Receipt <b>{unpad(receipt.srNo)}</b> · ₹ {num(receipt.amount)} · UTR {receipt.utrNo} ·{" "}
-                  <StatusBadge tone={RECEIPT_STEP[receipt.status]?.tone}>{RECEIPT_STEP[receipt.status]?.text || receipt.status}</StatusBadge>
-                  {receipt.status === "Pending" && !checker && " A checker approves it."}
-                  {receipt.status === "Approved" && " Allocate it on Receipt Allocation; if nothing on the sanction is due yet, use Prepayment to reduce the principal with it."}
-                </p>
-              )}
-            </div>
-            {receipt && !receipt.missing && (
-              <Button secondary={receipt.status !== "Pending" || !checker} onClick={() => onOpenReceipt(receipt)}>
-                {receipt.status === "Pending" && checker ? "Approve Receipt" : "View Receipt"}
-              </Button>
-            )}
-          </section>
-        )}
-        {settles && (
-          <section className="sl-settle" aria-label="Settlement">
-            <h4>Settle the sale</h4>
-            <p className="panel-note">
-              TPI's sale figures are filled in; correct them if needed. The shares TPI moved are taken off the sanction's collateral in SAP (T003; a line with nothing left stays at 0), and its collateral value, max loan and LTV are worked out again.
-            </p>
+        {/* A Sold sale: TPI's figures and payment (read only), and where its receipt stands. */}
+        {soldSale && (
+          <section className="sl-settle" aria-label="Sale proceeds">
+            <h4>Sale proceeds (from TPI)</h4>
             <div className="rf-tree" role="table">
               <div className="rf-row sl-settle-row rf-head" role="row">
                 <span>Security</span>
@@ -486,47 +463,55 @@ function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClo
                 <span className="num">Rate (₹)</span>
                 <span className="num">Charges (₹)</span>
               </div>
-              {sold.map((l) => {
-                const x = sale[l.lineNum] || {};
-                const set = (k) => (e) => setSale((v) => ({ ...v, [l.lineNum]: { ...v[l.lineNum], [k]: e.target.value.replace(/[^\d.]/g, "") } }));
-                return (
-                  <div key={l.lineNum} className="rf-row sl-settle-row" role="row">
-                    <span>
-                      <b>{l.security}</b> <small className="muted">line {unpad(l.collLineNo)}</small>
-                    </span>
-                    <span className="num">{num(l.transferredQty || l.approvedQty)}</span>
-                    <span className="num">
-                      <input aria-label={`Units of ${l.security} sold`} inputMode="decimal" value={x.soldQty} onChange={set("soldQty")} />
-                    </span>
-                    <span className="num">
-                      <input aria-label={`Sale rate of ${l.security}`} inputMode="decimal" value={x.saleRate} onChange={set("saleRate")} />
-                    </span>
-                    <span className="num">
-                      <input aria-label={`Charges on ${l.security}`} inputMode="decimal" value={x.charges} onChange={set("charges")} />
-                    </span>
-                  </div>
-                );
-              })}
+              {soldLines.map((l) => (
+                <div key={l.lineNum} className="rf-row sl-settle-row" role="row">
+                  <span>
+                    <b>{l.security}</b> <small className="muted">line {unpad(l.collLineNo)}</small>
+                  </span>
+                  <span className="num">{num(l.transferredQty || l.approvedQty)}</span>
+                  <span className="num">{num(l.soldQty)}</span>
+                  <span className="num">{num(l.saleRate)}</span>
+                  <span className="num">{num(l.charges)}</span>
+                </div>
+              ))}
             </div>
-            <div className="sl-settle-meta">
-              <label className="field">
-                <span>Contract Note</span>
-                <input value={contractNote} maxLength={40} onChange={(e) => setContractNote(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Receipt No. (optional)</span>
-                <input value={receiptSrNo} inputMode="numeric" maxLength={8} placeholder="Leave empty" onChange={(e) => setReceiptSrNo(e.target.value.replace(/[^\d]/g, ""))} />
-              </label>
-              <label className="field">
+            {/* One compact strip; a long value is cut short and read in full on hover. */}
+            <dl className="sl-proceeds">
+              <div>
+                <dt>UTR{pay.utrNo && pay.utrType ? ` · ${utrTypeLabel(pay.utrType) || pay.utrType}` : ""}</dt>
+                <dd title={pay.utrNo || undefined}>{pay.utrNo || "Not given by TPI"}</dd>
+              </div>
+              <div>
+                <dt>Payment Date</dt>
+                <dd>{pay.date ? date(pay.date) : "—"}</dd>
+              </div>
+              <div>
+                <dt>Contract Note</dt>
+                <dd title={pay.contractNote || undefined}>{dash(pay.contractNote)}</dd>
+              </div>
+              <div className="sl-proceeds-net">
+                <dt>Net Proceeds</dt>
+                <dd>₹ {num(pay.amount)}</dd>
+              </div>
+            </dl>
+            {receipt?.missing ? (
+              <p className="panel-note">Receipt {unpad(receipt.srNo)} is in SAP but not loaded here yet. Refresh the page to see its status.</p>
+            ) : receipt ? (
+              <div className="sl-proceeds-receipt">
                 <span>
-                  Settlement Date<em> *</em>
+                  Receipt <b>{unpad(receipt.srNo)}</b>
+                  <i>·</i>₹ {num(receipt.amount)}
+                  <i>·</i>UTR {receipt.utrNo}
                 </span>
-                <input type="date" value={settlementDate} onChange={(e) => setSettlementDate(e.target.value)} />
-              </label>
-              <span className="sl-net">
-                Net proceeds <b>₹ {num(Math.round(net * 100) / 100)}</b>
-              </span>
-            </div>
+                <StatusBadge tone={RECEIPT_STEP[receipt.status]?.tone}>{RECEIPT_STEP[receipt.status]?.text || receipt.status}</StatusBadge>
+              </div>
+            ) : (
+              <p className="panel-note">
+                {maker
+                  ? "Upload Receipt opens Create Receipt with TPI's payment filled in. Once a checker approves the receipt, the sale is settled (the sold shares come off the sanction's collateral) and the proceeds are allocated."
+                  : "Waiting for the maker to upload the proceeds' receipt. Approving that receipt (Collections) settles the sale."}
+              </p>
+            )}
           </section>
         )}
       </div>
@@ -534,21 +519,10 @@ function SaleView({ sale: s, receipt, onOpenReceipt, checker, maker, busy, onClo
         <Button secondary onClick={onClose}>
           Close
         </Button>
-        {settles && (
+        {uploads && (
           <div className="button-row">
-            <Button
-              onClick={() =>
-                onSettle({
-                  contractNote,
-                  settlementDate,
-                  receiptSrNo,
-                  lines: sold.map((l) => ({ lineNum: l.lineNum, soldQty: Number(sale[l.lineNum]?.soldQty), saleRate: Number(sale[l.lineNum]?.saleRate), charges: Number(sale[l.lineNum]?.charges) || 0 })),
-                })
-              }
-              loading={busy}
-              disabled={busy || settleBad || !settlementDate}
-            >
-              Settle
+            <Button onClick={onUploadReceipt} disabled={busy || !(pay.amount > 0)} tip={pay.amount > 0 ? "" : "TPI has given no net proceeds for this sale yet"}>
+              Upload Receipt
             </Button>
           </div>
         )}

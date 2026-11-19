@@ -13,12 +13,17 @@
  *                  run), stopping at the first SAP refuses; LAS then reads again until the
  *                  transaction shows as posted (30 x 1.5 s, as the app)
  *   Posted         lines F110 has paid, with the payment document and date
+ *   Refunds        the company code's refund requests (human, 2026-11-19: "show the Refund entries in the
+ *                  Payment Monitoring too"): the Refund page's own table (collections/RefundRequests.jsx),
+ *                  read only here, with its status and, once approved, its FI documents; Approve / Reject
+ *                  stay on Refund Approval
  *
  * Company Code opens on 9990 when SAP lists it. Every read is SAP's now
  * (server/integrations/sap/payment-monitor.mjs); LAS keeps nothing.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { getCompanyCodes, getPaymentMonitor, initiatePayment } from "../api/endpoints.js";
+import { getCompanyCodes, getPaymentMonitor, getRefundRequests, initiatePayment } from "../api/endpoints.js";
+import { RefundRequests } from "./collections/RefundRequests.jsx";
 import { Button } from "../components/Button.jsx";
 import { Combo } from "../components/Combo.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -115,6 +120,19 @@ export function PaymentMonitorPage() {
       live = false;
     };
   }, [companyCode, reads]);
+  /* The Refunds tab's count, read with the monitor (the tab's table reads its own rows when open). */
+  const [refunds, setRefunds] = useState(null);
+  useEffect(() => {
+    if (!companyCode) return undefined;
+    let live = true;
+    getRefundRequests(companyCode).then(
+      (r) => live && setRefunds((r.requests || []).length),
+      () => live && setRefunds(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [companyCode, reads]);
   // A new company code or read starts with nothing ticked that is no longer to be posted.
   useEffect(() => {
     if (selected && !monitor.toPost.some((r) => txnKey(r) === selected)) setSelected("");
@@ -188,6 +206,7 @@ export function PaymentMonitorPage() {
           items={[
             ["topost", `To be posted (${monitor.toPost.length})`],
             ["posted", `Posted (${monitor.posted.length})`],
+            ["refunds", refunds == null ? "Refunds" : `Refunds (${refunds})`],
           ]}
           active={tab}
           onSelect={setTab}
@@ -214,7 +233,18 @@ export function PaymentMonitorPage() {
             </Button>
           </div>
         )}
-        {monitor.loading ? (
+        {tab === "refunds" ? (
+          companyCode && (
+            <RefundRequests
+              companyCode={companyCode}
+              reloadKey={reads}
+              statuses={["Pending", "Approving", "Approved", "Rejected"]}
+              onLoaded={(list) => setRefunds(list.length)}
+              title="Refunds"
+              subtitle="Refunds of receipts' excess for this company code: waiting for the checker, or refunded in SAP with their FI documents. Approve or reject them on Refund Approval."
+            />
+          )
+        ) : monitor.loading ? (
           <Skeleton variant="table" rows={6} label="Reading SAP's payment monitor" />
         ) : monitor.error ? (
           <p className="error" role="alert">{monitor.error}</p>

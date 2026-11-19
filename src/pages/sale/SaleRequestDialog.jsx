@@ -135,8 +135,8 @@ export function SaleRequestDialog({ facility: f, onClose, onDone }) {
             <b>{f.facilityId}</b>
           </div>
           <div>
-            <span>Sanctioned Amount</span>
-            <b>₹ {num(f.sanctionAmount || 0)}</b>
+            <span>Outstanding</span>
+            <b>₹ {num(f.outstanding || 0)}</b>
           </div>
           <div>
             <span>Max Loan Now</span>

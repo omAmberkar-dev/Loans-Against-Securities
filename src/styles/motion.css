@@ -264,3 +264,224 @@ tbody tr {
     transform: none;
   }
 }
+
+/* ── The memo's sign-off trail (components/SignOffTrail.jsx) ────────────── */
+.signoff {
+  flex: none;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--primary-soft) 0%, var(--surface) 70%);
+  box-shadow: var(--shadow-xs);
+  animation: rise 0.4s var(--ease) backwards;
+}
+.signoff-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.signoff-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+.signoff-count {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.signoff-meter {
+  flex: 1;
+  max-width: 180px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: var(--radius-pill);
+  background: var(--status-neutral-soft);
+  overflow: hidden;
+}
+.signoff-meter i {
+  display: block;
+  width: var(--to);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary-blue), var(--status-success));
+  animation: signoff-fill 0.9s var(--ease) 0.25s backwards;
+}
+@keyframes signoff-fill {
+  from {
+    width: 0;
+  }
+}
+.signoff-trail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signoff-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: rise 0.45s var(--ease) backwards;
+  animation-delay: calc(0.12s + var(--i) * 0.11s);
+}
+/* The track from this step's dot to the next: drawn left to right, filled blue-to-green when this step is done. */
+.signoff-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 34px;
+  right: -10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+  transform-origin: left;
+  animation: signoff-draw 0.5s var(--ease) backwards;
+  animation-delay: calc(0.3s + var(--i) * 0.14s);
+}
+.signoff-step.done:not(:last-child)::after {
+  background: linear-gradient(90deg, var(--status-success), var(--primary-blue));
+}
+@keyframes signoff-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+.signoff-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.signoff-step.done .signoff-dot {
+  background: var(--status-success);
+  color: var(--text-on-primary);
+  box-shadow: 0 4px 12px -4px var(--status-success);
+  animation: signoff-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: calc(0.25s + var(--i) * 0.11s);
+}
+.signoff-step.open .signoff-dot {
+  border: 2px solid var(--primary-blue);
+  background: var(--surface);
+  color: var(--primary-blue);
+}
+/* A step waiting for a hand: a soft ring breathes out of its dot. */
+.signoff-step.open .signoff-dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--primary-blue);
+  opacity: 0;
+  animation: signoff-ring 2.4s var(--ease) 1s infinite;
+}
+@keyframes signoff-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes signoff-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.signoff-card {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition:
+    transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+.signoff-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary-soft-border);
+  box-shadow: var(--shadow-md);
+}
+.signoff-step.done .signoff-card {
+  border-left: 3px solid var(--status-success);
+}
+.signoff-step.open .signoff-card {
+  border-left: 3px solid var(--primary-blue);
+}
+.signoff-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.signoff-card-top b {
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+.signoff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.signoff-pill.done {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.signoff-pill.open {
+  background: var(--status-neutral-soft);
+  color: var(--text-secondary);
+}
+.signoff-card dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.signoff-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+.signoff-card dt {
+  color: var(--text-secondary);
+}
+.signoff-card dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .signoff-trail {
+    grid-template-columns: 1fr;
+  }
+  .signoff-step:not(:last-child)::after {
+    display: none;
+  }
+}

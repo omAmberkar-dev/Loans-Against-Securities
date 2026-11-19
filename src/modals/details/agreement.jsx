@@ -1,15 +1,17 @@
 /*
  * The sanction's agreement stage on an application (human, 2026-11-17; src/utils/sanctionAgreement.js):
  *
- *   DossierButton     the checker's Dossier before Approve: customer (SAP's business partner), sanction,
- *                     collateral and fees, as the PDF Approve will keep in SAP
+ *   DossierPane       the checker's Dossier before Approve: customer (SAP's business partner), sanction,
+ *                     collateral and fees, as the PDF Approve will keep in SAP. Shown in the application's
+ *                     pop-up beside its details, no button to open it (human, 2026-11-19: "when the checker
+ *                     is approving … i must see both the dossier and even the entry")
  *   AgreementSection  after Approve: where it is (offered, signed, pledged, facility), the Dossier and
  *                     the agreement as SAP holds them, the maker's Upload signed agreement (a copy
  *                     signed on paper) and the checker's Withdraw, while the customer has not signed
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Download, FileSignature, FileText, Upload } from "lucide-react";
-import { getAgreementNotice, getCustomerDetails, getSanctionDocumentFile, getSanctionDocuments, resendAgreementNotice, runCommand } from "../../api/endpoints.js";
+import { getAgreementNotice, getCustomerDetails, getPartnerDocuments, getSanctionDocumentFile, getSanctionDocuments, resendAgreementNotice, runCommand } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -18,7 +20,8 @@ import { remarks } from "../../forms/fields.js";
 import { date } from "../../utils/format.js";
 import { SANC_STAGE, SANC_STAGE_NEXT, SIGNED_PDF_MAX, agreementExpiry, agreementId, awaitingAgreement, sancStageLabel } from "../../utils/sanctionAgreement.js";
 import { details, section } from "./detailsGrid.jsx";
-import { dossierFileName, dossierOf, sanctionMemoPdf } from "./sanctionMemo.js";
+import { dossierFileName, dossierOf } from "./sanctionMemo.js";
+import { sanctionDossierPdf } from "./sanctionDossierPdf.js";
 
 const todayIso = () => {
   const d = new Date();
@@ -62,29 +65,57 @@ function useViewer() {
   return { show, viewer: file && <PdfViewer file={file} onClose={close} /> };
 }
 
-/* The checker's Dossier: what Approve keeps in SAP with the agreement (sap/sanction-agreement.mjs). */
-export function DossierButton({ p }) {
+/*
+ * The checker's Dossier, on screen beside the application (proposal.jsx): what Approve keeps in SAP with
+ * the agreement (sap/sanction-agreement.mjs), built as the pop-up opens and again when the application
+ * changes (a reload after the maker's edit). Download saves the same PDF.
+ */
+export function DossierPane({ p }) {
   const { product, user } = useWorkspace();
-  const { show, viewer } = useViewer();
-  const [busy, setBusy] = useState(false);
-  async function open() {
-    setBusy(true);
-    try {
-      // The customer as SAP's business partner holds them; the name alone when SAP cannot say.
-      const customer = await getCustomerDetails(p.partner).catch(() => ({}));
-      const m = dossierOf(p, { productName: product(p.productId)?.name || "", today: todayIso(), customer, approval: { by: user?.username || "", on: "" } });
-      show(new Blob([sanctionMemoPdf(m)], { type: "application/pdf" }), dossierFileName(p), "Sanction Dossier", "Customer, sanction, collateral and fees: kept in SAP when you approve");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [file, setFile] = useState(null); // { url, name }
+  const productName = product(p.productId)?.name || "";
+  useEffect(() => {
+    let live = true,
+      url = "";
+    setFile(null);
+    // The customer as SAP's business partner holds them (the name alone when SAP cannot say), and the
+    // documents they provided at onboarding (null when SAP cannot say: the Dossier says so).
+    Promise.all([getCustomerDetails(p.partner, { identity: true }).catch(() => ({})), getPartnerDocuments(p.partner).catch(() => null)])
+      .then(([customer, documents]) => {
+        if (!live) return;
+        const m = dossierOf(p, { productName, today: todayIso(), customer, documents, approval: { by: user?.username || "", on: "" } });
+        url = URL.createObjectURL(new Blob([sanctionDossierPdf(m)], { type: "application/pdf" }));
+        setFile({ url, name: dossierFileName(p) });
+      });
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [p, productName, user?.username]);
+  const save = () => {
+    const a = Object.assign(document.createElement("a"), { href: file.url, download: file.name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
   return (
     <>
-      <Button secondary onClick={open} disabled={busy} aria-busy={busy || undefined}>
-        <FileText size={14} />
-        Dossier
-      </Button>
-      {viewer}
+      <div className="dossier-review-head">
+        <h3>
+          <FileText size={14} aria-hidden="true" /> Sanction Dossier
+        </h3>
+        <Button secondary small disabled={!file} onClick={save} tip="Save the Dossier as a PDF">
+          <Download size={14} />
+          Download
+        </Button>
+      </div>
+      {file ? (
+        <iframe className="memo-frame" title="Sanction Dossier" src={file.url} />
+      ) : (
+        <p className="panel-note" role="status">
+          Preparing the Dossier…
+        </p>
+      )}
     </>
   );
 }

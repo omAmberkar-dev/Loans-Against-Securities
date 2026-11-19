@@ -1829,24 +1829,90 @@
 .rc-drawer .rc-flow-tag {
   padding: 1px 7px;
 }
-/* Columns as wide as their values, no stretched gaps (human, 2026-11-04: "the gap between flow
-   description and amount is more, reduce it"): the table hugs its content and the drawer hugs
-   the table, never narrower than its header needs nor wider than the window. */
-.rc-drawer {
-  width: fit-content;
-  min-width: min(520px, 96vw);
-  max-width: 96vw;
+/* The drawer stays a full-height side drawer; only its width follows its table (uniform.css; human,
+   2026-11-19: "that shrinking was only horizontal and not vertical"). The lines scroll under sticky
+   headings. */
+.rc-drawer .rc-drawer-body {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+}
+.rc-drawer .rc-drawer-body > * {
+  margin: 0;
 }
 .rc-drawer .rc-flow-scroll {
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
 }
 .rc-drawer .rc-flow-table {
-  width: auto;
+  width: max-content;
+  min-width: 100%;
 }
 .rc-drawer .rc-flow-table th,
 .rc-drawer .rc-flow-table td {
-  padding: 4px 8px;
+  padding: 6px 10px;
+}
+.rc-drawer .rc-flow-table thead th {
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+}
+.rc-drawer .rc-flow-table tbody tr:hover td {
+  background: var(--primary-soft);
+}
+.rc-drawer .rc-flow-table tfoot td {
+  position: sticky;
+  bottom: 0;
+}
+/* The pick lists (a customer's sanctions, a sanction's drawdowns): the name takes the room. */
+.rc-drawer .rc-flow-table td:first-child {
+  font-weight: 600;
+}
+/* The totals over the lines shown (FlowTable.jsx): one compact strip, split by hairlines. */
+.rc-flow-sum {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.rc-flow-sum > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 12px;
+}
+.rc-flow-sum > div + div {
+  border-left: 1px solid var(--border);
+}
+.rc-flow-sum span {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rc-flow-sum b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-flow-sum .due b {
+  color: var(--status-warning, #b45309);
+}
+.rc-flow-sum .late b {
+  color: var(--status-error);
+}
+@media (max-width: 760px) {
+  .rc-flow-sum {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rc-flow-sum > div:nth-child(odd) {
+    border-left: 0;
+  }
 }
 
 /* Refund Approval's Approve / Reject (RefundRequests.jsx): small, side by side on one line. */
@@ -1877,16 +1943,19 @@
   border-radius: 10px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--primary-soft) 70%, var(--surface)), var(--surface));
 }
+/* The organization logo: a rounded tile as tall as the name and its tags, so the card's left side is not
+   empty (human, 2026-11-19), with the common building icon. */
 .rf-avatar {
   display: grid;
   place-items: center;
-  width: 2.0625rem;
-  height: 2.0625rem;
-  border-radius: 50%;
-  background: var(--blue);
-  color: var(--text-on-primary);
-  font-size: 0.8438rem;
-  font-weight: 800;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--blue) 22%, var(--line));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--blue) 16%, var(--surface)), color-mix(in srgb, var(--primary-soft) 80%, var(--surface)));
+  color: var(--blue);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--blue) 14%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 60%, transparent);
 }
 .rf-who h3 {
   margin: 0 0 6px;
@@ -2182,6 +2251,82 @@
 }
 .sl-settle-meta .field input {
   height: var(--control-height-sm);
+}
+/* A Sold sale's proceeds (SalePage.jsx SaleView): one compact strip, four cells split by hairlines, values on one
+   line (cut short with "…", in full on hover), the net amount in blue at the right. */
+.sl-proceeds {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.sl-proceeds > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 12px;
+}
+.sl-proceeds > div + div {
+  border-left: 1px solid var(--line);
+}
+.sl-proceeds dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-proceeds dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-proceeds .sl-proceeds-net {
+  background: color-mix(in srgb, var(--primary-soft) 60%, var(--surface));
+  text-align: right;
+}
+.sl-proceeds .sl-proceeds-net dd {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* Its receipt: the figures and the step it waits on, on one line (wrapping only when narrow). */
+.sl-proceeds-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sl-proceeds-receipt b {
+  color: var(--text, inherit);
+}
+.sl-proceeds-receipt i {
+  font-style: normal;
+  margin: 0 6px;
+  opacity: 0.6;
+}
+@media (max-width: 760px) {
+  .sl-proceeds {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sl-proceeds > div:nth-child(3) {
+    border-left: 0;
+  }
+  .sl-proceeds > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
 }
 .sl-net {
   margin-left: auto;

@@ -24,7 +24,7 @@ import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/De
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
 import { PledgingHeading, PledgingSummary, tpiLineOf } from "./pledging.jsx";
 import { PortalOriginSection } from "./portalOrigin.jsx";
-import { AgreementSection, DossierButton } from "./agreement.jsx";
+import { AgreementSection, DossierPane } from "./agreement.jsx";
 import { awaitingAgreement } from "../../utils/sanctionAgreement.js";
 import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
 import { closureOf } from "../../utils/closure.js";
@@ -118,7 +118,6 @@ export function CheckerDecision({ p, onDone }) {
   // The checker's order on every screen (human, 2026-10-29): Reject, Pushback, Approve.
   return (
     <>
-      {data.agreementFlow && <DossierButton p={p} />}
       <Button secondary danger onClick={decide("Reject application", "proposalReject", "Rejection remarks")}>
         Reject
       </Button>
@@ -543,6 +542,22 @@ export function proposalDetail(workspace) {
       {checker && <ClosureDecision closure={closure} />}
     </>
   );
+  /* The checker deciding in the agreement flow sees the Dossier on screen beside the application, to
+     compare the two before Approve (human, 2026-11-19): no button to open it. */
+  if (checker && pendingApproval(p) && data.agreementFlow)
+    body = (
+      <div className="dossier-review">
+        <section className="dossier-review-pane" aria-label="Application details">
+          <div className="dossier-review-head">
+            <h3>Application (as entered)</h3>
+          </div>
+          <div className="dossier-review-scroll">{body}</div>
+        </section>
+        <section className="dossier-review-pane" aria-label="Sanction Dossier">
+          <DossierPane p={p} />
+        </section>
+      </div>
+    );
   /* The Sanction Memo, maker and checker, at every stage (human, 2026-10-15): a tool, so a
      view-only popup (a hyperlink on another screen) shows it too. */
   return { title, sub, body, actions, tools: <SanctionMemoButton p={p} /> };

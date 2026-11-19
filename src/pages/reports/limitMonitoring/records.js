@@ -41,11 +41,12 @@ export function limitRecords(live, sanctionsList = []) {
             ? "SAP holds no value at sanction for this facility's lines, and no daily run has valued it yet."
             : "",
       facilityId: alphaOut(text(loan.sanctionNo || s?.SanctionNumber)),
-      // The sanctioned amount the rule compares with: SAP's sanction header (T001 RequestedAmount,
-      // the sanctions feed's LimitAmount). T003 holds the collateral lines only.
+      // The sanctioned amount, shown: SAP's sanction header (T001 RequestedAmount, the sanctions
+      // feed's LimitAmount). T003 holds the collateral lines only.
       // SAP reads an unset RequestedAmount as 0: no sanctioned amount, never a limit of 0.
       sanctionAmount: figure(s?.LimitAmount) > 0 ? figure(s.LimitAmount) : null,
-      // Os Amt: the outstanding amount (liveValuation, SAP's dues), shown only (human, 2026-11-16).
+      // Os Amt: the outstanding amount (liveValuation, SAP's dues): what the rule compares the
+      // Updated Max Loan Amount with since 2026-11-19 (model.js limitCheck).
       outstanding: figure(loan.outstanding),
       customerName: text(loan.customerName || s?.BusinessPartnerDescription),
       createdOn: text(s?.CreatedOn || loan.previous?.date).slice(0, 10),

@@ -39,28 +39,84 @@ export const dMonY = dmy;
 const technicalUser = (u) => !String(u ?? "").trim() || /^(FS_|SAP$)/i.test(String(u).trim());
 export const signer = (name, date) => ({ name: technicalUser(name) ? "" : String(name).trim(), date: dmy(date || "") });
 export const SIGN_HEIGHT = 112;
-export function signatureBlocks(doc, top, { prepared = {}, reviewed = {}, approved = {} } = {}) {
-  const w = (R - L) / 3;
-  [
-    ["Prepared By", prepared],
-    ["Reviewed By", reviewed],
-    ["Approved By", approved],
-  ].forEach(([title, s], i) => {
-    const x = L + i * w + 4,
-      right = L + (i + 1) * w - 12,
-      vx = x + 60;
-    doc.text(x, top, title, { font: "F2", size: 10 });
-    doc.line(x, top + 5, right, top + 5, { rgb: [0.6, 0.6, 0.6] });
+
+/*
+ * The three sign-off steps, in order, with what LAS knows of each and where it stands (human, 2026-11-19: the
+ * sign-off in the app's own look): "done" when LAS has a name or a date for it, else "open" (to sign by hand).
+ * The PDF's blocks and the memo viewers' sign-off trail (components/SignOffTrail.jsx) both read it.
+ *   signOffSteps(signOff) → [{ key, title, done, name, designation, date }]
+ */
+export function signOffSteps({ prepared = {}, reviewed = {}, approved = {} } = {}) {
+  return [
+    ["prepared", "Prepared By", prepared],
+    ["reviewed", "Reviewed By", reviewed],
+    ["approved", "Approved By", approved],
+  ].map(([key, title, s]) => ({
+    key,
+    title,
+    done: Boolean(s.name || s.date),
+    name: s.name || "",
+    designation: s.designation || "",
+    date: s.date || "",
+  }));
+}
+
+/* The application's palette (styles/tokens.css, light), as PDF colours. */
+const PDF = {
+  blue: [0.071, 0.396, 0.784], // --primary-blue #1265c8
+  soft: [0.918, 0.953, 1], // --primary-soft #eaf3ff
+  ink: [0.133, 0.208, 0.298], // --text-primary #22354c
+  muted: [0.388, 0.463, 0.565], // --text-secondary #637690
+  border: [0.902, 0.922, 0.949], // --border #e6ebf2
+  rule: [0.773, 0.835, 0.898], // --border-strong #c5d5e5
+  card: [0.969, 0.98, 0.992], // --surface-subtle #f7fafd
+  white: [1, 1, 1],
+  ok: [0.18, 0.608, 0.357], // --status-success #2e9b5b
+  okSoft: [0.902, 0.957, 0.925], // --status-success-soft #e6f4ec
+  idle: [0.541, 0.58, 0.651], // --status-neutral #8a94a6
+  idleSoft: [0.929, 0.941, 0.957], // --status-neutral-soft #edf0f4
+};
+
+/*
+ * The sign-off blocks as the application draws its cards: each step a bordered card with a pale blue head, a blue
+ * rule at its left (the page heading's), the step's number in a blue dot, its status as a pill (green "Done" when
+ * LAS has filled it, grey "To sign" when it waits for a hand), then Name, Designation, Date and Signature on
+ * quiet lines. `top` is the title's baseline; the card runs from 14pt above it to SIGN_HEIGHT - 8 below.
+ */
+export function signatureBlocks(doc, top, signOff = {}) {
+  const gap = 10,
+    w = (R - L - 2 * gap) / 3,
+    cardTop = top - 14,
+    cardH = SIGN_HEIGHT + 6;
+  signOffSteps(signOff).forEach((step, i) => {
+    const x0 = L + i * (w + gap),
+      x = x0 + 12,
+      right = x0 + w - 10,
+      vx = x + 58;
+    // The card: a 1pt border, a white face, a pale blue head and the blue rule at its left.
+    doc.rect(x0, cardTop, w, cardH, PDF.border);
+    doc.rect(x0 + 0.8, cardTop + 0.8, w - 1.6, cardH - 1.6, PDF.white);
+    doc.rect(x0 + 0.8, cardTop + 0.8, w - 1.6, 22, PDF.soft);
+    doc.rect(x0, cardTop, 2.6, cardH, PDF.blue);
+    // The step's number in a blue dot, then its title.
+    doc.pill(x, top - 9, 12, 12, PDF.blue);
+    doc.text(x + 6, top - 0.6, String(i + 1), { font: "F2", size: 7.5, align: "center", rgb: PDF.white });
+    doc.text(x + 17, top, step.title, { font: "F2", size: 9.5, rgb: PDF.ink });
+    // Its status, as a pill at the head's right.
+    const label = step.done ? "Done" : "To sign",
+      pw = textWidth(label, "F2", 6.8) + 12;
+    doc.pill(right - pw, top - 8.5, pw, 11, step.done ? PDF.okSoft : PDF.idleSoft);
+    doc.text(right - pw / 2, top - 0.6, label, { font: "F2", size: 6.8, align: "center", rgb: step.done ? PDF.ok : PDF.idle });
     [
-      ["Name", s.name],
-      ["Designation", s.designation],
-      ["Date", s.date],
+      ["Name", step.name],
+      ["Designation", step.designation],
+      ["Date", step.date],
       ["Signature", ""],
-    ].forEach(([label, v], j) => {
-      const at = top + 26 + j * 22;
-      doc.text(x, at, `${label}:`, { size: 9 });
-      if (v) doc.text(vx + 2, at - 1, clip(v, right - vx - 2, "F1", 9), { size: 9 });
-      doc.line(vx, at + 3, right, at + 3);
+    ].forEach(([name, v], j) => {
+      const at = top + 26 + j * 20;
+      doc.text(x, at, name, { size: 8, rgb: PDF.muted });
+      if (v) doc.text(vx + 2, at - 1, clip(v, right - vx - 2, "F2", 8.5), { font: "F2", size: 8.5, rgb: PDF.ink });
+      doc.line(vx, at + 3, right, at + 3, { width: j === 3 ? 0.8 : 0.5, rgb: j === 3 ? PDF.rule : PDF.border });
     });
   });
 }
@@ -160,10 +216,15 @@ export const applicationOfSanction = (s, p) => ({
  * The Sanction Dossier: the memo of application `p` as the checker approves it, with the customer
  * as SAP's business partner holds them (bp-details.mjs readCustomerDetails: name, address, e-mail,
  * GSTIN), its Fee/Charges (T005) and who approved it when. `customer` and `approval` may be {}.
+ * `documents` (human, 2026-11-19): what the customer provided at onboarding, { types, documents } as
+ * GET /api/customer-documents/of-partner answers; null when SAP could not say (the Dossier says so).
+ * Laid out by sanctionDossierPdf.js.
  */
-export function dossierOf(p, { productName = "", productTypeName = "", today = "", customer = {}, approval = {}, typeName, tickers } = {}) {
+export function dossierOf(p, { productName = "", productTypeName = "", today = "", customer = {}, approval = {}, documents = null, typeName, tickers } = {}) {
   const memo = memoOf(p, { productName, productTypeName, today, typeName, tickers });
   const address = [customer.address, customer.city, customer.state, customer.postalCode, customer.country].filter(Boolean).join(", ");
+  // Identity numbers (human, 2026-11-19), masked by the reader (tpi-collateral.mjs readCustomerIdentity).
+  const id = customer.identity || {};
   return {
     ...memo,
     title: "Sanction Dossier",
@@ -174,6 +235,13 @@ export function dossierOf(p, { productName = "", productTypeName = "", today = "
       ["Address", address],
       ["E-mail", customer.email],
       ["GSTIN", customer.gstin],
+      ["PAN", id.pan],
+      ["Aadhaar", id.aadhaar],
+      ["Udyam No.", id.udyamNumber],
+      ["Demat ID", id.dematId],
+      ["BO ID", id.boId !== id.dematId ? id.boId : ""],
+      ["DP ID", id.dpId],
+      ["Depository", id.depository],
       ["Company code", p.companyCode],
     ].filter(([, v]) => v),
     fees: (p.fees || []).map((f) => ({ name: f.description || f.flowTypeName || f.flowType || "Fee", amount: f.amount ?? null })),
@@ -182,8 +250,34 @@ export function dossierOf(p, { productName = "", productTypeName = "", today = "
       ["Approved on", dmy(approval.on || "")],
       ["Next step", "Loan agreement to the customer for signature; the facility is created once the collateral is pledged"],
     ],
+    approvedOn: approval.on || "",
+    documents: dossierDocuments(documents),
     signOff: { ...memo.signOff, approved: signer(approval.by, approval.on) },
   };
+}
+
+/*
+ * The customer's documents for the Dossier: every file on record (SAP DMS, linked in T017), named by
+ * SAP's type (category C67), then every required type with no file, as "Not provided"; in type order.
+ * null in, null out (not read).
+ */
+export function dossierDocuments(d) {
+  if (!d) return null;
+  const types = d.types || [],
+    files = d.documents || [];
+  const has = (code) => files.some((f) => f.docType === code);
+  const rows = files.map((f) => ({
+    order: f.docType || "",
+    type: types.find((t) => t.code === f.docType)?.label || f.description || f.docType || "Document",
+    fileName: f.fileName || "",
+    version: f.docVersion || "",
+    uploadedOn: f.changedOn || f.createdOn || "",
+    provided: true,
+  }));
+  for (const t of types) if (t.required && !has(t.code)) rows.push({ order: t.code, type: t.label, required: true, provided: false });
+  rows.sort((a, b) => a.order.localeCompare(b.order));
+  const required = types.filter((t) => t.required);
+  return { rows, fileCount: files.length, requiredCount: required.length, requiredProvided: required.filter((t) => has(t.code)).length };
 }
 export const dossierFileName = (p) => `Sanction_Dossier_${p.companyCode}_${String(p.sapSrNo ?? "").replace(/^0+(?=\d)/, "")}.pdf`;
 

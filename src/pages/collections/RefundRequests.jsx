@@ -9,6 +9,7 @@
  *   Reject    a reason of 10 characters or more; nothing is refunded, nothing mailed
  */
 import React, { useEffect, useState } from "react";
+import { Building2 } from "lucide-react";
 import { claimRefund, finishRefund, getCustomerDetails, getRefundRequests, refundReceipt, rejectRefund } from "../../api/endpoints.js";
 import { FiDocumentLink, refundDocuments } from "./FiDocument.jsx";
 import { StatusBadge } from "../../components/Badge.jsx";
@@ -271,8 +272,9 @@ export function useCustomerDetails(partner) {
   return customer;
 }
 
-/* The refund pop-ups' customer card (human, 2026-11-17: "make that UI popup look good"): the initial,
-   the name, its numbers as tags, and its e-mail and address from SAP. */
+/* The refund pop-ups' customer card (human, 2026-11-17: "make that UI popup look good"): the organization
+   logo (human, 2026-11-19: the common building icon in place of the initial, sized to fill the card), the
+   name, its numbers as tags, and its e-mail and address from SAP. */
 export function RefundCustomerCard({ customerNo, customerName, companyCode, customer }) {
   const name = customer.name || customerName;
   const address = [customer.address, customer.city, customer.state, customer.postalCode].filter(Boolean).join(", ");
@@ -280,7 +282,7 @@ export function RefundCustomerCard({ customerNo, customerName, companyCode, cust
     <>
       <section className="rf-customer" aria-label="Customer">
         <div className="rf-avatar" aria-hidden="true">
-          {String(name || "?").trim().charAt(0).toUpperCase()}
+          <Building2 size={26} strokeWidth={1.75} />
         </div>
         <div className="rf-who">
           <h3>{name || "—"}</h3>

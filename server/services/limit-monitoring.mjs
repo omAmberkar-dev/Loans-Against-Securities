@@ -1,20 +1,21 @@
 /*
- * Limit monitoring's end-of-day alert, the rules (human, 2026-11-04): a facility whose Sanctioned
- * Amount is above its Updated Max Loan Amount at three consecutive end-of-day (EOD) checks gets
- * one e-mail. Pure: integrations/limit-monitor.mjs reads, stores and sends.
+ * Limit monitoring's end-of-day alert, the rules (human, 2026-11-04; the Outstanding, not the Sanctioned
+ * Amount, since 2026-11-19): a facility whose Outstanding is above its Updated Max Loan Amount (its
+ * Current LTV = Outstanding ÷ market value × 100 above the LTV allowed) at three consecutive end-of-day
+ * (EOD) checks gets one e-mail. Pure: integrations/limit-monitor.mjs reads, stores and sends.
  *
  *   figures    the Limit Monitoring Report's own (src/pages/reports/limitMonitoring/records.js
- *              and model.js facilitiesOf): Sanctioned Amount = SAP's T001 RequestedAmount;
- *              Updated Max Loan Amount = Σ over the facility's lines of quantity × FSDB price ×
- *              LTV ÷ 100 (T003 quantity and LTV), each line to the paisa, as the screen adds them
+ *              and model.js facilitiesOf): Outstanding = the Os Amt (SAP's dues); Updated Max Loan
+ *              Amount = Σ over the facility's lines of quantity × FSDB price × LTV ÷ 100 (T003
+ *              quantity and LTV), each line to the paisa, as the screen adds them. A day captured
+ *              before 2026-11-19 holds no outstanding: it reads as unknown
  *   EOD        the figures captured once, after the market's close, on the day itself. Never a
  *              live figure read later, never recalculated, never overwritten: a day captured stays
  *              as captured
- *   complete   a snapshot counts only with a Sanctioned Amount, an Updated Max Loan Amount and
- *              every line priced by FSDB on that very day. Anything missing is "unknown": never
- *              read as TRUE, never as 0
- *   condition  Sanctioned Amount > Updated Max Loan Amount, compared in whole paise: equal is
- *              FALSE
+ *   complete   a snapshot counts only with an Outstanding, an Updated Max Loan Amount and every
+ *              line priced by FSDB on that very day. Anything missing is "unknown": never read as
+ *              TRUE, never as 0
+ *   condition  Outstanding > Updated Max Loan Amount, compared in whole paise: equal is FALSE
  *   days       EOD cycles are trading days: a day FSDB priced the market. A weekend or holiday
  *              (the monitor records it as "no market") is not a cycle and does not break a run of
  *              them. A day with no record at all (the monitor did not run, or failed) is unknown,
@@ -38,7 +39,7 @@ export function eodSnapshot(f, date) {
   const lines = f.lines || [];
   const unpricedToday = lines.filter((l) => datePart(l.priceDate) !== date);
   let reason = "";
-  if (!known(f.sanctionAmount)) reason = "SAP holds no sanctioned amount for this facility.";
+  if (!known(f.outstanding)) reason = "SAP holds no outstanding amount for this facility.";
   else if (!lines.length) reason = "The facility has no collateral lines.";
   else if (!known(f.maxLoanNow)) reason = lines.find((l) => l.updatedPrice == null)?.note || "A collateral line has no price, LTV or quantity.";
   else if (unpricedToday.length)
@@ -53,7 +54,9 @@ export function eodSnapshot(f, date) {
     customerName: f.customerName,
     applicationId: f.applicationId,
     sanctionAmount: known(f.sanctionAmount) ? Number(f.sanctionAmount) : null,
+    outstanding: known(f.outstanding) ? Number(f.outstanding) : null,
     updatedMaxLoan: known(f.maxLoanNow) ? Number(f.maxLoanNow) : null,
+    currentLtv: known(f.currentLtv) ? Number(f.currentLtv) : null,
     lines: lines.map((l) => ({ classId: l.classId, isin: l.isin, quantity: l.quantity, price: l.updatedPrice ?? null, ltv: l.ltv ?? null, maxLoan: l.maxLoanNow ?? null, priceDate: l.priceDate || "", valuedAt: l.valuedAt || "" })),
     complete: !reason,
     reason,
@@ -62,8 +65,8 @@ export function eodSnapshot(f, date) {
 
 /* The condition on one snapshot: true (breached), false, or null (unknown: incomplete or missing). */
 export function breached(snapshot) {
-  if (!snapshot || !snapshot.complete || !known(snapshot.sanctionAmount) || !known(snapshot.updatedMaxLoan)) return null;
-  return paise(snapshot.sanctionAmount) > paise(snapshot.updatedMaxLoan);
+  if (!snapshot || !snapshot.complete || !known(snapshot.outstanding) || !known(snapshot.updatedMaxLoan)) return null;
+  return paise(snapshot.outstanding) > paise(snapshot.updatedMaxLoan);
 }
 
 const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
@@ -84,7 +87,7 @@ export function breachRun(days, facilityKey, date, limit = 400) {
     if (d?.status === "noMarket") continue;
     const snap = d?.status === "captured" ? d.snapshots?.[facilityKey] : null;
     if (breached(snap) !== true) break;
-    run.unshift({ date: at, sanctionAmount: snap.sanctionAmount, updatedMaxLoan: snap.updatedMaxLoan });
+    run.unshift({ date: at, sanctionAmount: snap.sanctionAmount, outstanding: snap.outstanding, updatedMaxLoan: snap.updatedMaxLoan, currentLtv: snap.currentLtv ?? null });
   }
   return run;
 }
@@ -100,9 +103,9 @@ export function alertDue(days, facilityKey, date, consecutive = 3) {
   const snap = today.snapshots?.[facilityKey];
   const now = breached(snap);
   if (now === null) return { due: false, reason: snap ? snap.reason || "The EOD values are incomplete." : `The facility was not valued at EOD on ${date}.` };
-  if (now === false) return { due: false, reason: "The Updated Max Loan Amount is not below the Sanctioned Amount." };
+  if (now === false) return { due: false, reason: "The Updated Max Loan Amount is not below the Outstanding." };
   const run = breachRun(days, facilityKey, date);
-  if (run.length < consecutive) return { due: false, run, reason: `Below the Sanctioned Amount on ${run.length} consecutive EOD day${run.length === 1 ? "" : "s"} of ${consecutive}.` };
+  if (run.length < consecutive) return { due: false, run, reason: `Below the Outstanding on ${run.length} consecutive EOD day${run.length === 1 ? "" : "s"} of ${consecutive}.` };
   const window = run.slice(0, consecutive);
   return { due: true, run, window, key: `${facilityKey}|${window[0].date}` };
 }

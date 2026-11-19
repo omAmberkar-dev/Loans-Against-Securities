@@ -79,16 +79,19 @@ export function compareValuation(previous, updated) {
 }
 
 /**
- * The facility's rule (human, 2026-11-04): the Action is enabled when its Updated Max Loan Amount
- * (each collateral's quantity × FSDB's price × its T003 LTV%, summed) is below its Sanctioned
- * Amount (SAP's sanction, T001 RequestedAmount). Either missing → unknown (disabled, "—"): a
- * collateral FSDB cannot price leaves the sum unknown, never a partial sum.
+ * The facility's rule (human, 2026-11-19, was the Sanctioned Amount since 2026-11-04): the Action is
+ * enabled when its Updated Max Loan Amount (each collateral's quantity × FSDB's price × its T003 LTV%,
+ * summed) is below its Outstanding (Os Amt: what the customer owes now). That is the business's
+ *   Current LTV (%) = Total Outstanding Balance ÷ Current Market Value of Pledged Shares × 100
+ * above the LTV allowed: outstanding ÷ market value > LTV ⇔ outstanding > market value × LTV = the
+ * updated max loan. Either missing → unknown (disabled, "—"): a collateral FSDB cannot price leaves the
+ * sum unknown, never a partial sum.
  *
  * @returns {{ status: "action"|"none"|"unknown", difference: number|null, shortfall: number|null }}
- *   difference is updated max loan − sanctioned amount; shortfall how far it is below (0 when not).
+ *   difference is updated max loan − outstanding; shortfall how far it is below (0 when not).
  */
-export function limitCheck(sanctioned, updatedMaxLoan) {
-  const limit = figure(sanctioned),
+export function limitCheck(outstanding, updatedMaxLoan) {
+  const limit = figure(outstanding),
     cover = figure(updatedMaxLoan);
   if (limit === null || cover === null) return { status: STATUS.unknown, difference: null, shortfall: null };
   const difference = Math.round((cover - limit) * 100) / 100;
@@ -118,10 +121,11 @@ export function facilitiesOf(records) {
       maxLoanAtCreation = sumOf(lines, "maxLoanAtCreation"),
       totalNow = sumOf(lines, "totalNow"),
       maxLoanNow = sumOf(lines, "maxLoanNow");
-    const rule = limitCheck(f.sanctionAmount, maxLoanNow);
+    const outstanding = f.outstanding ?? null;
+    const rule = limitCheck(outstanding, maxLoanNow);
     const note =
-      f.sanctionAmount == null
-        ? "SAP holds no sanctioned amount for this facility."
+      outstanding == null
+        ? "SAP holds no outstanding amount for this facility."
         : maxLoanNow == null
           ? lines.find((l) => l.updatedPrice == null)?.note || f.facilityNote || "A collateral has no price now."
           : "";
@@ -137,21 +141,23 @@ export function facilitiesOf(records) {
       createdOn: f.createdOn,
       classIds: lines.map((l) => l.classId).filter(Boolean),
       sanctionAmount: f.sanctionAmount,
-      outstanding: f.outstanding ?? null,
+      outstanding,
       totalAtCreation,
       maxLoanAtCreation,
       totalNow,
       maxLoanNow,
       // Blended over the lines: max loan ÷ total.
       ltv: totalAtCreation ? round((maxLoanAtCreation / totalAtCreation) * 100) : null,
+      // The business's Current LTV (%): outstanding ÷ the pledged shares' market value now × 100.
+      currentLtv: outstanding != null && totalNow ? round((outstanding / totalNow) * 100) : null,
       decreased: compareValuation(f.facilityPrevious, f.facilityUpdated).status === STATUS.action,
       ...rule,
-      // What the Action and its workflows work on: the facility against its sanctioned amount.
+      // What the Action and its workflows work on: the facility against its outstanding.
       classId: lines.map((l) => l.classId).filter(Boolean).join(", "),
       securityName: `${lines.length} collateral${lines.length === 1 ? "" : "s"}`,
-      previousCollateralValue: f.sanctionAmount,
+      previousCollateralValue: outstanding,
       updatedCollateralValue: maxLoanNow,
-      facilityPrevious: f.sanctionAmount,
+      facilityPrevious: outstanding,
       facilityUpdated: maxLoanNow,
       facilityDifference: rule.difference,
       note,
@@ -160,7 +166,7 @@ export function facilitiesOf(records) {
 }
 
 /* The summary cards, by facility: Collateral Value Decreased since the previous valuation (as
-   before); Action Required and No Action Required by the rule against the sanctioned amount. */
+   before); Action Required and No Action Required by the rule against the outstanding. */
 export function summariseFacilities(records) {
   const facilities = facilitiesOf(records);
   return {

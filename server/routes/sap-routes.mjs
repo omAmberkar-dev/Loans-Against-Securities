@@ -50,6 +50,7 @@ import {
   getCustomerDocumentContent,
   getCustomerDocumentTypes,
   getCustomerDocuments,
+  getPartnerDocuments,
   postCustomerDocumentRemove,
   postCustomerDocumentReplace,
   postCustomerDocumentUpload,
@@ -94,6 +95,7 @@ export const sapRoutes = [
   // (customer-document.controller.mjs). Read by any signed-in user; changed by a maker only.
   { method: "GET", path: "/api/customer-documents/types", handler: getCustomerDocumentTypes },
   { method: "GET", path: "/api/customer-documents", handler: getCustomerDocuments },
+  { method: "GET", path: "/api/customer-documents/of-partner", handler: getPartnerDocuments },
   { method: "GET", path: "/api/customer-documents/content", handler: getCustomerDocumentContent },
   { method: "POST", path: "/api/customer-documents/upload", handler: postCustomerDocumentUpload },
   { method: "POST", path: "/api/customer-documents/replace", handler: postCustomerDocumentReplace },

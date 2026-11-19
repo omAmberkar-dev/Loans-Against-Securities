@@ -95,6 +95,10 @@ function onAmountInput(e, setAmount) {
   });
 }
 
+/* 04 Asset Sold: retired from the list, kept for a sale's proceeds row (saleReqNo), shown locked. */
+const SALE_PURPOSE = "04";
+const SALE_PURPOSE_OPTIONS = [{ value: SALE_PURPOSE, label: purposeLabel(SALE_PURPOSE) }];
+
 /* A new row. UTR Type starts at RTGS, as in the reference screen; it can be changed. */
 let nextKey = 0;
 const newRow = () => ({
@@ -204,9 +208,19 @@ export function CreateReceiptTab() {
         ...newRow(),
         customer: s.customer,
         sanctionNo: s.value,
-        // A shortfall payment is a partial prepayment, not an invoiced due.
-        purpose: "09",
         amount: prefill.amount > 0 ? groupAmount(prefill.amount.toFixed(2)) : "",
+        ...(prefill.saleReqNo
+          ? // A sale's proceeds (Sale of Securities' Upload Receipt, human 2026-11-19): TPI's payment, purpose
+            // 04 Asset Sold, and the sale it settles once the checker approves it.
+            {
+              saleReqNo: prefill.saleReqNo,
+              purpose: SALE_PURPOSE,
+              utrType: prefill.utrType || "R",
+              utrNo: prefill.utrNo || "",
+              date: prefill.date || "",
+            }
+          : // A shortfall payment is a partial prepayment, not an invoiced due.
+            { purpose: "09" }),
       },
     ]);
   }, [lookups.sanctions]);
@@ -395,6 +409,7 @@ export function CreateReceiptTab() {
               utrNo: normalizeUtr(x.utrNo),
               date: x.date,
               amount: amountOf(x.amount),
+              ...(x.saleReqNo && { saleReqNo: x.saleReqNo }),
             })),
           });
       // SAP's receipt numbers (ZFS_LAS_WEB_T007 SrNo, number range ZFS_LAS03).
@@ -437,12 +452,20 @@ export function CreateReceiptTab() {
 
   return (
     <>
-      {prefill && (
+      {prefill?.saleReqNo && (
+        <p className="notice info rc-handoff" role="status">
+          Opened from Sale of Securities for sale request {prefill.saleReqNo}
+          {prefill.customerName ? ` (${prefill.customerName})` : ""}: TPI's payment of the sale proceeds is filled in. Check it against the
+          bank's credit and submit. Once the checker approves the receipt, the sale is settled (the sold shares come off the
+          sanction's collateral) and the proceeds are allocated against the sanction's dues.
+        </p>
+      )}
+      {prefill && !prefill.saleReqNo && (
         <p className="notice info rc-handoff" role="status">
           Opened from the Limit Monitoring Report for Facility {prefill.sanctionNo}
           {prefill.customerName ? ` (${prefill.customerName})` : ""}: no approved receipt with a balance can fund
           a prepayment yet. Record the customer's payment here (the amount suggested is the facility's
-          shortfall: sanctioned amount − updated max loan amount); once the checker approves it, make the
+          shortfall: outstanding − updated max loan amount); once the checker approves it, make the
           prepayment on Prepayment.
         </p>
       )}
@@ -582,7 +605,7 @@ export function CreateReceiptTab() {
                             options={customers}
                             value={r.customer}
                             onChange={set(r.key, "customer")}
-                            disabled={!!editing || !customers.length}
+                            disabled={!!editing || !!r.saleReqNo || !customers.length}
                             invalid={!!errors[r.key]?.customer}
                             placeholder={hint(
                               companyCode,
@@ -599,7 +622,7 @@ export function CreateReceiptTab() {
                             options={sanctions}
                             value={r.sanctionNo}
                             onChange={set(r.key, "sanctionNo")}
-                            disabled={!!editing || !sanctions.length}
+                            disabled={!!editing || !!r.saleReqNo || !sanctions.length}
                             invalid={!!errors[r.key]?.sanctionNo}
                             placeholder={hint(
                               r.customer,
@@ -630,9 +653,10 @@ export function CreateReceiptTab() {
                         <td className="rc-c-purpose">
                           <Combo
                             label={`Purpose of Collection, row ${n}`}
-                            options={PURPOSE_OPTIONS}
+                            options={r.saleReqNo ? SALE_PURPOSE_OPTIONS : PURPOSE_OPTIONS}
                             value={r.purpose}
                             onChange={set(r.key, "purpose")}
+                            disabled={!!r.saleReqNo}
                             invalid={!!errors[r.key]?.purpose}
                             placeholder="Select Purpose"
                           />
@@ -894,7 +918,8 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
           </button>
         </header>
         <div className="rc-drawer-body">
-          <nav className="rc-flow-trail" aria-label="Cashflow level">
+          {/* The trail back up, once below the customer (at the customer it only repeats the heading). */}
+          {at.sanctionNo && <nav className="rc-flow-trail" aria-label="Cashflow level">
             <button type="button" disabled={!at.sanctionNo} onClick={() => open({ sanctionNo: "", disbursement: "" })}>
               {customerLabel}
             </button>
@@ -916,7 +941,7 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
                 <span>{deal ? `Drawdown ${deal.label}` : "All drawdowns"}</span>
               </>
             )}
-          </nav>
+          </nav>}
 
           {!at.sanctionNo ? (
             <PickTable

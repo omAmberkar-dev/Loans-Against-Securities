@@ -454,7 +454,10 @@ export async function runCommand({ req, res, user: u }) {
       ok: true,
       ...result,
       receiptNos: pre.receipts.map((k) => k.srNo),
-      message: `${pre.receipts.length} receipt${pre.receipts.length === 1 ? "" : "s"} submitted for approval. Receipt No. ${pre.receipts.map((k) => k.srNo).join(", ")}.`,
+      message:
+        `${pre.receipts.length} receipt${pre.receipts.length === 1 ? "" : "s"} submitted for approval. Receipt No. ${pre.receipts.map((k) => k.srNo).join(", ")}.` +
+        // A sale's proceeds whose number SAP did not record on the sale (customer.mjs submitReceipts).
+        (pre.saleLinkWarning ? ` But ${pre.saleLinkWarning}.` : ""),
     });
   /* An approval names the accounting document SAP posted for it. */
   if (pre?.receiptDecision) {
@@ -466,6 +469,13 @@ export async function runCommand({ req, res, user: u }) {
       : a.status === "S"
         ? ` Sale proceeds allocated automatically: ${Number(a.allocated || 0).toFixed(2)}${a.allocationNo ? `, Allocation No. ${a.allocationNo}` : ""}; ${Number(a.remaining || 0).toFixed(2)} left on the receipt.`
         : ` The sale proceeds were not allocated automatically (${a.message}); allocate the receipt on the allocation screen.`;
+    // The sale its proceeds settle (sap/sale-settlement.mjs), before the allocation.
+    const st = pre.saleSettlement;
+    const settled = !st
+      ? ""
+      : st.status === "S"
+        ? ` ${st.message}`
+        : ` Sale request ${st.saleReqNo ? String(st.saleReqNo).replace(/^0+(?=\d)/, "") + " " : ""}was not settled (${st.message}); Update from TPI on Sale of Securities settles it.`;
     return sendJson(res, 200, {
       ok: true,
       ...result,
@@ -474,7 +484,9 @@ export async function runCommand({ req, res, user: u }) {
       message:
         (doc
           ? `Receipt ${srNo} approved. Accounting document ${doc.number}${doc.fiscalYear ? ` (fiscal year ${doc.fiscalYear})` : ""}${doc.reused ? ", posted by an earlier attempt," : ""} is recorded on it.`
-          : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`) + allocated,
+          : `Receipt ${srNo} ${b.action === "receiptApprove" ? "approved" : "rejected"}.`) +
+        settled +
+        allocated,
     });
   /* An allocation names, per receipt, the Allocation No. SAP gave it. */
   }

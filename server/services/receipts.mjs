@@ -53,6 +53,8 @@ export const COLLECTION_PURPOSES = [
    receipt already saved with one is still named. */
 export const RETIRED_PURPOSES = ["01", "02", "03", "04"];
 export const PURPOSE_OPTIONS = COLLECTION_PURPOSES.filter((o) => !RETIRED_PURPOSES.includes(o.value));
+/* 04 Asset Sold stays for one receipt only: a sale's proceeds uploaded from the sale (saleReqNo on the row). */
+export const SALE_PROCEEDS_PURPOSE = "04";
 export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", returned: "Reversed", allocated: "Allocated" };
 /* One submission's size: a sanity bound, not a SAP limit. */
 export const MAX_RECEIPTS_PER_SUBMISSION = 50;
@@ -95,7 +97,12 @@ export function buildReceipt(s, u, row, batchId, seen) {
   const customer = required(row?.customer, "Customer");
   const sanctionNo = required(row?.sanctionNo, "Sanction");
   const disbursementId = optional(row?.disbursement);
-  const purpose = oneOf(PURPOSE_OPTIONS, row.purpose, "Purpose of Collection");
+  // A sale's proceeds, uploaded from the sale (human, 2026-11-19: Upload Receipt): always 04 Asset Sold,
+  // which no other receipt may take any more.
+  const saleReqNo = optional(row?.saleReqNo);
+  if (saleReqNo && row.purpose !== SALE_PROCEEDS_PURPOSE)
+    throw new DomainError(`A sale's proceeds are recorded as Purpose of Collection ${SALE_PROCEEDS_PURPOSE} (Asset Sold).`);
+  const purpose = saleReqNo ? SALE_PROCEEDS_PURPOSE : oneOf(PURPOSE_OPTIONS, row.purpose, "Purpose of Collection");
   const utrType = oneOf(UTR_TYPES, row.utrType, "UTR Type");
   const utrNo = normalizeUtr(required(row.utrNo, "UTR No."));
   // The UTR's format by its type (human, 2026-11-11; utr-rules.mjs), within SAP's 22.

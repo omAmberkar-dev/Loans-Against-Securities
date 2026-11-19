@@ -1,11 +1,13 @@
 /*
  * Limit monitoring's EOD alert e-mail (human, 2026-11-04), in the shortfall notice's style
- * (shortfall-email.mjs): the facility whose Updated Max Loan Amount stayed below its Sanctioned
- * Amount at three consecutive end-of-day checks, with each day's figure. { subject, html, text };
- * a field it cannot fill is refused (422), never sent blank.
+ * (shortfall-email.mjs): the facility whose Updated Max Loan Amount stayed below its Outstanding
+ * (since 2026-11-19; the Sanctioned Amount before) at three consecutive end-of-day checks, with each
+ * day's figure and the Current LTV. { subject, html, text }; a field it cannot fill is refused (422),
+ * never sent blank.
  *
- *   d   { customerName, customerNo, sanctionNo, facilityId, sanctionAmount, window: [{ date,
- *       updatedMaxLoan }] (the three EOD days, oldest first), companyName, contactDetails }
+ *   d   { customerName, customerNo, sanctionNo, facilityId, outstanding, sanctionAmount?, currentLtv?,
+ *       window: [{ date, updatedMaxLoan, currentLtv? }] (the EOD days, oldest first), companyName,
+ *       contactDetails }
  *
  * `actions` (human, 2026-11-11): [{ label, url }], the report's three options as links into LAS
  * (Do Prepayment, Pledge Extra Collateral, Authority to Sell), shown as buttons; none, none shown.
@@ -38,7 +40,8 @@ export function limitAlertMissing(d = {}) {
   if (!text(d.customerName)) missing.push("Customer Name");
   if (!text(d.sanctionNo)) missing.push("Sanction Number");
   if (!text(d.facilityId)) missing.push("Facility ID");
-  if (!figure(d.sanctionAmount)) missing.push("Sanctioned Amount");
+  // The rule's figure since 2026-11-19: the Outstanding against the Updated Max Loan Amount.
+  if (!figure(d.outstanding)) missing.push("Outstanding Amount");
   const w = Array.isArray(d.window) ? d.window : [];
   const days = daysOf(d);
   if (w.length < days || w.some((x) => !isoDate(x.date) || !figure(x.updatedMaxLoan)))
@@ -53,16 +56,20 @@ export function limitAlertEmail(d) {
   if (missing.length) throw Object.assign(new DomainError(`The limit monitoring alert cannot be sent: ${missing.join(", ")} missing.`, 422), { missing });
   const subject = limitAlertSubject(d.facilityId);
   const intro = d.sameDay
-    ? `This is to notify you that, as of the Limit Monitoring Report run on ${d.window[d.window.length - 1].date.split("-").reverse().join("-")}, the updated maximum loan amount associated with your facility is below the sanctioned amount.`
+    ? `This is to notify you that, as of the Limit Monitoring Report run on ${d.window[d.window.length - 1].date.split("-").reverse().join("-")}, the outstanding balance on your facility is above the updated maximum loan amount its pledged securities support.`
     : daysOf(d) === 1
-      ? `This is to notify you that the updated maximum loan amount associated with your facility was below the sanctioned amount at the End-of-Day monitoring cycle of ${d.window[d.window.length - 1].date.split("-").reverse().join("-")}.`
-      : `This is to notify you that the updated maximum loan amount associated with your facility has remained below the sanctioned amount for ${count(daysOf(d))} consecutive End-of-Day monitoring cycles.`;
+      ? `This is to notify you that the outstanding balance on your facility was above the updated maximum loan amount at the End-of-Day monitoring cycle of ${d.window[d.window.length - 1].date.split("-").reverse().join("-")}.`
+      : `This is to notify you that the outstanding balance on your facility has remained above the updated maximum loan amount for ${count(daysOf(d))} consecutive End-of-Day monitoring cycles.`;
+  const last = d.window[d.window.length - 1];
+  const ltv = Number.isFinite(Number(d.currentLtv ?? last.currentLtv)) && (d.currentLtv ?? last.currentLtv) !== null ? Number(d.currentLtv ?? last.currentLtv) : null;
   const details = [
     ["Customer Name", text(d.customerName)],
     ...(text(d.customerNo) ? [["Customer Number", text(d.customerNo)]] : []),
     ["Sanction Number", text(d.sanctionNo)],
     ["Facility ID", text(d.facilityId)],
-    ["Sanctioned Amount", inr(d.sanctionAmount)],
+    ...(figure(d.sanctionAmount) ? [["Sanctioned Amount", inr(d.sanctionAmount)]] : []),
+    ["Outstanding Amount", inr(d.outstanding)],
+    ...(ltv !== null ? [["Current LTV", `${ltv.toFixed(2)}%`]] : []),
     ...d.window.map((x) => [`${dayLabel(x.date)} ${d.sameDay ? "" : "EOD "}Updated Max Loan Amount`, inr(x.updatedMaxLoan)]),
   ];
   const ask = "Please review the collateral coverage and take the necessary corrective action in accordance with the applicable process.";
@@ -91,7 +98,7 @@ export function limitAlertEmail(d) {
     )
     .join("\n");
   const p = (x) => `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;">${esc(x)}</p>`;
-  const last = d.window[d.window.length - 1].date.split("-").reverse().join("-");
+  const lastDay = last.date.split("-").reverse().join("-");
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
@@ -102,7 +109,7 @@ export function limitAlertEmail(d) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td width="40" style="vertical-align:middle;"><img src="cid:las-logo" width="26" height="41" alt="LAS Central" style="display:block;border:0;"></td>
       <td style="vertical-align:middle;font-size:18px;font-weight:bold;color:#111827;">LAS Central</td>
-      <td align="right" style="vertical-align:middle;font-size:12px;color:#6b7280;">${esc(last)}</td>
+      <td align="right" style="vertical-align:middle;font-size:12px;color:#6b7280;">${esc(lastDay)}</td>
     </tr></table>
   </td></tr>
   <tr><td style="padding:28px 28px 6px;">

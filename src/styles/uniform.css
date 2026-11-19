@@ -1218,11 +1218,16 @@ code {
   --modal-max: 1400px;
   width: min(var(--modal-max), 100%);
 }
+/* The cashflow drawer (CreateReceiptTab.jsx CashflowDrawer) sizes to what it shows (human, 2026-11-19: "if
+   the entries are less make the drawer small, when the content is more expand the drawer"): as wide as its
+   table, within the window; always the window's full height (horizontal only). */
 .rc-drawer {
-  width: min(1280px, calc(100vw - 32px));
+  width: fit-content;
+  min-width: min(560px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
 }
 .rc-drawer :is(.rc-drawer-head, .rc-drawer-body) {
-  padding: 20px 24px;
+  padding: 16px 20px;
 }
 .rc-drawer table {
   width: 100%;
