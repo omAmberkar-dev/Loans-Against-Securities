@@ -28,9 +28,12 @@ import {
   getCompanyCodes,
   getPrepaymentBook,
   getPrepaymentPosting,
+  getRefundRequests,
   requestRefund,
 } from "../../api/endpoints.js";
 import { Tabs } from "../../components/Tabs.jsx";
+import { StatusBadge } from "../../components/Badge.jsx";
+import { CircleDashed } from "lucide-react";
 import { RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
@@ -196,8 +199,24 @@ export function Prepayment({ only = "" } = {}) {
   // The receipts with a refund request awaiting the checker, and a counter to read the requests again.
   const [openRefunds, setOpenRefunds] = useState(() => new Set());
   const [refundKey, setRefundKey] = useState(0);
-  // The Refund page's sub-tabs (human, 2026-11-17): Yet to Refund and Refunded.
+  // The Refund page's sub-tabs (human, 2026-11-17): Yet to Refund and Refunded; Awaiting Approval between them
+  // since 2026-11-19 ("we should have this in the way like Yet to Refund, Refunded").
   const [refundView, setRefundView] = useState("todo");
+  /* Yet to Refund (the Refund page) no longer shows the requests under it, so the receipts already waiting on
+     the checker (their Refund disabled) are read here; the requests' own tabs keep them up to date too. */
+  useEffect(() => {
+    if (!(refundPage && tab === "refund" && refundView === "todo")) return undefined;
+    let live = true;
+    getRefundRequests(f.companyCode).then(
+      (r) =>
+        live &&
+        setOpenRefunds(new Set((r.requests || []).filter((x) => ["Pending", "Approving"].includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId)))),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [refundPage, tab, refundView, f.companyCode, refundKey]);
 
   const money = (p) => (crores ? cr(p) : amt(p));
   // The header totals follow Amt: Actual (rupees) or Crores, as the tables do.
@@ -509,10 +528,11 @@ export function Prepayment({ only = "" } = {}) {
 
       <div className="ra-tabs-row">
         {refundPage ? (
-          // Yet to Refund | Refunded, on the same line as Amt: (human, 2026-11-17).
+          // Yet to Refund | Awaiting Approval | Refunded, on the same line as Amt: (human, 2026-11-17, 2026-11-19).
           <Tabs
             items={[
               ["todo", "Yet to Refund"],
+              ["awaiting", "Awaiting Approval"],
               ["done", "Refunded"],
             ]}
             active={refundView}
@@ -926,13 +946,14 @@ export function Prepayment({ only = "" } = {}) {
           {ready && refundRows.length === 0 && <p className="panel-note rc-empty-note">No receipt has an excess to refund for the current filters.</p>}
         </Panel>
       ) : null}
-      {tab === "refund" && (
+      {/* The Refund page shows the requests on their own tabs (Awaiting Approval, Refunded); elsewhere, under the receipts. */}
+      {tab === "refund" && !(refundPage && refundView === "todo") && (
         <RefundRequests
           companyCode={f.companyCode}
-          statuses={refundView === "todo" ? ["Pending", "Approving", "Rejected"] : ["Approved"]}
-          title={refundView === "todo" ? "Awaiting Approval" : "Refunded"}
+          statuses={refundView === "done" ? ["Approved"] : ["Pending", "Approving", "Rejected"]}
+          title={refundView === "done" ? "Refunded" : "Awaiting Approval"}
           subtitle={
-            refundView === "todo"
+            refundView !== "done"
               ? "Refunds sent to the checker, and those the checker rejected. The customer is refunded and e-mailed only once approved."
               : "Refunds the checker approved: recorded in SAP and e-mailed to the customer."
           }
@@ -1120,9 +1141,7 @@ export function Prepayment({ only = "" } = {}) {
               {
                 key: "status",
                 label: "Status",
-                render: () => (
-                  <span className="pp-pill approved">Approved</span>
-                ),
+                render: () => <StatusBadge>Approved</StatusBadge>,
                 export: () => "Approved",
               },
             ]}
@@ -1190,11 +1209,13 @@ export function Prepayment({ only = "" } = {}) {
 
 const statusPill = (x) =>
   !x.allocating ? (
-    <span className="pp-pill unchanged">Unchanged</span>
+    <StatusBadge>Unchanged</StatusBadge>
   ) : x.allocating >= x.balance ? (
-    <span className="pp-pill cleared">Cleared</span>
+    <StatusBadge tone="green">Cleared</StatusBadge>
   ) : (
-    <span className="pp-pill reduced">Reduced</span>
+    <StatusBadge tone="amber" icon={CircleDashed}>
+      Reduced
+    </StatusBadge>
   );
 
 /*
@@ -1336,13 +1357,7 @@ function PostingDetail({ request: r, d }) {
                   </td>
                   <td className="r">{amt(h.prepay)}</td>
                   <td>
-                    <span
-                      className={
-                        "pp-pill " + (STATUS_PILL[h.status] || "pending")
-                      }
-                    >
-                      {REQUEST_STATUS[h.status] || h.status}
-                    </span>
+                    <StatusBadge tone={PILL_TONE[STATUS_PILL[h.status] || "pending"]}>{REQUEST_STATUS[h.status] || h.status}</StatusBadge>
                   </td>
                   <td className="r">
                     {h.posted === null
@@ -1522,7 +1537,7 @@ export const REQUEST_STATUS = {
   "04": "Pushed Back",
   mixed: "Partly approved",
 };
-/* The pill of each status (collections.css .pp-pill). */
+/* The pill of each status, and its StatusBadge tone (components/Badge.jsx; human, 2026-11-19). */
 export const STATUS_PILL = {
   "01": "pending",
   "02": "approved",
@@ -1530,6 +1545,7 @@ export const STATUS_PILL = {
   "04": "pushedback",
   mixed: "pending",
 };
+export const PILL_TONE = { pending: "amber", approved: "green", rejected: "red", pushedback: "grey" };
 /* A decided request: who decided it, and what its remarks are. */
 const DECIDED = { "02": "Approved", "03": "Rejected", "04": "Pushed back" };
 const REMARKS_LABEL = {

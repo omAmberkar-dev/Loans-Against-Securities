@@ -5,6 +5,7 @@
 import { alphaOut } from "../../utils/sapNumber.js";
 import React, { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
+import { StatusBadge } from "../../components/Badge.jsx";
 import { Table } from "../../components/Table.jsx";
 import {
   bucketOf,
@@ -20,7 +21,8 @@ import { statusText } from "../../utils/lasStatus.js";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { applicationId } from "../../utils/display.js";
 
-const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "red", ACTIVE: "green" };
+/* The facility's status as the shared pill (components/Badge.jsx): expired is grey with its clock, as the reference. */
+const pillTone = { "EXPIRING SOON": "amber", EXPIRED: "grey", ACTIVE: "green" };
 const blank = { q: "", txn: "", co: "", status: "", bucket: "" };
 
 export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
@@ -209,11 +211,7 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
             {
               key: "status",
               label: "Status",
-              render: (r) => (
-                <span className={"ld-pill " + pillTone[r.status]}>
-                  {statusText(r.status)}
-                </span>
-              ),
+              render: (r) => <StatusBadge tone={pillTone[r.status]}>{statusText(r.status)}</StatusBadge>,
             },
             {
               key: "action",

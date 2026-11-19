@@ -9,6 +9,7 @@ import React from "react";
 import { date, day, num } from "../../utils/format.js";
 import "./collections.css";
 import { Skeleton } from "../../components/Skeleton.jsx";
+import { StatusBadge } from "../../components/Badge.jsx";
 
 /* A flow's amount with its sign: SAP's direction "-" is money out. */
 export const signed = (f) => (String(f.direction || "").trim() === "-" ? -1 : 1) * Math.abs(Number(f.amount) || 0);
@@ -57,6 +58,9 @@ export const flowStatus = (f) => {
   return due && due < day() ? { text: "Pending", tone: "pending" } : { text: "Invoiced", tone: "invoiced" };
 };
 const tagOf = flowStatus;
+/* Each stage as the shared status pill (components/Badge.jsx; human, 2026-11-19): Pending is a due past its
+   date, unpaid, so red. */
+const FLOW_TONE = { prepay: "purple", paid: "green", partial: "amber", "not-invoiced": "grey", invoiced: "blue", pending: "red" };
 
 /* What approved receipts have paid of a flow and what is left (the server's, from SAP's T008;
    human, 2026-11-05: "add 2 more columns paid and balance"): null for a prepayment, which is
@@ -164,7 +168,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
                   </td>
                   <td className="mid">{flowInfo(f).priority ?? ""}</td>
                   <td className="mid">
-                    {tagOf(f) ? <span className={`rc-flow-tag ${tagOf(f).tone}`}>{tagOf(f).text}</span> : ""}
+                    {tagOf(f) ? <StatusBadge tone={FLOW_TONE[tagOf(f).tone]}>{tagOf(f).text}</StatusBadge> : ""}
                   </td>
                 </tr>
               ))

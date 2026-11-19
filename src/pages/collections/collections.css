@@ -2300,6 +2300,11 @@
   font-size: 14px;
   font-weight: 700;
 }
+/* The sale list's Receipt number (SalePage.jsx); its status is the next column. */
+.sl-receipt-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 /* Its receipt: the figures and the step it waits on, on one line (wrapping only when narrow). */
 .sl-proceeds-receipt {
   display: flex;

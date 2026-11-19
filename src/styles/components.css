@@ -326,50 +326,65 @@
 }
 
 /* ── StatusBadge (components/Badge.jsx) ──────────────────────────────── */
+/* After the business's reference (human, 2026-11-19): a rounded pill, a soft tint, the words and the icon in
+   the status's own colour, a hairline border of the same hue. `.outline`: a white face, a stronger border.
+   Each tone sets --b-fg (words, icon), --b-bg (tint) and --b-bd (border). */
 .badge {
+  --b-fg: var(--status-info);
+  --b-bg: var(--status-info-soft);
+  --b-bd: var(--status-info-border);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 6px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--status-info-border);
-  background: var(--status-info-soft);
-  color: var(--text-primary);
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--b-bd);
+  background: var(--b-bg);
+  color: var(--b-fg);
   font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.4;
+  letter-spacing: 0.005em;
   white-space: nowrap;
+  vertical-align: middle;
 }
 .badge svg {
-  color: var(--status-info);
+  flex: none;
+  color: currentColor;
 }
 .badge.green {
-  background: var(--status-success-soft);
-  border-color: var(--status-success-border);
-}
-.badge.green svg {
-  color: var(--status-success);
+  --b-fg: var(--status-success);
+  --b-bg: var(--status-success-soft);
+  --b-bd: var(--status-success-border);
 }
 .badge.amber {
-  background: var(--status-warning-soft);
-  border-color: var(--status-warning-border);
-}
-.badge.amber svg {
-  color: var(--status-warning);
+  --b-fg: var(--status-warning);
+  --b-bg: var(--status-warning-soft);
+  --b-bd: var(--status-warning-border);
 }
 .badge.red {
-  background: var(--status-error-soft);
-  border-color: var(--status-error-border);
-}
-.badge.red svg {
-  color: var(--status-error);
+  --b-fg: var(--status-error);
+  --b-bg: var(--status-error-soft);
+  --b-bd: var(--status-error-border);
 }
 .badge.grey {
-  background: var(--status-neutral-soft);
-  border-color: var(--status-neutral-border);
+  --b-fg: var(--status-neutral);
+  --b-bg: var(--status-neutral-soft);
+  --b-bd: var(--status-neutral-border);
 }
-.badge.grey svg {
-  color: var(--status-neutral);
+.badge.purple {
+  --b-fg: #6d3fd6;
+  --b-bg: #f2ecfe;
+  --b-bd: #d9cbfa;
+}
+:root[data-theme="dark"] .badge.purple {
+  --b-fg: #c4b0ff;
+  --b-bg: rgb(124 77 255 / 0.16);
+  --b-bd: rgb(124 77 255 / 0.4);
+}
+.badge.outline {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--b-fg) 55%, transparent);
 }
 
 /* ── Card / Panel (components/Panel.jsx) ─────────────────────────────── */

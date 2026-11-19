@@ -30,6 +30,7 @@ import {
   Building2,
   ReceiptText,
   CheckCircle2,
+  CircleDashed,
 } from "lucide-react";
 import { getAllocationBook, getCompanyCodes } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
@@ -1111,9 +1112,8 @@ const dueKpiCols = [
   kpiDate("payDate", "Due Date"),
   kpiAmount("due", "Eligible Dues"),
 ];
-const Pill = ({ status }) => (
-  <span className={"ra-pill " + (PILL[status] || "")}>{status}</span>
-);
+/* The shared status pill (components/Badge.jsx): full → green, part → amber. */
+const Pill = ({ status }) => <Badge tone={PILL[status] === "full" ? "green" : PILL[status] === "part" ? "amber" : undefined}>{status}</Badge>;
 
 function ReceiptPlan({ plan, companyCode, asOf, index, count }) {
   const r = plan.receipt,
@@ -1573,7 +1573,7 @@ export function ResultModal({ run, onClose }) {
                       <DisplayValue>{signed(d.balance)}</DisplayValue>
                     </td>
                     <td className="r">
-                      <span className={"ra-pill " + (d.full ? "full" : "part")}>
+                      <Badge tone={d.full ? "green" : "amber"} icon={d.full ? undefined : CircleDashed}>
                         {d.allocation < 0
                           ? "Advance carried"
                           : d.balance > 0
@@ -1581,7 +1581,7 @@ export function ResultModal({ run, onClose }) {
                             : d.full
                               ? "Full"
                               : "Partial"}
-                      </span>
+                      </Badge>
                     </td>
                   </tr>
                 ))}

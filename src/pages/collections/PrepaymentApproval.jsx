@@ -23,7 +23,8 @@ import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { date, figure, num } from "../../utils/format.js";
 import { ALLOCATION_METHODS, FULL, PREPAYMENT_TYPES, labelOf } from "../../../server/services/prepayment.mjs";
-import { EMPTY_BOOK, REQUEST_STATUS, RequestReview, STATUS_PILL, useHotspots } from "./Prepayment.jsx";
+import { EMPTY_BOOK, PILL_TONE, REQUEST_STATUS, RequestReview, STATUS_PILL, useHotspots } from "./Prepayment.jsx";
+import { StatusBadge } from "../../components/Badge.jsx";
 import "./collections.css";
 import { Skeleton } from "../../components/Skeleton.jsx";
 
@@ -224,7 +225,7 @@ export function PrepaymentApproval() {
             { key: "gst", label: head("GST"), numeric: true, render: (r) => money(r.gst), export: (r) => r.gst / 100 },
             { key: "total", label: head("Total Amount"), numeric: true, render: (r) => money(r.total), export: (r) => r.total / 100 },
             { key: "methodText", label: "Method" },
-            { key: "statusText", label: "Status", render: (r) => <span className={"pp-pill " + (STATUS_PILL[r.status] || "pending")}>{r.statusText}</span> },
+            { key: "statusText", label: "Status", render: (r) => <StatusBadge tone={PILL_TONE[STATUS_PILL[r.status] || "pending"]}>{r.statusText}</StatusBadge> },
             { key: "createdBy", label: "Created By", render: (r) => dash(r.createdBy) },
             { key: "createdDate", label: "Created On", render: (r) => (r.createdDate ? date(r.createdDate) : "—"), export: (r) => (r.createdDate ? date(r.createdDate) : "") },
           ]}

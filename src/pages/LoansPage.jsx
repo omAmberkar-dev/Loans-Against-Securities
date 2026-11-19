@@ -17,30 +17,21 @@ export function LoansPage() {
     lc,
     loanRows,
     maker,
-    pending,
     setModal,
     tab,
     tabs,
-    user,
   } = useWorkspace();
   // The checker's queue: drawdowns from the API only (CheckerApprovalQueue.jsx).
   const queue = useApiDrawdowns(data, !maker);
   // The maker's page is the Drawdown Workbench; the checker keeps the original page below.
   if (maker) return <LoanDrawdownsMaker />;
   const rows = queueRows(queue.records, data.requests, customerName, (id) => data.proposals.find((p) => p.id === id));
-  /* The tabs' attention counts, from data already loaded (no extra request), refreshed with
-     it after every decision or reload: the requests waiting for this checker's decision (never
-     their own, as the sidebar counts them; the workspace's while SAP's list loads), and the
-     loans past due (DPD above zero). */
-  const mine = (r) => String(r.createdBy || "").toLowerCase() === String(user.username).toLowerCase();
-  const waiting = (queue.loading ? pending : rows.filter((r) => r.status === "Pending")).filter((r) => !mine(r)).length;
-  const overdue = (data.loans || []).filter((l) => Number(l.dpd) > 0).length;
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // No attention count on the tabs (human, 2026-11-19: removed, as the sidebar's).
   return (
     <>
       {tabs([
-        ["loans", "Loan portfolio", { count: overdue, label: `${plural(overdue, "loan is", "loans are")} past due` }],
-        ["requests", "Approval queue", { count: waiting, label: `${plural(waiting, "request is", "requests are")} waiting for your decision` }],
+        ["loans", "Loan portfolio"],
+        ["requests", "Approval queue"],
       ])}
       {(tab || "loans") === "loans" ? (
         <Panel

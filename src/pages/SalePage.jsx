@@ -175,16 +175,27 @@ export function SalePage() {
           {
             key: "receipt",
             label: "Receipt",
+            // The number alone; its status has a column of its own (human, 2026-11-19: no clutter beside the number).
             render: (s) => {
               const r = receiptOf(data?.receipts, s);
-              if (!r) return s.status === "05" ? <StatusBadge tone="amber">Not uploaded</StatusBadge> : "—";
-              return (
-                <span>
-                  {unpad(r.srNo)} {!r.missing && <StatusBadge tone={RECEIPT_STEP[r.status]?.tone}>{r.status}</StatusBadge>}
-                </span>
-              );
+              return r ? <b className="sl-receipt-cell">{unpad(r.srNo)}</b> : "—";
             },
             export: (s) => receiptOf(data?.receipts, s)?.srNo || "",
+          },
+          {
+            key: "receiptStatus",
+            label: "Receipt Status",
+            render: (s) => {
+              const r = receiptOf(data?.receipts, s);
+              // Nothing uploaded yet: a quiet grey pill, not a warning.
+              if (!r) return s.status === "05" ? <StatusBadge tone="grey">Not uploaded</StatusBadge> : "—";
+              // The receipt's own status, in that status's colour (Allocated green, Pending amber…).
+              return r.missing ? "—" : <StatusBadge>{r.status}</StatusBadge>;
+            },
+            export: (s) => {
+              const r = receiptOf(data?.receipts, s);
+              return r ? (r.missing ? "" : r.status) : s.status === "05" ? "Not uploaded" : "";
+            },
           },
         ]
       : []),

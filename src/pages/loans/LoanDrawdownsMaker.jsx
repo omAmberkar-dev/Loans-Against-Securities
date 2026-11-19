@@ -12,7 +12,6 @@ import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
 import { DrawdownModal } from "./DrawdownModal.jsx";
 import { DrawdownWorkbench } from "./DrawdownWorkbench.jsx";
-import { statusOf } from "./loanRules.js";
 import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "./loanService.js";
 import { drawdownBlock, sanctionDrawdownProduct } from "../../utils/productTypes.js";
 import { PORTAL_STAGES } from "../../utils/portalDrawdowns.js";
@@ -135,20 +134,13 @@ export function LoanDrawdownsMaker() {
     setTarget({ facility, request });
   }
 
-  /* The tabs' attention counts, from the data each tab already shows (no extra request) and
-     refreshed with it: facilities expiring soon (draw or renew before the end date), and
-     drawdowns the checker returned for correction, which wait on the maker's Edit & Resubmit. */
-  const expiring = rows.filter((f) => statusOf(f.endDate) === "EXPIRING SOON").length;
-  // The same rows the List's Edit & Resubmit button appears on (DrawdownList.jsx).
-  const returned = listRows.filter((r) => inStatusTab("reversed", r.status) && r.requestId && !withCustomer(r)).length;
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
+  // No attention count on the tabs (human, 2026-11-19: removed, as the sidebar's).
   return (
     <>
       <Tabs
         items={[
-          ["workbench", "Drawdown Workbench", { count: expiring, label: `${plural(expiring, "facility is", "facilities are")} expiring soon` }],
-          ["list", "List of Drawdowns", { count: returned, label: `${plural(returned, "drawdown was", "drawdowns were")} returned to you for correction` }],
+          ["workbench", "Drawdown Workbench"],
+          ["list", "List of Drawdowns"],
         ]}
         active={view}
         onSelect={setView}
