@@ -960,7 +960,7 @@ function InvoiceTable({
         cols.map((c) => [
           c.key,
           c.key === labelKey
-            ? "Filtered total"
+            ? "Totals"
             : additive(c)
               ? totalText(
                   allCols.find((x) => x.key === c.key),
@@ -1199,7 +1199,7 @@ function InvoiceTable({
           <tfoot>
             <tr className="total-row">
               <td colSpan={invoiced ? 1 : 2} className="inv-total-label">
-                Filtered total
+                Totals
               </td>
               {cols.map((c) => (
                 <td

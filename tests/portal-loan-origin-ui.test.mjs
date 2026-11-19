@@ -92,7 +92,7 @@ for (const role of ["maker", "checker"]) {
     const dialog = () => [...doc.querySelectorAll("[role=dialog]")].at(-1);
     await until(() => dialog()?.textContent.includes("Applied through Portal"), "the portal source in the view");
     const text = dialog().textContent;
-    for (const s of ["Portal customer id", "84", ORIGIN.purpose, ORIGIN.remarks, "Infosys Ltd", "INE009A01021", "1500", "Securities offered by the customer"])
+    for (const s of ["Portal customer id", "84", ORIGIN.purpose, ORIGIN.remarks])
       assert.ok(text.includes(s), `the view shows ${s}`);
   });
 }

@@ -383,7 +383,7 @@ export function Table({
     };
     if (grouped) collect(groups);
     else out.push(...list.map(detail));
-    if (hasTotals) out.push(summary(list, "Filtered total"));
+    if (hasTotals) out.push(summary(list, "Totals"));
     csv(
       name,
       fields.map((c) => ({ ...c, label: labelFor(c), export: undefined })),
@@ -577,7 +577,7 @@ export function Table({
           </tbody>
           {hasTotals && list.length > 0 && (
             <tfoot>
-              <tr>{totalCells(list, "Filtered total")}</tr>
+              <tr>{totalCells(list, "Totals")}</tr>
             </tfoot>
           )}
         </table>

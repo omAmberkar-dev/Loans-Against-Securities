@@ -10,7 +10,7 @@ import { getPortalLoanOrigins } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { localDate, money } from "../../utils/format.js";
 import "../../styles/portalReview.css";
-import { details, section } from "./detailsGrid.jsx";
+import { details } from "./detailsGrid.jsx";
 
 /* { "<companyCode>/<SrNo>": origin }, read once per screen; {} until read or when it cannot be. */
 export function usePortalOrigins() {
@@ -48,38 +48,6 @@ const when = (iso) => {
   const d = new Date(iso);
   return iso && !Number.isNaN(d.getTime()) ? localDate(d, true) : iso || "";
 };
-const cell = (v) => (v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
-
-/* The securities as the customer listed them ({ security_name, isin, quantity } from the portal's form). */
-function Securities({ items }) {
-  if (!items?.length) return <p className="muted">None given.</p>;
-  return (
-    <table className="prv-table" aria-label="Securities offered">
-      <thead>
-        <tr>
-          <th>Security</th>
-          <th>ISIN</th>
-          <th>Quantity</th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((s, i) =>
-          s && typeof s === "object" ? (
-            <tr key={i}>
-              <td>{cell(s.security_name ?? s.name)}</td>
-              <td>{cell(s.isin)}</td>
-              <td>{cell(s.quantity)}</td>
-            </tr>
-          ) : (
-            <tr key={i}>
-              <td colSpan={3}>{cell(s)}</td>
-            </tr>
-          ),
-        )}
-      </tbody>
-    </table>
-  );
-}
 
 /* The application view's Source section, for the maker and the checker alike; nothing for one raised in LAS. */
 export function PortalOriginSection({ p }) {
@@ -99,7 +67,6 @@ export function PortalOriginSection({ p }) {
         ],
         "Portal application",
       )}
-      {section("Securities offered by the customer", <Securities items={o.collateral} />)}
     </>
   );
 }

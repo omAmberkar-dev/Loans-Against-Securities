@@ -16,7 +16,9 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 // import "@fontsource-variable/inter";
-import "@fontsource-variable/host-grotesk";
+// The app font (human, 2026-11-19: IBM Plex Sans for now). To go back: import "@fontsource-variable/host-grotesk"
+// and set --font-sans in styles/tokens.css to its commented line.
+import "@fontsource-variable/ibm-plex-sans";
 // The design system (the reference UI): tokens first (every colour, radius and space),
 // then the layers; then the LAS-only screens' sheets, which read the same tokens.
 import "./styles/tokens.css";

@@ -411,10 +411,6 @@ export function SanctionDetail({ s, onClose }) {
       {/* The small sections two to a row (human, 2026-11-03), the collateral across both: the
           record pop-ups' layout (.record-body), so the sanction reads with less scrolling. */}
       <div className="modal-body record-body sanction-record">
-        <div className="detail-heading">
-          <Badge>{statusLabel(s.Status)}</Badge>
-          <span>Created {date(s.CreatedOn)}</span>
-        </div>
         <div className="detail-stats">
           <div>
             <small>Limit amount</small>

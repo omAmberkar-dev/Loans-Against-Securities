@@ -339,6 +339,11 @@
 :root :is(.table-wrap, .ra-scroll, .cq-table-wrap) :is(th, td) {
   padding: 8px 9px;
 }
+/* The first column breathes: the rule above out-ranks the base first-child padding, so it is set here
+   (tables inside pop-ups keep the tighter inset). */
+:root :is(.table-wrap, .ra-scroll, .cq-table-wrap):not(.modal *) :is(th, td):first-child {
+  padding-left: 16px;
+}
 :root :is(.table-wrap, .ra-scroll, .cq-table-wrap) td:not(.wrap) {
   white-space: nowrap;
 }

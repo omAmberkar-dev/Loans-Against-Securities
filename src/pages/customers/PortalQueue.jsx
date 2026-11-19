@@ -15,14 +15,13 @@
  *   empty        { [tab]: [title, text] }
  */
 import React, { useMemo, useState } from "react";
-import { AlertCircle, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Building2, RefreshCw, Search } from "lucide-react";
 import { Illustration } from "../../components/Illustration.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Skeleton } from "../../components/Skeleton.jsx";
 import { STATUS_TABS, StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { LayoutToolbar, useTableLayout } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
-import { initials } from "./cqShared.jsx";
 import "../../styles/portalReview.css";
 
 export function PortalQueue({
@@ -131,7 +130,7 @@ export function PortalQueue({
                           <td key={c.key} title={i === 0 || typeof shown === "object" ? undefined : String(shown ?? r[c.key] ?? "") || undefined}>
                             {i === 0 ? (
                               <button type="button" className="cq-identity table-link" aria-label={`Open ${nameOf(r)}`} onClick={() => onOpen(r)}>
-                                <span className="cq-avatar">{initials(nameOf(r) || "?")}</span>
+                                <span className="cq-avatar"><Building2 aria-hidden="true" /></span>
                                 <span>{nameOf(r)}</span>
                                 {shown}
                               </button>

@@ -202,7 +202,7 @@ test("subtotal groups are complete across pages; units, collapse and CSV follow 
   const csv = await exported.text();
   assert.match(csv, /Amount \(₹\) \(lakhs\)/);
   assert.match(csv, /INR subtotal/);
-  assert.match(csv, /Filtered total/);
+  assert.match(csv, /Totals/);
   assert.match(csv, /INR 45.00 · USD 33.00/);
   assert.equal(csv.split("\r\n").length, 16);
   assert.deepEqual(a.errors, []);

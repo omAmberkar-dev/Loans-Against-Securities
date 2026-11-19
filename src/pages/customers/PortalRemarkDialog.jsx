@@ -7,11 +7,10 @@
  * Nothing is sent until the confirm button; the caller's refusal message shows inside the pop-up.
  */
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 import { Loader } from "../../components/Loader.jsx";
 import { MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
 import { Frame, tooShort } from "./CustomerRequestActions.jsx";
-import { initials } from "./cqShared.jsx";
 
 const Problem = ({ error }) =>
   error ? (
@@ -25,7 +24,7 @@ const Problem = ({ error }) =>
 const Who = ({ who }) =>
   who ? (
     <div className="cq-modal-customer">
-      <span className="cq-avatar large">{initials(who.name || "?")}</span>
+      <span className="cq-avatar large"><Building2 aria-hidden="true" /></span>
       <div>
         <p>{who.eyebrow}</p>
         <h4>{who.name}</h4>
