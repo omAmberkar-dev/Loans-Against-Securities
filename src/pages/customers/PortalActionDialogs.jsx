@@ -10,6 +10,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Building2, RotateCcw, XCircle } from "lucide-react";
 import { getPortalReturnReasons } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import { MIN_REASON_LENGTH } from "../../../server/services/vendor-request-rules.mjs";
 import { Frame, tooShort } from "./CustomerRequestActions.jsx";
 
@@ -216,9 +217,7 @@ export function PortalReturnDialog({ app, role, pending, error, onConfirm, onClo
               {reasonsError ? (
                 <Problem error={`The return reasons could not be loaded: ${reasonsError}`} />
               ) : !reasons ? (
-                <p className="cq-modal-note">
-                  <Loader /> Loading the portal's return reasons…
-                </p>
+                <Skeleton variant="lines" rows={5} label="Loading the portal's return reasons" />
               ) : (
                 sections.map(([section, rows]) => (
                   <div key={section} className="pa-reason-group">

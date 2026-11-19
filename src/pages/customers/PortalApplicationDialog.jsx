@@ -36,6 +36,7 @@ import {
   getPortalSapCustomer,
 } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import { PdfViewer } from "../../components/PdfViewer.jsx";
 import { PortalRejectDialog, PortalReturnDialog } from "./PortalActionDialogs.jsx";
 import { RecordId, StatusBadge } from "./cqShared.jsx";
@@ -461,11 +462,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           </div>
         )}
         {!app
-          ? !loadError && (
-              <p className="muted">
-                <Loader /> Loading the application from the portal…
-              </p>
-            )
+          ? !loadError && <Skeleton variant="form" rows={5} label="Loading the application from the portal" />
           : (
             <>
               {saved && (

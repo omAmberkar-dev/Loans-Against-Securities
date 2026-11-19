@@ -748,6 +748,10 @@ export function InvoiceReportTab() {
                 <div className="table-tools-end">{toolsEnd}</div>
               </div>
               {notes}
+              {/* Reading the report: the table's shape, not a sentence (human, 2026-11-19). */}
+              {!report.rows && report.loading ? (
+                <Skeleton variant="table" rows={7} cols={8} label="Reading the invoice report from SAP" />
+              ) : (
               <div className="inv-empty-card">
                 <div className="inv-empty-icon">
                   <Search size={22} />
@@ -787,6 +791,7 @@ export function InvoiceReportTab() {
                   </Button>
                 )}
               </div>
+              )}
             </div>
           );
         })()}

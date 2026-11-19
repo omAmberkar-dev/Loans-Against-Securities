@@ -206,18 +206,23 @@ export function ClosurePage() {
             : "Facilities past maturity with nothing outstanding"
         }
       >
-        <Table
-          name="Loan closure"
-          layoutId="closure-ready"
-          cols={cols}
-          rows={rows}
-          rowKey={(r) => r.id}
-          rowClass={(r) => (r.excess > 0 ? "closure-excess-row" : "")}
-          initialSort={[{ col: "maturity", desc: false }]}
-          grouping={false}
-          units={false}
-          emptyMessage={state.loading ? "Reading from SAP…" : state.error ? "The list could not be read." : "No facility is ready for closure on this Key Date."}
-        />
+        {/* Reading SAP the first time: the table's shape (human, 2026-11-19: skeletons across the app). */}
+        {state.loading && !state.rows ? (
+          <Skeleton variant="table" rows={6} cols={8} label="Reading the facilities ready for closure from SAP" />
+        ) : (
+          <Table
+            name="Loan closure"
+            layoutId="closure-ready"
+            cols={cols}
+            rows={rows}
+            rowKey={(r) => r.id}
+            rowClass={(r) => (r.excess > 0 ? "closure-excess-row" : "")}
+            initialSort={[{ col: "maturity", desc: false }]}
+            grouping={false}
+            units={false}
+            emptyMessage={state.error ? "The list could not be read." : "No facility is ready for closure on this Key Date."}
+          />
+        )}
       </Panel>
       </>
       )}

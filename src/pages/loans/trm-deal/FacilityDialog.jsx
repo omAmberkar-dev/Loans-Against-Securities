@@ -16,7 +16,7 @@ import { LoadNote } from "./LoadNote.jsx";
 import { getDrawdowns, getTreasuryFlows, getTrmFacility } from "../../../api/endpoints.js";
 import { FlowTable, shownFlow } from "../../collections/FlowTable.jsx";
 import { Button } from "../../../components/Button.jsx";
-import { Loader } from "../../../components/Loader.jsx";
+import { Skeleton } from "../../../components/Skeleton.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { CompanyCode, Partner } from "../../../components/SapName.jsx";
 import { Table } from "../../../components/Table.jsx";
@@ -87,12 +87,7 @@ export function FacilityDialog({ target, onClose }) {
       onClose={onClose}
     >
       <div className="modal-body fac">
-        {loading && (
-          <p className="td-muted td-loading">
-            <Loader label="Loading from SAP" />
-            Loading from SAP…
-          </p>
-        )}
+        {loading && <Skeleton variant="form" rows={5} label="Loading the facility from SAP" />}
         {error && <LoadNote message={error} onRetry={load} />}
         {f && !loading && (
           <>
@@ -182,7 +177,11 @@ function OtherFlows({ rows, error }) {
   if (!rows)
     return section(
       "Other Flows",
-      <p className="td-muted">{error ? `The facility's flows could not be read from SAP: ${error}` : "Loading other flows…"}</p>,
+      error ? (
+        <p className="td-muted">{`The facility's flows could not be read from SAP: ${error}`}</p>
+      ) : (
+        <Skeleton variant="table" rows={3} cols={5} label="Loading the facility's other flows" />
+      ),
     );
   return section(
     "Other Flows",
@@ -246,13 +245,7 @@ function FacilityCashFlow({ companyCode, facility, drawdowns }) {
 
 /* The drawdowns made on the facility; each Drawdown No opens its deal. */
 function FacilityDrawdowns({ rows, currency, onDeal }) {
-  if (!rows)
-    return (
-      <p className="td-muted td-loading">
-        <Loader label="Loading drawdowns" />
-        Loading drawdowns…
-      </p>
-    );
+  if (!rows) return <Skeleton variant="table" rows={3} cols={5} label="Loading the facility's drawdowns" />;
   return section(
     "Drawdowns",
     <Table

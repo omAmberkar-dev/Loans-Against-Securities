@@ -38,6 +38,7 @@ import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { RemarksDialog } from "../components/RemarksDialog.jsx";
 import { Table } from "../components/Table.jsx";
+import { Skeleton } from "../components/Skeleton.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { DEFAULT_COMPANY_CODE } from "../utils/companyCode.js";
 import { date, num } from "../utils/format.js";
@@ -266,7 +267,12 @@ export function SalePage() {
             TPI could not be read ({list.tpiError}).
           </p>
         )}
-        <Table cols={cols} rows={shown.map((s) => ({ ...s, id: s.id }))} name="Sale requests" onRow={(s) => setOpen(s)} />
+        {/* The first read from SAP and TPI: the table's shape, not an empty table. */}
+        {list.requests === null ? (
+          <Skeleton variant="table" rows={6} cols={8} label="Reading the sale requests from SAP" />
+        ) : (
+          <Table cols={cols} rows={shown.map((s) => ({ ...s, id: s.id }))} name="Sale requests" onRow={(s) => setOpen(s)} />
+        )}
       </Panel>
       {open && (
         <SaleView

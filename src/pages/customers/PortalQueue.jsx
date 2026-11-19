@@ -18,6 +18,7 @@ import React, { useMemo, useState } from "react";
 import { AlertCircle, RefreshCw, Search } from "lucide-react";
 import { Illustration } from "../../components/Illustration.jsx";
 import { Loader } from "../../components/Loader.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import { STATUS_TABS, StatusTabs, inStatusTab } from "../../components/Tabs.jsx";
 import { LayoutToolbar, useTableLayout } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
@@ -94,10 +95,7 @@ export function PortalQueue({
 
         {rows === null ? (
           !error && (
-            <div className="cq-empty plain">
-              <Loader />
-              <span>Loading the {what} from the portal…</span>
-            </div>
+            <Skeleton variant="table" rows={6} cols={6} label={`Loading the ${what} from the portal`} />
           )
         ) : (
           <div className="cq-table-wrap">

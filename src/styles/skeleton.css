@@ -1,28 +1,63 @@
-/* Skeleton loaders (components/Skeleton.jsx): the shape of the data a card is waiting for. */
+/* Skeleton loaders (components/Skeleton.jsx, AppSkeleton.jsx): the shape of the data a card is waiting for.
+ *
+ * Motion (human, 2026-11-19: "smooth animation"):
+ *   wave    one soft highlight glides left to right across every bar on screen together (the gradient is
+ *           fixed to the viewport), rather than each bar flickering on its own
+ *   enter   the skeleton fades in after a short pause, so a quick read never flashes it; table rows and
+ *           cards follow one after another (--i, --k)
+ *   reveal  the data that replaces it fades in (.data-table)
+ * All of it stops under prefers-reduced-motion. */
 .skeleton {
-  --sk-base: color-mix(in srgb, var(--border-strong) 65%, var(--surface));
-  --sk-shine: color-mix(in srgb, var(--border-strong) 25%, var(--surface));
+  --sk-base: color-mix(in srgb, var(--border-strong) 55%, var(--surface));
+  --sk-shine: color-mix(in srgb, var(--border-strong) 18%, var(--surface));
   padding: var(--space-3) var(--space-5);
   min-width: 0;
+  animation: sk-enter 0.32s cubic-bezier(0.2, 0, 0, 1) 0.12s both;
 }
 .sk-bar {
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--sk-base) 25%, var(--sk-shine) 50%, var(--sk-base) 75%);
-  background-size: 300% 100%;
-  animation: sk-shimmer 1.4s ease-in-out infinite;
+  background-color: var(--sk-base, color-mix(in srgb, var(--border-strong) 55%, var(--surface)));
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    var(--sk-shine, color-mix(in srgb, var(--border-strong) 18%, var(--surface))) 50%,
+    transparent 70%
+  );
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  animation: sk-wave 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 .sk-lines .sk-bar + .sk-bar,
 .sk-lines > div > .sk-bar + .sk-bar {
   margin-top: 12px;
 }
-@keyframes sk-shimmer {
+@keyframes sk-wave {
   from {
-    background-position: 100% 0;
+    background-position: -100vw 0;
   }
   to {
-    background-position: 0 0;
+    background-position: 100vw 0;
+  }
+}
+@keyframes sk-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sk-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -37,6 +72,8 @@
   align-items: center;
   padding: 13px var(--space-3);
   border-bottom: 1px solid var(--divider);
+  animation: sk-enter 0.36s cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(0.14s + var(--i, 0) * 45ms);
 }
 .sk-row:last-child {
   border-bottom: 0;
@@ -50,7 +87,8 @@
 .sk-head .sk-bar {
   height: 10px;
   animation: none;
-  background: color-mix(in srgb, var(--border-strong) 80%, transparent);
+  background-image: none;
+  background-color: color-mix(in srgb, var(--border-strong) 75%, transparent);
 }
 
 /* form */
@@ -87,8 +125,132 @@
   color: var(--text-secondary);
 }
 
+/* The data that replaces a skeleton comes in softly. */
+.data-table {
+  animation: sk-reveal 0.28s ease-out both;
+}
+
+/* ── The application's shape while the workspace loads (AppSkeleton.jsx) ── */
+.sk-app {
+  --sk-base: color-mix(in srgb, var(--border-strong) 55%, var(--surface));
+  --sk-shine: color-mix(in srgb, var(--border-strong) 18%, var(--surface));
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--canvas, var(--surface-subtle));
+  animation: sk-reveal 0.4s ease-out both;
+}
+.sk-app-side {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px 16px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.sk-app-brand {
+  height: 28px;
+  width: 70%;
+  margin-bottom: 10px;
+  border-radius: 8px;
+}
+.sk-app-nav {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  gap: 10px;
+  animation: sk-enter 0.36s cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(0.1s + var(--k, 0) * 35ms);
+}
+.sk-app-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+.sk-app-main {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+.sk-app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 60px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.sk-app-head-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sk-app-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.sk-app-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 24px;
+}
+.sk-app-title {
+  width: 240px;
+  height: 20px;
+}
+.sk-app-sub {
+  width: 420px;
+  max-width: 80%;
+  height: 10px;
+  margin-bottom: 8px;
+}
+.sk-app-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.sk-app-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface);
+  animation: sk-enter 0.4s cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(0.16s + var(--k, 0) * 60ms);
+}
+.sk-app-figure {
+  width: 64%;
+  height: 22px;
+}
+.sk-app-table {
+  padding: 4px 0;
+  animation-delay: 0.4s;
+}
+@media (max-width: 900px) {
+  .sk-app {
+    grid-template-columns: 1fr;
+  }
+  .sk-app-side {
+    display: none;
+  }
+  .sk-app-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sk-bar {
+  .skeleton,
+  .sk-row,
+  .sk-bar,
+  .sk-app,
+  .sk-app-nav,
+  .sk-app-card,
+  .data-table {
     animation: none;
   }
 }

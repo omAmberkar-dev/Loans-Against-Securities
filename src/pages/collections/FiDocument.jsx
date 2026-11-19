@@ -7,7 +7,7 @@ import React, { useEffect, useState } from "react";
 import { getJournalEntry } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { date, num } from "../../utils/format.js";
 
@@ -52,7 +52,7 @@ export function FiDocumentDialog({ companyCode, document, fiscalYear, onClose })
   return (
     <Modal wide title={`FI Document ${unpad(document)}/${fiscalYear}`} subtitle={`Company code ${companyCode} · as SAP holds it`} onClose={onClose}>
       <div className="modal-body rf-body">
-        {state.loading && <Loader label="Reading the document from SAP…" />}
+        {state.loading && <Skeleton variant="table" rows={4} cols={6} label="Reading the document from SAP" />}
         {state.error && (
           <p className="rc-err" role="alert">
             {state.error}

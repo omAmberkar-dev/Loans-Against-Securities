@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { LoadNote } from "./LoadNote.jsx";
 import { getTrmDeal } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
-import { Loader } from "../../../components/Loader.jsx";
+import { Skeleton } from "../../../components/Skeleton.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
 import {
@@ -101,12 +101,7 @@ export function DealDialog({ target, onClose }) {
       onClose={onClose}
     >
       <div className="modal-body">
-        {loading && (
-          <p className="td-muted td-loading">
-            <Loader label="Loading from SAP" />
-            Loading from SAP…
-          </p>
-        )}
+        {loading && <Skeleton variant="form" rows={5} label="Loading the deal from SAP" />}
         {error && <LoadNote message={error} onRetry={load} />}
         {deal && !loading && (
           <div className="ftr">

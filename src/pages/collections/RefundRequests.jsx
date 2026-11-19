@@ -19,6 +19,7 @@ import { RemarksDialog } from "../../components/RemarksDialog.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useHotspots } from "./Prepayment.jsx";
 import { Table } from "../../components/Table.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import "./collections.css";
 import { date, dateTime, num } from "../../utils/format.js";
 
@@ -229,7 +230,12 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
           {note?.error || list.error}
         </p>
       )}
-      <Table cols={cols} rows={(list.requests || []).filter((r) => !statuses || statuses.includes(r.status))} name="Refund requests" onRow={(r) => setViewing(r)} />
+      {/* The first read: the table's shape, not an empty table. */}
+      {list.requests === null ? (
+        <Skeleton variant="table" rows={5} cols={7} label="Reading the refund requests" />
+      ) : (
+        <Table cols={cols} rows={(list.requests || []).filter((r) => !statuses || statuses.includes(r.status))} name="Refund requests" onRow={(r) => setViewing(r)} />
+      )}
       {viewing && (
         <RefundView
           request={viewing}

@@ -10,8 +10,9 @@
  * `label` is what is loading, announced to assistive technology (role="status", aria-busy) and
  * the only text unless `caption` adds a visible, muted line under the shape (what the wait is
  * for, when that helps: "Valuing at today's prices"). The bars are decorative (aria-hidden).
- * Colours come from the theme tokens, so light and dark need nothing extra; the shimmer stops
- * under prefers-reduced-motion (skeleton.css).
+ * Colours come from the theme tokens, so light and dark need nothing extra. Motion (skeleton.css; human,
+ * 2026-11-19): one soft wave across every bar, a delayed fade-in, rows following one another; all of it
+ * stops under prefers-reduced-motion.
  */
 import React from "react";
 import "../styles/skeleton.css";
@@ -53,7 +54,7 @@ export function Skeleton({ variant = "table", rows, cols, label = "Loading", cap
           {Array.from({ length: c }, (_, k) => bar(k, { width: `${[46, 58, 40, 52][k % 4]}%` }))}
         </div>
         {Array.from({ length: n }, (_, r) => (
-          <div key={r} className="sk-row" style={grid}>
+          <div key={r} className="sk-row" style={{ ...grid, "--i": r }}>
             {Array.from({ length: c }, (_, k) => bar(k, { width: widthOf(r, k) }))}
           </div>
         ))}

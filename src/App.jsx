@@ -12,6 +12,7 @@ import {
   signOut as endSession,
 } from "./api/endpoints.js";
 import { Splash } from "./components/Splash.jsx";
+import { AppSkeleton } from "./components/AppSkeleton.jsx";
 import { Tabs } from "./components/Tabs.jsx";
 import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
 import { workflowForms } from "./forms/workflowForms.js";
@@ -246,6 +247,8 @@ export function App() {
   if (checking) return <Splash step="Opening LAS Central…" />;
   if (!user) return <LoginPage onLogin={setUser} />;
   if (!sap.ready && !data) return <Splash step="Connecting to SAP through the relay…" />;
+  // The workspace being read: the app's own shape, shimmering (AppSkeleton); a failure, the splash with Retry.
+  if (!data && !error) return <AppSkeleton />;
   if (!data)
     return (
       <Splash

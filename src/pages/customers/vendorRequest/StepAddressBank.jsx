@@ -15,6 +15,7 @@ import { AutocompleteField, SelectField, Section, TextField } from "./controls.j
 import { newKey, shownEntries } from "../CustomerDocuments.jsx";
 import { formatFileSize } from "./formatters.js";
 import { pincodeStatusHint, usePincodeAutofill } from "./usePincodeAutofill.js";
+import { Skeleton } from "../../../components/Skeleton.jsx";
 
 /* `ids`: the PAN / GSTIN / Aadhaar checks (useIdentityChecks), which lock what they filled in. */
 export function AddressDetails({ form, ids }) {
@@ -278,7 +279,7 @@ function SupportingDocuments({ docs, missing = [] }) {
           </button>
         </div>
       ) : !docs.types ? (
-        <p className="vr-note">Loading the document types from SAP…</p>
+        <Skeleton variant="lines" rows={4} label="Loading the document types from SAP" />
       ) : !docs.types.length ? (
         <p className="vr-note">SAP lists no customer document types, so no documents can be attached.</p>
       ) : (

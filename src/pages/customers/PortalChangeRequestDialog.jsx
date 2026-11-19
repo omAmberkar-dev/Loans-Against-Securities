@@ -15,7 +15,7 @@ import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, RotateCcw, Send, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
-import { Loader } from "../../components/Loader.jsx";
+import { Skeleton } from "../../components/Skeleton.jsx";
 import { details, section } from "../../modals/details/detailsGrid.jsx";
 import { actOnPortalChangeRequest, getPortalChangeRequest } from "../../api/endpoints.js";
 import { PortalHistory, stamp } from "../applications/PortalLoanApplicationDialog.jsx";
@@ -145,11 +145,7 @@ export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
             </div>
           )}
           {!req ? (
-            !loadError && (
-              <p className="muted">
-                <Loader /> Loading the change request from the portal…
-              </p>
-            )
+            !loadError && <Skeleton variant="form" rows={4} label="Loading the change request from the portal" />
           ) : (
             <>
               {req.locked && (
