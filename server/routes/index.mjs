@@ -52,6 +52,7 @@ import {
 import {
   getCustomerDocument,
   getCustomerFinance,
+  getCustomerInvoices,
   getCustomerJourney,
   getCustomerLoanApplications,
   postCustomerLoanApplication,
@@ -161,6 +162,7 @@ export const routes = [
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
   { method: "GET", path: "/api/customer-portal/finance", handler: getCustomerFinance, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/invoices", handler: getCustomerInvoices, portalKey: true },
   { method: "GET", prefix: "/api/customer-portal/documents/", handler: getCustomerDocument, portalKey: true },
   // A customer's loan application: a T001 row (Status 01) in the maker's queue, and their own list
   // (human, 2026-11-16; integrations/portal-loan-applications.mjs). The POST is the portal's only SAP write.

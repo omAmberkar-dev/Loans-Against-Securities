@@ -15,6 +15,7 @@ import { sapCustomerRequestCommand } from "./customer-request-sap.controller.mjs
 import { checkPledgedForChecker, initiateAfterSave, initiateAfterSignature, initiationOutcome, pledgingPreflight } from "./pledging.controller.mjs";
 import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-addition.controller.mjs";
 import { portalDrawdownRefusal } from "../integrations/portal-drawdown-guard.mjs";
+import { announceCommand } from "../integrations/portal-events.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
@@ -188,6 +189,10 @@ export async function runCommand({ req, res, user: u }) {
   if (b.action === "proposalCreate" && pre?.lasSanction) result.id = `${pre.lasSanction.companyCode}/${pre.lasSanction.srNo}`;
   if (b.action === "drawdownRequest" && pre?.lasDrawdown) result.id = `${pre.lasDrawdown.companyCode}/${pre.lasDrawdown.srNo}`;
   if (b.action === "receiptSubmit" && pre?.receipts) result.id = pre.receipts.map((k) => `${k.companyCode}/${k.srNo}`).join(", ");
+  /* A receipt recorded, decided, corrected or allocated is told to the customer's portal at once
+     (portal-events.mjs, 2026-11-19): in the background, kept and retried by the outbox, and never
+     part of this command's outcome. */
+  void announceCommand({ action: b.action, s, pre, payload, by: u.username });
 
   /* A resubmission sets the application's SAP row back to pending (Status 01); the
      checker's Reject sets it to 03 and Return to 04, with the remarks when SAP has a field

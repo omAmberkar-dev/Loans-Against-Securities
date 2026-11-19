@@ -28,11 +28,13 @@ import { localStamp } from "../services/index.mjs";
 import { workspaceFromSap } from "../workspace/sap-workspace.mjs";
 import { invoiceFileName, productTypeName } from "./approval-mail.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
-import { gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./sap/allocation.mjs";
+import { ALLOCATION_SET, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./sap/allocation.mjs";
+import { dueRow } from "./customer-finance.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { POSTED } from "./sap/disbursement.mjs";
 import { LAS_DRAWDOWN_SET } from "./sap/drawdown.mjs";
+import { invoiceKeyOf, readInvoiceRegister } from "./sap/invoice-register.mjs";
 import { invoiceRows, lasDeals, latestActivity, readDealsFlows } from "./sap/invoice-report.mjs";
 import { sapStamp } from "./sap/loan-sanction.mjs";
 import { collateralRead, customerCollateral, NO_COLLATERAL, readSanctionRowsWithCollateral } from "./customer-collateral.mjs";
@@ -201,6 +203,27 @@ export function dealProgress(flows, types, today) {
 }
 
 /*
+ * Each posted flow's SAP invoice number and date, from the register (ZFS_LAS_WEB_T010, the service "lasInvoice"), so
+ * the customer sees the very reference the Invoicing screen and the invoice email carry (human, 2026-11-19: "maintain
+ * the same invoice reference"). A register that is not configured or cannot be read leaves the rows without a number,
+ * as before: the invoices still show, and the PDF says it has none.
+ */
+async function numberInvoices(rows, companyCode, portalId) {
+  const register = optionalService("lasInvoice");
+  if (!register || !rows.length) return;
+  const days = rows.map((r) => r.dueDate).sort();
+  try {
+    const held = await readInvoiceRegister(register, { companyCode, dueFrom: days[0], dueTo: days.at(-1) });
+    for (const r of rows) {
+      const row = held.get(invoiceKeyOf(r));
+      if (row) Object.assign(r, { invoiceNo: text(row.InvoiceNo), invoiceDate: text(row.InvoiceDate) });
+    }
+  } catch (e) {
+    console.error(`CUSTOMER_JOURNEY_INVOICE_NUMBERS_FAILED portal=${portalId}: ${e.message}`);
+  }
+}
+
+/*
  * The customer's loans as SAP holds them now: { partner, proposals, requests, deals, invoices }
  * where deals is the progress by deal and invoices the posted invoice groups ({ key, rows }), or
  * null when the flows could not be read (the sanctions and drawdowns still show).
@@ -237,6 +260,7 @@ export async function readCustomerLoans(portalId) {
       const flows = latestActivity(await readDealsFlows(sapService("trmFlowPost"), companyCode, [...mine.keys()]));
       for (const [deal, progress] of dealProgress(flows, types, today)) deals.set(`${companyCode}/${deal}`, progress);
       const posted = invoiceRows(flows, { deals: mine, types, gst: gstTypesOf(optionalService("lasAllocation")) }).filter((r) => r.invoiced);
+      await numberInvoices(posted, companyCode, portalId);
       invoices.push(...groupsOf(posted, invoiceKey));
     }
   } catch (e) {
@@ -293,17 +317,47 @@ const drawdownOf = (loans, r) => {
   };
 };
 
-const invoiceOf = ({ key, rows }) => {
+const paise = (v) => Math.round((Number(v) || 0) * 100);
+
+/*
+ * Where an invoice stands with the customer's dues (T008, `dues` as customer-finance.mjs dueRow gives them): paid
+ * (nothing left on any of its flows), overdue (something left past its date), partially paid, else issued. Matched
+ * by deal, flow type (a fee's GST flows too) and due date, never by amount. Without the dues, or with none matching
+ * (a fee the disbursement settled itself), it is simply issued: LAS says nothing it cannot read.
+ */
+export function invoiceStatus(rows, dues, today) {
+  if (!dues) return "issued";
+  const lines = dues.filter((d) =>
+    rows.some(
+      (r) =>
+        d.companyCode === text(r.companyCode) &&
+        unpadded(d.disbursementNo) === unpadded(r.disbursementNo) &&
+        [r.flowType, ...(r.gstFlows || []).map((g) => g.flowType)].includes(d.flowType) &&
+        (d.payDate === r.dueDate || d.dueDate === r.dueDate),
+    ),
+  );
+  if (!lines.length) return "issued";
+  const open = lines.filter((d) => paise(d.remaining) > 0);
+  if (!open.length) return "paid";
+  if (open.some((d) => d.dueDate && d.dueDate < today)) return "overdue";
+  return lines.some((d) => paise(d.remaining) < paise(d.flowAmount)) ? "partially_paid" : "issued";
+}
+
+const invoiceOf = ({ key, rows }, { dues = null, today = localStamp().date } = {}) => {
   const r0 = rows[0];
   const due = r0.kind === "Due";
   return {
     id: invoiceId(key),
+    // SAP's number for it (the register), the reference the customer's invoice email and PDF carry; "" until SAP has one.
+    invoiceNo: rows.map((r) => r.invoiceNo).find(Boolean) || "",
+    invoiceDate: rows.map((r) => r.invoiceDate).find(Boolean) || "",
     kind: due ? "Dues" : "Charges",
     title: due ? `Dues for ${monthLabel(r0.dueDate)}` : r0.flowName || "Charges",
     month: monthOf(r0.dueDate),
     dueDate: rows.map((r) => r.dueDate).sort().at(-1) || "",
     amount: totalOf(rows),
     currency: r0.currency || "INR",
+    status: invoiceStatus(rows, dues, today),
     sanctionNo: r0.sanctionNo,
     drawdownNo: r0.disbursementNo,
     hasDocument: true,
@@ -357,7 +411,7 @@ export async function customerJourney(portalId, deps = {}) {
   });
   const sanctions = loans.proposals.map((p) => ({ ...sanctionOf(loans, p), collateral: c.collateralOf(p) })).sort((a, b) => b.appliedOn.localeCompare(a.appliedOn));
   const drawdowns = loans.requests.map((r) => drawdownOf(loans, r)).sort((a, b) => b.requestedOn.localeCompare(a.requestedOn));
-  const invoices = (loans.invoices || []).map(invoiceOf).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  const invoices = (loans.invoices || []).map((g) => invoiceOf(g)).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
   return {
     onboarded: true,
     customerNo: loans.partner,
@@ -371,6 +425,27 @@ export async function customerJourney(portalId, deps = {}) {
     collateralAvailable: c.collateralAvailable,
     collateralRequests: c.collateralRequests,
   };
+}
+
+/*
+ * GET invoices: the customer's LAS invoices for the portal's Invoice screen (human, 2026-11-19): what the journey
+ * lists, with each one's payment status read from the dues. Lighter than the journey (no collateral, no memos);
+ * `statusAvailable` false says the dues could not be read, so every status is just "issued".
+ */
+export async function customerInvoices(portalId) {
+  const loans = await readCustomerLoans(portalId);
+  if (!loans) return { onboarded: false, invoices: [], invoicesAvailable: true, statusAvailable: true };
+  let dues = null;
+  if (loans.invoices?.length)
+    try {
+      const rows = await readAll(sapService("lasAllocation"), ALLOCATION_SET, "", "dues");
+      dues = rows.filter((r) => unpadded(r.Zcustomer) === loans.partner).map(dueRow);
+    } catch (e) {
+      console.error(`CUSTOMER_INVOICES_DUES_FAILED portal=${portalId}: ${e.message}`);
+    }
+  const today = localStamp().date;
+  const invoices = (loans.invoices || []).map((g) => invoiceOf(g, { dues, today })).sort((a, b) => b.dueDate.localeCompare(a.dueDate) || b.id.localeCompare(a.id));
+  return { onboarded: true, customerNo: loans.partner, invoices, invoicesAvailable: loans.invoices !== null, statusAvailable: !loans.invoices?.length || dues !== null };
 }
 
 export const DOCUMENT_KINDS = ["sanction", "drawdown", "invoice"];
@@ -405,7 +480,7 @@ export async function customerDocument(portalId, kind, id) {
     const c = await readCustomerDetails(sapService("bp"), loans.partner).catch(() => ({}));
     const bytes = invoicePdf({
       date: today,
-      invoiceNo: r0.invoiceNo || "",
+      invoiceNo: inv.rows.map((r) => r.invoiceNo).find(Boolean) || "",
       currency: r0.currency || "INR",
       customer: { ...c, partner: c.partner || loans.partner, name: c.name || r0.customerName },
       lines: invoiceLines(inv.rows),

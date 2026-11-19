@@ -552,7 +552,7 @@ test("a portal customer's shortfall notice is told to the portal once; one not s
   assert.equal(told.length, 1, "Run now again sends nothing more, so tells nothing more");
   const [e] = h.store().events;
   const { mail, notice, copy } = told[0];
-  assert.deepEqual(notice, { type: "email", source_key: `collateral-shortfall:${e.id}:${e.notifications[0].type}:2026-11-03`, sanction_no: "100442", sent_by: "LAS" });
+  assert.deepEqual(notice, { type: "collateral", source_key: `collateral-shortfall:${e.id}:${e.notifications[0].type}:2026-11-03`, sanction_no: "100442", sent_by: "LAS" });
   assert.deepEqual([mail.to, mail.subject, mail.externalId], ["finance@osprey.example.test", h.sent[0].subject, "PORTAL-84"]);
   assert.ok(copy.body.includes("Collateral Shortfall"), "the email's HTML as sent");
   assert.match(copy.summary, /Sanction 100442/);

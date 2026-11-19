@@ -143,19 +143,31 @@ async function notify(e, loan, v, type, ctx) {
   const missing = shortfallEmailMissing(fields).filter((f) => !["Company Name", "Contact Details"].includes(f) || !gaps.length);
   if (missing.length) reasons.push(`the notice would have no ${missing.join(", ")}`);
   const attempt = { id: randomUUID().slice(0, 8), type, recipient: email, attemptAt: now(), monitoringDate: date, runId, shortfall: v.shortfall, status: "", messageId: "", reason: "", error: "" };
+  let message = null;
+  if (!missing.length)
+    try {
+      message = shortfallEmail(fields);
+    } catch (err) {
+      reasons.push(`the notice could not be written: ${err.message}`);
+    }
   if (reasons.length) return recordNotice(e, { ...attempt, status: DELIVERY.notSent, reason: reasons.join("; ") }, v);
   try {
-    const message = shortfallEmail(fields);
     const sent = await (deps.send || sendMail)({ to: email, ...message });
     recordNotice(e, { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) }, v);
-    // A portal customer finds the notice in the portal's Notification Center too (never fails the run).
+  } catch (err) {
+    return recordNotice(e, { ...attempt, status: DELIVERY.failed, error: err.message }, v);
+  }
+  /* A portal customer finds the same notice in the portal's Notification Center too (type "collateral": it opens the sanction's
+     collateral on Loans & Sanctions), once the email is accepted: a notice not sent is not told (human, 2026-11-16), and an
+     accepted Initial notice is never owed again, so the key (event, notice type, day) is told once. Never fails the run. */
+  try {
     await (deps.pushPortal || pushPortalNotice)(
       { to: email, subject: message.subject, externalId, partner: loan.customerNo },
-      { type: "email", source_key: `collateral-shortfall:${e.id}:${type}:${date}`, sanction_no: loan.sanctionNo, sent_by: "LAS" },
+      { type: "collateral", source_key: `collateral-shortfall:${e.id}:${type}:${date}`, sanction_no: loan.sanctionNo, sent_by: "LAS" },
       emailCopy(message.html, `Collateral shortfall (${type}) on Sanction ${loan.sanctionNo}, valuation date ${v.valuationDate}.`),
     );
   } catch (err) {
-    recordNotice(e, { ...attempt, status: DELIVERY.failed, error: err.message }, v);
+    console.error(`PORTAL_SHORTFALL_NOTICE_FAILED ${e.id}: ${err.message}`);
   }
   return e;
 }

@@ -7,6 +7,8 @@
  *
  *   GET /api/customer-portal/journey?portalId=<vendor id>
  *   GET /api/customer-portal/documents/<sanction|drawdown|invoice>/<id>?portalId=<vendor id>
+ *   GET /api/customer-portal/invoices?portalId=<vendor id>  the customer's LAS invoices with SAP's invoice
+ *                                                            number and payment status (the Invoice screen)
  *   GET /api/customer-portal/finance?portalId=<vendor id>   facilities, drawdowns, dues, payments
  *                                                            and transactions (customer-finance.mjs)
  *   POST /api/customer-portal/loan-applications             the customer's loan application, made a
@@ -20,7 +22,7 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { createPortalLoanApplication, listPortalLoanApplications } from "../integrations/portal-loan-applications.mjs";
 import { customerFinance } from "../integrations/customer-finance.mjs";
-import { customerDocument, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
+import { customerDocument, customerInvoices, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
 import { DomainError } from "../services/index.mjs";
 import { portalReadFailure } from "../integrations/sap/client.mjs";
 
@@ -48,6 +50,12 @@ async function fromSap(portalId, read) {
 export async function getCustomerJourney({ res, url }) {
   const portalId = portalIdOf(url);
   return sendJson(res, 200, await fromSap(portalId, () => customerJourney(portalId)));
+}
+
+/* GET /api/customer-portal/invoices?portalId= */
+export async function getCustomerInvoices({ res, url }) {
+  const portalId = portalIdOf(url);
+  return sendJson(res, 200, await fromSap(portalId, () => customerInvoices(portalId)));
 }
 
 /* GET /api/customer-portal/finance?portalId= */

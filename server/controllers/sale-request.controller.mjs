@@ -57,6 +57,7 @@ import { buildTransferRequest, transferOf } from "../integrations/tpi-transfer.m
 import { readPledging } from "../integrations/tpi-pledging.mjs";
 import { keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
 import { DomainError, permissions } from "../services/index.mjs";
+import { announceSale } from "../integrations/portal-events.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
@@ -122,6 +123,8 @@ export async function postSaleRequest({ req, res, user }) {
   );
   if (open) throw new DomainError(`Sanction ${sale.sanctionNo || sale.srNo} already has an open sale request (${open.saleReqNo}, ${open.statusText}).`, 409);
   const saved = await createSaleRequest(service(), buildSaleRequestPayload(sale, user.username));
+  // The customer is told their collateral sale is initiated (portal-events.mjs): in the background, never part of this answer.
+  void announceSale("initiated", { ...sale, saleReqNo: saved.saleReqNo }, user.username);
   return sendJson(res, 200, { ok: true, request: saved, message: `Sale request ${saved.saleReqNo} sent to the checker.` });
 }
 
@@ -181,6 +184,7 @@ export async function postSaleApprove({ req, res, user }) {
     { Status: SALE_STATUS.transferInitiated, TargetDemat: holder.demat, TpiRef: text(record?.tpiRef) || `TPI-${saleReqNo}` },
     user.username,
   );
+  void announceSale("approved", sale, user.username);
   return sendJson(res, 200, { ok: true, message: `Sale request ${saleReqNo} approved and sent to TPI for the change of account holder (Transfer Initiated).` });
 }
 
@@ -196,6 +200,7 @@ export async function postSaleReject({ req, res, user }) {
   if (sale.createdBy && sale.createdBy === user.username) throw new DomainError("Maker and checker must be different users: you raised this sale.", 403);
   if (sale.status !== SALE_STATUS.raised) throw new DomainError(`Sale request ${saleReqNo} is ${sale.statusText}: only a Raised request can be rejected.`, 409);
   await updateSaleRequest(service(), companyCode, saleReqNo, { Status: SALE_STATUS.rejected, Remarks: remarks.slice(0, 255) }, user.username);
+  void announceSale("rejected", sale, user.username);
   return sendJson(res, 200, { ok: true, message: `Sale request ${saleReqNo} rejected.` });
 }
 
@@ -540,6 +545,7 @@ export async function postSaleSettle({ req, res, user }) {
     { Status: SALE_STATUS.settled, ...(receipt && { ReceiptSrNo: receipt.padStart(8, "0") }) },
     user.username,
   );
+  void announceSale("settled", sale, user.username);
   return sendJson(res, 200, {
     ok: true,
     message: `Sale request ${saleReqNo} settled. SAP collateral updated: ${done.join("; ") || "already done"}; sanction collateral value ${value.toFixed(2)}, max loan ${maxLoan.toFixed(2)}.`,
