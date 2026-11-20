@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageingByProduct, borrowerConcentration, collateralConcentration } from "../src/state/portfolioAnalytics.js";
+import { ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts, pledgedCollateral } from "../src/state/portfolioAnalytics.js";
 
 test("borrower concentration ranks active loans' principal by customer and keeps the top N", () => {
   const proposals = [
@@ -43,7 +43,7 @@ test("ageing by product puts each disbursement's outstanding principal in its bu
   const r = ageingByProduct(rows, byClass, (no) => (no === "11" || no === "12" ? "Term Loan" : ""));
   assert.deepEqual(r.columns, ["Standard", "SMA-1", "NPA"]);
   assert.deepEqual(r.products[0], { name: "Term Loan", cells: [100, 0, 30], total: 130 });
-  assert.equal(r.products[1].name, "Other");
+  assert.equal(r.products[1].name, "Unknown product");
   assert.deepEqual(r.totals, [105, 0, 30]);
 });
 
@@ -70,4 +70,32 @@ test("donut layout keeps a lower-half slice on its own side", () => {
   const [a, b] = donutLayout(rows, 100, { cy: 225, radius: 100, elbow: 22, height: 440, minGap: 36 });
   assert.equal(a.side, 1);
   assert.equal(b.side, -1);
+});
+
+test("pledged collateral sums the held facilities' lines, leaving out unsanctioned and closed ones", () => {
+  const line = (value) => ({ value });
+  const r = pledgedCollateral([
+    { agreement: true, stage: 80, collateralLines: [line(100), line(50)] },
+    { agreement: true, stage: 85, collateralLines: [line(25)] },
+    { agreement: true, stage: 90, collateralLines: [line(1e6)] },
+    { agreement: false, stage: 10, collateralLines: [line(1e6)] },
+  ]);
+  assert.deepEqual(r, { value: 175, lines: 3, facilities: 2 });
+});
+
+test("a disbursement's product comes from its drawdown, then from its sanction's drawdowns when they agree", () => {
+  const label = (code) => ({ "23A": "Term Loan", "23E": "Credit Line" })[code] || `Product type ${code}`;
+  const requests = [
+    { type: "Drawdown", sapInstrument: { number: "0000000011" }, sanctionNo: "100", terms: { productType: "23E" } },
+    { type: "Drawdown", sapInstrument: { number: "12" }, sanctionNo: "100", terms: { productType: "23E" } },
+    { type: "Drawdown", sapInstrument: { number: "21" }, sanctionNo: "200", terms: { productType: "23A" } },
+    { type: "Drawdown", sapInstrument: { number: "22" }, sanctionNo: "200", terms: { productType: "23Z" } },
+    { type: "Drawdown", sanctionNo: "300", terms: { productType: "23A" } }, // no deal yet: not a disbursement
+  ];
+  const productOf = drawdownProducts(requests, label);
+  assert.equal(productOf("11", {}), "Credit Line");
+  assert.equal(productOf("99", { sanctionNo: "0000100" }), "Credit Line"); // the sanction's drawdowns agree
+  assert.equal(productOf("98", { sanctionNo: "200" }), ""); // they differ: cannot tell
+  assert.equal(productOf("22", {}), "Product type 23Z");
+  assert.equal(productOf("97", { sanctionNo: "300" }), "");
 });

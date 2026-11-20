@@ -10,6 +10,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, money } from "../utils/format.js";
 import { SANCTION_COLLATERAL_TYPES } from "../forms/collateralMaster.js";
 import { overviewPortfolio, topPortfolioExposures } from "../state/portfolioExposure.js";
+import { pledgedCollateral } from "../state/portfolioAnalytics.js";
 import { AgeingByProduct, BorrowerConcentration, CollateralConcentration } from "./overview/OverviewAnalytics.jsx";
 export function OverviewPage() {
   const {
@@ -24,6 +25,11 @@ export function OverviewPage() {
   } = useWorkspace();
   const portfolio = overviewPortfolio(data);
   const awaitingValuation = portfolio.unvalued.size > 0;
+  /* The total collateral value pledged with us (human, 2026-11-19): today's market value of the pledged
+     holdings when LAS has it, otherwise the value SAP holds on the sanctioned collateral lines. */
+  const pledged = pledgedCollateral(data.proposals);
+  const marketValue = total("market");
+  const pledgedValue = marketValue || pledged.value;
   const exposures = topPortfolioExposures(data.proposals, data.valuations);
   // A facility with no pledged holdings is covered by its sanctioned collateral lines (portfolioExposure.js).
   const eligibleOf = (p, v) => portfolio.lineCover.get(p.id)?.maxLoan ?? v.eligible ?? 0;
@@ -54,8 +60,10 @@ export function OverviewPage() {
         )}
         {stat(
           "Pledged collateral",
-          awaitingValuation && !portfolio.market ? "Not valued" : compact(portfolio.market),
-          awaitingValuation ? "Current pledge values are unavailable" : "Across approved securities",
+          compact(pledgedValue),
+          pledged.lines
+            ? `${pledged.lines} securities across ${pledged.facilities} ${pledged.facilities === 1 ? "facility" : "facilities"}${marketValue ? "" : " · at sanction value"}`
+            : "No collateral pledged yet",
           ShieldCheck,
           "green",
         )}

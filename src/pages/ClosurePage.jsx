@@ -106,7 +106,8 @@ export function ClosurePage() {
     { key: "customerName", label: "Customer", render: (r) => [r.customer, r.customerName].filter(Boolean).join(" – ") || "—" },
     { key: "companyCode", label: "Company Code" },
     { key: "sanction", label: "Sanctioned Amount", amount: true, total: false, render: (r) => num(r.sanction) },
-    { key: "maturity", label: "Last Maturity", render: (r) => date(r.maturity), sortValue: (r) => r.maturity },
+    { key: "reason", label: "Ready Because" },
+    { key: "maturity", label: "Last Maturity", render: (r) => (r.maturity ? date(r.maturity) : "—"), sortValue: (r) => r.maturity || "" },
     { key: "daysPastMaturity", label: "Days Past Maturity", numeric: true, total: false },
     {
       key: "excess",
@@ -181,9 +182,6 @@ export function ClosurePage() {
             </Button>
           </div>
         </div>
-        <p className="panel-note rc-criteria-note">
-          For testing, the Key Date stands in for today: facilities whose loans all matured before it, with nothing outstanding in SAP, are listed.
-        </p>
         {state.loading && (
           <Skeleton variant="table" rows={4} label="Reading each facility's dues from SAP" />
         )}
@@ -202,8 +200,8 @@ export function ClosurePage() {
         title="Ready for Closure"
         subtitle={
           state.rows
-            ? `${rows.length} ${rows.length === 1 ? "facility" : "facilities"} past maturity with nothing outstanding${withExcess ? `, ${withExcess} with an excess to refund first` : ""}`
-            : "Facilities past maturity with nothing outstanding"
+            ? `${rows.length} ${rows.length === 1 ? "facility" : "facilities"} undrawn, fully closed or past maturity, with nothing outstanding${withExcess ? `, ${withExcess} with an excess to refund first` : ""}`
+            : "Facilities undrawn, fully closed or past maturity, with nothing outstanding"
         }
       >
         {/* Reading SAP the first time: the table's shape (human, 2026-11-19: skeletons across the app). */}

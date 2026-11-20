@@ -5,8 +5,10 @@
  *
  * A facility is the unit of closure, so a row is a facility. It is ready on the Key Date when
  *   - it is active (stage 80) and has no closure under way (a rejected one may be raised again);
- *   - it is past maturity: every one of its drawdown loans matured BEFORE the Key Date (the latest
- *     maturity is the facility's). A facility with no drawdowns goes by its sanction's end date;
+ *   - and ONE of these holds (human, 2026-11-19: closed and undrawn facilities are listed even before maturity):
+ *       no drawdowns   it has none at all, whatever its end date (an approved sanction never drawn);
+ *       all closed     every drawdown loan has nothing left to repay (principal 0), whatever its maturity;
+ *       matured        every drawdown loan matured BEFORE the Key Date (the latest maturity is the facility's);
  *   - nothing is outstanding on it: no dues, no principal, no flows ahead (services/closure-check.mjs).
  * A facility whose customer holds an excess is listed too, flagged: it cannot be closed until the
  * excess is refunded (utils/closure.js closureEligibility).
@@ -17,7 +19,8 @@
  *
  *   maturityOf(p, loans)                       → "YYYY-MM-DD" (the facility's last maturity, or "")
  *   closureCandidates({ proposals, loans, closures, keyDate })
- *                                              → [{ p, maturity }]  active, no open closure, matured before keyDate
+ *                                              → [{ p, maturity, reason }]  active, no open closure, and undrawn, all
+ *                                                drawdowns closed, or matured before keyDate
  *   readyRows(candidates, checkOf, keyDate)    → rows for the page; `checkOf(p)` is the dues check
  */
 import { isOpenClosure, closureOf } from "../../src/utils/closure.js";
@@ -31,19 +34,29 @@ export function maturityOf(p, loans = []) {
   return ends.length ? ends.reduce((a, b) => (a > b ? a : b)) : day(p.endDate);
 }
 
-/* Active facilities with no closure under way whose maturity is before the Key Date. */
+/* Why a facility is a candidate, or "" when it is not (yet): see the file's header. */
+export const REASON = { undrawn: "No drawdowns", closed: "All drawdowns closed", matured: "Past maturity" };
+export function candidacy(p, loans, keyDate) {
+  const own = loans.filter((l) => l.proposalId === p.id);
+  if (!own.length) return REASON.undrawn;
+  if (own.every((l) => paise(l.principal) <= 0)) return REASON.closed;
+  const maturity = maturityOf(p, loans);
+  return maturity && maturity < keyDate ? REASON.matured : "";
+}
+
+/* Active facilities with no closure under way that are undrawn, fully closed, or matured before the Key Date. */
 export function closureCandidates({ proposals = [], loans = [], closures = [], keyDate }) {
   return proposals
     .filter((p) => p.stage === 80 && !isOpenClosure(closureOf(p, closures)))
-    .map((p) => ({ p, maturity: maturityOf(p, loans) }))
-    .filter(({ maturity }) => maturity && maturity < keyDate);
+    .map((p) => ({ p, maturity: maturityOf(p, loans), reason: candidacy(p, loans, keyDate) }))
+    .filter(({ reason }) => reason);
 }
 
 /* The page's rows: candidates with nothing outstanding, the excess carried. A candidate whose dues
    could not be checked (`checkOf` gives nothing) is left out: never a guess. */
 export function readyRows(candidates, checkOf, keyDate) {
   const rows = [];
-  for (const { p, maturity } of candidates) {
+  for (const { p, maturity, reason } of candidates) {
     const check = checkOf(p);
     if (!check || paise(check.dues) > 0 || paise(check.principal) > 0 || check.futureFlows) continue;
     rows.push({
@@ -56,9 +69,10 @@ export function readyRows(candidates, checkOf, keyDate) {
       currency: p.currency,
       endDate: p.endDate,
       maturity,
-      daysPastMaturity: Math.max(0, Math.round((Date.parse(keyDate) - Date.parse(maturity)) / 86400000)),
+      reason,
+      daysPastMaturity: maturity ? Math.max(0, Math.round((Date.parse(keyDate) - Date.parse(maturity)) / 86400000)) : 0,
       excess: paise(check.excess) / 100,
     });
   }
-  return rows.sort((a, b) => a.maturity.localeCompare(b.maturity) || a.id.localeCompare(b.id));
+  return rows.sort((a, b) => (a.maturity || "").localeCompare(b.maturity || "") || a.id.localeCompare(b.id));
 }

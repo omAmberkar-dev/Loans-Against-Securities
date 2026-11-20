@@ -84,11 +84,39 @@ export function pdfDocument({ width = A4.width, height = A4.height } = {}) {
       const dx = align === "right" ? w : align === "center" ? w / 2 : 0;
       ops.push(`${rgb ? `${color(rgb)} rg ` : ""}BT /${font} ${size} Tf ${n2(x - dx)} ${Y(top)} Td (${esc(s)}) Tj ET${rgb ? " 0 0 0 rg" : ""}`);
     },
-    line(x1, top1, x2, top2, { width: lw = 0.6, rgb = [0.75, 0.75, 0.75] } = {}) {
-      ops.push(`${color(rgb)} RG ${n2(lw)} w ${n2(x1)} ${Y(top1)} m ${n2(x2)} ${Y(top2)} l S`);
+    line(x1, top1, x2, top2, { width: lw = 0.6, rgb = [0.75, 0.75, 0.75], dash = null } = {}) {
+      ops.push(`${color(rgb)} RG ${n2(lw)} w ${dash ? `[${dash.map(n2).join(" ")}] 0 d ` : ""}${n2(x1)} ${Y(top1)} m ${n2(x2)} ${Y(top2)} l S${dash ? " [] 0 d" : ""}`);
     },
     rect(x, top, w, h, rgb) {
       ops.push(`${color(rgb)} rg ${n2(x)} ${Y(top + h)} ${n2(w)} ${n2(h)} re f 0 0 0 rg`);
+    },
+    /* A rectangle with rounded corners, filled (`fill`), outlined (`stroke`) or both. */
+    roundRect(x, top, w, h, r, { fill = null, stroke = null, lw = 0.6 } = {}) {
+      r = Math.min(r, w / 2, h / 2);
+      const k = 0.5523 * r,
+        x2 = x + w,
+        y1 = height - top,
+        y2 = height - top - h;
+      const path =
+        `${n2(x + r)} ${n2(y1)} m ${n2(x2 - r)} ${n2(y1)} l ` +
+        `${n2(x2 - r + k)} ${n2(y1)} ${n2(x2)} ${n2(y1 - r + k)} ${n2(x2)} ${n2(y1 - r)} c ${n2(x2)} ${n2(y2 + r)} l ` +
+        `${n2(x2)} ${n2(y2 + r - k)} ${n2(x2 - r + k)} ${n2(y2)} ${n2(x2 - r)} ${n2(y2)} c ${n2(x + r)} ${n2(y2)} l ` +
+        `${n2(x + r - k)} ${n2(y2)} ${n2(x)} ${n2(y2 + r - k)} ${n2(x)} ${n2(y2 + r)} c ${n2(x)} ${n2(y1 - r)} l ` +
+        `${n2(x)} ${n2(y1 - r + k)} ${n2(x + r - k)} ${n2(y1)} ${n2(x + r)} ${n2(y1)} c h`;
+      const paint = fill && stroke ? "B" : fill ? "f" : "S";
+      ops.push(`${fill ? `${color(fill)} rg ` : ""}${stroke ? `${color(stroke)} RG ${n2(lw)} w ` : ""}${path} ${paint}${fill ? " 0 0 0 rg" : ""}`);
+    },
+    /* A circle centred at (cx, top), filled and/or outlined. */
+    circle(cx, top, r, { fill = null, stroke = null, lw = 0.6 } = {}) {
+      const k = 0.5523 * r,
+        cy = height - top;
+      const path =
+        `${n2(cx + r)} ${n2(cy)} m ${n2(cx + r)} ${n2(cy + k)} ${n2(cx + k)} ${n2(cy + r)} ${n2(cx)} ${n2(cy + r)} c ` +
+        `${n2(cx - k)} ${n2(cy + r)} ${n2(cx - r)} ${n2(cy + k)} ${n2(cx - r)} ${n2(cy)} c ` +
+        `${n2(cx - r)} ${n2(cy - k)} ${n2(cx - k)} ${n2(cy - r)} ${n2(cx)} ${n2(cy - r)} c ` +
+        `${n2(cx + k)} ${n2(cy - r)} ${n2(cx + r)} ${n2(cy - k)} ${n2(cx + r)} ${n2(cy)} c h`;
+      const paint = fill && stroke ? "B" : fill ? "f" : "S";
+      ops.push(`${fill ? `${color(fill)} rg ` : ""}${stroke ? `${color(stroke)} RG ${n2(lw)} w ` : ""}${path} ${paint}${fill ? " 0 0 0 rg" : ""}`);
     },
     /* A box with round ends (the logo's bars): a rectangle between two circles. */
     pill(x, top, w, h, rgb) {

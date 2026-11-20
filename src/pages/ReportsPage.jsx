@@ -22,6 +22,7 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
 import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
+import { StatementOfAccount } from "./reports/StatementOfAccount.jsx";
 import { applicationId } from "../utils/display.js";
 import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
 import { CollateralListReport, DrawdownListReport, SanctionListReport } from "./reports/SapLists.jsx";
@@ -606,6 +607,8 @@ export function Reports({
  */
 const REPORTS = [
   { id: "dpd", title: "DPD Report", description: "Monitor overdue instalments and days past due.", icon: CalendarClock, tone: "red" },
+  // Every dated entry of a facility over a period, with the balance after each (human, 2026-11-19).
+  { id: "statement", title: "Statement of Account", description: "Review a facility's dues, receipts, charges and balance, entry by entry.", icon: FileText, tone: "navy", Screen: StatementOfAccount },
   { id: "collateral-list", title: "Collateral List", description: "View and track pledged collateral details.", icon: Layers, tone: "green", Screen: CollateralListReport },
   { id: "sanction-list", title: "Sanction List", description: "View approved loan sanctions and facility details.", icon: FileCheck2, tone: "blue", Screen: SanctionListReport },
   { id: "drawdown-list", title: "Drawdown List", description: "View loan disbursement transactions.", icon: Banknote, tone: "navy", Screen: DrawdownListReport },

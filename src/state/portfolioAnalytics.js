@@ -46,10 +46,25 @@ export function borrowerConcentration(loans, proposals, nameOf, limit = 10) {
   );
 }
 
+/* Facilities whose collateral is held: sanctioned (SAP Status 02), and not yet Closed (stage 90). */
+const holdsCollateral = (p) => p.agreement && p.stage !== 90;
+
+/* The collateral value pledged with us: every collateral line of those facilities, at the value SAP
+   holds on the line (quantity × unit value). `lines` counts the securities, `facilities` the facilities. */
+export function pledgedCollateral(proposals) {
+  const held = proposals.filter(holdsCollateral);
+  const lines = held.flatMap((p) => p.collateralLines || []);
+  return {
+    value: rupees(lines.reduce((s, l) => s + (Number(l.value) || 0), 0)),
+    lines: lines.length,
+    facilities: held.filter((p) => (p.collateralLines || []).length).length,
+  };
+}
+
 export function collateralConcentration(proposals, limit = 10) {
   return rank(
     proposals
-      .filter((p) => p.agreement)
+      .filter(holdsCollateral)
       .flatMap((p) => p.collateralLines || [])
       .map((l) => ({ key: l.securityClass || l.isin || l.name, name: l.name || l.securityClass, value: Number(l.value) || 0 })),
     limit,
@@ -58,7 +73,7 @@ export function collateralConcentration(proposals, limit = 10) {
 
 /*
  * `rows`: the DPD report's rows; `analysis.byClass` supplies the buckets in the policy's order.
- * `productOf(disbursementNo)` names the product of a disbursement ("" when LAS does not hold it).
+ * `productOf(disbursementNo, row)` names the product of a disbursement ("" when LAS cannot tell).
  * Returns { columns, products: [{ name, cells: [outstanding per bucket], total }], totals }.
  */
 export function ageingByProduct(rows, byClass, productOf) {
@@ -66,7 +81,7 @@ export function ageingByProduct(rows, byClass, productOf) {
   const index = new Map(byClass.map((b, i) => [b.classification, i]));
   const products = new Map();
   for (const r of rows) {
-    const name = productOf(unpadded(r.disbursementNo)) || "Other";
+    const name = productOf(unpadded(r.disbursementNo), r) || "Unknown product";
     const row = products.get(name) ?? { name, cells: columns.map(() => 0), total: 0 };
     const i = index.get(r.classification ?? "") ?? columns.length - 1;
     const v = Number(r.principal) || 0;
@@ -76,4 +91,23 @@ export function ageingByProduct(rows, byClass, productOf) {
   }
   const list = [...products.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   return { columns, products: list, totals: columns.map((_, i) => rupees(list.reduce((s, p) => s + p.cells[i], 0))) };
+}
+
+/*
+ * Which product each disbursement is, from the drawdown requests: by its TRM deal number, and,
+ * when no drawdown holds that deal, by the sanction's drawdowns when they all share one product.
+ * `labelOfCode(productType)` names a TRM product type; the caller decides what a blank or an
+ * unknown code reads as. Returns `productOf(dealNo, row)`, "" when it cannot tell.
+ */
+export function drawdownProducts(requests, labelOfCode) {
+  const byDeal = new Map(),
+    bySanction = new Map();
+  for (const q of requests) {
+    if (q.type !== "Drawdown" || !q.sapInstrument?.number) continue;
+    const label = labelOfCode(text(q.terms?.productType));
+    byDeal.set(unpadded(q.sapInstrument.number), label);
+    const sanction = unpadded(q.sanctionNo);
+    if (sanction) bySanction.set(sanction, bySanction.has(sanction) && bySanction.get(sanction) !== label ? "" : label);
+  }
+  return (deal, row) => byDeal.get(unpadded(deal)) || bySanction.get(unpadded(row?.sanctionNo)) || "";
 }

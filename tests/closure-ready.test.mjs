@@ -7,7 +7,7 @@ import { closureCandidates, maturityOf, readyRows } from "../server/services/clo
  * closure under way, every loan matured before the Key Date, nothing outstanding; an excess flagged.
  */
 const fac = (id, over = {}) => ({ id, stage: 80, sanctionNo: `0000${id}`, companyCode: "9990", partner: "0700000001", partnerDesc: "Acme", sanction: 100000, currency: "INR", endDate: "3500-01-01", ...over });
-const loan = (proposalId, maturity) => ({ proposalId, maturity });
+const loan = (proposalId, maturity, principal = 1000) => ({ proposalId, maturity, principal });
 const clear = { dues: 0, principal: 0, excess: 0, futureFlows: false };
 
 test("a facility's maturity is its latest loan's, else its sanction's end date", () => {
@@ -32,13 +32,24 @@ test("a facility whose earlier closure was rejected is a candidate again", () =>
   assert.equal(closureCandidates({ proposals, loans, closures, keyDate: "2026-11-17" }).length, 1);
 });
 
-test("a facility with no drawdowns goes by its sanction end date: listed only once the Key Date is after it", () => {
+test("a facility with no drawdowns is listed whatever its end date, before maturity too (human, 2026-11-19)", () => {
   const proposals = [fac("A", { endDate: "2026-06-30" }), fac("B")];
-  const idsOn = (keyDate) => closureCandidates({ proposals, loans: [], closures: [], keyDate }).map(({ p }) => p.id);
-  assert.deepEqual(idsOn("2026-11-17"), ["A"]);
-  // B's end date is far ahead (a placeholder): it lists for a Key Date beyond it, and not before.
-  assert.deepEqual(idsOn("3500-01-01"), ["A"]);
-  assert.deepEqual(idsOn("3500-01-02"), ["A", "B"]);
+  const found = closureCandidates({ proposals, loans: [], closures: [], keyDate: "2026-01-01" });
+  assert.deepEqual(found.map(({ p }) => p.id), ["A", "B"]);
+  assert.ok(found.every((c) => c.reason === "No drawdowns"));
+});
+
+test("a facility whose every drawdown is closed (nothing left to repay) is listed before maturity", () => {
+  const proposals = [fac("A"), fac("B"), fac("C")];
+  const loans = [loan("A", "2030-01-01", 0), loan("A", "2031-01-01", 0), loan("B", "2030-01-01", 0), loan("B", "2031-01-01", 500), loan("C", "2030-01-01", 700)];
+  const found = closureCandidates({ proposals, loans, closures: [], keyDate: "2026-11-17" });
+  // B still owes on one loan and has not matured; C owes and has not matured.
+  assert.deepEqual(found.map((c) => [c.p.id, c.reason]), [["A", "All drawdowns closed"]]);
+});
+
+test("a matured facility with principal left is still listed as past maturity", () => {
+  const found = closureCandidates({ proposals: [fac("A")], loans: [loan("A", "2026-01-01", 900)], closures: [], keyDate: "2026-11-17" });
+  assert.deepEqual(found.map((c) => c.reason), ["Past maturity"]);
 });
 
 test("only a candidate with nothing outstanding is listed; an excess is carried, not hidden", () => {

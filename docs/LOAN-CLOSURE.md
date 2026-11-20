@@ -47,9 +47,10 @@ maker need not open each one. `GET /api/closure/ready?keyDate=` works the list o
 (`services/closure-ready.mjs`, `readClosureReady` in `sap/loan-closure.mjs`). A row is a facility, listed when:
 
 - it is Active with no closure under way (one that was rejected may be raised again);
-- it is **past maturity**: every drawdown loan of it matured *before* the **Key Date** (its last maturity is the
-  facility's). A facility with no drawdowns goes by its sanction's end date, so one with a far-future
-  placeholder end date is listed only for a Key Date after that date (no date is special-cased);
+- one of these holds (human, 2026-11-19), and the column **Ready Because** says which: it has **no drawdowns** at
+  all (listed whatever its end date, even before maturity); **every drawdown is closed** (nothing left to repay on
+  any loan, even before maturity); or it is **past maturity**: every drawdown loan of it matured *before* the
+  **Key Date** (its last maturity is the facility's);
 - nothing is outstanding in SAP (the same test as above: no dues, no principal, nothing ahead).
 
 A facility whose customer holds an **excess** is listed too, highlighted with an Excess badge; its button is off

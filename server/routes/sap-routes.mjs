@@ -28,6 +28,7 @@ import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
+import { getAccountStatement } from "../controllers/account-statement.controller.mjs";
 import { getInvoiceReport, getTreasuryFlows, postInvoice, getJournalEntry, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
   getAllocationBook,
@@ -73,6 +74,8 @@ export const sapRoutes = [
   { method: "POST", path: "/api/pledging/initiate", handler: postPledgingInitiate },
   // Reports & audit: DPD / Ageing report, generated read-only from SAP dues.
   { method: "GET", path: "/api/reports/dpd", handler: getDpdReport },
+  // Reports & audit: the Statement of Account of a facility over a period (account-statement.controller.mjs).
+  { method: "GET", path: "/api/reports/statement", handler: getAccountStatement },
   // Loan Closure: what a facility owes and the customer holds on it, read-only (closure.controller.mjs).
   { method: "GET", path: "/api/closure/check", handler: getClosureCheck },
   // The facilities ready for closure on a Key Date (the Loan Closure page).

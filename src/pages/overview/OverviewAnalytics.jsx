@@ -14,9 +14,9 @@ import { getDpdReport } from "../../api/endpoints.js";
 import { Panel } from "../../components/Panel.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { donutLayout } from "../../state/donutLayout.js";
-import { ageingByProduct, borrowerConcentration, collateralConcentration } from "../../state/portfolioAnalytics.js";
+import { ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts } from "../../state/portfolioAnalytics.js";
 import { compact, localDay } from "../../utils/format.js";
-import { productOfDrawdownType } from "../../utils/productTypes.js";
+import { DRAWDOWN_PRODUCT_TYPE_CODE, productOfDrawdownType } from "../../utils/productTypes.js";
 import "../../styles/overview-analytics.css";
 import { Skeleton } from "../../components/Skeleton.jsx";
 
@@ -149,16 +149,16 @@ export function AgeingByProduct() {
       live = false;
     };
   }, []);
-  const productByDeal = useMemo(() => {
-    const m = new Map();
-    for (const q of data.requests)
-      if (q.type === "Drawdown" && q.sapInstrument?.number) m.set(unpadded(q.sapInstrument.number), productOfDrawdownType(q.terms?.productType)?.label || "");
-    return m;
-  }, [data.requests]);
-  const grid = useMemo(
-    () => (run.report ? ageingByProduct(run.report.rows, run.report.analysis.byClass, (no) => productByDeal.get(no)) : null),
-    [run.report, productByDeal],
+  // A drawdown with no product type recorded is a Term Loan (23A), as everywhere else in LAS; a code LAS
+  // does not know is shown as it is.
+  const productOf = useMemo(
+    () =>
+      drawdownProducts(data.requests, (code) =>
+        code ? productOfDrawdownType(code)?.label || `Product type ${code}` : productOfDrawdownType(DRAWDOWN_PRODUCT_TYPE_CODE)?.label || "Term Loan",
+      ),
+    [data.requests],
   );
+  const grid = useMemo(() => (run.report ? ageingByProduct(run.report.rows, run.report.analysis.byClass, productOf) : null), [run.report, productOf]);
   // Current dues and overdue buckets are shaded on their own scales: a large Standard book must not wash out a small NPA.
   const max = Math.max(1, ...(grid?.products.flatMap((p) => p.cells.slice(1)) ?? []));
   const maxCurrent = Math.max(1, ...(grid?.products.map((p) => p.cells[0]) ?? []));

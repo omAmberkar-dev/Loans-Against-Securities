@@ -138,6 +138,9 @@ export const getCustomerDetails = (partner, { identity = false } = {}) =>
 // One TRM product type's name (ZFS_SD_TRMMASTER), for the Sanction Memo.
 export const getProductType = (code) => request(`/sap/product-type?${new URLSearchParams({ code })}`);
 // Reports & audit: the DPD / Ageing Report (key date required; ranges optional).
+// The Statement of Account of a sanctioned facility over a period (Reports & audit).
+export const getAccountStatement = ({ sanction, from, to }) =>
+  request(`/reports/statement?${new URLSearchParams({ sanction, from, to })}`);
 export const getDpdReport = ({ keyDate, customer = "", disbursement = "", testRun = true }) =>
   request(`/reports/dpd?${new URLSearchParams({ keyDate, customer, disbursement, testRun: String(testRun) })}`);
 // Postings to SAP (checker only), each a test run unless testRun is false: a TRM deal's
