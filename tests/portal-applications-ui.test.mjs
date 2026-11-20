@@ -194,7 +194,7 @@ test("the maker fills in the empty Demat and Bank fields; Submit waits for them;
   assert.equal(field("Branch").readOnly, false);
   assert.equal(field("DP ID").readOnly, false);
   assert.ok(submit().disabled, "Submit is held while the Demat and Bank details are missing");
-  assert.match(ui.dialog().textContent, /Complete .*Bank.*to submit this application/);
+  assert.doesNotMatch(ui.dialog().textContent, /to submit this application/);
 
   const type = (el, value) => {
     Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, "value").set.call(el, value);

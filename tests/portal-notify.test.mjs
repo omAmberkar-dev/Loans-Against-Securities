@@ -582,6 +582,80 @@ test("a refund emailed to a portal customer: one notice with the email as sent a
   assert.equal(mail.refundNotice({ receipts: [] }), null, "no receipt, no notice");
 });
 
+/* The approved refund as the portal's Refund screen keeps it (2026-11-20): keyed by the refund request's id, with its record. */
+const approvedRefund = {
+  date: "2026-11-20",
+  requestId: "RF-1A2B3C4D",
+  approvedAt: "2026-11-20T09:30:00.000Z",
+  customerNo: "700000121",
+  customerName: "Acme Infra Limited",
+  companyCode: "1000",
+  receipts: [
+    { documentNo: "1400000001/2026", receiptNo: "R-901", receiptDate: "2026-11-10", utrNo: "UTR1", sanctionNo: "100451", disbursementNo: "70000001", receiptAmount: 5000, keptForDues: 4000, refundAmount: 600, balanceAfter: 400 },
+    { documentNo: "1400000001/2026", receiptNo: "R-902", receiptDate: "2026-11-11", utrNo: "UTR2", sanctionNo: "100451", disbursementNo: "70000001", receiptAmount: 900, keptForDues: 500, refundAmount: 400, balanceAfter: 0 },
+  ],
+  refundAmount: 1000,
+  currency: "INR",
+  refundedBy: "checker",
+};
+
+test("an approved refund is a refund notice keyed by its request id, with the record, its PDF and the email", async () => {
+  await reset();
+  const m = await mail.customerMail(() => mail.mailRefund({ refund: approvedRefund }, { bp }), undefined, mail.refundNotice(approvedRefund, "checker"));
+  assert.equal(m.sent, true);
+  assert.deepEqual(m.portal, { pushed: true });
+  const { sent_at, body, attachments, refund, ...rest } = pushes()[0].body;
+  assert.match(body, /Refund of ₹1,000.00 from 2 receipts/);
+  assertPdfs(attachments, [rest.attachment]);
+  assert.equal(rest.type, "refund");
+  assert.equal(rest.source_key, "refund:1000-RF-1A2B3C4D");
+  assert.equal(rest.application_ref, "RF-1A2B3C4D");
+  assert.deepEqual(refund, {
+    ref: "RF-1A2B3C4D",
+    amount: 1000,
+    currency: "INR",
+    date: "2026-11-20",
+    approved_at: "2026-11-20T09:30:00.000Z",
+    sanction_nos: ["100451"],
+    drawdown_nos: ["70000001"],
+    receipts: [
+      { receiptNo: "R-901", receiptDate: "2026-11-10", utrNo: "UTR1", sanctionNo: "100451", disbursementNo: "70000001", receiptAmount: 5000, keptForDues: 4000, refundAmount: 600 },
+      { receiptNo: "R-902", receiptDate: "2026-11-11", utrNo: "UTR2", sanctionNo: "100451", disbursementNo: "70000001", receiptAmount: 900, keptForDues: 500, refundAmount: 400 },
+    ],
+  });
+  assert.equal(JSON.stringify(refund).includes("1400000001"), false, "SAP's FI document never goes to the customer");
+  assert.equal(JSON.stringify(refund).includes("checker"), false, "who approved never goes to the customer");
+  // The same approval told again is the portal's duplicate: the key is the request's, not the day's.
+  const again = mail.refundNotice({ ...approvedRefund, date: "2026-11-21" }, "checker");
+  assert.equal(again.source_key, "refund:1000-RF-1A2B3C4D");
+  // Another request for the same receipt on the same day is a refund of its own.
+  assert.notEqual(mail.refundNotice({ ...approvedRefund, requestId: "RF-FFFF0000" }).source_key, again.source_key);
+});
+
+test("a refund whose email failed still reaches the portal, without the email's body, and the answer says it was not emailed", async () => {
+  await reset();
+  const copy = mail.emailCopy("<p>Refund</p>", "Refund of ₹1,000.00 from 2 receipts. The Refund Details are attached.", [
+    { filename: "Refund_Details_700000121_2026-11-20.pdf", contentType: "application/pdf", content: Buffer.from("%PDF-1.4 refund") },
+  ]);
+  const failed = { to: "finance@acme.example", toFromSap: false, attachment: "Refund_Details_700000121_2026-11-20.pdf", subject: "Refund from 2 receipts – Refund Details attached", partner: "700000121", externalId: "PORTAL-84", emailFailed: "SMTP down" };
+  Object.defineProperty(failed, "portalCopy", { value: copy, enumerable: false });
+  const m = await quiet(() => mail.customerMail(async () => failed, undefined, mail.refundNotice(approvedRefund, "checker")));
+  assert.equal(m.sent, false);
+  assert.match(m.error, /SMTP down/);
+  assert.deepEqual(m.portal, { pushed: true });
+  const body = pushes()[0].body;
+  assert.equal(body.type, "refund");
+  assert.equal(body.body, undefined, "the email was never sent: nothing to show as its content");
+  assert.equal(body.sent_to, undefined, "and no address is claimed as emailed");
+  assert.equal(body.attachments.length, 1, "the PDF still goes");
+  // A failed email that is not a refund (no emailFailed) is still the plain failure, nothing pushed.
+  await reset();
+  const plain = await quiet(() => mail.customerMail(async () => { throw new Error("SMTP down"); }, undefined, mail.refundNotice(approvedRefund)));
+  assert.equal(plain.sent, false);
+  assert.equal(plain.portal, undefined);
+  assert.equal(pushes().length, 0);
+});
+
 test("each invoice notice takes its own PDF; files over the portal's limits are left out, the notice still goes", () => {
   const a = { filename: "A.pdf", contentType: "application/pdf", content: Buffer.from("%PDF-a") };
   const b = { filename: "B.pdf", contentType: "application/pdf", content: Buffer.from("%PDF-b") };

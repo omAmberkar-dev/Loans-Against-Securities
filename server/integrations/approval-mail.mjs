@@ -514,6 +514,7 @@ export async function pushPortalNotice(mail, notice, copy = mail?.portalCopy) {
             drawdown_no: n.drawdown_no,
             doc_kind: n.doc_kind,
             doc_id: n.doc_id,
+            refund: n.refund,
             attachment: n.attachment ?? mail.attachment,
             sent_at: sentAt,
             sent_by: n.sent_by,
@@ -566,15 +567,31 @@ export async function mailRefund({ refund }, { bp }) {
   });
   const subject = `Refund from ${several ? `${receipts.length} receipts` : `receipt ${nos}`} – Refund Details attached`;
   const details = pdf(refundPdf(m), refundFileName(m));
-  const sent = await sendMail({
-    to: to.email,
-    subject,
-    html,
-    text,
-    attachments: [logo, details],
-  });
+  // The refund is already in SAP: a mailbox that fails must not hide it from a portal customer (customerMail, emailFailed).
+  let sent = {};
+  let emailFailed;
+  try {
+    sent = await sendMail({
+      to: to.email,
+      subject,
+      html,
+      text,
+      attachments: [logo, details],
+    });
+  } catch (e) {
+    emailFailed = e.message || String(e);
+  }
   return withCopy(
-    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: refundFileName(m), subject, partner: to.partner, externalId: to.externalId },
+    {
+      ...sent,
+      to: to.email || sent.to,
+      toFromSap: emailFailed ? false : to.fromSap,
+      attachment: refundFileName(m),
+      subject,
+      partner: to.partner,
+      externalId: to.externalId,
+      ...(emailFailed && { emailFailed }),
+    },
     html,
     `Refund of ${money(m.refundAmount, m.currency || "INR")} from ${several ? `${receipts.length} receipts` : `receipt ${nos}`}. The Refund Details are attached.`,
     [details],
@@ -589,11 +606,39 @@ export function refundNotice(refund, sentBy) {
   if (!nos.length) return null;
   const sanctions = [...new Set(receipts.map((x) => String(x.sanctionNo ?? "").trim()).filter(Boolean))];
   const drawdowns = [...new Set(receipts.map((x) => String(x.disbursementNo ?? "").trim()).filter(Boolean))];
+  const cc = String(refund.companyCode ?? "").trim();
+  // The refund request's id (RF-xxxx, refund-requests.controller.mjs): one approved refund, one notice, one portal record, whatever
+  // else it shares with another refund (the same receipt part-refunded twice on a day). Without it (an older caller) the notice is
+  // the plain email it was, keyed by receipts and date.
+  const ref = String(refund.requestId ?? "").trim();
   return {
-    type: "email",
-    source_key: portalSourceKey(`refund:${String(refund.companyCode ?? "").trim()}-${nos.join("-")}:${refund.date || ""}`),
+    type: ref ? "refund" : "email",
+    source_key: portalSourceKey(ref ? `refund:${cc}-${ref}` : `refund:${cc}-${nos.join("-")}:${refund.date || ""}`),
     ...(sanctions.length === 1 && { sanction_no: sanctions[0] }),
     ...(drawdowns.length === 1 && { drawdown_no: drawdowns[0] }),
+    ...(ref && {
+      application_ref: ref,
+      // The Refund screen's record (portal customer_refund): the receipts' own figures; SAP's FI document and who approved never go.
+      refund: {
+        ref,
+        amount: refund.refundAmount,
+        currency: refund.currency || "INR",
+        date: refund.date,
+        approved_at: refund.approvedAt || new Date().toISOString(),
+        sanction_nos: sanctions,
+        drawdown_nos: drawdowns,
+        receipts: receipts.map((x) => ({
+          receiptNo: x.receiptNo,
+          receiptDate: x.receiptDate,
+          utrNo: x.utrNo,
+          sanctionNo: x.sanctionNo,
+          disbursementNo: x.disbursementNo,
+          receiptAmount: x.receiptAmount,
+          keptForDues: x.keptForDues,
+          refundAmount: x.refundAmount,
+        })),
+      },
+    }),
     ...(sentBy && { sent_by: sentBy }),
   };
 }
@@ -659,6 +704,14 @@ export async function customerMail(send, ms = 30000, notice) {
   } catch (e) {
     console.error(`CUSTOMER_MAIL_FAILED: ${e.message}`);
     return { sent: false, error: e.message, mode: mailMode() };
+  }
+  // An email that failed after the approval went through (emailFailed, mailRefund): the portal is still told, without the email's
+  // body (it was never sent), so the customer finds the approved record and its PDF there.
+  if (m?.emailFailed) {
+    console.error(`CUSTOMER_MAIL_FAILED: ${m.emailFailed}`);
+    const failed = { sent: false, error: m.emailFailed, mode: mailMode() };
+    if (notice !== undefined) failed.portal = await pushPortalNotice(m, notice, m.portalCopy && { ...m.portalCopy, body: undefined });
+    return failed;
   }
   const result = { sent: true, ...m };
   if (notice !== undefined) result.portal = await pushPortalNotice(result, notice, m?.portalCopy);

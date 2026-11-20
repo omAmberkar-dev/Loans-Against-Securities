@@ -229,6 +229,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   const [rejecting, setRejecting] = useState(false);
   const [returning, setReturning] = useState(false);
   const [draft, setDraft] = useState({}); // what the maker has typed into the empty fields, not yet saved
+  const [confirmAccount, setConfirmAccount] = useState(""); // the maker's re-entry of the account number, never saved
   const [saved, setSaved] = useState(""); // what the last save did, shown above the details
   const [viewer, setViewer] = useState(null); // { url, name }
   const [opening, setOpening] = useState("");
@@ -258,6 +259,9 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   const missing = app ? missingRequired(details_) : [];
   const typed = Object.keys(draft).filter((k) => String(draft[k] ?? "").trim() !== "");
   const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
+  /* A typed account number must be entered twice, the same both times, before it can be saved. */
+  const accountTyped = String(draft.bank_account_no ?? "").trim();
+  const accountMismatch = accountTyped !== "" && confirmAccount.trim() !== accountTyped;
 
   /* The Verify beside the Demat ID: the same lookup the maker's own customer form uses (useDematLookup, POST /api/verification
      DEMAT), over this form's fields. It fills only what is still open: a value the customer entered stays as it is. */
@@ -331,6 +335,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
       const payload = Object.fromEntries(typed.map((k) => [k, String(draft[k]).trim()]));
       const r = await editPortalApplication(app.id, payload);
       setDraft({});
+      setConfirmAccount("");
       setSaved(`Saved ${r.changed.length} detail${r.changed.length > 1 ? "s" : ""}. The application stays with you until you submit it.`);
       load();
     } catch (e) {
@@ -371,9 +376,9 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   const tabSections = app ? tabs(app, details_, sap).flatMap((t) => t.sections) : [];
 
   /* The Demat and Bank details block Submit (maker) and Approve (checker) until they are all complete. */
-  const gate = missing.length
-    ? `Complete ${missing.map((k) => REQUIRED_LABELS[k]).join(", ")} to ${role === "maker" ? "submit" : "approve"} this application.`
-    : typed.length && canFill
+  const gate = accountMismatch
+    ? "Account No and Confirm Account Number must match."
+    : !missing.length && typed.length && canFill
       ? "Save the details you entered before submitting."
       : "";
 
@@ -383,7 +388,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
     if (canFill && key && canFillKey(key) && !isFilled(details_[key])) {
       const options = SELECTS[key];
       const required = MAKER_REQUIRED.includes(key);
-      return (
+      const input = (
         <Field key={key} label={label} required={required} className={wide} tip={required ? "Required before the application is submitted." : undefined}>
           {options ? (
             <select value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} disabled={!!busy}>
@@ -404,6 +409,25 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           )}
           {key === "demat_id" && verifyDemat}
         </Field>
+      );
+      if (key !== "bank_account_no") return input;
+      // The number is typed twice; the second entry shows as dots so it is typed, not pasted from the first.
+      return (
+        <React.Fragment key={key}>
+          {input}
+          <Field label="Confirm Account Number" required tip="Re-enter the account number. It must match Account No." className={accountMismatch ? "has-error" : ""}>
+            <input
+              type="password"
+              autoComplete="off"
+              value={confirmAccount}
+              onChange={(e) => setConfirmAccount(e.target.value)}
+              onPaste={(e) => e.preventDefault()}
+              aria-invalid={accountMismatch}
+              disabled={!!busy}
+            />
+            {accountMismatch && <small role="alert">Account numbers do not match.</small>}
+          </Field>
+        </React.Fragment>
       );
     }
     // A Demat ID the customer already entered is read-only, but still verifies, to fill the account's empty DP ID, BO ID and depository.
@@ -540,7 +564,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
             </span>
           )}
           {canFill && typed.length > 0 && (
-            <Button secondary loading={busy === "details"} disabled={!!busy} onClick={saveDetails}>
+            <Button secondary loading={busy === "details"} disabled={!!busy || accountMismatch} onClick={saveDetails}>
               <Save size={14} /> Save Details
             </Button>
           )}
@@ -552,7 +576,7 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           </Button>
           <Button
             loading={busy === "submit" || busy === "approve"}
-            disabled={!!busy || missing.length > 0 || (canFill && typed.length > 0)}
+            disabled={!!busy || missing.length > 0 || accountMismatch || (canFill && typed.length > 0)}
             onClick={() => act(role === "maker" ? "submit" : "approve")}
           >
             {busy === "submit" || busy === "approve" ? (

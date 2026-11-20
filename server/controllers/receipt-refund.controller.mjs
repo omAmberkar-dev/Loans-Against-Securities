@@ -77,6 +77,9 @@ export async function postReceiptRefund({ req, res, user }) {
   const first = results[0]?.receipt || {};
   const refund = {
     date: localStamp().date,
+    // The approved refund request this is (the portal's Refund screen and its notice are keyed by it), and when it was approved.
+    requestId: String(b?.requestId ?? "").trim(),
+    approvedAt: new Date().toISOString(),
     customerNo: String(b?.customer || first.customer || ""),
     customerName: String(b?.customerName || first.customerName || ""),
     companyCode,
