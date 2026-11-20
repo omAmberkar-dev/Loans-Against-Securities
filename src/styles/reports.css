@@ -1448,6 +1448,25 @@
 .lm-tree .lm-now .lm-on {
   white-space: nowrap;
 }
+/* The Facilities table is wide (14 columns): smaller figures and tighter cells, so it fits the window with less
+   sideways scroll (human, 2026-11-20). */
+.lm-tree table {
+  font-size: 11px;
+}
+.lm-tree :where(table) :is(th, th button) {
+  font-size: 10.5px;
+}
+.lm-tree td,
+.lm-tree th {
+  padding: 4px 4px;
+}
+.lm-tree .lm-stack small,
+.lm-tree .lm-line-name small {
+  max-width: 130px;
+}
+.lm-tree .lm-toggle {
+  width: 24px;
+}
 /* On its own page the controls sit directly on the page: no card behind them (human, 2026-11-19). */
 .lm-head.standalone {
   padding: 0;

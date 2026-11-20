@@ -2300,6 +2300,27 @@
   font-size: 14px;
   font-weight: 700;
 }
+/* The Sale of Securities pop-up fits its window without a scroll (human, 2026-11-20): tighter gaps, its tables are
+   not boxed in a scroll of their own, and TPI's transfer and sale share one strip whose values wrap in full. */
+.sl-body {
+  gap: 10px;
+}
+.sl-body .rf-tree {
+  max-height: none;
+  overflow: visible;
+}
+.sl-proceeds.sl-status {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.sl-proceeds.sl-status > div {
+  padding: 6px 12px;
+}
+.sl-proceeds.sl-status dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+}
 /* The sale list's Receipt number (SalePage.jsx); its status is the next column. */
 .sl-receipt-cell {
   white-space: nowrap;

@@ -366,7 +366,7 @@ function SaleView({ sale: s, receipt, onUploadReceipt, checker, maker, busy, onC
   const soldLines = s.lines.filter((l) => l.approvedQty > 0);
   return (
     <Modal wide title="Sale of Securities" onClose={onClose}>
-      <div className="modal-body rf-body">
+      <div className="modal-body rf-body sl-body">
         <RefundCustomerCard customerNo={s.customerNo} customerName={s.customerName} companyCode={s.companyCode} customer={customer} />
         <div className="rf-summary sl-summary">
           <div>
@@ -434,21 +434,32 @@ function SaleView({ sale: s, receipt, onUploadReceipt, checker, maker, busy, onC
             </div>
           ))}
         </div>
-        {s.tpi && (
-          <p className="panel-note">
-            TPI: {TPI_TEXT[s.tpi.status] || s.tpi.status}
-            {s.tpi.tpiRef ? ` · ref ${s.tpi.tpiRef}` : ""}
-            {s.tpi.rejectReason ? ` · ${s.tpi.rejectReason}` : ""}. New holder's demat: {dash(s.targetDemat)}.
-          </p>
-        )}
-        {s.order && (
-          <p className="panel-note">
-            TPI sale: {ORDER_TEXT[s.order.status] || s.order.status}
-            {s.order.attempt > 1 ? ` (attempt ${s.order.attempt})` : ""}
-            {s.order.brokerRef ? ` · broker ref ${s.order.brokerRef}` : ""}
-            {s.order.contractNote ? ` · contract note ${s.order.contractNote}` : ""}
-            {s.order.rejectReason ? ` · ${s.order.rejectReason}` : ""}.
-          </p>
+        {/* TPI's transfer and sale in one strip (human, 2026-11-20: no scroll in this pop-up). */}
+        {(s.tpi || s.order) && (
+          <dl className="sl-proceeds sl-status">
+            {s.tpi && (
+              <div>
+                <dt>TPI</dt>
+                <dd>
+                  {TPI_TEXT[s.tpi.status] || s.tpi.status}
+                  {s.tpi.tpiRef ? ` · ref ${s.tpi.tpiRef}` : ""}
+                  {s.tpi.rejectReason ? ` · ${s.tpi.rejectReason}` : ""} · New holder's demat: {dash(s.targetDemat)}
+                </dd>
+              </div>
+            )}
+            {s.order && (
+              <div>
+                <dt>TPI sale</dt>
+                <dd>
+                  {ORDER_TEXT[s.order.status] || s.order.status}
+                  {s.order.attempt > 1 ? ` (attempt ${s.order.attempt})` : ""}
+                  {s.order.brokerRef ? ` · broker ref ${s.order.brokerRef}` : ""}
+                  {s.order.contractNote ? ` · contract note ${s.order.contractNote}` : ""}
+                  {s.order.rejectReason ? ` · ${s.order.rejectReason}` : ""}
+                </dd>
+              </div>
+            )}
+          </dl>
         )}
         {retry && <p className="notice amber">Approved in SAP, but TPI has not taken the change of account holder yet: Send to TPI retries it.</p>}
         {initiates && (

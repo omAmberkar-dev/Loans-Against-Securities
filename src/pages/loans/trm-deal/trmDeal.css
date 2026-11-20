@@ -53,11 +53,11 @@
   gap: 8px;
   min-height: 27px;
 }
+/* Labels and values as the Facility pop-up's details grid: a muted label, the value as plain text (no chips). */
 .ftr-row > span:first-child {
   white-space: normal;
   overflow-wrap: break-word;
-  border-bottom: 1px dotted var(--border-strong);
-  padding-bottom: 1px;
+  color: var(--text-secondary);
 }
 .ftr-vals {
   display: flex;
@@ -68,23 +68,23 @@
 }
 .ftr-val {
   display: inline-block;
-  min-width: 44px;
+  min-width: 0;
   max-width: 100%;
-  min-height: 21px;
-  padding: 2px 7px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--surface-readonly);
+  padding: 0;
+  border: 0;
+  background: none;
   font-variant-numeric: tabular-nums;
   white-space: normal;
   overflow-wrap: anywhere;
-  line-height: 15px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  font-weight: 500;
 }
 .ftr-val.wide {
-  min-width: 120px;
+  min-width: 0;
 }
 .ftr-val.num {
-  min-width: 130px;
+  min-width: 0;
   text-align: right;
   white-space: nowrap;
 }

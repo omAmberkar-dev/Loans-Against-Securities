@@ -14,6 +14,8 @@ import { Button } from "../../../components/Button.jsx";
 import { Skeleton } from "../../../components/Skeleton.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
+import { heading, strip } from "../../../modals/details/detailsGrid.jsx";
+import { Tabs } from "../../../components/Tabs.jsx";
 import {
   layoutOf,
   headerOf,
@@ -55,11 +57,12 @@ const Code = ({ value: [code, name] }) => (
     {name && <span className="ftr-text">{name}</span>}
   </>
 );
+/* A titled section card with its icon chip, as the record and Facility pop-ups' sections (detailsGrid.jsx). */
 const Box = ({ title, children, className = "" }) => (
-  <fieldset className={`ftr-box ${className}`}>
-    <legend>{title}</legend>
+  <section className={`detail-section ${className}`.trim()}>
+    <h3>{heading(title)}</h3>
     {children}
-  </fieldset>
+  </section>
 );
 
 /** FTR_DISPLAY of a TRM deal ({ companyCode, deal }), in the screen SAP uses for its product category (ftr.js layoutOf). */
@@ -106,24 +109,7 @@ export function DealDialog({ target, onClose }) {
         {deal && !loading && (
           <div className="ftr">
             {money ? <MoneyMarketHeader deal={deal} /> : <Header deal={deal} />}
-            <div
-              className="ftr-tabs"
-              role="tablist"
-              aria-label="Transaction details"
-            >
-              {layout.tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={current.id === item.id}
-                  className={current.id === item.id ? "on" : ""}
-                  onClick={() => setTab(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <Tabs items={layout.tabs.map((item) => [item.id, item.label])} active={current.id} onSelect={setTab} />
             <div
               className="ftr-panel"
               role="tabpanel"
@@ -176,32 +162,19 @@ export function DealDialog({ target, onClose }) {
   );
 }
 
-/** Header block: Company Code, Transaction, Security Class, Activity, Transaction Type. */
+/* A SAP code and its name on one line, as the summary strip shows it. */
+const pairText = ([code, name] = []) => [code, name].filter(Boolean).join(" – ");
+
+/** Summary strip of the deal: Company Code, Transaction, Security Class, Activity, Transaction Type (detailsGrid.jsx). */
 function Header({ deal }) {
   const h = headerOf(deal);
-  return (
-    <div className="ftr-head">
-      <div>
-        <Row label="Company Code">
-          <Code value={h.companyCode} />
-        </Row>
-        <Row label="Security Class">
-          <Code value={h.securityClass} />
-        </Row>
-        <Row label="Transaction Type">
-          <Code value={h.transactionType} />
-        </Row>
-      </div>
-      <div>
-        <Row label="Transaction">
-          <V wide>{h.transaction}</V>
-        </Row>
-        <Row label="Activity">
-          <Code value={h.activity} />
-        </Row>
-      </div>
-    </div>
-  );
+  return strip([
+    ["Transaction", h.transaction, "lead"],
+    ["Company Code", pairText(h.companyCode)],
+    ["Security Class", pairText(h.securityClass)],
+    ["Transaction Type", pairText(h.transactionType)],
+    ["Activity", pairText(h.activity)],
+  ]);
 }
 
 const Partner = ({ partner }) => (
@@ -361,29 +334,13 @@ function TradingData({ deal }) {
 /** Header of the Interest Rate Instrument screen: Company Code, Product Type, Transaction Type | Transaction, Activity. */
 function MoneyMarketHeader({ deal }) {
   const h = moneyMarketHeaderOf(deal);
-  return (
-    <div className="ftr-head">
-      <div>
-        <Row label="Company Code">
-          <Code value={h.companyCode} />
-        </Row>
-        <Row label="Product Type">
-          <Code value={h.productType} />
-        </Row>
-        <Row label="Transaction Type">
-          <Code value={h.transactionType} />
-        </Row>
-      </div>
-      <div>
-        <Row label="Transaction">
-          <V wide>{h.transaction}</V>
-        </Row>
-        <Row label="Activity">
-          <Code value={h.activity} />
-        </Row>
-      </div>
-    </div>
-  );
+  return strip([
+    ["Transaction", h.transaction, "lead"],
+    ["Company Code", pairText(h.companyCode)],
+    ["Product Type", pairText(h.productType)],
+    ["Transaction Type", pairText(h.transactionType)],
+    ["Activity", pairText(h.activity)],
+  ]);
 }
 
 /** Structure tab of the Interest Rate Instrument, as SAP lays it out, but for one move (human,

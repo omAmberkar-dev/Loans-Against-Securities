@@ -3,10 +3,9 @@
  * shown per security, then a total of it, in a simple tree dropdown"): one row per facility with
  * its totals, its status and its Action, opening to one row per security with its own figures.
  *
- * Columns, in the business's order for comparison: Facility ID, Class ID, Quantity; at creation
- * (light blue): Actual Price, LTV, Total Amount, Max Loan Amount, Sanctioned Amount; now (light
- * orange): Updated Price, Updated Total Amount, Updated Max Loan Amount; Status, Action. A figure now
- * carries its change from the same figure at creation. The rule (model.js limitCheck): the Action
+ * Columns, the business's names and order (human, 2026-11-20): Facility ID, Class ID, Collateral Quantity,
+ * Initial / Updated Security Price, Initial / Updated Collateral Value, LTV%, Initial / Updated LTV Amount,
+ * Loan Os Amount, Status, Action. A figure now carries its change from the same figure at creation. The rule (model.js limitCheck): the Action
  * is enabled when the facility's Updated Max Loan Amount is below its Outstanding (Os Amt), i.e. its
  * Current LTV (outstanding ÷ market value × 100) is above the LTV allowed (human, 2026-11-19).
  */
@@ -93,24 +92,22 @@ function Notice({ n }) {
    row names the facility and its customer, a leaf its security class. */
 /* [label, numeric, text group]: "then" the values at creation (grayed text), "now" today's (bolder
    text); no column colouring, human 2026-11-19. */
+/* The business's columns, names and order (human, 2026-11-20); the same figures as before, renamed, without the
+   Sanctioned Amount and Current LTV columns. Each figure's initial and updated value side by side. */
 const HEADS = [
   ["", false, ""],
   ["Facility ID", false, ""],
   ["Class ID", false, ""],
-  ["Quantity", true, ""],
-  // Each figure's old and new value side by side (human, 2026-11-19).
-  ["Actual Price (₹)", true, "then"],
-  ["Updated Price (₹)", true, "now"],
-  ["Total Amount (₹)", true, "then"],
-  ["Updated Total Amount (₹)", true, "now"],
-  ["LTV (%)", true, "then"],
-  ["Max Loan Amount (₹)", true, "then"],
-  ["Updated Max Loan Amount (₹)", true, "now"],
-  ["Sanctioned Amount (₹)", true, "then"],
-  // The outstanding amount: what the Updated Max Loan Amount must cover (the rule since 2026-11-19).
-  ["Os Amt (₹)", true, ""],
-  // Outstanding ÷ the pledged shares' market value now × 100 (human, 2026-11-19).
-  ["Current LTV (%)", true, "now"],
+  ["Collateral Quantity", true, ""],
+  ["Initial Security Price (₹)", true, "then"],
+  ["Updated Security Price (₹)", true, "now"],
+  ["Initial Collateral Value (₹)", true, "then"],
+  ["Updated Collateral Value (₹)", true, "now"],
+  ["LTV%", true, "then"],
+  ["Initial LTV Amount (₹)", true, "then"],
+  ["Updated LTV Amount (₹)", true, "now"],
+  // The outstanding: what the Updated LTV Amount must cover (the rule since 2026-11-19).
+  ["Loan Os Amount (₹)", true, ""],
   ["Status", false, ""],
   ["Action", false, ""],
 ];
@@ -243,21 +240,9 @@ export function LimitTree({ rows, onAction, notices = new Map() }) {
                     <td className={cellClass(10) + " lm-total"}>
                       <Change now={f.maxLoanNow} then={f.maxLoanAtCreation} />
                     </td>
-                    {/* The sanction's amount (SAP's T001), shown. */}
+                    {/* Loan Os Amount: what the updated LTV amount must cover. */}
                     <td className={cellClass(11)}>
-                      <b>{amount(f.sanctionAmount)}</b>
-                    </td>
-                    {/* The outstanding: what the updated max loan must cover. */}
-                    <td className={cellClass(12)}>
                       <b>{amount(f.outstanding)}</b>
-                    </td>
-                    {/* Red above the LTV allowed (the facility's blended LTV at creation). */}
-                    <td className={cellClass(13)} title="Outstanding ÷ current market value of the pledged shares × 100">
-                      {f.currentLtv == null ? (
-                        "—"
-                      ) : (
-                        <b className={f.ltv != null && f.currentLtv > f.ltv ? "lm-ltv-over" : undefined}>{pctText(f.currentLtv)}</b>
-                      )}
                     </td>
                     <td>
                       <span className="lm-value lm-status">
@@ -326,10 +311,8 @@ export function LimitTree({ rows, onAction, notices = new Map() }) {
                         <td className={cellClass(10)}>
                           <Change now={l.maxLoanNow} then={l.maxLoanAtCreation} />
                         </td>
-                        {/* The sanctioned amount, outstanding and current LTV are the facility's, not a collateral's. */}
+                        {/* The Loan Os Amount is the facility's, not a collateral's. */}
                         <td className={cellClass(11)} />
-                        <td className={cellClass(12)} />
-                        <td className={cellClass(13)} />
                         <td />
                         <td />
                       </tr>

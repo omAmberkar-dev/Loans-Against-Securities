@@ -11,22 +11,7 @@ import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
 import { Modal } from "../../../components/Modal.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
-import "./trmDeal.css";
-
-const Row = ({ label, children }) => (
-  <div className="ftr-row">
-    <span>{label}</span>
-    <span className="ftr-vals">
-      <span className="ftr-val wide">{children || ""}</span>
-    </span>
-  </div>
-);
-const Box = ({ title, children }) => (
-  <fieldset className="ftr-box">
-    <legend>{title}</legend>
-    {children}
-  </fieldset>
-);
+import { details, strip } from "../../../modals/details/detailsGrid.jsx";
 
 /** SAP's business partner `partner`, read only. */
 export function PartnerDialog({ partner, onClose }) {
@@ -49,8 +34,9 @@ export function PartnerDialog({ partner, onClose }) {
     load();
   }, [load]);
   return (
-    <Modal title={bp ? `Display Business Partner: ${bp.name || alphaOut(partner)}` : `Business Partner ${alphaOut(partner)}`} wide="compact" onClose={onClose}>
-      <div className="modal-body">
+    // The same frame and look as the Facility and Drawdown No pop-ups: a summary strip, then titled sections.
+    <Modal title={bp ? `Display Business Partner: ${bp.name || alphaOut(partner)}` : `Business Partner ${alphaOut(partner)}`} wide="deal" onClose={onClose}>
+      <div className="modal-body fac">
         {loading && (
           <p className="td-muted td-loading">
             <Loader label="Loading from SAP" />
@@ -59,35 +45,24 @@ export function PartnerDialog({ partner, onClose }) {
         )}
         {error && <LoadNote message={error} onRetry={load} />}
         {bp && !loading && (
-          <div className="ftr">
-            <div className="ftr-head">
-              <div>
-                <Row label="Business Partner">{alphaOut(bp.partner)}</Row>
-              </div>
-              <div>
-                <Row label="Name">{bp.name}</Row>
-              </div>
-            </div>
-            <div className="ftr-panel">
-              <div className="ftr-cols">
-                <Box title="Standard Address">
-                  <Row label="Street">{bp.address}</Row>
-                  <Row label="City">{bp.city}</Row>
-                  <Row label="Region">{bp.state}</Row>
-                  <Row label="Postal Code">{bp.postalCode}</Row>
-                  <Row label="Country">{bp.country}</Row>
-                </Box>
-                <div>
-                  <Box title="Tax Numbers">
-                    <Row label="GSTIN (IN3)">{bp.gstin}</Row>
-                  </Box>
-                  <Box title="Communication">
-                    <Row label="Email">{bp.email}</Row>
-                  </Box>
-                </div>
-              </div>
-            </div>
-          </div>
+          <>
+            {strip([
+              ["Business Partner", alphaOut(bp.partner), "lead"],
+              ["Name", bp.name],
+            ])}
+            {details(
+              [
+                ["Street", bp.address],
+                ["City", bp.city],
+                ["Region", bp.state],
+                ["Postal Code", bp.postalCode],
+                ["Country", bp.country],
+              ],
+              "Standard Address",
+            )}
+            {details([["GSTIN (IN3)", bp.gstin]], "Tax Numbers")}
+            {details([["Email", bp.email]], "Communication")}
+          </>
         )}
       </div>
       <footer className="modal-foot">

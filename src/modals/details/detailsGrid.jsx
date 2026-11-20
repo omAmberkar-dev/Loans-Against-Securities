@@ -78,7 +78,7 @@ const ICONS = [
   [/workflow|approval|decision|record|status/i, ClipboardCheck],
   [/terms|loan|interest|sanction|facility|drawdown|application/i, Banknote],
 ];
-const heading = (title) => {
+export const heading = (title) => {
   const Icon = (typeof title === "string" && ICONS.find(([re]) => re.test(title))?.[1]) || FileText;
   return (
     <>

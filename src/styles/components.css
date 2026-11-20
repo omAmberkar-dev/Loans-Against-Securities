@@ -1981,11 +1981,11 @@ tfoot td {
    figures on it in either theme so they stay readable. */
 .total-row td,
 tfoot tr.total-row td {
-  background: #ffffcc;
+  background: #e8f1fb;
   color: #1d2433;
 }
 .field.is-total .readonly-control input {
-  background: #ffffcc;
+  background: #e8f1fb;
   border-color: #e3d98a;
   color: #1d2433;
   font-weight: 700;
@@ -1997,7 +1997,7 @@ tfoot tr.total-row td {
   padding: 4px 8px;
   border-left-color: #d8c75a;
   border-radius: 4px;
-  background: #ffffcc;
+  background: #e8f1fb;
 }
 .details-grid > div.is-total :is(dt, dd) {
   color: #1d2433;

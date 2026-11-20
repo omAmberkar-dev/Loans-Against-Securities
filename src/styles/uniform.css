@@ -30,9 +30,9 @@
   /* 4 — the red every error and warning is written in (≥ 4.5:1 on white and on the soft red) */
   --text-danger: #b42318;
   /* 5 — the total row */
-  --total-row-bg: #ffffcc;
+  --total-row-bg: #e8f1fb;
   --total-row-text: #1d2433;
-  --total-row-border: #e3d98a;
+  --total-row-border: #b9d2ee;
 }
 :root[data-theme="dark"] {
   --text-danger: #ff8f85;
@@ -144,6 +144,30 @@
 }
 .modal.wide.full {
   --modal-max: 1160px;
+}
+/* Every pop-up is drawn at 90% (human, 2026-11-20: shrink the pop-ups so the whole application is in view): one
+   scale for every dialog, so its text, buttons, fields and tables shrink together and stay in proportion. */
+.overlay .modal {
+  zoom: 0.9;
+}
+/* The day / night circle (utils/themeTransition.js): the new theme is revealed by the circle, with no crossfade
+   under it. The toggle's icon turns as it goes. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  z-index: 2147483646;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+.theme-toggle svg {
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.theme-toggle:active svg {
+  transform: rotate(-90deg) scale(0.85);
 }
 .overlay {
   padding: 16px;

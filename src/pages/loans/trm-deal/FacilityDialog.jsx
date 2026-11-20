@@ -21,7 +21,7 @@ import { Modal } from "../../../components/Modal.jsx";
 import { CompanyCode, Partner } from "../../../components/SapName.jsx";
 import { Table } from "../../../components/Table.jsx";
 import { Tabs } from "../../../components/Tabs.jsx";
-import { details, section } from "../../../modals/details/detailsGrid.jsx";
+import { details, section, strip } from "../../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../../utils/sapNumber.js";
 import { date, isZero, num } from "../../../utils/format.js";
 import { DealDialog } from "./DealDialog.jsx";
@@ -91,16 +91,20 @@ export function FacilityDialog({ target, onClose }) {
         {error && <LoadNote message={error} onRetry={load} />}
         {f && !loading && (
           <>
+            {/* The summary strip and titled sections, as the record pop-ups (detailsGrid.jsx). */}
+            {strip([
+              ["Credit Line", amount(f.creditLineAmount, f.currency), "lead"],
+              ["Facility No", alphaOut(f.facility)],
+              ["Company Code", f.companyCode],
+              ["Product Type", f.productType],
+              ["Transaction Type", f.transactionType],
+            ])}
             {details(
               [
-                ["Company Code", <CompanyCode code={f.companyCode} />],
-                ["Facility", alphaOut(f.facility)],
                 ["Partner", <Partner bp={f.partner} />],
-                ["Product Type", f.productType],
-                ["Transaction Type", f.transactionType],
-                ["Credit Line", amount(f.creditLineAmount, f.currency)],
+                ["Currency", f.currency],
               ],
-              "Facility",
+              "Customer",
             )}
             <Tabs items={tabs} active={tab} onSelect={setTab} />
             <div className="fac-panel" role="tabpanel" aria-label={tab}>

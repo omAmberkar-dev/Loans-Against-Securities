@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Building2, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
 import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { switchTheme } from "../utils/themeTransition.js";
 import { NotificationBell } from "./NotificationBell.jsx";
 
 /* The avatar and its menu: the signed-in user's name and role first, then Logout. Closed by a click
@@ -129,7 +130,10 @@ export function Navbar() {
           aria-pressed={theme === "dark"}
           aria-label={theme === "light" ? "Night" : "Day"}
           data-tip={theme === "light" ? "Switch to night mode" : "Switch to day mode"}
-          onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            switchTheme(theme === "light" ? "dark" : "light", setTheme, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          }}
         >
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
