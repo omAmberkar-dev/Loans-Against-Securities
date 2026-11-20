@@ -29,7 +29,8 @@ import { FacilityLink } from "./trm-deal/FacilityLink.jsx";
 import { applicationId } from "../../utils/display.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { repaymentTypeName } from "./drawdownCodes.js";
-import { PortalCheckerGate, PortalDrawdownSection, PortalMakerActions } from "./PortalDrawdown.jsx";
+import { PortalCheckerGate, PortalDrawdownSection, PortalMakerActions, portalRecordOf, usePortalDrawdowns } from "./PortalDrawdown.jsx";
+import { PORTAL_STAGES, portalDrawdownHold } from "../../utils/portalDrawdowns.js";
 
 const DASH = "–";
 // A value, or "–"; an SAP number without its ALPHA zeros (utils/sapNumber.js).
@@ -93,8 +94,10 @@ const Card = ({ title, children }) => (
   </section>
 );
 
-function DrawdownApprovalBody({ d, canDecide }) {
+function DrawdownApprovalBody({ d, canDecide, checker, live }) {
   const st = useDecision(decisionOf(d.id));
+  // A portal request gets its own sub-tab, Portal Request (PortalRequestTab); any other drawdown has none.
+  const portalRec = portalRecordOf(usePortalDrawdowns(), d);
   const f = d.facility || {};
   // The product type's description, from SAP's product type list (cached).
   const [productName, setProductName] = useState("");
@@ -133,6 +136,7 @@ function DrawdownApprovalBody({ d, canDecide }) {
           Pushback ask for theirs). */}
       <ApprovalTabs
         label="Drawdown Details"
+        extra={portalRec ? { title: "Portal Request", content: <PortalRequestTab d={d} checker={checker} live={live} /> } : undefined}
         /* No Principal Repayment Schedule tab, for the maker or the checker (human, 2026-11-19):
            just Drawdown Details and Fees & Charges. */
         details={
@@ -295,31 +299,45 @@ export function drawdownApprovalDetail(workspace, d) {
     // A drawdown requested through the portal says so, with its round and remarks (PortalDrawdown.jsx).
     body: (
       <>
-        <PortalDrawdownSection d={d} />
-        <DrawdownApprovalBody d={d} canDecide={decides} />
+        <DrawdownApprovalBody d={d} canDecide={decides} checker={!!workspace.checker} live={!workspace.modal?.view && !workspace.modal?.readOnly} />
       </>
     ),
     // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).
     tools: <DrawdownMemoButton d={d} />,
-    actions: workspace.checker
-      ? d.status === "Pending" &&
-        d.requestId && (
-          // A portal request only once the maker has forwarded it (the server refuses it too).
-          <PortalCheckerGate d={d}>
-            <DrawdownDecision d={d} />
-          </PortalCheckerGate>
-        )
-      : (
-          <>
-            {/* A portal request still with the maker: forward, return to the customer, reject. */}
-            <PortalMakerActions d={d} />
-            {/* The maker's correction of a reversed drawdown, or Edit of a pending one (LoanDrawdownsMaker.jsx onEdit). */}
-            {workspace.modal?.onEdit && (
-              <Button secondary={workspace.modal.editLabel === "Edit"} onClick={workspace.modal.onEdit}>
-                {workspace.modal.editLabel || "Edit & Resubmit"}
-              </Button>
-            )}
-          </>
-        ),
+    // A portal request's actions are in its Portal Request sub-tab; the footer keeps the rest.
+    actions: <DrawdownFooter d={d} checker={!!workspace.checker} modal={workspace.modal} />,
   };
+}
+
+/* A portal request's sub-tab (human, 2026-11-20): the customer's round and remarks, and, for a checker, why the
+   decision waits (not yet forwarded by the maker). Its buttons are in the pop-up's footer (DrawdownFooter), as a
+   drawdown that is not a portal request has them (human, 2026-11-20: "as we were having for the non-portal"). */
+function PortalRequestTab({ d, checker, live }) {
+  return (
+    <div className="portal-request-tab">
+      <PortalDrawdownSection d={d} />
+      {live && checker && d.status === "Pending" && d.requestId && <PortalCheckerGate d={d}>{null}</PortalCheckerGate>}
+    </div>
+  );
+}
+
+/* The pop-up's footer, the same place for every drawdown: the checker's decision (a portal request's only once the
+   maker has forwarded it; the server refuses it too), the maker's actions on a portal request still with them
+   (Reject, Return to customer, Verify & forward), else the maker's Edit (LoanDrawdownsMaker.jsx onEdit). Nothing
+   on a view-only pop-up. */
+function DrawdownFooter({ d, checker, modal }) {
+  const portal = portalRecordOf(usePortalDrawdowns(), d);
+  const live = !modal?.view && !modal?.readOnly;
+  if (checker) {
+    if (!(d.status === "Pending" && d.requestId)) return null;
+    // A portal request: on a live pop-up, and only once the maker has forwarded it (the tab says why not).
+    if (portal && (!live || portalDrawdownHold(portal, "requestDecide"))) return null;
+    return <DrawdownDecision d={d} />;
+  }
+  if (portal && live && portal.stage === PORTAL_STAGES.maker && d.status === "Pending") return <PortalMakerActions d={d} />;
+  return modal?.onEdit ? (
+    <Button secondary={modal.editLabel === "Edit"} onClick={modal.onEdit}>
+      {modal.editLabel || "Edit & Resubmit"}
+    </Button>
+  ) : null;
 }

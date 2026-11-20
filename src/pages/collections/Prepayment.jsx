@@ -2519,7 +2519,8 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
   const list = receipts.length ? receipts : [start];
   // Opened from the customer's row: every receipt not awaiting the checker, ticked.
   const [picked, setPicked] = useState(() => new Set((start.pickAll ? list.map((r) => r.id) : [start.id]).filter((id) => !waiting.has(id))));
-  const [amounts, setAmounts] = useState(() => Object.fromEntries(list.map((r) => [r.id, num(r.remaining / 100)])));
+  // The refund amount is typed once, on the customer's row; null means all of the ticked receipts' excess.
+  const [typed, setTyped] = useState(null);
   const [open, setOpen] = useState(true);
   const customer = useCustomerDetails(start.customer);
   const [busy, setBusy] = useState(false);
@@ -2527,15 +2528,29 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
   const [done, setDone] = useState(null);
   const free = list.filter((r) => !waiting.has(r.id));
   const chosen = list.filter((r) => picked.has(r.id));
-  const paiseOf = (r) => paise(parseAmount(amounts[r.id]));
-  const problemOf = (r) => {
-    const p = paiseOf(r);
-    if (p == null || !(p > 0)) return "Enter an amount more than 0.";
-    if (p > r.remaining) return `No more than the excess, ${amt(r.remaining)}.`;
-    return "";
-  };
-  const problems = chosen.map(problemOf).filter(Boolean);
-  const total = chosen.reduce((t, r) => t + (problemOf(r) ? 0 : paiseOf(r)), 0);
+  /* FIFO (human, 2026-11-19): the typed amount is taken from the ticked receipts oldest first, each one's excess
+     in full before the next receipt's; the refund lines are what each receipt gives. */
+  const byAge = [...chosen].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.srNo).localeCompare(String(b.srNo)));
+  const pool = byAge.reduce((t, r) => t + r.remaining, 0);
+  const typedPaise = typed == null ? pool : paise(parseAmount(typed));
+  const problem =
+    typed == null
+      ? ""
+      : typedPaise == null || !(typedPaise > 0)
+        ? "Enter an amount more than 0."
+        : typedPaise > pool
+          ? `No more than the excess, ${amt(pool)}.`
+          : "";
+  const problems = problem ? [problem] : [];
+  const total = problem ? 0 : typedPaise;
+  const allocated = {};
+  let left = problem ? 0 : total;
+  for (const r of byAge) {
+    const take = Math.min(r.remaining, left);
+    allocated[r.id] = take;
+    left -= take;
+  }
+  const lines = byAge.filter((r) => allocated[r.id] > 0);
   const excess = list.reduce((t, r) => t + r.remaining, 0);
   const allPicked = free.length > 0 && free.every((r) => picked.has(r.id));
   const toggle = (id) => setPicked((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : new Set([...x, id])));
@@ -2549,7 +2564,7 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
         await requestRefund({
           companyCode,
           asOf,
-          lines: chosen.map((r) => ({ receiptId: r.id, amount: paiseOf(r) / 100, receipt: r })),
+          lines: lines.map((r) => ({ receiptId: r.id, amount: allocated[r.id] / 100, receipt: r })),
         }),
       );
     } catch (e) {
@@ -2615,14 +2630,21 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
                 <b>{amt(excess)}</b>
               </span>
               <span className="num">
-                <b>{amt(total)}</b>
+                <input
+                  aria-label="Refund amount of the customer"
+                  inputMode="decimal"
+                  value={typed ?? num(pool / 100)}
+                  disabled={!chosen.length}
+                  aria-invalid={!!problem}
+                  onChange={(e) => setTyped(e.target.value)}
+                />
+                {problem && <small className="rc-err">{problem}</small>}
               </span>
             </div>
             {open &&
               list.map((r) => {
                 const blocked = waiting.has(r.id);
                 const on = picked.has(r.id);
-                const problem = on ? problemOf(r) : "";
                 return (
                   <div key={r.id} className={"rf-row rf-leaf" + (blocked ? " blocked" : "")} role="treeitem">
                     <span>
@@ -2638,17 +2660,7 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
                     <span className="num">{amt(r.amount)}</span>
                     <span className="num">{amt(r.dues || 0)}</span>
                     <span className="num">{amt(r.remaining)}</span>
-                    <span className="num">
-                      <input
-                        aria-label={`Refund amount of receipt ${r.srNo}`}
-                        inputMode="decimal"
-                        value={amounts[r.id]}
-                        disabled={!on}
-                        aria-invalid={!!problem}
-                        onChange={(e) => setAmounts((x) => ({ ...x, [r.id]: e.target.value }))}
-                      />
-                      {problem && <small className="rc-err">{problem}</small>}
-                    </span>
+                    <span className="num">{on && allocated[r.id] > 0 ? amt(allocated[r.id]) : ""}</span>
                   </div>
                 );
               })}
@@ -2669,7 +2681,7 @@ function RefundDialog({ receipt: start, receipts, waiting = new Set(), companyCo
               Cancel
             </Button>
             <Button onClick={confirm} loading={busy} disabled={!chosen.length || !!problems.length || busy}>
-              Send for Approval{chosen.length > 1 ? ` (${chosen.length} receipts, ${amt(total)})` : ""}
+              Send for Approval{lines.length > 1 ? ` (${lines.length} receipts, ${amt(total)})` : ""}
             </Button>
           </>
         )}

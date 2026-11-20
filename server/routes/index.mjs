@@ -54,6 +54,7 @@ import {
   getCustomerFinance,
   getCustomerInvoices,
   getCustomerJourney,
+  getPanCheck,
   getCustomerLoanApplications,
   postCustomerLoanApplication,
 } from "../controllers/customer-portal.controller.mjs";
@@ -161,6 +162,7 @@ export const routes = [
   // A portal customer's own loan journey and documents, for the portal's "My loans" page
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/pan-check", handler: getPanCheck, portalKey: true },
   { method: "GET", path: "/api/customer-portal/finance", handler: getCustomerFinance, portalKey: true },
   { method: "GET", path: "/api/customer-portal/invoices", handler: getCustomerInvoices, portalKey: true },
   { method: "GET", prefix: "/api/customer-portal/documents/", handler: getCustomerDocument, portalKey: true },

@@ -14,6 +14,8 @@
  *   POST /api/customer-portal/loan-applications             the customer's loan application, made a
  *   GET  /api/customer-portal/loan-applications?portalId=   T001 row (Status 01) in the maker's queue,
  *                                                            and their own (portal-loan-applications.mjs)
+ *   GET /api/customer-portal/pan-check?pan=&portalId=       whether another SAP customer already holds this PAN
+ *                                                            (sap/pan-lookup.mjs): { exists }
  *
  * What reaches the portal is for the customer to read: a failure in SAP is logged here with
  * its detail and answered with a plain 503, never SAP's own text.
@@ -25,6 +27,8 @@ import { customerFinance } from "../integrations/customer-finance.mjs";
 import { customerDocument, customerInvoices, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
 import { DomainError } from "../services/index.mjs";
 import { portalReadFailure } from "../integrations/sap/client.mjs";
+import { PAN_PATTERN, normalisePan, partnersWithPan } from "../integrations/sap/pan-lookup.mjs";
+import { portalCustomerId } from "../integrations/portal-customer.mjs";
 
 const PREFIX = "/api/customer-portal/documents/";
 export const UNAVAILABLE = "Your loan details cannot be loaded right now. Please try again in a little while.";
@@ -44,6 +48,30 @@ async function fromSap(portalId, read) {
     console.error(`CUSTOMER_PORTAL_FAILED portal=${portalId} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
     throw new DomainError(UNAVAILABLE, 503);
   }
+}
+
+/* GET /api/customer-portal/pan-check?pan=<PAN>&portalId=<vendor id> (human, 2026-11-20): whether a customer in SAP other
+   than this portal customer (PORTAL-<portalId>) already holds the PAN, so the portal lets no second customer register
+   with it. { exists: true | false } only: no partner number or name leaves LAS. SAP not answering is a 503 (the portal
+   then stops the customer rather than letting an unchecked PAN through). portalId is optional (no customer of its own
+   to leave out). */
+export const PAN_CHECK_UNAVAILABLE = "The PAN cannot be checked against existing customers right now. Please try again in a little while.";
+export async function getPanCheck({ res, url }) {
+  const pan = normalisePan(url.searchParams.get("pan"));
+  if (!PAN_PATTERN.test(pan)) throw new DomainError("pan must be a valid PAN (ABCDE1234F).");
+  const rawId = String(url.searchParams.get("portalId") ?? "").trim();
+  if (rawId && !/^\d{1,10}$/.test(rawId)) throw new DomainError("portalId must be the portal's customer id (a number).");
+  let partners;
+  try {
+    partners = await partnersWithPan(pan);
+  } catch (e) {
+    console.error(`CUSTOMER_PORTAL_PAN_CHECK_FAILED portal=${rawId || "-"} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
+    throw new DomainError(PAN_CHECK_UNAVAILABLE, 503);
+  }
+  const own = rawId ? portalCustomerId(rawId) : "";
+  const others = partners.filter((p) => !own || p.externalId !== own);
+  if (others.length) console.info(`CUSTOMER_PORTAL_PAN_TAKEN portal=${rawId || "-"} partners=${others.map((p) => p.partner).join(",")}`);
+  return sendJson(res, 200, { exists: others.length > 0 });
 }
 
 /* GET /api/customer-portal/journey?portalId= */

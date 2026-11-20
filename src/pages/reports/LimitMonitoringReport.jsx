@@ -10,8 +10,8 @@
  *             keeps its own schedule (human, 2026-11-04).
  *   Date      the day the report is run for (human, 2026-11-14): today by default; an earlier day
  *             values the loans with FSDB's prices of that day, against the last run on or before
- *             it. Today's alert e-mails go when the report opens or refreshes, on the Action button,
- *             on a chosen option and from the e-mail's link (human, 2026-11-19), once a day each.
+ *             it. A facility's alert e-mail goes only when its Action button is pressed on today's
+ *             report (human, 2026-11-19), once a day per facility.
  *   Rule      limitCheck (model.js; human, 2026-11-04): the facility's Updated Max Loan Amount
  *             below its Outstanding (2026-11-19; Current LTV above the LTV allowed) → Action
  *             Required, Action enabled; equal or above → No
@@ -155,10 +155,10 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
   const forToday = !date || date >= today;
   /* Read again on Refresh and when the sanctions change, not on every workspace poll. */
   const sanctionsKey = useMemo(() => JSON.stringify(data?.sanctions ?? null), [data]);
-  /* Today's alert e-mails (human, 2026-11-19: "make all the options Yes"): sent when the report opens or
-     refreshes (every facility below its sanctioned amount, maker or checker), when a facility's Action
-     button is pressed, when an option is chosen, and when the report opens from the e-mail's own link;
-     the server sends each facility's once a day, so the later triggers send nothing twice (mailAlert). */
+  /* Today's alert e-mail goes only when a facility's Action button is pressed (human, 2026-11-19, final:
+     "Only on Action button"), for that facility, maker or checker; never on opening or refreshing the report,
+     choosing an option or the e-mail's own link. The server sends each facility's once a day, so pressing
+     Action again the same day sends nothing twice (mailAlert). */
   const [mail, setMail] = useState(null);
   // Each facility's notice (noticesOf), read on opening and again after every send.
   const [notices, setNotices] = useState(() => new Map());
@@ -179,14 +179,6 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
           if (!live) return;
           setResult(r);
           setError("");
-          // Opening or refreshing today's report: every facility's alert (an earlier day's report sends none).
-          if (forToday)
-            alertsOf(r.records)
-              .then(limitReportRun)
-              .then(
-                (m) => live && setMail(m),
-                (e) => live && setMail({ error: e.message || String(e) }),
-              );
         },
         (e) => live && setError(e.message || String(e)),
       )
@@ -268,10 +260,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     }
     setChosen({ option, row });
   };
-  /* A chosen option (from the pop-up, or the e-mail's link): its facility's alert too. */
+  /* A chosen option (from the pop-up, or the e-mail's link): its workflow only; the alert went with the Action button. */
   const select = (option, row) => {
     setTarget(null);
-    mailAlert(row);
     (onSelect || workflow)(option, row);
   };
   /* A link from the alert e-mail (human, 2026-11-11), #limits/<action>.<company code>.<facility>

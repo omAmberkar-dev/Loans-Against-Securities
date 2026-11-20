@@ -25,7 +25,14 @@ export function OverviewPage() {
   const portfolio = overviewPortfolio(data);
   const awaitingValuation = portfolio.unvalued.size > 0;
   const exposures = topPortfolioExposures(data.proposals, data.valuations);
-  const exposureMax = Math.max(1, ...exposures.map(({ valuation: v }) => Math.max(v.eligible || 0, v.outstanding || 0)));
+  // A facility with no pledged holdings is covered by its sanctioned collateral lines (portfolioExposure.js).
+  const eligibleOf = (p, v) => portfolio.lineCover.get(p.id)?.maxLoan ?? v.eligible ?? 0;
+  const ltvLabel = (p, v) => {
+    if (portfolio.unvalued.has(p.id)) return "LTV unavailable";
+    const cover = portfolio.lineCover.get(p.id);
+    return cover ? `${cover.value ? Math.round(((v.outstanding || 0) / cover.value) * 10000) / 100 : 0}% LTV` : `${v.ltv}% LTV`;
+  };
+  const exposureMax = Math.max(1, ...exposures.map(({ proposal: p, valuation: v }) => Math.max(eligibleOf(p, v), v.outstanding || 0)));
   /* Collateral composition (human, 2026-10-28): the collateral lines of the sanctioned
      facilities (SAP Status 02), by product type as the forms name them: 23C Equity and 23B
      Mutual Fund (forms/collateralMaster.js SANCTION_COLLATERAL_TYPES). */
@@ -47,7 +54,7 @@ export function OverviewPage() {
         )}
         {stat(
           "Pledged collateral",
-          awaitingValuation && !total("market") ? "Not valued" : compact(total("market")),
+          awaitingValuation && !portfolio.market ? "Not valued" : compact(portfolio.market),
           awaitingValuation ? "Current pledge values are unavailable" : "Across approved securities",
           ShieldCheck,
           "green",
@@ -100,11 +107,11 @@ export function OverviewPage() {
                       <i
                         style={{ width: `${((v.outstanding || 0) / exposureMax) * 100}%` }}
                       />
-                      <i style={{ width: `${((v.eligible || 0) / exposureMax) * 100}%` }} />
+                      <i style={{ width: `${(eligibleOf(p, v) / exposureMax) * 100}%` }} />
                     </div>
                     <b>
                       {compact(v.outstanding)}
-                      <small>{portfolio.unvalued.has(p.id) ? "LTV unavailable" : `${v.ltv}% LTV`}</small>
+                      <small>{ltvLabel(p, v)}</small>
                     </b>
                   </button>
                 );
