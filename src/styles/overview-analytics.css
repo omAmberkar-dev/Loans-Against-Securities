@@ -266,3 +266,35 @@
 .oa-switch input:focus-visible + i {
   box-shadow: var(--focus-ring);
 }
+
+/* A KPI card that opens its page (StatCard.jsx KpiCard with onClick): a pointer, and a ring when it has the keyboard. */
+.stat.clickable {
+  cursor: pointer;
+}
+.stat.clickable:focus-visible {
+  outline: 2px solid var(--primary-blue, #1769c4);
+  outline-offset: 2px;
+}
+
+/* Margin shortfall by facility as a line (OverviewPage.jsx ShortfallByFacility). */
+.oa-line {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.oa-line-path {
+  fill: none;
+  stroke: var(--status-error, #b42318);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.oa-line-dot {
+  fill: var(--surface, #fff);
+  stroke: var(--status-error, #b42318);
+  stroke-width: 2;
+}
+.oa-grid-line {
+  stroke: var(--divider, #e5e7eb);
+  stroke-dasharray: 3 4;
+}

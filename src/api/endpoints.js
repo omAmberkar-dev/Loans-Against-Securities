@@ -234,3 +234,8 @@ export const actOnPortalDrawdown = (id, { action, remark, fees, rate, interestCa
 // what its T009 record leaves empty, and the maker's update of it.
 export const getCustomerReadiness = (partner, kind) => request(`/customers/readiness?${new URLSearchParams({ partner, kind })}`, undefined, { fresh: true });
 export const completeCustomerDetails = (partner, kind, values) => request("/customers/complete-details", { partner, kind, values });
+
+// Demat / Bank details customers asked LAS to add to their record from the portal (server/integrations/portal-details-requests.mjs):
+// the list (status Requested | Applied | Declined | all) and the maker apply / decline (a remark for decline).
+export const getPortalDetailsRequests = (status = "all") => request(`/portal/details-requests?${new URLSearchParams({ status })}`, undefined, { fresh: true });
+export const actOnPortalDetailsRequest = (id, { action, remark }) => request("/portal/details-request-action", { id, action, remark });

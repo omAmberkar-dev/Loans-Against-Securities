@@ -748,8 +748,8 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     );
     // A sale's proceeds: the sale settled (its collateral off T003), then the receipt allocated.
     const saleSettlement = action === "receiptApprove" ? await settleSaleProceeds(s, u, b.id, configPath) : undefined;
-    const autoAllocation = action === "receiptApprove" ? await allocateSaleProceeds(s, u, b.id, configPath) : undefined;
-    return { receiptDecision, ...(saleSettlement && { saleSettlement }), ...(autoAllocation && { autoAllocation }) };
+    // No automatic allocation (2026-11-21): an approved sale's proceeds are allocated on the allocation screen, as any receipt.
+    return { receiptDecision, ...(saleSettlement && { saleSettlement }) };
   }
   if (action === "receiptResubmit")
     return { receiptResubmission: await resubmitReceiptRow(s, u, b, sapService("lasReceipt", configPath)) };

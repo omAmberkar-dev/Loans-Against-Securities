@@ -448,13 +448,17 @@ export async function makerPortalDrawdownAction(user, b) {
        checker's Approve. None is fine. */
     /* The interest rate and the interest calculation method are the maker's alone (human, 2026-11-17): set here,
        written to the same LasDrawdown row (only those two properties, so nothing else on it changes). */
-    const rate = Number(b?.rate);
+    /* The rate and method the request sends; when it sends none (the maker's screen sends what it shows), the ones the
+       drawdown already holds in SAP: the customer's own request carried them (human, 2026-11-21: the rate is passed from
+       the portal, so Verify & forward must not ask for it again). */
+    const t = r.terms || {};
+    const sentRate = b?.rate === undefined || b?.rate === null || b?.rate === "" ? t.rate : b.rate;
+    const rate = Number(sentRate);
     if (!Number.isFinite(rate) || rate < 0.01 || rate > 50) throw new DomainError("Enter the interest rate: above 0% and at most 50%.");
-    const calcKey = text(b?.interestCalc);
+    const calcKey = text(b?.interestCalc) || keyOf(CALC_METHODS, t.interestCalc);
     if (!CALC_METHODS[calcKey]) throw new DomainError("Select the interest calculation method.");
     const fees = feesOf(b?.fees);
     checkOneFee(fees);
-    const t = r.terms || {};
     if (Number(t.rate) !== rate || keyOf(CALC_METHODS, t.interestCalc) !== calcKey) {
       const p = s.proposals.find((x) => x.id === r.proposalId);
       if (!p) throw new DomainError(`The sanction of drawdown ${r.sapSrNo} is not in SAP.`, 404);

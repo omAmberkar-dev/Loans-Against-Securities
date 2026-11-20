@@ -2,16 +2,47 @@
  * Overview: portfolio totals, work queues and asset mix.
  */
 import React from "react";
-import { AlertTriangle, ArrowRight, ShieldCheck, TrendingUp, WalletCards } from "lucide-react";
+import { ArrowRight, Gauge, ShieldCheck, TrendingUp, WalletCards } from "lucide-react";
 import { Panel } from "../components/Panel.jsx";
-import { stat } from "../components/StatCard.jsx";
+import { KpiCard, stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { compact, money } from "../utils/format.js";
+import { compact } from "../utils/format.js";
 import { SANCTION_COLLATERAL_TYPES } from "../forms/collateralMaster.js";
-import { overviewPortfolio, topPortfolioExposures } from "../state/portfolioExposure.js";
+import { overviewPortfolio } from "../state/portfolioExposure.js";
 import { pledgedCollateral } from "../state/portfolioAnalytics.js";
 import { AgeingByProduct, BorrowerConcentration, CollateralConcentration } from "./overview/OverviewAnalytics.jsx";
+/* Margin shortfall by facility (2026-11-21, in place of the Margin shortfalls card): the facilities short of cover,
+   largest first, drawn as the Borrower concentration bars. `awaiting`: facilities not valued yet, not counted here. */
+function ShortfallByFacility({ rows, total, awaiting }) {
+  const max = rows[0]?.value || 1;
+  return (
+    <Panel title="Margin shortfall" subtitle="Facilities short of cover, largest first">
+      {!rows.length ? (
+        <p className="muted oa-empty">No facility is short of cover.</p>
+      ) : (
+        <ol className="oa-bars">
+          {rows.map((r) => (
+            <li key={r.id} title={`${r.name}: ${compact(r.value)}`}>
+              <span className="oa-name">{r.name}</span>
+              <span className="oa-track">
+                <i style={{ width: `${(r.value / max) * 100}%` }} />
+              </span>
+              <b>{compact(r.value)}</b>
+            </li>
+          ))}
+        </ol>
+      )}
+      <footer className="panel-summary">
+        <span>
+          {rows.length} {rows.length === 1 ? "facility" : "facilities"} short of cover · <b>{compact(total)}</b>
+          {awaiting ? ` · ${awaiting} awaiting valuation` : ""}
+        </span>
+      </footer>
+    </Panel>
+  );
+}
+
 export function OverviewPage() {
   const {
     customer,
@@ -24,21 +55,16 @@ export function OverviewPage() {
     total,
   } = useWorkspace();
   const portfolio = overviewPortfolio(data);
+  /* Utilisation (2026-11-21): the principal drawn on the active facilities, as a share of the limits they were sanctioned for. */
+  const sanctionedLimit = data.proposals.filter((p) => p.stage === 80).reduce((sum, p) => sum + (Number(p.sanction) || 0), 0);
+  const drawn = total("outstanding");
+  const utilisation = sanctionedLimit ? Math.round((drawn / sanctionedLimit) * 10000) / 100 : null;
   const awaitingValuation = portfolio.unvalued.size > 0;
   /* The total collateral value pledged with us (human, 2026-11-19): today's market value of the pledged
      holdings when LAS has it, otherwise the value SAP holds on the sanctioned collateral lines. */
   const pledged = pledgedCollateral(data.proposals);
   const marketValue = total("market");
   const pledgedValue = marketValue || pledged.value;
-  const exposures = topPortfolioExposures(data.proposals, data.valuations);
-  // A facility with no pledged holdings is covered by its sanctioned collateral lines (portfolioExposure.js).
-  const eligibleOf = (p, v) => portfolio.lineCover.get(p.id)?.maxLoan ?? v.eligible ?? 0;
-  const ltvLabel = (p, v) => {
-    if (portfolio.unvalued.has(p.id)) return "LTV unavailable";
-    const cover = portfolio.lineCover.get(p.id);
-    return cover ? `${cover.value ? Math.round(((v.outstanding || 0) / cover.value) * 10000) / 100 : 0}% LTV` : `${v.ltv}% LTV`;
-  };
-  const exposureMax = Math.max(1, ...exposures.map(({ proposal: p, valuation: v }) => Math.max(eligibleOf(p, v), v.outstanding || 0)));
   /* Collateral composition (human, 2026-10-28): the collateral lines of the sanctioned
      facilities (SAP Status 02), by product type as the forms name them: 23C Equity and 23B
      Mutual Fund (forms/collateralMaster.js SANCTION_COLLATERAL_TYPES). */
@@ -58,78 +84,49 @@ export function OverviewPage() {
           `${data.loans.filter((l) => l.status === "Active").length} active loans & tranches`,
           WalletCards,
         )}
-        {stat(
-          "Pledged collateral",
-          compact(pledgedValue),
-          pledged.lines
-            ? `${pledged.lines} securities across ${pledged.facilities} ${pledged.facilities === 1 ? "facility" : "facilities"}${marketValue ? "" : " · at sanction value"}`
-            : "No collateral pledged yet",
-          ShieldCheck,
-          "green",
-        )}
-        {stat(
-          "Available drawing power",
-          compact(portfolio.available),
-          "Net of utilisation and pending drawdowns",
-          TrendingUp,
-          "navy",
-        )}
-        {stat(
-          "Margin shortfalls",
-          awaitingValuation && !portfolio.shortfalls ? "Not valued" : portfolio.shortfalls,
-          awaitingValuation ? `${portfolio.unvalued.size} facilities awaiting valuation` : `${compact(portfolio.shortfall)} requires attention`,
-          AlertTriangle,
-          "amber",
-        )}
+        {/* Each card opens the page where its figure is worked (2026-11-20). */}
+        <KpiCard
+          title="Utilisation"
+          value={utilisation === null ? "" : `${utilisation}%`}
+          caption={sanctionedLimit ? `${compact(drawn)} drawn of ${compact(sanctionedLimit)} sanctioned` : "No active facilities yet"}
+          icon={Gauge}
+          tone="blue"
+        />
+        <KpiCard
+          title="Pledged collateral"
+          value={compact(pledgedValue)}
+          caption={
+            pledged.lines
+              ? `${pledged.lines} securities across ${pledged.facilities} ${pledged.facilities === 1 ? "facility" : "facilities"}${marketValue ? "" : " · at sanction value"}`
+              : "No collateral pledged yet"
+          }
+          icon={ShieldCheck}
+          tone="green"
+          onClick={() => go("collateralmaster")}
+        />
+        <KpiCard
+          title="Available drawing power"
+          value={compact(portfolio.available)}
+          caption="Net of utilisation and pending drawdowns"
+          icon={TrendingUp}
+          tone="navy"
+          onClick={() => go("loans")}
+        />
       </div>
       <div className="oa-grid-2">
         <BorrowerConcentration />
         <CollateralConcentration />
       </div>
       <div className="oa-grid-2">
-        <Panel
-          title="Portfolio exposure"
-          subtitle="Top 5 facilities by outstanding · by customer"
-          action={
-            <span className="legend">
-              <i />
-              Outstanding <i />
-              Drawing power
-            </span>
-          }
-        >
-          <div className="exposure-chart">
-            {!exposures.length && <p className="muted exposure-empty">No active facilities to display.</p>}
-            {exposures.map(({ proposal: p, valuation: v }) => {
-                return (
-                  <button
-                    key={p.id}
-                    className="exposure-row"
-                    onClick={() => setModal({ type: "proposal", id: p.id })}
-                  >
-                    <span>
-                      {customer(p.customerId)?.name}
-                      <small>{product(p.productId)?.name}</small>
-                    </span>
-                    <div className="bar-pair">
-                      <i
-                        style={{ width: `${((v.outstanding || 0) / exposureMax) * 100}%` }}
-                      />
-                      <i style={{ width: `${(eligibleOf(p, v) / exposureMax) * 100}%` }} />
-                    </div>
-                    <b>
-                      {compact(v.outstanding)}
-                      <small>{ltvLabel(p, v)}</small>
-                    </b>
-                  </button>
-                );
-              })}
-          </div>
-          <footer className="panel-summary">
-            Total portfolio outstanding <b>{money(total("outstanding"))}</b>
-          </footer>
-        </Panel>
         <AgeingByProduct />
+        <ShortfallByFacility
+          rows={portfolio.shortfallList.map((r) => {
+            const p = data.proposals.find((x) => x.id === r.id);
+            return { ...r, name: customer(p?.customerId)?.name || r.id };
+          })}
+          total={portfolio.shortfall}
+          awaiting={portfolio.unvalued.size}
+        />
       </div>
       {/* Application pipeline and the product-type collateral pie, commented out (human, 2026-11-17):
           the concentration charts above replace them.

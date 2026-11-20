@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Tabs, inStatusTab } from "../../components/Tabs.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import { getDrawdowns } from "../../api/endpoints.js";
 import { useApiDrawdowns } from "./CheckerApprovalQueue.jsx";
 import { DrawdownList } from "./DrawdownList.jsx";
 import { DrawdownModal } from "./DrawdownModal.jsx";
@@ -82,6 +83,24 @@ export function LoanDrawdownsMaker() {
     // The outcome and the number only (human, 2026-10-29); without an SAP row, LAS's request id.
     setNotice(record.message || `Successfully ${editing ? "updated" : request ? "resubmitted" : "created"} — LAS request ${record.requestId}`);
     await reload();
+    if (editing) await reopenDrawdown(request);
+  }
+
+  /* Save changes on the maker's Edit takes the maker back to the pop-up the Edit came from, now showing what was saved
+     (human, 2026-11-21: "it must take me back to the last pop-up and not back to the table directly"). The drawdown is read
+     again so the pop-up shows the saved values, not the ones it was opened with; when it cannot be read the maker is left on
+     the list, as before. */
+  async function reopenDrawdown(request) {
+    const key = request.requestId || request.id;
+    try {
+      const fresh = await getDrawdowns();
+      const row = drawdownRows(fresh.records)
+        .map((r) => (portal[r.id] ? { ...r, portal: portal[r.id] } : r))
+        .find((r) => (r.requestId || r.id) === key);
+      if (row) openDrawdown(row);
+    } catch {
+      // The list is where the maker already is; the success notice has been shown.
+    }
   }
 
   /* A drawdown still waiting for the checker, with LAS's request behind it (2026-11-17: the maker's

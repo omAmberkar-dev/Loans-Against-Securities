@@ -61,5 +61,7 @@ export function overviewPortfolio(data) {
     available,
     shortfalls: shortfalls.size,
     shortfall: money2([...shortfalls.values()].reduce((sum, s) => sum + s, 0)),
+    // Each facility short of cover, largest shortfall first (the Overview's shortfall graph).
+    shortfallList: [...shortfalls.entries()].map(([id, value]) => ({ id, value })).sort((a, b) => b.value - a.value),
   };
 }

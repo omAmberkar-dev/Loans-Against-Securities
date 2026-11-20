@@ -128,6 +128,7 @@ export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
 // Not imported from portal.mjs: that module reads the portal key from the environment as it loads.
 const documentsOf = (app) => (Array.isArray(app?.documents) ? app.documents : []);
 const norm = (v) => str(v).toLowerCase().replace(/[^a-z0-9]/g, "");
+const PORTAL_TO_SAP_TYPE = { pan: "D01", aadhaar: "D02", gstin: "D03", bank: "D04", cin: "D05", other: "D06" };
 const portalStore = makeCustomerDocumentStore({ assertWritable: async () => {} });
 export async function storeApplicationDocuments(app, requestId, username, deps = {}) {
   // The files the portal pushed and LAS holds (workspace/portal-document-store.mjs), else those the application
@@ -144,7 +145,9 @@ export async function storeApplicationDocuments(app, requestId, username, deps =
   let stored = 0, skipped = 0;
   for (const doc of docs) {
     const name = str(doc.original_name);
-    const type = types.find((t) => t.code === str(doc.doc_type) || norm(t.label) === norm(doc.type) || norm(t.code) === norm(doc.type));
+    // The portal's own type keys (pan, aadhaar, …) as SAP's DMS category C67 codes (portal document_sync.py LAS_TYPES).
+    const sapCode = PORTAL_TO_SAP_TYPE[str(doc.doc_type ?? doc.type).toLowerCase()];
+    const type = types.find((t) => t.code === str(doc.doc_type) || (sapCode && t.code === sapCode) || norm(t.label) === norm(doc.type) || norm(t.code) === norm(doc.type));
     if (!type) throw new DomainError(`The portal document "${name}" has type "${str(doc.type)}", which is not one of SAP's customer document types.`, 400);
     const file = readHeldFile(app.id, doc.id, deps.root);
     const bytes = file ? file.bytes : doc.content_base64 ? Buffer.from(doc.content_base64, "base64") : null;

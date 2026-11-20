@@ -132,11 +132,16 @@ export function PortalMakerActions({ d }) {
   /* No pop-up: the maker's Edit already holds the interest terms and the Fee/Charge (human, 2026-11-20), so Verify &
      forward sends the drawdown as saved. The server still requires the rate, and refuses a second Fee/Charge. */
   const forward = async () => {
-    const interestCalc = CALC_METHODS.find((o) => o.label === d.terms?.interestCalc || o.value === d.terms?.interestCalc)?.value || CALC_METHODS[0].value;
+    /* The interest terms as the drawdown holds them: the row the maker opens carries them at the top (d.rate, d.interestCalc,
+       what its Interest Details card shows); a workspace request carries them under `terms`. Reading only `terms` sent no
+       rate for the opened row, so the server refused a rate the screen was showing (human, 2026-11-21). */
+    const rate = d.rate ?? d.terms?.rate;
+    const calc = d.interestCalc ?? d.terms?.interestCalc;
+    const interestCalc = CALC_METHODS.find((o) => o.label === calc || o.value === calc)?.value || CALC_METHODS[0].value;
     try {
-      await send("forward", "", [], { rate: d.terms?.rate, interestCalc });
+      await send("forward", "", [], { rate, interestCalc });
     } catch (e) {
-      setError(`${e.message}${Number(d.terms?.rate) > 0 ? "" : " Set it with Edit first."}`);
+      setError(`${e.message}${Number(rate) > 0 ? "" : " Set it with Edit first."}`);
     }
   };
   return (

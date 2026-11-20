@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { getDpdReport } from "../../api/endpoints.js";
 import { Panel } from "../../components/Panel.jsx";
 import { loadProductTypes } from "../loans/loanService.js";
+import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { donutLayout } from "../../state/donutLayout.js";
 import { PENDING_COLUMN, ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts, pendingDrawdowns } from "../../state/portfolioAnalytics.js";
@@ -32,6 +33,8 @@ export function BorrowerConcentration() {
     [data.loans, data.proposals, customer],
   );
   const max = rows[0]?.value || 1;
+  // The customer's SAP Business Partner number (the proposal's partner), for its pop-up.
+  const partnerOf = (customerId) => data.proposals.find((p) => p.customerId === customerId)?.partner || "";
   return (
     <Panel title="Borrower concentration" subtitle="Top 10 customers by outstanding">
       {!rows.length ? (
@@ -40,7 +43,10 @@ export function BorrowerConcentration() {
         <ol className="oa-bars">
           {rows.map((r) => (
             <li key={r.key} title={`${r.name}: ${compact(r.value)} · ${(r.share * 100).toFixed(1)}% of the book`}>
-              <span className="oa-name">{r.name}</span>
+              <span className="oa-name">
+                {/* The customer's Business Partner, as the partner pop-up shows it (PartnerLink.jsx). */}
+                {partnerOf(r.key) ? <PartnerLink partner={partnerOf(r.key)}>{r.name}</PartnerLink> : r.name}
+              </span>
               <span className="oa-track">
                 <i style={{ width: `${(r.value / max) * 100}%` }} />
               </span>
@@ -168,7 +174,17 @@ export function AgeingByProduct() {
     (code) => (code ? productOfDrawdownType(code)?.label || types?.get(code) || "Other product" : productOfDrawdownType(DRAWDOWN_PRODUCT_TYPE_CODE)?.label || "Term Loan"),
     [types],
   );
-  const productOf = useMemo(() => drawdownProducts(data.requests, labelOf), [data.requests, labelOf]);
+  /* A disbursement's product: its drawdown's (by deal, else its sanction's drawdowns), else the facility's own product
+     (the application's product, from the workspace), else Term Loan, LAS's default for a drawdown with no product type. */
+  const { product } = useWorkspace();
+  const sanctionProduct = useMemo(
+    () => new Map(data.proposals.filter((p) => p.sanctionNo).map((p) => [unpadded(p.sanctionNo), product(p.productId)?.name || ""])),
+    [data.proposals, product],
+  );
+  const productOf = useMemo(() => {
+    const byDrawdown = drawdownProducts(data.requests, labelOf);
+    return (deal, row) => byDrawdown(deal, row) || sanctionProduct.get(unpadded(row?.sanctionNo)) || labelOf("");
+  }, [data.requests, labelOf, sanctionProduct]);
   /* Unapproved drawdowns (human, 2026-11-20: for the demo), shown or hidden by the switch. */
   const [withPending, setWithPending] = useState(true);
   const pending = useMemo(() => pendingDrawdowns(data.requests, labelOf), [data.requests, labelOf]);

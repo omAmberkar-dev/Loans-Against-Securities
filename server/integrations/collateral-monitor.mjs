@@ -55,7 +55,7 @@ import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
-import { emailCopy, pushPortalNotice } from "./approval-mail.mjs";
+import { pushPortalNotice } from "./approval-mail.mjs";
 import { readPledging } from "./tpi-pledging.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { ALLOCATION_SET, gstTypesOf, readFlowTypes } from "./sap/allocation.mjs";
@@ -109,6 +109,40 @@ async function registeredEmail(partner) {
   return { email: text(c.email), externalId: text(c.externalId) };
 }
 
+/* The shortfall in the customer's portal Notification Center (type collateral), as its sanction and drawdown notices are:
+   owed whenever the shortfall is, not only when the email goes out (2026-11-21). Never fails the run. */
+async function tellPortal(e, loan, v, type, date, externalId, deps) {
+  if (!externalId) return;
+  const sanction = String(loan.sanctionNo ?? "").trim();
+  const money = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  try {
+    await (deps.pushPortal || pushPortalNotice)(
+      { externalId, partner: loan.customerNo, subject: `Margin shortfall on Sanction ${sanction}` },
+      {
+        type: "collateral",
+        source_key: `collateral-shortfall:${e.id}:${type}:${date}`,
+        subject: `Margin shortfall on Sanction ${sanction}`,
+        summary: `Collateral shortfall of ₹ ${money(v.shortfall)} on Sanction ${sanction} (valuation date ${v.valuationDate}). Top up the collateral to cover it.`,
+        // The notice's own text, read in the portal (plain text): the figures as LAS valued them.
+        body: [
+          `Your collateral on Sanction ${sanction} is short of the amount needed to cover your loan.`,
+          "",
+          `Outstanding: ₹ ${money(v.outstanding)}`,
+          `Eligible collateral value: ₹ ${money(v.eligibleValue)}`,
+          `Shortfall: ₹ ${money(v.shortfall)}`,
+          `Valuation date: ${v.valuationDate}`,
+          "",
+          "Please add collateral or repay part of the loan to cover the shortfall.",
+        ].join("\n"),
+        sanction_no: sanction,
+        sent_by: "LAS",
+      },
+    );
+  } catch (err) {
+    console.error(`PORTAL_SHORTFALL_NOTICE_FAILED ${e.id}: ${err.message}`);
+  }
+}
+
 /* Sends (or records why not) the notice the event owes. */
 async function notify(e, loan, v, type, ctx) {
   const { cfg, deps, date, runId, now, emailOf } = ctx;
@@ -126,6 +160,7 @@ async function notify(e, loan, v, type, ctx) {
   } catch (err) {
     e.emailIssue = `The customer's email could not be read from SAP: ${err.message}`;
   }
+  await tellPortal(e, loan, v, type, date, externalId, deps);
   if (e.emailIssue) reasons.push(e.emailIssue.replace(/\.$/, ""));
   if (!emailsEnabled(deps.env)) reasons.push(EMAILS_OFF);
   else if (!(deps.transportReady || transportReady)()) reasons.push("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
@@ -156,18 +191,6 @@ async function notify(e, loan, v, type, ctx) {
     recordNotice(e, { ...attempt, status: DELIVERY.accepted, messageId: text(sent?.messageId) }, v);
   } catch (err) {
     return recordNotice(e, { ...attempt, status: DELIVERY.failed, error: err.message }, v);
-  }
-  /* A portal customer finds the same notice in the portal's Notification Center too (type "collateral": it opens the sanction's
-     collateral on Loans & Sanctions), once the email is accepted: a notice not sent is not told (human, 2026-11-16), and an
-     accepted Initial notice is never owed again, so the key (event, notice type, day) is told once. Never fails the run. */
-  try {
-    await (deps.pushPortal || pushPortalNotice)(
-      { to: email, subject: message.subject, externalId, partner: loan.customerNo },
-      { type: "collateral", source_key: `collateral-shortfall:${e.id}:${type}:${date}`, sanction_no: loan.sanctionNo, sent_by: "LAS" },
-      emailCopy(message.html, `Collateral shortfall (${type}) on Sanction ${loan.sanctionNo}, valuation date ${v.valuationDate}.`),
-    );
-  } catch (err) {
-    console.error(`PORTAL_SHORTFALL_NOTICE_FAILED ${e.id}: ${err.message}`);
   }
   return e;
 }
