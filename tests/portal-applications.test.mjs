@@ -193,14 +193,13 @@ test("the maker's edit goes to the portal as the maker, by their username, with 
   );
 });
 
-test("a submit or an approval without the Demat and Bank details is refused before the portal or SAP is called", async () => {
+test("a submit without the Demat and Bank details goes to the portal: they are optional at onboarding (2026-11-20)", async () => {
   calls.length = 0;
   const ifsc = DETAILS.ifsc_code;
   delete DETAILS.ifsc_code;
   try {
-    await assert.rejects(post(maker, { id: 7, role: "maker", action: "submit" }), (e) => e.status === 400 && /IFSC/.test(e.message));
-    await assert.rejects(post(checker, { id: 7, role: "checker", action: "approve" }), (e) => e.status === 400 && /before approving it/.test(e.message));
-    assert.equal(calls.filter((c) => c.url.endsWith("/actions")).length, 0, "the portal saw no action");
+    await post(maker, { id: 7, role: "maker", action: "submit" });
+    assert.equal(calls.filter((c) => c.url.endsWith("/actions")).length, 1, "the portal saw the submit");
   } finally {
     DETAILS.ifsc_code = ifsc;
   }

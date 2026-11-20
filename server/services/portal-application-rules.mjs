@@ -7,8 +7,8 @@
  *            registration and Aadhaar numbers are the verified Registration & Compliance fields.
  *   Filled   a field the customer already entered: read-only, however it reads.
  *   Empty    a field the customer left blank: the maker may fill it in, when it is one of the form's fillable fields.
- *   Required the Demat and Bank details the maker must complete before the application is submitted for approval, and the
- *            checker approves it (a SAP customer is only created for a complete one).
+ *   Required none (human, 2026-11-20): the Demat and Bank details were required before submit and approve, and are now
+ *            optional there; the Demat details are asked for before a sanction and the Bank details before a drawdown.
  */
 
 export const LOCKED_FIELDS = [
@@ -26,7 +26,9 @@ export const LOCKED_FIELDS = [
 
 export const DEMAT_REQUIRED = ["demat_id", "dp_id", "bo_id", "depository"];
 export const BANK_REQUIRED = ["account_holder_name", "bank_name", "branch_name", "bank_account_no", "ifsc_code"];
-export const MAKER_REQUIRED = [...DEMAT_REQUIRED, ...BANK_REQUIRED];
+/* Optional at onboarding (human, 2026-11-20): Demat details are asked for before a sanction, Bank details before a drawdown
+   (customer-readiness-rules.mjs). DEMAT_REQUIRED / BANK_REQUIRED stay the lists of those fields. */
+export const MAKER_REQUIRED = [];
 
 export const REQUIRED_LABELS = {
   demat_id: "Demat ID",

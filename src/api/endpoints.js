@@ -229,3 +229,8 @@ export const getPortalDrawdownOrigins = () => request("/portal/drawdown-origins"
 // `fees` (forward only): the maker's Fee/Charges for the drawdown, as FeeCharges serializes them (none is fine).
 export const actOnPortalDrawdown = (id, { action, remark, fees, rate, interestCalc }) =>
   request("/portal/drawdown-action", { id, action, remark, ...(fees && { fees }), ...(rate != null && { rate }), ...(interestCalc && { interestCalc }) });
+
+// A customer's Demat / Bank details before a sanction or a drawdown (server/integrations/customer-readiness.mjs):
+// what its T009 record leaves empty, and the maker's update of it.
+export const getCustomerReadiness = (partner, kind) => request(`/customers/readiness?${new URLSearchParams({ partner, kind })}`, undefined, { fresh: true });
+export const completeCustomerDetails = (partner, kind, values) => request("/customers/complete-details", { partner, kind, values });

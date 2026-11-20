@@ -117,8 +117,8 @@ export async function postPortalAction({ req, res, user }) {
   const approving = as === "checker" && act === "approve";
   if (!submitting && !approving) return sendJson(res, 200, await actOnApplication(id, body));
 
-  // The maker's submit and the checker's approve need the Demat and Bank details complete (human, 2026-11-18). Checked
-  // before anything is written, and before SAP: no SAP customer is created for an application that is not complete.
+  // The Demat and Bank details were required here (2026-11-18); since 2026-11-20 they are optional (MAKER_REQUIRED is empty,
+  // portal-application-rules.mjs) and asked for before a sanction and a drawdown instead (customer-readiness.mjs).
   const app = await getApplication(id);
   const missing = missingRequired(app.details || {});
   if (missing.length)

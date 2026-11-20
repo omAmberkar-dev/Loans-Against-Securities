@@ -182,7 +182,7 @@ test("a resubmitted application is marked with its round and shows the earlier c
   assert.ok(ui.button("Return for Correction", ui.dialog()));
 });
 
-test("the maker fills in the empty Demat and Bank fields; Submit waits for them; the customer's own values stay locked", async (t) => {
+test("the maker may fill in the empty Demat and Bank fields, which are optional (2026-11-20); the customer's own values stay locked", async (t) => {
   const ui = await openApp("maker", { details: INCOMPLETE });
   t.after(() => ui.dom.window.close());
   const field = (label) => [...ui.dialog().querySelectorAll("label")].find((l) => l.querySelector("span")?.textContent.replace(/\s*\*$/, "") === label).querySelector("input, select");
@@ -193,7 +193,7 @@ test("the maker fills in the empty Demat and Bank fields; Submit waits for them;
   assert.equal(field("Demat ID").readOnly, true);
   assert.equal(field("Branch").readOnly, false);
   assert.equal(field("DP ID").readOnly, false);
-  assert.ok(submit().disabled, "Submit is held while the Demat and Bank details are missing");
+  assert.ok(!submit().disabled, "Submit is not held: the Demat and Bank details are optional at onboarding");
   assert.doesNotMatch(ui.dialog().textContent, /to submit this application/);
 
   const type = (el, value) => {
@@ -206,11 +206,11 @@ test("the maker fills in the empty Demat and Bank fields; Submit waits for them;
   await ui.until(() => ui.calls.some((c) => c.url === "/api/portal/edit"), "the save");
   assert.deepEqual(ui.calls.find((c) => c.url === "/api/portal/edit").body, { id: 84, values: { branch_name: "Pune" } });
   await ui.until(() => /Saved 1 detail\. The application stays with you/.test(ui.dialog().textContent), "the saved notice");
-  assert.ok(submit().disabled, "still held: the other required details are empty");
+  assert.ok(!submit().disabled, "saved: Submit is open again");
 
   const checker = await openApp("checker", { details: INCOMPLETE });
   t.after(() => checker.dom.window.close());
   await checker.until(() => checker.button("Approve", checker.dialog()), "the checker's Approve");
-  assert.ok(checker.button("Approve", checker.dialog()).disabled, "the checker cannot approve an incomplete application");
+  assert.ok(!checker.button("Approve", checker.dialog()).disabled, "the checker can approve: the details are optional at onboarding");
   assert.equal([...checker.dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === "Save Details"), undefined);
 });

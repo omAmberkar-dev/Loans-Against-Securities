@@ -144,10 +144,10 @@ test("an existing LAS customer's Demat details are not overwritten by blanks fro
   seedRow("1000000501", "300000501", kept);
   adoptable(22, "300000501");
   const blank = details({ demat_id: "", dp_id: null, bo_id: "", depository: "" });
-  // The Demat details are required before approval (2026-11-18): the blanks are refused, and nothing is written to SAP.
+  // The Demat details are optional at onboarding (2026-11-20): an approval with blanks goes through and never touches the row.
   apps.set(22, { status: "01", details: blank });
   const patches = lasWeb.state.patches.length;
-  await assert.rejects(act(CHECKER, { id: 22, role: "checker", action: "approve" }), (e) => e.status === 400 && /Demat ID/.test(e.message));
+  await act(CHECKER, { id: 22, role: "checker", action: "approve" });
   assert.equal(lasWeb.state.patches.length, patches, "nothing written to the row");
   // Where the SAP row already exists, the blanks still never overwrite it (the T009 write itself).
   const result = await recordInT009({ id: 22, legal_name: "Kestrel Holdings Private Limited", details: blank }, "300000501", "checker");

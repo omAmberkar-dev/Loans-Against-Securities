@@ -67,16 +67,16 @@ export function AddressDetails({ form, ids }) {
 function BankDetails({ form }) {
   const [showConfirm, setShowConfirm] = useState(false);
   return (
-    <Section title="Bank details" subtitle="The customer’s bank account, sent to the checker with this request." grid="vr-bank-grid">
+    <Section title="Bank details" subtitle="Optional now. The customer’s bank account is needed before a drawdown is requested." grid="vr-bank-grid">
       <p className="vr-note">
         <ShieldAlert size={16} />
         Enter the account number, then confirm it. It is masked wherever this request is reviewed.
       </p>
       {/* One line (human, 2026-10-30): the holder, the bank, its IFSC and the account number
           twice; the branch on the line below. */}
-      <TextField form={form} name="accountHolderName" label="Account holder name" example="Acme Industries Private Limited" autoComplete="off" required />
-      <TextField form={form} name="bankName" label="Bank name" example="HDFC Bank" autoComplete="off" required />
-      <TextField form={form} name="ifsc" label="IFSC code" required hint="11 characters" example="HDFC0001234" maxLength={11} />
+      <TextField form={form} name="accountHolderName" label="Account holder name" example="Acme Industries Private Limited" autoComplete="off" />
+      <TextField form={form} name="bankName" label="Bank name" example="HDFC Bank" autoComplete="off" />
+      <TextField form={form} name="ifsc" label="IFSC code" hint="11 characters" example="HDFC0001234" maxLength={11} />
       {/* Typed twice: readable the first time, masked the second (with an eye to check it), and
           the request cannot go until they match (accountConfirm.js). Only the first is sent.
           At most 17 digits (human, 2026-10-29). */}
@@ -89,7 +89,6 @@ function BankDetails({ form }) {
         maxLength={17}
         autoComplete="off"
         spellCheck={false}
-        required
       />
       <TextField
         form={form}
@@ -100,7 +99,6 @@ function BankDetails({ form }) {
         maxLength={17}
         autoComplete="new-password"
         spellCheck={false}
-        required
         hint="Re-enter the account number"
         action={
           <button
@@ -115,7 +113,7 @@ function BankDetails({ form }) {
           </button>
         }
       />
-      <TextField form={form} name="branchName" label="Branch name" example="Andheri East, Mumbai" required />
+      <TextField form={form} name="branchName" label="Branch name" example="Andheri East, Mumbai" />
     </Section>
   );
 }

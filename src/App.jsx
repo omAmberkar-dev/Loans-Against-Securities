@@ -12,6 +12,8 @@ import {
   signOut as endSession,
 } from "./api/endpoints.js";
 import { Splash } from "./components/Splash.jsx";
+import { MissingDetailsDialog } from "./pages/customers/MissingDetailsDialog.jsx";
+import { MISSING_CODE } from "../server/services/customer-readiness-rules.mjs";
 import { AppSkeleton } from "./components/AppSkeleton.jsx";
 import { Tabs } from "./components/Tabs.jsx";
 import { WorkspaceContext } from "./context/WorkspaceContext.jsx";
@@ -101,6 +103,7 @@ export function App() {
     [modal, setModal] = useState(null),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
+    [missing, setMissing] = useState(null), // { kind, partner, missing } from a refusal for the customer's missing details
     [busy, setBusy] = useState(false),
     [tab, setTab] = useState(() => route().tab),
     [theme, setTheme] = useState(
@@ -238,6 +241,8 @@ export function App() {
       return r;
     } catch (e) {
       setError(e.message);
+      // The customer's Demat / Bank details are missing: a pop-up names them and takes the maker to update them.
+      if (e.body?.details?.code === MISSING_CODE) setMissing(e.body.details);
       throw e;
     } finally {
       setBusy(false);
@@ -325,6 +330,17 @@ export function App() {
           <Page />
         </PageErrorBoundary>
       </AppShell>
+      {missing && (
+        <MissingDetailsDialog
+          issue={missing}
+          onClose={() => setMissing(null)}
+          onUpdated={(message) => {
+            setMissing(null);
+            setError("");
+            setNotice(message);
+          }}
+        />
+      )}
     </WorkspaceContext.Provider>
   );
 }

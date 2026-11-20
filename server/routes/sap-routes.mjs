@@ -47,6 +47,7 @@ import {
   getTrmDeal,
   getTrmFacility,
 } from "../controllers/sap-lookup.controller.mjs";
+import { getCustomerReadiness, postCompleteCustomerDetails } from "../controllers/customer-readiness.controller.mjs";
 import {
   getCustomerDocumentContent,
   getCustomerDocumentTypes,
@@ -99,6 +100,9 @@ export const sapRoutes = [
   { method: "GET", path: "/api/customer-documents/types", handler: getCustomerDocumentTypes },
   { method: "GET", path: "/api/customer-documents", handler: getCustomerDocuments },
   { method: "GET", path: "/api/customer-documents/of-partner", handler: getPartnerDocuments },
+  // A customer's Demat / Bank details before a sanction or a drawdown, and the maker's update of them in T009.
+  { method: "GET", path: "/api/customers/readiness", handler: getCustomerReadiness },
+  { method: "POST", path: "/api/customers/complete-details", handler: postCompleteCustomerDetails },
   { method: "GET", path: "/api/customer-documents/content", handler: getCustomerDocumentContent },
   { method: "POST", path: "/api/customer-documents/upload", handler: postCustomerDocumentUpload },
   { method: "POST", path: "/api/customer-documents/replace", handler: postCustomerDocumentReplace },

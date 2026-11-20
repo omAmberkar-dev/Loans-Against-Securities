@@ -215,11 +215,9 @@ export function validateVendorRequest(values) {
   need("registeredPostalCode", "Postal code");
   if (need("registeredCountry", "Country")) format("registeredCountry", COUNTRIES.includes(text("registeredCountry")), "Select a country from the list");
   need("pan", "Tax identification number");
-  need("accountHolderName", "Account holder name");
-  need("bankName", "Bank name");
-  need("branchName", "Branch name");
-  if (need("accountNumber", "Account number")) format("accountNumber", /^\d{6,17}$/.test(text("accountNumber")), "Enter a valid 6–17 digit account number");
-  need("ifsc", "IFSC code");
+  // The Bank details are optional when a customer is onboarded (human, 2026-11-20): a drawdown asks for them
+  // (customer-readiness-rules.mjs). One that is filled in must still be well formed.
+  format("accountNumber", /^\d{6,17}$/.test(text("accountNumber")), "Enter a valid 6–17 digit account number");
 
   if (udyamApplies(text("msmeStatus")) && !text("udyamNumber")) errors.udyamNumber = "Udyam registration number is required";
   if (cinApplies(text("msmeStatus")) && need("cin", "CIN")) format("cin", CIN_PATTERN.test(text("cin").toUpperCase()), "Enter a valid 21-character CIN");

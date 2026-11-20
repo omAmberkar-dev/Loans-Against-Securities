@@ -18,6 +18,7 @@ export const SCREEN_STEP_FIELDS = STEP_FIELDS.map((names) =>
 export function confirmAccountProblem(values) {
   const account = String(values.accountNumber ?? "").trim(),
     confirm = String(values[CONFIRM_FIELD] ?? "").trim();
+  if (!account && !confirm) return ""; // optional at onboarding (human, 2026-11-20): nothing entered, nothing to confirm
   if (!confirm) return "Re-enter the account number to confirm it";
   if (account !== confirm) return "The account numbers do not match. Re-enter it exactly as above";
   return "";

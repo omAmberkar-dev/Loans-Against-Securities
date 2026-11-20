@@ -1,4 +1,5 @@
 import { CUSTOMER_ROLES } from "./bp-roles.mjs";
+import { assertReady } from "../customer-readiness.mjs";
 import { cinApplies, udyamApplies } from "../../services/vendor-request-rules.mjs";
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
@@ -559,6 +560,14 @@ export function agreementServices(configPath) {
    `pre`; a refusal refuses the save, and what it resolves with is returned as pre.pledgingDraft
    (Save and Initiate Pledging, controllers/pledging.controller.mjs pledgingPreflight). */
 export async function prepareCommand(s, u, action, b, configPath, { beforeSave } = {}) {
+  /* The customer's Demat details must be on its record before a sanction is created, and its Bank account details
+     before a drawdown is requested (human, 2026-11-20): for the maker's form and the portal's alike, as both come
+     through here. Nothing is written to SAP when one is missing (customer-readiness.mjs). */
+  if (action === "proposalCreate" && b.partner) await assertReady(b.partner, "demat", { service: optionalSapService("lasWeb", configPath) });
+  if (action === "drawdownRequest") {
+    const partner = s.proposals.find((x) => x.id === b.proposalId)?.partner;
+    if (partner) await assertReady(partner, "bank", { service: optionalSapService("lasWeb", configPath) });
+  }
   /* The loan application reads SAP's customer and company code lists (lookups.mjs)
      and, for its collateral lines, the collateral master exactly as Collateral Master
      Maintenance lists it. */

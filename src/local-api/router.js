@@ -109,6 +109,7 @@ export async function runLocal(method, path, body) {
         ? e.message
         : "LAS ran into an unexpected problem and could not finish this. It may not have been saved: refresh to check, then try again. If it keeps happening, report the time it occurred.",
       ...(e?.status && e.field && { field: e.field }),
+      ...(e?.status && e.details && { details: e.details }),
     });
   }
   return new Response(out.status === 204 ? null : bytesOf(out.chunks), { status: out.status, headers: out.headers });

@@ -500,6 +500,34 @@ export async function fillMissingDematDetails(service, row, values, changedBy) {
 }
 
 /**
+ * The customer's missing Demat / Bank details written to its T009 row (human, 2026-11-20): `patch` is { column: value },
+ * only for columns the row holds empty (a value already there is never replaced). PATCH with If-Match the row's ETag, then
+ * the row is read back, and the values must be there. Every value fits its column (LIMITS). { row, filled }.
+ */
+export async function fillMissingColumns(service, row, patch, changedBy) {
+  const empty = Object.fromEntries(Object.entries(patch).filter(([column, value]) => str(value) && !str(row[column])));
+  if (!Object.keys(empty).length) return { row, filled: [] };
+  const limits = await readLimits(service);
+  for (const [column, value] of Object.entries(empty))
+    if (limits[column] && String(value).length > limits[column])
+      throw new DomainError(`SAP's ${column} column holds ${limits[column]} characters; the value entered has ${String(value).length}.`);
+  const stamp = localStamp();
+  const write = { ...empty, ChangedBy: str(changedBy).slice(0, 12), ChangedDate: stamp.date, ChangedTime: stamp.time };
+  const matches = (saved) => saved && Object.entries(empty).every(([column, value]) => str(saved[column]) === value);
+  const res = await sapRequest(service, "PATCH", key(row.RequestID), "", write, { "if-match": row["@odata.etag"] || "*" });
+  if (res.status >= 200 && res.status < 300) {
+    const saved = await getRequest(service, row.RequestID);
+    if (matches(saved)) return { row: saved, filled: Object.keys(empty) };
+    throw new DomainError(`SAP accepted the update of request ${row.RequestID}, but the values could not be confirmed by reading the row.`, 502);
+  }
+  if (res.status === 502 || res.status === 412) {
+    const saved = await getRequest(service, row.RequestID).catch(() => null);
+    if (matches(saved)) return { row: saved, filled: Object.keys(empty) };
+  }
+  throw refusal(res, `save the details on request ${row.RequestID}`);
+}
+
+/**
  * The checker's Reject ("Rejected") or Reverse ("Reversed"): the row's status code, with who changed
  * it and when (If-Match its ETag). If the PATCH is unconfirmed the row is read: the status already
  * there is success; anything else is reported, and nothing is assumed.

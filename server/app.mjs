@@ -58,6 +58,7 @@ export async function handleRequest(req, res) {
           ? e.message
           : "The LAS server ran into an unexpected problem and could not finish this. It may not have been saved: refresh to check, then try again. If it keeps happening, report the time it occurred.",
         ...(e.status && e.field && { field: e.field }),
+        ...(e.status && e.details && { details: e.details }),
       });
     if (!e.status) console.error(e);
   }
