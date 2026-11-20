@@ -24,8 +24,9 @@ import {
   listApplications,
   listChangeRequests,
   QUEUES,
+  withoutContent,
 } from "../integrations/portal.mjs";
-import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009 } from "../integrations/portal-customer.mjs";
+import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009, storeApplicationDocuments } from "../integrations/portal-customer.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { REQUIRED_LABELS, missingRequired } from "../services/portal-application-rules.mjs";
@@ -59,15 +60,15 @@ export async function getPortalApplications({ res, url, user }) {
 /* GET /api/portal/application?id= — every detail, demat included, and its documents. */
 export async function getPortalApplication({ res, url, user }) {
   reviewer(user);
-  return sendJson(res, 200, await getApplication(url.searchParams.get("id")));
+  return sendJson(res, 200, withoutContent(await getApplication(url.searchParams.get("id"))));
 }
 
-/* GET /api/portal/document?id=&blob_name= — one document's file, shown in the app. */
+/* GET /api/portal/document?id=&doc_id= — one document's file, shown in the app. */
 export async function getPortalDocument({ res, url, user }) {
   reviewer(user);
-  const blobName = (url.searchParams.get("blob_name") || "").trim();
-  if (!blobName) throw new DomainError("Which document? blob_name is missing.");
-  const { contentType, bytes } = await getDocument(url.searchParams.get("id"), blobName);
+  const docId = (url.searchParams.get("doc_id") || "").trim();
+  if (!docId) throw new DomainError("Which document? doc_id is missing.");
+  const { contentType, bytes } = await getDocument(url.searchParams.get("id"), docId);
   res.writeHead(200, {
     "Content-Type": contentType,
     "Content-Length": bytes.length,
@@ -134,6 +135,10 @@ export async function postPortalAction({ req, res, user }) {
   const t009 = await recordInT009(app, sapCustomer, user.username).catch((e) => {
     throw new DomainError(`SAP customer ${sapCustomer} was ${adopted ? "found" : "created"}, but it could not be kept in T009: ${e.message} Nothing was approved on the portal; approve again (LAS reuses SAP customer ${sapCustomer}).`, e.status || 502);
   });
+  // The customer's files go to SAP DMS and T017 (never blob storage), before the portal approves: a failure leaves it unapproved.
+  const documents = await storeApplicationDocuments(app, t009.requestId, user.username).catch((e) => {
+    throw new DomainError(`SAP customer ${sapCustomer} was ${adopted ? "found" : "created"}, but the customer's documents could not be stored in SAP: ${e.message} Nothing was approved on the portal; approve again (files already stored are not stored twice).`, e.status || 502);
+  });
   let answer;
   try {
     answer = await actOnApplication(id, body);
@@ -144,7 +149,7 @@ export async function postPortalAction({ req, res, user }) {
     );
   }
   // dematConflicts: the Demat fields T009 already held differently, which LAS kept (portal-customer.mjs).
-  return sendJson(res, 200, { ...answer, sapCustomer, adopted, t009RequestId: t009.requestId, dematConflicts: t009.dematConflicts || [] });
+  return sendJson(res, 200, { ...answer, sapCustomer, adopted, t009RequestId: t009.requestId, documents, dematConflicts: t009.dematConflicts || [] });
 }
 
 /* GET /api/portal/sap-customer?id= — { sapCustomer } (null when SAP has none). */
@@ -164,7 +169,8 @@ export async function postPortalSapCustomer({ req, res, user }) {
     throw new DomainError("Only an approved application gets its SAP customer this way; approve it instead.", 409);
   const created = await createSapCustomerForApplication(app);
   const t009 = await recordInT009(app, created.sapCustomer, user.username);
-  return sendJson(res, 200, { ...created, t009RequestId: t009.requestId, dematConflicts: t009.dematConflicts || [] });
+  const documents = await storeApplicationDocuments(app, t009.requestId, user.username);
+  return sendJson(res, 200, { ...created, t009RequestId: t009.requestId, documents, dematConflicts: t009.dematConflicts || [] });
 }
 
 /*

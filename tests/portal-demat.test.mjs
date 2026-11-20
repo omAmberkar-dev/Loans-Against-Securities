@@ -19,6 +19,7 @@ import { startFakeSap } from "./helpers/fake-sap.mjs";
  * not merged into it but reported. Stand-ins only: the fake portal, a fake SAP gateway for the
  * business partner and the fake LasWebTP service.
  */
+process.env.PORTAL_DOCUMENT_STORE = mkdtempSync(path.join(tmpdir(), "las-portal-held-")); // never data/ in tests
 const KEY = "demat-test-key";
 const MAKER = { username: "maker", role: "maker" };
 const CHECKER = { username: "checker", role: "checker" };

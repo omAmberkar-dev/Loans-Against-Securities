@@ -201,8 +201,8 @@ export const getPrepaymentPosting = (companyCode, prepaymentNo) =>
 // can be returned for, and an action (the server adds the signed-in user as `by`).
 export const getPortalApplications = (queue) => request(`/portal/applications?${new URLSearchParams({ queue })}`);
 export const getPortalApplication = (id) => request(`/portal/application?${new URLSearchParams({ id })}`);
-export const getPortalDocument = (id, blobName) =>
-  requestFile(`/portal/document?${new URLSearchParams({ id, blob_name: blobName })}`);
+export const getPortalDocument = (id, docId) =>
+  requestFile(`/portal/document?${new URLSearchParams({ id, doc_id: docId })}`);
 export const getPortalReturnReasons = () => request("/portal/return-reasons");
 export const actOnPortalApplication = (id, { role, action, remark, items, to }) =>
   request("/portal/action", { id, role, action, remark, items, to });

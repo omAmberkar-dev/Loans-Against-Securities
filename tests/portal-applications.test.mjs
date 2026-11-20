@@ -17,6 +17,7 @@ import { recordInT009 } from "../server/integrations/portal-customer.mjs";
  * customer (a stand-in SAP gateway) before the portal approves: a SAP refusal approves
  * nothing, and an Approve repeated after the portal failed reuses the partner.
  */
+process.env.PORTAL_DOCUMENT_STORE = mkdtempSync(path.join(tmpdir(), "las-portal-held-")); // never data/ in tests
 const KEY = "test-portal-key";
 const calls = [];
 let answer = null; // (req, body) -> [status, data] overriding the default reply
@@ -59,7 +60,6 @@ const portal = createServer((req, res) => {
     if (url.pathname === "/las/applications") return send(200, [{ id: 7, legal_name: "Acme", queue: url.searchParams.get("queue") }]);
     if (url.pathname === "/las/applications/7")
       return send(200, { id: 7, legal_name: "Acme", status, queue: status === "01" ? "checker" : null, details: DETAILS, documents: [] });
-    if (url.pathname === "/las/applications/7/documents/content") return send(200, "%PDF-1.4 test", "application/pdf");
     if (url.pathname === "/las/return-reasons") return send(200, [{ reason_code: "PAN_MISMATCH", section: "KYC" }]);
     if (url.pathname === "/las/applications/7/actions") return send(200, { id: 7, status: "01" });
     if (url.pathname === "/las/applications/7/edit") return send(200, { id: 7, status: "Pending", queue: "maker", changed: Object.keys(json.values) });
@@ -227,12 +227,21 @@ test("a wrong key or an absent portal is a 503 that says what to fix", async () 
   }
 });
 
-test("a document's bytes pass through with the portal's type", async () => {
-  const r = await get("getPortalDocument", checker, "id=7&blob_name=vendor_7%2Fpan.pdf");
+test("a document's file comes from the application the portal sent, never from blob storage", async (t) => {
+  answer = (req) =>
+    req.url === "/las/applications/7"
+      ? [200, { id: 7, legal_name: "Acme", status, queue: "checker", details: DETAILS, documents: [{ id: "d1", type: "PAN card", original_name: "pan.pdf", size: 13, content_base64: Buffer.from("%PDF-1.4 test").toString("base64") }] }]
+      : null;
+  t.after(() => (answer = null));
+  const r = await get("getPortalDocument", checker, "id=7&doc_id=d1");
   assert.equal(r.status, 200);
   assert.equal(r.headers["Content-Type"], "application/pdf");
   assert.equal(Buffer.concat(r.chunks).toString(), "%PDF-1.4 test");
-  assert.equal(new URL(calls.at(-1).url, "http://p").searchParams.get("blob_name"), "vendor_7/pan.pdf");
+  assert.equal(calls.at(-1).url, "/las/applications/7");
+  await assert.rejects(get("getPortalDocument", checker, "id=7&doc_id=nope"), { status: 404 });
+  // The browser's application carries each document's details, not its bytes.
+  const app = (await get("getPortalApplication", checker, "id=7")).json();
+  assert.deepEqual(app.documents, [{ id: "d1", type: "PAN card", original_name: "pan.pdf", size: 13 }]);
 });
 
 test("the checker's Approve creates the SAP customer, then approves on the portal", async () => {

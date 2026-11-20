@@ -7,7 +7,7 @@
  *
  *   GET  /las/applications?queue=maker|checker|all
  *   GET  /las/applications/{id}            (with `history`: each round's submission, the returns and the audit trail)
- *   GET  /las/applications/{id}/documents/content?blob_name=…
+ *                                          (its `documents` carry each file as content_base64: nothing is read from blob storage)
  *   GET  /las/return-reasons
  *   POST /las/applications/{id}/actions   {role, action, by, remark, items, to}
  *   POST /las/applications/{id}/edit      {by, values}: the maker's correction of the form, still with the maker
@@ -38,6 +38,8 @@
  */
 import { portalApiUrl, portalLasKey } from "../config.mjs";
 import { DomainError } from "../services/index.mjs";
+import { mimeTypeOf } from "../services/customer-document-rules.mjs";
+import { readHeldFile } from "../workspace/portal-document-store.mjs";
 
 const TIMEOUT = 20000;
 
@@ -119,12 +121,22 @@ export const getReturnReasons = () => json("/return-reasons");
 export const actOnApplication = (appId, body) => json(`/applications/${id(appId)}/actions`, { method: "POST", json: body });
 export const editApplication = (appId, body) => json(`/applications/${id(appId)}/edit`, { method: "POST", json: body });
 
-/* One document's file: { contentType, bytes }. */
-export async function getDocument(appId, blobName) {
-  const path = `/applications/${id(appId)}/documents/content?blob_name=${encodeURIComponent(blobName)}`;
-  const r = await send(path);
-  if (!r.ok) throw await failure(r, "GET", path);
-  return { contentType: r.headers.get("Content-Type") || "application/octet-stream", bytes: Buffer.from(await r.arrayBuffer()) };
+/* The application's documents as the portal sends them with it (no blob storage, human, 2026-11-20):
+   { id, type, original_name, size, content_base64 }. */
+export const documentsOf = (app) => (Array.isArray(app?.documents) ? app.documents : []);
+
+/* The application for the browser: its documents without their bytes (a file is read by id, getDocument). */
+export const withoutContent = (app) =>
+  app && Array.isArray(app.documents) ? { ...app, documents: app.documents.map(({ content_base64, ...doc }) => doc) } : app;
+
+/* One document's file: { contentType, bytes }. The file the portal pushed to LAS (workspace/portal-document-store.mjs)
+   when LAS holds it; else the one carried by GET /las/applications/{id}, when the portal sent it there. */
+export async function getDocument(appId, docId) {
+  const held = readHeldFile(appId, docId);
+  if (held) return { contentType: mimeTypeOf(held.original_name) || "application/octet-stream", bytes: held.bytes };
+  const doc = documentsOf(await getApplication(appId)).find((d) => String(d.id) === String(docId));
+  if (!doc?.content_base64) throw new DomainError("The portal did not send this document's file.", 404);
+  return { contentType: mimeTypeOf(doc.original_name) || "application/octet-stream", bytes: Buffer.from(doc.content_base64, "base64") };
 }
 
 /* The changes customers ask to make to their details: the maker's queue, the checker's, or all. */

@@ -68,6 +68,7 @@ import {
   postPortalDrawdownAction,
   putPortalDrawdown,
 } from "../controllers/customer-portal-drawdowns.controller.mjs";
+import { PORTAL_APPLICATION_PREFIX, putPortalApplicationDocuments } from "../controllers/portal-application-documents.controller.mjs";
 import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction, postPortalRefundRequest } from "../controllers/customer-portal-refunds.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
 import { V1_PREFIX, getAgreementApi, postAgreementEvent } from "../controllers/portal-agreements-v1.controller.mjs";
@@ -181,6 +182,8 @@ export const routes = [
   { method: "GET", path: "/api/customer-portal/drawdowns", handler: getPortalDrawdowns, portalKey: true },
   { method: "POST", path: "/api/customer-portal/drawdowns", handler: postPortalDrawdown, portalKey: true },
   { method: "PUT", prefix: DRAWDOWN_PREFIX, handler: putPortalDrawdown, portalKey: true },
+  // The portal pushes an application's documents here; they wait for the checker's Approve (portal-document-store.mjs).
+  { method: "PUT", prefix: PORTAL_APPLICATION_PREFIX, handler: putPortalApplicationDocuments, portalKey: true },
   // A customer's refund requests (2026-11-20; integrations/portal-refunds.mjs): the customer asks, the maker (POST
   // /api/portal/refund-action) forwards it to the existing checker approval or declines it. Amounts in rupees.
   { method: "GET", path: "/api/customer-portal/refund-options", handler: getPortalRefundOptions, portalKey: true },

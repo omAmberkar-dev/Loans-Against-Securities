@@ -18,6 +18,7 @@
  */
 import { DomainError } from "../services/index.mjs";
 import { createCustomerForRequest, findByExternalId, sapCustomerService, sapService } from "./sap/customer.mjs";
+import { makeCustomerDocumentStore } from "./sap/customer-documents.mjs";
 import { createRequest, fillMissingDematDetails, listRequests, markApproved } from "./sap/customer-requests.mjs";
 
 export const portalCustomerId = (appId) => `PORTAL-${appId}`;
@@ -113,4 +114,49 @@ export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
   } catch (e) {
     throw new DomainError(`T009 request ${created.id} was saved for SAP customer ${bp} but not marked approved: ${e.message}`, e.status || 502);
   }
+}
+
+/*
+ * The application's documents into SAP (human, 2026-11-20): the portal pushes each file to LAS
+ * (workspace/portal-document-store.mjs), or carries it with the application (content_base64), and at the checker's
+ * Approve LAS stores it in DMS and links it in T017 to the customer's T009 request, as a file uploaded in LAS, then
+ * deletes the held copies. Nothing is kept in blob storage. The request is already approved by then, so
+ * the usual "documents are locked" check is skipped for this one write. A file already linked (same type and file
+ * name) is skipped, so an Approve repeated after a failure stores nothing twice.
+ * Returns { stored, skipped } (counts). deps: { services, store, root } for the tests.
+ */
+// Not imported from portal.mjs: that module reads the portal key from the environment as it loads.
+const documentsOf = (app) => (Array.isArray(app?.documents) ? app.documents : []);
+const norm = (v) => str(v).toLowerCase().replace(/[^a-z0-9]/g, "");
+const portalStore = makeCustomerDocumentStore({ assertWritable: async () => {} });
+export async function storeApplicationDocuments(app, requestId, username, deps = {}) {
+  // The files the portal pushed and LAS holds (workspace/portal-document-store.mjs), else those the application
+  // carries (content_base64). The application's own list is the list; the held one stands in when it has none.
+  // Imported here: the store reads config.mjs, which reads the portal's key from the environment as it loads.
+  const { clearHeld, readHeld, readHeldFile } = await import("../workspace/portal-document-store.mjs");
+  const heldIndex = readHeld(app.id, deps.root).documents;
+  const docs = documentsOf(app).length ? documentsOf(app) : heldIndex;
+  if (!docs.length) return { stored: 0, skipped: 0 };
+  const store = deps.store || portalStore;
+  const services = deps.services || { documents: sapService("lasCustomerDoc"), dms: sapService("lasDms"), docTypes: sapService("lasDocTypes"), requests: sapService("lasWeb") };
+  const { types } = await store.types(services);
+  const held = await store.list(services, requestId);
+  let stored = 0, skipped = 0;
+  for (const doc of docs) {
+    const name = str(doc.original_name);
+    const type = types.find((t) => t.code === str(doc.doc_type) || norm(t.label) === norm(doc.type) || norm(t.code) === norm(doc.type));
+    if (!type) throw new DomainError(`The portal document "${name}" has type "${str(doc.type)}", which is not one of SAP's customer document types.`, 400);
+    const file = readHeldFile(app.id, doc.id, deps.root);
+    const bytes = file ? file.bytes : doc.content_base64 ? Buffer.from(doc.content_base64, "base64") : null;
+    if (!bytes) throw new DomainError(`The portal did not send the file of "${name}".`, 400);
+    if (held.some((h) => h.docType === type.code && h.fileName === name)) {
+      skipped++;
+      continue;
+    }
+    held.push(await store.upload(services, { requestId, docType: type.code, fileName: name, size: bytes.length, content: bytes.toString("base64") }, username));
+    stored++;
+  }
+  // Only now that every file is in SAP: a failure above leaves the held files for the retry.
+  await clearHeld(app.id, deps.root);
+  return { stored, skipped };
 }

@@ -48,6 +48,6 @@ export function visualData() {
   const approvalState = structuredClone(state);
   Object.assign(approvalState.requests[0], { sapSrNo: "1000000236", terms: { startDate: "2026-11-17", endDate: "2027-11-16", rate: 12.5, frequency: "Monthly", interestCategory: "Fixed", interestCalc: "ACT/365", monthEnd: "No", repaymentType: "Installment", repaymentFreq: "Monthly", drawdownProduct: "TERM_LOAN", productType: "23A" }, fees: [{ flowType: "1901", flowName: "Processing Fees", amount: 5000, date: "2026-11-17", currency: "INR" }] });
   const pendingDrawdown = lasDrawdownRecords(approvalState, { utilisation: () => 8000000, available: () => 12000000 }).find(d => d.requestId === approvalState.requests[0].id);
-  portal.documents = [{ type: "PAN card", blob_name: "regression-pan.pdf", original_name: "Customer supporting PAN document.pdf", size: 4096 }];
+  portal.documents = [{ type: "PAN card", id: "regression-pan", original_name: "Customer supporting PAN document.pdf", size: 4096 }];
   return { data, name, receipt, customerRequest, flow, portal, master, facility, prepayment, editApplication, trmDeal, prepaymentBook, pendingDrawdown };
 }

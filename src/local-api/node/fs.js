@@ -54,4 +54,6 @@ export const fsyncSync = unavailable("Flushing a file");
 export const closeSync = unavailable("Closing a file");
 export const rmSync = unavailable("Removing a file");
 export const statSync = unavailable("Reading a file's details");
-export default { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync, openSync, writeSync, fsyncSync, closeSync, rmSync, statSync };
+/* The portal document store (server/workspace/portal-document-store.mjs) sweeps a folder after a write. */
+export const readdirSync = unavailable("Listing a folder");
+export default { readFileSync, existsSync, writeFileSync, mkdirSync, renameSync, openSync, writeSync, fsyncSync, closeSync, rmSync, statSync, readdirSync };

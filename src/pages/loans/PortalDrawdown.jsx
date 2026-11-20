@@ -5,8 +5,8 @@
  *
  *   the List of Drawdowns   a Portal badge and the stage beside the request's source
  *   the drawdown's view     "Requested through Portal", the round and the remark history
- *   the maker               Verify & forward to checker (with the drawdown's Fee/Charges: the customer never
- *                           enters fees, human 2026-11-16), Return to customer (remark required), Reject
+ *   the maker               Verify & forward to checker (straight, with the interest terms and Fee/Charge saved in
+ *                           the maker's Edit, human 2026-11-20; the customer never enters them), Return to customer (remark required), Reject
  *   the checker             Approve / Reject / Pushback only once the maker has forwarded it
  *                           (the server refuses it too: integrations/portal-drawdown-guard.mjs)
  */
@@ -14,11 +14,7 @@ import React, { useEffect, useState } from "react";
 import { actOnPortalDrawdown, getPortalDrawdownOrigins } from "../../api/endpoints.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Form } from "../../components/Form.jsx";
-import { Modal } from "../../components/Modal.jsx";
 import { RemarksDialog } from "../../components/RemarksDialog.jsx";
-import { FeeCharges, feeProblem, initialFees, serializeFees } from "../../forms/FeeCharges.jsx";
-import { nf } from "../../forms/fields.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { details } from "../../modals/details/detailsGrid.jsx";
 import { localDate } from "../../utils/format.js";
@@ -115,7 +111,7 @@ export function PortalDrawdownSection({ d }) {
 export function PortalMakerActions({ d }) {
   const { reload, setModal, setNotice } = useWorkspace();
   const rec = portalRecordOf(usePortalDrawdowns(), d);
-  const [asking, setAsking] = useState(null); // "return" | "reject" | "forward" while its pop-up is open
+  const [asking, setAsking] = useState(null); // "return" | "reject" while its pop-up is open
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!rec || rec.stage !== PORTAL_STAGES.maker || d.status !== "Pending") return null;
@@ -133,6 +129,16 @@ export function PortalMakerActions({ d }) {
       setBusy(false);
     }
   };
+  /* No pop-up: the maker's Edit already holds the interest terms and the Fee/Charge (human, 2026-11-20), so Verify &
+     forward sends the drawdown as saved. The server still requires the rate, and refuses a second Fee/Charge. */
+  const forward = async () => {
+    const interestCalc = CALC_METHODS.find((o) => o.label === d.terms?.interestCalc || o.value === d.terms?.interestCalc)?.value || CALC_METHODS[0].value;
+    try {
+      await send("forward", "", [], { rate: d.terms?.rate, interestCalc });
+    } catch (e) {
+      setError(`${e.message}${Number(d.terms?.rate) > 0 ? "" : " Set it with Edit first."}`);
+    }
+  };
   return (
     <>
       {error && (
@@ -146,47 +152,9 @@ export function PortalMakerActions({ d }) {
       <Button warning disabled={busy} onClick={() => setAsking("return")}>
         Return to customer
       </Button>
-      <Button disabled={busy} onClick={() => setAsking("forward")}>
+      <Button disabled={busy} onClick={forward}>
         Verify &amp; forward to checker
       </Button>
-      {asking === "forward" && (
-        /* The drawdown's Fee/Charges, the maker's to enter (the customer never does): LAS's own grid, as on its
-           drawdown form; a percentage is of the drawdown amount, the date defaults to its start date. */
-        <Modal title={`Verify & forward ${record}`} wide="form" onClose={() => !busy && setAsking(null)}>
-          <Form
-            /* The interest rate and the interest calculation method are the maker's alone (human, 2026-11-17): the
-               customer never enters them; the request arrives with the sanction's rate and ACT/365, set here. */
-            initial={{
-              // A request the customer sent without a rate carries 0 in SAP until now: an empty box for the maker to fill.
-              rate: Number(d.terms?.rate) > 0 ? `${d.terms.rate}%` : "",
-              interestCalc: CALC_METHODS.find((o) => o.label === d.terms?.interestCalc || o.value === d.terms?.interestCalc)?.value || CALC_METHODS[0].value,
-            }}
-            columns={2}
-            fields={[
-              nf("hTerms", "Interest terms (maker only)", { type: "heading" }),
-              nf("rate", "Interest rate (%)", {
-                type: "percent",
-                placeholder: "e.g. 8.50",
-                tip: "Set by the maker; the customer cannot enter or change it. Above 0% and at most 50%.",
-                check: (v) => (!(v.rate > 0) ? "Must be above 0%." : v.rate > 50 ? "Cannot be more than 50%." : undefined),
-              }),
-              nf("interestCalc", "Interest calc. method", { options: CALC_METHODS, tip: "Set by the maker; the customer cannot choose it." }),
-              nf("hFees", "Fees & Charges", { type: "heading" }),
-              nf("fees", "Fees & Charges", {
-                component: FeeCharges,
-                props: { highlightTotals: true, principalOf: () => d.amount, defaultDateOf: () => d.terms?.startDate || "" },
-                default: initialFees(),
-                serialize: serializeFees,
-                check: (v) => feeProblem(v.fees),
-              }),
-            ]}
-            submit="Verify & forward to checker"
-            waiting="Waiting for SAP"
-            onClose={() => setAsking(null)}
-            onSubmit={(v) => send("forward", "", v.fees || [], { rate: v.rate, interestCalc: v.interestCalc })}
-          />
-        </Modal>
-      )}
       {(asking === "return" || asking === "reject") && (
         <RemarksDialog
           kind={asking === "reject" ? "reject" : "pushback"}

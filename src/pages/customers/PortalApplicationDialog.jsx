@@ -360,10 +360,10 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   }
 
   async function openDocument(doc) {
-    setOpening(doc.blob_name);
+    setOpening(doc.id);
     setError("");
     try {
-      const blob = await getPortalDocument(app.id, doc.blob_name);
+      const blob = await getPortalDocument(app.id, doc.id);
       setViewer({ url: URL.createObjectURL(blob), name: doc.original_name || doc.type || "Document" });
     } catch (e) {
       setError(`${doc.original_name || "The document"} could not be opened: ${e.message}`);
@@ -523,10 +523,10 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
                 ) : (
                   <ul className="record-docs">
                     {app.documents.map((doc) => (
-                      <li key={doc.blob_name} className="pa-doc">
+                      <li key={doc.id} className="pa-doc">
                         <span>{doc.type || "Document"}</span>
                         <button type="button" className="table-link" disabled={!!opening} onClick={() => openDocument(doc)}>
-                          {opening === doc.blob_name ? <Loader /> : <ExternalLink size={13} />} {doc.original_name || doc.blob_name}
+                          {opening === doc.id ? <Loader /> : <ExternalLink size={13} />} {doc.original_name || doc.type}
                           {doc.size != null && <small> · {size(doc.size)}</small>}
                         </button>
                       </li>

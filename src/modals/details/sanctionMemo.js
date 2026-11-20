@@ -220,7 +220,7 @@ export const applicationOfSanction = (s, p) => ({
  * GET /api/customer-documents/of-partner answers; null when SAP could not say (the Dossier says so).
  * Laid out by sanctionDossierPdf.js.
  */
-export function dossierOf(p, { productName = "", productTypeName = "", today = "", customer = {}, approval = {}, documents = null, typeName, tickers } = {}) {
+export function dossierOf(p, { productName = "", productTypeName = "", today = "", customer = {}, approval = {}, documents = null, portalDocuments = [], typeName, tickers } = {}) {
   const memo = memoOf(p, { productName, productTypeName, today, typeName, tickers });
   const address = [customer.address, customer.city, customer.state, customer.postalCode, customer.country].filter(Boolean).join(", ");
   // Identity numbers (human, 2026-11-19), masked by the reader (tpi-collateral.mjs readCustomerIdentity).
@@ -251,7 +251,7 @@ export function dossierOf(p, { productName = "", productTypeName = "", today = "
       ["Next step", "Loan agreement to the customer for signature; the facility is created once the collateral is pledged"],
     ],
     approvedOn: approval.on || "",
-    documents: dossierDocuments(documents),
+    documents: dossierDocuments(documents, portalDocuments),
     signOff: { ...memo.signOff, approved: signer(approval.by, approval.on) },
   };
 }
@@ -261,10 +261,21 @@ export function dossierOf(p, { productName = "", productTypeName = "", today = "
  * SAP's type (category C67), then every required type with no file, as "Not provided"; in type order.
  * null in, null out (not read).
  */
-export function dossierDocuments(d) {
+export function dossierDocuments(d, portalDocuments = []) {
   if (!d) return null;
-  const types = d.types || [],
-    files = d.documents || [];
+  const types = d.types || [];
+  // A portal customer's files stay on the portal (not in SAP DMS), so they are matched to SAP's types by name.
+  const norm = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const fromPortal = portalDocuments.map((f) => ({
+    docType: types.find((t) => norm(t.label) === norm(f.type) || norm(t.code) === norm(f.type))?.code || "",
+    description: f.type,
+    fileName: f.original_name || "",
+    docVersion: "1",
+    createdOn: f.uploaded_at || f.created_at || "",
+  }));
+  // Once approved, LAS has stored them in SAP too: a portal file already there (same type and name) is not listed twice.
+  const inSap = (d.documents || []);
+  const files = [...inSap, ...fromPortal.filter((f) => !inSap.some((s) => s.docType === f.docType && s.fileName === f.fileName))];
   const has = (code) => files.some((f) => f.docType === code);
   const rows = files.map((f) => ({
     order: f.docType || "",

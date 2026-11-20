@@ -11,7 +11,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Download, FileSignature, FileText, Upload } from "lucide-react";
-import { getAgreementNotice, getCustomerDetails, getPartnerDocuments, getSanctionDocumentFile, getSanctionDocuments, resendAgreementNotice, runCommand } from "../../api/endpoints.js";
+import { getAgreementNotice, getCustomerDetails, getPartnerDocuments, getPortalApplication, getSanctionDocumentFile, getSanctionDocuments, resendAgreementNotice, runCommand } from "../../api/endpoints.js";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -20,6 +20,7 @@ import { remarks } from "../../forms/fields.js";
 import { date } from "../../utils/format.js";
 import { SANC_STAGE, SANC_STAGE_NEXT, SIGNED_PDF_MAX, agreementExpiry, agreementId, awaitingAgreement, sancStageLabel } from "../../utils/sanctionAgreement.js";
 import { details, section } from "./detailsGrid.jsx";
+import { originOf, usePortalOrigins } from "./portalOrigin.jsx";
 import { dossierFileName, dossierOf } from "./sanctionMemo.js";
 import { sanctionDossierPdf } from "./sanctionDossierPdf.js";
 
@@ -32,12 +33,6 @@ export const SancStageBadge = ({ code }) => (sancStageLabel(code) ? <StatusBadge
 
 /* A PDF in the viewer, with Download. `file`: { url, name, title, subtitle }. */
 function PdfViewer({ file, onClose }) {
-  const save = () => {
-    const a = Object.assign(document.createElement("a"), { href: file.url, download: file.name });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
   return (
     <Modal title={file.title} subtitle={file.subtitle} onClose={onClose} wide="memo">
       <div className="modal-body">
@@ -68,22 +63,28 @@ function useViewer() {
 /*
  * The checker's Dossier, on screen beside the application (proposal.jsx): what Approve keeps in SAP with
  * the agreement (sap/sanction-agreement.mjs), built as the pop-up opens and again when the application
- * changes (a reload after the maker's edit). Download saves the same PDF.
+ * changes (a reload after the maker's edit). 
  */
 export function DossierPane({ p }) {
   const { product, user } = useWorkspace();
   const [file, setFile] = useState(null); // { url, name }
   const productName = product(p.productId)?.name || "";
+  const portalId = originOf(usePortalOrigins(), p)?.portalId;
   useEffect(() => {
     let live = true,
       url = "";
     setFile(null);
     // The customer as SAP's business partner holds them (the name alone when SAP cannot say), and the
     // documents they provided at onboarding (null when SAP cannot say: the Dossier says so).
-    Promise.all([getCustomerDetails(p.partner, { identity: true }).catch(() => ({})), getPartnerDocuments(p.partner).catch(() => null)])
-      .then(([customer, documents]) => {
+    Promise.all([
+      getCustomerDetails(p.partner, { identity: true }).catch(() => ({})),
+      getPartnerDocuments(p.partner).catch(() => null),
+      // A portal customer's uploads live on the portal, not in SAP DMS, so they are read from the application.
+      portalId ? getPortalApplication(portalId).then((a) => a?.documents || []).catch(() => []) : [],
+    ])
+      .then(([customer, documents, portalDocuments]) => {
         if (!live) return;
-        const m = dossierOf(p, { productName, today: todayIso(), customer, documents, approval: { by: user?.username || "", on: "" } });
+        const m = dossierOf(p, { productName, today: todayIso(), customer, documents, portalDocuments, approval: { by: user?.username || "", on: "" } });
         url = URL.createObjectURL(new Blob([sanctionDossierPdf(m)], { type: "application/pdf" }));
         setFile({ url, name: dossierFileName(p) });
       });
@@ -91,23 +92,13 @@ export function DossierPane({ p }) {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [p, productName, user?.username]);
-  const save = () => {
-    const a = Object.assign(document.createElement("a"), { href: file.url, download: file.name });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
+  }, [p, productName, user?.username, portalId]);
   return (
     <>
       <div className="dossier-review-head">
         <h3>
           <FileText size={14} aria-hidden="true" /> Sanction Dossier
         </h3>
-        <Button secondary small disabled={!file} onClick={save} tip="Save the Dossier as a PDF">
-          <Download size={14} />
-          Download
-        </Button>
       </div>
       {file ? (
         <iframe className="memo-frame" title="Sanction Dossier" src={file.url} />
