@@ -1,0 +1,439 @@
+/* Statement of Account (pages/reports/StatementOfAccount.jsx), after the reference statement. */
+.sa {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.sa-hint {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-secondary);
+}
+.sa-statement {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* The account the statement is of: a white card of three parts (who, which account, which period),
+   not a second page header (the page's own heading and the breadcrumb name the report). */
+.sa-account {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(240px, 1.3fr) minmax(200px, 1fr) minmax(300px, 1.5fr);
+  align-items: center;
+  padding: var(--space-5) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(220px 120px at 100% 0, color-mix(in srgb, var(--primary-blue) 8%, transparent), transparent 70%),
+    var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+.sa-account > div {
+  min-width: 0;
+  padding: 2px var(--space-6);
+}
+.sa-account > div + div {
+  border-left: 1px solid var(--divider);
+}
+.sa-account small {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  letter-spacing: 0.02em;
+}
+.sa-account strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+.sa-account em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.sa-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.sa-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--primary-blue);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: linear-gradient(145deg, var(--primary-soft), color-mix(in srgb, var(--primary-blue) 22%, var(--surface)));
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--primary-blue) 8%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--primary-blue) 25%, transparent);
+}
+.sa-account strong.sa-chip {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 99px;
+  color: var(--primary-blue);
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-blue) 25%, transparent);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+/* The period as a span: its first day, how long it runs, its last day. */
+.sa-span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sa-span i {
+  position: relative;
+  flex: 1;
+  min-width: 70px;
+  height: 18px;
+}
+.sa-span i::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 2px dashed color-mix(in srgb, var(--primary-blue) 35%, transparent);
+}
+.sa-span i b {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 10px;
+  border-radius: 99px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.sa-span span {
+  position: relative;
+  padding-left: 16px;
+}
+.sa-span span::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--primary-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-blue) 18%, transparent);
+}
+.sa-span span:last-child::before {
+  background: var(--chart-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chart-2) 20%, transparent);
+}
+
+/* Base figures */
+.sa-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.sa-kpi {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-left: 1px solid var(--divider);
+}
+.sa-kpi:first-child {
+  border-left: 0;
+}
+.sa-kpi > i {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--chart-1);
+  background: color-mix(in srgb, var(--chart-1) 12%, transparent);
+}
+.sa-kpi.green > i {
+  color: var(--chart-2);
+  background: color-mix(in srgb, var(--chart-2) 14%, transparent);
+}
+.sa-kpi small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+}
+.sa-kpi strong {
+  display: block;
+  font-size: var(--text-2xl);
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+.sa-kpi em {
+  font-style: normal;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Transactions */
+.sa-section {
+  min-width: 0;
+}
+.sa-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.sa-section-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-xl);
+  color: var(--text-primary);
+}
+.sa-section-head h3 svg {
+  color: var(--chart-1);
+}
+.sa-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.sa-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.sa-unit button {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 11px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.sa-unit button.on {
+  background: var(--chart-1);
+  color: #fff;
+  font-weight: 600;
+}
+.sa-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.sa-table {
+  width: 100%;
+  min-width: 1240px;
+  border-collapse: collapse;
+  font-size: var(--text-table, 12px);
+  font-variant-numeric: tabular-nums;
+}
+.sa-table th,
+.sa-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  white-space: nowrap;
+}
+.sa-table thead th {
+  background: var(--surface-head);
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.sa-table thead th.grp {
+  text-align: center;
+  border-left: 1px solid var(--border);
+}
+.sa-table thead th.sub {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.sa-table .n {
+  text-align: right;
+}
+.sa-table td.strong {
+  font-weight: 600;
+}
+.sa-table td.ref {
+  color: var(--text-secondary);
+}
+.sa-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+.sa-table tr.open td,
+.sa-table tr.close td {
+  font-weight: 600;
+  background: var(--surface-subtle);
+}
+.sa-table tr.close td {
+  background: color-mix(in srgb, var(--chart-2) 12%, var(--surface));
+  border-top: 1px solid var(--border);
+}
+.sa-table td.empty {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: var(--space-5);
+}
+.sa-kind {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--chart-5) 18%, transparent);
+  color: var(--text-secondary);
+}
+.sa-kind.k-disbursement {
+  background: color-mix(in srgb, var(--chart-1) 16%, transparent);
+  color: var(--chart-1);
+}
+.sa-kind.k-repayment {
+  background: color-mix(in srgb, var(--chart-2) 18%, transparent);
+  color: var(--chart-2);
+}
+.sa-kind.k-penal {
+  background: color-mix(in srgb, var(--chart-4) 16%, transparent);
+  color: var(--chart-4);
+}
+.sa-kind.k-interest,
+.sa-kind.k-charge {
+  background: color-mix(in srgb, var(--chart-3) 22%, transparent);
+  color: var(--text-primary);
+}
+/* The movement of the balance: owed more (up), owed less (down). */
+.sa-table td.mv {
+  font-weight: 600;
+}
+.sa-table td.mv svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.sa-table td.mv.up {
+  color: var(--chart-4);
+}
+.sa-table td.mv.down {
+  color: var(--chart-2);
+}
+.sa-notes {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* Summaries */
+.sa-summaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-5);
+}
+.sa-card {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.sa-card h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  color: var(--text-primary);
+}
+.sa-card h4 svg {
+  color: var(--chart-1);
+}
+.sa-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-md);
+}
+.sa-line.total {
+  margin-top: var(--space-3);
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--chart-1) 12%, transparent);
+}
+.sa-line.total.green {
+  background: color-mix(in srgb, var(--chart-2) 14%, transparent);
+}
+.sa-refs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+.sa-refs th,
+.sa-refs td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--divider);
+}
+.sa-refs th {
+  background: var(--surface-head);
+  color: var(--text-secondary);
+}
+.sa-foot {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+@media (max-width: 800px) {
+  .sa-account {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+  .sa-account > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--divider);
+    padding-top: var(--space-4);
+  }
+  .sa-kpi {
+    border-left: 0;
+    border-top: 1px solid var(--divider);
+  }
+  .sa-kpi:first-child {
+    border-top: 0;
+  }
+}
