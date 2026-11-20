@@ -68,6 +68,7 @@ import {
   postPortalDrawdownAction,
   putPortalDrawdown,
 } from "../controllers/customer-portal-drawdowns.controller.mjs";
+import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction, postPortalRefundRequest } from "../controllers/customer-portal-refunds.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
 import { V1_PREFIX, getAgreementApi, postAgreementEvent } from "../controllers/portal-agreements-v1.controller.mjs";
 import { getAgreementNotice, postAgreementNoticeResend } from "../controllers/agreement-notice.controller.mjs";
@@ -180,6 +181,11 @@ export const routes = [
   { method: "GET", path: "/api/customer-portal/drawdowns", handler: getPortalDrawdowns, portalKey: true },
   { method: "POST", path: "/api/customer-portal/drawdowns", handler: postPortalDrawdown, portalKey: true },
   { method: "PUT", prefix: DRAWDOWN_PREFIX, handler: putPortalDrawdown, portalKey: true },
+  // A customer's refund requests (2026-11-20; integrations/portal-refunds.mjs): the customer asks, the maker (POST
+  // /api/portal/refund-action) forwards it to the existing checker approval or declines it. Amounts in rupees.
+  { method: "GET", path: "/api/customer-portal/refund-options", handler: getPortalRefundOptions, portalKey: true },
+  { method: "GET", path: "/api/customer-portal/refund-requests", handler: getPortalRefundRequests, portalKey: true },
+  { method: "POST", path: "/api/customer-portal/refund-requests", handler: postPortalRefundRequest, portalKey: true },
   // LAS's own New loan application and New drawdown forms, run by the portal (human, 2026-11-16;
   // controllers/customer-portal-las-forms.controller.mjs): the read APIs those forms call, this customer's
   // drawdown workspace, and the application through LAS's proposalCreate (Customer → maker → checker).
@@ -199,6 +205,8 @@ export const routes = [
   // The portal drawdowns' workflow for LAS's screens and the checker's guard, and the maker's actions on them.
   { method: "GET", path: "/api/portal/drawdown-origins", handler: getPortalDrawdownOrigins },
   { method: "POST", path: "/api/portal/drawdown-action", handler: postPortalDrawdownAction },
+  // The maker's forward / decline of a customer's refund request from the portal.
+  { method: "POST", path: "/api/portal/refund-action", handler: postPortalRefundAction },
 ];
 
 /* A SAP route asked of the backend in relay mode: said in words, never run here. */

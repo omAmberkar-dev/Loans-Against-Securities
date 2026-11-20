@@ -158,6 +158,8 @@ export const requestRefund = (payload) => request("/refund-requests", payload);
 export const claimRefund = (id) => request("/refund-requests/claim", { id });
 export const finishRefund = (payload) => request("/refund-requests/finish", payload);
 export const rejectRefund = (id, remarks) => request("/refund-requests/reject", { id, remarks });
+// A customer's refund request from the portal (server/integrations/portal-refunds.mjs): the maker's forward to the checker or decline (a remark).
+export const actOnPortalRefund = (id, { action, remark }) => request("/portal/refund-action", { id, action, remark });
 // One FI document with its lines, as SAP holds it (sap-posting.controller.mjs getJournalEntry).
 export const getJournalEntry = ({ companyCode, document, fiscalYear }) =>
   request(`/sap/journal-entry?${new URLSearchParams({ companyCode, document, fiscalYear })}`, undefined, { fresh: true });

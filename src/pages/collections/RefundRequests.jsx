@@ -10,7 +10,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { Building2 } from "lucide-react";
-import { claimRefund, finishRefund, getCustomerDetails, getRefundRequests, refundReceipt, rejectRefund } from "../../api/endpoints.js";
+import { actOnPortalRefund, claimRefund, finishRefund, getCustomerDetails, getRefundRequests, refundReceipt, rejectRefund } from "../../api/endpoints.js";
 import { FiDocumentLink, refundDocuments } from "./FiDocument.jsx";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
@@ -23,7 +23,11 @@ import { Skeleton } from "../../components/Skeleton.jsx";
 import "./collections.css";
 import { date, dateTime, num } from "../../utils/format.js";
 
-const STATUS_TONE = { Pending: "amber", Approving: "amber", Approved: "green", Rejected: "red" };
+const STATUS_TONE = { Requested: "blue", Pending: "amber", Approving: "amber", Approved: "green", Rejected: "red", Declined: "red" };
+/* The refunds still in flight: a receipt with one takes no other. Requested is the customer's, waiting for a maker. */
+export const OPEN_REFUND_STATUSES = ["Requested", "Pending", "Approving"];
+/* Raised by a customer in the portal (a maker's own request has no source, or "maker"). */
+export const fromPortal = (r) => r.source === "customer";
 /* A request's receipts (a request saved before lines existed is one receipt). */
 export const linesOf = (r) => (Array.isArray(r.lines) ? r.lines : [{ receiptId: r.receiptId, amount: r.amount, receipt: r.receipt || {} }]);
 const customerOf = (r) => r.customer || linesOf(r)[0]?.receipt?.customer || "";
@@ -34,14 +38,15 @@ const receiptsText = (r) => {
 };
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
-/* `companyCode` ("" for every company code); `checker`: Approve / Reject on pending requests; `reloadKey`: read again when it changes;
+/* `companyCode` ("" for every company code); `checker`: Approve / Reject on pending requests; `maker`: Forward to checker / Decline on a customer's Requested ones; `reloadKey`: read again when it changes;
    `onChange()`: after a decision (the receipts' balances changed). */
 /* `statuses`: the statuses shown (the Refund page's sub-tabs: Yet to Refund, Refunded); `title`, `subtitle`. */
-export function RefundRequests({ companyCode, checker = false, reloadKey = 0, onChange = () => {}, onLoaded = () => {}, statuses = null, title = "", subtitle = "" }) {
+export function RefundRequests({ companyCode, checker = false, maker = false, reloadKey = 0, onChange = () => {}, onLoaded = () => {}, statuses = null, title = "", subtitle = "" }) {
   const [list, setList] = useState({ requests: null, error: "" });
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState(null);
   const [rejecting, setRejecting] = useState(null);
+  const [declining, setDeclining] = useState(null);
   // A request opened in its pop-up (a row clicked).
   const [viewing, setViewing] = useState(null);
   const hot = useHotspots();
@@ -115,14 +120,46 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
     }
   }
 
+  async function forward(r) {
+    setBusy(r.id);
+    setNote(null);
+    try {
+      await actOnPortalRefund(r.id, { action: "forward" });
+      setNote({ message: `The customer's refund of ${receiptsText(r)} was sent to the checker.` });
+      onChange();
+    } catch (e) {
+      setNote({ error: e.message || String(e) });
+    } finally {
+      setBusy("");
+      load();
+    }
+  }
+  async function decline(remark) {
+    const r = declining;
+    await actOnPortalRefund(r.id, { action: "decline", remark });
+    setDeclining(null);
+    setNote({ message: `The customer's refund of ${receiptsText(r)} was declined; the customer sees the reason.` });
+    onChange();
+    load();
+  }
+
   const cols = [
-    ...(checker
+    ...(checker || maker
       ? [
           {
             key: "action",
             label: "Action",
             render: (r) =>
-              r.status === "Pending" ? (
+              maker && r.status === "Requested" ? (
+                <span className="rr-actions" onClick={(e) => e.stopPropagation()}>
+                  <Button small onClick={() => forward(r)} loading={busy === r.id} disabled={!!busy}>
+                    Forward to checker
+                  </Button>
+                  <Button small secondary onClick={() => setDeclining(r)} disabled={!!busy}>
+                    Decline
+                  </Button>
+                </span>
+              ) : checker && r.status === "Pending" ? (
                 <span className="rr-actions" onClick={(e) => e.stopPropagation()}>
                   <Button small onClick={() => approve(r)} loading={busy === r.id} disabled={!!busy}>
                     Approve
@@ -140,6 +177,13 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
       : []),
     { key: "status", label: "Status", render: (r) => <StatusBadge tone={STATUS_TONE[r.status]}>{r.status}</StatusBadge>, export: (r) => r.status },
     // Customer No. and Sanction No. open their records, as on Yet to Refund (human, 2026-11-17).
+    // Where the request came from: a customer in the portal, or a LAS maker.
+    {
+      key: "source",
+      label: "Source",
+      render: (r) => (fromPortal(r) ? <StatusBadge tone="blue">From the portal</StatusBadge> : "LAS"),
+      export: (r) => (fromPortal(r) ? "From the portal" : "LAS"),
+    },
     { key: "customer", label: "Customer No.", render: (r) => hot.customer(customerOf(r)), export: (r) => customerOf(r) },
     { key: "customerName", label: "Customer Name", render: (r) => dash(customerNameOf(r)), export: (r) => customerNameOf(r) },
     {
@@ -190,7 +234,10 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
           },
         ]
       : []),
+    { key: "requestedAt", label: "Requested At", render: (r) => dash(r.requestedAt ? dateTime(r.requestedAt) : ""), export: (r) => r.requestedAt || "" },
     { key: "requestedBy", label: "Requested By", render: (r) => dash(r.requestedBy), export: (r) => r.requestedBy },
+    // What the customer wrote with a request from the portal.
+    ...((statuses || []).includes("Requested") ? [{ key: "note", label: "Note", render: (r) => dash(r.note), export: (r) => r.note || "" }] : []),
     {
       key: "decided",
       label: "Decision",
@@ -199,7 +246,9 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
           ? r.approvedBy
           : r.status === "Rejected"
             ? `${r.rejectedBy}: ${r.remarks}`
-            : r.lastError
+            : r.status === "Declined"
+              ? `${r.declinedBy}: ${r.remarks}`
+              : r.lastError
               ? `Last try failed: ${r.lastError}`
               : "—",
     },
@@ -240,10 +289,23 @@ export function RefundRequests({ companyCode, checker = false, reloadKey = 0, on
         <RefundView
           request={viewing}
           checker={checker}
+          maker={maker}
           busy={busy === viewing.id}
           onClose={() => setViewing(null)}
+          onForward={() => (setViewing(null), forward(viewing))}
+          onDecline={() => (setViewing(null), setDeclining(viewing))}
           onApprove={() => (setViewing(null), approve(viewing))}
           onReject={() => (setViewing(null), setRejecting(viewing))}
+        />
+      )}
+      {declining && (
+        <RemarksDialog
+          kind="reject"
+          title="Decline"
+          record={`the customer's refund of ${receiptsText(declining)}`}
+          label="Reason for declining (the customer sees it)"
+          onClose={() => setDeclining(null)}
+          onSubmit={decline}
         />
       )}
       {rejecting && (
@@ -317,7 +379,7 @@ export function RefundCustomerCard({ customerNo, customerName, companyCode, cust
 /* A refund request in the same pop-up as the maker's Refund (human, 2026-11-17: "have a similar kind of
    pop ups for the other too"): the customer's card, the summary, the receipts as a tree (read only), its
    history; a checker's Approve and Reject on a pending one. */
-function RefundView({ request: r, checker, busy, onClose, onApprove, onReject }) {
+function RefundView({ request: r, checker, maker = false, busy, onClose, onApprove, onReject, onForward = () => {}, onDecline = () => {} }) {
   const customerNo = customerOf(r);
   const customer = useCustomerDetails(customerNo);
   const lines = linesOf(r);
@@ -343,6 +405,16 @@ function RefundView({ request: r, checker, busy, onClose, onApprove, onReject })
             <b>₹ {num(r.amount)}</b>
           </div>
         </div>
+        {fromPortal(r) && (
+          <p className="notice info" role="note">
+            Requested by the customer in the portal{r.note ? `: ${r.note}` : "."}
+          </p>
+        )}
+        {r.status === "Declined" && r.remarks && (
+          <p className="notice amber" role="note">
+            Declined by {r.declinedBy}: {r.remarks}
+          </p>
+        )}
         {r.status === "Rejected" && r.remarks && (
           <p className="notice amber" role="note">
             Rejected by {r.rejectedBy}: {r.remarks}
@@ -406,6 +478,16 @@ function RefundView({ request: r, checker, busy, onClose, onApprove, onReject })
         <Button secondary onClick={onClose}>
           Close
         </Button>
+        {maker && r.status === "Requested" && (
+          <div className="button-row">
+            <Button secondary onClick={onDecline} disabled={busy}>
+              Decline
+            </Button>
+            <Button onClick={onForward} loading={busy}>
+              Forward to checker
+            </Button>
+          </div>
+        )}
         {checker && r.status === "Pending" && (
           <div className="button-row">
             <Button secondary onClick={onReject} disabled={busy}>

@@ -36,7 +36,7 @@ export const DRAWDOWNS_UNAVAILABLE = "Your drawdowns cannot be loaded right now.
 export const DRAWDOWN_NOT_SUBMITTED = "Your drawdown request could not be submitted right now. Please try again in a little while.";
 
 /* The customer-safe refusal as it is; anything else logged and answered with `plain` (503). */
-async function forCustomer(what, portalId, plain, fn) {
+export async function forCustomer(what, portalId, plain, fn) {
   try {
     return await fn();
   } catch (e) {

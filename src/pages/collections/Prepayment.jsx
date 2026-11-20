@@ -34,7 +34,7 @@ import {
 import { Tabs } from "../../components/Tabs.jsx";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { CircleDashed } from "lucide-react";
-import { RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
+import { OPEN_REFUND_STATUSES, RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -210,7 +210,7 @@ export function Prepayment({ only = "" } = {}) {
     getRefundRequests(f.companyCode).then(
       (r) =>
         live &&
-        setOpenRefunds(new Set((r.requests || []).filter((x) => ["Pending", "Approving"].includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId)))),
+        setOpenRefunds(new Set((r.requests || []).filter((x) => OPEN_REFUND_STATUSES.includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId)))),
       () => {},
     );
     return () => {
@@ -528,10 +528,11 @@ export function Prepayment({ only = "" } = {}) {
 
       <div className="ra-tabs-row">
         {refundPage ? (
-          // Yet to Refund | Awaiting Approval | Refunded, on the same line as Amt: (human, 2026-11-17, 2026-11-19).
+          // Yet to Refund | Customer Requests | Awaiting Approval | Refunded, on the same line as Amt: (human, 2026-11-17, 2026-11-19).
           <Tabs
             items={[
               ["todo", "Yet to Refund"],
+              ["requests", "Customer Requests"],
               ["awaiting", "Awaiting Approval"],
               ["done", "Refunded"],
             ]}
@@ -914,7 +915,7 @@ export function Prepayment({ only = "" } = {}) {
                     : !f.keyDate
                       ? "Select the Prepayment Date first."
                       : !c.free.length
-                        ? "Every receipt of this customer is awaiting the checker."
+                        ? "Every receipt of this customer has a refund request in progress."
                         : "";
                   return (
                     <button type="button" className="rc-row-action" disabled={!!why} title={why || undefined} onClick={() => setRefund({ ...c.free[0], pickAll: true })}>
@@ -929,7 +930,7 @@ export function Prepayment({ only = "" } = {}) {
               { key: "count", label: "Receipts", numeric: true, render: (c) => c.receipts.length },
               {
                 key: "waiting",
-                label: "Awaiting Checker",
+                label: "Refund in Progress",
                 numeric: true,
                 render: (c) => (c.receipts.length - c.free.length ? c.receipts.length - c.free.length : ""),
                 export: (c) => c.receipts.length - c.free.length,
@@ -950,18 +951,21 @@ export function Prepayment({ only = "" } = {}) {
       {tab === "refund" && !(refundPage && refundView === "todo") && (
         <RefundRequests
           companyCode={f.companyCode}
-          statuses={refundView === "done" ? ["Approved"] : ["Pending", "Approving", "Rejected"]}
-          title={refundView === "done" ? "Refunded" : "Awaiting Approval"}
+          statuses={refundView === "done" ? ["Approved"] : refundView === "requests" ? ["Requested"] : ["Pending", "Approving", "Rejected", "Declined"]}
+          title={refundView === "done" ? "Refunded" : refundView === "requests" ? "Customer Requests" : "Awaiting Approval"}
           subtitle={
-            refundView !== "done"
-              ? "Refunds sent to the checker, and those the checker rejected. The customer is refunded and e-mailed only once approved."
-              : "Refunds the checker approved: recorded in SAP and e-mailed to the customer."
+            refundView === "done"
+              ? "Refunds the checker approved: recorded in SAP and e-mailed to the customer."
+              : refundView === "requests"
+                ? "Refunds customers asked for in the portal. Forward to checker sends one for approval; Decline needs a reason, which the customer sees."
+                : "Refunds sent to the checker (a customer's from the portal too), those the checker rejected and those declined. The customer is refunded and e-mailed only once approved."
           }
+          maker={maker}
           // An admin (maker and checker) approves here too, never a request of their own (the server refuses it).
           checker={checker}
           onChange={() => load()}
           reloadKey={refundKey}
-          onLoaded={(list) => setOpenRefunds(new Set(list.filter((x) => ["Pending", "Approving"].includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId))))}
+          onLoaded={(list) => setOpenRefunds(new Set(list.filter((x) => OPEN_REFUND_STATUSES.includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId))))}
         />
       )}
       {tab === "pushedBack" ? (

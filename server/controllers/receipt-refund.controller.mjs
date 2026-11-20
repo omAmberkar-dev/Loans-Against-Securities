@@ -91,7 +91,7 @@ export async function postReceiptRefund({ req, res, user }) {
     ...(rows.length === 1 && { ...rows[0] }),
   };
   // A portal customer finds the email and its Refund Details in the portal's Notification Center too.
-  const email = await customerMail(() => mailRefund({ refund }, { bp: sapService("bp") }), undefined, refundNotice(refund, user.username));
+  const email = await customerMail(() => mailRefund({ refund }, { bp: sapService("bp") }), undefined, refundNotice(refund, user.username, String(b?.requestId ?? "").trim()));
   const note = !email.sent
     ? `The customer was not emailed: ${email.error}`
     : `The customer was emailed the Refund Details at ${email.toFromSap ? email.to : `${email.to} (SAP has no email for this customer)`}.`;

@@ -519,6 +519,8 @@ export async function pushPortalNotice(mail, notice, copy = mail?.portalCopy) {
             sent_at: sentAt,
             sent_by: n.sent_by,
             attachments: files.length ? files : undefined,
+            // A refund's record for the portal's Refund screen (refundNotice): an object, sent as it is.
+            refund: n.refund,
           }).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ""),
         );
         let timer;
@@ -599,8 +601,11 @@ export async function mailRefund({ refund }, { bp }) {
 }
 
 /* The Notification Center's notice of a refund email: keyed by the company code and the refunded
-   receipts, so the same refund told again is the portal's duplicate. */
-export function refundNotice(refund, sentBy) {
+   receipts, so the same refund told again is the portal's duplicate. With the refund request's id
+   (RF-xxxxxxxx, human 2026-11-20) it is the portal's type "refund": the record its Refund screen lists
+   (customer_refunds.py) goes with it, so the refund and its Refund Details PDF show there and not only
+   as an email. Without an id it stays a plain email notice, as before. */
+export function refundNotice(refund, sentBy, requestId) {
   const receipts = refund?.receipts?.length ? refund.receipts : [refund || {}];
   const nos = receipts.map((x) => String(x.receiptNo ?? "").trim()).filter(Boolean);
   if (!nos.length) return null;
@@ -610,7 +615,7 @@ export function refundNotice(refund, sentBy) {
   // The refund request's id (RF-xxxx, refund-requests.controller.mjs): one approved refund, one notice, one portal record, whatever
   // else it shares with another refund (the same receipt part-refunded twice on a day). Without it (an older caller) the notice is
   // the plain email it was, keyed by receipts and date.
-  const ref = String(refund.requestId ?? "").trim();
+  const ref = String(refund.requestId ?? requestId ?? "").trim();
   return {
     type: ref ? "refund" : "email",
     source_key: portalSourceKey(ref ? `refund:${cc}-${ref}` : `refund:${cc}-${nos.join("-")}:${refund.date || ""}`),

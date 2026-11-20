@@ -27,6 +27,7 @@
 import { localStamp } from "../services/index.mjs";
 import { workspaceFromSap } from "../workspace/sap-workspace.mjs";
 import { invoiceFileName, productTypeName } from "./approval-mail.mjs";
+import { refundDocumentOf, refundsOf } from "./refund-documents.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { ALLOCATION_SET, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./sap/allocation.mjs";
 import { dueRow } from "./customer-finance.mjs";
@@ -403,7 +404,7 @@ export function journeySteps({ sanctions, drawdowns, invoices }) {
 /* GET journey: everything the "My loans" page shows. Not yet a SAP customer: onboarded false. */
 export async function customerJourney(portalId, deps = {}) {
   const loans = await readCustomerLoans(portalId);
-  if (!loans) return { onboarded: false, steps: [], sanctions: [], drawdowns: [], invoices: [], invoicesAvailable: true, ...NO_COLLATERAL() };
+  if (!loans) return { onboarded: false, steps: [], sanctions: [], drawdowns: [], invoices: [], refunds: [], invoicesAvailable: true, ...NO_COLLATERAL() };
   // The collateral (customer-collateral.mjs): a failure there never fails the journey.
   const c = await customerCollateral(loans.proposals, { read: loans.collateralRead }, deps).catch((e) => {
     console.error(`CUSTOMER_COLLATERAL_FAILED portal=${portalId}: ${e.message}`);
@@ -424,6 +425,7 @@ export async function customerJourney(portalId, deps = {}) {
     collateralSummary: c.collateralSummary,
     collateralAvailable: c.collateralAvailable,
     collateralRequests: c.collateralRequests,
+    refunds: refundsOf(loans.partner),
   };
 }
 
@@ -448,7 +450,7 @@ export async function customerInvoices(portalId) {
   return { onboarded: true, customerNo: loans.partner, invoices, invoicesAvailable: loans.invoices !== null, statusAvailable: !loans.invoices?.length || dues !== null };
 }
 
-export const DOCUMENT_KINDS = ["sanction", "drawdown", "invoice"];
+export const DOCUMENT_KINDS = ["sanction", "drawdown", "invoice", "refund"];
 
 /*
  * One document of the customer's: { fileName, bytes }, or null when it is not theirs (or
@@ -472,6 +474,8 @@ export async function customerDocument(portalId, kind, id) {
     const memo = drawdownMemoOf(d, { productTypeName: await productTypeName(master, d.productType), today });
     return { fileName: drawdownMemoFileName(memo), bytes: drawdownMemoPdf(memo) };
   }
+  // A refund's Refund Details, by its RF- reference (refund-documents.mjs; the refund is the customer's own).
+  if (kind === "refund") return refundDocumentOf(loans.partner, id);
   if (kind === "invoice") {
     const inv = (loans.invoices || []).find((x) => invoiceId(x.key) === id);
     if (!inv) return null;

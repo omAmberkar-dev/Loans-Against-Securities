@@ -11,7 +11,9 @@
  *   GET  /api/refund-requests?companyCode=      the company code's requests, newest first
  *   POST /api/refund-requests                   maker: { companyCode, receiptId, amount, asOf, receipt }
  *                                               → Pending; one pending request per receipt
- *   POST /api/refund-requests/claim  { id }      checker: Pending → Approving (four eyes), before SAP
+ *   (a portal customer's request starts as Requested; the maker forwards it to Pending or declines it:
+ *    POST /api/portal/refund-action, integrations/portal-refunds.mjs)
+ *   POST /api/refund-requests/claim  { id }      checker: Pending → Approving (four eyes: not its maker, nor whoever forwarded it), before SAP
  *   POST /api/refund-requests/finish { id, ok, result | error }
  *                                               checker: Approving → Approved (SAP and mail done),
  *                                               or back to Pending with the error
@@ -29,12 +31,14 @@ import { sendJson } from "../http/response.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { writeStore } from "../workspace/collateral-monitoring-store.mjs";
 
-export const REFUND_STATUS = { pending: "Pending", approving: "Approving", approved: "Approved", rejected: "Rejected" };
+/* "Requested" and "Declined" are a portal customer's own request (integrations/portal-refunds.mjs): Requested waits for a
+   maker, who forwards it (Pending: the checker's, from there as any request) or declines it (Declined, a reason). */
+export const REFUND_STATUS = { requested: "Requested", pending: "Pending", approving: "Approving", approved: "Approved", rejected: "Rejected", declined: "Declined" };
 const CLAIM_MS = 10 * 60 * 1000;
 const storeFile = () => process.env.REFUND_REQUEST_STORE || path.join(rootDir, "data", "refund-requests.json");
 const text = (v) => String(v ?? "").trim();
 
-function readRequests(file = storeFile()) {
+export function readRequests(file = storeFile()) {
   if (!existsSync(file)) return { requests: [] };
   try {
     const data = JSON.parse(readFileSync(file, "utf8"));
@@ -44,6 +48,7 @@ function readRequests(file = storeFile()) {
   }
 }
 const save = (data) => writeStore(data, storeFile());
+export const saveRequests = save;
 const allowed = (key, user, words) => {
   if (!permissions[key].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: ${words}`, 403);
 };
@@ -105,11 +110,11 @@ export async function postRefundRequest({ req, res, user }) {
   const data = readRequests();
   const open = new Set(
     data.requests
-      .filter((r) => r.companyCode === companyCode && [REFUND_STATUS.pending, REFUND_STATUS.approving].includes(r.status))
+      .filter((r) => r.companyCode === companyCode && [REFUND_STATUS.requested, REFUND_STATUS.pending, REFUND_STATUS.approving].includes(r.status))
       .flatMap((r) => linesOf(r).map((l) => l.receiptId)),
   );
   const taken = lines.filter((l) => open.has(l.receiptId));
-  if (taken.length) throw new DomainError(`Receipt ${taken.map((l) => l.receipt.srNo || l.receiptId).join(", ")} already has a refund awaiting the checker.`, 409);
+  if (taken.length) throw new DomainError(`Receipt ${taken.map((l) => l.receipt.srNo || l.receiptId).join(", ")} already has a refund request in progress.`, 409);
   const first = lines[0].receipt;
   const amount = Math.round(lines.reduce((t, l) => t + l.amount * 100, 0)) / 100;
   const r = {
@@ -136,7 +141,7 @@ export async function postRefundClaim({ req, res, user }) {
   const b = await readJsonBody(req);
   const data = readRequests();
   const r = find(data, b?.id);
-  if (r.requestedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for this refund.", 403);
+  if (r.requestedBy === user.username || r.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for or forwarded this refund.", 403);
   const stale = r.status === REFUND_STATUS.approving && Date.now() - Date.parse(r.claimedAt || 0) > CLAIM_MS;
   if (r.status !== REFUND_STATUS.pending && !stale) throw new DomainError(`Refund request ${r.id} is ${r.status}, not awaiting approval.`, 409);
   r.status = REFUND_STATUS.approving;
@@ -186,7 +191,7 @@ export async function postRefundReject({ req, res, user }) {
   if (remarks.length < 10) throw new DomainError("Give the reason for rejecting, at least 10 characters.");
   const data = readRequests();
   const r = find(data, b?.id);
-  if (r.requestedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for this refund.", 403);
+  if (r.requestedBy === user.username || r.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for or forwarded this refund.", 403);
   if (r.status !== REFUND_STATUS.pending) throw new DomainError(`Refund request ${r.id} is ${r.status}, not awaiting approval.`, 409);
   // Part of it already refunded in SAP (an approval that stopped part-way): it is approved again, not rejected.
   if ((r.doneReceipts || []).length) throw new DomainError("Part of this refund is already recorded in SAP: approve it again to finish it; it cannot be rejected now.", 409);
