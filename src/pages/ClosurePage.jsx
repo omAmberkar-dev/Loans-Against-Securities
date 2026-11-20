@@ -141,11 +141,11 @@ export function ClosurePage() {
       {checker && (
         <Panel
           className="rc-card"
-          title="Pending Approval"
+          title="Requested for Closure"
           subtitle={`${waiting.length} ${waiting.length === 1 ? "closure" : "closures"} initiated by the maker, waiting for your decision`}
         >
           <Table
-            name="Closures pending approval"
+            name="Closures Pending Approval"
             layoutId="closure-pending"
             cols={waitingCols}
             rows={waiting}
@@ -154,7 +154,7 @@ export function ClosurePage() {
             initialSort={[{ col: "initiatedOn", desc: true }]}
             grouping={false}
             units={false}
-            emptyMessage="No closure is waiting for approval."
+            emptyMessage="No loan closures are awaiting approval."
           />
         </Panel>
       )}

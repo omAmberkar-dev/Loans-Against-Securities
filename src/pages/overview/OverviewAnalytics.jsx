@@ -9,12 +9,13 @@
  *
  * Maths lives in state/portfolioAnalytics.js; this file only draws.
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { getDpdReport } from "../../api/endpoints.js";
 import { Panel } from "../../components/Panel.jsx";
+import { loadProductTypes } from "../loans/loanService.js";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { donutLayout } from "../../state/donutLayout.js";
-import { ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts } from "../../state/portfolioAnalytics.js";
+import { PENDING_COLUMN, ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts, pendingDrawdowns } from "../../state/portfolioAnalytics.js";
 import { compact, localDay } from "../../utils/format.js";
 import { DRAWDOWN_PRODUCT_TYPE_CODE, productOfDrawdownType } from "../../utils/productTypes.js";
 import "../../styles/overview-analytics.css";
@@ -149,21 +150,48 @@ export function AgeingByProduct() {
       live = false;
     };
   }, []);
-  // A drawdown with no product type recorded is a Term Loan (23A), as everywhere else in LAS; a code LAS
-  // does not know is shown as it is.
-  const productOf = useMemo(
-    () =>
-      drawdownProducts(data.requests, (code) =>
-        code ? productOfDrawdownType(code)?.label || `Product type ${code}` : productOfDrawdownType(DRAWDOWN_PRODUCT_TYPE_CODE)?.label || "Term Loan",
-      ),
-    [data.requests],
+  /* The product's name, never its three-character SAP code: LAS's own name for the three product types
+     it makes drawdowns with; any other code by SAP's text for it (the TRM product type master); a
+     drawdown with no product type recorded is a Term Loan (23A), as everywhere else in LAS. */
+  const [types, setTypes] = useState(null);
+  useEffect(() => {
+    let live = true;
+    loadProductTypes().then(
+      (list) => live && setTypes(new Map(list.map((p) => [String(p.value ?? "").trim(), String(p.description ?? "").trim()]))),
+      () => live && setTypes(new Map()),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const labelOf = useCallback(
+    (code) => (code ? productOfDrawdownType(code)?.label || types?.get(code) || "Other product" : productOfDrawdownType(DRAWDOWN_PRODUCT_TYPE_CODE)?.label || "Term Loan"),
+    [types],
   );
-  const grid = useMemo(() => (run.report ? ageingByProduct(run.report.rows, run.report.analysis.byClass, productOf) : null), [run.report, productOf]);
+  const productOf = useMemo(() => drawdownProducts(data.requests, labelOf), [data.requests, labelOf]);
+  /* Unapproved drawdowns (human, 2026-11-20: for the demo), shown or hidden by the switch. */
+  const [withPending, setWithPending] = useState(true);
+  const pending = useMemo(() => pendingDrawdowns(data.requests, labelOf), [data.requests, labelOf]);
+  const shown = withPending ? pending : [];
+  const grid = useMemo(() => (run.report ? ageingByProduct(run.report.rows, run.report.analysis.byClass, productOf, shown) : null), [run.report, productOf, withPending, pending]);
   // Current dues and overdue buckets are shaded on their own scales: a large Standard book must not wash out a small NPA.
-  const max = Math.max(1, ...(grid?.products.flatMap((p) => p.cells.slice(1)) ?? []));
+  const pendingAt = grid ? grid.columns.indexOf(PENDING_COLUMN) : -1;
+  const overdueCells = (p) => p.cells.filter((_, i) => i > 0 && i !== pendingAt);
+  const max = Math.max(1, ...(grid?.products.flatMap(overdueCells) ?? []));
   const maxCurrent = Math.max(1, ...(grid?.products.map((p) => p.cells[0]) ?? []));
+  const maxPending = Math.max(1, ...(grid && pendingAt >= 0 ? grid.products.map((p) => p.cells[pendingAt]) : []));
   return (
-    <Panel title="Ageing by product" subtitle="Outstanding principal by product and days past due">
+    <Panel
+      title="Ageing by product"
+      subtitle="Outstanding principal by product and days past due"
+      action={
+        <label className="oa-switch">
+          <input type="checkbox" role="switch" checked={withPending} onChange={(e) => setWithPending(e.target.checked)} />
+          <i aria-hidden="true" />
+          Include unapproved drawdowns
+        </label>
+      }
+    >
       {run.loading && <Skeleton variant="table" rows={4} cols={7} label="Reading the ageing report from SAP" />}
       {run.error && <p className="error oa-empty">{run.error}</p>}
       {grid && !grid.products.length && <p className="muted oa-empty">No disbursements to age.</p>}
@@ -184,9 +212,10 @@ export function AgeingByProduct() {
                 <tr key={p.name}>
                   <th>{p.name}</th>
                   {p.cells.map((v, i) => {
-                    const k = v ? 0.15 + 0.75 * (v / (i === 0 ? maxCurrent : max)) : 0;
+                    const scale = i === pendingAt ? maxPending : i === 0 ? maxCurrent : max;
+                    const k = v ? 0.15 + 0.75 * (v / scale) : 0;
                     return (
-                      <td key={i} className={`${i === 0 ? "ok" : "late"}${k > 0.55 ? " dark" : ""}`} style={{ "--k": k }} title={`${p.name} · ${grid.columns[i]}: ${compact(v)}`}>
+                      <td key={i} className={`${i === pendingAt ? "pend" : i === 0 ? "ok" : "late"}${k > 0.55 ? " dark" : ""}`} style={{ "--k": k }} title={`${p.name} · ${grid.columns[i]}: ${compact(v)}`}>
                         {v ? compact(v) : ""}
                       </td>
                     );
@@ -207,7 +236,14 @@ export function AgeingByProduct() {
           </table>
         </div>
       )}
-      {run.report && <footer className="panel-summary">As of {run.report.keyDate} · from SAP dues (T008)</footer>}
+      {run.report && (
+        <footer className="panel-summary">
+          <span>
+            As of {run.report.keyDate} · from SAP dues
+            {pendingAt >= 0 ? ` · plus ${shown.length} unapproved ${shown.length === 1 ? "drawdown" : "drawdowns"} awaiting approval` : ""}
+          </span>
+        </footer>
+      )}
     </Panel>
   );
 }

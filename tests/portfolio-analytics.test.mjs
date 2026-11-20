@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts, pledgedCollateral } from "../src/state/portfolioAnalytics.js";
+import { ageingByProduct, borrowerConcentration, collateralConcentration, drawdownProducts, pendingDrawdowns, PENDING_COLUMN, pledgedCollateral } from "../src/state/portfolioAnalytics.js";
 
 test("borrower concentration ranks active loans' principal by customer and keeps the top N", () => {
   const proposals = [
@@ -98,4 +98,28 @@ test("a disbursement's product comes from its drawdown, then from its sanction's
   assert.equal(productOf("98", { sanctionNo: "200" }), ""); // they differ: cannot tell
   assert.equal(productOf("22", {}), "Product type 23Z");
   assert.equal(productOf("97", { sanctionNo: "300" }), "");
+});
+
+test("unapproved drawdowns are a column of their own, counted in the totals, never in an ageing bucket", () => {
+  const byClass = [{ classification: "Standard" }, { classification: "NPA" }];
+  const rows = [{ disbursementNo: "11", classification: "Standard", principal: 100 }];
+  const productOf = () => "Term Loan";
+  const requests = [
+    { type: "Drawdown", status: "Pending", amount: 40, terms: { productType: "23E" } },
+    { type: "Drawdown", status: "Pending", amount: 10, terms: { productType: "23A" } },
+    { type: "Drawdown", status: "Approved", amount: 999, terms: { productType: "23A" } },
+    { type: "Drawdown", status: "Rejected", amount: 999, terms: { productType: "23A" } },
+  ];
+  const label = (code) => ({ "23A": "Term Loan", "23E": "Credit Line" })[code];
+  const pending = pendingDrawdowns(requests, label);
+  assert.deepEqual(pending, [{ name: "Credit Line", value: 40 }, { name: "Term Loan", value: 10 }]);
+  const off = ageingByProduct(rows, byClass, productOf);
+  assert.deepEqual(off.columns, ["Standard", "NPA"]);
+  const on = ageingByProduct(rows, byClass, productOf, pending);
+  assert.deepEqual(on.columns, ["Standard", "NPA", PENDING_COLUMN]);
+  assert.deepEqual(on.products.map((p) => [p.name, p.cells, p.total]), [
+    ["Term Loan", [100, 0, 10], 110],
+    ["Credit Line", [0, 0, 40], 40],
+  ]);
+  assert.deepEqual(on.totals, [100, 0, 50]);
 });

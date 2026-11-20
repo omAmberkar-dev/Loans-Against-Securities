@@ -71,12 +71,24 @@ export function collateralConcentration(proposals, limit = 10) {
   );
 }
 
+/* The column the unapproved drawdowns go in: money asked for, not yet lent, so no days past due. */
+export const PENDING_COLUMN = "Pending approval";
+
+/* The drawdowns awaiting approval (LAS's Pending), as { name, value } by product, for ageingByProduct. */
+export function pendingDrawdowns(requests, labelOfCode) {
+  return requests
+    .filter((q) => q.type === "Drawdown" && q.status === "Pending" && Number(q.amount) > 0)
+    .map((q) => ({ name: labelOfCode(text(q.terms?.productType)), value: Number(q.amount) }));
+}
+
 /*
  * `rows`: the DPD report's rows; `analysis.byClass` supplies the buckets in the policy's order.
  * `productOf(disbursementNo, row)` names the product of a disbursement ("" when LAS cannot tell).
- * Returns { columns, products: [{ name, cells: [outstanding per bucket], total }], totals }.
+ * `pending`: [{ name, value }] unapproved drawdowns by product; when given, they are a last column of
+ * their own (PENDING_COLUMN), never mixed into an ageing bucket, and count in the totals.
+ * Returns { columns, products: [{ name, cells: [outstanding per column], total }], totals }.
  */
-export function ageingByProduct(rows, byClass, productOf) {
+export function ageingByProduct(rows, byClass, productOf, pending = []) {
   const columns = byClass.map((b) => b.classification || "Unclassified");
   const index = new Map(byClass.map((b, i) => [b.classification, i]));
   const products = new Map();
@@ -88,6 +100,17 @@ export function ageingByProduct(rows, byClass, productOf) {
     row.cells[i] = rupees(row.cells[i] + v);
     row.total = rupees(row.total + v);
     products.set(name, row);
+  }
+  if (pending.length) {
+    columns.push(PENDING_COLUMN);
+    for (const row of products.values()) row.cells.push(0);
+    for (const { name, value } of pending) {
+      const row = products.get(name) ?? { name, cells: columns.map(() => 0), total: 0 };
+      const last = columns.length - 1;
+      row.cells[last] = rupees(row.cells[last] + value);
+      row.total = rupees(row.total + value);
+      products.set(name, row);
+    }
   }
   const list = [...products.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   return { columns, products: list, totals: columns.map((_, i) => rupees(list.reduce((s, p) => s + p.cells[i], 0))) };
