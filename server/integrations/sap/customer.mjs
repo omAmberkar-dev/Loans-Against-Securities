@@ -703,8 +703,27 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
   /* The maker's edit of a drawdown still waiting for the checker (2026-11-17): the SAME row gets the
      corrected terms and stays Status 01 (drawdown.mjs editDrawdownRow); no new row is POSTed. */
-  if (action === "drawdownEdit")
-    return { drawdownEdition: await editDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
+  if (action === "drawdownEdit") {
+    const r = s.requests.find((x) => x.id === b.id);
+    const fees = feesOf(b.fees);
+    // The Fee/Charge may be added to a pending drawdown that has none: ZFS_LAS_WEB_T005 holds one per drawdown.
+    if (fees.length && (r?.fees || []).length)
+      throw new DomainError("This drawdown already has its Fee/Charge in SAP (ZFS_LAS_WEB_T005 holds one per drawdown).", 409);
+    checkOneFee(b.fees);
+    const drawdownEdition = await editDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath));
+    if (!fees.length) return { drawdownEdition };
+    const p = s.proposals.find((x) => x.id === r?.proposalId);
+    try {
+      const feeRegistered = await createFeeRow(
+        sapService("lasFee", configPath),
+        buildFeeRow({ srNo: drawdownEdition.srNo, belongsTo: BELONGS_TO.drawdown, sanctionNo: p?.sanctionNo, fee: fees[0], user: u }),
+      );
+      return { drawdownEdition, feeRegistered };
+    } catch (e) {
+      // The terms are saved already; the fee is added again by saving the edit once more.
+      throw new DomainError(`The drawdown's changes were saved, but its Fee/Charge was not: ${e.message} Save the edit again to add the Fee/Charge.`, e.status || 502);
+    }
+  }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
      Approve first posts the receipt's FI accounting document (accounting-document.mjs). */

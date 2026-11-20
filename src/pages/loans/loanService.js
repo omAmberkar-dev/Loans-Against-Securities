@@ -137,6 +137,8 @@ export async function resubmitDrawdown(request, form, action = "drawdownResubmit
     // Installment / EMI: how often principal is repaid; User Defined: its rows (T018).
     repaymentFreq: form.repaymentFreq || "",
     ...(form.schedule && { schedule: form.schedule }),
+    // A pending drawdown's edit may add its Fee/Charge (the server adds it only where there is none yet).
+    ...(action === "drawdownEdit" && { fees: form.fees || [] }),
   });
   return { requestId: request.requestId || request.id, message: r.message || "" };
 }

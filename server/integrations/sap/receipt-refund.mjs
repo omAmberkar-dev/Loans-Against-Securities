@@ -20,14 +20,14 @@ import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readPrepaymentBook } from "./prepayment.mjs";
 import { receiptPath } from "./receipt.mjs";
-import { postRefundDocument } from "./accounting-document.mjs";
+import { postRefundRequestDocument } from "./accounting-document.mjs";
 
 const cents = (v) => Math.round(Number(v) * 100);
 
 /* One receipt of the book refunded: its FI document first (SA, customer debit, GL 100100 credit:
-   accounting-document.mjs postRefundDocument, human 2026-11-17), then its T007 row. Without `accounting`
+   the refund request's FI document (accounting-document.mjs postRefundRequestDocument), then its T007 row. Without `accounting`
    (no FI service) the row only. Returns { receipt, refunded, left, refundedTotal, document }. */
-async function refundOne(r, want, receiptService, { accounting, tag, postingDate } = {}) {
+async function refundOne(r, want, receiptService, { document = null } = {}) {
   if (want > r.remaining)
     throw new DomainError(`Receipt ${r.srNo} has only ${(r.remaining / 100).toFixed(2)} of excess after its dues, less than the ${(want / 100).toFixed(2)} to refund.`, 409);
   const path = receiptPath(r.sapKey);
@@ -36,10 +36,6 @@ async function refundOne(r, want, receiptService, { accounting, tag, postingDate
   // What it holds in SAP must still be what the excess was worked out on (as a prepayment checks it).
   const sapHeld = r.unallocated ? (cents(read.body.ZbAmt) === 0 && read.body.ZaFull !== true ? r.held : -1) : read.body.ZaFull === true ? -1 : cents(read.body.ZbAmt);
   if (sapHeld !== r.held) throw new DomainError(`Receipt ${r.srNo}'s balance changed in SAP since it was read (it may have been allocated or refunded meanwhile). Refresh and try again.`, 409);
-  // The FI document before the receipt changes: a refused posting leaves the receipt as it was.
-  const document = accounting
-    ? await postRefundDocument(accounting, { ...r, customerCode: r.sapKey?.CustomerNo || r.customer }, { amount: want / 100, tag, postingDate })
-    : null;
   const left = (r.held - want) / 100;
   const refundedTotal = (cents(read.body.ZrefundAmt || 0) + want) / 100;
   const res = await sapRequest(
@@ -85,10 +81,32 @@ export async function refundReceipts(
         throw new DomainError(`Receipt ${r.srNo} has only ${(r.remaining / 100).toFixed(2)} of excess after its dues, less than the ${(want / 100).toFixed(2)} to refund.`, 409);
       return { r, want };
     });
+  if (!todo.length) return { results: [], failed: null };
+  /* One FI document for the refund request (human, 2026-11-20): the customer's receipts refunded together are one
+     document, posted before any receipt changes. Its reference comes from the request's first line, so a retry
+     (with `skip`) finds the same document instead of posting another. */
+  let document = null;
+  if (accounting) {
+    const customers = [...new Set(todo.map(({ r }) => r.sapKey?.CustomerNo || r.customer))];
+    if (customers.length > 1) throw new DomainError("A refund document is for one customer: refund the receipts of one customer at a time.");
+    const firstLine = book.receipts.find((x) => x.id === lines[0].receiptId) || todo[0].r;
+    try {
+      document = await postRefundRequestDocument(accounting, {
+        companyCode,
+        customerCode: customers[0],
+        items: todo.map(({ r, want }) => ({ r, amount: want / 100 })),
+        referenceSrNo: firstLine.srNo,
+        tag,
+        postingDate,
+      });
+    } catch (e) {
+      return { results: [], failed: { receiptId: todo[0].r.id, srNo: todo[0].r.srNo, error: e.message, status: e.status } };
+    }
+  }
   const results = [];
   for (const { r, want } of todo) {
     try {
-      results.push(await refundOne(r, want, receiptService, { accounting, tag, postingDate }));
+      results.push(await refundOne(r, want, receiptService, { document }));
     } catch (e) {
       return { results, failed: { receiptId: r.id, srNo: r.srNo, error: e.message, status: e.status } };
     }

@@ -30,6 +30,7 @@ import { applicationId } from "../../utils/display.js";
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { repaymentTypeName } from "./drawdownCodes.js";
 import { PortalCheckerGate, PortalDrawdownSection, PortalMakerActions, portalRecordOf, usePortalDrawdowns } from "./PortalDrawdown.jsx";
+import { requestDrawdownEdit } from "./drawdownEdit.js";
 import { PORTAL_STAGES, portalDrawdownHold } from "../../utils/portalDrawdowns.js";
 
 const DASH = "–";
@@ -326,6 +327,7 @@ function PortalRequestTab({ d, checker, live }) {
    (Reject, Return to customer, Verify & forward), else the maker's Edit (LoanDrawdownsMaker.jsx onEdit). Nothing
    on a view-only pop-up. */
 function DrawdownFooter({ d, checker, modal }) {
+  const { setNotice } = useWorkspace();
   const portal = portalRecordOf(usePortalDrawdowns(), d);
   const live = !modal?.view && !modal?.readOnly;
   if (checker) {
@@ -334,10 +336,27 @@ function DrawdownFooter({ d, checker, modal }) {
     if (portal && (!live || portalDrawdownHold(portal, "requestDecide"))) return null;
     return <DrawdownDecision d={d} />;
   }
-  if (portal && live && portal.stage === PORTAL_STAGES.maker && d.status === "Pending") return <PortalMakerActions d={d} />;
-  return modal?.onEdit ? (
+  // The maker's Edit (fees and charges included) while the drawdown is still theirs: pending, and for a portal
+  // request not yet forwarded to the checker. Reversed drawdowns get Edit & Resubmit from the pop-up's onEdit.
+  const withMaker = !portal || portal.stage === PORTAL_STAGES.maker;
+  const edit = modal?.onEdit ? (
     <Button secondary={modal.editLabel === "Edit"} onClick={modal.onEdit}>
       {modal.editLabel || "Edit & Resubmit"}
     </Button>
+  ) : live && d.status === "Pending" && d.requestId && withMaker ? (
+    <Button
+      secondary
+      onClick={() => {
+        if (!requestDrawdownEdit(d)) setNotice("Open Loan & Drawdowns to edit this drawdown.");
+      }}
+    >
+      Edit
+    </Button>
   ) : null;
+  return (
+    <>
+      {portal && live && portal.stage === PORTAL_STAGES.maker && d.status === "Pending" && <PortalMakerActions d={d} />}
+      {edit}
+    </>
+  );
 }

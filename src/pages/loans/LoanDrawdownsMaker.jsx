@@ -16,6 +16,7 @@ import { createDrawdown, drawdownRows, loadFacilities, resubmitDrawdown } from "
 import { drawdownBlock, sanctionDrawdownProduct } from "../../utils/productTypes.js";
 import { PORTAL_STAGES } from "../../utils/portalDrawdowns.js";
 import { usePortalDrawdowns } from "./PortalDrawdown.jsx";
+import { subscribeDrawdownEdit } from "./drawdownEdit.js";
 import "./loans.css";
 import { Skeleton } from "../../components/Skeleton.jsx";
 
@@ -35,6 +36,14 @@ export function LoanDrawdownsMaker() {
   const withCustomer = (r) => r.portal?.stage === PORTAL_STAGES.returned;
   // A portal request still with the maker opens with their actions (PortalDrawdown.jsx PortalMakerActions).
   const makerActs = (r) => r.portal?.stage === PORTAL_STAGES.maker && r.status === "Pending";
+  // The maker's Edit from a drawdown's pop-up (drawdownEdit.js): the same editor as the List's Edit.
+  useEffect(
+    () =>
+      subscribeDrawdownEdit((record) => {
+        setModal(null);
+        editReturned(record);
+      }),
+  );
   useEffect(() => {
     let current = true;
     loadFacilities(data)

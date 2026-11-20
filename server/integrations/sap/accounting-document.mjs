@@ -165,36 +165,51 @@ export async function postReceiptDocument(service, r) {
 export const REFUND_DOCUMENT_TYPE = "SA";
 export const refundDocumentReference = (srNo, tag) => `LASRF${text(srNo)}-${text(tag).toUpperCase().slice(0, 2)}`.slice(0, 16);
 
-export function buildRefundJournalEntry(r, { amount, tag, postingDate, reconGL = "" }) {
-  const value = Math.round(Number(amount) * 100) / 100;
-  if (!(value > 0)) throw new DomainError(`Receipt ${r.srNo} has no refund amount to post.`);
-  const currency = r.currency || "INR";
-  const assignment = text(r.sanctionNo).slice(0, 18);
+/*
+ * One refund document for a customer's receipts refunded together (human, 2026-11-20: one FI document for the
+ * customer's refund, not one per receipt). items: [{ r, amount }] in rupees. One customer debit per receipt, each
+ * assigned to its own sanction, and the bank GL credited with the total. The reference is the request's first
+ * receipt's SrNo + tag, so a retry of the same request finds the document it already posted.
+ */
+export function buildRefundJournalEntry(items, { companyCode, customerCode, referenceSrNo, tag, postingDate, reconGL = "" }) {
+  if (!items.length) throw new DomainError("There is no receipt to refund.");
+  const currency = items[0].r.currency || "INR";
+  const values = items.map(({ r, amount }) => {
+    const value = Math.round(Number(amount) * 100) / 100;
+    if (!(value > 0)) throw new DomainError(`Receipt ${r.srNo} has no refund amount to post.`);
+    return value;
+  });
+  const total = Math.round(values.reduce((t, v) => t + v, 0) * 100) / 100;
+  const sanctions = [...new Set(items.map(({ r }) => text(r.sanctionNo).slice(0, 18)))];
   return {
-    CompanyCode: r.companyCode,
+    CompanyCode: companyCode,
     AccountingDocumentType: REFUND_DOCUMENT_TYPE,
     DocumentDate: postingDate,
     PostingDate: postingDate,
-    DocumentReferenceID: refundDocumentReference(r.srNo, tag),
+    DocumentReferenceID: refundDocumentReference(referenceSrNo, tag),
     AccountingDocumentHeaderText: "Customer Refund",
     TransactionCurrency: currency,
     _Item: [
-      {
-        LineCategory: "D",
-        ...(reconGL && { GLAccount: reconGL }),
-        Customer: r.customerCode,
-        AmountInTransactionCurrency: value,
-        TransactionCurrency: currency,
-        ...(assignment && { AssignmentReference: assignment }),
-        DocumentItemText: `Refund of receipt ${text(r.srNo)}`.slice(0, 50),
-        DueCalculationBaseDate: postingDate,
-      },
+      ...items.map(({ r }, i) => {
+        const assignment = text(r.sanctionNo).slice(0, 18);
+        return {
+          LineCategory: "D",
+          ...(reconGL && { GLAccount: reconGL }),
+          Customer: customerCode,
+          AmountInTransactionCurrency: values[i],
+          TransactionCurrency: currency,
+          ...(assignment && { AssignmentReference: assignment }),
+          DocumentItemText: `Refund of receipt ${text(r.srNo)}`.slice(0, 50),
+          DueCalculationBaseDate: postingDate,
+        };
+      }),
       {
         LineCategory: "G",
         GLAccount: BANK_GL_ACCOUNT,
-        AmountInTransactionCurrency: -value,
+        AmountInTransactionCurrency: -total,
         TransactionCurrency: currency,
-        ...(assignment && { AssignmentReference: assignment }),
+        // One sanction: the credit is assigned to it, as each receipt's was; several sanctions: none.
+        ...(sanctions.length === 1 && sanctions[0] && { AssignmentReference: sanctions[0] }),
         DocumentItemText: "Customer Refund",
       },
     ],
@@ -203,26 +218,41 @@ export function buildRefundJournalEntry(r, { amount, tag, postingDate, reconGL =
 
 /* The refund's document: the one SAP holds under its reference, else a new one. { number, fiscalYear,
    companyCode, reused }. Throws when SAP refused or the outcome is unknown; nothing is refunded then. */
-export async function postRefundDocument(service, r, { amount, tag, postingDate }) {
-  const body = buildRefundJournalEntry(r, { amount, tag, postingDate, reconGL: postingSettings(service, r.companyCode).reconGL });
-  const filter = `CompanyCode eq '${quote(r.companyCode)}' and DocumentReferenceID eq '${quote(body.DocumentReferenceID)}'`;
+async function postRefundBody(service, body, { companyCode, label }) {
+  const filter = `CompanyCode eq '${quote(companyCode)}' and DocumentReferenceID eq '${quote(body.DocumentReferenceID)}'`;
   const found = await sapRequest(service, "GET", JOURNAL_ENTRY_SET, `$filter=${encodeURIComponent(filter)}`);
   if (found.status !== 200 || !Array.isArray(found.body?.value))
     throw sapFailed(
-      `SAP could not be asked whether receipt ${r.srNo}'s refund already has an accounting document, so none was posted: ${odataErrorMessage(found.body, `HTTP ${found.status}.`)}`,
+      `SAP could not be asked whether the refund document of ${label} already exists, so none was posted: ${odataErrorMessage(found.body, `HTTP ${found.status}.`)}`,
       found.status === 502 ? 503 : 502,
     );
   const existing = found.body.value.filter((x) => x.IsReversed !== true).map(documentOf).filter(Boolean)[0];
   if (existing) return { ...existing, reused: true };
   const res = await sapRequest(service, "POST", JOURNAL_ENTRY_SET, "", body);
   const doc = (res.status === 201 || res.status === 200) && documentOf(res.body);
-  if (doc) return { ...doc, companyCode: doc.companyCode || r.companyCode, reused: false };
+  if (doc) return { ...doc, companyCode: doc.companyCode || companyCode, reused: false };
   if (res.status === 502 || res.status === 504)
     throw sapFailed(
-      `SAP did not answer the posting of receipt ${r.srNo}'s refund document, so it may or may not have been posted. ${odataErrorMessage(res.body)} Approving again finds it by its reference ${body.DocumentReferenceID} instead of posting a second one.`,
+      `SAP did not answer the posting of the refund document of ${label}, so it may or may not have been posted. ${odataErrorMessage(res.body)} Approving again finds it by its reference ${body.DocumentReferenceID} instead of posting a second one.`,
       503,
     );
-  throw sapFailed(`SAP did not post receipt ${r.srNo}'s refund document, so nothing was refunded: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+  throw sapFailed(`SAP did not post the refund document of ${label}, so nothing was refunded: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
+}
+
+/* The refund request's one document, for the receipts refunded together: the one SAP holds under its reference,
+   else a new one. { number, fiscalYear, companyCode, reused }. Throws when SAP refused or the outcome is unknown;
+   nothing is refunded then. */
+export async function postRefundRequestDocument(service, { companyCode, customerCode, items, referenceSrNo, tag, postingDate }) {
+  const body = buildRefundJournalEntry(items, {
+    companyCode,
+    customerCode,
+    referenceSrNo,
+    tag,
+    postingDate,
+    reconGL: postingSettings(service, companyCode).reconGL,
+  });
+  const label = items.length === 1 ? `receipt ${items[0].r.srNo}` : `${items.length} receipts of customer ${customerCode}`;
+  return postRefundBody(service, body, { companyCode, label });
 }
 
 /*

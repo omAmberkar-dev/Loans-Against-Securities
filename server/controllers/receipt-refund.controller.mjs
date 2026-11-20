@@ -54,7 +54,8 @@ export async function postReceiptRefund({ req, res, user }) {
   }
   // The receipts as the request saved them, for those an earlier try refunded (no longer in the book).
   const saved = new Map((Array.isArray(b?.receipts) ? b.receipts : []).map((x) => [String(x.receiptId), x]));
-  const documents = results.filter((x) => x.document).map((x) => `${x.document.number}/${x.document.fiscalYear}`);
+  // One document for the whole request (receipt-refund.mjs), so it is listed once.
+  const documents = [...new Set(results.filter((x) => x.document).map((x) => `${x.document.number}/${x.document.fiscalYear}`))];
   const rows = lines.map((l) => {
     const now = results.find((x) => x.receipt.id === String(l.receiptId).trim());
     const r = now?.receipt || saved.get(String(l.receiptId))?.receipt || {};
