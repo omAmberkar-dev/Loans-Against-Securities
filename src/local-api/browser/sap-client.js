@@ -13,6 +13,7 @@ import registry from "../../../config/sap-services.json";
 import { checkedServices, closureSimulationMode } from "../../../server/integrations/sap/registry.mjs";
 import { createSapClient, sapLoginMessage } from "../../../server/integrations/sap/sap-core.mjs";
 import { DomainError } from "../../../server/services/errors.mjs";
+import { invalidateWorkspace } from "../../../server/workspace/workspace-cache.mjs";
 import { createRelayTransport, relayUnreachable } from "../../sap/relayTransport.js";
 import { noteSapAnswer } from "../../sap/activity.js";
 import { backend } from "./backend.js";
@@ -84,6 +85,14 @@ export const jobsCanReachSap = () => false;
 // Every call here is made by this tab.
 export const inUserTab = () => true;
 
-export const sapRequest = (...args) => client.sapRequest(...args);
+export async function sapRequest(...args) {
+  if (String(args[1] || "GET").toUpperCase() === "GET") return client.sapRequest(...args);
+  invalidateWorkspace();
+  try {
+    return await client.sapRequest(...args);
+  } finally {
+    invalidateWorkspace();
+  }
+}
 export const sapGetRaw = (...args) => client.sapGetRaw(...args);
 export const resetSession = (key) => client.resetSession(key);

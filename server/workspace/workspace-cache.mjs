@@ -15,11 +15,18 @@ let kept = null; // { at, value } — value is the snapshot as read, never hande
 let reading = null; // the read in progress, shared by everyone who asks meanwhile
 let generation = 0; // bumped by every write, so a read that started before it is not kept
 
-const copy = (v) => structuredClone(v);
+function copy(value) {
+  // structuredClone skips non-enumerable properties, including the raw SAP rows.
+  const sapRows = Object.getOwnPropertyDescriptor(value, "sapRows");
+  const [workspace, rows] = structuredClone([value, sapRows?.value]);
+  if (sapRows) Object.defineProperty(workspace, "sapRows", { ...sapRows, value: rows });
+  return workspace;
+}
 
 export function invalidateWorkspace() {
   generation += 1;
   kept = null;
+  reading = null;
 }
 
 export function cachedWorkspace(load) {

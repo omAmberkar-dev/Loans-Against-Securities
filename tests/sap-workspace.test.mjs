@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { workspaceFromSap } from "../server/workspace/sap-workspace.mjs";
+import { cachedWorkspace, invalidateWorkspace } from "../server/workspace/workspace-cache.mjs";
 import { command, snapshot } from "../server/services/index.mjs";
 import { drawingPower } from "../server/services/valuation.mjs";
 import { pendingDrawdowns } from "../server/services/commands/loans.mjs";
@@ -37,6 +38,43 @@ const t001 = (srNo, over = {}) => ({
   _Collateral: [{ Security: "300041", Quantity: 100, CollateralValue: 20000, LtvPct: 50, MaxLoanAmount: 1000000, PurTransaction: "" }],
   ...over,
 });
+test("workspace cache keeps private SAP rows on fresh and cached reads", async () => {
+  invalidateWorkspace();
+  const applications = [t001("100036")];
+  const original = workspaceFromSap({ applications });
+  Object.defineProperty(original, "sapRows", { value: { applications } });
+  let reads = 0;
+  const load = () => {
+    reads += 1;
+    return original;
+  };
+
+  const first = await cachedWorkspace(load);
+  first.sapRows.applications[0].SrNo = "changed";
+  const second = await cachedWorkspace(load);
+
+  assert.equal(reads, 1);
+  assert.deepEqual(second.sapRows.applications, applications);
+  assert.equal(second.sapRows.applications[0].SrNo, "100036");
+  assert.equal(Object.hasOwn(snapshot(second), "sapRows"), false);
+  invalidateWorkspace();
+});
+
+test("a workspace read started after invalidation gets fresh SAP rows", async () => {
+  invalidateWorkspace();
+  const beforeWrite = Promise.withResolvers();
+  const oldRead = cachedWorkspace(() => beforeWrite.promise);
+
+  invalidateWorkspace();
+  const newRead = cachedWorkspace(() => ({ version: 2 }));
+  beforeWrite.resolve({ version: 1 });
+
+  assert.deepEqual(await oldRead, { version: 1 });
+  assert.deepEqual(await newRead, { version: 2 });
+  assert.deepEqual(await cachedWorkspace(() => assert.fail("fresh read should be cached")), { version: 2 });
+  invalidateWorkspace();
+});
+
 const lasDrawdown = (srNo, over = {}) => ({
   CompanyCode: "9990",
   SrNo: srNo,
