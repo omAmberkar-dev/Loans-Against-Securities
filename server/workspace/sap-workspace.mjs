@@ -52,6 +52,7 @@ import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs
 import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
 import { seed } from "./seed.mjs";
+import { cachedWorkspace } from "./workspace-cache.mjs";
 
 const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
 const text = (v) => String(v ?? "").trim();
@@ -368,8 +369,12 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   return s;
 }
 
+/* The workspace: read from SAP at most once per WORKSPACE_CACHE_MS, shared by every screen and job that asks at
+   the same time, and dropped by any SAP write (workspace-cache.mjs). Each caller gets its own copy. */
+export const loadWorkspace = () => cachedWorkspace(loadWorkspaceFromSap);
+
 /* The workspace, read from SAP now. Every list is required but the security names. */
-export async function loadWorkspace() {
+async function loadWorkspaceFromSap() {
   try {
     const partnersRead = readBusinessPartners(lasSancService());
     const closureService = optionalSapService("lasClosure");

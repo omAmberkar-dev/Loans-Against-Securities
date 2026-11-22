@@ -7,6 +7,7 @@ import { createSapClient } from './sap-core.mjs';
 import { DomainError } from '../../services/errors.mjs';
 import { checkedServices, closureSimulationMode } from './registry.mjs';
 import { simulatedRequest } from './closure-sim.mjs';
+import { invalidateWorkspace } from '../../workspace/workspace-cache.mjs';
 
 // Keep connections between refreshes to avoid repeating TCP/TLS setup over the VPN.
 // Limit parallel connections so simultaneous screens cannot flood SAP's gateway.
@@ -230,6 +231,13 @@ export const sapLoginRefused=()=>jobBlocked;
  * request never completed (network/TLS/timeout) and is the ONLY status meaning "disconnected".
  * Every other status, success or failure, means SAP answered.
  */
-export const sapRequest=(...args)=>clientNow().sapRequest(...args);
+/* A write (anything but GET) drops the kept workspace read before and after it (workspace-cache.mjs), so the
+   next screen shows what was just saved; reads go through the workspace's short cache, not here. */
+export const sapRequest=(...args)=>{
+  const method=String(args[1]||'GET').toUpperCase();
+  if(method==='GET')return clientNow().sapRequest(...args);
+  invalidateWorkspace();
+  return Promise.resolve(clientNow().sapRequest(...args)).finally(invalidateWorkspace);
+};
 export const sapGetRaw=(...args)=>clientNow().sapGetRaw(...args);
 export const resetSession=(key)=>{direct.resetSession(key);jobClient.resetSession(key);};
