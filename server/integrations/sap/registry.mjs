@@ -12,8 +12,9 @@ class MissingSecretError extends Error {}
    The built-in value is the fallback when the environment does not set it. It is in the frontend's
    bundle too (human, 2026-11-13, chosen over the relay adding the login: the browser calls the
    relay itself and sends this header), so it is readable by anyone who opens the deployed site. */
-const BUILT_IN_PASSWORDS={SAP_DS4_100_NIIF_PASSWORD:'FourthSignal@0508'};
-
+   // NIIF password
+const BUILT_IN_PASSWORDS={SAP_DS4_100_NIIF_PASSWORD:'Nov@@1234567890'};
+// 
 function authHeaderFor(name,auth){
   if(auth.kind!=='basic')throw new Error(`auth "${name}": only kind "basic" is supported.`);
   if(!auth.user||!auth.passwordEnv)throw new Error(`auth "${name}": kind "basic" needs both "user" and "passwordEnv".`);
