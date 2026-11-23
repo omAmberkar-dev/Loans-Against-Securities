@@ -860,9 +860,9 @@ export function workflowForms(workspace) {
         [10, 20].includes(p.stage) ? "Send to checker" : "Advance application",
         "proposalAdvance",
         [
-          nf("reference", "Review notes", {
+          // Optional (2026-11-23): nothing is needed to send an application to the checker.
+          nf("reference", "Review notes (optional)", {
             required: false,
-            default: `Reviewed ${data.stages[p.stage]}`,
           }),
         ],
         {},
