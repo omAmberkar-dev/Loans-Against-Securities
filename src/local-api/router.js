@@ -14,7 +14,15 @@
 import "./node/globals.js";
 import { findSapRoute } from "../../server/routes/sap-routes.mjs";
 import { invalidateLookups } from "../../server/services/lookup-cache.mjs";
-import { apiFetch } from "../api/client.js";
+import { apiFetch, request } from "../api/client.js";
+import { setSentToCheckerStore } from "../../server/services/sent-to-checker.mjs";
+
+/* The applications the maker has sent to the checker are kept by the LAS server (2026-11-23): in this tab, where the
+   SAP routes run, the record is read and written through the backend (routes: /api/sent-to-checker). */
+setSentToCheckerStore({
+  read: () => request("/sent-to-checker", undefined, { fresh: true }).then((r) => r?.ids || []),
+  write: (id, by, sent) => request("/sent-to-checker", { id, sent }),
+});
 
 let signedIn = null;
 /* Who is signed in, asked of the backend once per session (forgotten on sign-in and sign-out). */

@@ -20,6 +20,7 @@ import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.c
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getStandardTableLayout, getTableLayouts, saveStandardTableLayout, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
+import { getSentToChecker, postSentToChecker } from "../controllers/sent-to-checker.controller.mjs";
 import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
 import { postServiceAgreementSent, postServicePortalNotify, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
 import {
@@ -115,6 +116,9 @@ export const routes = [
   // Saved table layouts, per user (table-layouts.controller.mjs).
   { method: "GET", path: "/api/table-layouts", handler: getTableLayouts },
   { method: "POST", path: "/api/table-layouts", handler: saveTableLayouts },
+  // The applications the maker has sent to the checker, kept by LAS (sent-to-checker.controller.mjs).
+  { method: "GET", path: "/api/sent-to-checker", handler: getSentToChecker },
+  { method: "POST", path: "/api/sent-to-checker", handler: postSentToChecker },
   // The standard layout all tables open with; the POST is admin only (table-layouts.controller.mjs).
   { method: "GET", path: "/api/table-layouts/standard", handler: getStandardTableLayout },
   { method: "POST", path: "/api/table-layouts/standard", handler: saveStandardTableLayout },

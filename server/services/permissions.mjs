@@ -12,6 +12,8 @@ export const permissions = {
   customerRequestReverse: ["checker", "admin"],
   // The standard table layout every table opens with, for a user who has no layout of their own (2026-11-23).
   tableStandard: ["admin"],
+  // The maker's send of an application to the checker is recorded by LAS (sent-to-checker.controller.mjs).
+  sentToChecker: ["maker", "checker", "admin"],
   customerRequestReturn: ["checker", "admin"],
   customerRequestResubmit: ["maker", "admin"],
   // The maker's edit of a request still waiting for the checker (2026-11-17, as proposalEdit).

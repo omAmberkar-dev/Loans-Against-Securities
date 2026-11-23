@@ -2,6 +2,8 @@
  * Table rows: workspace records joined with the customer, product and valuation
  * fields the list screens and reports display.
  */
+import { sanctionProductName } from "../utils/productTypes.js";
+
 export function tableRows(workspace) {
   const {
     customer,
@@ -20,7 +22,8 @@ export function tableRows(workspace) {
     ...p,
     name: customer(p.customerId)?.name,
     customerCode: customer(p.customerId)?.customerCode || "—",
-    product: product(p.productId)?.name,
+    // A sanction with loan type LAS is shown as LAS, not as the legacy Term Loan (sanctionProductName, 2026-11-23).
+    product: sanctionProductName(p, product(p.productId)?.name),
     // A returned application waits on the maker, whatever stage it was returned from.
     status: p.returned ? "Returned to maker" : data.stages[p.stage],
     eligible: data.valuations[p.id].eligible,
@@ -57,7 +60,7 @@ export function tableRows(workspace) {
     deals: dealsOf(l.proposalId).join(", "),
     name: customerName(l.proposalId),
     customerCode: customerCodeOf(l.proposalId),
-    product: product(proposal(l.proposalId)?.productId)?.name,
+    product: sanctionProductName(proposal(l.proposalId), product(proposal(l.proposalId)?.productId)?.name),
     outstanding: l.principal + l.interest + l.accrued,
     risk:
       data.valuations[l.proposalId]?.shortfall > 0 ? "Collateral shortfall" : "Fully covered",

@@ -53,6 +53,7 @@ import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-reg
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
 import { seed } from "./seed.mjs";
 import { cachedWorkspace } from "./workspace-cache.mjs";
+import { sentToCheckerIds } from "../services/sent-to-checker.mjs";
 
 const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
 const text = (v) => String(v ?? "").trim();
@@ -318,7 +319,7 @@ export const allocationHistoryFromSap = (h) => ({
 
 /* The workspace, from SAP rows already read (the pure half, for the tests). `history` is null
    when SAP's allocation history could not be read: then no receipt claims to have none. */
-export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, closures = [], remarksProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "" }) {
+export function workspaceFromSap({ applications = [], drawdowns = [], partners = [], securities = [], receipts = [], allocations = [], fees = [], history = null, closures = [], remarksProperty = "", repaymentTypeProperty = "", repaymentFreqProperty = "", sent = [] }) {
   const s = seed();
   const security = new Map(securities.map((m) => [text(m.securityClass), m]));
   s.customers = customersFromPartners(partners);
@@ -329,6 +330,10 @@ export function workspaceFromSap({ applications = [], drawdowns = [], partners =
   // Loan closures (closure.mjs): an approved, unfinished one makes its facility Closing (85), a finished one Closed (90).
   s.closures = closures;
   for (const p of s.proposals) p.stage = stageWithClosure(p, s.closures);
+  /* The maker's send to the checker (services/sent-to-checker.mjs, 2026-11-23): SAP keeps the application pending, so
+     LAS shows it at sanction approval (stage 30) until the checker decides it. A returned one is the maker's, not sent. */
+  const sentIds = new Set(sent);
+  for (const p of s.proposals) if (sentIds.has(p.id) && [10, 20].includes(p.stage) && !p.returned) p.stage = 30;
   s.requests = drawdowns.map((d) => drawdownFromSap(d, s.proposals, { repaymentTypeProperty, repaymentFreqProperty }));
   // The maker's Fee/Charges (ZFS_LAS_WEB_T005), by the request's own number (fee-register.mjs).
   const feeRows = fees.map(feeFromSap);
@@ -412,7 +417,7 @@ async function loadWorkspaceFromSap() {
           })
         : [],
     ]);
-    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, closures, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")), repaymentFreqProperty: repaymentFreqPropertyOf(sapService("lasDrawdown")) });
+    const s = workspaceFromSap({ applications, drawdowns, partners, securities: securities ?? [], receipts, allocations, fees, history, closures, remarksProperty: remarksPropertyOf(sapService("lasSanction")), repaymentTypeProperty: repaymentTypePropertyOf(sapService("lasDrawdown")), repaymentFreqProperty: repaymentFreqPropertyOf(sapService("lasDrawdown")), sent: await sentToCheckerIds() });
     // SAP's rows as read, for a screen that shows them as they are (the Sanctions tab), and for
     // a command's SAP half, so it does not read them a second time (customer.mjs prepareCommand,
     // security-class.mjs); securities is null when it could not be read. Not enumerable, so

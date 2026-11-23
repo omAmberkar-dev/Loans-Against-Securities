@@ -88,6 +88,14 @@ export function productOf(sanction) {
   const code = text(sanction?.loanType ?? sanction?.LoanType);
   return (code && productOfLoanType(code)) || productById(sanction?.productId) || productOfLoanType("");
 }
+/* A sanction's product as the screens name it (2026-11-23): a sanction whose loan type is LAS (or blank) is shown as
+   LAS, not as the Term Loan that legacy code is read as for drawdowns; a configured product (20A, 20B, 20C) shows its own
+   label. `fallback` is used only for a sanction with some other loan type that LAS does not configure. */
+export function sanctionProductName(s, fallback = "") {
+  const code = text(s?.loanType ?? s?.LoanType).toUpperCase();
+  if (!code || code === SANCTION_LOAN_TYPE) return SANCTION_LOAN_TYPE;
+  return ownProduct(code)?.label || fallback || code;
+}
 /* "Credit Line – Regular (20A)", or the code as it is when LAS does not know it. */
 export const productTypeLabel = (code) => {
   const p = productOfLoanType(code);

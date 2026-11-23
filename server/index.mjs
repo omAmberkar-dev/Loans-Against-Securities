@@ -21,6 +21,11 @@ import { startAgreementNotices } from "./integrations/portal-agreement-notice.mj
 import { startClosureProcessor } from "./integrations/closure-processor.mjs";
 import { startSanctionPipeline } from "./integrations/sanction-pipeline.mjs";
 import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
+import { sentToCheckerFileStore } from "./integrations/sent-to-checker-store.mjs";
+import { setSentToCheckerStore } from "./services/sent-to-checker.mjs";
+
+// The applications the maker has sent to the checker are kept in the LAS server's file (2026-11-23).
+setSentToCheckerStore(sentToCheckerFileStore);
 
 const server = http.createServer(handleRequest);
 // Azure Functions custom handler: the host names the port to listen on (and forwards requests to it).

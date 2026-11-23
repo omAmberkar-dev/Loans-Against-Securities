@@ -20,6 +20,8 @@ import { loanPaidNotice } from "../integrations/event-notices.mjs";
 import { tellCustomer } from "../integrations/portal-tell.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
+import { invalidateWorkspace } from "../workspace/workspace-cache.mjs";
+import { markSentToChecker } from "../services/sent-to-checker.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
 import { lasDeals, postPrepaymentInvoice } from "../integrations/sap/invoice-report.mjs";
 import { invoiceServices } from "./sap-posting.controller.mjs";
@@ -126,6 +128,22 @@ export const memoNotice = (kind, companyCode, srNo, extra) =>
     : null;
 
 /* An approved prepayment posted to Finance and its invoice emailed: { posting?, email?, note?, warning? }. */
+/* The maker's send of an application to the checker is recorded; the checker's approval, rejection or return clears it
+   (services/sent-to-checker.mjs). SAP has no status for the send, so LAS keeps it. A failure is the maker's to see. */
+async function recordSendOf(action, payload, u) {
+  const id = payload?.id;
+  if (!id) return;
+  const sends = action === "proposalAdvance" && payload.approve !== true;
+  const decides = (action === "proposalAdvance" && payload.approve === true) || action === "proposalReject" || action === "proposalReverse";
+  if (!sends && !decides) return;
+  try {
+    await markSentToChecker(id, u.username, sends);
+  } catch (e) {
+    throw new DomainError(`The application was not sent to the checker: ${e.message}`, e.status || 500);
+  }
+  invalidateWorkspace();
+}
+
 async function billPrepayment(s, p, payload, by) {
   const companyCode = String(p.companyCode || String(payload.id || "").split("/")[0] || "").trim();
   let posting;
@@ -192,6 +210,8 @@ export async function runCommand({ req, res, user: u }) {
 
   // The business rules on the workspace as SAP holds it; the change itself is not kept.
   const result = command(s, u, b.action, payload, pre) ?? {};
+  // The maker's send to the checker, and the checker's decision on it, are kept by LAS (sent-to-checker.mjs, 2026-11-23).
+  await recordSendOf(b.action, payload, u);
   /* A record the action created is known by SAP's key (company code / SrNo), the id the
      next read gives it; the id command() made up for it is never seen again. */
   if (b.action === "proposalCreate" && pre?.lasSanction) result.id = `${pre.lasSanction.companyCode}/${pre.lasSanction.srNo}`;
