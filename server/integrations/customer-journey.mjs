@@ -357,6 +357,8 @@ const invoiceOf = ({ key, rows }, { dues = null, today = localStamp().date } = {
     month: monthOf(r0.dueDate),
     dueDate: rows.map((r) => r.dueDate).sort().at(-1) || "",
     amount: totalOf(rows),
+    // The flows behind it (LAS's Invoicing report counts them beside the invoices and their amount): the portal's Dashboard shows the same three figures.
+    flows: rows.length,
     currency: r0.currency || "INR",
     status: invoiceStatus(rows, dues, today),
     sanctionNo: r0.sanctionNo,

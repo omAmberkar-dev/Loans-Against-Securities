@@ -10,9 +10,10 @@
  * The last column's button is the facility popup's own Initiate Closure (modals/details/ClosureSection.jsx
  * InitiateDialog): the maker reviews the two final documents and sends the closure to the checker.
  */
-import React, { useEffect, useMemo, useState } from "react";
-import { getClosureReady } from "../api/endpoints.js";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { actOnPortalClosure, getClosureReady, getPortalClosureRequests } from "../api/endpoints.js";
 import { Badge } from "../components/Badge.jsx";
+import { RemarksDialog } from "../components/RemarksDialog.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
@@ -38,6 +39,28 @@ export function ClosurePage() {
   const [state, setState] = useState({ rows: null, loading: !!keyDate, error: "" });
   // The facility whose documents the maker is reviewing (its id).
   const [target, setTarget] = useState("");
+  // The customers' closure requests from the portal (portal-closures.mjs): read again when a closure appears or changes, so a request the
+  // maker just initiated, or the checker just decided, moves on at once.
+  const [asked, setAsked] = useState({ rows: null, error: "" });
+  const [declining, setDeclining] = useState(null);
+  const [askedNote, setAskedNote] = useState("");
+  const loadAsked = useCallback(() => {
+    getPortalClosureRequests().then(
+      (r) => setAsked({ rows: r.requests || [], error: "" }),
+      (e) => setAsked((a) => ({ rows: a.rows, error: e.message || "The customers' requests could not be read." })),
+    );
+  }, []);
+  const closuresKey = (data.closures || []).map((c) => `${c.id}:${c.status}`).join("|");
+  useEffect(() => {
+    if (maker || checker) loadAsked();
+  }, [maker, checker, loadAsked, closuresKey, reads]);
+  async function decline(remark) {
+    const r = declining;
+    await actOnPortalClosure(r.id, { action: "decline", remark });
+    setDeclining(null);
+    setAskedNote(`The customer's closure request for Facility ${r.sanctionNo} was declined; the customer sees the reason.`);
+    loadAsked();
+  }
 
   useEffect(() => {
     if (!keyDate) {
@@ -100,6 +123,48 @@ export function ClosurePage() {
     },
   ];
 
+  /* The customers' requests (human, 2026-11-23): those still with the maker first, each opening the same Initiate Closure review as the
+     facility's popup; a request LAS cannot close yet says why in the button's hint. Later ones show where the closure stands. */
+  const requestRows = asked.rows || [];
+  const waitingForMaker = requestRows.filter((r) => r.waiting).length;
+  const requestCols = [
+    { key: "sanctionNo", label: "Sanction No", link: true },
+    { key: "customerName", label: "Customer", render: (r) => [r.customer, r.customerName].filter(Boolean).join(" – ") || "—" },
+    { key: "amount", label: "Sanctioned Amount", amount: true, total: false, render: (r) => num(r.amount) },
+    { key: "requestedAt", label: "Requested On", render: (r) => date(String(r.requestedAt || "").slice(0, 10)), sortValue: (r) => r.requestedAt || "" },
+    { key: "note", label: "Customer's Remarks", render: (r) => r.note || "—" },
+    {
+      key: "status",
+      label: "Status",
+      render: (r) => <Badge tone={r.status === "Approved" ? "green" : r.status === "Rejected" ? "red" : "amber"}>{r.status}</Badge>,
+      export: (r) => r.status,
+    },
+    { key: "remark", label: "Reason", render: (r) => r.remark || "—" },
+    {
+      key: "action",
+      label: "Action",
+      required: true,
+      render: (r) =>
+        !r.waiting ? (
+          ""
+        ) : !maker ? (
+          <span className="muted">Maker only</span>
+        ) : (
+          <span className="button-row" onClick={(e) => e.stopPropagation()}>
+            <span title={r.blocker || undefined}>
+              <Button type="button" small secondary disabled={!!r.blocker || !closable(data.proposals.find((p) => p.id === r.proposalId), data.closures)} onClick={() => setTarget(r.proposalId)}>
+                Initiate Closure
+              </Button>
+            </span>
+            <Button type="button" small secondary onClick={() => setDeclining(r)}>
+              Decline
+            </Button>
+          </span>
+        ),
+      export: () => "",
+    },
+  ];
+
   const withExcess = rows.filter((r) => r.excess > 0).length;
   const cols = [
     { key: "sanctionNo", label: "Sanction No", link: true },
@@ -157,6 +222,36 @@ export function ClosurePage() {
             emptyMessage="No loan closures are awaiting approval."
           />
         </Panel>
+      )}
+      {(maker || checker) && asked.rows && (
+        <Panel
+          className="rc-card"
+          title="Customer Closure Requests"
+          subtitle={`${waitingForMaker} ${waitingForMaker === 1 ? "request" : "requests"} from customers in the portal waiting for the maker`}
+        >
+          {askedNote && (
+            <p className="rc-criteria-note" role="status">
+              {askedNote}
+            </p>
+          )}
+          <Table
+            name="Customer Closure Requests"
+            layoutId="closure-customer-requests"
+            cols={requestCols}
+            rows={requestRows}
+            rowKey={(r) => r.id}
+            onRow={(r) => setModal({ type: "proposal", id: r.proposalId })}
+            initialSort={[{ col: "requestedAt", desc: true }]}
+            grouping={false}
+            units={false}
+            emptyMessage="No customer has asked for a loan closure."
+          />
+        </Panel>
+      )}
+      {asked.error && !asked.rows && (maker || checker) && (
+        <p className="rc-err rc-criteria-note" role="alert">
+          The customers' closure requests could not be read: {asked.error}
+        </p>
       )}
       {maker && (
       <>
@@ -226,6 +321,16 @@ export function ClosurePage() {
       )}
 
       {dialogOpen && <InitiateDialog p={targetFacility} onClose={() => setTarget("")} />}
+      {declining && (
+        <RemarksDialog
+          kind="reject"
+          title="Decline"
+          record={`the customer's closure request for Facility ${declining.sanctionNo}`}
+          label="Reason for declining (the customer sees it)"
+          onClose={() => setDeclining(null)}
+          onSubmit={decline}
+        />
+      )}
     </div>
   );
 }

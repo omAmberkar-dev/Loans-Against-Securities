@@ -181,6 +181,37 @@ earlier step.
 
 Completing step 4 sets Status 05, and the facility is Closed (90).
 
+## Customer requests from the portal (2026-11-23)
+
+A customer can ask for a facility to be closed in the Customer Self Service Portal (Loan Closure screen). There is no second closure
+process: the request only puts the facility in front of the maker, who runs the Initiate above.
+
+```
+Customer: Request Loan Closure ──▶ Maker (Loan Closure page, "Customer Closure Requests")
+  LAS runs its own test now           │ Initiate Closure  (the same review of the two documents, closureInitiate)
+  (checkClear: no dues, no principal, │ Decline (a reason the customer sees)
+   nothing ahead, no excess)          ▼
+                                   Checker: Approve / Reject / Pushback  (as above, nothing changed)
+```
+
+| Part | File |
+|---|---|
+| Portal API (`X-Portal-Key`) and the maker's list / decline | `server/controllers/customer-portal-closures.controller.mjs`, `server/integrations/portal-closures.mjs` |
+| The request, kept until the Initiate (SAP has no row yet) | `server/workspace/portal-closure-store.mjs` → `data/portal-closure-requests.json` (`PORTAL_CLOSURE_STORE`): back it up like the other portal stores |
+| Request ↔ closure link | `server/services/portal-closure-ref.mjs`: the maker's Initiate starts the closure's remark (ZinitRemarks) with `Customer request CR-XXXXXXXX`, so the link is in SAP and works in the browser build too |
+| Notices to the customer | `portal-events.mjs` `closureNotice` (declined / rejected with the reason / approved), `approval-mail.mjs` `closureDocumentsNotice` (the two PDFs as emailed, pushed with `mailClosure`) |
+
+- Customer routes: `GET /api/customer-portal/closure-options?portalId=`, `GET .../closure-requests?portalId=`, `POST .../closure-requests`
+  `{ portalId, facilityId, note? }`; for the maker, checker and admin: `GET /api/portal/closure-requests`, and for the maker
+  `POST /api/portal/closure-action { id, action: "decline", remark }`.
+- The customer's status is read from SAP's closure row, never copied: no closure yet or Returned to Maker = Pending with Maker; Pending
+  Approval = Pending with Checker; In Progress or Completed = Approved; Rejected (or declined by the maker) = Rejected, with the reason.
+- One open request per facility (no second while one waits for the maker or its closure is under way); a rejected or declined one may be asked again.
+- The Initiate on the Loan Closure page and on the facility's popup both look for the facility's waiting request and mark the remark; a
+  closure the maker starts alone is shown to a portal customer only once approved (id `CLS-<company code>-<closure no.>`).
+- The checker's Approve tells the portal at once; the Loan Closure Letter and No Dues Certificate follow with their own email when the
+  steps after the approval are done (as before). A Pushback is the maker's and checker's own working and is not told.
+
 ## Open points
 
 - TPI's idempotency: a second `request-unpledge` for the same SanctionNo is not known to be safe, so LAS asks

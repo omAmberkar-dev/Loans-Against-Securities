@@ -9,7 +9,8 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
-import { getClosureCheck } from "../../api/endpoints.js";
+import { getClosureCheck, getPortalClosureRequests } from "../../api/endpoints.js";
+import { markedRemark } from "../../../server/services/portal-closure-ref.mjs";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -80,6 +81,14 @@ export function InitiateDialog({ p, onClose }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  // The customer's request for this facility, if it has one still with the maker (portal-closures.mjs): the Initiate answers it, by
+  // starting its remark with the request's id, which is how SAP's closure and the request find each other.
+  const asking = useRef(null);
+  if (!asking.current)
+    asking.current = getPortalClosureRequests().then(
+      (r) => (r.requests || []).find((x) => x.waiting && x.proposalId === p.id) || null,
+      () => null,
+    );
   const shown = docs.find((d) => d.key === which);
   async function send() {
     if (sending.current) return;
@@ -87,7 +96,8 @@ export function InitiateDialog({ p, onClose }) {
     setBusy(true);
     setError("");
     try {
-      await act("closureInitiate", { id: p.id });
+      const asked = await asking.current;
+      await act("closureInitiate", { id: p.id, ...(asked && { reference: markedRemark(asked.id, asked.note) }) });
     } catch (failure) {
       setError(failure?.message || String(failure));
       setBusy(false);

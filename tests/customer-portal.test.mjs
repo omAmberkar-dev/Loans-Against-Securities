@@ -183,6 +183,8 @@ test("the journey is the customer's own sanctions, drawdowns and invoices, in pl
   assert.equal(j.invoices.length, 1);
   assert.equal(j.invoices[0].title, "Dues for Sep 2026");
   assert.equal(j.invoices[0].amount, 7602.74);
+  // The number of flows behind it, as LAS's Invoicing report counts them beside the invoices and their amount.
+  assert.equal(j.invoices[0].flows, 1);
   assert.deepEqual(
     j.steps.map((s) => [s.key, s.state]),
     [

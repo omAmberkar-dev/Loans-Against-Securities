@@ -627,9 +627,12 @@ export async function approvePrepayment(s, u, b, services) {
       );
     const request = requestOf(f, ctx, w, u.username);
     if (process.env.SAP_TRACE === "1") console.log("[SAP] prepayment approval", r.prepaymentNo, JSON.stringify(request));
+    // The loan amount still outstanding once this prepayment is applied (principal on SAP's dues, in paise, less what is prepaid), for the
+    // customer's Prepayment Advice (event-notices.mjs).
+    const outstandingAfter = Math.max(0, outstandingPrincipal(ctx.flows, d) - w.prepay) / 100;
     const done = await postPrepayment(services, d, request, book.receipts, assignment);
     await decideAfterPosting(services.request, r, u);
-    return { prepaymentNo: r.prepaymentNo, ...request, ...done };
+    return { prepaymentNo: r.prepaymentNo, ...request, ...done, outstandingAfter };
   } finally {
     deciding.delete(r.id);
   }

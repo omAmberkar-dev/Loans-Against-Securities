@@ -27,6 +27,8 @@ import { LAS_SANCTION_SET, stagePropertyOf } from "./sap/loan-sanction.mjs";
 import { agreementDaysOf, agreementFlowOn, expireAgreement, markPledged } from "./sap/sanction-agreement.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { customerMail, mailNote, mailSanctionApproved } from "./approval-mail.mjs";
+import { pledgeSuccessfulNotice } from "./event-notices.mjs";
+import { tellCustomer } from "./portal-tell.mjs";
 import { initiateAfterSignature } from "../controllers/pledging.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 
@@ -148,6 +150,8 @@ export async function runSanctionPipeline({ today = localStamp().date } = {}) {
             p.sancStage = SANC_STAGE.pledged;
             p.pledgedOn = today;
             done(id, "pledged", "");
+            // Told to the customer's Notification Center with its Pledge Confirmation (event-notices.mjs); never part of the step.
+            void tellCustomer(p.partner, pledgeSuccessfulNotice(p, "LAS"));
           } catch (e) {
             fail(id, "pledged", e.message);
             continue;

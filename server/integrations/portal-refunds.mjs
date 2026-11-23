@@ -19,7 +19,9 @@ import { DomainError, permissions } from "../services/index.mjs";
 import { REFUND_STATUS, linesOf, readRequests, saveRequests } from "../controllers/refund-requests.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { portalSourceKey } from "./approval-mail.mjs";
+import { refundRequestedNotice } from "./event-notices.mjs";
 import { announce } from "./portal-events.mjs";
+import { tellCustomer } from "./portal-tell.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { portalIdOf } from "./portal-drawdowns.mjs";
 import { sapService } from "./sap/customer.mjs";
@@ -197,6 +199,8 @@ export async function createPortalRefund(body) {
   data.requests.unshift(r);
   await saveRequests(data);
   console.log(`PORTAL_REFUND_REQUESTED ${r.id} portal=${portalId} lines=${lines.length}`);
+  // The customer's own request is acknowledged in their Notification Center, with its Refund Request PDF (event-notices.mjs).
+  void tellCustomer(r.customer, refundRequestedNotice(r, "customer portal"));
   return requestOf(r);
 }
 

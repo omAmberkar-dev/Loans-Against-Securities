@@ -182,6 +182,9 @@ export const getPrepaymentBook = (companyCode, asOf) =>
   request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
 // Loan Closure: what the facility owes and the customer holds on it (server/controllers/closure.controller.mjs).
 export const getClosureCheck = (id) => request(`/closure/check?${new URLSearchParams({ id })}`);
+// The customers' Loan Closure requests from the portal (server/integrations/portal-closures.mjs): the maker's and checker's list, and the maker's decline (a remark).
+export const getPortalClosureRequests = () => request("/portal/closure-requests", undefined, { fresh: true });
+export const actOnPortalClosure = (id, { action, remark }) => request("/portal/closure-action", { id, action, remark });
 // The facilities ready for closure on a Key Date (the Loan Closure page): matured, nothing outstanding.
 export const getClosureReady = (keyDate) => request(`/closure/ready?${new URLSearchParams({ keyDate })}`, undefined, { fresh: true });
 // The Payment Monitor (after ZFS_DEMO_R010): the drawdown deals' disbursement flows, To be posted

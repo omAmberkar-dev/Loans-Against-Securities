@@ -30,6 +30,8 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { writeStore } from "../workspace/collateral-monitoring-store.mjs";
+import { refundPaidNotice, refundRequestedNotice } from "../integrations/event-notices.mjs";
+import { tellCustomer } from "../integrations/portal-tell.mjs";
 
 /* "Requested" and "Declined" are a portal customer's own request (integrations/portal-refunds.mjs): Requested waits for a
    maker, who forwards it (Pending: the checker's, from there as any request) or declines it (Declined, a reason). */
@@ -132,6 +134,8 @@ export async function postRefundRequest({ req, res, user }) {
   };
   data.requests.unshift(r);
   await save(data);
+  // The customer's Notification Center is told the refund was initiated, with its Refund Request PDF (event-notices.mjs).
+  void tellCustomer(r.customer, refundRequestedNotice(r, user.username));
   const which = lines.length === 1 ? `receipt ${first.srNo || lines[0].receiptId}` : `${lines.length} receipts`;
   return sendJson(res, 200, { ok: true, request: r, message: `Refund of ${amount.toFixed(2)} from ${which} sent to the checker.` });
 }
@@ -181,6 +185,8 @@ export async function postRefundFinish({ req, res, user }) {
   delete r.claimedBy;
   delete r.claimedAt;
   await save(data);
+  // The refund went through in SAP: the customer's Notification Center is told it was paid, with its Refund Payment Advice.
+  if (b?.ok) void tellCustomer(r.customer, refundPaidNotice(r, user.username));
   return sendJson(res, 200, { ok: true, request: r });
 }
 

@@ -139,3 +139,31 @@ test("a settled deal from AutoDisburseFrom on is disbursed once due; older and n
   await settleDrawdowns(sap.services, log, "2026-10-30");
   assert.deepEqual(sap.postings.map((p) => p.FinancialTransaction), ["70000022", "70000023"]);
 });
+
+test("Payment of Loan: a disbursement the sweep posts is told to the customer's Notification Center once, with its Loan Payment Advice", async (t) => {
+  const { tell } = await import("../server/integrations/portal-tell.mjs");
+  const told = [];
+  tell.announce = async (partner, notices) => (told.push({ partner, notices }), { notices: [{ pushed: true }] });
+  t.after(() => {
+    tell.announce = null;
+  });
+  const flows = { 70000022: { due: "2026-10-27", status: "1" }, 70000024: { due: "2026-10-20", status: "2" } };
+  const sap = await fakeSap({ deals: { 70000022: "10", 70000024: "20" }, flows });
+  t.after(sap.close);
+  const workspace = {
+    requests: [{ sapSrNo: "101", amount: 250000, proposalId: "9990/55", sapInstrument: { number: "0070000022" } }],
+    proposals: [{ id: "9990/55", companyCode: "9990", partner: "0000000100", partnerDesc: "Acme Ltd", sanctionNo: "0000000009", currency: "INR" }],
+  };
+  sap.services.loadWorkspace = async () => workspace;
+  await settleDrawdowns(sap.services, quiet(), "2026-10-27");
+  assert.equal(told.length, 1, "only the deal posted now is told: not the one posted before");
+  assert.equal(told[0].partner, "0000000100");
+  const [n] = told[0].notices;
+  assert.deepEqual([n.type, n.source_key, n.drawdown_no, n.sanction_no, n.application_ref], ["drawdown", "drawdown-paid:9990-101", "70000022", "9", "9990-101"]);
+  assert.equal(n.attachment, "Loan_Payment_Advice_70000022.pdf");
+  assert.match(n.summary, /Rs\.2,50,000\.00/);
+  assert.equal(Buffer.from(n.attachments[0].content_base64, "base64").subarray(0, 5).toString(), "%PDF-");
+  // The next sweep posts nothing again, so tells nothing again.
+  await settleDrawdowns(sap.services, quiet(), "2026-10-27");
+  assert.equal(told.length, 1);
+});

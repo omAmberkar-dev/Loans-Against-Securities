@@ -88,7 +88,7 @@ export async function postServicePledging({ req, res }) {
   }
 }
 
-const NOTICE_TYPES = ["memo", "invoice", "email", "refund"];
+const NOTICE_TYPES = ["memo", "invoice", "email", "refund", "closure", "sanction", "drawdown", "receipt", "allocation", "collateral"];
 export async function postServicePortalNotify({ req, res, user }) {
   if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker's approval or posting tells a customer anything.", 403);
   // The email's PDFs ride along (base64), so the same limit as the email itself.

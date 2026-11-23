@@ -38,6 +38,8 @@ export async function handleRequest(req, res) {
       if (req.method === "GET" && route.startsWith("/api/customer-portal/")) return await runPortalRead(() => match.handler({ req, res, url }));
       // Its loan application: the same, plus writing that customer's T001 / T003 rows only (runPortalLoanWrite).
       if (req.method === "POST" && route === "/api/customer-portal/loan-applications") return await runPortalLoanWrite(() => match.handler({ req, res, url }));
+      // A closure request only READS SAP (the facility's dues, as LAS's own Initiate checks them) and writes LAS's own store: read access.
+      if (req.method === "POST" && route === "/api/customer-portal/closure-requests") return await runPortalRead(() => match.handler({ req, res, url }));
       return await match.handler({ req, res, url });
     }
     // Anything but the API is not here: the screens are the static frontend's.

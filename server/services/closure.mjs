@@ -60,6 +60,8 @@ export function closureFromSap(r, stamp = (d) => ({ date: d || "", time: "" })) 
     initiatedOn: created.date,
     ...(text(r.ZapprBy) && { approvedBy: text(r.ZapprBy).toLowerCase(), approvedOn: approved.date }),
     remarks: text(r.ZapprRemarks) || text(r.ZinitRemarks),
+    // The maker's own words at Initiate, kept apart: a customer's request is linked by them (services/portal-closure-ref.mjs).
+    initRemarks: text(r.ZinitRemarks),
     // The documents step's own record, so a retry never sends the customer a second email nor files a second copy.
     mailedAt: text(r.ZmailedOn),
     letterDocNo: text(r.ZdmsRef),

@@ -17,6 +17,7 @@
  * portal shows the very memo, invoice or Refund Details the customer was sent. The push never fails,
  * delays or undoes the approval; its outcome is the result's `portal`.
  */
+import { closureRefOf } from "../services/portal-closure-ref.mjs";
 import { productOfLoanType } from "../../src/utils/productTypes.js";
 import { readFileSync } from "node:fs";
 import { notifyCustomerFallbackEmail } from "../config.mjs";
@@ -690,7 +691,30 @@ export async function mailClosure({ p, documents, closure }, { bp }) {
     text,
     attachments: [logo, ...documents.map((d) => pdf(d.bytes, d.name))],
   });
-  return { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: documents.map((d) => d.name).join(", ") };
+  // With the email's copy (its content and the two PDFs as sent), so the portal's Notification Center keeps what the customer was sent.
+  return withCopy(
+    { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: documents.map((d) => d.name).join(", "), subject: `Facility ${sanctionNo} Closed – Loan Closure Letter and No Dues Certificate Attached` },
+    html,
+    `Your loan facility ${sanctionNo} is closed. The Loan Closure Letter and the No Dues Certificate are attached.`,
+    documents.map((d) => pdf(d.bytes, d.name)),
+  );
+}
+
+/* The Notification Center's notice of the closure email (2026-11-23): type "closure", keyed by the closure so the same closure told again
+   is the portal's duplicate, with the Loan Closure Letter and No Dues Certificate as emailed. `ref` is the id the portal's Loan Closure
+   screen lists it under (portal-closure-store.mjs closureRefOf: the customer's request, else the maker's own closure). */
+export function closureDocumentsNotice(p, closure, sentBy) {
+  const { ref } = closureRefOf(closure);
+  const sanctionNo = String(p?.sanctionNo ?? "").replace(/^0+(?=\d)/, "");
+  const cc = String(closure?.companyCode ?? p?.companyCode ?? "").trim();
+  if (!sanctionNo || !closure?.closureNo) return null;
+  return {
+    type: "closure",
+    source_key: portalSourceKey(`closure:${cc}-${closure.closureNo}`),
+    sanction_no: sanctionNo,
+    application_ref: ref.slice(0, 40),
+    ...(sentBy && { sent_by: sentBy }),
+  };
 }
 
 /*

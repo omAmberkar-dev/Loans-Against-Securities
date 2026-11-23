@@ -27,7 +27,9 @@
 import { DomainError } from "../services/errors.mjs";
 import { CLOSURE_CODE, STEP_CODE, stepField } from "../services/closure.mjs";
 import { CLOSURE_STATUS, CLOSURE_STEPS, STEP_STATE } from "../../src/utils/closure.js";
-import { closureDocuments, customerMail, mailClosure, mailNote } from "./approval-mail.mjs";
+import { closureDocuments, closureDocumentsNotice, customerMail, mailClosure, mailNote } from "./approval-mail.mjs";
+import { collateralUnpledgedNotice } from "./event-notices.mjs";
+import { tellCustomer } from "./portal-tell.mjs";
 import { readPledging, requestUnpledge, unpledgeState } from "./tpi-pledging.mjs";
 import { readClosures, updateClosure, updateClosureLine } from "./sap/loan-closure.mjs";
 import { optionalSapService, sapService } from "./sap/customer.mjs";
@@ -156,6 +158,8 @@ export async function processClosure(closure, p, deps) {
     if (result.status !== before.status || text(result.note) !== text(before.note)) {
       await deps.save(cur, stepFields(key, result.status, result.note, deps.now?.()));
       cur.steps[key] = { status: result.status, note: result.note, at: before.at };
+      // The pledge cancelled: the customer's Notification Center is told, with its Collateral Release Advice (never part of the step).
+      if (key === "pledge" && result.status === STEP_STATE.done) void deps.tell?.(cur, p, key);
     }
     if (result.status !== STEP_STATE.done) return { stoppedAt: key, status: result.status, note: result.note };
   }
@@ -222,7 +226,9 @@ function realDeps(service) {
       if (!l) throw new DomainError(`The collateral line of security ${line.securityClass} was not found on the facility.`, 409);
       return (await createSaleDeal(p, l, l.transaction, sapService("trmSecDeal"), today())).number;
     },
-    mail: (m) => customerMail(() => mailClosure(m, { bp: sapService("bp") })),
+    // The Notification Center is told with the email (closureDocumentsNotice): the closure's documents show there as emailed.
+    tell: (closure, p) => tellCustomer(p.partner, collateralUnpledgedNotice(p, closure, "LAS")),
+    mail: (m) => customerMail(() => mailClosure(m, { bp: sapService("bp") }), 30000, closureDocumentsNotice(m.p, m.closure, "LAS")),
     // Filing in SAP DMS (closure-dms.mjs), loaded when needed: it needs services only a closure uses.
     store: async (m) => (await import("./sap/closure-dms.mjs")).storeClosureDocument(m),
     save: (closure, fields) => updateClosure(service, closure, fields),

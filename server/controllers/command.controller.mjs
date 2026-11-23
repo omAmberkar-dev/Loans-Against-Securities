@@ -16,6 +16,8 @@ import { checkPledgedForChecker, initiateAfterSave, initiateAfterSignature, init
 import { ADDITION_ACTIONS, prepareCollateralAddition } from "./collateral-addition.controller.mjs";
 import { portalDrawdownRefusal } from "../integrations/portal-drawdown-guard.mjs";
 import { announceCommand } from "../integrations/portal-events.mjs";
+import { loanPaidNotice } from "../integrations/event-notices.mjs";
+import { tellCustomer } from "../integrations/portal-tell.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
@@ -370,6 +372,10 @@ export async function runCommand({ req, res, user: u }) {
        outcome is told, and never undoes the approval. */
     const d = pre.instrument.disbursement;
     const p = s.proposals.find((x) => x.id === r?.proposalId);
+    // The loan amount was posted to Finance just now (not an earlier posting, not one still waiting for its due date): Payment of Loan,
+    // told to the customer's Notification Center with its Loan Payment Advice (event-notices.mjs). The settler tells the later ones.
+    if (d?.disbursed && !d.already && p)
+      void tellCustomer(p.partner, loanPaidNotice({ companyCode: p.companyCode, srNo: r?.sapSrNo, dealNo: pre.instrument.number, sanctionNo: p.sanctionNo, amount: r?.amount, currency: p.currency, paidOn: d.dueDate, customerName: p.partnerDesc }, u.username));
     const feeInvoice = d?.feeInvoices?.length
       ? {
           posting: { companyCode: String(p?.companyCode ?? "").trim(), deal: pre.instrument.number, dueDate: d.dueDate, picked: d.feeInvoices, alsoDue: [] },

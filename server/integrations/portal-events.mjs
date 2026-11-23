@@ -37,6 +37,8 @@ import { portalSourceKey } from "./approval-mail.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
+import { closureRefOf } from "../services/portal-closure-ref.mjs";
+import { attachAdvice, closureInitiatedNotice, prepaymentAdvice } from "./event-notices.mjs";
 import { READINESS, listOf } from "../services/customer-readiness-rules.mjs";
 
 const text = (v) => String(v ?? "").trim();
@@ -164,6 +166,37 @@ export function loanNotice(key, { request, p, srNo }, by) {
     sanction_no: sanctionNo,
     drawdown_no: drawdown ? unpadded(request?.sapInstrument?.number) : "",
     ...(cc && { application_ref: `${cc}-${no}` }),
+    sent_by: by,
+  };
+}
+
+/*
+ * A Loan Closure the customer asked for, told at the steps the customer cares about (2026-11-23): the maker turning the request down
+ * (`declined`, with the maker's reason), the checker rejecting the closure (`rejected`, with the checker's reason) and the checker
+ * approving it (`approved`). The Closure Letter and No Dues Certificate go with their own email once the steps after the approval are
+ * done (approval-mail.mjs closureNotice), so an approval is told here at once and the documents follow. Keyed by the request (or the
+ * closure) and the stage, so a notice told twice is the portal's duplicate. `ref` is the id the portal's Loan Closure screen lists it
+ * under (the request's, else CLS-<company code>-<closure no.> for a closure the maker started). Never a SAP user or a pushback remark.
+ */
+export const CLOSURE_STAGES = {
+  declined: { title: "was not accepted", line: "was not accepted." },
+  rejected: { title: "was not approved", line: "was not approved." },
+  approved: { title: "has been approved", line: "has been approved. The securities pledged against it are being released; your Loan Closure Letter and No Dues Certificate will follow in a separate notification once that is done." },
+};
+export function closureNotice(stage, { sanctionNo, companyCode, ref, reason = "" }, by) {
+  const spec = CLOSURE_STAGES[stage];
+  const no = unpadded(sanctionNo);
+  if (!spec || !ref || !no) return null;
+  const why = text(reason);
+  const what = `Your loan closure request for Facility ${no} ${spec.line}`;
+  return {
+    type: "closure",
+    source_key: portalSourceKey(`closure-${stage}:${text(companyCode)}-${text(ref)}`),
+    subject: `Loan closure request for Facility ${no} ${spec.title}`,
+    summary: `${what}${why ? ` Reason: ${why}` : ""}`.slice(0, 1000),
+    body: [what, ...(why ? ["", `Reason: ${why}`] : []), "", `Sanction No.: ${no}`].join("\n"),
+    sanction_no: no,
+    application_ref: text(ref).slice(0, 40),
     sent_by: by,
   };
 }
@@ -353,11 +386,39 @@ export function eventsOfCommand({ action, s, pre, payload = {}, by }) {
       const p = request ? (s?.proposals || []).find((x) => x.id === request.proposalId) : null;
       const submitting = action === "prepaymentSubmit";
       const amount = submitting ? payload.prepaymentAmount : prepayment.postedAmount;
-      addFor(submitting ? payload.customer : p?.partner, collateralNotice(submitting ? "repayment:initiated" : "repayment:performed", {
+      const outstanding = !submitting && prepayment.outstandingAfter != null ? prepayment.outstandingAfter : null;
+      const notice = collateralNotice(submitting ? "repayment:initiated" : "repayment:performed", {
         sanctionNo: submitting ? payload.sanctionNo : p?.sanctionNo,
         reference: no,
-        details: [["Amount", amount != null && amount !== "" ? inr(amount) : ""], ["Drawdown No.", submitting ? unpadded(payload.disbursementNo) : deal], ["Prepayment date", text(payload.prepaymentDate)]],
-      }, by));
+        // The loan amount still outstanding after an approved prepayment, with its Prepayment Advice PDF (event-notices.mjs).
+        details: [["Amount", amount != null && amount !== "" ? inr(amount) : ""], ["Outstanding loan amount", outstanding != null ? inr(outstanding) : ""], ["Drawdown No.", submitting ? unpadded(payload.disbursementNo) : deal], ["Prepayment date", text(payload.prepaymentDate)]],
+      }, by);
+      addFor(
+        submitting ? payload.customer : p?.partner,
+        !submitting && notice
+          ? attachAdvice(notice, prepaymentAdvice({ prepaymentNo: no, sanctionNo: p?.sanctionNo, deal, paid: amount, outstandingAfter: outstanding, customerName: p?.partnerDesc }))
+          : notice,
+      );
+    }
+  } else if (action === "closureInitiate") {
+    // The maker's Initiate: the customer's Notification Center is told the closure was initiated, with its Closure Initiation Notice.
+    const p = (s?.proposals || []).find((x) => x.id === payload.id);
+    const made = pre?.closureInitiated;
+    if (p && made)
+      addFor(
+        p.partner,
+        closureInitiatedNotice(p, { id: `${made.companyCode}/${made.sapClosureNo || made.closureNo}`, closureNo: made.closureNo, companyCode: made.companyCode, initRemarks: payload.reference, initiatedOn: new Date().toISOString().slice(0, 10) }, by),
+      );
+  } else if (action === "closureDecide") {
+    // The checker's decision on a closure: the customer is told of an approval always, and of a rejection only when they asked for the
+    // closure (a pushback is the maker's and checker's own working).
+    const closure = (s?.closures || []).find((x) => x.id === payload.id);
+    const p = (s?.proposals || []).find((x) => x.id === closure?.proposalId);
+    const stage = payload.decision === "Approve" ? "approved" : payload.decision === "Reject" ? "rejected" : "";
+    if (closure && p && stage) {
+      const { ref, fromCustomer } = closureRefOf(closure);
+      if (stage === "approved" || fromCustomer)
+        addFor(p.partner, closureNotice(stage, { sanctionNo: p.sanctionNo, companyCode: closure.companyCode, ref, reason: stage === "rejected" ? payload.reference : "" }, by));
     }
   } else if (action === "allocationPost") {
     for (const result of pre?.allocationRun?.results || []) {

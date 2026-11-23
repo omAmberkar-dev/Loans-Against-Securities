@@ -23,6 +23,8 @@ import { LAS_DRAWDOWN_SET } from "./drawdown.mjs";
 import { instrumentPath, settleInstrument, settling } from "./irate.mjs";
 import { readAll } from "./security-class.mjs";
 import { disburseDeal, disbursing, documentsText } from "./disbursement.mjs";
+import { loanPaidNotice } from "../event-notices.mjs";
+import { canTell, tellCustomer } from "../portal-tell.mjs";
 
 export const SWEEP_MS = 5 * 60 * 1000;
 const CONTRACT = "10";
@@ -41,6 +43,22 @@ const disbursesHere = (d, from = {}) => {
   const first = str(from[d.companyCode]);
   return !!first && Number(d.deal) >= Number(first);
 };
+
+async function tellDisbursed(disbursed, log, today, load) {
+  try {
+    // `load` is the workspace reader a test injects (services.loadWorkspace); the sweep reads SAP's own otherwise.
+    const loadWorkspace = load || (await import("../../workspace/sap-workspace.mjs")).loadWorkspace;
+    const s = await loadWorkspace();
+    for (const d of disbursed) {
+      const r = s.requests.find((x) => str(x.sapInstrument?.number).replace(/^0+/, "") === d.deal.replace(/^0+/, ""));
+      const p = r && s.proposals.find((x) => x.id === r.proposalId);
+      if (!p) continue;
+      await tellCustomer(p.partner, loanPaidNotice({ companyCode: p.companyCode, srNo: r.sapSrNo, dealNo: d.deal, sanctionNo: p.sanctionNo, amount: r.amount, currency: p.currency, paidOn: today, customerName: p.partnerDesc }, "LAS"));
+    }
+  } catch (e) {
+    log.error(`SAP_DRAWDOWN_PAYMENT_NOT_TOLD: ${e.message}`);
+  }
+}
 
 /* One sweep: settles each LAS drawdown deal still a contract, and disburses the settled ones
    due (from AutoDisburseFrom on). Returns { checked, settled, disbursed, failed }. */
@@ -76,6 +94,9 @@ export async function settleDrawdowns(services, log = console, today) {
       result.failed.push({ ...d, error: `not disbursed: ${e.message}` });
     }
   }
+  // Each loan amount posted to Finance by this sweep (on its due date, after the Approve left it waiting): Payment of Loan, told to the
+  // customer's Notification Center with its Loan Payment Advice. Never part of the sweep: a failure is logged.
+  if (result.disbursed.length && canTell()) await tellDisbursed(result.disbursed, log, today, services.loadWorkspace);
   for (const f of result.failed) log.error(`SAP_DRAWDOWN_AUTOSETTLE_FAILED drawdown=${f.drawdownNo} deal=${f.companyCode}/${f.deal}: ${f.error}`);
   return result;
 }
