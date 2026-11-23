@@ -201,12 +201,13 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     setTarget(r);
     mailAlert(r);
   };
-  /* One facility's alert e-mail, on today's report, whoever acts (maker or checker); it does not hold up
-     the pop-up or the workflow. */
+  /* One facility's alert e-mail, whoever acts (maker or checker); it does not hold up the pop-up or the workflow.
+     On a past date's report it goes with that date's figures, labelled "as of" that date (2026-11-23): the server
+     sends one per facility per date. */
   const mailAlert = (row) => {
-    if (!forToday || !result) return;
+    if (!result) return;
     alertsOf(result.records, row)
-      .then(limitReportRun)
+      .then((p) => limitReportRun({ ...p, ...(forToday ? {} : { asOf: date }) }))
       .then(
         (m) => setMail(m),
         (e) => setMail({ error: e.message || String(e) }),

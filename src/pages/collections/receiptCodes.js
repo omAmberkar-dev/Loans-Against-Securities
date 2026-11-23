@@ -33,6 +33,9 @@ export const COLLECTION_PURPOSES = [
    receipt already saved with one is still named. */
 export const RETIRED_PURPOSES = ["01", "02", "03", "04"];
 export const PURPOSE_OPTIONS = COLLECTION_PURPOSES.filter((o) => !RETIRED_PURPOSES.includes(o.value));
+/* Asset Sold/Repo Sale, Full prepayment and Partial Prepayment (2026-11-23): their receipts are used on the Prepayment
+   screen only, never allocated from Allocations. Kept equal to server/services/receipts.mjs. */
+export const PREPAYMENT_ONLY_PURPOSES = ["04", "06", "09"];
 
 /* The description of a stored code; a code the list does not have is shown as it is. */
 const describe = (list, code) => list.find((o) => o.value === code)?.label ?? (code || "—");

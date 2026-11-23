@@ -188,8 +188,6 @@ export function AgreementSection({ p }) {
       setBusy(false);
     }
   }
-  const withdraw = () =>
-    form("Withdraw agreement", "agreementWithdraw", [remarks("reference", "Reason for withdrawing")], {}, { id: p.id }, undefined, undefined, undefined, undefined, "narrow");
 
   const a = docs?.agreement || {};
   return section(
@@ -248,12 +246,6 @@ export function AgreementSection({ p }) {
               Upload signed agreement
             </Button>
           </>
-        )}
-        {checker && offered && (
-          <Button warning onClick={withdraw} tip="Take the offer back before the customer signs: the application returns to the maker">
-            <FileSignature size={14} />
-            Withdraw agreement
-          </Button>
         )}
       </div>
       {data?.agreementFlow === false && <p className="panel-note">The agreement flow is switched off in LAS (lasSanction defaults.StageProperty).</p>}

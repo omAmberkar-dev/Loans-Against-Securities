@@ -360,6 +360,8 @@ export function workflowForms(workspace) {
       undefined,
       // Closed without saving (Cancel, Esc): the portal application is released (portal only).
       editing ? undefined : portal?.onCancel,
+      // A sanction is not created while the customer's Demat details are missing (forms/detailsGate.js).
+      editing ? undefined : { kind: "demat", partnerOf: (v) => v.partner },
     );
   };
   const newProposal = () => proposalForm();
@@ -767,6 +769,11 @@ export function workflowForms(workspace) {
       undefined,
       3,
       "Create drawdown",
+      undefined,
+      undefined,
+      undefined,
+      // A drawdown is not requested while the customer's Bank account details are missing (forms/detailsGate.js).
+      { kind: "bank", partnerOf: (v) => drawableSanctions.find((p) => p.id === v.proposalId)?.partner || "" },
     );
   };
   /* Receipts are created on Collections → Create Receipt (the maker's receipt
@@ -849,8 +856,8 @@ export function workflowForms(workspace) {
       );
     else
       form(
-        // Stage 30 is approved from the application itself (ApproveButton), not here.
-        "Advance application",
+        // Stage 30 is approved from the application itself (ApproveButton), not here. 10 and 20 go to the checker.
+        [10, 20].includes(p.stage) ? "Send to checker" : "Advance application",
         "proposalAdvance",
         [
           nf("reference", "Review notes", {

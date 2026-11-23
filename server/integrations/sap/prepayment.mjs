@@ -108,7 +108,8 @@ export function disbursementsOf(s, companyCode) {
 export const todayIndia = (ms = Date.now()) => new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 export function receiptsOf(s, companyCode, dues = [], asOf = todayIndia()) {
   const open = s.receipts
-    .filter((r) => r.companyCode === companyCode && r.status === RECEIPT_STATUS.approved)
+    // A receipt dated after the refund date is not there yet: nothing can be refunded from it as of that date (2026-11-23).
+    .filter((r) => r.companyCode === companyCode && r.status === RECEIPT_STATUS.approved && String(r.date) <= String(asOf))
     .map((r) => {
       const unallocated = !(paise(r.balance) > 0);
       return { r, unallocated, held: unallocated ? paise(r.amount) : paise(r.balance) };

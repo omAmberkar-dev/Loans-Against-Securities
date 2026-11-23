@@ -1,6 +1,7 @@
 import { alphaOut } from "../utils/sapNumber.js";
 import { dateText } from "../utils/format.js";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { onServerLayouts, serverStandard } from "../tables/layoutStore.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -77,7 +78,7 @@ export function Table({
   exportLabel = false,
   initialFilter = "",
   plain = false,
-  initialPageSize = 8,
+  initialPageSize,
   initialSort = [],
   showSearch = true,
   tableClassName = "",
@@ -110,7 +111,10 @@ export function Table({
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState(initialFilter),
     [page, setPage] = useState(0),
-    [size, setSize] = useState(initialPageSize),
+    /* Rows per page: the caller's, else the standard layout's (2026-11-23), else 8. The standard's applies
+       until the user sets a size here. */
+    [size, setSize] = useState(() => initialPageSize ?? serverStandard()?.pageSize ?? 8),
+    sizeTouched = useRef(false),
     [collapsed, setCollapsed] = useState(new Set()),
     // The tree's parents closed by the user (all open at first, as Limit Monitoring's).
     [treeClosed, setTreeClosed] = useState(() => new Set());
@@ -133,6 +137,15 @@ export function Table({
   const linkCol =
     cols.find((c) => c.key === originalLink?.key) ||
     cols.find((c) => !required(c));
+  // The standard's rows per page, once it arrives, unless the caller sets one or the user has (2026-11-23).
+  useEffect(
+    () =>
+      onServerLayouts(() => {
+        const p = serverStandard()?.pageSize;
+        if (p && initialPageSize == null && !sizeTouched.current) setSize(p);
+      }),
+    [initialPageSize],
+  );
   useEffect(() => {
     setPage(0);
     setCollapsed(new Set());
@@ -491,7 +504,7 @@ export function Table({
                 search to the record count stay at the left. No Refresh of the table's own: the
                 top bar's Refresh reads the same workspace again. */}
             <div className="table-tools-end">
-              {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline />}
+              {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline rowsPerPage={size} />}
               <button
                 type="button"
                 className={exportLabel ? "button secondary small" : "icon-button"}
@@ -505,7 +518,7 @@ export function Table({
               {toolsAction}
             </div>
           </div>
-          {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} />}
+          {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} rowsPerPage={size} />}
         </>
       )}
       <div
@@ -602,17 +615,21 @@ export function Table({
           <div>
             <label>
               Rows{" "}
-              <select
+              {/* Any number of rows from 1 to 500 (custom rows per page, 2026-11-22). */}
+              <input
+                type="number"
                 aria-label="Rows per page"
+                min={1}
+                max={500}
+                step={1}
                 value={size}
-                onChange={(e) => setSize(Number(e.target.value))}
-              >
-                {[...new Set([initialPageSize, 10, 20, 50, 100])]
-                  .sort((a, b) => a - b)
-                  .map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-              </select>
+                onChange={(e) => {
+                  const n = Math.floor(Number(e.target.value));
+                  sizeTouched.current = true;
+                  if (n >= 1) setSize(Math.min(500, n));
+                }}
+                style={{ width: "4.5em" }}
+              />
             </label>
             <button
               type="button"

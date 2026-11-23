@@ -52,7 +52,7 @@ import {
   previewAllocation,
 } from "../../../server/services/allocation-queue.mjs";
 import { useFresh } from "./CheckerAllocationsTab.jsx";
-import { RECEIPT_STATUS, purposeLabel } from "./receiptCodes.js";
+import { PREPAYMENT_ONLY_PURPOSES, RECEIPT_STATUS, purposeLabel } from "./receiptCodes.js";
 import { ReceiptAmountLink } from "./ReceiptAmountLink.jsx";
 import { DealDialog } from "../loans/trm-deal/DealDialog.jsx";
 import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
@@ -170,7 +170,8 @@ export function ReceiptAllocation() {
   const total = (v) =>
     crores ? `${(Number(v || 0) / 1e7).toFixed(2)} Cr` : `${num(v)}`;
 
-  /* Every approved receipt LAS can see, with its customer, as the screens show it. */
+  /* Every approved receipt LAS can see, with its customer, as the screens show it. Asset Sold, Full and Partial
+     prepayment receipts are used on the Prepayment screen only (2026-11-23), so they are not listed here. */
   const receipts = useMemo(
     () =>
       (data?.receipts || [])
@@ -180,7 +181,8 @@ export function ReceiptAllocation() {
               r.status,
             ) &&
             !r.cancelled &&
-            !r.writtenOff,
+            !r.writtenOff &&
+            !PREPAYMENT_ONLY_PURPOSES.includes(String(r.purpose ?? "").trim()),
         )
         .map((r) => {
           const remaining =
@@ -199,6 +201,16 @@ export function ReceiptAllocation() {
         }),
     [data],
   );
+  /* Asset Sold, Full and Partial prepayment receipts are used on the Prepayment screen only: counted here, so the
+     screen says where they went (2026-11-23). */
+  const prepaymentOnlyCount = (data?.receipts || []).filter(
+    (r) =>
+      [RECEIPT_STATUS.approved, RECEIPT_STATUS.allocated].includes(r.status) &&
+      !r.cancelled &&
+      !r.writtenOff &&
+      PREPAYMENT_ONLY_PURPOSES.includes(String(r.purpose ?? "").trim()),
+  ).length;
+
   /* The flows receipts have paid (T008 rows that name a receipt). */
   const register = useMemo(
     () =>
@@ -668,6 +680,12 @@ export function ReceiptAllocation() {
           </button>
         </div>
       </div>
+
+      {prepaymentOnlyCount > 0 && (
+        <p className="panel-note" role="note">
+          {prepaymentOnlyCount} Asset Sold, Full or Partial prepayment {prepaymentOnlyCount === 1 ? "receipt is" : "receipts are"} used on the Prepayment screen, not allocated here.
+        </p>
+      )}
 
       {tab === "pending" ? (
         <Panel

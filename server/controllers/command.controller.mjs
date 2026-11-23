@@ -93,13 +93,19 @@ function refusal(s, b, u) {
   // A drawdown's Reject is kept once LasDrawdown has a status (lasDrawdown.defaults.StatusProperty).
   if (b.action === "requestDecide" && payload.decision !== "Approve" && !statusPropertyOf(sapService("lasDrawdown")))
     return "Rejecting a drawdown is not available yet: SAP's LasDrawdown has no status field to record it.";
+  // Once the checker has approved, nothing is returned to the maker or rejected (human, 2026-11-22).
+  if (b.action === "agreementWithdraw")
+    return "An approved application cannot be returned to the maker or rejected, so the agreement cannot be withdrawn.";
   if (b.action === "proposalAdvance") {
     const p = s.proposals.find((x) => x.id === payload.id);
-    // SAP holds only the checker's sanction approval of a pending application (Status 01 → 02).
-    if (!["checker", "admin"].includes(u.role))
-      return "Only the checker's sanction approval is kept in SAP; LAS has no other stage to move to.";
-    if (p && !(p.stage === 30 || (payload.approve === true && [10, 20].includes(p.stage))))
-      return "Only the checker's sanction approval is kept in SAP; LAS has no other stage to move to.";
+    // SAP holds only the checker's sanction approval of a pending application (Status 01 → 02). The maker's
+    // send to the checker (10 or 20 → 30) is local; the checker's Approve is taken at 30 only.
+    if (payload.approve === true) {
+      if (!["checker", "admin"].includes(u.role) || (p && p.stage !== 30))
+        return "The checker approves an application at sanction approval (stage 30) only.";
+    } else if (!["maker", "admin"].includes(u.role) || (p && ![10, 20].includes(p.stage))) {
+      return "Only the maker can send an application to the checker, from Application created or Credit assessment.";
+    }
   }
   return "";
 }

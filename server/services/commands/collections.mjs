@@ -11,6 +11,7 @@ import { DomainError } from "../errors.mjs";
 import { normalizeUtr, utrProblem } from "../utr-rules.mjs";
 import { accrue, allocate, issueInvoice, journal } from "../ledger.mjs";
 import {
+  PREPAYMENT_ONLY_PURPOSES,
   PURPOSE_OPTIONS,
   MAX_RECEIPT_AMOUNT,
   MAX_RECEIPTS_PER_SUBMISSION,
@@ -243,6 +244,7 @@ export const collectionsCommands = {
       check(r.status === RECEIPT_STATUS.approved, `Receipt ${r.srNo || id} is not approved, or is already fully allocated.`);
       check(!r.cancelled && !r.writtenOff, `Receipt ${r.srNo || id} is cancelled or written off.`);
       check(String(r.date) <= b.allocationDate, `Receipt ${r.srNo || id} is dated after the allocation date.`);
+      check(!PREPAYMENT_ONLY_PURPOSES.includes(String(r.purpose ?? "").trim()), `Receipt ${r.srNo || id} is an Asset Sold, Full or Partial prepayment receipt: it is used on the Prepayment screen, not allocated here.`);
     }
     return `Allocation ${b.receiptIds.join(", ")} as of ${b.allocationDate}`;
   },

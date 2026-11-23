@@ -11,7 +11,8 @@ import {
   storageKey,
   UNITS,
 } from "../tables/layout.js";
-import { loadServerLayouts, onServerLayouts, saveServerTable, serverReady, serverTable } from "../tables/layoutStore.js";
+import { loadServerLayouts, onServerLayouts, saveServerStandard, saveServerTable, serverReady, serverStandard, serverTable } from "../tables/layoutStore.js";
+import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import "../styles/tableLayouts.css";
 
 /* The layout last chosen on a table, in this browser (the server keeps it per user too). */
@@ -35,6 +36,13 @@ function keepLocal(id, layouts, selected) {
 
 export function useTableLayout(id, cols, defaults = {}) {
   const key = `${id}:${cols.map((c) => c.key).join("|")}`;
+  /* The layout built from `input`. Where the user has no layout of their own (no input), the standard
+     layout's density and unit fill in (2026-11-23); a saved layout keeps its own. */
+  const build = (input) => {
+    const layout = normalizeLayout(input, cols, defaults);
+    const s = serverStandard();
+    return input || !s ? layout : { ...layout, density: s.density, unit: s.unit };
+  };
   /* The table's layouts and the one to open with: the user's on the server once read (human,
      2026-11-05: layouts must stay saved), else the browser's copy. It opens with the layout last
      chosen, else the one marked default. */
@@ -67,7 +75,7 @@ export function useTableLayout(id, cols, defaults = {}) {
   const [error, setError] = useState(initial.current.error);
   const [selected, setSelected] = useState(initial.current.entry?.name || "");
   const [value, setValue] = useState(() =>
-    normalizeLayout(initial.current.entry?.layout, cols, defaults),
+    build(initial.current.entry?.layout),
   );
   const [custom, setCustom] = useState(!!initial.current.entry);
   const touched = useRef(false);
@@ -76,7 +84,7 @@ export function useTableLayout(id, cols, defaults = {}) {
     setSaved(data.saved);
     setError(data.error);
     setSelected(data.entry?.name || "");
-    setValue(normalizeLayout(data.entry?.layout, cols, defaults));
+    setValue(build(data.entry?.layout));
     setCustom(!!data.entry);
   };
   const previous = useRef(id);
@@ -99,8 +107,8 @@ export function useTableLayout(id, cols, defaults = {}) {
     keepLocal(id, layouts, chosen);
     saveServerTable(id, layouts, chosen).catch((e) => setError(`Layout was saved in this browser only: ${e.message}`));
   };
-  const standard = normalizeLayout(null, cols, defaults);
-  const layout = normalizeLayout(custom ? value : null, cols, defaults);
+  const standard = build(null);
+  const layout = build(custom ? value : null);
   const baseline = selected
     ? normalizeLayout(
         saved.find((x) => x.name === selected)?.layout,
@@ -120,13 +128,7 @@ export function useTableLayout(id, cols, defaults = {}) {
     if (keep) persist(saved, name);
     setSelected(name);
     setCustom(!!name);
-    setValue(
-      normalizeLayout(
-        saved.find((x) => x.name === name)?.layout,
-        cols,
-        defaults,
-      ),
-    );
+    setValue(build(saved.find((x) => x.name === name)?.layout));
   };
   const save = (entry) => {
     try {
@@ -200,9 +202,20 @@ export function useTableLayout(id, cols, defaults = {}) {
 }
 
 /* `inline`: the controls sit in the table's own toolbar row (Table's `compact`), not a bar of their own. */
-export function LayoutToolbar({ control: c, grouping = true, units = true, inline = false }) {
+export function LayoutToolbar({ control: c, grouping = true, units = true, inline = false, rowsPerPage }) {
   const [dialog, setDialog] = useState("");
   const [draft, setDraft] = useState(null);
+  // Only an admin sets the standard every table opens with (2026-11-23).
+  const { user } = useWorkspace();
+  const admin = user?.role === "admin";
+  const setStandard = async () => {
+    if (!window.confirm("Make this layout's density and unit, and this table's rows per page, the standard for every table? Tables a user has customised keep their own layout.")) return;
+    try {
+      await saveServerStandard({ density: c.layout.density, unit: c.layout.unit, ...(rowsPerPage ? { pageSize: rowsPerPage } : {}) });
+    } catch (e) {
+      window.alert(`The standard layout was not saved: ${e.message}`);
+    }
+  };
   const close = () => {
     setDialog("");
     setDraft(null);
@@ -243,6 +256,11 @@ export function LayoutToolbar({ control: c, grouping = true, units = true, inlin
           <Save size={13} />
           Save Layout
         </button>
+        {admin && (
+          <button type="button" className="button secondary small" onClick={setStandard}>
+            Set as standard
+          </button>
+        )}
         {c.selected && (
           <button
             type="button"

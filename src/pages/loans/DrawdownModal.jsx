@@ -7,6 +7,8 @@ import { DRAWDOWN_PRODUCT_OPTIONS, productByKey, repaymentAllowed, sanctionDrawd
 import React, { useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
 import { Combo } from "../../components/Combo.jsx";
+import { useDetailsGate } from "../../forms/detailsGate.js";
+import { DetailsGateNotice } from "../../forms/DetailsGateNotice.jsx";
 import { Field } from "../../components/Field.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -41,6 +43,9 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
      inherits it, filled in and not changeable (the server refuses any other); null for its first.
      A correction does not count for itself. Read once, as the form opens. */
   const [inherited] = useState(() => sanctionDrawdownProduct(data.requests, facility.applicationId, [request?.id, request?.requestId]));
+  /* A new drawdown is not requested while the customer's Bank account details are missing (forms/detailsGate.js);
+     the facility's business partner is the customer. A correction or an edit is not gated here. */
+  const details = useDetailsGate(request ? null : { kind: "bank", partnerOf: () => facility.bp }, {});
   const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState({}),
     [failure, setFailure] = useState(""),
@@ -166,7 +171,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
 
   async function submit(ev) {
     ev.preventDefault();
-    if (sending.current) return;
+    if (sending.current || details.blocked) return;
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) {
@@ -202,6 +207,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     <Modal wide="form" art="drawdown" title={pendingEdit ? "Edit drawdown" : request ? "Correct returned drawdown" : "Drawdown Management"} subtitle={request ? `Drawdown Request ID ${request.srNo || request.requestId}` : "Enter the new drawdown details below"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="ld-modal">
         <div className="modal-body">
+          <DetailsGateNotice details={details} />
           <div className="ld-facility">
             {/* The facility's identity, in the header only (not repeated as read-only fields in
                 the form): what the drawdown is created under, from `facility` as before. */}
@@ -365,6 +371,11 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
               )}
             </section>
           </div>
+          {details.checking && (
+            <p className="panel-note" role="status" style={{ marginTop: 14 }}>
+              Checking the customer's details…
+            </p>
+          )}
           {failure && (
             <div className="error" role="alert" style={{ marginTop: 14 }}>
               {failure}
@@ -375,7 +386,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <Button type="button" secondary onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
+          <Button type="submit" disabled={busy || details.blocked} tip={details.blocked ? "Enter the customer's bank details first" : undefined} aria-busy={busy || undefined}>
             {busy ? (
               <>
                 <Loader label={pendingEdit ? "Saving drawdown" : request ? "Resubmitting drawdown" : "Creating drawdown"} />{" "}

@@ -55,6 +55,9 @@ export const RETIRED_PURPOSES = ["01", "02", "03", "04"];
 export const PURPOSE_OPTIONS = COLLECTION_PURPOSES.filter((o) => !RETIRED_PURPOSES.includes(o.value));
 /* 04 Asset Sold stays for one receipt only: a sale's proceeds uploaded from the sale (saleReqNo on the row). */
 export const SALE_PROCEEDS_PURPOSE = "04";
+/* Asset Sold/Repo Sale, Full prepayment and Partial Prepayment (2026-11-23): their receipts are used on the Prepayment
+   screen only, never allocated from Allocations. Kept equal to src/pages/collections/receiptCodes.js. */
+export const PREPAYMENT_ONLY_PURPOSES = ["04", "06", "09"];
 export const RECEIPT_STATUS = { awaiting: "Pending", approved: "Approved", rejected: "Rejected", returned: "Reversed", allocated: "Allocated" };
 /* One submission's size: a sanity bound, not a SAP limit. */
 export const MAX_RECEIPTS_PER_SUBMISSION = 50;

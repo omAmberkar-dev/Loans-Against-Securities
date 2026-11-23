@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { DetailsGateNotice } from "../forms/DetailsGateNotice.jsx";
 import { Button } from "./Button.jsx";
 import { Combo } from "./Combo.jsx";
 import { Field, ReadonlyField } from "./Field.jsx";
@@ -7,6 +8,7 @@ import { Modal } from "./Modal.jsx";
 import { indian, parseAmount, parsePercent } from "../utils/amount.js";
 import { fieldOfError, flagFieldSoon } from "../utils/fieldFocus.js";
 import { fieldSize } from "../utils/fieldSize.js";
+import { useDetailsGate } from "../forms/detailsGate.js";
 /*
  * Opt-in field kinds on top of the plain inputs:
  *  - type "heading": a section title across the grid, not a value.
@@ -159,6 +161,8 @@ export function Form({
   /* { title, message, ok }: asked once the form is valid, before anything is sent (the
      Sanction Maker's Save and Initiate Pledging, human, 2026-11-03). Cancel sends nothing. */
   confirm,
+  /* The customer's details a save waits on (forms/detailsGate.js): while missing, the save stays disabled. */
+  gate,
 }) {
   const [values, setValues] = useState(() =>
       Object.fromEntries(
@@ -261,6 +265,7 @@ export function Form({
   };
   const shownError = (f) => (problem?.name === f.name ? problem.message : tried && !quiet[f.name] ? errors[f.name] || "" : "");
   const { out, errors } = normalise(fields, values);
+  const details = useDetailsGate(gate, out);
   // Each follow() field the user has not typed into, with the figure it should read.
   const following = fields
     .filter((f) => f.follow && !typed[f.name])
@@ -284,7 +289,7 @@ export function Form({
   }, [bannerSettled]);
   async function save(e) {
     e.preventDefault();
-    if (saving.current) return;
+    if (saving.current || details.blocked) return;
     setTried(true);
     setQuiet({});
     setProblem(null);
@@ -471,6 +476,7 @@ export function Form({
   return (
     <form onSubmit={save} ref={formRef} noValidate>
       <div className="modal-body">
+        <DetailsGateNotice details={details} />
         {groups && (
           <div className="tabs" role="tablist" aria-label="Form sections">
             {groups.map(([name]) => (
@@ -520,6 +526,11 @@ export function Form({
             {error}
           </div>
         )}
+        {gate && details.checking && (
+          <p className="panel-note" role="status">
+            Checking the customer's details…
+          </p>
+        )}
       </div>
       <footer className="modal-foot">
         {busy && waiting && (
@@ -530,7 +541,9 @@ export function Form({
         <Button secondary type="button" onClick={onClose}>
           Cancel
         </Button>
-        <Button loading={busy}>{busy ? "Saving…" : submit}</Button>
+        <Button loading={busy} disabled={details.blocked} tip={details.blocked ? "Enter the customer's details first" : undefined}>
+          {busy ? "Saving…" : submit}
+        </Button>
       </footer>
       {asking && (
         <Modal title={confirm.title} onClose={() => setAsking(false)} band={false}>

@@ -134,6 +134,7 @@ export function ModalHost() {
           columns={modal.columns}
           submit={modal.submit}
           confirm={modal.confirm}
+          gate={modal.gate}
           // Every form's action is SAP's (LAS keeps no data of its own).
           waiting="Waiting for SAP"
           onClose={cancelForm}

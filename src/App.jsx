@@ -270,8 +270,9 @@ export function App() {
      (optional) names the save button; `confirm` (optional, { title, message, ok }) is asked
      before the save is sent (Form.jsx); `size` (optional) names the dialog's width (Modal.jsx
      wide: "narrow", "compact"…), else ModalHost works it out from the fields; `onCancel`
-     (optional) runs when the form is closed without saving (Cancel, Esc, the backdrop). */
-  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit, confirm, size, onCancel) =>
+     (optional) runs when the form is closed without saving (Cancel, Esc, the backdrop); `gate` (optional, forms/detailsGate.js)
+     holds the save while the customer's Demat or Bank details are missing. */
+  const form = (title, action, fields, initial = {}, extra = {}, after, columns, submit, confirm, size, onCancel, gate) =>
     setModal({
       type: "form",
       title,
@@ -285,6 +286,7 @@ export function App() {
       confirm,
       size,
       onCancel,
+      gate,
     });
   const tabs = (items) => <Tabs items={items} active={tab} onSelect={setTab} />;
   async function signOut() {

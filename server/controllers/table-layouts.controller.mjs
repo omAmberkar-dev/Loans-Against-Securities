@@ -17,6 +17,7 @@ import { rootDir } from "../config.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError } from "../services/errors.mjs";
+import { permissions } from "../services/permissions.mjs";
 
 const storeFile = () => process.env.TABLE_LAYOUTS_STORE || path.join(rootDir, "data", "table-layouts.json");
 const MAX_LAYOUTS = 100;
@@ -74,6 +75,50 @@ export function cleanLayouts(list) {
 /* GET /api/table-layouts */
 export async function getTableLayouts({ res, user }) {
   return sendJson(res, 200, { tables: readStore()[user.username] || {} });
+}
+
+/*
+ * The standard table layout (2026-11-23): one for the whole app, set by an admin, that every table opens with where a
+ * user has no layout of their own. Only the look the tables share: density, unit and rows per page (columns and sorts
+ * stay each table's). Kept under the reserved key STANDARD_KEY in the same store, so it is read by everyone.
+ *   GET  /api/table-layouts/standard   { standard: { density, unit, pageSize, changedBy, changedOn } | null }
+ *   POST /api/table-layouts/standard   { density?, unit?, pageSize? }: admin only; what is sent replaces what was there
+ */
+const STANDARD_KEY = "_standard";
+const DENSITIES = ["compact", "comfortable"];
+const UNIT_IDS = ["actual", "thousands", "lakhs", "crores", "millions"];
+
+export async function getStandardTableLayout({ res }) {
+  return sendJson(res, 200, { standard: readStore()[STANDARD_KEY] || null });
+}
+
+export async function saveStandardTableLayout({ req, res, user }) {
+  if (!permissions.tableStandard.includes(user.role)) throw new DomainError("Only an admin sets the standard table layout.", 403);
+  const b = (await readJsonBody(req)) || {};
+  const data = readStore();
+  const current = data[STANDARD_KEY] || {};
+  const next = { ...current };
+  if (b.density !== undefined) {
+    if (!DENSITIES.includes(b.density)) throw new DomainError("density: compact or comfortable.", 400);
+    next.density = b.density;
+  }
+  if (b.unit !== undefined) {
+    if (!UNIT_IDS.includes(b.unit)) throw new DomainError("unit: actual, thousands, lakhs, crores or millions.", 400);
+    next.unit = b.unit;
+  }
+  if (b.pageSize !== undefined) {
+    const n = Math.floor(Number(b.pageSize));
+    if (!(n >= 1 && n <= 500)) throw new DomainError("Rows per page: 1 to 500.", 400);
+    next.pageSize = n;
+  }
+  next.density ||= "compact";
+  next.unit ||= "actual";
+  next.pageSize ||= 8;
+  next.changedBy = user.username;
+  next.changedOn = new Date().toISOString();
+  data[STANDARD_KEY] = next;
+  writeStore(data);
+  return sendJson(res, 200, { standard: next });
 }
 
 /* POST /api/table-layouts */

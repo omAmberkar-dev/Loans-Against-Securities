@@ -235,6 +235,8 @@ export const actOnPortalDrawdown = (id, { action, remark, fees, rate, interestCa
 // what its T009 record leaves empty, and the maker's update of it.
 export const getCustomerReadiness = (partner, kind) => request(`/customers/readiness?${new URLSearchParams({ partner, kind })}`, undefined, { fresh: true });
 export const completeCustomerDetails = (partner, kind, values) => request("/customers/complete-details", { partner, kind, values });
+// The sanction or drawdown is held for the customer's missing details: the portal is asked for them (once a day).
+export const askCustomerForDetails = (partner, kind) => request("/customers/details-needed", { partner, kind });
 
 // Demat / Bank details customers asked LAS to add to their record from the portal (server/integrations/portal-details-requests.mjs):
 // the list (status Requested | Applied | Declined | all) and the maker apply / decline (a remark for decline).

@@ -8,12 +8,13 @@
  * Correction, and Reverse of an approved request (SAP status 04). The vendor screen's SAP
  * re-trigger has no LAS counterpart, so it is not drawn. Styles are in styles/customerQueue.css (.cq).
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Plus,
   Building2,
   CheckCircle2,
+  Globe,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -24,9 +25,10 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { runCommand } from "../../api/endpoints.js";
+import { actOnPortalApplication, getPortalApplications, runCommand } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
+import "./sourceLegend.css";
 import {
   RejectDialog,
   ReturnDialog,
@@ -49,8 +51,8 @@ import {
 } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
 import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
+import { PortalApplicationDialog } from "./PortalApplicationDialog.jsx";
 
-const ROWS = [10, 25, 50, 100];
 
 /* The table's columns (the vendor screen's glance columns, with the customer's own fields). */
 /* Customer RAQ No. (the 1000… series): the request's RequestID, numbered by SAP when the row
@@ -101,6 +103,31 @@ const toRow = (r) => ({
   request: r,
 });
 const SEARCH_KEYS = ["id", "sapCustomer", "name", "pan", "gstin", "email", "phone", "city"];
+
+/* A portal application as a row of this table (2026-11-22, one list for both sources). Its status
+   reads as the tabs do: Pending while it waits for this user, then Approved, Reversed (returned to
+   the customer) or Rejected. `isPortal` marks the row: its icon is the globe, and its actions go to
+   the portal (actOnPortalApplication), not to SAP's customer request. */
+const toPortalRow = (a, mine) => ({
+  id: `P-${a.id}`,
+  portalId: a.id,
+  isPortal: true,
+  role: a.queue,
+  mine,
+  sapCustomerText: "Pending approval",
+  sapCustomer: "",
+  name: a.legal_name,
+  type: "",
+  gstin: a.gstin,
+  city: "",
+  phone: "",
+  email: a.email,
+  createdBy: "",
+  status: mine
+    ? "Pending"
+    : { active: "Approved", returned: "Reversed", rejected: "Rejected" }[String(a.status || "").toLowerCase()] || "In review",
+  request: a,
+});
 
 function pageNumbers(current, count) {
   const cur = current + 1;
@@ -188,20 +215,27 @@ function PaginationBar({
       </div>
       <label className="cq-rows">
         Rows
-        <select value={size} onChange={(e) => onSize(Number(e.target.value))}>
-          {ROWS.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
+        {/* Any number of rows from 1 to 500 (custom rows per page, 2026-11-22). */}
+        <input
+          type="number"
+          aria-label="Rows per page"
+          min={1}
+          max={500}
+          step={1}
+          value={size}
+          onChange={(e) => {
+            const n = Math.floor(Number(e.target.value));
+            if (n >= 1) onSize(Math.min(500, n));
+          }}
+          style={{ width: "4.5em" }}
+        />
       </label>
     </div>
   );
 }
 
 export function CustomerRequestQueue({ requests, onNew, store }) {
-  const { reload, setNotice, user } = useWorkspace();
+  const { data, maker, checker, reload, setNotice, user } = useWorkspace();
   // The checker's own actions: approve, reject, return for correction.
   // Only a checker (or admin) acts on a request; everyone else reads the queue.
   const canAct = ["checker", "admin"].includes(user.role);
@@ -239,6 +273,25 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The portal's applications, read with the workspace (the Portal applications tab used to read them).
+  const [portalApps, setPortalApps] = useState(null);
+  const [portalError, setPortalError] = useState("");
+  const portalRoleFor = (a) => ((a?.queue === "maker" && maker) || (a?.queue === "checker" && checker) ? a.queue : null);
+  const loadPortal = useCallback(
+    () =>
+      getPortalApplications("all")
+        .then((list) => {
+          setPortalApps(list);
+          setPortalError("");
+        })
+        .catch((e) => setPortalError(e.message)),
+    [],
+  );
+  useEffect(() => {
+    loadPortal();
+  }, [loadPortal, data]);
+  // Checkers select what they can decide; a maker selects the portal applications waiting for the maker.
+  const canSelect = canAct || maker;
 
   /* The maker's Edit on a request (2026-11-17, as a sanction's Edit before approval): any maker on one
      still waiting for the checker; its own maker on one returned for correction (Edit & Reapply).
@@ -249,8 +302,13 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     ["maker", "admin"].includes(user.role) &&
     !r.sapCustomer &&
     (r.status === "Pending" || (["Returned", "Reversed"].includes(r.status) && r.createdBy === user.username));
-  const rows = useMemo(() => requests.map(toRow), [requests]);
-  const pending = (r) => r.status === "Pending";
+  const rows = useMemo(
+    () => [...requests.map(toRow), ...(portalApps || []).map((a) => toPortalRow(a, !!portalRoleFor(a)))],
+    [requests, portalApps, maker, checker],
+  );
+  const pending = (r) => (r.isPortal ? r.mine : r.status === "Pending");
+  // A request is decided by a checker; a portal application by whoever it waits for.
+  const selectableRow = (r) => pending(r) && (r.isPortal || canAct);
   const options = useMemo(
     () =>
       Object.fromEntries(
@@ -286,13 +344,15 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const hasCriteria = Boolean(
     search || sort || Object.values(filters).some(Boolean),
   );
-  const selectable = shown.filter(pending).map((r) => r.id);
+  const selectable = shown.filter(selectableRow).map((r) => r.id);
   const allSelected =
     selectable.length > 0 && selectable.every((id) => selected.has(id));
   const someSelected = selectable.some((id) => selected.has(id));
   const selectedIds = [...selected].filter((id) =>
-    rows.some((r) => r.id === id && pending(r)),
+    rows.some((r) => r.id === id && selectableRow(r)),
   );
+  // Every selected portal application is a maker's submission: the button then says Submit.
+  const submitting = selectedIds.length > 0 && selectedIds.every((id) => rows.find((r) => r.id === id)?.role === "maker");
 
   const toggle = (id) =>
     setSelected((s) => {
@@ -317,16 +377,30 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       warnings = [];
     try {
       for (const id of ids) {
+        const row = rows.find((x) => x.id === id);
+        if (row?.isPortal) {
+          // A portal application: the maker submits it, the checker approves it (as its dialog does).
+          done.push(await actOnPortalApplication(row.portalId, { role: row.role, action: row.role === "maker" ? "submit" : "approve" }));
+          continue;
+        }
         const r = await runCommand("customerRequestApprove", { id });
         done.push(r);
         if (r.warning) warnings.push(r.warning);
       }
       // The outcome and SAP's customer number only; a failed email beside it, in red.
-      setNotice(
-        ids.length > 1
-          ? `Successfully created — Customer No. ${done.map((r) => r.sapCustomer).join(", ")}`
-          : done[0].message,
-      );
+      const portalOnly = ids.every((id) => rows.find((x) => x.id === id)?.isPortal);
+      if (portalOnly) {
+        const first = rows.find((x) => x.id === ids[0]);
+        const what = first.role === "maker" ? "submitted for the checker's approval" : "approved";
+        setNotice(ids.length > 1 ? `${ids.length} portal applications ${what}.` : `${first.name} was ${what}.`);
+      } else {
+        const sapNos = done.map((r) => r.sapCustomer).filter(Boolean);
+        setNotice(
+          ids.length > 1
+            ? `Successfully created — Customer No. ${sapNos.join(", ")}`
+            : done[0].message,
+        );
+      }
       if (warnings.length) setError(warnings.join(" "));
       setSelected(new Set());
       return true;
@@ -351,13 +425,16 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     try {
       let last;
       for (const id of ids) {
-        last = await runCommand("customerRequestReject", { id, reason });
+        const row = rows.find((x) => x.id === id);
+        last = row?.isPortal
+          ? await actOnPortalApplication(row.portalId, { role: row.role, action: "reject", remark: reason })
+          : await runCommand("customerRequestReject", { id, reason });
         done += 1;
       }
       setNotice(
         ids.length > 1
-          ? `${ids.length} customer requests rejected. The customers have been emailed the reason.`
-          : last.message,
+          ? `${ids.length} applications rejected. The customers have been emailed the reason.`
+          : last?.message || "Application rejected.",
       );
       setSelected(new Set());
       return true;
@@ -542,6 +619,15 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           <span className="cq-count">
             {visible.length} of {rows.length} Records
           </span>
+          {/* What the icon beside a customer's name means (2026-11-23): a portal application or an LAS entry. */}
+          <span className="cq-source-legend">
+            <span>
+              <Globe aria-hidden="true" /> Customer portal
+            </span>
+            <span>
+              <Building2 aria-hidden="true" /> Entered in LAS
+            </span>
+          </span>
           <div className="cq-toolbar-end">
             <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
             {hasCriteria && (
@@ -559,7 +645,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                 <Plus size={16} /> Add New Customer
               </button>
             )}
-            {canAct && (tab === "pending" || tab === "all") && (
+            {canSelect && (tab === "pending" || tab === "all") && (
               <div className="cq-panel-actions">
                 {canReject && (
                   <button
@@ -569,9 +655,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                     onClick={() => {
                       setActionError("");
                       setRejecting(
-                        selectedIds.map((id) =>
-                          requests.find((r) => r.id === id),
-                        ),
+                        selectedIds.map((id) => rows.find((r) => r.id === id)),
                       );
                     }}
                   >
@@ -592,7 +676,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                       <Loader /> Approving…
                     </>
                   ) : selectedIds.length ? (
-                    `Approve (${selectedIds.length})`
+                    `${submitting ? "Submit" : "Approve"} (${selectedIds.length})`
                   ) : (
                     "Approve"
                   )}
@@ -615,7 +699,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               <table className="cq-table">
                 <thead>
                   <tr>
-                    {canAct && (
+                    {canSelect && (
                       <th className="cq-select" style={{ width: "4%" }}>
                         <input
                           type="checkbox"
@@ -675,7 +759,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                   {shown.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={displayedColumns.length + (canAct ? 1 : 0)}
+                        colSpan={displayedColumns.length + (canSelect ? 1 : 0)}
                         className="cq-empty-cell"
                       >
                         <div
@@ -695,9 +779,9 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                           key={r.id}
                           className={selected.has(r.id) ? "selected" : ""}
                         >
-                          {canAct && (
+                          {canSelect && (
                             <td className="cq-select">
-                              {pending(r) ? (
+                              {selectableRow(r) ? (
                                 <input
                                   type="checkbox"
                                   aria-label={`Select ${r.name}`}
@@ -739,8 +823,8 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                   title={`View full details for ${r.name}`}
                                   onClick={() => setOpen(r.id)}
                                 >
-                                  <span className="cq-avatar">
-                                    <Building2 aria-hidden="true" />
+                                  <span className="cq-avatar" title={r.isPortal ? "Applied on the customer portal" : "Entered in LAS"}>
+                                    {r.isPortal ? <Globe aria-hidden="true" /> : <Building2 aria-hidden="true" />}
                                   </span>
                                   <span>{r.name}</span>
                                 </button>
@@ -795,7 +879,28 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
         )}
       </section>
 
-      {open && (
+      {open && rows.find((r) => r.id === open)?.isPortal && (
+        <PortalApplicationDialog
+          id={rows.find((r) => r.id === open).portalId}
+          role={rows.find((r) => r.id === open).role}
+          canCreateSap={checker}
+          onDone={(r, action, to) => {
+            const name = rows.find((x) => x.id === open)?.name || "The application";
+            if (action === "sap") return setNotice(`${name}: SAP customer ${r.sapCustomer || ""} created.`);
+            const what =
+              action === "return"
+                ? to === "maker"
+                  ? "returned to the maker"
+                  : "returned to the customer"
+                : { submit: "submitted for the checker's approval", approve: "approved", reject: "rejected" }[action] || "updated";
+            setNotice(`${name} was ${what}.`);
+            setOpen(null);
+            loadPortal();
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open && !rows.find((r) => r.id === open)?.isPortal && (
         <CustomerRequestDialog
           request={requests.find((r) => r.id === open)}
           canAct={canAct}

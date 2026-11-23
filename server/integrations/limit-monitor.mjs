@@ -306,12 +306,13 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
  * `deps` as runLimitMonitoring's.
  */
 export const SAME_DAY = "sameDay";
-export async function notifyLimitReport({ by = "system" } = {}, deps = {}) {
+export async function notifyLimitReport({ by = "system", asOf = "" } = {}, deps = {}) {
   const now = deps.now || Date.now;
   const cfg = deps.config || readLimitConfig();
   const footer = deps.footer || readMonitoringConfig();
   const file = deps.file || limitStoreFile();
-  const date = istDay(now());
+  // A past date's report (asOf) keys its alerts by that date: one per facility per date (2026-11-23).
+  const date = asOf || istDay(now());
   if (!cfg.enabled) return { date, facilities: 0, raised: 0, sent: [], skipped: "limit monitoring is off (config/collateral-monitoring.json)" };
   if (current) throw new DomainError(`A limit monitoring run is already under way (${current.runId}). The report's alerts are sent on its next run.`, 409);
   const read = await (deps.readFacilities || readFacilities)({ now });

@@ -17,6 +17,7 @@
  */
 import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
+import { istDay } from "../integrations/fsdb-rates.mjs";
 import { limitMonitoringView, notifyLimitReport, runLimitMonitoring } from "../integrations/limit-monitor.mjs";
 import { maskEmail } from "../services/collateral-monitoring.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -52,6 +53,11 @@ export async function postLimitReportRun({ req, res, user }) {
      2026-11-16: the backend makes no SAP call and no tab carries one for it). */
   const body = await readJsonBody(req, 5 * 1024 * 1024);
   if (!Array.isArray(body?.facilities)) throw new DomainError("Send the report's facilities (facilities: [...]) with the run.", 400);
+  /* A past date's report (2026-11-23): its alerts go with that date's figures, once per facility per date. A future
+     date is refused; none means today. */
+  const asOf = body.asOf === undefined || body.asOf === null || body.asOf === "" ? "" : String(body.asOf);
+  if (asOf && (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf)) || asOf > istDay(Date.now())))
+    throw new DomainError("The report's date must be a day up to today.", 400);
   const emails = body.emails && typeof body.emails === "object" ? body.emails : {};
   const emailErrors = body.emailErrors && typeof body.emailErrors === "object" ? body.emailErrors : {};
   const deps = {
@@ -63,6 +69,6 @@ export async function postLimitReportRun({ req, res, user }) {
       return { email: String(emails[customerNo] ?? "") };
     },
   };
-  const out = await notifyLimitReport({ by: user.username }, deps);
+  const out = await notifyLimitReport({ by: user.username, ...(asOf && { asOf }) }, deps);
   return sendJson(res, 200, { ok: true, ...out, sent: out.sent.map((x) => ({ ...x })) });
 }

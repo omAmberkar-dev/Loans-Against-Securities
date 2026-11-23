@@ -427,7 +427,7 @@ export const applicationCommands = {
        (pre.agreementOffer, sap/sanction-agreement.mjs offerAgreement) creates no facility: it moves the
        application to the agreement stage, Status still 01, every sanction check made as before. */
     if (pre?.agreementOffer) {
-      check(b.approve === true && [10, 20, 30].includes(p.stage), "Only an application pending the checker's approval can be approved.");
+      check(b.approve === true && p.stage === 30, "Only an application at sanction approval can be approved by the checker.");
       check(!p.returned, "This application was returned to the maker. The maker must resubmit it first.");
       check(["checker", "admin"].includes(u.role), "Sanction requires a checker.");
       own(u, p);
@@ -457,14 +457,20 @@ export const applicationCommands = {
       p.stage = 31;
       return;
     }
-    /* The checker's Approve (b.approve) sanctions an application the maker has saved,
-       whether it is still at stage 10, in credit assessment (20) or at sanction
-       approval (30): it goes straight to fee collection, with every sanction check. */
-    const approving =
-      b.approve === true && [10, 20, 30].includes(p.stage);
+    /* The maker's flow (human, 2026-11-22): an application from the portal or the maker's own list is
+       at Application created (10) or Credit assessment (20). The maker sends it to the checker, which
+       moves it to Sanction approval (30) with its fees. Only the checker's Approve at 30 sanctions it,
+       and it goes straight to fee collection, with every sanction check. */
+    check(
+      b.approve !== true || p.stage === 30,
+      "Only an application at sanction approval can be approved by the checker. Send it to the checker first.",
+    );
+    const approving = b.approve === true && p.stage === 30;
     const next = approving
       ? 31
-      : { 10: 20, 20: 30, 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[p.stage];
+      : [10, 20].includes(p.stage)
+        ? 30
+        : { 30: 31, 31: 40, 40: 50, 50: 60, 60: 70 }[p.stage];
     check(next, "Proposal cannot advance.");
     check(
       !p.returned,
@@ -514,10 +520,10 @@ export const applicationCommands = {
         ["maker", "admin"].includes(u.role),
         "This stage requires a maker.",
       );
-    if (p.stage === 20 && !approving) {
+    if ([10, 20].includes(p.stage) && !approving) {
       check(
         collateralCover(s, p, false) >= p.requested,
-        "Add sufficient eligible collateral before assessment.",
+        "Add sufficient eligible collateral before sending it to the checker.",
       );
       p.createdBy = u.username;
     }
@@ -541,16 +547,18 @@ export const applicationCommands = {
     }
     p.stage = next;
   },
-  /* The checker's three decisions on an application pending approval (stage 10, 20 or
-     30, not returned to the maker): Approve (proposalAdvance with b.approve), Reject
-     and Return to maker. The SAP row's Status follows each one (loan-sanction.mjs). */
+  /* Reject (human, 2026-11-22): the maker rejects an application before it goes to the checker
+     (stage 10 or 20); the checker rejects one at sanction approval (30). The SAP row's Status
+     follows each one (loan-sanction.mjs). */
   proposalReject(s, u, b) {
     const p = find(s.proposals, b.id);
-    own(u, p);
-    check(
-      [10, 20, 30].includes(p.stage) && !p.returned,
-      "Only applications pending approval can be rejected.",
-    );
+    if (p.stage === 30) {
+      check(["checker", "admin"].includes(u.role), "Only the checker can reject an application at sanction approval.");
+      own(u, p);
+    } else {
+      check([10, 20].includes(p.stage) && ["maker", "admin"].includes(u.role), "The maker rejects an application before it goes to the checker.");
+    }
+    check(!p.returned, "Only applications pending approval can be rejected.");
     check(
       !s.collateral.some(
         (c) => c.proposalId === p.id && c.status === "Pledged",
@@ -562,14 +570,16 @@ export const applicationCommands = {
     p.rejectedOn = dateNow();
     p.stage = 99;
   },
-  /* Return to maker (reverse): the application goes back to the maker at stage 10 with
-     the checker's reason, out of the checker's queue until the maker resubmits it. */
+  /* Return to maker (reverse, pushback): the checker asks for changes on an application at sanction
+     approval (30); it goes back to the maker at stage 10 with the reason, out of the checker's queue
+     until the maker resubmits it. */
   proposalReverse(s, u, b) {
     const p = find(s.proposals, b.id);
+    check(["checker", "admin"].includes(u.role), "Only the checker can return an application to the maker.");
     own(u, p);
     check(
-      [10, 20, 30].includes(p.stage) && !p.returned,
-      "Only applications pending approval can be returned to the maker.",
+      p.stage === 30 && !p.returned,
+      "Only an application at sanction approval can be returned to the maker.",
     );
     p.returnReason = text(b.reference, "Reason for returning");
     p.returnedBy = u.username;
@@ -582,7 +592,8 @@ export const applicationCommands = {
      withdrawAgreement marks the offer withdrawn and sets T001 Status 04 first. */
   agreementWithdraw(s, u, b, { pre } = {}) {
     const p = find(s.proposals, b.id);
-    check(p.stage === AGREEMENT_STAGE && p.sancStage === SANC_STAGE.offered, "Only an agreement the customer has not signed yet can be withdrawn.");
+    // Once the checker has approved, the application is not returned or rejected (human, 2026-11-22).
+    check(false, "The checker's approval cannot be withdrawn: an approved application is not returned to the maker or rejected.");
     check(pre?.agreementWithdrawn, "SAP did not record the withdrawal, so nothing was changed.");
     p.returnReason = `Agreement withdrawn: ${text(b.reference, "Reason for withdrawing")}`;
     p.returnedBy = u.username;

@@ -11,9 +11,7 @@
 import React from "react";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { CustomerRequestQueue } from "./customers/CustomerRequestQueue.jsx";
-import { PortalApplications } from "./customers/PortalApplications.jsx";
 import { PortalChangeRequests } from "./customers/PortalChangeRequests.jsx";
-import { PortalDetailsRequests } from "./customers/PortalDetailsRequests.jsx";
 import { VendorRequestScreen } from "./customers/VendorRequestScreen.jsx";
 export function CustomersPage() {
   const { checker, data, maker, tab, tabs } = useWorkspace();
@@ -24,16 +22,10 @@ export function CustomersPage() {
       {portal &&
         tabs([
           ["requests", "Customer requests"],
-          ["portal", "Portal applications"],
-          ["portal-changes", "Portal change requests"],
-          ["details-updates", "Details updates"],
+          ["portal-changes", "Change requests"],
         ])}
-      {portal && tab === "portal" ? (
-        <PortalApplications />
-      ) : portal && tab === "portal-changes" ? (
+      {portal && tab === "portal-changes" ? (
         <PortalChangeRequests />
-      ) : portal && tab === "details-updates" ? (
-        <PortalDetailsRequests />
       ) : (
         <CustomerRequestQueue
           requests={data.customerRequests || []}

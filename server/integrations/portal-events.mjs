@@ -37,6 +37,7 @@ import { portalSourceKey } from "./approval-mail.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
+import { READINESS, listOf } from "../services/customer-readiness-rules.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -232,6 +233,33 @@ export function announceSale(stage, sale, by, deps) {
 }
 
 /* A partner's PORTAL-<id>, remembered for a while: one SAP read per customer, not one per receipt. */
+/*
+ * The customer's Demat or Bank details are missing, so a sanction (Demat) or a drawdown (Bank) is held back (human, 2026-11-23):
+ * the portal is asked for them. Keyed by customer, kind and day, so the portal gets one such notice a day per kind.
+ */
+export const DETAILS_TYPE = { demat: "sanction", bank: "drawdown" };
+export function detailsNeededNotice(kind, missing, partner, day, by) {
+  const spec = READINESS[kind];
+  const names = listOf(missing);
+  const one = missing.length === 1;
+  return {
+    type: DETAILS_TYPE[kind],
+    source_key: portalSourceKey(`details-needed:${unpadded(partner)}:${kind}:${day}`),
+    subject: `Please add your ${spec.title.toLowerCase()}`,
+    summary: `${names} ${one ? "is" : "are"} needed before ${spec.before}. Please add ${one ? "it" : "them"} on the portal.`,
+    body: [
+      `Your ${spec.title.toLowerCase()} must be on your record before ${spec.before}.`,
+      "",
+      `Missing from your record: ${names}.`,
+      "",
+      "Please add them on the portal and send them to us; we will update your record.",
+    ].join("\n"),
+    sanction_no: "",
+    drawdown_no: "",
+    sent_by: by,
+  };
+}
+
 const IDS = new Map();
 const IDS_TTL_MS = 10 * 60 * 1000;
 export async function portalIdOf(partner, { read = (p) => readCustomerDetails(sapService("bp"), p), now = Date.now } = {}) {

@@ -19,7 +19,7 @@ import { getPledging } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
 import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
-import { getTableLayouts, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
+import { getStandardTableLayout, getTableLayouts, saveStandardTableLayout, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
 import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
 import { postServiceAgreementSent, postServicePortalNotify, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
 import {
@@ -114,6 +114,9 @@ export const routes = [
   // Saved table layouts, per user (table-layouts.controller.mjs).
   { method: "GET", path: "/api/table-layouts", handler: getTableLayouts },
   { method: "POST", path: "/api/table-layouts", handler: saveTableLayouts },
+  // The standard layout all tables open with; the POST is admin only (table-layouts.controller.mjs).
+  { method: "GET", path: "/api/table-layouts/standard", handler: getStandardTableLayout },
+  { method: "POST", path: "/api/table-layouts/standard", handler: saveStandardTableLayout },
   { method: "POST", path: "/api/limit-monitoring/eod/run", handler: postLimitMonitoringEodRun },
   // The report run's same-day alerts (human, 2026-11-11).
   { method: "POST", path: "/api/limit-monitoring/report-run", handler: postLimitReportRun },
