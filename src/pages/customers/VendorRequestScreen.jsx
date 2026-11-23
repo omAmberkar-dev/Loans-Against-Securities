@@ -6,7 +6,9 @@
  * (useIdentityChecks.js), the PIN-code lookup and the Send request go through the server
  * (api/endpoints.js), which saves it as a Pending request for the checker. The PAN is
  * mandatory and must verify: Continue and Send request refuse an unverified one, and the
- * server checks it again on submit. The supporting documents (step 3, SAP's document types)
+ * server checks it again on submit. The Udyam registration number (while the MSME status is
+ * Registered) and the bank account number stay optional, but one that is entered must verify
+ * too (human, 2026-11-23): a blank one is never held up. The supporting documents (step 3, SAP's document types)
  * stay in the browser until SAP has saved the request; each is then uploaded to SAP DMS on its
  * own (CustomerDocuments.jsx), and one that fails is reported, never failing the request.
  */
@@ -20,6 +22,7 @@ import {
   FORM_STEPS,
   aadhaarBirthMismatch,
   isValidPhone,
+  udyamApplies,
   validateVendorRequest,
 } from "../../../server/services/vendor-request-rules.mjs";
 import { AddressDetails, BankStep } from "./vendorRequest/StepAddressBank.jsx";
@@ -91,6 +94,24 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       : ids.checks.GSTIN.failed
         ? ids.checks.GSTIN.message || "This GSTIN could not be verified."
         : "Verify the GSTIN to continue.";
+  /* A Udyam registration number is optional, but one that is entered (the MSME status Registered)
+     must be verified as it now is (human, 2026-11-23): the reason it is not, or "". A blank one
+     is not held up here (its own rule says when it is required). */
+  const udyamProblem = () =>
+    !udyamApplies(values.msmeStatus) || !String(values.udyamNumber ?? "").trim() || ids.isVerified("UDYAM")
+      ? ""
+      : ids.checks.UDYAM.failed
+        ? ids.checks.UDYAM.message || "This Udyam registration number could not be verified."
+        : "Verify the Udyam registration number to continue.";
+  /* The bank account number is optional too (human, 2026-11-20), but one that is entered must be
+     verified as it now is, with the IFSC, holder name and PAN it was checked against (2026-11-23):
+     the reason it is not, or "". A blank one, or one the shared rules already refuse, is not held up here. */
+  const bankProblem = () =>
+    !String(values.accountNumber ?? "").trim() || validateVendorRequest(values).accountNumber || ids.isVerified("BANK")
+      ? ""
+      : ids.checks.BANK.failed
+        ? ids.checks.BANK.message || "This bank account could not be verified."
+        : "Verify the bank account to continue.";
   /* An Individual's Aadhaar must be verified and, when a date of birth is entered (optional since
      2026-11-17), its record's date of birth match it (human, 2026-11-02): { field, message } for
      what is wrong, or null. */
@@ -142,6 +163,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     if (panUnverified) form.setError("pan", panUnverified);
     const gstinUnverified = step === 1 && !validateVendorRequest(values).gstin && gstinProblem();
     if (gstinUnverified) form.setError("gstin", gstinUnverified);
+    const udyamUnverified = step === 1 && udyamProblem();
+    if (udyamUnverified) form.setError("udyamNumber", udyamUnverified);
+    const bankUnverified = step === 3 && bankProblem();
+    if (bankUnverified) form.setError("accountNumber", bankUnverified);
     const birth = step === 1 && birthProblem();
     if (birth) form.setError(birth.field, birth.message);
     if (!fieldsOk) return;
@@ -161,8 +186,16 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setTimeout(() => document.querySelector('[data-field="gstin"] input')?.focus(), 0);
       return;
     }
+    if (udyamUnverified) {
+      setTimeout(() => document.querySelector('[data-field="udyamNumber"] input')?.focus(), 0);
+      return;
+    }
     if (birth) {
       setTimeout(() => document.querySelector(`[data-field="${birth.field}"] input`)?.focus(), 0);
+      return;
+    }
+    if (bankUnverified) {
+      setTimeout(() => document.querySelector('[data-field="accountNumber"] input')?.focus(), 0);
       return;
     }
     if (step === 3 && documentsProblem()) {
@@ -211,11 +244,23 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setTimeout(() => form.setError("gstin", gstinProblem()), 0);
       return;
     }
+    if (udyamProblem()) {
+      setSubmitError(udyamProblem());
+      goTo(1);
+      setTimeout(() => form.setError("udyamNumber", udyamProblem()), 0);
+      return;
+    }
     const birth = birthProblem();
     if (birth) {
       setSubmitError(birth.message);
       goTo(1);
       setTimeout(() => form.setError(birth.field, birth.message), 0);
+      return;
+    }
+    if (bankProblem()) {
+      setSubmitError(bankProblem());
+      goTo(3);
+      setTimeout(() => form.setError("accountNumber", bankProblem()), 0);
       return;
     }
     if (documentsProblem()) {
@@ -299,7 +344,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       return <AddressDetails form={form} ids={ids} />;
     if (step === 3)
       return (
-        <BankStep form={form} docs={docs} missing={docsTried ? missingDocs.map((t) => t.code) : []} />
+        <BankStep form={form} ids={ids} docs={docs} missing={docsTried ? missingDocs.map((t) => t.code) : []} />
       );
     return (
       <ReviewRequest

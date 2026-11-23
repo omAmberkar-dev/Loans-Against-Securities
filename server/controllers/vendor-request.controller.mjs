@@ -93,12 +93,15 @@ export async function phoneVerificationStatus({ res, url }) {
   return relay(res, await phoneCheck.phoneVerificationStatus(id.trim()), "Phone");
 }
 
-/* POST /api/verification { type: "PAN" | "GSTIN" | "AADHAAR" | "DEMAT", value } — the Verify button
-   beside each of those fields (DEMAT: the value is the PAN; services/identity-verification.mjs,
-   dematResult). 200 whether verified or not; 502 if the service did not answer. */
+/* POST /api/verification { type: "PAN" | "GSTIN" | "AADHAAR" | "DEMAT" | "UDYAM" | "BANK", value, context? }
+   — the Verify button beside each of those fields (DEMAT: the value is the Demat ID, UDYAM the Udyam
+   number, BANK the account number; services/identity-verification.mjs, dematResult, recordResult).
+   `context`: the form's other values a UDYAM or BANK check compares with the record on the server
+   ({ pan }; { ifsc, accountHolderName, pan }). 200 whether verified or not; 502 if the service did
+   not answer. */
 export async function verifyIdentity({ req, res }) {
-  const { type, value } = await readJsonBody(req);
-  return sendJson(res, 200, await verifyNumber(type, value));
+  const { type, value, context } = await readJsonBody(req);
+  return sendJson(res, 200, await verifyNumber(type, value, context && typeof context === "object" ? context : {}));
 }
 
 /* GET /api/vendor-request/pincode?pin= — { found, city, district }. A PIN code resolves to one

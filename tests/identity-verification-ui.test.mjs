@@ -72,6 +72,19 @@ const RECORDS = {
     birth_date: "14-05-1990",
   },
 };
+/* The Udyam and bank services' records (2026-11-23): what they hold is never shown on the screen. */
+const ACCOUNT_RECORDS = {
+  "UDYAM:UDYAM-MH-00-0000001": { udyam_number: "UDYAM-MH-00-0000001", registration_status: "ACTIVE", enterprise_name: "Osprey Security", pan: "AQAPP7250M" },
+  "UDYAM:UDYAM-MH-00-0000009": { udyam_number: "UDYAM-MH-00-0000009", registration_status: "ACTIVE", enterprise_name: "Someone Else", pan: "ZZZZZ9999Z" },
+  "BANK:50200012345678": {
+    account_number: "50200012345678",
+    account_status: "ACTIVE",
+    ifsc: "HDFC0001234",
+    account_holder_name: "OSPREY SECURITY SOLUTIONS PVT LTD",
+    holder_pan: "AQAPP7250M",
+    branch_name: "Nariman Point",
+  },
+};
 const LABEL = { PAN: "PAN", GSTIN: "GSTIN", AADHAAR: "Aadhaar number" };
 
 async function openScreen() {
@@ -82,6 +95,7 @@ async function openScreen() {
     virtualConsole: new VirtualConsole(),
   });
   const checks = [];
+  const contexts = [];
   const submits = [];
   dom.window.fetch = async (url, init) => {
     const ok = (data, status = 200) => ({ ok: status < 400, status, headers: new dom.window.Headers(), json: async () => data });
@@ -96,6 +110,12 @@ async function openScreen() {
     if (url === "/api/verification") {
       const { type, number } = verificationRequest(body.type, body.value);
       checks.push(`${type}:${number}`);
+      // The Udyam and bank services' records answer by number; the context is compared on the server (here, by the same mapping).
+      if (type === "UDYAM" || type === "BANK") {
+        contexts.push(body.context);
+        const record = ACCOUNT_RECORDS[`${type}:${number}`];
+        return ok(verificationResult(type, number, { status: 200, body: { verified: Boolean(record), found: Boolean(record), records: record ? [record] : [] } }, body.context));
+      }
       const data = RECORDS[`${type}:${number}`];
       return ok(
         verificationResult(type, number, {
@@ -134,7 +154,7 @@ async function openScreen() {
     [...doc.querySelectorAll(".combo-panel [role=option]")].find((o) => o.textContent === text).click();
     await until(() => !doc.querySelector(".combo-panel"), `${name} picked`);
   };
-  return { dom, doc, checks, submits, until, pause, field, type, button, error, hint, pick };
+  return { dom, doc, checks, contexts, submits, until, pause, field, type, button, error, hint, pick };
 }
 
 /* Email verified and phone verified on WhatsApp: the customer information opens. */
@@ -324,5 +344,96 @@ test("GSTIN: verified, it fills the legal name (shown, editable), the PAN, the c
   a.button("Continue").click();
   await a.until(() => a.field("registeredAddress1"), "step 2, third time");
   assert.deepEqual([a.field("registeredAddress1").value, a.field("registeredAddress1").readOnly], ["", false]);
+  a.dom.window.close();
+});
+
+test("Udyam and bank account: Verify beside each; one entered must verify before Continue (a blank one never held up); an edit of the number or what it was checked against drops it", async () => {
+  const a = await openScreen();
+  await contactDone(a);
+  // An Individual with a verified PAN and Aadhaar, MSME status Registered: the Udyam number takes the place of the CIN.
+  a.type("pan", "aqapp7250m");
+  a.button("Verify PAN").click();
+  await a.until(() => a.doc.querySelector('[data-field="pan"] .vr-verified'), "pan verified");
+  a.type("vendorLegalName", "Osprey Security Solutions");
+  await a.pick("vendorType", "Individual");
+  await a.until(() => a.field("dateOfBirth"), "the date of birth field");
+  a.type("dateOfBirth", "1990-05-14");
+  a.type("aadhaar", "2345 6789 6012");
+  a.button("Verify Aadhaar number").click();
+  await a.until(() => a.doc.querySelector('[data-field="aadhaar"] .vr-verified'), "aadhaar verified");
+  await a.pick("msmeStatus", "Registered");
+  await a.until(() => a.field("udyamNumber"), "the Udyam field");
+  assert.ok(a.button("Verify Udyam registration number"), "a Verify beside the Udyam number");
+  assert.equal(a.field("cin"), null);
+
+  // Blank: its own rule (required while Registered) is what says so, not the verification.
+  a.button("Continue").click();
+  await a.until(() => a.error("udyamNumber"), "udyam required");
+  assert.equal(a.error("udyamNumber"), "Udyam registration number is required");
+  // Entered and not verified: Continue is refused, and says why.
+  a.type("udyamNumber", "udyam-mh-00-0000001");
+  a.button("Continue").click();
+  await a.until(() => a.error("udyamNumber") === "Verify the Udyam registration number to continue.", "udyam to verify");
+  assert.ok(a.field("pan"), "still on step 1");
+  // A registration under another PAN: not verified, said so without quoting the record.
+  a.type("udyamNumber", "UDYAM-MH-00-0000009");
+  a.button("Verify Udyam registration number").click();
+  await a.until(() => a.error("udyamNumber") === "The PAN on this Udyam registration does not match the customer's PAN.", "udyam pan mismatch");
+  assert.doesNotMatch(a.doc.body.textContent, /Someone Else|ZZZZZ9999Z/);
+  // The right one: verified, with the customer's PAN as the context.
+  a.type("udyamNumber", "UDYAM-MH-00-0000001");
+  a.button("Verify Udyam registration number").click();
+  await a.until(() => a.doc.querySelector('[data-field="udyamNumber"] .vr-verified'), "udyam verified");
+  assert.deepEqual(a.checks.slice(-2), ["UDYAM:UDYAM-MH-00-0000009", "UDYAM:UDYAM-MH-00-0000001"]);
+  assert.deepEqual(a.contexts.at(-1), { pan: "AQAPP7250M" });
+  assert.match(a.hint("udyamNumber"), /^Udyam registration number verified\./);
+  // Editing the number drops the verification.
+  a.type("udyamNumber", "UDYAM-MH-00-0000002");
+  await a.until(() => !a.doc.querySelector('[data-field="udyamNumber"] .vr-verified'), "udyam check dropped");
+  a.type("udyamNumber", "UDYAM-MH-00-0000001");
+  assert.ok(a.button("Verify Udyam registration number"), "typed back, it is to be verified again");
+  a.button("Verify Udyam registration number").click();
+  await a.until(() => a.doc.querySelector('[data-field="udyamNumber"] .vr-verified'), "udyam verified again");
+  a.button("Continue").click();
+  await a.until(() => a.field("registeredAddress1"), "step 2");
+
+  // Step 2, then the bank details (step 3).
+  a.type("registeredAddress1", "1 Test Street");
+  a.type("registeredCity", "Mumbai");
+  a.type("registeredPostalCode", "400001");
+  await a.pick("registeredState", "Maharashtra");
+  a.type("registeredCountry", "India");
+  a.button("Continue").click();
+  await a.until(() => a.field("accountNumber"), "step 3");
+  assert.ok(a.button("Verify account number"), "a Verify beside the account number");
+  // Blank: nothing to verify, nothing held up by it.
+  a.button("Review request").click();
+  await a.until(() => !a.field("accountNumber"), "the review step: a blank account number is not held up");
+  a.button("Back").click();
+  await a.until(() => a.field("accountNumber"), "step 3 again");
+  // Entered and not verified: Continue is refused, and says why.
+  a.type("accountHolderName", "Osprey Security Solutions Private Limited");
+  a.type("ifsc", "HDFC0001234");
+  a.type("accountNumber", "50200012345678");
+  a.type("confirmAccountNumber", "50200012345678");
+  a.button("Review request").click();
+  await a.until(() => a.error("accountNumber") === "Verify the bank account to continue.", "bank to verify");
+  assert.ok(a.field("accountNumber"), "still on step 3");
+  // Verified, with the IFSC, holder name and PAN as the context.
+  a.button("Verify account number").click();
+  await a.until(() => a.doc.querySelector('[data-field="accountNumber"] .vr-verified'), "bank verified");
+  assert.equal(a.checks.at(-1), "BANK:50200012345678");
+  assert.deepEqual(a.contexts.at(-1), { ifsc: "HDFC0001234", accountHolderName: "Osprey Security Solutions Private Limited", pan: "AQAPP7250M" });
+  assert.doesNotMatch(a.doc.body.textContent, /Nariman|OSPREY SECURITY SOLUTIONS PVT/, "the record is not shown");
+  // What it was checked against changed (the IFSC, the holder name): no longer verified.
+  a.type("ifsc", "HDFC0001299");
+  await a.until(() => !a.doc.querySelector('[data-field="accountNumber"] .vr-verified'), "bank check dropped by the IFSC");
+  a.button("Verify account number").click();
+  await a.until(() => a.error("accountNumber") === "The IFSC code does not match the bank's record.", "ifsc mismatch");
+  a.type("ifsc", "HDFC0001234");
+  a.button("Verify account number").click();
+  await a.until(() => a.doc.querySelector('[data-field="accountNumber"] .vr-verified'), "bank verified again");
+  a.type("accountHolderName", "Somebody Unrelated");
+  await a.until(() => !a.doc.querySelector('[data-field="accountNumber"] .vr-verified'), "bank check dropped by the holder name");
   a.dom.window.close();
 });

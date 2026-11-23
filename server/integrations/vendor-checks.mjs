@@ -1,7 +1,7 @@
 /*
  * The checks a customer request must pass before it is saved in SAP, each with a service only the
  * LAS backend holds the key of: the verified email (shared services), the phone verified on
- * WhatsApp (the portal's API), the PAN and an Individual's Aadhaar (the verification service).
+ * WhatsApp (the portal's API), the PAN and an Individual's Aadhaar (the verification service), and, when entered, the Udyam registration number and the bank account.
  *
  *   checkNewRequest(body)             a new request: all four
  *   checkChangedEmail(body, values)   a correction whose email changed
@@ -17,14 +17,15 @@ import * as phoneCheck from "./phone-verification.mjs";
 import { callVerification } from "./identity-verification.mjs";
 import { DomainError } from "../services/index.mjs";
 import { emailVerificationProblem, phoneVerificationProblem } from "../services/vendor-request.mjs";
-import { aadhaarBirthMismatch, joinPhone } from "../services/vendor-request-rules.mjs";
+import { aadhaarBirthMismatch, joinPhone, udyamApplies } from "../services/vendor-request-rules.mjs";
 import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
 
-/* A PAN, GSTIN or Aadhaar number checked with the verification service
-   (services/identity-verification.mjs): the screen's result, verified or not. */
-export async function verifyNumber(type, value) {
+/* A PAN, GSTIN, Aadhaar, Demat, Udyam or bank account number checked with the verification service
+   (services/identity-verification.mjs): the screen's result, verified or not. `context`: the form's
+   other values a UDYAM or BANK check compares with the record (the PAN; the IFSC, holder name and PAN). */
+export async function verifyNumber(type, value, context = {}) {
   const { type: key, number, body } = verificationRequest(type, value);
-  return verificationResult(key, number, await callVerification(key, body));
+  return verificationResult(key, number, await callVerification(key, body), context);
 }
 
 /* Throws unless `verificationId` is a verified WhatsApp verification of the request's phone. */
@@ -71,5 +72,18 @@ export async function checkNewRequest(body) {
     // The date of birth is optional (2026-11-17): compared with the record only when one is given.
     const mismatch = String(body.values.dateOfBirth ?? "").trim() ? aadhaarBirthMismatch(body.values.dateOfBirth, aadhaar.fill?.birthDate) : "";
     if (mismatch) throw new DomainError(`${mismatch}.`, 422);
+  }
+  /* A Udyam registration number and a bank account number stay as optional as they were (the bank
+     details are asked for again at a drawdown), but one that is entered must verify (human,
+     2026-11-23); a blank one is never checked. The Udyam number counts only while the MSME status is Registered. */
+  const udyam = String(body.values.udyamNumber ?? "").trim();
+  if (udyamApplies(body.values.msmeStatus) && udyam) {
+    const result = await verifyNumber("UDYAM", udyam, { pan: body.values.pan });
+    if (!result.verified) throw new DomainError(`The Udyam registration number could not be verified: ${result.message}`, 422);
+  }
+  if (String(body.values.accountNumber ?? "").trim()) {
+    const { ifsc, accountHolderName, pan } = body.values;
+    const result = await verifyNumber("BANK", body.values.accountNumber, { ifsc, accountHolderName, pan });
+    if (!result.verified) throw new DomainError(`The bank account could not be verified: ${result.message}`, 422);
   }
 }

@@ -202,9 +202,9 @@ export function ContactDetails({ form, verification, phoneVerification }) {
   );
 }
 
-/* The Verify button beside a PAN, GSTIN or Aadhaar field, or, once its number is verified, the
-   badge saying so (useIdentityChecks). */
-function VerifyAction({ ids, type, label, value }) {
+/* The Verify button beside a PAN, GSTIN, Aadhaar, Udyam or bank account field, or, once its number is
+   verified, the badge saying so (useIdentityChecks). */
+export function VerifyAction({ ids, type, label, value }) {
   if (ids.isVerified(type))
     return (
       <span className="vr-verified">
@@ -221,7 +221,7 @@ function VerifyAction({ ids, type, label, value }) {
 }
 
 /* A check's own line under its field: what it found, or why it found nothing. */
-const checkHint = (ids, type, fallback) => {
+export const checkHint = (ids, type, fallback) => {
   const c = ids.checks[type];
   return ids.isVerified(type) ? c.message : fallback;
 };
@@ -315,7 +315,17 @@ export function VendorInformation({ form, ids, disabled }) {
         <SelectField form={form} name="msmeStatus" label="MSME status" options={MSME_STATUSES} required />
         {/* One or the other, by the MSME status, for every customer type (2026-11-16). */}
         {cinApplies(values.msmeStatus) && <TextField form={form} name="cin" label="CIN" required example="U12345MH2014PTC123456" />}
-        {udyamApplies(values.msmeStatus) && <TextField form={form} name="udyamNumber" label="MSME / Udyam registration number" required example="UDYAM-MH-12-1234567" />}
+        {udyamApplies(values.msmeStatus) && (
+          <TextField
+            form={form}
+            name="udyamNumber"
+            label="MSME / Udyam registration number"
+            required
+            example="UDYAM-MH-12-1234567"
+            hint={checkHint(ids, "UDYAM", "Verify it to confirm the registration is active and matches the PAN.")}
+            action={<VerifyAction ids={ids} type="UDYAM" label="Udyam registration number" value={values.udyamNumber} />}
+          />
+        )}
         <SelectField form={form} name="assignedRm" label="Relationship manager" options={RELATIONSHIP_MANAGERS} placeholder="Select RM" />
       </fieldset>
     </Section>

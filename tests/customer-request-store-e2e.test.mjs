@@ -61,6 +61,14 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       // Aadhaar record carries a date of birth, which an optional, blank one (2026-11-17) is not compared with.
       if (req.url === "/api/gstin/verify") return json(200, { verified: true, data: { name: "Acme Industries Private Limited" } });
       if (req.url === "/api/aadhaar/verify") return json(200, { verified: true, data: { name: "Asha Rao", birth_date: "1980-05-01" } });
+      // The bank account number entered verifies too (2026-11-23): the account of goodValues, its IFSC and holder (no PAN on the record, so a test may change the request's PAN).
+      if (req.url === "/api/v1/verify/bank-account")
+        return json(200, {
+          service: "bank_account",
+          verified: true,
+          found: true,
+          records: [{ account_number: "123456789012", account_status: "ACTIVE", ifsc: "HDFC0001234", account_holder_name: "Acme" }],
+        });
       if (req.url.startsWith("/api/email-verification/")) return json(200, { status: "verified", email: "customer@acme.example" });
       // The Customer Onboarding portal's WhatsApp phone verification (PORTAL_API_URL points here too).
       if (req.url === "/vendors/phone-verification/send") return json(200, { success: true, verification_id: `p-${JSON.parse(body).phone}`, resend_available_at: new Date().toISOString() });
@@ -96,7 +104,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
   );
   const verifications = path.join(dir, "verifications.json");
   const verifyAt = (what) => `http://127.0.0.1:${shared.address().port}/api/${what}/verify`;
-  writeFileSync(verifications, JSON.stringify({ PAN: verifyAt("pan"), GSTIN: verifyAt("gstin"), AADHAAR: verifyAt("aadhaar") }));
+  writeFileSync(verifications, JSON.stringify({ PAN: verifyAt("pan"), GSTIN: verifyAt("gstin"), AADHAAR: verifyAt("aadhaar"), BANK: `http://127.0.0.1:${shared.address().port}/api/v1/verify/bank-account` }));
   const dataDir = path.join(dir, "data");
   const port = 3800 + Math.floor(Math.random() * 150);
   const log = [];
@@ -240,9 +248,9 @@ test("a SAP failure on Send request is an error: no row, no email, no local copy
   assert.equal(app.emails.length, 0);
   // A value SAP's table cannot hold is named, not cut: the length is the one SAP's $metadata gives.
   app.lasWeb.state.noInsert = false;
-  const long = await maker.post("/api/vendor-request/submit", { values: { ...goodValues(), accountHolderName: "A".repeat(201) }, documents: {}, verificationId: "v1" });
+  const long = await maker.post("/api/vendor-request/submit", { values: { ...goodValues(), branchName: "A".repeat(21) }, documents: {}, verificationId: "v1" });
   assert.equal(long.r.status, 400);
-  assert.match(long.json.error, /Account holder name is 201 characters; the SAP table holds 200/);
+  assert.match(long.json.error, /Branch name is 21 characters; the SAP table holds 20/);
   assert.ok(app.lasWeb.state.metadataReads >= 1, "read from SAP's $metadata");
   assert.equal(app.lasWeb.state.rows.length, 0);
 });

@@ -21,6 +21,13 @@
  * filled from the GSTIN, it is checked once, and a verified PAN cannot be edited (the screen
  * locks it). One the GSTIN filled is cleared with the GSTIN's other fields when the GSTIN
  * changes. A PAN that fails stays editable, to be corrected (and checked again) or retried.
+ *
+ * The Udyam registration number and the bank account number have a Verify too (human, 2026-11-23).
+ * Both stay optional, and one that is entered must verify before the request can be sent. Each
+ * answers only whether it verified: the server compares what it must with the record (the Udyam's
+ * PAN; the account's IFSC, holder name and PAN), so those values go with the number as its
+ * context, and a check stands only while the number and that context are as they were checked.
+ * Neither fills or locks anything.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verifyIdentity } from "../../../api/endpoints.js";
@@ -45,19 +52,42 @@ export const CHECKS = {
         .toUpperCase(),
   },
   AADHAAR: { field: "aadhaar", label: "Aadhaar", normalize: (v) => String(v ?? "").replace(/\s/g, "") },
+  UDYAM: {
+    field: "udyamNumber",
+    label: "Udyam registration number",
+    normalize: (v) => String(v ?? "").replace(/\s/g, "").toUpperCase(),
+    // The values the server compares with the record, besides the number.
+    context: (values) => ({ pan: upper(values.pan) }),
+  },
+  BANK: {
+    field: "accountNumber",
+    label: "Bank account",
+    normalize: (v) => String(v ?? "").replace(/\D/g, ""),
+    context: (values) => ({ ifsc: upper(values.ifsc), accountHolderName: String(values.accountHolderName ?? "").trim().replace(/\s+/g, " "), pan: upper(values.pan) }),
+  },
 };
+const upper = (v) =>
+  String(v ?? "")
+    .trim()
+    .toUpperCase();
 /* The one check whose record fills the form; the PAN's and the Aadhaar's records fill nothing. */
 const FILLED_BY = "GSTIN";
 /* What the GSTIN fills and locks; the name, PAN, city and type it fills stay editable. */
 const LOCKED = { address: "registeredAddress1", pincode: "registeredPostalCode", state: "registeredState" };
-const idle = () => ({ loading: false, number: "", verified: false, failed: false, message: "" });
+const idle = () => ({ loading: false, number: "", context: "", verified: false, failed: false, message: "" });
+const idleChecks = () => Object.fromEntries(Object.keys(CHECKS).map((type) => [type, idle()]));
 const stateOf = (s) => INDIAN_STATES.find((x) => x.toLowerCase() === String(s).trim().toLowerCase()) || "";
 
 export function useIdentityChecks(form) {
-  const [checks, setChecks] = useState(() => ({ PAN: idle(), GSTIN: idle(), AADHAAR: idle() }));
+  const [checks, setChecks] = useState(idleChecks);
   // field → { type: the check that filled it, masked: what is shown instead, if it is hidden }
   const [locks, setLocks] = useState({});
   const numberOf = (type) => CHECKS[type].normalize(form.values[CHECKS[type].field]);
+  // What UDYAM and BANK are checked against besides the number, as it is now: the form's values the server compares.
+  const contextOf = (type) => CHECKS[type].context?.(form.values);
+  const contextKey = (type) => JSON.stringify(contextOf(type) ?? "");
+  // Whether a check was made for the number and context as they are now.
+  const current = (c, type) => c.number === numberOf(type) && c.context === contextKey(type);
   const setCheck = (type, patch) => setChecks((c) => ({ ...c, [type]: { ...c[type], ...patch } }));
 
   /* A GSTIN carries its holder's PAN (characters 3–12; human, 2026-11-02): with no PAN typed
@@ -81,26 +111,27 @@ export function useIdentityChecks(form) {
   async function verify(type) {
     const { field, label } = CHECKS[type];
     const number = numberOf(type);
+    const context = contextKey(type);
     if (!number || checks[type].loading) return;
     setCheck(type, { ...idle(), loading: true });
     form.clearErrors([field]);
     try {
-      const result = await verifyIdentity(type, number);
+      const result = await verifyIdentity(type, number, contextOf(type));
       if (!result.verified) {
         // Not on record, but a well-formed GSTIN still gives its PAN.
         const pan = type === "GSTIN" ? panFromTheGstin(number) : "";
         const message = (result.message || `This ${label} could not be verified.`) + (pan ? ` Its PAN, ${pan}, is filled in from the GSTIN.` : "");
-        setCheck(type, { ...idle(), number, failed: true, message });
+        setCheck(type, { ...idle(), number, context, failed: true, message });
         form.setError(field, message);
         return;
       }
       // The number as it was verified: a PAN or GSTIN typed in lower case is kept in capitals,
       // as the form's own rule wants it (an Aadhaar keeps its spaces, which that rule allows).
-      if (type !== "AADHAAR" && form.values[field] !== number) form.setMany({ [field]: number });
+      if ((type === "PAN" || type === "GSTIN") && form.values[field] !== number) form.setMany({ [field]: number });
       if (type !== FILLED_BY) {
         form.clearErrors([field]);
         // An Aadhaar record's date of birth is kept, to check an Individual's against (human, 2026-11-02).
-        setCheck(type, { ...idle(), number, verified: true, message: `${label} verified.`, birthDate: result.fill?.birthDate || "" });
+        setCheck(type, { ...idle(), number, context, verified: true, message: `${label} verified.`, birthDate: result.fill?.birthDate || "" });
         return;
       }
       const f = result.fill || {};
@@ -128,12 +159,12 @@ export function useIdentityChecks(form) {
       form.setMany(patch);
       form.clearErrors([field, ...Object.keys(patch)]);
       setLocks((l) => ({ ...l, ...owned }));
-      setCheck(type, { ...idle(), number, verified: true, message: `${label} verified. Its details are filled in.` });
+      setCheck(type, { ...idle(), number, context, verified: true, message: `${label} verified. Its details are filled in.` });
     } catch (e) {
       // The service out of reach: a well-formed GSTIN still gives its PAN.
       const pan = type === "GSTIN" ? panFromTheGstin(number) : "";
       const message = (e.message || `The ${label} could not be verified. Try again.`) + (pan ? ` Its PAN, ${pan}, is filled in from the GSTIN.` : "");
-      setCheck(type, { ...idle(), number, failed: true, message });
+      setCheck(type, { ...idle(), number, context, failed: true, message });
       form.setError(field, message);
     }
   }
@@ -145,12 +176,12 @@ export function useIdentityChecks(form) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gstin]);
 
-  // A verified number changed: its check no longer stands, and the fields it locked are released.
-  const numbers = Object.keys(CHECKS).map(numberOf).join("|");
+  // A verified number (or, for UDYAM and BANK, what it was checked against) changed: its check no longer stands, and the fields it locked are released.
+  const numbers = Object.keys(CHECKS).map((type) => numberOf(type) + contextKey(type)).join("|");
   useEffect(() => {
     for (const type of Object.keys(CHECKS)) {
       const c = checks[type];
-      if (!c.number || c.loading || c.number === numberOf(type)) continue;
+      if (!c.number || c.loading || current(c, type)) continue;
       const mine = Object.keys(locks).filter((name) => locks[name].type === type);
       if (mine.length) {
         form.setMany(Object.fromEntries(mine.map((name) => [name, ""])));
@@ -175,8 +206,8 @@ export function useIdentityChecks(form) {
     () => ({
       checks,
       verify,
-      /* Whether the field's number, as it is now, has been verified. */
-      isVerified: (type) => checks[type].verified && checks[type].number === numberOf(type),
+      /* Whether the field's number, as it is now (and, for UDYAM and BANK, what it was checked against), has been verified. */
+      isVerified: (type) => checks[type].verified && current(checks[type], type),
       /* The date of birth on the verified Aadhaar record, or "" (not verified, or none given). */
       aadhaarBirthDate: () => (checks.AADHAAR.verified && checks.AADHAAR.number === numberOf("AADHAAR") ? checks.AADHAAR.birthDate || "" : ""),
       locked: (name) => Boolean(locks[name]),
@@ -189,7 +220,7 @@ export function useIdentityChecks(form) {
           .map(([name, l]) => [name, l.masked]),
       ),
       reset: () => {
-        setChecks({ PAN: idle(), GSTIN: idle(), AADHAAR: idle() });
+        setChecks(idleChecks());
         setLocks({});
       },
     }),

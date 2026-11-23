@@ -20,13 +20,15 @@ const bundle = build({
       import { createRoot } from "react-dom/client";
       import { BankStep } from "./pages/customers/vendorRequest/StepAddressBank.jsx";
       import { useVendorForm } from "./pages/customers/vendorRequest/useVendorForm.js";
+      import { useIdentityChecks } from "./pages/customers/vendorRequest/useIdentityChecks.js";
       import { applyDocumentChanges, useDocumentDraft } from "./pages/customers/CustomerDocuments.jsx";
       import { CustomerRequestDialog } from "./pages/customers/CustomerRequestDialog.jsx";
       function Step() {
         const form = useVendorForm();
         const docs = useDocumentDraft(window.TEST_REQUEST || "");
         window.TEST_DOCS = docs;
-        return <BankStep form={form} docs={docs} />;
+        const ids = useIdentityChecks(form);
+        return <BankStep form={form} ids={ids} docs={docs} />;
       }
       window.applyDocumentChanges = applyDocumentChanges;
       const { dialog, canChangeDocuments } = window.TEST_PROPS || {};

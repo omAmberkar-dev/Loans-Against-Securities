@@ -55,6 +55,24 @@ export const CHECKS = {
     pattern: /^[A-Z0-9]{8,16}$/,
     invalid: "Enter a valid Demat ID (8–16 letters or digits)",
   },
+  /* The Verify beside the Udyam registration number (human, 2026-11-23): spaces removed, capitals,
+     as UDYAM-MH-12-1234567. See recordResult. */
+  UDYAM: {
+    label: "Udyam registration number",
+    field: "udyam_number",
+    normalize: (v) => text(v).replace(/\s/g, "").toUpperCase(),
+    pattern: /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/,
+    invalid: "Enter a valid Udyam registration number, e.g. UDYAM-MH-12-1234567",
+  },
+  /* The Verify beside the bank account number (human, 2026-11-23): digits only, 6–17 of them, the
+     form's own rule. See recordResult. */
+  BANK: {
+    label: "bank account number",
+    field: "account_number",
+    normalize: (v) => text(v).replace(/\D/g, ""),
+    pattern: /^\d{6,17}$/,
+    invalid: "Enter a valid 6–17 digit account number",
+  },
 };
 /* The details that are never shown, by check: they fill the form, masked. */
 const HIDDEN = { PAN: ["name"], AADHAAR: ["address"] };
@@ -64,7 +82,7 @@ const HIDDEN = { PAN: ["name"], AADHAAR: ["address"] };
 export function verificationRequest(type, value) {
   const key = text(type).toUpperCase();
   const check = CHECKS[key];
-  if (!check) throw new DomainError(`Unknown verification "${text(type)}": use PAN, GSTIN, AADHAAR or DEMAT.`);
+  if (!check) throw new DomainError(`Unknown verification "${text(type)}": use PAN, GSTIN, AADHAAR, DEMAT, UDYAM or BANK.`);
   const number = check.normalize(value);
   if (!check.pattern.test(number)) throw new DomainError(`${check.invalid} before verifying.`);
   return { type: key, number, body: { [check.field]: number } };
@@ -89,10 +107,12 @@ export function maskNumber(value, keep = 4) {
 /*
  * The service's answer as the screen takes it. `answer` is { status, body } or null (the
  * service could not be reached, or did not answer JSON): a DomainError (502) then, as it is
- * for an answer that is neither verified nor a refusal with its reason.
+ * for an answer that is neither verified nor a refusal with its reason. `context`: the form's
+ * other values a UDYAM or BANK check compares with the record (see recordResult).
  */
-export function verificationResult(type, number, answer) {
+export function verificationResult(type, number, answer, context = {}) {
   if (type === "DEMAT") return dematResult(number, answer);
+  if (type === "UDYAM" || type === "BANK") return recordResult(type, number, answer, context);
   const check = CHECKS[type];
   const body = answer?.body;
   if (!answer || answer.status >= 500 || !body || typeof body.verified !== "boolean")
@@ -156,4 +176,93 @@ export function dematResult(number, answer) {
     Object.entries({ dpId: idText(record.dp_id), boId: idText(record.boid), depository: ["CDSL", "NSDL"].includes(depository) ? depository : "" }).filter(([, v]) => v),
   );
   return { type: "DEMAT", number, verified: true, message: "Demat ID verified. The DP ID, BO ID and depository are filled in.", fill };
+}
+
+/*
+ * The Udyam and bank account services' answers (human, 2026-11-23). Read from the services:
+ *
+ *   request   POST <config UDYAM> { "udyam_number": "<UDYAM-MH-12-1234567>" }
+ *             POST <config BANK>  { "account_number": "<digits>" }
+ *   answer    200 { service, verified, message, found, record_count, records: [...], truncated,
+ *             checked_at }, each record
+ *               udyam  { udyam_number, registration_status, enterprise_name, pan, enterprise_type, ... }
+ *               bank   { account_number, account_status, account_holder_name, holder_pan, ifsc,
+ *                        bank_name, branch_name, ... }
+ *
+ * Verified only when `verified` is true, `found` is not false, a record's number (normalized) is
+ * the one asked for, and that record's status is ACTIVE. The record is another person's business
+ * (anyone can type any account number), so it never leaves the server: the screen is given
+ * whether it was verified and a message, nothing else. What is compared with the form is compared
+ * here (`context`), and a mismatch only says that it does not match, never what the record holds:
+ *
+ *   UDYAM  { pan }                           the record's pan, when both are given
+ *   BANK   { ifsc, accountHolderName, pan }  the IFSC must equal the record's, the holder name must
+ *                                            agree with it (namesAgree), the PAN must equal the
+ *                                            record's holder_pan when both are given; the IFSC and
+ *                                            the holder name must be entered to verify at all
+ *
+ * A 4xx with its reason is the service refusing the number (a DomainError saying why); no answer, a
+ * 5xx or an answer that is not the service's is a DomainError (502): the check fails closed.
+ */
+const RECORD_CHECKS = {
+  UDYAM: { numberField: "udyam_number", statusField: "registration_status", noun: "Udyam registration", none: "No record was found for this Udyam registration number." },
+  BANK: { numberField: "account_number", statusField: "account_status", noun: "bank account", none: "No record was found for this bank account." },
+};
+const NAME_SHORT = { PVT: "PRIVATE", LTD: "LIMITED" };
+/* Words that say the form of a business, not which one: two names do not agree by sharing only these. */
+const NAME_FILLER = new Set(["PRIVATE", "LIMITED", "LLP", "AND", "THE", "OF", "CO", "COMPANY", "INC"]);
+
+/* A holder's name as it is compared: capitals, M/S and punctuation gone, PVT = PRIVATE,
+   LTD = LIMITED. A list of words. */
+const nameWords = (v) =>
+  text(v)
+    .toUpperCase()
+    .replace(/\bM\s*\/\s*S\b\.?/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => NAME_SHORT[w] || w);
+
+/* Whether two names are the same holder's (human, 2026-11-23): equal, or one inside the other (whole
+   words, in order), or at least half of the significant words (the longer name's) shared. */
+export function namesAgree(a, b) {
+  const x = nameWords(a);
+  const y = nameWords(b);
+  if (!x.length || !y.length) return false;
+  const [xs, ys] = [` ${x.join(" ")} `, ` ${y.join(" ")} `];
+  if (xs.includes(ys) || ys.includes(xs)) return true;
+  const significant = (words) => new Set(words.filter((w) => !NAME_FILLER.has(w)));
+  const [sx, sy] = [significant(x), significant(y)];
+  const shared = [...sx].filter((w) => sy.has(w)).length;
+  return shared > 0 && shared * 2 >= Math.max(sx.size, sy.size);
+}
+
+const panText = (v) => text(v).toUpperCase();
+const ifscText = (v) => text(v).replace(/\s/g, "").toUpperCase();
+
+export function recordResult(type, number, answer, context = {}) {
+  const check = CHECKS[type];
+  const { numberField, statusField, noun, none } = RECORD_CHECKS[type];
+  const body = answer?.body;
+  if (answer && answer.status >= 400 && answer.status < 500 && body && (body.error || body.message))
+    throw new DomainError(`The ${check.label} could not be verified: ${text(body.error || body.message)}`);
+  if (!answer || answer.status >= 400 || !body || typeof body.verified !== "boolean")
+    throw new DomainError(`The ${check.label} could not be verified right now: the verification service did not answer. Try again shortly.`, 502);
+  const no = (message) => ({ type, number, verified: false, message });
+  const record =
+    body.verified && body.found !== false && Array.isArray(body.records) ? body.records.find((r) => check.normalize(r?.[numberField]) === number) : undefined;
+  if (!record) return no(none);
+  if (text(record[statusField]).toUpperCase() !== "ACTIVE") return no(`This ${noun} is not active.`);
+  const given = context && typeof context === "object" ? context : {};
+  if (type === "UDYAM") {
+    if (panText(given.pan) && panText(record.pan) && panText(given.pan) !== panText(record.pan))
+      return no("The PAN on this Udyam registration does not match the customer's PAN.");
+  } else {
+    if (!ifscText(given.ifsc) || !text(given.accountHolderName)) return no("Enter the IFSC code and the account holder name, then verify the account.");
+    if (ifscText(given.ifsc) !== ifscText(record.ifsc)) return no("The IFSC code does not match the bank's record.");
+    if (!namesAgree(given.accountHolderName, record.account_holder_name)) return no("The account holder name does not match the bank's record.");
+    if (panText(given.pan) && panText(record.holder_pan) && panText(given.pan) !== panText(record.holder_pan))
+      return no("The PAN on this bank account does not match the customer's PAN.");
+  }
+  return { type, number, verified: true, message: type === "BANK" ? "Bank account verified." : "Udyam registration number verified." };
 }

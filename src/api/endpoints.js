@@ -94,9 +94,10 @@ export const verifyPhoneOtp = (verificationId, otp) =>
   request(`${VENDOR}/phone-verification/verify-otp`, { verification_id: verificationId, otp });
 export const getPhoneVerificationStatus = (verificationId) =>
   request(`${VENDOR}/phone-verification/status?id=${encodeURIComponent(verificationId)}`);
-/* A PAN, GSTIN or Aadhaar number checked by the verification service: { verified, message, fill, hidden, masked }. */
-export const verifyIdentity = (type, value) =>
-  request("/verification", { type, value });
+/* A PAN, GSTIN or Aadhaar number checked by the verification service: { verified, message, fill, hidden, masked }.
+   UDYAM and BANK answer { verified, message } only; `context` is the form's other values the server compares with the record. */
+export const verifyIdentity = (type, value, context) =>
+  request("/verification", { type, value, ...(context && { context }) });
 export const lookupPincode = (pin) => request(`${VENDOR}/pincode?pin=${encodeURIComponent(pin)}`);
 export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payload);
 // A customer request's supporting documents: SAP's document types (DMS category C67), the

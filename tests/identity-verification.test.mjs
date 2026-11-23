@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { mask, verificationRequest, verificationResult } from "../server/services/identity-verification.mjs";
+import { mask, namesAgree, verificationRequest, verificationResult } from "../server/services/identity-verification.mjs";
 import { callVerification, serviceUrl } from "../server/integrations/identity-verification.mjs";
 import { submitVendorRequest, verifyIdentity } from "../server/controllers/vendor-request.controller.mjs";
+import { checkNewRequest } from "../server/integrations/vendor-checks.mjs";
 /* The customer type's mandatory card (2026-11-17: an Individual's Aadhaar card D02, an Organization's PAN card D01), so a
    request is refused for what each test checks, not for a missing document. */
 const IDENTITY_CARDS = { D01: [{ name: "pan.pdf", size: 10 }], D02: [{ name: "aadhaar.pdf", size: 10 }] };
@@ -90,7 +91,7 @@ test("the request: one check by its service name, the number normalized, a malfo
   assert.deepEqual(refused("PAN", "ABCDE12345"), [400, "Enter a valid PAN, e.g. ABCDE1234F before verifying."]);
   assert.deepEqual(refused("GSTIN", "29AQAPP7250M1Z"), [400, "Enter a valid 15-character GSTIN before verifying."]);
   assert.deepEqual(refused("AADHAAR", "123456789012"), [400, "Enter a valid 12-digit Aadhaar number before verifying."]);
-  assert.deepEqual(refused("VOTER", "X"), [400, 'Unknown verification "VOTER": use PAN, GSTIN, AADHAAR or DEMAT.']);
+  assert.deepEqual(refused("VOTER", "X"), [400, 'Unknown verification "VOTER": use PAN, GSTIN, AADHAAR, DEMAT, UDYAM or BANK.']);
 });
 
 test("a mask keeps each word's first character only", () => {
@@ -152,7 +153,7 @@ const phoneVerified = async (values) => (await sendPhoneCode(`${values.vendorPho
 function sandbox(answers) {
   const dir = mkdtempSync(join(tmpdir(), "verification-"));
   const file = join(dir, "verification-services.json");
-  writeFileSync(file, JSON.stringify({ PAN: "https://tpi.test/api/pan/verify", GSTIN: "https://tpi.test/api/gstin/verify", AADHAAR: "https://tpi.test/api/aadhaar/verify" }));
+  writeFileSync(file, JSON.stringify({ PAN: "https://tpi.test/api/pan/verify", GSTIN: "https://tpi.test/api/gstin/verify", AADHAAR: "https://tpi.test/api/aadhaar/verify", UDYAM: "https://tpi.test/api/v1/verify/udyam", BANK: "https://tpi.test/api/v1/verify/bank-account" }));
   const sent = [];
   const realFetch = globalThis.fetch;
   const before = process.env.VERIFICATION_SERVICES_CONFIG;
@@ -398,4 +399,247 @@ test("DEMAT: found with that Demat ID fills only the DP ID, BO ID and depository
   );
   for (const answer of [null, { status: 503, body: { error: "down" } }, ok({ unexpected: true })])
     assert.throws(() => verificationResult("DEMAT", "IN12345698171827", answer), (e) => e.status === 502 && /demat service did not answer/.test(e.message));
+});
+
+/* The Udyam and bank account services (POST { udyam_number } / { account_number }), as they answered on
+   2026-11-23 (the records cut to the fields LAS reads, plus the ones it must not pass on). */
+const BANK_RECORD = {
+  ifsc: "HDFC0000123",
+  account_number: "50200012345678",
+  account_type: "CURRENT",
+  account_status: "ACTIVE",
+  account_holder_name: "Tarang Capital Holdings Pvt Ltd",
+  holder_pan: "AAKCT1234Q",
+  bank_name: "HDFC Bank Ltd",
+  branch_name: "Nariman Point, Mumbai",
+  verification_status: "VERIFIED",
+  bank_response: "Verified",
+};
+const UDYAM_RECORD = {
+  udyam_number: "UDYAM-MH-00-0000001",
+  registration_status: "ACTIVE",
+  enterprise_name: "Sunrise Engineering Works",
+  pan: "AAAAA1234A",
+  organisation_type: "PROPRIETORSHIP",
+  enterprise_type: "MICRO",
+  email: "sunrise@example.com",
+  mobile: "9876543210",
+  address_line1: "12 Industrial Estate",
+  city: "Mumbai",
+  state: "Maharashtra",
+  pincode: "400001",
+};
+const recordsBody = (service, records, over = {}) => ({
+  service,
+  verified: records.length > 0,
+  message: "ok",
+  found: records.length > 0,
+  record_count: records.length,
+  records,
+  truncated: false,
+  checked_at: "2026-11-23T10:00:00.000Z",
+  ...over,
+});
+const bankBody = (records = [BANK_RECORD], over) => recordsBody("bank_account", records, over);
+const udyamBody = (records = [UDYAM_RECORD], over) => recordsBody("udyam", records, over);
+const BANK_CONTEXT = { ifsc: "HDFC0000123", accountHolderName: "Tarang Capital Holdings Private Limited", pan: "AAKCT1234Q" };
+
+test("UDYAM and BANK: asked by udyam_number / account_number, normalized (spaces out and capitals; digits only), a malformed one refused before anything is sent", () => {
+  assert.deepEqual(verificationRequest("udyam", " udyam-mh-00 -0000001 "), { type: "UDYAM", number: "UDYAM-MH-00-0000001", body: { udyam_number: "UDYAM-MH-00-0000001" } });
+  assert.deepEqual(verificationRequest("BANK", " 5020 0012-3456 78 "), { type: "BANK", number: "50200012345678", body: { account_number: "50200012345678" } });
+  const refused = (t, v) => {
+    try {
+      verificationRequest(t, v);
+    } catch (e) {
+      return [e.status, e.message];
+    }
+  };
+  assert.deepEqual(refused("UDYAM", "UDYAM-MH-00-000001"), [400, "Enter a valid Udyam registration number, e.g. UDYAM-MH-12-1234567 before verifying."]);
+  assert.equal(refused("UDYAM", "MH-00-0000001")[0], 400);
+  assert.deepEqual(refused("BANK", "12345"), [400, "Enter a valid 6–17 digit account number before verifying."]);
+  assert.equal(refused("BANK", "123456789012345678")[0], 400, "18 digits");
+  assert.equal(refused("BANK", "")[0], 400);
+});
+
+test("namesAgree: PVT = PRIVATE, LTD = LIMITED, M/S and punctuation ignored; equal, one inside the other, or half the significant words shared", () => {
+  assert.equal(namesAgree("M/s. Tarang Capital Holdings Pvt. Ltd.", "TARANG CAPITAL HOLDINGS PRIVATE LIMITED"), true);
+  assert.equal(namesAgree("Tarang Capital", "Tarang Capital Holdings Pvt Ltd"), true, "one inside the other");
+  assert.equal(namesAgree("Tarang Holdings", "Tarang Capital Holdings Pvt Ltd"), true, "two of the three significant words");
+  assert.equal(namesAgree("Sharma Rajesh Kumar", "Rajesh Sharma"), true, "more than half of the words, in another order");
+  assert.equal(namesAgree("Acme Foo Pvt Ltd", "Zeta Bar Private Limited"), false, "sharing only PRIVATE LIMITED is not a match");
+  assert.equal(namesAgree("Tarang Capital", "Tarang Holdings Services Pvt Ltd"), false, "one of three");
+  assert.equal(namesAgree("", "Tarang"), false);
+  assert.equal(namesAgree("Tarang", ""), false);
+});
+
+test("BANK verified: an ACTIVE record of that account whose IFSC, holder name (tolerantly) and PAN agree; only verified and a message are given", () => {
+  const r = verificationResult("BANK", "50200012345678", ok(bankBody()), BANK_CONTEXT);
+  assert.deepEqual(r, { type: "BANK", number: "50200012345678", verified: true, message: "Bank account verified." });
+  // The record's details never reach the screen, verified or not.
+  for (const result of [r, verificationResult("BANK", "50200012345678", ok(bankBody()), { ...BANK_CONTEXT, accountHolderName: "Someone Else" })]) {
+    const shown = JSON.stringify(result);
+    for (const secret of ["Tarang", "AAKCT1234Q", "HDFC0000123", "Nariman", "CURRENT", "records", "fill"]) assert.equal(shown.includes(secret), false, secret);
+  }
+  // The status in any case; the IFSC and PAN in any case.
+  assert.equal(verificationResult("BANK", "50200012345678", ok(bankBody([{ ...BANK_RECORD, account_status: "active", ifsc: "hdfc0000123" }])), { ...BANK_CONTEXT, pan: "aakct1234q" }).verified, true);
+  // The record asked for is picked out of several.
+  assert.equal(verificationResult("BANK", "50200012345678", ok(bankBody([{ ...BANK_RECORD, account_number: "999999999999" }, BANK_RECORD])), BANK_CONTEXT).verified, true);
+  // A PAN on either side missing: nothing to compare.
+  assert.equal(verificationResult("BANK", "50200012345678", ok(bankBody([{ ...BANK_RECORD, holder_pan: "" }])), BANK_CONTEXT).verified, true);
+  assert.equal(verificationResult("BANK", "50200012345678", ok(bankBody()), { ...BANK_CONTEXT, pan: "" }).verified, true);
+});
+
+test("BANK not verified: no record, another account's, not found, not verified, inactive, IFSC, holder name or PAN not matching; the record is never quoted", () => {
+  const no = (answer, context = BANK_CONTEXT) => verificationResult("BANK", "50200012345678", answer, context);
+  const refusal = (message) => ({ type: "BANK", number: "50200012345678", verified: false, message });
+  assert.deepEqual(no(ok(bankBody([]))), refusal("No record was found for this bank account."));
+  assert.deepEqual(no(ok(bankBody([{ ...BANK_RECORD, account_number: "999999999999" }]))), refusal("No record was found for this bank account."), "a record of another account");
+  assert.deepEqual(no(ok(bankBody([BANK_RECORD], { found: false }))), refusal("No record was found for this bank account."), "found false");
+  assert.deepEqual(no(ok(bankBody([BANK_RECORD], { verified: false }))), refusal("No record was found for this bank account."), "verified false");
+  assert.deepEqual(no(ok(bankBody([{ ...BANK_RECORD, account_status: "CLOSED" }]))), refusal("This bank account is not active."));
+  assert.deepEqual(no(ok(bankBody([{ ...BANK_RECORD, account_status: undefined }]))), refusal("This bank account is not active."));
+  assert.deepEqual(no(ok(bankBody()), { ...BANK_CONTEXT, ifsc: "HDFC0009999" }), refusal("The IFSC code does not match the bank's record."));
+  assert.deepEqual(no(ok(bankBody()), { ...BANK_CONTEXT, accountHolderName: "Sunrise Engineering Works" }), refusal("The account holder name does not match the bank's record."));
+  assert.deepEqual(no(ok(bankBody()), { ...BANK_CONTEXT, pan: "ABCDE1234F" }), refusal("The PAN on this bank account does not match the customer's PAN."));
+  // The IFSC and the holder name must be entered to verify at all; no context at all is the same.
+  const asked = refusal("Enter the IFSC code and the account holder name, then verify the account.");
+  assert.deepEqual(no(ok(bankBody()), { ...BANK_CONTEXT, ifsc: "" }), asked);
+  assert.deepEqual(no(ok(bankBody()), { ...BANK_CONTEXT, accountHolderName: "  " }), asked);
+  assert.deepEqual(no(ok(bankBody()), {}), asked);
+  assert.deepEqual(no(ok(bankBody()), null), asked);
+});
+
+test("BANK: a refusal with its reason is passed on (4xx); no answer, a 5xx or a body that is not the service's: 502, so the check fails closed", () => {
+  assert.throws(
+    () => verificationResult("BANK", "50200012345678", { status: 400, body: { error: "account_number must be 6 to 17 digits" } }, BANK_CONTEXT),
+    (e) => e.status === 400 && e.message === "The bank account number could not be verified: account_number must be 6 to 17 digits",
+  );
+  for (const answer of [null, { status: 503, body: { error: "down" } }, { status: 500, body: {} }, ok({ unexpected: true }), ok({ found: true, records: [BANK_RECORD] })])
+    assert.throws(() => verificationResult("BANK", "50200012345678", answer, BANK_CONTEXT), (e) => e.status === 502 && /bank account number could not be verified right now/.test(e.message));
+});
+
+test("UDYAM: verified for an ACTIVE record of that number whose PAN, when both are given, is the customer's; only verified and a message are given", () => {
+  const udyam = (answer, context = { pan: "AAAAA1234A" }) => verificationResult("UDYAM", "UDYAM-MH-00-0000001", answer, context);
+  const refusal = (message) => ({ type: "UDYAM", number: "UDYAM-MH-00-0000001", verified: false, message });
+  const r = udyam(ok(udyamBody()));
+  assert.deepEqual(r, { type: "UDYAM", number: "UDYAM-MH-00-0000001", verified: true, message: "Udyam registration number verified." });
+  for (const secret of ["Sunrise", "AAAAA1234A", "MICRO", "Mumbai", "sunrise@example.com", "9876543210", "records", "fill"]) assert.equal(JSON.stringify(r).includes(secret), false, secret);
+  // The record's number as the service writes it (lower case), the status in any case, a PAN in any case.
+  assert.equal(udyam(ok(udyamBody([{ ...UDYAM_RECORD, udyam_number: "udyam-mh-00-0000001", registration_status: "Active" }])), { pan: "aaaaa1234a" }).verified, true);
+  // No PAN on either side: nothing to compare.
+  assert.equal(udyam(ok(udyamBody()), {}).verified, true);
+  assert.equal(udyam(ok(udyamBody()), null).verified, true);
+  assert.equal(udyam(ok(udyamBody([{ ...UDYAM_RECORD, pan: "" }]))).verified, true);
+  assert.deepEqual(udyam(ok(udyamBody()), { pan: "ABCDE1234F" }), refusal("The PAN on this Udyam registration does not match the customer's PAN."));
+  assert.deepEqual(udyam(ok(udyamBody([{ ...UDYAM_RECORD, registration_status: "CANCELLED" }]))), refusal("This Udyam registration is not active."));
+  assert.deepEqual(udyam(ok(udyamBody([]))), refusal("No record was found for this Udyam registration number."));
+  assert.deepEqual(udyam(ok(udyamBody([{ ...UDYAM_RECORD, udyam_number: "UDYAM-MH-00-0000002" }]))), refusal("No record was found for this Udyam registration number."));
+  assert.deepEqual(udyam(ok(udyamBody([UDYAM_RECORD], { found: false }))), refusal("No record was found for this Udyam registration number."));
+  assert.deepEqual(udyam(ok(udyamBody([UDYAM_RECORD], { verified: false }))), refusal("No record was found for this Udyam registration number."));
+  assert.throws(
+    () => udyam({ status: 404, body: { message: "Udyam number not recognised" } }),
+    (e) => e.status === 400 && /could not be verified: Udyam number not recognised/.test(e.message),
+  );
+  for (const answer of [null, { status: 502, body: {} }, ok({ nothing: 1 })]) assert.throws(() => udyam(answer), (e) => e.status === 502);
+});
+
+test("POST /api/verification BANK / UDYAM: the number reaches the service as its field, the context stays on the server, and only verified and a message come back", async () => {
+  const s = sandbox((url) => ({ body: url.endsWith("/bank-account") ? bankBody() : udyamBody() }));
+  try {
+    const a = reply();
+    await verifyIdentity({ req: bodyReq({ type: "BANK", value: "5020 0012 345678", context: BANK_CONTEXT }), res: a.res });
+    assert.equal(a.out.status, 200);
+    assert.deepEqual(a.out.body, { type: "BANK", number: "50200012345678", verified: true, message: "Bank account verified." });
+    assert.deepEqual(s.sent.at(-1), { url: "https://tpi.test/api/v1/verify/bank-account", method: "POST", body: { account_number: "50200012345678" } });
+    // The context is compared here, never sent on: a holder name that does not match is not verified.
+    const b = reply();
+    await verifyIdentity({ req: bodyReq({ type: "BANK", value: "50200012345678", context: { ...BANK_CONTEXT, accountHolderName: "Nobody" } }), res: b.res });
+    assert.deepEqual([b.out.status, b.out.body.verified, b.out.body.message], [200, false, "The account holder name does not match the bank's record."]);
+    assert.deepEqual(Object.keys(s.sent.at(-1).body), ["account_number"]);
+    const c = reply();
+    await verifyIdentity({ req: bodyReq({ type: "udyam", value: "udyam-mh-00-0000001", context: { pan: "AAAAA1234A" } }), res: c.res });
+    assert.deepEqual(c.out.body, { type: "UDYAM", number: "UDYAM-MH-00-0000001", verified: true, message: "Udyam registration number verified." });
+    assert.deepEqual(s.sent.at(-1), { url: "https://tpi.test/api/v1/verify/udyam", method: "POST", body: { udyam_number: "UDYAM-MH-00-0000001" } });
+    // A malformed number never reaches the service.
+    const sentBefore = s.sent.length;
+    await assert.rejects(verifyIdentity({ req: bodyReq({ type: "BANK", value: "12", context: BANK_CONTEXT }), res: reply().res }), (e) => e.status === 400);
+    assert.equal(s.sent.length, sentBefore);
+  } finally {
+    s.restore();
+  }
+  // The service out of reach: 502, nothing verified.
+  const down = sandbox(() => null);
+  try {
+    await assert.rejects(verifyIdentity({ req: bodyReq({ type: "BANK", value: "50200012345678", context: BANK_CONTEXT }), res: reply().res }), (e) => e.status === 502);
+  } finally {
+    down.restore();
+  }
+});
+
+/* What Send request runs on the server (checkNewRequest) for a new Individual's request, valid in
+   every other way: the services it asked, in order. */
+async function newRequestChecks(values, { bank, udyam } = {}) {
+  const s = sandbox((url) =>
+    url.includes("/email-verification/")
+      ? { body: { status: "verified", email: "maker@example.com" } }
+      : url.includes("/aadhaar/")
+        ? { body: { verified: true, data: { name: "Test Person 1", birth_date: "14-05-1990" } } }
+        : url.endsWith("/bank-account")
+          ? { body: bank ?? bankBody([{ ...BANK_RECORD, account_number: "123456789012", account_holder_name: "Test Person 1", holder_pan: "ABCDE1234F", ifsc: "HDFC0001234" }]) }
+          : url.endsWith("/udyam")
+            ? { body: udyam ?? udyamBody([{ ...UDYAM_RECORD, pan: "ABCDE1234F" }]) }
+            : { body: PAN_OK },
+  );
+  try {
+    await checkNewRequest({ values, verificationId: "v1", phoneVerificationId: await phoneVerified(values) });
+    return s.sent.map((x) => new URL(x.url).pathname.split("/").pop());
+  } finally {
+    s.restore();
+  }
+}
+const NO_BANK = { accountNumber: "", accountHolderName: "", ifsc: "", bankName: "", branchName: "" };
+
+test("Send request: a bank account number that is entered must verify (422); a blank one is never checked", async () => {
+  // Entered and verified: checked, with the IFSC, holder name and PAN of the request.
+  assert.deepEqual((await newRequestChecks(INDIVIDUAL)).slice(-1), ["bank-account"]);
+  // Entered but not verified, whatever the reason: refused, with the reason.
+  await assert.rejects(
+    newRequestChecks(INDIVIDUAL, { bank: bankBody([]) }),
+    (e) => e.status === 422 && e.message === "The bank account could not be verified: No record was found for this bank account.",
+  );
+  await assert.rejects(
+    newRequestChecks(INDIVIDUAL, { bank: bankBody([{ ...BANK_RECORD, account_number: "123456789012", account_status: "CLOSED" }]) }),
+    (e) => e.status === 422 && /This bank account is not active/.test(e.message),
+  );
+  await assert.rejects(newRequestChecks({ ...INDIVIDUAL, ifsc: "HDFC0009999" }), (e) => e.status === 422 && /IFSC code does not match/.test(e.message));
+  await assert.rejects(newRequestChecks({ ...INDIVIDUAL, accountHolderName: "Somebody Else" }), (e) => e.status === 422 && /account holder name does not match/.test(e.message));
+  // Blank (or only spaces): the bank service is not even asked, and the request passes as it did.
+  for (const blank of ["", "   "]) {
+    const asked = await newRequestChecks({ ...INDIVIDUAL, ...NO_BANK, accountNumber: blank });
+    assert.equal(asked.includes("bank-account"), false);
+    assert.equal(asked.includes("udyam"), false);
+  }
+});
+
+test("Send request: a Udyam number that is entered (MSME status Registered) must verify (422); a blank one, or one while not Registered, is never checked", async () => {
+  const registered = { ...INDIVIDUAL, ...NO_BANK, msmeStatus: "Registered", cin: "", udyamNumber: "UDYAM-MH-00-0000001" };
+  assert.deepEqual((await newRequestChecks(registered)).slice(-1), ["udyam"]);
+  await assert.rejects(
+    newRequestChecks(registered, { udyam: udyamBody([]) }),
+    (e) => e.status === 422 && e.message === "The Udyam registration number could not be verified: No record was found for this Udyam registration number.",
+  );
+  await assert.rejects(
+    newRequestChecks(registered, { udyam: udyamBody([{ ...UDYAM_RECORD, pan: "AAAAA1234A" }]) }),
+    (e) => e.status === 422 && /does not match the customer's PAN/.test(e.message),
+  );
+  // Blank: not checked (its own rule, required while Registered, is the form's and unchanged).
+  assert.equal((await newRequestChecks({ ...registered, udyamNumber: "" })).includes("udyam"), false);
+  // Not Registered: a number left in the field is not checked.
+  assert.equal((await newRequestChecks({ ...registered, msmeStatus: "Not registered", cin: "U12345MH2014PTC123456" })).includes("udyam"), false);
+  // The shared rules are as they were: neither is mandatory by this check, Udyam is required only while Registered.
+  const { validateVendorRequest } = await import("../server/services/vendor-request-rules.mjs");
+  const blank = { ...INDIVIDUAL, ...NO_BANK };
+  for (const name of ["accountNumber", "accountHolderName", "ifsc", "bankName", "branchName"]) assert.equal(validateVendorRequest(blank)[name], undefined, name);
+  assert.equal(validateVendorRequest({ ...blank, msmeStatus: "Registered", udyamNumber: "" }).udyamNumber, "Udyam registration number is required");
+  assert.equal(validateVendorRequest({ ...blank, msmeStatus: "Not registered", udyamNumber: "" }).udyamNumber, undefined);
 });

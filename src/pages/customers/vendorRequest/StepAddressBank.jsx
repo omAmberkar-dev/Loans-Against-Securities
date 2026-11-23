@@ -1,6 +1,6 @@
 /*
  * Steps 2 and 3 of Request customer account: the registered address, then the bank details
- * and supporting documents. (The CIN and the demat account details are on step 1, with the
+ * (the account number has a Verify) and supporting documents. (The CIN and the demat account details are on step 1, with the
  * customer information: StepVendor.jsx.)
  */
 import React, { useRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
   documentProblem,
 } from "../../../../server/services/vendor-request-rules.mjs";
 import { AutocompleteField, SelectField, Section, TextField } from "./controls.jsx";
+import { VerifyAction, checkHint } from "./StepVendor.jsx";
 import { newKey, shownEntries } from "../CustomerDocuments.jsx";
 import { formatFileSize } from "./formatters.js";
 import { pincodeStatusHint, usePincodeAutofill } from "./usePincodeAutofill.js";
@@ -64,7 +65,9 @@ export function AddressDetails({ form, ids }) {
   );
 }
 
-function BankDetails({ form }) {
+/* `ids`: the identity checks (useIdentityChecks); the Verify beside the account number checks it
+   with the IFSC, holder name and PAN entered (human, 2026-11-23). */
+function BankDetails({ form, ids }) {
   const [showConfirm, setShowConfirm] = useState(false);
   return (
     <Section title="Bank details" subtitle="Optional now. The customer’s bank account is needed before a drawdown is requested." grid="vr-bank-grid">
@@ -89,6 +92,8 @@ function BankDetails({ form }) {
         maxLength={17}
         autoComplete="off"
         spellCheck={false}
+        hint={checkHint(ids, "BANK", "If entered, verify it with the IFSC code and holder name above.")}
+        action={<VerifyAction ids={ids} type="BANK" label="account number" value={form.values.accountNumber} />}
       />
       <TextField
         form={form}
@@ -297,10 +302,10 @@ function SupportingDocuments({ docs, missing = [] }) {
   );
 }
 
-export function BankStep({ form, docs, missing }) {
+export function BankStep({ form, ids, docs, missing }) {
   return (
     <>
-      <BankDetails form={form} />
+      <BankDetails form={form} ids={ids} />
       <SupportingDocuments docs={docs} missing={missing} />
     </>
   );

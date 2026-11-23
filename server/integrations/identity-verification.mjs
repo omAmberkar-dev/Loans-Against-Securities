@@ -1,7 +1,7 @@
 /*
  * The call to the identity-verification service (services/identity-verification.mjs). Its
  * URLs are config/verification-services.json, one per check ({ "PAN": "<url>", "GSTIN":
- * "<url>", "AADHAAR": "<url>" }), read on every call so a change to the file applies at once,
+ * "<url>", "AADHAAR": "<url>", "DEMAT", "UDYAM" and "BANK" likewise), read on every call so a change to the file applies at once,
  * without a restart. VERIFICATION_SERVICES_CONFIG names another file instead.
  *
  * Resolves to { status, body }, or to null when the service could not be reached or did not
