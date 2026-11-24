@@ -28,7 +28,6 @@ import {
 import { actOnPortalApplication, getPortalApplications, runCommand } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
-import "./sourceLegend.css";
 import {
   RejectDialog,
   ReturnDialog,
@@ -811,10 +810,10 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                                   type="button"
                                   className="cq-identity table-link"
                                   aria-label={`Open ${r.name}`}
-                                  title={`View full details for ${r.name}`}
+                                  title={r.isPortal ? "Onboarded via Customer Portal" : "Onboarded via LAS Central"}
                                   onClick={() => setOpen(r.id)}
                                 >
-                                  <span className="cq-avatar" title={r.isPortal ? "Applied on the customer portal" : "Entered in LAS"}>
+                                  <span className="cq-avatar" title={r.isPortal ? "Onboarded via Customer Portal" : "Onboarded via LAS Central"}>
                                     {r.isPortal ? <Globe aria-hidden="true" /> : <Building2 aria-hidden="true" />}
                                   </span>
                                   <span>{r.name}</span>

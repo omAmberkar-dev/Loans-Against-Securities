@@ -2,7 +2,7 @@
  * Overview: portfolio totals, work queues and asset mix.
  */
 import React from "react";
-import { ArrowRight, Gauge, ShieldCheck, TrendingUp, WalletCards } from "lucide-react";
+import { ArrowRight, Gauge, Handshake, TrendingUp, WalletCards } from "lucide-react";
 import { Panel } from "../components/Panel.jsx";
 import { KpiCard, stat } from "../components/StatCard.jsx";
 import { Table } from "../components/Table.jsx";
@@ -100,7 +100,7 @@ export function OverviewPage() {
               ? `${pledged.lines} securities across ${pledged.facilities} ${pledged.facilities === 1 ? "facility" : "facilities"}${marketValue ? "" : " · at sanction value"}`
               : "No collateral pledged yet"
           }
-          icon={ShieldCheck}
+          icon={Handshake}
           tone="green"
           onClick={() => go("collateralmaster")}
         />

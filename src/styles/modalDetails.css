@@ -165,6 +165,11 @@
 .overlay .modal.modal.modal .record-body > .detail-section + .detail-section {
   margin-top: 0;
 }
+/* Sections laid out in a grid (the TRM deal tabs): the grid's own gap spaces the rows, and a section never
+   steps down by the stacked-group margin, so the headings of one row share a line. */
+.overlay .modal.modal.modal .ftr-sec > .detail-section {
+  margin-top: 0;
+}
 .overlay .modal.modal.modal .details-grid dt,
 .overlay .modal.modal.modal .detail-strip dt {
   margin: 0 0 4px;

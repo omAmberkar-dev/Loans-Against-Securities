@@ -225,10 +225,11 @@ const Conclusion = ({ c, mic }) => (
  *  Trading Data tab. */
 function Structure({ deal, classic }) {
   const { conclusion: c, partner, securities: s } = structureOf(deal);
+  /* One grid of boxes in DOM order, two to a row: each row is as tall as its taller box and the boxes'
+     headings share a line (human, 2026-11-24). Partner and Flow Type, which have no heading, span the top. */
   return (
     <div className="ftr-sec">
-      <div className="ftr-sec-col">
-      <div>
+      <div className="ftr-sec-wide">
         <Row label="Partner">
           <Partner partner={partner} />
         </Row>
@@ -236,14 +237,25 @@ function Structure({ deal, classic }) {
           <Code value={s.flowType} />
         </Row>
       </div>
-        <Box title="Position">
-          <Row label="Securities Account">
-            <Code value={s.account} />
-          </Row>
-          <Row label="General Valuation Class">
-            <V wide>{s.valuationClass}</V>
-          </Row>
-        </Box>
+      <Box title="Position">
+        <Row label="Securities Account">
+          <Code value={s.account} />
+        </Row>
+        <Row label="General Valuation Class">
+          <V wide>{s.valuationClass}</V>
+        </Row>
+      </Box>
+      <Box title="Date Details">
+        <Row label="Position Value Date">
+          <V>{date(s.positionDate)}</V>
+        </Row>
+        <Row label="Calculation Date">
+          <V>{date(s.calculationDate)}</V>
+        </Row>
+        <Row label="Payment Date">
+          <V>{date(s.paymentDate)}</V>
+        </Row>
+      </Box>
       <Box title="Amounts" className="ftr-two">
         <div>
           <Row label="Number of Units">
@@ -274,30 +286,16 @@ function Structure({ deal, classic }) {
           </div>
         )}
       </Box>
-      </div>
-      <div className="ftr-sec-col">
-        <Box title="Date Details">
-          <Row label="Position Value Date">
-            <V>{date(s.positionDate)}</V>
-          </Row>
-          <Row label="Calculation Date">
-            <V>{date(s.calculationDate)}</V>
-          </Row>
-          <Row label="Payment Date">
-            <V>{date(s.paymentDate)}</V>
-          </Row>
-        </Box>
-        {!classic && (
-          <>
-            <Box title="Trading Data">
-              <Row label="Exchange">
-                <V wide>{s.exchange}</V>
-              </Row>
-            </Box>
-            <Conclusion c={c} />
-          </>
-        )}
-      </div>
+      {!classic && (
+        <>
+          <Box title="Trading Data">
+            <Row label="Exchange">
+              <V wide>{s.exchange}</V>
+            </Row>
+          </Box>
+          <Conclusion c={c} />
+        </>
+      )}
     </div>
   );
 }

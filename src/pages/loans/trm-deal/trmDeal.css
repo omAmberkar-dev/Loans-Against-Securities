@@ -266,13 +266,14 @@
 .ftr-sec {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+  gap: 8px 10px;
+  align-items: stretch;
 }
-.ftr-sec-col {
-  display: grid;
-  gap: 8px;
+.ftr-sec > * {
   min-width: 0;
+}
+.ftr-sec-wide {
+  grid-column: 1 / -1;
 }
 .ftr-sec .ftr-two > div {
   display: block;
