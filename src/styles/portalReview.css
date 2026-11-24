@@ -34,7 +34,7 @@
   font-variant-numeric: tabular-nums;
 }
 .prv-table td.mono {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-sans);
 }
 .prv-table tr.changed td.requested {
   font-weight: 700;

@@ -338,6 +338,15 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t017_o4/srvd_a2x/sap/zapi_fs_las_web_t017_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T017_O4 (OData V4) - entity set LasCustomerDocument, key RequestID (the T009 request) + DocNumber (the DMS document): its DocVersion, DocCategory C67, DocType D01..D06 and file details. Written after Send request, one row per uploaded file; PATCH and DELETE carry the row's @odata.etag as If-Match"
     },
+    "lasKeyInd": {
+      "table": "ZFS_LAS_WEB_T023 (LasKeyIndividual: the key individuals, the partners, directors, co-parceners or trustees, of a customer request)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t023_o/srvd_a2x/sap/zfs_sd_laskeyind/0001",
+      "description": "ZFS_SD_LASKEYIND through the binding ZAPI_FS_LAS_WEB_T023_O (no 4; OData V4) - entity set LasKeyIndividual, key RequestID (the T009 request) + RowNo (NUMC 2: SAP answers it without the leading zero, '1'); Pan, PersonName, Aadhaar (masked only), Mobile, AddressLine1-3, District, City, StateName, PinCode, PanVerified (X, written by LAS from its own signed proof), PanVerifiedDate/Time and the Created*/Changed* stamps LAS writes itself. A list is replaced by deleting its rows by key and creating the new ones (delete with If-Match works, tested 2026-11-24). docs/abap/ZFS_LAS_WEB-key-individuals-and-holder.md"
+    },
     "lasDms": {
       "table": "SAP DMS (DRAW and its originals, document type TRM). No LAS table.",
       "kind": "odata",

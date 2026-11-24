@@ -17,7 +17,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { sapService } from "../integrations/sap/customer.mjs";
+import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { customerDocuments, documentsOfPartner } from "../integrations/sap/customer-documents.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { UPLOAD_BODY_LIMIT, viewMode } from "../services/customer-document-rules.mjs";
@@ -27,6 +27,8 @@ const services = () => ({
   dms: sapService("lasDms"),
   docTypes: sapService("lasDocTypes"),
   requests: sapService("lasWeb"),
+  // The key individuals, for the checklist and a holder's check; without the service the checklist has no people.
+  keyIndividuals: optionalSapService("lasKeyInd"),
 });
 
 const mayChange = (user) => {
@@ -45,6 +47,13 @@ export async function getCustomerDocumentTypes({ res }) {
 export async function getCustomerDocuments({ res, url }) {
   const requestId = (url.searchParams.get("requestId") || "").trim();
   return sendJson(res, 200, { records: await customerDocuments.list(services(), requestId) });
+}
+
+/* GET /api/customer-documents/checklist?requestId= — { checklist, records }: the documents asked of this customer by what it
+   legally is, grouped by holder (the entity, each key individual, the signatory, banking), what each holds and what is missing
+   (services/document-checklist.mjs); the records carry each file's type id and holder. */
+export async function getCustomerDocumentChecklist({ res, url }) {
+  return sendJson(res, 200, await customerDocuments.checklistOf(services(), (url.searchParams.get("requestId") || "").trim()));
 }
 
 /* GET /api/customer-documents/of-partner?partner= — { types, documents }: what the customer provided at

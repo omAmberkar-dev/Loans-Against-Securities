@@ -49,6 +49,7 @@ import {
 } from "../controllers/sap-lookup.controller.mjs";
 import { getCustomerReadiness, postCompleteCustomerDetails, postCustomerDetailsNeeded } from "../controllers/customer-readiness.controller.mjs";
 import {
+  getCustomerDocumentChecklist,
   getCustomerDocumentContent,
   getCustomerDocumentTypes,
   getCustomerDocuments,
@@ -57,6 +58,7 @@ import {
   postCustomerDocumentReplace,
   postCustomerDocumentUpload,
 } from "../controllers/customer-document.controller.mjs";
+import { getKeyIndividuals } from "../controllers/key-individuals.controller.mjs";
 import { getScenario, getState } from "../controllers/workspace.controller.mjs";
 import { getSanctionDocumentContent, getSanctionDocuments } from "../controllers/sanction-document.controller.mjs";
 import { getClosureCheck, getClosureReady } from "../controllers/closure.controller.mjs";
@@ -97,8 +99,11 @@ export const sapRoutes = [
   { method: "GET", path: "/api/sap/collateral-master", handler: getCollateralMaster },
   // A customer request's supporting documents: files in SAP DMS, linked in ZFS_LAS_WEB_T017
   // (customer-document.controller.mjs). Read by any signed-in user; changed by a maker only.
+  // A customer request's key individuals (partners, directors, ...), read from SAP ZFS_LAS_WEB_T023.
+  { method: "GET", path: "/api/key-individuals", handler: getKeyIndividuals },
   { method: "GET", path: "/api/customer-documents/types", handler: getCustomerDocumentTypes },
   { method: "GET", path: "/api/customer-documents", handler: getCustomerDocuments },
+  { method: "GET", path: "/api/customer-documents/checklist", handler: getCustomerDocumentChecklist },
   { method: "GET", path: "/api/customer-documents/of-partner", handler: getPartnerDocuments },
   // A customer's Demat / Bank details before a sanction or a drawdown, and the maker's update of them in T009.
   { method: "GET", path: "/api/customers/readiness", handler: getCustomerReadiness },

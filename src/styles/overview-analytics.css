@@ -298,3 +298,448 @@
   stroke: var(--divider, #e5e7eb);
   stroke-dasharray: 3 4;
 }
+
+/* Operations charts (the LAS Operations Dashboard v2 design): segmented bar rows, the sanctions chart, the watchlist */
+.oa-full {
+  margin-bottom: var(--space-6);
+}
+.op-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  display: grid;
+  gap: 7px;
+}
+.oa-grid-2 .op-rows {
+  flex: 1;
+  align-content: space-evenly;
+}
+.op-rows li {
+  display: grid;
+  grid-template-columns: minmax(64px, 108px) minmax(0, 1fr) minmax(58px, 84px);
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm, 12px);
+}
+.op-label {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op-track {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  background: var(--chart-track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.op-track i {
+  display: block;
+  height: 100%;
+}
+.op-value {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.op-value small {
+  display: block;
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-size: var(--text-sm, 12px);
+}
+.op-chart {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+}
+.op-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.op-legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 6px;
+  font-size: var(--text-sm, 12px);
+  color: var(--text-secondary);
+}
+.op-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.op-gridline {
+  stroke: var(--chart-track);
+}
+.op-base {
+  stroke: var(--status-neutral-border, var(--chart-track));
+}
+.op-axis {
+  fill: var(--text-primary);
+  font-size: 9px;
+}
+.op-x {
+  fill: var(--text-primary);
+}
+.op-val {
+  fill: var(--text-primary);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+}
+.op-seg {
+  display: flex;
+  gap: 4px;
+}
+.op-seg button {
+  border: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: var(--text-sm, 12px);
+  cursor: pointer;
+}
+.op-seg button.on {
+  background: var(--text-primary);
+  color: var(--surface, #fff);
+}
+.op-table-wrap {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-4);
+}
+.op-table {
+  width: 100%;
+  font-size: var(--text-sm, 12px);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.op-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--divider);
+  white-space: nowrap;
+}
+.op-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--divider);
+  white-space: nowrap;
+}
+.op-table td.warn {
+  color: var(--status-warning);
+  font-weight: 600;
+}
+.op-table td.bad {
+  color: var(--status-error);
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .op-rows li {
+    grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) 84px;
+  }
+}
+
+/* Compact layout: three charts across, then the sanctions chart beside the concentration bars */
+.op-grid {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  align-items: stretch;
+}
+.op-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.op-grid.wide {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.op-grid > .panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.op-grid > .panel > .panel-summary {
+  margin-top: auto;
+}
+.op-grid .op-rows {
+  flex: 1;
+  align-content: start;
+}
+.oa-full {
+  margin-bottom: var(--space-4);
+}
+@media (max-width: 1280px) {
+  .op-grid.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 960px) {
+  .op-grid.three,
+  .op-grid.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The headline sentence and the KPI strip */
+/* One line: the box is the width the sentence may use, and the type scales with it (about 150 characters). */
+.op-take-box {
+  container-type: inline-size;
+  margin: var(--space-2) 0 var(--space-5);
+}
+.op-take {
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: clamp(9px, 1.2cqw, 20px);
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.op-untyped {
+  visibility: hidden;
+}
+.op-take b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.op-caret {
+  display: inline-block;
+  width: 0;
+  height: 1.05em;
+  vertical-align: text-bottom;
+  box-shadow: 2px 0 0 var(--chart-1);
+  animation: op-blink 0.8s steps(1) infinite;
+}
+.op-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.op-kpi {
+  --tone: var(--chart-1);
+  position: relative;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface);
+  animation: op-fade 0.5s ease both;
+}
+.op-kpi.green {
+  --tone: var(--status-success);
+}
+.op-kpi.amber {
+  --tone: var(--status-warning);
+}
+.op-kpi.red {
+  --tone: var(--status-error);
+}
+.op-kpi.navy {
+  --tone: var(--dark-blue, #1b2a49);
+}
+.op-kpi.clickable {
+  cursor: pointer;
+}
+.op-kpi.clickable:hover,
+.op-kpi.clickable:focus-visible {
+  box-shadow: var(--shadow-sm);
+}
+.op-kpi-l {
+  display: block;
+  font-size: var(--text-xs, 11px);
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+.op-kpi-l small {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.op-kpi strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Motion: bars grow from their base, one after another; figures fade in behind them */
+@keyframes op-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes op-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes op-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes op-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.op-track i {
+  transform-origin: left center;
+  animation: op-grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+.op-value {
+  animation: op-fade 0.4s ease both;
+  animation-delay: calc(var(--i, 0) * 80ms + 350ms);
+}
+.op-col {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: op-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.op-fade {
+  animation: op-fade 0.4s ease both;
+  animation-delay: calc(var(--i, 0) * 60ms + 450ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-track i,
+  .op-value,
+  .op-col,
+  .op-fade,
+  .op-kpi,
+  .op-caret {
+    animation: none;
+  }
+}
+
+/* The graphs' text is black (human, 2026-11-24); white in the dark theme, where black would not be read. */
+.op-grid,
+.oa-full {
+  --op-ink: #000;
+}
+:root[data-theme="dark"] .op-grid,
+:root[data-theme="dark"] .oa-full {
+  --op-ink: var(--text-primary);
+}
+.op-label,
+.op-value,
+.op-value small,
+.op-legend,
+.op-axis,
+.op-x,
+.op-val {
+  color: var(--op-ink);
+  fill: var(--op-ink);
+}
+
+/* The KPI row: same-size cards in an unbroken drift, the figure bottom right */
+.op-carousel {
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+}
+.op-kpis {
+  --card: 168px;
+  --gap: var(--space-3);
+  display: flex;
+  width: max-content;
+  margin-bottom: 0;
+  animation: op-drift 45s linear infinite;
+}
+.op-kpi-set {
+  display: flex;
+  gap: var(--gap);
+  padding-right: var(--gap);
+}
+.op-carousel:hover .op-kpis,
+.op-carousel:focus-within .op-kpis {
+  animation-play-state: paused;
+}
+@keyframes op-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.op-kpi {
+  flex: 0 0 var(--card);
+  width: var(--card);
+  height: 78px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+}
+.op-kpi-l {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op-kpi strong {
+  margin: 0;
+  align-self: flex-end;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  line-height: 1.1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .op-carousel {
+    overflow-x: auto;
+  }
+  .op-kpis {
+    animation: none;
+  }
+  .op-kpi-set[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+/* Links from the graphs to their pages */
+.op-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.op-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--text-sm, 12px);
+}
+.op-rows li.clickable,
+.op-table tr.clickable {
+  cursor: pointer;
+}
+.op-rows li.clickable:hover .op-label,
+.op-rows li.clickable:focus-visible .op-label {
+  text-decoration: underline;
+}
+.op-rows li.clickable:focus-visible {
+  outline: 2px solid var(--chart-1);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.op-table tr.clickable:hover td {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
+}
+.op-hit {
+  cursor: pointer;
+}
+.op-hit:hover {
+  fill: var(--chart-1);
+  fill-opacity: 0.06;
+}

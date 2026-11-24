@@ -9,7 +9,7 @@
  * is enabled when the facility's Updated Max Loan Amount is below its Outstanding (Os Amt), i.e. its
  * Current LTV (outstanding ÷ market value × 100) is above the LTV allowed (human, 2026-11-19).
  */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Bell, BellOff, BellRing, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
@@ -18,6 +18,7 @@ import { SecurityClassLink } from "../CollateralMasterPage.jsx";
 import { FacilityLink } from "../loans/trm-deal/FacilityLink.jsx";
 import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import { STATUS, STATUS_LABEL, facilitiesOf } from "./limitMonitoring/model.js";
+import { clearNavFilter, peekNavFilter } from "../../utils/navFilter.js";
 
 const TONE = { action: "amber", none: "green" };
 // Facilities per page: every facility of a book this size on one page, its collaterals under it.
@@ -124,14 +125,20 @@ const matches = (f, q) =>
 /* `notices`: Map "companyCode/facilityId" → the facility's shortfall notice (Notice above). */
 export function LimitTree({ rows, onAction, notices = new Map() }) {
   const facilities = useMemo(() => facilitiesOf(rows), [rows]);
-  const [query, setQuery] = useState(""),
+  /* A filter the Overview carried here (utils/navFilter.js): a status (action / none) and a search. */
+  const preset = useRef(peekNavFilter("Limit monitoring")).current;
+  useEffect(() => {
+    if (preset) clearNavFilter("Limit monitoring");
+  }, []);
+  const [only, setOnly] = useState(preset?.status || "");
+  const [query, setQuery] = useState(preset?.search || ""),
     // Every facility starts closed, its collaterals shown on a click (human, 2026-11-15).
     [opened, setOpened] = useState(() => new Set()),
     [page, setPage] = useState(0);
   const q = query.trim().toLowerCase();
   // Facilities to act on first, then the others; each group by Facility ID.
   const shown = facilities
-    .filter((f) => matches(f, q))
+    .filter((f) => (!only || f.status === only) && matches(f, q))
     .sort((a, b) => (b.status === STATUS.action) - (a.status === STATUS.action) || String(a.facilityId).localeCompare(String(b.facilityId)));
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const current = Math.min(page, pages - 1);
@@ -164,6 +171,11 @@ export function LimitTree({ rows, onAction, notices = new Map() }) {
         <span className="table-count">
           {shown.length} facilit{shown.length === 1 ? "y" : "ies"} · {shown.reduce((t, f) => t + f.lines.length, 0)} collaterals
         </span>
+        {only && (
+          <button type="button" className="text-button" title="Show every facility again" onClick={() => (setOnly(""), setPage(0))}>
+            {STATUS_LABEL[only] || only} only ×
+          </button>
+        )}
         <button
           type="button"
           className="text-button"

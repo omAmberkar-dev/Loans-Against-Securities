@@ -55,7 +55,7 @@ export const mandatoryMessage = (missing) => {
 
 /* How many files a type takes: "Other supporting documents" (D06) up to 3, every other type 1
    (human, 2026-10-28: as the form's slots took them). */
-export const MULTI_FILE_TYPES = { D06: 3 };
+export const MULTI_FILE_TYPES = { D06: 30 };
 export const maxFiles = (code) => MULTI_FILE_TYPES[code] || 1;
 
 /* A type's name as listed; a code SAP no longer lists (a type deleted after its upload) shows as is. */

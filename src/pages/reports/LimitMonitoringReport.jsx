@@ -290,8 +290,30 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
     setLinkNote("");
     select(option, row);
   }, [result, workspace.tab]);
+  /* The Key Date and Refresh: in the heading, or, on the Limit Monitoring page once there are facilities, on the same
+     line as the four summary cards (human, 2026-11-24). */
+  const inRow = standalone && !!result && result.records.length > 0;
+  const controls = (
+    <div className="lm-controls">
+      <label className="field lm-date">
+        <span>Key Date</span>
+        <input
+          className="input"
+          type="date"
+          value={date}
+          max={today}
+          onChange={(e) => setDate(e.target.value && e.target.value <= today ? e.target.value : today)}
+          aria-label="Key Date"
+        />
+      </label>
+      <Button secondary small className="lm-refresh" onClick={() => setReads((n) => n + 1)} disabled={busy} aria-label="Refresh" tip="Refresh">
+        <RefreshCw size={14} aria-hidden="true" className={busy ? "lm-spin" : undefined} />
+      </Button>
+    </div>
+  );
   return (
     <div className="lm">
+      {!inRow && (
       <header className={"lm-head" + (standalone ? " standalone" : "")}>
         {!standalone && (
           <span className="lm-head-icon" aria-hidden="true">
@@ -306,21 +328,9 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
             </>
           )}
         </div>
-        <label className="field lm-date">
-          <span>Key Date</span>
-          <input
-            className="input"
-            type="date"
-            value={date}
-            max={today}
-            onChange={(e) => setDate(e.target.value && e.target.value <= today ? e.target.value : today)}
-            aria-label="Key Date"
-          />
-        </label>
-        <Button secondary small className="lm-refresh" onClick={() => setReads((n) => n + 1)} disabled={busy} aria-label="Refresh" tip="Refresh">
-          <RefreshCw size={14} aria-hidden="true" className={busy ? "lm-spin" : undefined} />
-        </Button>
+        {controls}
       </header>
+      )}
       {error && (
         <p className="error" role="alert">
           SAP / FSDB could not be reached, so the collateral could not be valued: {error}
@@ -360,11 +370,14 @@ export function LimitMonitoringReport({ load = loadLimitMonitoring, onSelect, st
         </Panel>
       ) : result ? (
         <>
-          <div className="stats lm-stats">
-            <KpiCard title="Total Facilities Monitored" value={counts.total} caption="Approved facilities valued now" icon={Gauge} tone="blue" />
-            <KpiCard title="Collateral Value Decreased" value={counts.decreased} caption="Below the previous value" icon={TrendingDown} tone="red" />
-            <KpiCard title="Action Required" value={counts.action} caption="Max loan below sanction" icon={AlertTriangle} tone="amber" />
-            <KpiCard title="No Action Required" value={counts.none} caption="Max loan covers sanction" icon={ShieldCheck} tone="green" />
+          <div className="lm-top">
+            <div className="stats lm-stats">
+              <KpiCard title="Facilities Monitored" value={counts.total} caption="Approved, valued now" icon={Gauge} tone="blue" />
+              <KpiCard title="Value Decreased" value={counts.decreased} caption="Below previous value" icon={TrendingDown} tone="red" />
+              <KpiCard title="Action Required" value={counts.action} caption="Max loan below sanction" icon={AlertTriangle} tone="amber" />
+              <KpiCard title="No Action Required" value={counts.none} caption="Max loan covers sanction" icon={ShieldCheck} tone="green" />
+            </div>
+            {inRow && controls}
           </div>
           {result.errors?.length > 0 && (
             <p className="notice amber" role="status">

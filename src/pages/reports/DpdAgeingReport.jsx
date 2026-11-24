@@ -51,9 +51,10 @@
  * blank and LAS posts in INR), with Indian grouping. A report holding more than one currency
  * lists each row's currency and shows no totals or charts: there is no approved conversion.
  */
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { getDpdReport } from "../../api/endpoints.js";
+import { clearNavFilter, peekNavFilter } from "../../utils/navFilter.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
@@ -63,7 +64,7 @@ import { Table } from "../../components/Table.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { details, section } from "../../modals/details/detailsGrid.jsx";
-import { date, num } from "../../utils/format.js";
+import { date, localDay, num } from "../../utils/format.js";
 import { alphaOut } from "../../utils/sapNumber.js";
 import {
   AgeingDonut,
@@ -165,6 +166,27 @@ export function DpdAgeingReport() {
   const [pick, setPick] = useState({ classification: "", customer: "" });
   // The request in flight: a second Generate or Update before it answers sends nothing; a Reset meanwhile drops its answer.
   const pending = useRef(0);
+  /* The Overview's ageing graph sends a classification (utils/navFilter.js): the report is run for the default
+     selection and shown for that classification only. */
+  const sent = useRef(peekNavFilter("DPD report"));
+  useEffect(() => {
+    const p = sent.current;
+    if (!p) return undefined;
+    sent.current = null;
+    clearNavFilter("DPD report");
+    const ticket = ++pending.current;
+    const query = queryOf({ ...initial(), keyDate: localDay() });
+    setRun({ loading: true, error: "", report: null, query: null });
+    getDpdReport(query).then(
+      (report) => {
+        if (ticket !== pending.current) return;
+        setRun({ loading: false, error: "", report, query });
+        setPick({ classification: p.classification || "", customer: "" });
+      },
+      (x) => ticket === pending.current && setRun({ loading: false, error: x.message, report: null, query: null }),
+    );
+    return undefined;
+  }, []);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   /* The pick lists (human, 2026-11-02): every disbursement LAS holds, an approved drawdown's
      TRM deal, with its customer (the drawdown's sanction's), and those customers. */

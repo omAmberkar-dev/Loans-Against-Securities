@@ -15,6 +15,7 @@ import {
   MIN_AGE,
   MSME_STATUSES,
   RELATIONSHIP_MANAGERS,
+  LEGAL_ENTITY_TYPES,
   VENDOR_TYPES,
   aadhaarBirthMismatch,
   cinApplies,
@@ -296,6 +297,9 @@ export function VendorInformation({ form, ids, disabled }) {
         />
         {/* No company registration number (removed 2026-11-17). */}
         <SelectField form={form} name="vendorType" label="Customer type" options={VENDOR_TYPES} required />
+        {values.vendorType === "Organization" && (
+          <SelectField form={form} name="legalEntityType" label="Legal entity type" options={LEGAL_ENTITY_TYPES} placeholder="Select legal entity type" required />
+        )}
         {/* An Individual may give a date of birth (optional since 2026-11-17), checked against the
             Aadhaar record when given; an Organization its year of establishment (human, 2026-11-02). */}
         {individual && (

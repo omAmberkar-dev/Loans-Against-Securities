@@ -19,6 +19,23 @@ import { DomainError } from "../services/index.mjs";
 import { emailVerificationProblem, phoneVerificationProblem } from "../services/vendor-request.mjs";
 import { aadhaarBirthMismatch, joinPhone, udyamApplies } from "../services/vendor-request-rules.mjs";
 import { verificationRequest, verificationResult } from "../services/identity-verification.mjs";
+import { readProof } from "../services/key-proof.mjs";
+import { normalizePan } from "../services/key-individuals-rules.mjs";
+
+/* The key individuals whose PAN carries a valid proof of verification (services/key-proof.mjs): { keyIndividuals: {
+   verified: { "<PAN>": "<time it was verified>" } } }. A row with no proof, or a proof of another PAN, is simply not in
+   the map: whether it is still verified from an earlier save is the SAP save's to say. Only { pan, proof } are read,
+   never an Aadhaar or an address. */
+export function checkKeyIndividualProofs(body) {
+  const verified = {};
+  for (const row of Array.isArray(body?.keyIndividuals) ? body.keyIndividuals : []) {
+    const pan = normalizePan(row?.pan);
+    if (!pan || !row?.proof) continue;
+    const proof = readProof(row.proof, { check: "PAN", value: pan });
+    if (proof.ok) verified[pan] = proof.at;
+  }
+  return { keyIndividuals: { verified } };
+}
 
 /* A PAN, GSTIN, Aadhaar, Demat, Udyam or bank account number checked with the verification service
    (services/identity-verification.mjs): the screen's result, verified or not. `context`: the form's

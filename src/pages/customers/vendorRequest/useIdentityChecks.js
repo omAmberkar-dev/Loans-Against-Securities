@@ -31,7 +31,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verifyIdentity } from "../../../api/endpoints.js";
-import { INDIAN_STATES, PAN_PATTERN, VENDOR_TYPES, panFromGstin } from "../../../../server/services/vendor-request-rules.mjs";
+import { INDIAN_STATES, PAN_PATTERN, VENDOR_TYPES, legalEntityFromProvider, panFromGstin } from "../../../../server/services/vendor-request-rules.mjs";
 
 /* Each check's field, the number as the service takes it, and how it is named. */
 export const CHECKS = {
@@ -156,6 +156,9 @@ export function useIdentityChecks(form) {
          ... so that the customer gets the data prefilled"): a GSTIN is India's, so its country is too. */
       if (f.address || f.state || f.pincode) patch.registeredCountry = "India";
       if (f.entityType) patch.vendorType = /individual/i.test(f.entityType) ? VENDOR_TYPES[0] : VENDOR_TYPES[1];
+      // The legal entity type the record names, when it is one we know and none is chosen yet (editable).
+      const legal = legalEntityFromProvider(f.entityType);
+      if (legal && !String(form.values.legalEntityType ?? "").trim()) patch.legalEntityType = legal;
       form.setMany(patch);
       form.clearErrors([field, ...Object.keys(patch)]);
       setLocks((l) => ({ ...l, ...owned }));

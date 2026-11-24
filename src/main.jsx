@@ -16,9 +16,9 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 // import "@fontsource-variable/inter";
-// The app font: Host Grotesk (back from IBM Plex Sans, 2026-11-20). To switch to IBM Plex Sans: uncomment its import
+// The app font: Space Grotesk, forced everywhere (human, 2026-11-24; Host Grotesk before it, IBM Plex Sans before that).
 // below, comment this one, and swap the --font-sans lines in styles/tokens.css.
-import "@fontsource-variable/host-grotesk";
+import "@fontsource-variable/space-grotesk";
 // import "@fontsource-variable/ibm-plex-sans";
 // The design system (the reference UI): tokens first (every colour, radius and space),
 // then the layers; then the LAS-only screens' sheets, which read the same tokens.

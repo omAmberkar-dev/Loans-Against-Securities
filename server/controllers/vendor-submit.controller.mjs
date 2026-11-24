@@ -10,8 +10,10 @@
 import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { notifyRequestSent } from "../integrations/notifications.mjs";
-import { checkChangedEmail, checkChangedPhone, checkNewRequest } from "../integrations/vendor-checks.mjs";
-import { optionalSapService } from "../integrations/sap/customer.mjs";
+import { checkChangedEmail, checkChangedPhone, checkKeyIndividualProofs, checkNewRequest } from "../integrations/vendor-checks.mjs";
+import { listKeyIndividuals, replaceKeyIndividuals } from "../integrations/sap/key-individuals.mjs";
+import { checkKeyIndividuals, completionRequirements, roleOf } from "../services/key-individuals-rules.mjs";
+import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
 import { createInSap, saveRequestInSap } from "./customer-request-sap.controller.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -40,6 +42,29 @@ const allowed = (user) => {
     );
 };
 
+/*
+ * The key individuals of an Organization whose legal entity type has them (the partners of a firm, the directors of a
+ * company, ...; services/key-individuals-rules.mjs): checked BEFORE anything is written, then saved to SAP after the
+ * request (docs/KEY-INDIVIDUALS-PLAN.md). Their formats are checked; each PAN must be verified, by a proof the backend
+ * checks (integrations/vendor-checks.mjs checkKeyIndividualProofs) or because SAP already holds it verified for the same
+ * PAN (an edit); and there must be at least one. null when the request has none to keep.
+ */
+async function prepareKeyIndividuals(body, requestId = "") {
+  const values = body?.values || {};
+  const entityType = values.vendorType === "Organization" ? String(values.legalEntityType ?? "") : "";
+  if (!roleOf(entityType)) return null;
+  const checked = checkKeyIndividuals(entityType, body.keyIndividuals ?? []);
+  if (checked.problem) throw new DomainError(checked.problem, 400, { field: "keyIndividuals" });
+  const service = sapService("lasKeyInd");
+  const verified = (await checkKeyIndividualProofs(body))?.keyIndividuals?.verified || {};
+  const held = requestId ? await listKeyIndividuals(service, requestId) : [];
+  const rows = checked.rows.map((r) => ({ ...r, panVerified: !!verified[r.pan] || held.some((h) => h.pan === r.pan && h.panVerified) }));
+  const missing = completionRequirements(entityType, rows);
+  if (missing.length) throw new DomainError(`Key individuals: ${missing.join("; ")}.`, 400, { field: "keyIndividuals" });
+  return { service, entityType, rows: body.keyIndividuals ?? [], verified };
+}
+const saveKeyIndividuals = (keys, requestId, user) => replaceKeyIndividuals(keys.service, requestId, keys.entityType, keys.rows, { by: user.username, verified: keys.verified });
+
 /* POST /api/vendor-request/submit (the maker's Send request) — checks the request, and that its
    email was verified, then saves it as a Pending request for the checker (customerRequestSubmit). */
 export async function submitVendorRequest({ req, res, user }) {
@@ -57,11 +82,21 @@ export async function submitVendorRequest({ req, res, user }) {
      Its email and phone were verified when it was first sent; a changed one needs verifying again. */
   if (requestId) {
     const { values } = body;
+    // The key individuals are checked first too, so a refusal leaves SAP as it was.
+    const keys = await prepareKeyIndividuals(body, requestId);
     // A changed email must be verified before SAP's row is touched; an unchanged one was verified already.
     const verifyNewEmail = () => checkChangedEmail(body, values);
     // A changed phone number must be verified on WhatsApp again; an unchanged one was verified already.
     const verifyNewPhone = () => checkChangedPhone(body, values);
     const { request, edited } = await saveRequestInSap(requestId, values, user, verifyNewEmail, verifyNewPhone);
+    // The request is saved: a refusal of the people says so, and the maker edits and saves again.
+    if (keys) {
+      try {
+        await saveKeyIndividuals(keys, requestId, user);
+      } catch (e) {
+        throw new DomainError(`The request was saved, but its key individuals were not: ${e.message}`, e.status || 502, { field: "keyIndividuals" });
+      }
+    }
     if (edited)
       return sendJson(res, 200, {
         requestId,
@@ -98,8 +133,19 @@ export async function submitVendorRequest({ req, res, user }) {
   }
   await checkNewRequest(body);
   const { values, documents } = body;
+  const keys = await prepareKeyIndividuals(body);
   // SAP is the store: the request exists only if SAP says it was saved (an error here is the maker's to see and retry).
   const { id } = await createInSap(values, user);
+  // The people go to SAP once the request has its number. A refusal never fails the saved request: it is said beside the success.
+  let keyIndividualsWarning = "";
+  if (keys) {
+    try {
+      await saveKeyIndividuals(keys, id, user);
+    } catch (e) {
+      keyIndividualsWarning = `The request was saved, but its key individuals were not: ${e.message} Open it and save the key individuals again.`;
+      console.error(`KEY_INDIVIDUALS_NOT_SAVED request=${id}: ${e.message}`);
+    }
+  }
   const customerName = String(values.vendorLegalName).trim();
   /* The request is saved, so an email failure never fails it (as the vendor app does for its
      emails): it is reported beside the success, and logged without the customer's details. */
@@ -128,5 +174,6 @@ export async function submitVendorRequest({ req, res, user }) {
     status: "Pending",
     ...(requestId && { resubmitted: true }),
     ...(notificationError && { notificationError }),
+    ...(keyIndividualsWarning && { keyIndividualsWarning }),
   });
 }

@@ -20,10 +20,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Eye, FileText, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
-  getCustomerDocumentFile, getCustomerDocumentTypes, getCustomerDocuments, removeCustomerDocument, replaceCustomerDocument,
+  getCustomerDocumentChecklist, getCustomerDocumentFile, getCustomerDocumentTypes, getCustomerDocuments, removeCustomerDocument, replaceCustomerDocument,
   uploadCustomerDocument,
 } from "../../api/endpoints.js";
 import { LOCKED_MESSAGE, documentsLocked, maxFiles, typeLabel } from "../../../server/services/customer-document-rules.mjs";
+import { labelOfType } from "../../../server/services/document-requirements.mjs";
 import { DOCUMENT_ACCEPT, documentProblem } from "../../../server/services/vendor-request-rules.mjs";
 import { formatFileSize } from "./vendorRequest/formatters.js";
 import { Skeleton } from "../../components/Skeleton.jsx";
@@ -150,18 +151,16 @@ export async function openSavedDocument(requestId, doc, disposition) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-/* The types SAP lists, then any code a saved document has that SAP no longer lists. */
-const typesWithRecords = (types, records) => [
-  ...types,
-  ...[...new Set(records.map((r) => r.docType))].filter((code) => !types.some((t) => t.code === code)).map((code) => ({ code, label: code, max: maxFiles(code), retired: true })),
-];
-
-/* The customer record's Supporting Documents: `canChange` for a maker (the server checks it too). */
+/* The customer record's Supporting Documents, grouped by whom they are about (docs/KEY-INDIVIDUALS-PLAN.md, Stage 6): the entity's
+   own, each key individual's, the signatory's, banking and tax, the bank's field investigation, and "Other Documents". Under a
+   group's heading: its files, then what it still lacks. `canChange` for a maker (the server checks it too). The checklist is
+   LAS's own (services/document-checklist.mjs); only the customer type's identity card still blocks a request. */
 export function RequestDocuments({ request, canChange = false }) {
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
+  const [choice, setChoice] = useState("");
   const input = useRef(null);
   const target = useRef(null);
   const current = useRef("");
@@ -170,8 +169,8 @@ export function RequestDocuments({ request, canChange = false }) {
   const load = () => {
     const id = request.id;
     current.current = id;
-    return Promise.all([getCustomerDocumentTypes(), getCustomerDocuments(id)]).then(
-      ([t, d]) => current.current === id && setState({ types: t?.types || [], records: d?.records || [] }),
+    return getCustomerDocumentChecklist(id).then(
+      (r) => current.current === id && setState({ checklist: r?.checklist, records: r?.records || [] }),
       (e) => current.current === id && setState({ error: e.message }),
     );
   };
@@ -179,16 +178,14 @@ export function RequestDocuments({ request, canChange = false }) {
     setState({ loading: true });
     setProblem("");
     setNotice("");
+    setChoice("");
     load();
     return () => {
       current.current = "";
     };
   }, [request.id]);
 
-  if (state.loading)
-    return (
-      <Skeleton variant="lines" rows={3} label="Loading the documents from SAP" />
-    );
+  if (state.loading) return <Skeleton variant="lines" rows={3} label="Loading the documents from SAP" />;
   if (state.error)
     return (
       <div className="cq-docs-note error" role="alert">
@@ -199,6 +196,8 @@ export function RequestDocuments({ request, canChange = false }) {
       </div>
     );
 
+  const { checklist, records } = state;
+  const byNumber = new Map(records.map((r) => [String(r.docNumber), r]));
   const run = async (key, action) => {
     setBusy(key);
     setProblem("");
@@ -224,16 +223,33 @@ export function RequestDocuments({ request, canChange = false }) {
     if (bad) return setProblem(bad);
     run(what.key, async () => {
       const payload = await filePayload(request.id, file);
-      return what.docNumber ? replaceCustomerDocument({ ...payload, docNumber: what.docNumber }) : uploadCustomerDocument({ ...payload, docType: what.code });
+      return what.docNumber
+        ? replaceCustomerDocument({ ...payload, docNumber: what.docNumber })
+        : uploadCustomerDocument({ ...payload, typeId: what.typeId, holder: what.holder });
     });
   };
   const open = (doc, disposition) => openSavedDocument(request.id, doc, disposition).catch((e) => setProblem(e.message));
-  const rows = typesWithRecords(state.types, state.records);
-  const addable = editable ? rows.filter((t) => !t.retired && state.records.filter((r) => r.docType === t.code).length < t.max) : [];
+
+  /* The groups with something to show: files or missing items. Other Documents: the files that fit no group. */
+  const groups = [
+    ...checklist.groups.map((g) => ({ id: g.id, title: g.title, docs: g.documents, missing: g.missing, holder: g.holder, satisfied: g.satisfied, person: g.person })),
+    { id: "other", title: "Other Documents", docs: checklist.otherDocuments, missing: [], holder: "" },
+  ].filter((g) => g.docs.length || g.missing.length);
+
+  /* The picker: every group's types that still have room (one file a type for a holder; "other" takes many). */
+  const full = (holder, typeId) =>
+    typeId !== "other" && records.some((r) => r.typeId === typeId && ((r.holder || "") === holder || (!r.holder && holder === "signatory") || (r.holder === "signatory" && !holder)));
+  const options = editable
+    ? checklist.typeGroups
+        .filter((g) => g.id !== "fieldInvestigation")
+        .map((g) => ({ ...g, types: g.types.filter((t) => !full(g.holder, t)) }))
+        .filter((g) => g.types.length)
+    : [];
 
   return (
     <div className="cq-docs">
       {locked && <p className="cq-docs-note">{LOCKED_MESSAGE}</p>}
+      {checklist.note && <p className="cq-docs-note">{checklist.note}</p>}
       {problem && (
         <p className="cq-docs-note error" role="alert">
           {problem}
@@ -255,37 +271,36 @@ export function RequestDocuments({ request, canChange = false }) {
           e.target.value = "";
         }}
       />
-      {/* Only the files the request has, one line each, with small icon buttons (human, 2026-10-30). */}
-      {state.records.length === 0 ? (
-        <p className="cq-docs-note">No supporting documents were uploaded with this request.</p>
-      ) : (
-        <ul className="cq-doc-list">
-          {rows.flatMap((t) =>
-            state.records
-              .filter((r) => r.docType === t.code)
-              .map((d) => (
-                <li key={d.docNumber} className="cq-doc" data-type={t.code}>
+      {groups.length === 0 && <p className="cq-docs-note">No supporting documents were uploaded with this request.</p>}
+      {groups.map((g) => (
+        <section key={g.id} className="cq-doc-group" data-group={g.id}>
+          <h4>
+            {g.title}
+            {g.person && <small> · {g.person}</small>}
+            <span className="cq-doc-count">{g.docs.length}</span>
+          </h4>
+          <ul className="cq-doc-list">
+            {g.docs.map((d) => {
+              const doc = byNumber.get(String(d.docNumber)) || d;
+              return (
+                <li key={doc.docNumber} className="cq-doc" data-type={doc.typeId}>
                   <FileText size={16} className="cq-doc-icon" aria-hidden="true" />
                   <span className="cq-doc-name">
-                    <small>{t.label}</small>
-                    <b title={d.fileName}>{d.fileName}</b>
+                    <small>{labelOfType(doc.typeId)}</small>
+                    <b title={doc.fileName}>{doc.fileName}</b>
                   </span>
                   <small className="cq-doc-meta">
-                    {formatFileSize(d.size)} · v{d.docVersion}
+                    {formatFileSize(doc.size)} · v{doc.docVersion}
                   </small>
                   <span className="cq-doc-actions">
-                    <IconButton label="View" onClick={() => open(d, "inline")}>
+                    <IconButton label="View" onClick={() => open(doc, "inline")}>
                       <Eye size={14} />
                     </IconButton>
-                    <IconButton label="Download" onClick={() => open(d, "attachment")}>
+                    <IconButton label="Download" onClick={() => open(doc, "attachment")}>
                       <Download size={14} />
                     </IconButton>
-                    {editable && !t.retired && (
-                      <IconButton
-                        label={busy === d.docNumber ? "Replacing…" : "Replace"}
-                        disabled={!!busy}
-                        onClick={() => pick({ key: d.docNumber, docNumber: d.docNumber })}
-                      >
+                    {editable && (
+                      <IconButton label={busy === doc.docNumber ? "Replacing…" : "Replace"} disabled={!!busy} onClick={() => pick({ key: doc.docNumber, docNumber: doc.docNumber })}>
                         <Upload size={14} />
                       </IconButton>
                     )}
@@ -295,8 +310,8 @@ export function RequestDocuments({ request, canChange = false }) {
                         danger
                         disabled={!!busy}
                         onClick={() => {
-                          if (window.confirm(`Remove ${d.fileName} from this request? SAP keeps the file, flagged for deletion.`))
-                            run(d.docNumber, () => removeCustomerDocument(request.id, d.docNumber));
+                          if (window.confirm(`Remove ${doc.fileName} from this request? SAP keeps the file, flagged for deletion.`))
+                            run(doc.docNumber, () => removeCustomerDocument(request.id, doc.docNumber));
                         }}
                       >
                         <Trash2 size={14} />
@@ -304,26 +319,57 @@ export function RequestDocuments({ request, canChange = false }) {
                     )}
                   </span>
                 </li>
-              )),
-          )}
-        </ul>
-      )}
-      {/* A maker adds a file to any type that still has room. */}
-      {addable.length > 0 && (
+              );
+            })}
+            {g.missing.map((m) => (
+              <li key={`missing-${m.type || m.attribute}`} className="cq-doc cq-doc-missing">
+                <FileText size={16} className="cq-doc-icon" aria-hidden="true" />
+                <span className="cq-doc-name">
+                  <small>Missing</small>
+                  <b>{m.label}</b>
+                </span>
+                {editable && m.type && (
+                  <span className="cq-doc-actions">
+                    <button type="button" className="cq-doc-chip" disabled={!!busy} onClick={() => pick({ key: `add-${g.id}-${m.type}`, typeId: m.type, holder: g.holder })}>
+                      <Plus size={12} /> {busy === `add-${g.id}-${m.type}` ? "Uploading…" : "Upload"}
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {/* A maker adds a document to a group: the picker's value names the group and the type, because a type repeats per person. */}
+      {options.length > 0 && (
         <div className="cq-doc-add">
-          <span>Add:</span>
-          {addable.map((t) => (
-            <button
-              key={t.code}
-              type="button"
-              className="cq-doc-chip"
-              data-type={t.code}
-              disabled={!!busy}
-              onClick={() => pick({ key: `add-${t.code}`, code: t.code })}
-            >
-              <Plus size={12} /> {busy === `add-${t.code}` ? "Uploading…" : t.label}
-            </button>
-          ))}
+          <label>
+            <span>Add:</span>
+            <select value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Document type and whose it is">
+              <option value="">Choose a document…</option>
+              {options.map((g) => (
+                <optgroup key={g.id} label={g.title}>
+                  {g.types.map((t) => (
+                    <option key={`${g.id}|${t}`} value={`${g.id}|${t}`}>
+                      {labelOfType(t)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="cq-doc-chip"
+            disabled={!!busy || !choice}
+            onClick={() => {
+              const [groupId, typeId] = choice.split("|");
+              const g = checklist.typeGroups.find((x) => x.id === groupId);
+              if (g) pick({ key: `add-${choice}`, typeId, holder: g.holder });
+            }}
+          >
+            <Plus size={12} /> Choose file and upload
+          </button>
         </div>
       )}
     </div>

@@ -39,6 +39,8 @@ import { useEmailVerification } from "./vendorRequest/useEmailVerification.js";
 import { usePhoneVerification } from "./vendorRequest/usePhoneVerification.js";
 import { useDematLookup, useIdentityChecks } from "./vendorRequest/useIdentityChecks.js";
 import { useVendorForm } from "./vendorRequest/useVendorForm.js";
+import { KeyIndividuals } from "./vendorRequest/KeyIndividuals.jsx";
+import { useKeyIndividuals } from "./vendorRequest/useKeyIndividuals.js";
 import { SCREEN_STEP_FIELDS as STEP_FIELDS, validateOnScreen, withoutConfirmation } from "./vendorRequest/accountConfirm.js";
 import { applyDocumentChanges, pendingChanges, shownEntries, useDocumentDraft } from "./CustomerDocuments.jsx";
 import { mandatoryMessage, missingMandatory, typesFor } from "../../../server/services/customer-document-rules.mjs";
@@ -67,6 +69,11 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   // The mandatory types as they hold for this customer type: an Individual's Aadhaar card, an Organization's PAN card.
   const docTypes = useMemo(() => typesFor(draft.types, values), [draft.types, values.vendorType]);
   const docs = { ...draft, types: docTypes };
+  // The people behind a firm, company, HUF or trust (an Organization whose legal entity type has them): see useKeyIndividuals.js.
+  const kis = useKeyIndividuals(values.vendorType === "Organization" ? values.legalEntityType : "", editing ? request.id : "");
+  const [kiTried, setKiTried] = useState(false);
+  const keyProblem = () =>
+    kis.role && kis.issues.length ? `Complete the ${kis.role.plural.toLowerCase()}: ${kis.issues.slice(0, 3).join("; ")}${kis.issues.length > 3 ? "…" : ""}.` : "";
   // The documents' upload to SAP once the request is saved: { running } or { done, failed }.
   const [uploads, setUploads] = useState(null);
   // Lives here (not in step 1) so the verified email survives moving between steps.
@@ -169,6 +176,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     if (bankUnverified) form.setError("accountNumber", bankUnverified);
     const birth = step === 1 && birthProblem();
     if (birth) form.setError(birth.field, birth.message);
+    const keysIncomplete = step === 1 && keyProblem();
+    if (keysIncomplete) setKiTried(true);
     if (!fieldsOk) return;
     if (step === 1 && !verification.verified) {
       form.setError("vendorEmail", "Verify your email address to continue.");
@@ -176,6 +185,11 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
     }
     if (step === 1 && !phoneVerification.verified) {
       form.setError("vendorPhone", "Verify the phone number on WhatsApp to continue.");
+      return;
+    }
+    if (keysIncomplete) {
+      setSubmitError(keysIncomplete);
+      setTimeout(() => document.querySelector(".ki-section")?.scrollIntoView?.({ block: "start" }), 0);
       return;
     }
     if (panUnverified) {
@@ -257,6 +271,12 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
       setTimeout(() => form.setError(birth.field, birth.message), 0);
       return;
     }
+    if (keyProblem()) {
+      setKiTried(true);
+      setSubmitError(keyProblem());
+      goTo(1);
+      return;
+    }
     if (bankProblem()) {
       setSubmitError(bankProblem());
       goTo(3);
@@ -282,11 +302,13 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         documents: documentNames(),
         verificationId: verification.verificationId,
         phoneVerificationId: phoneVerification.verificationId,
+        // The people with their proofs of verification (an Organization whose legal entity type has them).
+        ...(kis.role && { keyIndividuals: kis.payload() }),
         ...(editing && { requestId: request.id }),
       });
       setResult(sent);
       // Only once SAP has saved it: the message names SAP's number for the request.
-      if (sent.message) setNotice(sent.message);
+      if (sent.message) setNotice(sent.keyIndividualsWarning ? `${sent.message} ${sent.keyIndividualsWarning}` : sent.message);
       // The queue reads the request again: a reapplied one is Pending, no longer Reversed.
       reload?.();
       onSent?.(sent);
@@ -295,6 +317,10 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         err.message || "The request could not be sent. Please try again.",
       );
       // The field the server says is wrong: its step, its message under it, and focus.
+      if (err.field === "keyIndividuals") {
+        setKiTried(true);
+        goTo(1);
+      }
       const step = err.field ? STEP_FIELDS.findIndex((names) => names.includes(err.field)) : -1;
       if (step !== -1) {
         goTo(step + 1);
@@ -322,6 +348,8 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
   const restart = () => {
     form.reset();
     docs.reset();
+    kis.reset();
+    setKiTried(false);
     setUploads(null);
     ids.reset();
     demat.reset();
@@ -338,6 +366,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
           <ContactDetails form={form} verification={verification} phoneVerification={phoneVerification} />
           <VendorInformation form={form} ids={ids} disabled={!contactReady} />
           <DematDetails form={form} demat={demat} disabled={!contactReady} />
+          <KeyIndividuals kis={kis} disabled={!contactReady} tried={kiTried} />
         </>
       );
     if (step === 2)
@@ -351,6 +380,7 @@ export function VendorRequestScreen({ onClose, onSent, request }) {
         form={form}
         masked={ids.maskedValues}
         docs={docs}
+        keyIndividuals={kis}
         onEdit={goTo}
         onBack={() => goTo(3)}
         submitting={submitting}

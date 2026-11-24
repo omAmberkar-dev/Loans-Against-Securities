@@ -103,10 +103,14 @@ export const submitVendorRequest = (payload) => request(`${VENDOR}/submit`, payl
 // A customer request's supporting documents: SAP's document types (DMS category C67), the
 // request's files (SAP DMS, linked in ZFS_LAS_WEB_T017), and a maker's upload / replace /
 // remove, one file per call ({ requestId, docType | docNumber, fileName, size, content }).
+// A customer request's key individuals (the partners, directors, co-parceners or trustees), from SAP: { keyIndividuals }.
+export const getKeyIndividuals = (requestId) => request(`/key-individuals?${new URLSearchParams({ requestId })}`, undefined, { fresh: true });
 const DOCS = "/customer-documents";
 export const getCustomerDocumentTypes = () => request(`${DOCS}/types`);
 // What a customer provided at onboarding, every request of theirs (the Sanction Dossier): { types, documents }.
 export const getPartnerDocuments = (partner) => request(`${DOCS}/of-partner?${new URLSearchParams({ partner })}`, undefined, { fresh: true });
+// The documents asked of this customer by what it legally is, grouped by holder, with what is held and missing: { checklist, records }.
+export const getCustomerDocumentChecklist = (requestId) => request(`${DOCS}/checklist?${new URLSearchParams({ requestId })}`, undefined, { fresh: true });
 export const getCustomerDocuments = (requestId) => request(`${DOCS}?${new URLSearchParams({ requestId })}`, undefined, { fresh: true });
 export const uploadCustomerDocument = (payload) => request(`${DOCS}/upload`, payload);
 export const replaceCustomerDocument = (payload) => request(`${DOCS}/replace`, payload);

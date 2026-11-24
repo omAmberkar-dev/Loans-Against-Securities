@@ -1466,3 +1466,44 @@
   max-width: 420px;
   font-size: 12px;
 }
+
+/* The documents grouped by whom they are about (Stage 6): a heading per group with its count, missing items under its files */
+.cq-doc-group {
+  margin-top: var(--space-3);
+}
+.cq-doc-group h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+.cq-doc-group h4 small {
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.cq-doc-count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--status-neutral-soft);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.cq-doc-missing .cq-doc-name b {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.cq-doc-missing .cq-doc-icon {
+  opacity: 0.45;
+}
+.cq-doc-add label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cq-doc-add select {
+  max-width: 320px;
+}

@@ -29,7 +29,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DomainError, localStamp } from "../../services/index.mjs";
-import { dematText, joinPhone, udyamApplies } from "../../services/vendor-request-rules.mjs";
+import { dematText, joinPhone, legalEntityTypeOf, udyamApplies } from "../../services/vendor-request-rules.mjs";
 import { odataErrorMessage, sapGetRaw, sapRequest } from "./client.mjs";
 import { countryCode, countryName } from "./countries.mjs";
 import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
@@ -45,7 +45,7 @@ export const LIMITS = {
   MsmeStatus: 3, UdyamRegNo: 20, Rm: 10, ClientName: 200, ClientAddress: 200, Country: 3,
   PostalCode: 10, StateName: 20, City: 40, CompRegno: 21, MobileNo: 30, Email: 241, AcNo: 20,
   AcName: 200, BankName: 20, Branch: 20, Ifsc: 20, Currency: 3, CreatedBy: 12, ChangedBy: 12,
-  demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2,
+  demat_id: 16, dp_id: 8, bo_id: 16, depository: 4, status: 2, LegalEntityType: 30,
 };
 
 /* The MaxLength of every string property of the entity type behind `set`, from a service's
@@ -87,7 +87,7 @@ const LABELS = {
   ClientAddress: "Address", Country: "Country", PostalCode: "Postal code", StateName: "State", City: "City",
   CompRegno: "Company registration number", MobileNo: "Phone number", Email: "Email address", AcNo: "Account number",
   AcName: "Account holder name", BankName: "Bank name", Branch: "Branch name", Ifsc: "IFSC code", Currency: "Currency",
-  demat_id: "Demat ID", dp_id: "DP ID", bo_id: "BO ID", depository: "Depository", status: "Status",
+  demat_id: "Demat ID", dp_id: "DP ID", bo_id: "BO ID", depository: "Depository", status: "Status", LegalEntityType: "Legal entity type",
 };
 
 /*
@@ -161,7 +161,7 @@ const FORM_FIELD = {
   ClientName: "vendorLegalName", ClientAddress: "registeredAddress1", PostalCode: "registeredPostalCode",
   StateName: "registeredState", City: "registeredCity", CompRegno: "registrationNumber", MobileNo: "vendorPhone",
   Email: "vendorEmail", AcNo: "accountNumber", AcName: "accountHolderName", BankName: "bankName", Branch: "branchName",
-  Ifsc: "ifsc", Currency: "currency",
+  Ifsc: "ifsc", Currency: "currency", LegalEntityType: "legalEntityType",
 };
 /* `limits`: the lengths SAP's $metadata gives now (readLimits); LIMITS when not given. */
 export function toRow(v, { createdBy, id, limits = LIMITS }) {
@@ -207,6 +207,8 @@ export function toRow(v, { createdBy, id, limits = LIMITS }) {
     Branch: str(v.branchName),
     Ifsc: str(v.ifsc).toUpperCase(),
     Currency: str(v.currency).toUpperCase(),
+    // The legal entity type of an Organization (SAP's LegalEntityType, CHAR 30, since 2026-11-24); an Individual has none.
+    LegalEntityType: v.vendorType === "Individual" ? "" : legalEntityTypeOf(v.legalEntityType),
     // A new request is pending, with no checker remark yet.
     [loadFields().status]: LAS_STATUS.pending,
     [loadFields().remark]: "",
@@ -263,6 +265,7 @@ export function rowToRequest(row) {
       vendorEmail: row.Email,
       yearEstablished: row.YearEst,
       currency: row.Currency,
+      legalEntityType: str(row.LegalEntityType),
       registrationNumber: row.CompRegno,
       msmeStatus: reverse("msmeStatus", row.MsmeStatus),
       assignedRm: reverse("rm", row.Rm),

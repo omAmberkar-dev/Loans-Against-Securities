@@ -17,6 +17,7 @@ import { treeGroups } from "../tables/tree.js";
 const shownValue = (v) => dateText(alphaOut(v));
 import { EmptyState } from "./EmptyState.jsx";
 import { LayoutToolbar, useTableLayout } from "./TableLayouts.jsx";
+import { clearNavFilter, peekNavFilter } from "../utils/navFilter.js";
 import {
   additive,
   amountNumber,
@@ -107,9 +108,14 @@ export function Table({
      (flat lines) work on the rows as before. */
   tree = null,
 }) {
-  const [columnFilters, setColumnFilters] = useState({}),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState(initialFilter),
+  /* A filter the Overview carried here for this table (utils/navFilter.js), applied as the table opens. */
+  const preset = useRef(peekNavFilter(name)).current;
+  useEffect(() => {
+    if (preset) clearNavFilter(name);
+  }, []);
+  const [columnFilters, setColumnFilters] = useState(preset?.columns || {}),
+    [search, setSearch] = useState(preset?.search || ""),
+    [filter, setFilter] = useState(initialFilter || preset?.filter || ""),
     [page, setPage] = useState(0),
     /* Rows per page: the caller's, else the standard layout's (2026-11-23), else 8. The standard's applies
        until the user sets a size here. */

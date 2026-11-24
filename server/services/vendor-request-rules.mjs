@@ -14,7 +14,7 @@ export const FORM_STEPS = [
 
 /* The fields each step asks for (the review step has none of its own). */
 export const STEP_FIELDS = [
-  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "dateOfBirth", "yearEstablished", "currency", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
+  ["gstin", "vendorLegalName", "pan", "aadhaar", "vendorPhone", "vendorEmail", "vendorType", "legalEntityType", "dateOfBirth", "yearEstablished", "currency", "msmeStatus", "cin", "assignedRm", "udyamNumber", "dematId", "dpId", "boId", "depository"],
   ["registeredAddress1", "registeredCity", "registeredState", "registeredPostalCode", "registeredCountry"],
   ["accountHolderName", "bankName", "branchName", "accountNumber", "ifsc"],
 ];
@@ -118,7 +118,7 @@ export function documentProblem({ name, size }) {
 
 export const emptyRequest = () => ({
   vendorLegalName: "", vendorPhoneCode: DEFAULT_COUNTRY_CODE, vendorPhone: "", vendorEmail: "",
-  vendorType: "", dateOfBirth: "", yearEstablished: "", currency: "INR", registrationNumber: "", msmeStatus: "Not registered",
+  vendorType: "", legalEntityType: "", dateOfBirth: "", yearEstablished: "", currency: "INR", registrationNumber: "", msmeStatus: "Not registered",
   assignedRm: "", udyamNumber: "",
   registeredAddress1: "", registeredCity: "", registeredState: "", registeredPostalCode: "", registeredCountry: DEFAULT_COUNTRY,
   pan: "", gstin: "", aadhaar: "", cin: "",
@@ -197,6 +197,8 @@ export function validateVendorRequest(values) {
   } else {
     if (text("vendorType") === "Organization") {
       need("yearEstablished", "Year of establishment");
+      // The legal entity type decides who the key individuals are and which documents are asked for (human, 2026-11-24).
+      if (need("legalEntityType", "Legal entity type")) format("legalEntityType", !!legalEntityTypeOf(text("legalEntityType")), "Select a legal entity type from the list");
       // The company's GSTIN is mandatory; its Aadhaar is not asked for (human, 2026-11-15).
       need("gstin", "GSTIN");
     }
@@ -233,4 +235,29 @@ export function validateVendorRequest(values) {
   format("depository", DEPOSITORIES.includes(text("depository")), "Select CDSL or NSDL");
   for (const [name, [pattern, message]] of Object.entries(DEMAT_RULES)) format(name, pattern.test(dematText(values[name])), message);
   return errors;
+}
+
+/*
+ * The legal entity type of an Organization (docs/KEY-INDIVIDUALS-PLAN.md, D1 and Stage 2; the key-individuals
+ * guide's A1): it decides the role of the people behind it (key-individuals-rules.mjs roleOf) and the documents
+ * asked for. An Individual has none, the person being the entity. Only the pure rules are here so far: the field is
+ * not yet in the form, in validateVendorRequest or in storage (Stage 3), so nothing in a request changes.
+ */
+export const LEGAL_ENTITY_TYPES = ["Sole proprietorship", "Partnership", "LLP", "Private limited company", "Public limited company", "HUF", "Trust", "Other"];
+/* A value as the rules take it: one of LEGAL_ENTITY_TYPES (exact, ignoring case), else "". */
+export const legalEntityTypeOf = (value) => LEGAL_ENTITY_TYPES.find((t) => t.toLowerCase() === String(value ?? "").trim().toLowerCase()) || "";
+/* The type the PAN or GSTIN verification names in its own words (entity_type / constitution), best effort: "" when
+   it names none we know, never a guess. */
+export function legalEntityFromProvider(value) {
+  const t = String(value ?? "").trim().toLowerCase().replace(/[._]/g, " ").replace(/\s+/g, " ");
+  if (!t) return "";
+  if (/individual|person/.test(t)) return "";
+  if (/propriet/.test(t)) return "Sole proprietorship";
+  if (/limited liability partnership|\bllp\b/.test(t)) return "LLP";
+  if (/partnership|firm/.test(t)) return "Partnership";
+  if (/public/.test(t) && /(limited|ltd|company)/.test(t)) return "Public limited company";
+  if (/(private|pvt)/.test(t) && /(limited|ltd|company)/.test(t)) return "Private limited company";
+  if (/hindu undivided|\bhuf\b/.test(t)) return "HUF";
+  if (/trust/.test(t)) return "Trust";
+  return "";
 }

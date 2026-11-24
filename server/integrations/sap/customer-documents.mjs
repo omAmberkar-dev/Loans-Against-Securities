@@ -32,6 +32,9 @@ import {
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { getRequest, listRequests, rowToRequest } from "./customer-requests.mjs";
 import { readCustomerDocumentTypes } from "./document-types.mjs";
+import { labelOfType, maxFilesOf, sapCodeOf, typeIdOfSap } from "../../services/document-requirements.mjs";
+import { checklist, holderProblem, typeProblem } from "../../services/document-checklist.mjs";
+import { listKeyIndividuals } from "./key-individuals.mjs";
 import { readAll } from "./security-class.mjs";
 
 export const CUSTOMER_DOCUMENT_SET = "LasCustomerDocument";
@@ -60,6 +63,10 @@ const toDoc = (r) => ({
   docVersion: r.DocVersion || "00",
   category: r.DocCategory || "",
   docType: r.DocType || "",
+  // The shared document type id and who the document is about (SAP's DocTypeId and Holder, since 2026-11-24); a row from
+  // before them is the type its SAP code stands for, held by the customer itself.
+  typeId: r.DocTypeId || typeIdOfSap(r.DocType),
+  holder: r.Holder || "",
   description: r.Description || "",
   fileName: r.FileName || "",
   mimeType: r.MimeType || "",
@@ -131,22 +138,57 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
     return (await readLinks(services, requestId)).map(toDoc);
   }
 
-  /* input: { requestId, docType, fileName, size, content }. */
+  /* The checklist of a request from what SAP holds now: its entity type, its people and its documents (links). */
+  async function checklistFor(services, requestId, links) {
+    const row = await getRequest(services.requests, requestId);
+    const v = row ? rowToRequest(row).values : {};
+    const people = services.keyIndividuals ? await listKeyIndividuals(services.keyIndividuals, requestId).catch(() => []) : [];
+    return checklist({
+      entityType: v.legalEntityType,
+      vendorType: v.vendorType,
+      keyIndividuals: people,
+      gstRegistered: Boolean(String(v.gstin ?? "").trim()),
+      registered: Boolean(String(v.registrationNumber ?? "").trim()),
+      documents: links.map((l) => ({ docNumber: unpad(l.DocNumber), typeId: l.DocTypeId || typeIdOfSap(l.DocType), holder: l.Holder || "" })),
+    });
+  }
+  /* The checklist with the documents: { checklist, records } (each record with its type id and holder). */
+  async function checklistOf(services, requestId) {
+    check(requestIdProblem(requestId));
+    const links = await readLinks(services, requestId);
+    return { checklist: await checklistFor(services, requestId, links), records: links.map(toDoc) };
+  }
+
+  /* input: { requestId, docType | typeId, holder?, fileName, size, content }. A bare SAP code (the form's slots) is the type it
+     names; a shared type id (passport, partnership_deed, ...) is filed under its SAP type, D06 where SAP has no code of its own,
+     and carries its id and its holder (the customer, "signatory" or "ki:<PAN>") on the link, the holder checked against the
+     customer's checklist ("Invalid document holder"). A type takes one file per holder; "other" takes many. */
   async function upload(services, input, username) {
     check(requestIdProblem(input.requestId) || documentFileProblem(input));
     const { category, types: known } = await types(services);
-    const type = known.find((t) => t.code === input.docType);
+    const given = String(input.typeId ?? "").trim();
+    const typeId = given || typeIdOfSap(input.docType);
+    check(typeProblem(typeId));
+    const type = known.find((t) => t.code === (given ? sapCodeOf(typeId) : input.docType));
     check(type ? "" : "Choose a document type from the list.");
+    const holder = String(input.holder ?? "").trim();
     await assertWritable(services, input.requestId);
-    const held = (await readLinks(services, input.requestId)).filter((r) => r.DocType === type.code).length;
-    if (held >= type.max)
+    const links = await readLinks(services, input.requestId);
+    if (holder) check(holderProblem(holder, typeId, await checklistFor(services, input.requestId, links)));
+    // "" and "signatory" are one slot (the signatory's kit).
+    const sameHolder = (r) => {
+      const h = String(r.Holder ?? "").trim();
+      return h === holder || (!h && holder === "signatory") || (h === "signatory" && !holder);
+    };
+    const held = links.filter((r) => (r.DocTypeId || typeIdOfSap(r.DocType)) === typeId && sameHolder(r)).length;
+    const max = maxFilesOf(typeId);
+    const label = given ? labelOfType(typeId) : type.label;
+    if (held >= max)
       throw new DomainError(
-        type.max === 1
-          ? `${type.label} already has its file. Replace it instead.`
-          : `${type.label} already has ${held} files, the most it takes. Remove or replace one first.`,
+        max === 1 ? `${label} already has its file. Replace it instead.` : `${label} already has ${held} files, the most it takes. Remove or replace one first.`,
         409,
       );
-    const body = fileBody(input, type.label);
+    const body = fileBody(input, label);
     const up = await sapRequest(services.dms, "POST", "Document/SAP__self.Upload", "", body);
     if (!ok(up)) throw refused(`the document ${body.FileName}`, up);
     const docNumber = unpad(up.body?.DocumentNumber), docVersion = up.body?.DocumentVersion || "00";
@@ -158,6 +200,8 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
       DocVersion: docVersion,
       DocCategory: category,
       DocType: type.code,
+      Holder: holder,
+      DocTypeId: typeId,
       Description: body.Description,
       FileName: body.FileName,
       MimeType: body.MimeType,
@@ -238,7 +282,7 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
       : { removed: true };
   }
 
-  return { types, list, upload, replace, content, remove };
+  return { types, list, upload, replace, content, remove, checklistOf };
 }
 
 export const customerDocuments = makeCustomerDocumentStore();

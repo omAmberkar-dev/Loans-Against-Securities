@@ -11,7 +11,9 @@ import * as outside from "../integrations/shared-services.mjs";
 import * as phoneCheck from "../integrations/phone-verification.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
-import { checkChangedEmail, checkChangedPhone, checkNewRequest, verifyNumber } from "../integrations/vendor-checks.mjs";
+import { signProof } from "../services/key-proof.mjs";
+import { normalizePan } from "../services/key-individuals-rules.mjs";
+import { checkChangedEmail, checkChangedPhone, checkKeyIndividualProofs, checkNewRequest, verifyNumber } from "../integrations/vendor-checks.mjs";
 
 /* Send request is the frontend's (it saves the request in SAP): vendor-submit.controller.mjs,
    kept here under its old name for the server's own callers. */
@@ -101,7 +103,18 @@ export async function phoneVerificationStatus({ res, url }) {
    not answer. */
 export async function verifyIdentity({ req, res }) {
   const { type, value, context } = await readJsonBody(req);
-  return sendJson(res, 200, await verifyNumber(type, value, context && typeof context === "object" ? context : {}));
+  const answer = await verifyNumber(type, value, context && typeof context === "object" ? context : {});
+  /* A verified PAN comes with the backend's signed proof (services/key-proof.mjs): a key individual's row carries it
+     back, and the request's checks accept the row as verified only with it. No secret set: no proof, the check itself
+     is unchanged. */
+  if (String(type).toUpperCase() === "PAN" && answer?.verified) {
+    try {
+      return sendJson(res, 200, { ...answer, proof: signProof({ check: "PAN", value: normalizePan(value) }) });
+    } catch (e) {
+      console.error(`KEY_PROOF_NOT_SIGNED: ${e.message}`);
+    }
+  }
+  return sendJson(res, 200, answer);
 }
 
 /* GET /api/vendor-request/pincode?pin= — { found, city, district }. A PIN code resolves to one
@@ -122,12 +135,13 @@ export async function lookupPincode({ res, url }) {
 /* POST /api/vendor-request/checks { check: "new" | "email" | "phone", body }: the checks a customer
    request must pass before the frontend saves it in SAP (integrations/vendor-checks.mjs), with the
    verification services' keys only this server holds. 200 { ok: true }, or the check's refusal. */
-const CHECKS = { new: (b) => checkNewRequest(b), email: (b) => checkChangedEmail(b, b.values || {}), phone: (b) => checkChangedPhone(b, b.values || {}) };
+const CHECKS = { new: (b) => checkNewRequest(b), email: (b) => checkChangedEmail(b, b.values || {}), phone: (b) => checkChangedPhone(b, b.values || {}), keys: (b) => checkKeyIndividualProofs(b) };
 export async function postVendorChecks({ req, res, user }) {
   allowed(user);
   const { check, body } = await readJsonBody(req);
   const run = Object.hasOwn(CHECKS, check) ? CHECKS[check] : null;
   if (!run || !body || typeof body !== "object" || !body.values || typeof body.values !== "object") throw new DomainError("Unknown check.");
-  await run(body);
-  return sendJson(res, 200, { ok: true });
+  const result = await run(body);
+  // A check may answer with more than ok (keys: the key individuals that verified).
+  return sendJson(res, 200, { ok: true, ...(result && typeof result === "object" ? result : {}) });
 }

@@ -7,13 +7,15 @@
  * request is approved or rejected), and the checker's actions in the shared footer. A field
  * the request does not hold is left out rather than shown as a blank.
  */
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Pencil, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
+import { getKeyIndividuals } from "../../api/endpoints.js";
+import { normalizeMobile, roleOf } from "../../../server/services/key-individuals-rules.mjs";
 import { localDate } from "../../utils/format.js";
 import { RequestDocuments } from "./CustomerDocuments.jsx";
 import { RecordId, StatusBadge } from "./cqShared.jsx";
@@ -95,6 +97,7 @@ function tabs(r) {
             ["Customer RAQ No.", r.id],
             ["Customer Id", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
             ["SAP Status", r.sapStatus],
+            ["Legal Entity Type", v.legalEntityType],
             ["Year Established", v.yearEstablished],
             ["Relationship Manager", v.assignedRm],
             ["Maker", r.createdBy],
@@ -106,6 +109,51 @@ function tabs(r) {
       ],
     },
   ];
+}
+
+/* The request's key individuals (a firm's partners, a company's directors, ...), read from SAP when the popup opens: the
+   Aadhaar as SAP keeps it (masked only), each PAN with whether it was verified. */
+function KeyIndividualsRecord({ request }) {
+  const v = request.values || {};
+  const role = v.vendorType === "Organization" ? roleOf(v.legalEntityType) : null;
+  const [state, setState] = useState({ loading: true, rows: [], error: "" });
+  useEffect(() => {
+    if (!role) return undefined;
+    let live = true;
+    getKeyIndividuals(request.id).then(
+      (r) => live && setState({ loading: false, rows: r?.keyIndividuals || [], error: "" }),
+      (e) => live && setState({ loading: false, rows: [], error: e?.message || "The key individuals could not be read from SAP." }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [request.id, role?.singular]);
+  if (!role) return null;
+  return section(
+    role.plural,
+    state.loading ? (
+      <p className="muted">Reading from SAP…</p>
+    ) : state.error ? (
+      <p className="error" role="alert">
+        {state.error}
+      </p>
+    ) : state.rows.length ? (
+      state.rows.map((p, i) =>
+        details(
+          [
+            ["Name", p.name],
+            ["PAN", `${p.pan}${p.panVerified && p.verifiedPan === p.pan ? " · verified" : " · not verified"}`],
+            ["Aadhaar No", p.aadhaar],
+            ["Mobile", normalizeMobile(p.mobile) || p.mobile],
+            ["Address", [p.address.addressLine1, p.address.addressLine2, p.address.addressLine3, p.address.district, p.address.city, p.address.state, p.address.pinCode].filter(Boolean).join(", ")],
+          ],
+          `${role.singular} ${i + 1}`,
+        ),
+      )
+    ) : (
+      <p className="muted">None recorded in SAP.</p>
+    ),
+  );
 }
 
 /* `canChangeDocuments`: the user's role may upload, replace and remove documents (a maker). */
@@ -180,6 +228,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
             )}
           </React.Fragment>
         ))}
+        <KeyIndividualsRecord request={request} />
         {section("Supporting Documents", <RequestDocuments request={request} canChange={canChangeDocuments} />)}
         {request.history?.length > 0 &&
           section(

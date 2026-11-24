@@ -17,6 +17,24 @@
 *::after {
   box-sizing: border-box;
 }
+/* Space Grotesk only, everywhere (human, 2026-11-24: "forcefully"): no rule, control, SVG text or pseudo-element
+   may use another family. The weight and size rules stay each component's own. */
+html,
+body,
+*,
+*::before,
+*::after,
+input,
+button,
+select,
+textarea,
+svg text,
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-sans) !important;
+}
 body {
   margin: 0;
   background: var(--background);

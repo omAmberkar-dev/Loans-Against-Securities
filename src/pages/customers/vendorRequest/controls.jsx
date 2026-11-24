@@ -26,7 +26,7 @@ const SIZE = {
   vendorEmail: "lg", vendorPhone: "lg",
   // Customer information
   gstin: "md", pan: "sm", aadhaar: "md", vendorLegalName: "xl", registrationNumber: "lg",
-  vendorType: "sm", dateOfBirth: "sm", yearEstablished: "sm", currency: "sm", msmeStatus: "sm", cin: "lg",
+  vendorType: "sm", legalEntityType: "md", dateOfBirth: "sm", yearEstablished: "sm", currency: "sm", msmeStatus: "sm", cin: "lg",
   udyamNumber: "lg", assignedRm: "md",
   // Demat
   dematId: "md", dpId: "lg", boId: "lg", depository: "md",

@@ -16,9 +16,10 @@ import { typeLabel } from "../../../../server/services/customer-document-rules.m
 import { shownEntries } from "../CustomerDocuments.jsx";
 import { CheckboxField } from "./controls.jsx";
 import { displayValue, maskAccountNumber } from "./formatters.js";
+import { isVerifiedForPan, maskAadhaar, normalizeMobile } from "../../../../server/services/key-individuals-rules.mjs";
 
 /* Shown only when filled: the date of birth (an Individual) or the year (an Organization). */
-const BY_TYPE = ["dateOfBirth", "yearEstablished"];
+const BY_TYPE = ["dateOfBirth", "yearEstablished", "legalEntityType"];
 /* Shown only when the MSME status asks for it (2026-11-16): the CIN, or the Udyam number. */
 const BY_MSME = { cin: cinApplies, udyamNumber: udyamApplies };
 const SECTIONS = [
@@ -27,7 +28,7 @@ const SECTIONS = [
     step: 1,
     fields: [
       ["GSTIN", "gstin"], ["Legal name", "vendorLegalName"], ["PAN / Tax ID", "pan"], ["Aadhaar number", "aadhaar"],
-      ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"],
+      ["Phone number", "vendorPhone"], ["Email address", "vendorEmail"], ["Customer type", "vendorType"], ["Legal entity type", "legalEntityType"],
       // One or the other, by the customer type (human, 2026-11-02); an empty one is not shown.
       ["Date of birth", "dateOfBirth"], ["Year of establishment", "yearEstablished"],
       ["Currency", "currency"], ["MSME status", "msmeStatus"],
@@ -151,7 +152,45 @@ const documentText = (entries) =>
 
 /* `docs`: the screen's useDocumentDraft (SAP's types and the files picked). */
 /* `editing`: a returned request being reapplied; `saving`: a pending one the maker is editing (2026-11-17). */
-export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitting, declarationsComplete, editing = false, saving = false }) {
+/* One card per key individual (a firm's partners, a company's directors, ...): PAN with its verification, the masked
+   Aadhaar, name, mobile and address. The Aadhaar is never shown whole: what the maker typed is masked here too. */
+function KeyIndividualsReview({ kis, Edit }) {
+  if (!kis?.role) return null;
+  const address = (a) => [a.addressLine1, a.addressLine2, a.addressLine3, a.district, a.city, a.state, a.pinCode].filter((x) => String(x ?? "").trim()).join(", ");
+  return (
+    <Panel title={kis.role.plural} action={<Edit step={1} />} className="vr-section">
+      {kis.rows.map((r, i) => (
+        <dl className="vr-review ki-review" key={r.key}>
+          <div className="wide">
+            <dt>{`${kis.role.singular} ${i + 1}`}</dt>
+            <dd>{r.name || "—"}</dd>
+          </div>
+          <div>
+            <dt>PAN</dt>
+            <dd>
+              {r.pan || "—"}
+              {isVerifiedForPan(r) ? " · verified" : " · not verified"}
+            </dd>
+          </div>
+          <div>
+            <dt>Aadhaar number</dt>
+            <dd>{maskAadhaar(r.aadhaar) || "—"}</dd>
+          </div>
+          <div>
+            <dt>Mobile number</dt>
+            <dd>{displayValue(r.mobile ? normalizeMobile(r.mobile) || r.mobile : "")}</dd>
+          </div>
+          <div className="wide">
+            <dt>Address</dt>
+            <dd>{address(r.address) || "—"}</dd>
+          </div>
+        </dl>
+      ))}
+    </Panel>
+  );
+}
+
+export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitting, declarationsComplete, editing = false, saving = false, keyIndividuals }) {
   const { values } = form;
   const [termsOpen, setTermsOpen] = useState(false);
   // The terms are accepted from inside the policy, not by ticking the box.
@@ -191,6 +230,7 @@ export function ReviewRequest({ form, masked = {}, docs, onEdit, onBack, submitt
           </dl>
         </Panel>
       ))}
+      <KeyIndividualsReview kis={keyIndividuals} Edit={Edit} />
       <Panel title="Supporting documents" action={<Edit step={3} />} className="vr-section">
         <dl className="vr-review">
           {/* SAP's types, then any type a saved document has that SAP no longer lists. */}

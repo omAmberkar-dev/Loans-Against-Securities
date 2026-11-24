@@ -17,9 +17,14 @@
  * already holding the partner is the row: it is never written twice.
  */
 import { DomainError } from "../services/index.mjs";
-import { createCustomerForRequest, findByExternalId, sapCustomerService, sapService } from "./sap/customer.mjs";
+import { createCustomerForRequest, findByExternalId, optionalSapService, sapCustomerService, sapService } from "./sap/customer.mjs";
 import { makeCustomerDocumentStore } from "./sap/customer-documents.mjs";
 import { createRequest, fillMissingDematDetails, listRequests, markApproved } from "./sap/customer-requests.mjs";
+import { replaceKeyIndividuals } from "./sap/key-individuals.mjs";
+import { legalEntityTypeOf } from "../services/vendor-request-rules.mjs";
+import { normalizePan, roleOf } from "../services/key-individuals-rules.mjs";
+import { holderProblem, resolveInboundHolder } from "../services/document-checklist.mjs";
+import { isKnownType, sapCodeOf, typeIdOfSap } from "../services/document-requirements.mjs";
 
 export const portalCustomerId = (appId) => `PORTAL-${appId}`;
 const str = (v) => String(v ?? "").trim();
@@ -36,11 +41,38 @@ function mobile(value) {
 /* The portal application as the customer request createCustomerForRequest takes. The portal
    offers Individual or Organization (human, 2026-10-28); an application from before that may
    hold an older type ("Private limited company"), where only a proprietor is a person. */
+/* The portal's key_individuals (docs/KEY-INDIVIDUALS-GUIDE.md, B8; additive and optional) as the rows LAS saves, with the PANs the
+   portal says are verified (its calls are authenticated, so its word counts, by row and PAN; a browser's never does).
+   `aadhaar_masked` goes through only when the portal names it, so a portal without it erases nothing. Address in snake_case. */
+export function keyIndividualsFromApplication(app) {
+  const list = Array.isArray(app?.key_individuals) ? app.key_individuals : Array.isArray(app?.details?.key_individuals) ? app.details.key_individuals : [];
+  const verified = {};
+  const rows = list.map((k) => {
+    const m = k?.mobile;
+    const a = k?.address || {};
+    const pan = normalizePan(k?.pan);
+    if (k?.pan_verified === true && pan) verified[pan] = str(k.pan_verified_at) || new Date().toISOString();
+    return {
+      pan,
+      name: str(k?.name),
+      mobile: m && typeof m === "object" ? `${str(m.dialCode)}${str(m.number)}` : str(m),
+      address: {
+        addressLine1: str(a.address_line_1), addressLine2: str(a.address_line_2), addressLine3: str(a.address_line_3),
+        district: str(a.district), city: str(a.city), state: str(a.state), pinCode: str(a.pin_code),
+      },
+      ...(str(k?.aadhaar_masked) ? { aadhaar: str(k.aadhaar_masked) } : {}),
+    };
+  });
+  return { rows, verified };
+}
+
 export function requestFromApplication(app) {
   const d = app.details || {};
   return {
     id: portalCustomerId(app.id),
     values: {
+      // The portal's legal entity type (one of LAS's list; an Individual has none); anything else is left blank, never guessed.
+      legalEntityType: legalEntityTypeOf(d.legal_entity_type ?? app.legal_entity_type),
       vendorLegalName: str(d.vendor_legal_name || app.legal_name),
       vendorType: /individual|proprietor/i.test(str(d.vendor_type)) ? "Individual" : "Organization",
       msmeStatus: str(d.msme_status) || "Not registered",
@@ -101,16 +133,28 @@ export async function recordInT009(app, sapCustomer, approvedBy, configPath) {
   const bp = str(sapCustomer);
   const { rows } = await listRequests(service, { where: `BusinessPartner eq '${bp.replace(/'/g, "''")}'`, top: 1 });
   const values = requestFromApplication(app).values;
+  const people = keyIndividualsFromApplication(app);
+  /* The portal's key individuals, saved in SAP for the request; a refusal never fails the customer (it is logged and told). */
+  const savePeople = async (requestId) => {
+    if (!people.rows.length || !roleOf(values.vendorType === "Organization" ? values.legalEntityType : "")) return {};
+    try {
+      await replaceKeyIndividuals(sapService("lasKeyInd", configPath), requestId, values.legalEntityType, people.rows, { by: PORTAL_MAKER, verified: people.verified });
+      return {};
+    } catch (e) {
+      console.error(`PORTAL_KEY_INDIVIDUALS_NOT_SAVED application ${app.id} request ${requestId}: ${e.message}`);
+      return { keyIndividualsError: e.message };
+    }
+  };
   if (rows[0]) {
     const { conflicts } = await fillMissingDematDetails(service, rows[0], values, approvedBy);
     if (conflicts.length)
       console.warn(`PORTAL_DEMAT_KEPT application ${app.id}: T009 request ${str(rows[0].RequestID)} already holds a different ${conflicts.join(", ")}; LAS kept its own values.`);
-    return { requestId: str(rows[0].RequestID), adopted: true, ...(conflicts.length && { dematConflicts: conflicts.map((c) => DEMAT_LABELS[c]) }) };
+    return { requestId: str(rows[0].RequestID), adopted: true, ...(conflicts.length && { dematConflicts: conflicts.map((c) => DEMAT_LABELS[c]) }), ...(await savePeople(str(rows[0].RequestID))) };
   }
   const created = await createRequest(service, values, PORTAL_MAKER);
   try {
     const approved = await markApproved(service, created.id, { etag: created.etag, businessPartner: bp, approvedBy });
-    return { requestId: str(approved.id || created.id), adopted: false };
+    return { requestId: str(approved.id || created.id), adopted: false, ...(await savePeople(str(approved.id || created.id))) };
   } catch (e) {
     throw new DomainError(`T009 request ${created.id} was saved for SAP customer ${bp} but not marked approved: ${e.message}`, e.status || 502);
   }
@@ -139,24 +183,39 @@ export async function storeApplicationDocuments(app, requestId, username, deps =
   const docs = documentsOf(app).length ? documentsOf(app) : heldIndex;
   if (!docs.length) return { stored: 0, skipped: 0 };
   const store = deps.store || portalStore;
-  const services = deps.services || { documents: sapService("lasCustomerDoc"), dms: sapService("lasDms"), docTypes: sapService("lasDocTypes"), requests: sapService("lasWeb") };
+  const services = deps.services || { documents: sapService("lasCustomerDoc"), dms: sapService("lasDms"), docTypes: sapService("lasDocTypes"), requests: sapService("lasWeb"), keyIndividuals: optionalSapService("lasKeyInd") };
   const { types } = await store.types(services);
   const held = await store.list(services, requestId);
   let stored = 0, skipped = 0;
   for (const doc of docs) {
     const name = str(doc.original_name);
     // The portal's own type keys (pan, aadhaar, …) as SAP's DMS category C67 codes (portal document_sync.py LAS_TYPES).
-    const sapCode = PORTAL_TO_SAP_TYPE[str(doc.doc_type ?? doc.type).toLowerCase()];
-    const type = types.find((t) => t.code === str(doc.doc_type) || (sapCode && t.code === sapCode) || norm(t.label) === norm(doc.type) || norm(t.code) === norm(doc.type));
+    const portalId = str(doc.doc_type ?? doc.type).toLowerCase();
+    const sapCode = PORTAL_TO_SAP_TYPE[portalId];
+    /* A shared type id (docs/KEY-INDIVIDUALS-GUIDE.md appendix: passport, partnership_deed, ...) is filed under its SAP type, D06
+       where SAP has no code of its own, with its id and holder on the link. A holder outside the pattern is refused (422); a
+       holder that fits no group files as "" with the type "other" and is logged, never rejected (B6). */
+    const typeId = isKnownType(portalId) ? portalId : sapCode ? typeIdOfSap(sapCode) : "";
+    const type = types.find((t) => t.code === str(doc.doc_type) || (typeId ? t.code === sapCodeOf(typeId) : false) || (sapCode && t.code === sapCode) || norm(t.label) === norm(doc.type) || norm(t.code) === norm(doc.type));
     if (!type) throw new DomainError(`The portal document "${name}" has type "${str(doc.type)}", which is not one of SAP's customer document types.`, 400);
+    let fileTypeId = typeId || typeIdOfSap(type.code);
+    let holder = "";
+    if (str(doc.holder)) {
+      const list = store.checklistOf ? (await store.checklistOf(services, requestId)).checklist : { typeGroups: [] };
+      const resolved = resolveInboundHolder(doc.holder, fileTypeId, list);
+      if (resolved.refused) throw new DomainError(`The portal document "${name}" has an invalid holder.`, 422);
+      if (resolved.unmapped) console.warn(`PORTAL_DOCUMENT_HOLDER_UNMAPPED application ${app.id} document "${name}": holder ${str(doc.holder)} fits no group; filed as an other supporting document`);
+      holder = resolved.holder;
+      fileTypeId = resolved.typeId;
+    }
     const file = readHeldFile(app.id, doc.id, deps.root);
     const bytes = file ? file.bytes : doc.content_base64 ? Buffer.from(doc.content_base64, "base64") : null;
     if (!bytes) throw new DomainError(`The portal did not send the file of "${name}".`, 400);
-    if (held.some((h) => h.docType === type.code && h.fileName === name)) {
+    if (held.some((h) => h.docType === type.code && h.fileName === name && (h.holder || "") === holder)) {
       skipped++;
       continue;
     }
-    held.push(await store.upload(services, { requestId, docType: type.code, fileName: name, size: bytes.length, content: bytes.toString("base64") }, username));
+    held.push(await store.upload(services, { requestId, ...(fileTypeId && isKnownType(fileTypeId) ? { typeId: fileTypeId } : { docType: type.code }), holder, fileName: name, size: bytes.length, content: bytes.toString("base64") }, username));
     stored++;
   }
   // Only now that every file is in SAP: a failure above leaves the held files for the retry.
