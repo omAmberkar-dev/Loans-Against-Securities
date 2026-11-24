@@ -159,6 +159,9 @@ export function buildConditionPatch(t, strategy) {
     CalcDate: first,
     DueDate: first,
     CalcDateMonthEnd: t.monthEnd === "Yes",
+    // Month End ticked: the due date is a month end too (human, 2026-11-24), so SAP puts every later flow on the last day of
+    // its month; with CalcDateMonthEnd alone it repeated the first due date's day (the 30th). "X" is SAP's flag value.
+    ...(t.monthEnd === "Yes" && { DueDateMonthEnd: "X" }),
   };
 }
 

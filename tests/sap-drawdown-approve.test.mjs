@@ -372,6 +372,7 @@ test("the frequency strategy and the first period: same day, or month end", () =
     CalcDate: "2026-12-31",
     DueDate: "2026-12-31",
     CalcDateMonthEnd: true,
+    DueDateMonthEnd: "X",
   });
 });
 
