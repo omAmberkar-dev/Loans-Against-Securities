@@ -26,7 +26,8 @@ export function accrue(s, asOf) {
   check(asOf <= today(), "Cannot accrue a future date.");
   const penal = s.settings.penalRate || 0;
   for (const l of s.loans.filter((x) => x.status === "Active")) {
-    check(asOf >= l.lastAccrued, "Cannot run before the last accrual date.");
+    // Already accrued past this date (a loan stamped in IST while today() is UTC, just after midnight): nothing to accrue, and lastAccrued must not move back.
+    if (asOf < l.lastAccrued) continue;
     const p = find(s.proposals, l.proposalId);
     const days = Math.round(
       (Date.parse(asOf) - Date.parse(l.lastAccrued)) / 86400000,

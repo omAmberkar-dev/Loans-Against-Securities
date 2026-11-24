@@ -507,7 +507,7 @@ export async function runCommand({ req, res, user: u }) {
       ? ""
       : st.status === "S"
         ? ` ${st.message}`
-        : ` Sale request ${st.saleReqNo ? String(st.saleReqNo).replace(/^0+(?=\d)/, "") + " " : ""}was not settled (${st.message}); Update from TPI on Sale of Securities settles it.`;
+        : ` Sale request ${st.saleReqNo ? String(st.saleReqNo).replace(/^0+(?=\d)/, "") + " " : ""}was not settled (${st.message}); Update from Depository on Sale of Securities settles it.`;
     return sendJson(res, 200, {
       ok: true,
       ...result,

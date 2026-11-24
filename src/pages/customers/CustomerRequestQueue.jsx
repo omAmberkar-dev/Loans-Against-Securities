@@ -619,15 +619,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           <span className="cq-count">
             {visible.length} of {rows.length} Records
           </span>
-          {/* What the icon beside a customer's name means (2026-11-23): a portal application or an LAS entry. */}
-          <span className="cq-source-legend">
-            <span>
-              <Globe aria-hidden="true" /> Customer portal
-            </span>
-            <span>
-              <Building2 aria-hidden="true" /> Entered in LAS
-            </span>
-          </span>
           <div className="cq-toolbar-end">
             <LayoutToolbar control={layoutControl} grouping={false} units={false} inline />
             {hasCriteria && (

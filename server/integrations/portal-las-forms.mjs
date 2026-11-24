@@ -34,6 +34,7 @@ import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { originKey, recordOrigin } from "../workspace/portal-loan-origin-store.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { DEFAULT_PENAL_INTEREST } from "../../src/utils/penalInterest.js";
+import { DEFAULT_COMPANY_CODE } from "../../src/utils/companyCode.js";
 import { DEFAULTS, PORTAL_USER, makerTermsOf, portalIdOf } from "./portal-drawdowns.mjs";
 import { OPEN, appOf, ownApplications } from "./portal-loan-applications.mjs";
 import { prepareCommand, sapLasSanctionService, sapService } from "./sap/customer.mjs";
@@ -149,7 +150,9 @@ function formBody(form, partner) {
   const purpose = text(rawPurpose).replace(/\s+/g, " ");
   if (purpose.length < 3) throw refuse("Enter the purpose of the loan (at least 3 characters).");
   if (purpose.length > PURPOSE_MAX) throw refuse(`The purpose of the loan can be at most ${PURPOSE_MAX} characters.`);
-  return { b: { ...rest, partner, penalCharges: DEFAULT_PENAL_INTEREST }, purpose };
+  // The company code LAS lends in (9990), never the portal's: its form once sent SAP's first company code (0001),
+  // where SAP has no TRM setup, so the facility could not be created.
+  return { b: { ...rest, partner, companyCode: DEFAULT_COMPANY_CODE, penalCharges: DEFAULT_PENAL_INTEREST }, purpose };
 }
 
 /* A DomainError of LAS's own rules (400) is the customer's to read; anything else is SAP's or ours. */

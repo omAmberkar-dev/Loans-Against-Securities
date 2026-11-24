@@ -83,6 +83,23 @@ export function PrepaymentApproval() {
     load();
   }, [companyCode]);
 
+  /* The review works on the book as of the request's own Prepayment Date, as the server does at Approve:
+     the list's book is as of today, so a receipt dated on the Prepayment Date (after today) is not in it
+     and the request showed no Available Excess ("Total Prepayment Amount exceeds Available Excess Amount"). */
+  const [reviewBook, setReviewBook] = useState(null);
+  useEffect(() => {
+    const r = open && book.requests.find((x) => x.id === open);
+    setReviewBook(null);
+    if (!r) return undefined;
+    let live = true;
+    getPrepaymentBook(r.companyCode, r.prepaymentDate)
+      .then((x) => live && setReviewBook({ disbursements: x.disbursements || [], flows: x.flows || [], receipts: x.receipts || [], requests: x.requests || [], pending: x.pending || [], loading: false, for: r.companyCode }))
+      .catch(() => live && setReviewBook(book));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
   const ready = !book.loading && !book.error && book.for === companyCode;
   const ofType = book.requests.filter((r) => type === "ALL" || r.prepaymentType === type);
   const counts = { ALL: ofType.length, "01": 0, "02": 0, "03": 0, "04": 0 };
@@ -239,7 +256,7 @@ export function PrepaymentApproval() {
         )}
       </Panel>
 
-      {open && <RequestReview book={book} id={open} checker={checker} user={user} onClose={() => setOpen(null)} onDone={() => (setOpen(null), load())} />}
+      {open && reviewBook && <RequestReview book={reviewBook} id={open} checker={checker} user={user} onClose={() => setOpen(null)} onDone={() => (setOpen(null), load())} />}
     </div>
   );
 }

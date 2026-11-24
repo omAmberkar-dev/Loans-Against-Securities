@@ -89,8 +89,8 @@ const receiptOf = (receipts, s) =>
    is to be done"). An approved one has settled the sale; one still here (05) did not finish settling. */
 const RECEIPT_STEP = {
   Pending: { tone: "amber", text: "Awaiting the receipt checker's approval; approving it settles the sale" },
-  Approved: { tone: "amber", text: "Approved, but the sale did not settle: Update from TPI settles it" },
-  Allocated: { tone: "amber", text: "Approved, but the sale did not settle: Update from TPI settles it" },
+  Approved: { tone: "amber", text: "Approved, but the sale did not settle: Update from Depository settles it" },
+  Allocated: { tone: "amber", text: "Approved, but the sale did not settle: Update from Depository settles it" },
   Rejected: { tone: "red", text: "Rejected: upload the receipt again" },
   Reversed: { tone: "red", text: "Returned to the maker: correct it on Collections" },
 };
@@ -209,7 +209,7 @@ export function SalePage() {
           <p>{STAGES[stage].subtitle}</p>
         </div>
         <Button secondary small onClick={() => run("sync", () => syncSales(companyCode))} loading={busy === "sync"} tip="Copy TPI's Transferred / Sold / Rejected into SAP">
-          <RefreshCw size={13} /> Update from TPI
+          <RefreshCw size={13} /> Update from Depository
         </Button>
       </header>
       <aside className="sl-side">

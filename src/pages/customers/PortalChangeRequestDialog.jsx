@@ -80,7 +80,7 @@ const DONE = {
 };
 
 /* `role`: the queue the request is in, when this user may act there (maker | checker), else null. */
-export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
+export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
   const [req, setReq] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
@@ -109,7 +109,9 @@ export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
     }
   }
 
-  const name = req?.customer_name || "Portal change request";
+  // The list's row (`seed`) shows the name, status and actions at once; the portal's read fills in the rest.
+  const name = req?.customer_name || seed?.name || "Portal change request";
+  const status = req?.status ?? seed?.status;
   const oldValues = req?.old_values || {};
   const newValues = req?.new_values || {};
   const current = req?.current_values || {};
@@ -122,12 +124,10 @@ export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
       <Modal
         title={name}
         subtitle={
-          req && (
-            <span className="record-sub">
-              <RecordId label="Change Request" value={`#${req.id}`} />
-              <StatusBadge value={changeStatus(req.status)} />
-            </span>
-          )
+          <span className="record-sub">
+            <RecordId label="Change Request" value={`#${id}`} />
+            {status && <StatusBadge value={changeStatus(status)} />}
+          </span>
         }
         wide="preview"
         art="onboarding"
@@ -213,19 +213,19 @@ export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
             Close
           </Button>
           <span className="record-actions">
-            {req && role && (
+            {role && (
               <>
-                <Button secondary danger disabled={!!busy} onClick={() => setAsking("reject")}>
+                <Button secondary danger disabled={!!busy || !req} onClick={() => setAsking("reject")}>
                   <XCircle size={14} /> Reject
                 </Button>
-                <Button warning disabled={!!busy} onClick={() => setAsking("return")}>
+                <Button warning disabled={!!busy || !req} onClick={() => setAsking("return")}>
                   <RotateCcw size={14} /> {maker ? "Return to Customer" : "Return to Maker"}
                 </Button>
                 {maker ? (
                   <Button
                     loading={busy === "forward"}
-                    disabled={!!busy || !!req.locked}
-                    tip={req.locked ? "Locked: it cannot be applied now." : undefined}
+                    disabled={!!busy || !req || !!req.locked}
+                    tip={req?.locked ? "Locked: it cannot be applied now." : undefined}
                     onClick={() => act("forward")}
                   >
                     {busy === "forward" ? (
@@ -237,7 +237,11 @@ export function PortalChangeRequestDialog({ id, role, onDone, onClose }) {
                     )}
                   </Button>
                 ) : (
-                  <Button disabled={!!busy || !!req.locked} tip={req.locked ? "Locked: it cannot be applied now." : undefined} onClick={() => setAsking("approve")}>
+                  <Button
+                    disabled={!!busy || !req || !!req.locked}
+                    tip={req?.locked ? "Locked: it cannot be applied now." : undefined}
+                    onClick={() => setAsking("approve")}
+                  >
                     <CheckCircle2 size={14} /> Approve
                   </Button>
                 )}
