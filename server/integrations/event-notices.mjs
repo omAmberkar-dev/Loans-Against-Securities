@@ -99,6 +99,22 @@ export function refundRequestedNotice(r, by) {
   );
 }
 
+/* Refund request forwarded: the maker sent it to the checker. A plain notice, no PDF and no refund record; the portal matches on application_ref (the request id). */
+export function refundForwardedNotice(r, by) {
+  if (!text(r?.id)) return null;
+  const nos = receiptsOf(r).map(([n]) => n).filter(Boolean);
+  const summary = `Your refund request ${text(r.id)} for ${inr(r.amount)}${nos.length ? ` (receipt ${nos.join(", ")})` : ""} was sent to the checker for approval.`;
+  return {
+    type: "refund",
+    source_key: portalSourceKey(`refund-forwarded:${text(r.companyCode)}-${r.id}`),
+    subject: `Refund request ${r.id} sent to the checker for approval`,
+    summary,
+    body: [summary, "", ...lines([["Request ID", r.id], ["Receipts", nos.join(", ")], ["Amount", inr(r.amount)]])].join("\n"),
+    application_ref: text(r.id),
+    sent_by: by,
+  };
+}
+
 /* Refund / Payment Processed: the checker's approval went through in SAP and the refund is on its way to the customer's bank account. */
 export function refundPaidNotice(r, by) {
   if (!text(r?.id)) return null;

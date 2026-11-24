@@ -26,6 +26,7 @@ import { mailMode, sendMail } from "./mailer.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
+import { PORTAL_LOGO_BASE64 } from "./portal-logo.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
 import { invoicePdf } from "../../src/pages/collections/invoicePdf.js";
@@ -166,12 +167,14 @@ function toBase64(bytes) {
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
-/* What the portal's notice copies from the email (pushPortalNotice): its content as sent, without
-   the inline logo (cid:, nothing to show outside the email), a one-line summary and its PDF
+/* What the portal's notice copies from the email (pushPortalNotice): its content as sent, with
+   the LAS logo inline as a data: image (other cid: images are dropped), a one-line summary and its PDF
    attachments as emailed (each notice takes its own: pdfsOfNotice). Not enumerable, so it never
    rides along in an approval's answer. */
 export const emailCopy = (html, summary, attachments = []) => ({
-  body: String(html || "").replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ""),
+  body: String(html || "")
+    .replace(/src="cid:las-logo"/g, `src="data:image/png;base64,${PORTAL_LOGO_BASE64}"`)
+    .replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ""),
   summary,
   pdfs: attachments.filter((a) => a && !a.cid && a.contentType === "application/pdf" && a.content),
 });

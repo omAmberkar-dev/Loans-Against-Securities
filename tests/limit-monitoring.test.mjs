@@ -440,5 +440,64 @@ test("a portal customer's alert is told to the portal once, keyed by the alert; 
   assert.deepEqual(notice, { type: "email", source_key: `limit-alert:${alert.id}`, sanction_no: "100091", sent_by: "LAS" });
   assert.deepEqual([mail.to, mail.subject], ["c70000100091@example.com", "Action Required: Collateral Value Monitoring Alert – Facility 100091"]);
   assert.match(copy.body, /Wednesday 04-11-2026 EOD Updated Max Loan Amount/);
+  assert.match(copy.body, /src="data:image\/png;base64,/);
+  assert.doesNotMatch(copy.body, /cid:/);
   assert.match(copy.summary, /facility 100091/);
+});
+
+/* The Action button (POST /api/limit-monitoring/report-run): the browser sends each customer's external id with its e-mail, so a
+   portal customer's alert reaches the portal like the scheduled one's. The store, the mail and the push are test doubles. */
+async function reportRun(t, body) {
+  const { postLimitReportRun } = await import("../server/controllers/limit-monitoring.controller.mjs");
+  const dir = mkdtempSync(path.join(tmpdir(), "las-limit-run-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const sent = [],
+    told = [];
+  const req = { headers: {}, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
+  let out;
+  const res = { writeHead() {}, end(b) { out = JSON.parse(b); } };
+  await postLimitReportRun({ req, res, user: { username: "maker1", role: "admin" } }, {
+    file: path.join(dir, "limit-monitoring.json"),
+    now: () => at(MON, "11:00"),
+    config: limitConfig({}),
+    footer: { companyName: "Fourth Signal Capital", contactDetails: "las@example.com" },
+    env: { LIMIT_MONITOR_EMAILS: "on" },
+    transportReady: () => true,
+    appUrl: () => "http://las.test",
+    send: async (m) => (sent.push(m), { messageId: "<m@test>" }),
+    pushPortal: async (mail, notice, copy) => (told.push({ mail, notice, copy }), { pushed: true }),
+  });
+  return { out, sent, told };
+}
+const runBody = (extra = {}) => ({
+  // The rule is the Outstanding against the Updated Max Loan Amount: the fixtures carry none, so one is given (above BELOW).
+  facilities: facilitiesOn(MON, [["0800", SANCTION, BELOW]]).map((f) => ({ ...f, outstanding: SANCTION })),
+  emails: { 700000800: "c800@example.com" },
+  emailErrors: {},
+  ...extra,
+});
+
+test("report run: the customer's external id from the browser reaches the portal push, keyed by the alert", async (t) => {
+  const { out, sent, told } = await reportRun(t, runBody({ externalIds: { 700000800: "PORTAL-84" } }));
+  assert.equal(sent.length, 1);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].mail.externalId, "PORTAL-84");
+  assert.equal(told[0].notice.type, "email");
+  assert.equal(out.raised, 1);
+  assert.match(told[0].notice.source_key, /^limit-alert:LMA-/);
+});
+
+test("report run: an older browser sends no externalIds: the mail goes, the id is empty, nothing throws", async (t) => {
+  const { sent, told } = await reportRun(t, runBody());
+  assert.equal(sent.length, 1);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].mail.externalId, "");
+});
+
+test("report run: a malformed external id is dropped", async (t) => {
+  for (const bad of ["../x", "PORTAL-", "PORTAL-12345678901", "portal-1", "PORTAL-1\n", 7]) {
+    const { sent, told } = await reportRun(t, runBody({ externalIds: { 700000800: bad } }));
+    assert.equal(sent.length, 1);
+    assert.equal(told[0].mail.externalId, "", String(bad));
+  }
 });

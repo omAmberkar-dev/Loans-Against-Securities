@@ -39,6 +39,8 @@ import { invoiceKeyOf, readInvoiceRegister } from "./sap/invoice-register.mjs";
 import { invoiceRows, lasDeals, latestActivity, readDealsFlows } from "./sap/invoice-report.mjs";
 import { sapStamp } from "./sap/loan-sanction.mjs";
 import { collateralRead, customerCollateral, NO_COLLATERAL, readSanctionRowsWithCollateral } from "./customer-collateral.mjs";
+import { readCustomerFees } from "./customer-fees.mjs";
+import { pledgeOf, readTpiPledging } from "./customer-pledge.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
@@ -412,8 +414,12 @@ export async function customerJourney(portalId, deps = {}) {
     console.error(`CUSTOMER_COLLATERAL_FAILED portal=${portalId}: ${e.message}`);
     return { collateralOf: () => [], ...NO_COLLATERAL(false) };
   });
-  const sanctions = loans.proposals.map((p) => ({ ...sanctionOf(loans, p), collateral: c.collateralOf(p) })).sort((a, b) => b.appliedOn.localeCompare(a.appliedOn));
-  const drawdowns = loans.requests.map((r) => drawdownOf(loans, r)).sort((a, b) => b.requestedOn.localeCompare(a.requestedOn));
+  // Each sanction's security pledge, from TPI's records through LAS's own pledging logic (customer-pledge.mjs); TPI unreadable never fails the journey.
+  const tpi = await readTpiPledging(deps);
+  // Each sanction's and drawdown's Fees & Charges, the maker's own rows in SAP's fee register (customer-fees.mjs); unreadable never fails the journey.
+  const fees = await readCustomerFees(loans, deps);
+  const sanctions = loans.proposals.map((p) => ({ ...sanctionOf(loans, p), collateral: c.collateralOf(p), pledge: pledgeOf(p, tpi), fees: fees.of("sanction", p.sapSrNo), feesAvailable: fees.available })).sort((a, b) => b.appliedOn.localeCompare(a.appliedOn));
+  const drawdowns = loans.requests.map((r) => ({ ...drawdownOf(loans, r), fees: fees.of("drawdown", r.sapSrNo), feesAvailable: fees.available })).sort((a, b) => b.requestedOn.localeCompare(a.requestedOn));
   const invoices = (loans.invoices || []).map((g) => invoiceOf(g)).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
   return {
     onboarded: true,

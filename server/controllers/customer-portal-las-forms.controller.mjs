@@ -15,7 +15,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { createPortalSanction, portalDrawdownFormContext, portalPartner } from "../integrations/portal-las-forms.mjs";
+import { createPortalSanction, mappedCompanyCode, portalDrawdownFormContext, portalPartner } from "../integrations/portal-las-forms.mjs";
 import { portalReadFailure, runPortalLoanWrite } from "../integrations/sap/client.mjs";
 import { DomainError } from "../services/index.mjs";
 import { DEFAULT_COMPANY_CODE } from "../../src/utils/companyCode.js";
@@ -68,10 +68,10 @@ async function ownIsinsOnly(handler, url) {
 
 /* LAS's read APIs the two forms call, by their path under /api/ (src/api/endpoints.js). */
 export const MIRRORED = Object.freeze({
-  // The company code LAS lends in only: the portal's form takes the first record, which was SAP's 0001.
-  "sap/company-codes": async (url) => {
-    const out = await answerOf(getCompanyCodes, url);
-    return { ...out, body: { ...out.body, records: (out.body?.records || []).filter((c) => String(c.code ?? "").trim() === DEFAULT_COMPANY_CODE) } };
+  // The Company code list holds only the one this customer's applications are booked under (the form shows it fixed, never as a choice).
+  "sap/company-codes": async (url, partner) => {
+    const [out, mapped] = await Promise.all([answerOf(getCompanyCodes, url), mappedCompanyCode(partner)]);
+    return { ...out, body: { ...out.body, records: (out.body?.records || []).filter((c) => String(c.code ?? "").trim() === mapped) } };
   },
   // The form's Customer list: SAP's business partners, this customer's own record only.
   "sap/business-partners": async (url, partner) => {

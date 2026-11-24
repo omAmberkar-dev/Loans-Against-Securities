@@ -58,16 +58,21 @@ async function alertsOf(records, row = null) {
   );
   const customers = [...new Set(facilities.map((f) => f.customerNo).filter(Boolean))];
   const emails = {},
-    emailErrors = {};
+    emailErrors = {},
+    externalIds = {};
   await Promise.all(
     customers.map((c) =>
       getCustomerDetails(c).then(
-        (d) => (emails[c] = String(d?.email ?? "").trim()),
+        (d) => {
+          emails[c] = String(d?.email ?? "").trim();
+          // The same answer's external system id: a PORTAL-<id> customer's alert is told to the portal too.
+          externalIds[c] = String(d?.externalId ?? "").trim();
+        },
         (e) => (emailErrors[c] = e.message || String(e)),
       ),
     ),
   );
-  return { facilities, emails, emailErrors };
+  return { facilities, emails, emailErrors, externalIds };
 }
 
 /* Whether each facility's customer was told of its shortfall (human, 2026-11-19: no End-of-Day Alerts

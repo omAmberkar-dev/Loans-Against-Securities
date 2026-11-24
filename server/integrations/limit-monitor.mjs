@@ -138,7 +138,8 @@ async function notify(alert, { deps, footer, date, runId, stamp }) {
     const portal = await (deps.pushPortal || pushPortalNotice)(
       { to: email, subject: message.subject, externalId, partner: alert.customerNo },
       { type: "email", source_key: `limit-alert:${alert.id}`, sanction_no: alert.sanctionNo, sent_by: "LAS" },
-      emailCopy(message.html, `Limit alert for facility ${alert.facilityId} (Sanction ${alert.sanctionNo}): the outstanding is above the updated maximum loan amount.`),
+      // The email's own content and the files attached to it (2026-11-24): the portal keeps the very notice that was sent.
+      emailCopy(message.html, `Limit alert for facility ${alert.facilityId} (Sanction ${alert.sanctionNo}): the outstanding is above the updated maximum loan amount.`, message.attachments || []),
     );
     // An error, a queued retry, in either answer shape (one notice, or { notices: [...] }).
     const portalErrors = [portal, ...(portal?.notices || [])].map((x) => x?.error).filter(Boolean);

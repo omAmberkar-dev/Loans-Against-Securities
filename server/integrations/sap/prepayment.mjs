@@ -106,10 +106,11 @@ export function disbursementsOf(s, companyCode) {
  * (docs/abap/ZBP_FS_LAS_WEB_T007-signed-balance.md, "Prepayment from an advance").
  */
 export const todayIndia = (ms = Date.now()) => new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-export function receiptsOf(s, companyCode, dues = [], asOf = todayIndia()) {
+export function receiptsOf(s, companyCode, dues = [], asOf = todayIndia(), { includeFuture = false } = {}) {
   const open = s.receipts
-    // A receipt dated after the refund date is not there yet: nothing can be refunded from it as of that date (2026-11-23).
-    .filter((r) => r.companyCode === companyCode && r.status === RECEIPT_STATUS.approved && String(r.date) <= String(asOf))
+    // A receipt dated after the Prepayment Date is not there yet (2026-11-23). A refund is not tied to that date (2026-11-24: an
+    // approved receipt may be refunded whatever its date), so the Refund screens ask for `includeFuture`; its dues are still those on or before asOf.
+    .filter((r) => r.companyCode === companyCode && r.status === RECEIPT_STATUS.approved && (includeFuture || String(r.date) <= String(asOf)))
     .map((r) => {
       const unallocated = !(paise(r.balance) > 0);
       return { r, unallocated, held: unallocated ? paise(r.amount) : paise(r.balance) };
@@ -275,7 +276,7 @@ export function requestsFromRows(rows, disbursements = [], flows = []) {
 const holding = (r) => ({ ...r, total: r.allocated });
 
 /* Everything the screens and the decisions work on, read from SAP now. */
-export async function readPrepaymentBook(s, { companyCode, asOf }, { allocation, master, request }) {
+export async function readPrepaymentBook(s, { companyCode, asOf, includeFuture = false }, { allocation, master, request }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
   const where = `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`;
   const [rows, types, prepays] = await Promise.all([
@@ -340,7 +341,7 @@ export async function readPrepaymentBook(s, { companyCode, asOf }, { allocation,
   const at = /^\d{4}-\d{2}-\d{2}$/.test(text(asOf)) ? text(asOf) : todayIndia();
   // The dues the queue pays, kept to work the receipts out again as of a request's own date.
   const queue = queueFlows(s, rows);
-  return { disbursements, flows, receipts: receiptsOf(s, companyCode, queue, at), requests, pending, asOf: at, queue };
+  return { disbursements, flows, receipts: receiptsOf(s, companyCode, queue, at, { includeFuture }), requests, pending, asOf: at, queue };
 }
 
 /* The book with its receipts worked out as of a request's own Prepayment Date. */

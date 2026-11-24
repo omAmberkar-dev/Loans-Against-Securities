@@ -43,6 +43,16 @@ test("each receipt command makes its own notice, with the receipt's facts and no
   assert.equal(receiptNotice("receiptApprove", { ...RECEIPT, srNo: "" }), null);
 });
 
+test("a submitted receipt reads 'submitted for approval' but keeps the 'recorded' stage in its key", () => {
+  const n = receiptNotice("receiptSubmit", RECEIPT, "maker1");
+  assert.match(n.source_key, /^receipt:1000-30000005:recorded:/);
+  assert.equal(n.subject, "Receipt 30000005: payment of Rs.25,000.00 submitted for approval");
+  assert.match(n.summary, /^Receipt 30000005 for Rs\.25,000\.00 has been submitted for approval\. \(UTR UTR123\)$/);
+  assert.match(n.body, /^Your payment receipt has been submitted for approval\./);
+  assert.match(n.body, /Status: submitted for approval$/);
+  assert.doesNotMatch(JSON.stringify(n), /waiting for approval|has been recorded/);
+});
+
 test("each event on a receipt gets a key of its own, within the portal's key rules", async () => {
   const a = receiptNotice("receiptApprove", RECEIPT);
   await new Promise((resolve) => setTimeout(resolve, 3));
@@ -221,6 +231,23 @@ test("a maker's edit or correction of a drawdown, and of a sanction, each make t
   // An action that is no step of the customer's (a delete, an agreement) or has no SAP number is silent.
   assert.equal(loanNotice("proposalDelete", { p: SANCTION, srNo: "1" }), null);
   assert.equal(loanNotice("drawdownRequest", { request: { ...DRAWDOWN, sapSrNo: "" }, p: SANCTION }), null);
+});
+
+test("the maker's send of a sanction to the checker is told as 'sent'; the checker's approval of it is not", () => {
+  const s = { requests: [], proposals: [SANCTION] };
+  const sent = eventsOfCommand({ action: "proposalAdvance", s, pre: {}, payload: { id: "APP-1" }, by: "maker1" });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].partner, "700784");
+  assert.equal(sent[0].notices.length, 1);
+  const n = sent[0].notices[0];
+  assert.equal(n.type, "sanction");
+  assert.match(n.source_key, /^sanction:9990-10000254:sent:/);
+  assert.equal(n.application_ref, "9990-10000254");
+  assert.equal(n.subject, "Loan application 10000254 submitted for approval");
+  assert.match(n.summary, /has been submitted for approval by LAS Maker\.$/);
+  // approve:false and an absent flag are both the send; only approve === true is the checker's.
+  assert.equal(eventsOfCommand({ action: "proposalAdvance", s, pre: {}, payload: { id: "APP-1", approve: false } }).length, 1);
+  assert.equal(eventsOfCommand({ action: "proposalAdvance", s, pre: {}, payload: { id: "APP-1", approve: true }, by: "checker1" }).length, 0);
 });
 
 /* Limit Monitoring's three actions against a collateral shortfall (2026-11-19): a sale of securities, collateral added, a repayment. */

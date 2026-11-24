@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PORTAL_LOGO_BASE64 } from "../server/integrations/portal-logo.mjs";
 import { tmpdir } from "node:os";
 
 /*
@@ -534,26 +535,36 @@ test("the screen: a maker sees the events with the address masked, a checker in 
 });
 
 /* A portal customer (PORTAL-<id> on its business partner, human 2026-11-16) finds the shortfall
-   notice in the portal's Notification Center too: once, with the email as sent, keyed by the event,
-   the notice type and the day; a notice not sent is not told. */
-test("a portal customer's shortfall notice is told to the portal once; one not sent is not", async () => {
-  const told = [];
-  const pushPortal = async (mail, notice, copy) => {
-    told.push({ mail, notice, copy });
-    return { pushed: true };
+   notice in the portal's Notification Center too: the very notice the email carries (its subject, its HTML, the files
+   attached to it), keyed by the event, the notice type and the day, told once. The notice is owed whenever the shortfall
+   is (2026-11-21), so it is told even when the email cannot go out, and it is the same notice then. */
+test("a portal customer's shortfall notice is the email's own, told to the portal once", async () => {
+  const collect = () => {
+    const told = [];
+    return { told, pushPortal: async (mail, notice, copy) => (told.push({ mail, notice, copy }), { pushed: true }) };
   };
+  const customer = { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }) };
+  const quiet = collect();
   const off = harness({ emails: "off" });
-  await off.run({}, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
-  assert.equal(told.length, 0, "emails off: nothing sent, nothing told");
+  await off.run({}, { ...customer, pushPortal: quiet.pushPortal });
+  assert.equal(off.sent.length, 0, "emails off: nothing sent");
+  assert.equal(quiet.told.length, 1, "but the shortfall is still told to the portal");
+  assert.ok(quiet.told[0].copy.body.includes("Collateral Shortfall"), "with the notice the email would have carried");
+
+  const { told, pushPortal } = collect();
   const h = harness();
-  await h.run({}, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
-  await h.run({ force: true }, { emailOf: async () => ({ email: "finance@osprey.example.test", externalId: "PORTAL-84" }), pushPortal });
+  await h.run({}, { ...customer, pushPortal });
+  await h.run({ force: true }, { ...customer, pushPortal });
   assert.equal(h.sent.length, 1);
   assert.equal(told.length, 1, "Run now again sends nothing more, so tells nothing more");
   const [e] = h.store().events;
   const { mail, notice, copy } = told[0];
   assert.deepEqual(notice, { type: "collateral", source_key: `collateral-shortfall:${e.id}:${e.notifications[0].type}:2026-11-03`, sanction_no: "100442", sent_by: "LAS" });
-  assert.deepEqual([mail.to, mail.subject, mail.externalId], ["finance@osprey.example.test", h.sent[0].subject, "PORTAL-84"]);
-  assert.ok(copy.body.includes("Collateral Shortfall"), "the email's HTML as sent");
+  assert.deepEqual([mail.subject, mail.externalId], [h.sent[0].subject, "PORTAL-84"]);
+  // The same document: the portal's body is the sent email's HTML, its inline logo (cid:, which only an email can show) carried as a data: image.
+  assert.equal(copy.body, h.sent[0].html.replace(/src="cid:las-logo"/g, (m) => `src="data:image/png;base64,${PORTAL_LOGO_BASE64}"`).replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ""));
+  assert.match(copy.body, /src="data:image\/png;base64,/);
+  assert.doesNotMatch(copy.body, /cid:/);
+  assert.deepEqual(copy.pdfs, (h.sent[0].attachments || []).filter((a) => !a.cid && a.contentType === "application/pdf" && a.content), "and the files attached to it, as emailed");
   assert.match(copy.summary, /Sanction 100442/);
 });

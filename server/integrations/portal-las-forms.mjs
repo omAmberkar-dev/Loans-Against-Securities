@@ -36,7 +36,7 @@ import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { DEFAULT_PENAL_INTEREST } from "../../src/utils/penalInterest.js";
 import { DEFAULT_COMPANY_CODE } from "../../src/utils/companyCode.js";
 import { DEFAULTS, PORTAL_USER, makerTermsOf, portalIdOf } from "./portal-drawdowns.mjs";
-import { OPEN, appOf, ownApplications } from "./portal-loan-applications.mjs";
+import { OPEN, appOf, ownApplications, portalCompanyCode } from "./portal-loan-applications.mjs";
 import { prepareCommand, sapLasSanctionService, sapService } from "./sap/customer.mjs";
 import { lasSancService, prepareApplication, readBusinessPartners } from "./sap/lookups.mjs";
 import { readCollateralMaster } from "./sap/security-class.mjs";
@@ -68,6 +68,17 @@ export async function portalPartner(portalId) {
 }
 
 const isOwn = (partner) => (p) => unpadded(p.partner) === unpadded(partner);
+
+/*
+ * The company code a customer's sanction application is booked under (Fees & Charges brief, 2026-11-23): the one their existing applications and
+ * sanctions already carry in LAS, else the portal's configured one (portal-loan-applications.mjs portalCompanyCode). The customer never picks it:
+ * the form shows it fixed, and createPortalSanction forces it again whatever the request says.
+ */
+export async function mappedCompanyCode(partnerNo, workspace) {
+  const s = workspace || (await deps.loadWorkspace());
+  const booked = (s?.proposals || []).filter(isOwn(partnerNo)).map((p) => text(p.companyCode)).find(Boolean);
+  return booked || portalCompanyCode();
+}
 /* Mirrors the workspace model's drawableSanctions (src/state/workspaceModel.js) and the server's drawable. */
 const isDrawable = (p) => drawable(p);
 
@@ -139,7 +150,7 @@ const inFlight = new Set();
    the portal's own field: SAP's application row has no field for it, so it is kept with the portal origin
    (shown under "Applied through Portal") and never reaches proposalCreate. */
 const PURPOSE_MAX = 500;
-function formBody(form, partner) {
+function formBody(form, partner, companyCode) {
   if (!form || typeof form !== "object" || Array.isArray(form)) throw refuse("The application is missing.");
   // Fees & Charges are the LAS maker's (human, 2026-11-16): never taken from the customer; the maker adds them in LAS.
   // So is the Penal interest (2026-11-17): the customer's value is ignored and the application takes the
@@ -150,9 +161,10 @@ function formBody(form, partner) {
   const purpose = text(rawPurpose).replace(/\s+/g, " ");
   if (purpose.length < 3) throw refuse("Enter the purpose of the loan (at least 3 characters).");
   if (purpose.length > PURPOSE_MAX) throw refuse(`The purpose of the loan can be at most ${PURPOSE_MAX} characters.`);
+  // Customer and Company code are fixed (2026-11-23): whatever the request carried is replaced by the customer's own partner and mapped code.
   // The company code LAS lends in (9990), never the portal's: its form once sent SAP's first company code (0001),
   // where SAP has no TRM setup, so the facility could not be created.
-  return { b: { ...rest, partner, companyCode: DEFAULT_COMPANY_CODE, penalCharges: DEFAULT_PENAL_INTEREST }, purpose };
+  return { b: { ...rest, partner, companyCode, companyCode: DEFAULT_COMPANY_CODE, penalCharges: DEFAULT_PENAL_INTEREST }, purpose };
 }
 
 /* A DomainError of LAS's own rules (400) is the customer's to read; anything else is SAP's or ours. */
@@ -180,7 +192,7 @@ export async function createPortalSanction(request) {
     const known = s.sapRows?.partners ?? (await cachedLookup("businessPartners", () => readBusinessPartners()));
     const bp = (known || []).find(isOwn(partnerNo));
     if (!bp) throw refuse("Your customer record is not in SAP's customer list yet. Please try again later or contact your relationship manager.", 422);
-    const { b, purpose } = formBody(request?.body, bp.partner);
+    const { b, purpose } = formBody(request?.body, bp.partner, await mappedCompanyCode(partnerNo, s));
 
     // LAS's rules first, on a throwaway copy, with what prepareCommand would confirm, read without writing.
     const lines = Array.isArray(b.collateralLines) && b.collateralLines.length;

@@ -19,7 +19,7 @@ import { DomainError, permissions } from "../services/index.mjs";
 import { REFUND_STATUS, linesOf, readRequests, saveRequests } from "../controllers/refund-requests.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { portalSourceKey } from "./approval-mail.mjs";
-import { refundRequestedNotice } from "./event-notices.mjs";
+import { refundForwardedNotice, refundRequestedNotice } from "./event-notices.mjs";
 import { announce } from "./portal-events.mjs";
 import { tellCustomer } from "./portal-tell.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
@@ -34,7 +34,7 @@ export const deps = {
   loadWorkspace: () => loadWorkspace(),
   findPartner: (portalId) => findSapCustomerForApplication(portalId),
   readBook: (s, companyCode) =>
-    readPrepaymentBook(s, { companyCode, asOf: todayIndia() }, { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay") }),
+    readPrepaymentBook(s, { companyCode, asOf: todayIndia(), includeFuture: true }, { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay") }),
   announce: (partner, notices) => announce(partner, notices),
 };
 
@@ -62,14 +62,44 @@ async function excessReceipts(partner) {
   const mine = unpadded(partner);
   const codes = [...new Set((s.receipts || []).filter((r) => unpadded(r.customerCode) === mine).map((r) => text(r.companyCode)).filter(Boolean))].sort();
   const receipts = [];
+  const seen = new Map(); // receipt id -> the book's row, whatever its excess
   let asOf = todayIndia();
   for (const code of codes) {
     const book = await deps.readBook(s, code);
     asOf = book.asOf || asOf;
-    for (const r of book.receipts || []) if (unpadded(r.customer) === mine && r.remaining > 0) receipts.push({ ...r, companyCode: r.companyCode || code });
+    for (const r of book.receipts || []) {
+      if (unpadded(r.customer) !== mine) continue;
+      seen.set(r.id, r);
+      if (r.remaining > 0) receipts.push({ ...r, companyCode: r.companyCode || code });
+    }
   }
   receipts.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.srNo).localeCompare(String(b.srNo)));
-  return { receipts, asOf };
+  return { receipts, asOf, notAvailable: notAvailableOf(s, mine, seen) };
+}
+
+export const NOT_AVAILABLE_MAX = 10;
+
+/* Why one of the customer's receipts is not offered for a refund, in words the customer may read (null: it is offered).
+   `r` is the workspace receipt, `row` the Refund page's row for it (undefined when SAP holds nothing on it). */
+export function whyNotRefundable(r, row) {
+  if (r.status === "Pending") return "Waiting for this receipt to be approved by the bank.";
+  if (r.status === "Rejected" || r.status === "Reversed") return `This receipt was ${r.status.toLowerCase()}, so nothing can be refunded from it.`;
+  if (r.status === "Allocated") return "The whole receipt has already been used against your dues, so nothing is left to refund.";
+  if (!row) return "Nothing is left on this receipt to refund.";
+  if (!(row.remaining > 0)) return row.dues > 0 ? "Your dues payable take the whole of this receipt, so there is no excess to refund." : "Nothing is left on this receipt to refund.";
+  return null;
+}
+
+/* The customer's newest receipts that cannot be refunded, each with its reason (the portal lists them under the receipts). */
+function notAvailableOf(s, mine, seen) {
+  const out = [];
+  for (const r of s.receipts || []) {
+    if (unpadded(r.customerCode) !== mine) continue;
+    const reason = whyNotRefundable(r, seen.get(r.id));
+    if (reason) out.push({ receiptId: r.id, srNo: r.srNo, date: r.date, amount: round2(r.amount), reason });
+    if (out.length >= NOT_AVAILABLE_MAX) break;
+  }
+  return out;
 }
 
 const mineOf = (r, partner) => unpadded(r.customer || linesOf(r)[0]?.receipt?.customer) === unpadded(partner);
@@ -77,8 +107,8 @@ const mineOf = (r, partner) => unpadded(r.customer || linesOf(r)[0]?.receipt?.cu
 /* GET options: { receipts: [{ receiptId, srNo, date, utrNo, sanctionNo, disbursementNo, amount, dues, excess, currency, open }], asOf } */
 export async function portalRefundOptions(portalId) {
   const partner = await deps.findPartner(portalId);
-  if (!partner) return { receipts: [], asOf: todayIndia() };
-  const { receipts, asOf } = await excessReceipts(partner);
+  if (!partner) return { receipts: [], asOf: todayIndia(), notAvailable: [] };
+  const { receipts, asOf, notAvailable } = await excessReceipts(partner);
   const open = new Set(readRequests().requests.filter((r) => OPEN_STATUSES.includes(r.status)).flatMap((r) => linesOf(r).map((l) => l.receiptId)));
   return {
     receipts: receipts.map((r) => ({
@@ -95,6 +125,7 @@ export async function portalRefundOptions(portalId) {
       open: open.has(r.id),
     })),
     asOf,
+    notAvailable,
   };
 }
 
@@ -245,6 +276,8 @@ export async function makerPortalRefundAction(user, b) {
     r.forwardedAt = at;
     r.history.push({ at, by: user.username, action: "Forwarded", ...(remark && { note: remark }) });
     await saveRequests(data);
+    // Fire and forget: the customer is told it is with the checker; a failed push never changes the forward.
+    void tellCustomer(r.customer, refundForwardedNotice(r, user.username));
     return { request: r, message: `Refund request ${r.id} sent to the checker.` };
   }
   r.status = REFUND_STATUS.declined;

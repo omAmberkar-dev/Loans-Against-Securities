@@ -256,7 +256,7 @@ export function Prepayment({ only = "" } = {}) {
     if (!companyCode) return setBook({ ...EMPTY_BOOK, loading: false });
     setBook((b) => ({ ...b, loading: true, error: "" }));
     try {
-      const r = await getPrepaymentBook(companyCode, f.keyDate);
+      const r = await getPrepaymentBook(companyCode, f.keyDate, { includeFuture: refundPage });
       setBook({
         disbursements: r.disbursements || [],
         flows: r.flows || [],

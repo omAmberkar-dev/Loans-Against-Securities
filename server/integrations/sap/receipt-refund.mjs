@@ -69,7 +69,8 @@ export async function refundReceipts(
   { companyCode, asOf, lines, skip = [], tag = "", postingDate = "" },
   { allocation, master, request, receipt: receiptService, accounting },
 ) {
-  const book = await readPrepaymentBook(s, { companyCode, asOf }, { allocation, master, request });
+  // includeFuture: the checker must find the same receipts the request was made from, future-dated ones included (2026-11-24).
+  const book = await readPrepaymentBook(s, { companyCode, asOf, includeFuture: true }, { allocation, master, request });
   const todo = lines
     .filter((l) => !skip.includes(l.receiptId))
     .map((l) => {

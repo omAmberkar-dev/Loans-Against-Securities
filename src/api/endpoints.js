@@ -178,8 +178,9 @@ export const approveSaleOrder = (payload) => request("/sap/sale-request/approve-
 export const rejectSaleOrder = (payload) => request("/sap/sale-request/reject-sale", payload);
 // TPI's change-of-account-holder requests (backend: TPI's database), for Collateral pledging's Transfer column.
 export const getTpiTransfers = (companyCode = "") => request(`/svc/tpi-transfer?${new URLSearchParams({ companyCode })}`, undefined, { fresh: true });
-export const getPrepaymentBook = (companyCode, asOf) =>
-  request(`/sap/prepayment-book?${new URLSearchParams(asOf ? { companyCode, asOf } : { companyCode })}`);
+// includeFuture: the Refund page also lists approved receipts dated after asOf; the Prepayment page does not.
+export const getPrepaymentBook = (companyCode, asOf, { includeFuture = false } = {}) =>
+  request(`/sap/prepayment-book?${new URLSearchParams({ companyCode, ...(asOf && { asOf }), ...(includeFuture && { includeFuture: "1" }) })}`);
 // Loan Closure: what the facility owes and the customer holds on it (server/controllers/closure.controller.mjs).
 export const getClosureCheck = (id) => request(`/closure/check?${new URLSearchParams({ id })}`);
 // The customers' Loan Closure requests from the portal (server/integrations/portal-closures.mjs): the maker's and checker's list, and the maker's decline (a remark).

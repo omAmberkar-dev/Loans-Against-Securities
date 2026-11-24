@@ -185,6 +185,9 @@ test("the journey is the customer's own sanctions, drawdowns and invoices, in pl
   assert.equal(j.invoices[0].amount, 7602.74);
   // The number of flows behind it, as LAS's Invoicing report counts them beside the invoices and their amount.
   assert.equal(j.invoices[0].flows, 1);
+  // Every sanction carries its security pledge block (customer-pledge.mjs). TPI is not read under test, so none claims a pledge it cannot prove:
+  // "unknown", no dates, no securities; the journey itself is unharmed.
+  for (const s of j.sanctions) assert.deepEqual(s.pledge, { state: "unknown", initiatedOn: "", pledgedOn: "", lines: [] });
   assert.deepEqual(
     j.steps.map((s) => [s.key, s.state]),
     [

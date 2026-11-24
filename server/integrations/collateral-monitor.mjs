@@ -55,7 +55,7 @@ import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
 import { fsdbRates, istDay } from "./fsdb-rates.mjs";
 import { mailMode, sendMail, smtpConfigured } from "./mailer.mjs";
-import { pushPortalNotice } from "./approval-mail.mjs";
+import { emailCopy, pushPortalNotice } from "./approval-mail.mjs";
 import { readPledging } from "./tpi-pledging.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { ALLOCATION_SET, gstTypesOf, readFlowTypes } from "./sap/allocation.mjs";
@@ -111,19 +111,31 @@ async function registeredEmail(partner) {
 
 /* The shortfall in the customer's portal Notification Center (type collateral), as its sanction and drawdown notices are:
    owed whenever the shortfall is, not only when the email goes out (2026-11-21). Never fails the run. */
-async function tellPortal(e, loan, v, type, date, externalId, deps) {
+async function tellPortal(e, loan, v, type, date, externalId, deps, message = null) {
   if (!externalId) return;
   const sanction = String(loan.sanctionNo ?? "").trim();
   const money = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const summary = `Collateral shortfall of ₹ ${money(v.shortfall)} on Sanction ${sanction} (valuation date ${v.valuationDate}). Top up the collateral to cover it.`;
+  const key = `collateral-shortfall:${e.id}:${type}:${date}`;
   try {
+    if (message) {
+      // The very notice the email carries (2026-11-24): its subject, its HTML and the files attached to it, taken from the one
+      // `message` that is sent, never written a second time. Told whether or not the email can go out (the notice is owed).
+      await (deps.pushPortal || pushPortalNotice)(
+        { externalId, partner: loan.customerNo, subject: message.subject },
+        { type: "collateral", source_key: key, sanction_no: sanction, sent_by: "LAS" },
+        emailCopy(message.html, summary, message.attachments || []),
+      );
+      return;
+    }
+    // The email cannot be written (a figure or the company details are missing): the shortfall is still told, in plain words.
     await (deps.pushPortal || pushPortalNotice)(
       { externalId, partner: loan.customerNo, subject: `Margin shortfall on Sanction ${sanction}` },
       {
         type: "collateral",
-        source_key: `collateral-shortfall:${e.id}:${type}:${date}`,
+        source_key: key,
         subject: `Margin shortfall on Sanction ${sanction}`,
-        summary: `Collateral shortfall of ₹ ${money(v.shortfall)} on Sanction ${sanction} (valuation date ${v.valuationDate}). Top up the collateral to cover it.`,
-        // The notice's own text, read in the portal (plain text): the figures as LAS valued them.
+        summary,
         body: [
           `Your collateral on Sanction ${sanction} is short of the amount needed to cover your loan.`,
           "",
@@ -160,10 +172,6 @@ async function notify(e, loan, v, type, ctx) {
   } catch (err) {
     e.emailIssue = `The customer's email could not be read from SAP: ${err.message}`;
   }
-  await tellPortal(e, loan, v, type, date, externalId, deps);
-  if (e.emailIssue) reasons.push(e.emailIssue.replace(/\.$/, ""));
-  if (!emailsEnabled(deps.env)) reasons.push(EMAILS_OFF);
-  else if (!(deps.transportReady || transportReady)()) reasons.push("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
   const fields = {
     customerName: loan.customerName,
     customerNo: loan.customerNo,
@@ -176,15 +184,22 @@ async function notify(e, loan, v, type, ctx) {
     contactDetails: cfg.contactDetails,
   };
   const missing = shortfallEmailMissing(fields).filter((f) => !["Company Name", "Contact Details"].includes(f) || !gaps.length);
-  if (missing.length) reasons.push(`the notice would have no ${missing.join(", ")}`);
-  const attempt = { id: randomUUID().slice(0, 8), type, recipient: email, attemptAt: now(), monitoringDate: date, runId, shortfall: v.shortfall, status: "", messageId: "", reason: "", error: "" };
-  let message = null;
+  // The notice is written once, here: the email sends it and the portal's Notification Center keeps this same one.
+  let message = null,
+    writeIssue = "";
   if (!missing.length)
     try {
       message = shortfallEmail(fields);
     } catch (err) {
-      reasons.push(`the notice could not be written: ${err.message}`);
+      writeIssue = `the notice could not be written: ${err.message}`;
     }
+  await tellPortal(e, loan, v, type, date, externalId, deps, message);
+  if (e.emailIssue) reasons.push(e.emailIssue.replace(/\.$/, ""));
+  if (!emailsEnabled(deps.env)) reasons.push(EMAILS_OFF);
+  else if (!(deps.transportReady || transportReady)()) reasons.push("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
+  if (missing.length) reasons.push(`the notice would have no ${missing.join(", ")}`);
+  if (writeIssue) reasons.push(writeIssue);
+  const attempt = { id: randomUUID().slice(0, 8), type, recipient: email, attemptAt: now(), monitoringDate: date, runId, shortfall: v.shortfall, status: "", messageId: "", reason: "", error: "" };
   if (reasons.length) return recordNotice(e, { ...attempt, status: DELIVERY.notSent, reason: reasons.join("; ") }, v);
   try {
     const sent = await (deps.send || sendMail)({ to: email, ...message });

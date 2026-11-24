@@ -208,4 +208,56 @@ test("maker: a failing portal push never undoes the decline; roles and ids are c
   assert.equal(JSON.parse(readFileSync(process.env.REFUND_REQUEST_STORE, "utf8")).requests.length, 1);
 });
 
+test("maker: a forward tells the customer once, as a plain notice, and a failing push never fails it; decline is unchanged", async () => {
+  reset();
+  const { tell } = await import("../server/integrations/portal-tell.mjs");
+  const told = [];
+  const quiet = console.error;
+  try {
+    const r = await post();
+    tell.announce = async (partner, notices) => (told.push({ partner, notices }), { notices: [{ pushed: true }] });
+    const out = await makerPortalRefundAction(MAKER, { id: r.id, action: "forward" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(out.request.status, "Pending");
+    assert.equal(out.message, `Refund request ${r.id} sent to the checker.`);
+    assert.equal(told.length, 1);
+    assert.equal(told[0].partner, "100");
+    assert.equal(told[0].notices.length, 1);
+    const n = told[0].notices[0];
+    assert.equal(n.type, "refund");
+    assert.match(n.source_key, /^refund-forwarded:/);
+    assert.equal(n.application_ref, r.id);
+    assert.equal(n.subject, `Refund request ${r.id} sent to the checker for approval`);
+    assert.match(n.summary, /Rs\.100\.00/);
+    assert.match(n.summary, /00000001/);
+    assert.equal(n.refund, undefined);
+    assert.equal(n.attachment, undefined);
+    assert.equal(n.attachments, undefined);
+    assert.doesNotMatch(JSON.stringify(n), /maker1.*(subject|body)/);
+    // A push that throws changes nothing about the forward.
+    console.error = () => {};
+    const second = await post({ lines: [{ receiptId: "R2", amount: 100 }] });
+    tell.announce = async () => {
+      throw new Error("portal down");
+    };
+    const failed = await makerPortalRefundAction(MAKER, { id: second.id, action: "forward" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(failed.request.status, "Pending");
+    // Decline announces itself through deps.announce as before, and sends no forwarded notice.
+    told.length = 0;
+    tell.announce = async (partner, notices) => (told.push({ partner, notices }), {});
+    reset();
+    const third = await post();
+    sent.length = 0;
+    await makerPortalRefundAction(MAKER, { id: third.id, action: "decline", remark: "no" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].notices[0].source_key, /^refund-declined:/);
+    assert.equal(told.filter((t) => /refund-forwarded/.test(t.notices[0].source_key)).length, 0);
+  } finally {
+    tell.announce = null;
+    console.error = quiet;
+  }
+});
+
 test.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -14,7 +14,7 @@ Amounts are rupees (decimal). Refusals are plain, customer-readable messages.
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/customer-portal/refund-options?portalId=` | `200 { receipts: [{ receiptId, srNo, date, utrNo, sanctionNo, disbursementNo, amount, dues, excess, currency, open }], asOf }` only receipts with `excess > 0`; `open` when a request is in flight (Requested, Pending, Approving) |
+| `GET /api/customer-portal/refund-options?portalId=` | `200 { receipts: [{ receiptId, srNo, date, utrNo, sanctionNo, disbursementNo, amount, dues, excess, currency, open }], asOf, notAvailable: [{ receiptId, srNo, date, amount, reason }] }` only receipts with `excess > 0`; `open` when a request is in flight (Requested, Pending, Approving). Any **approved** receipt may be refunded whatever its date (2026-11-24: future-dated ones included; the Prepayment screens still hold back receipts dated after the Prepayment Date). `notAvailable`: the customer's 10 newest other receipts, each with why (not approved, fully allocated, dues take it all, nothing left) |
 | `GET /api/customer-portal/refund-requests?portalId=` | `200 { requests: [{ id, status, source, amount, currency, requestedAt, lines: [{ receiptId, srNo, amount }], remark, history: [{ at, action }] }] }` newest first |
 | `POST /api/customer-portal/refund-requests` `{ portalId, lines: [{ receiptId, amount }], note? }` | `201 { request }` |
 

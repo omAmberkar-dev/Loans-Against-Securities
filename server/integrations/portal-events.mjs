@@ -48,7 +48,7 @@ const PORTAL_CUSTOMER = /^PORTAL-(\d+)$/;
 
 /* The command → the stage the customer is told, and how the receipt reads in that stage. */
 export const RECEIPT_STAGES = {
-  receiptSubmit: { stage: "recorded", title: "recorded", line: "has been recorded and is waiting for approval." },
+  receiptSubmit: { stage: "recorded", title: "submitted for approval", line: "has been submitted for approval." },
   receiptApprove: { stage: "approved", title: "approved", line: "has been approved. It now counts as received." },
   receiptReject: { stage: "rejected", title: "not accepted", line: "was not accepted." },
   receiptReturn: { stage: "reversed", title: "sent back for correction", line: "was sent back for correction and is not counted yet." },
@@ -128,6 +128,8 @@ export const LOAN_STAGES = {
   "requestDecide:Reject": { type: "drawdown", what: "Drawdown request", stage: "rejected", title: "not approved", line: "was not approved." },
   "requestDecide:Pushback": { type: "drawdown", what: "Drawdown request", stage: "returned", title: "returned to your relationship manager for correction", line: "was returned to your relationship manager for correction." },
   proposalCreate: { type: "sanction", what: "Loan application", stage: "raised", title: "raised by your relationship manager", line: "was raised by your relationship manager and is with the checker for approval." },
+  // The maker's send to the checker (proposalAdvance without approve). The stage "sent" is read by the portal from the source_key.
+  proposalSend: { type: "sanction", what: "Loan application", stage: "sent", title: "submitted for approval", line: "has been submitted for approval by LAS Maker." },
   proposalEdit: { type: "sanction", what: "Loan application", stage: "updated", title: "updated", line: "was updated by your relationship manager." },
   proposalResubmit: { type: "sanction", what: "Loan application", stage: "resubmitted", title: "corrected and sent to the checker again", line: "was corrected by your relationship manager and sent to the checker again." },
   proposalReject: { type: "sanction", what: "Loan application", stage: "rejected", title: "not approved", line: "was not approved." },
@@ -365,8 +367,8 @@ export function eventsOfCommand({ action, s, pre, payload = {}, by }) {
   } else if (action === "receiptResubmit") {
     const r = receipts.find((x) => x.id === payload.id);
     add(r, receiptNotice(action, r, by));
-  } else if (action in LOAN_STAGES || action === "requestDecide") {
-    const key = action === "requestDecide" ? `requestDecide:${payload.decision}` : action;
+  } else if (action in LOAN_STAGES || action === "requestDecide" || (action === "proposalAdvance" && payload.approve !== true)) {
+    const key = action === "requestDecide" ? `requestDecide:${payload.decision}` : action === "proposalAdvance" ? "proposalSend" : action;
     const request = (s?.requests || []).find((x) => x.id === payload.id) || (action === "drawdownRequest" ? (s?.requests || [])[0] : undefined);
     const p = (s?.proposals || []).find((x) => x.id === (request?.proposalId || payload.proposalId || payload.id)) || (action === "proposalCreate" ? (s?.proposals || [])[0] : undefined);
     const srNo = pre?.lasDrawdown?.srNo || pre?.lasDrawdownStatus?.srNo || pre?.drawdownResubmission?.srNo || pre?.drawdownEdition?.srNo || pre?.lasSanction?.srNo;
