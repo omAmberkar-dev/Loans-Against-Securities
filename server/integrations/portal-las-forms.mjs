@@ -36,8 +36,8 @@ import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { DEFAULT_PENAL_INTEREST } from "../../src/utils/penalInterest.js";
 import { DEFAULT_COMPANY_CODE } from "../../src/utils/companyCode.js";
 import { DEFAULTS, PORTAL_USER, makerTermsOf, portalIdOf } from "./portal-drawdowns.mjs";
-import { OPEN, appOf, ownApplications, portalCompanyCode } from "./portal-loan-applications.mjs";
-import { prepareCommand, sapLasSanctionService, sapService } from "./sap/customer.mjs";
+import { appOf, portalCompanyCode } from "./portal-loan-applications.mjs";
+import { prepareCommand, sapService } from "./sap/customer.mjs";
 import { lasSancService, prepareApplication, readBusinessPartners } from "./sap/lookups.mjs";
 import { readCollateralMaster } from "./sap/security-class.mjs";
 
@@ -142,7 +142,7 @@ export async function portalDrawdownFormContext(portalId) {
   };
 }
 
-/* Two submissions of one customer at once must not both pass the open-application check. */
+/* One customer's submission being made: a double click or a retry meanwhile is refused, not saved twice. */
 const inFlight = new Set();
 
 /* LAS's form body as proposalCreate takes it: the portal never chooses the customer, never initiates
@@ -175,7 +175,7 @@ function asRefusal(e) {
 
 /*
  * POST sanction: { portalId, body: <LAS's New loan application, as its form submits it> } → the App
- * (portal-loan-applications.mjs appOf). 400 LAS's own message, 409 one already open, 422 not set up.
+ * (portal-loan-applications.mjs appOf). 400 LAS's own message, 409 this customer's submission is still being made, 422 not set up.
  */
 export async function createPortalSanction(request) {
   const portalId = portalIdOf(request?.portalId);
@@ -183,10 +183,7 @@ export async function createPortalSanction(request) {
   inFlight.add(portalId);
   try {
     const partnerNo = await portalPartner(portalId);
-    const service = sapLasSanctionService();
-    const open = (await ownApplications(portalId, service)).find((x) => OPEN.includes(text(x.row.Status)));
-    if (open) throw refuse("You already have a loan application in progress. You can apply again once it is decided.", 409);
-
+    // A customer may have several applications open (Pending 01 or Correction Required 04) at once (2026-11-26): each is its own T001 row.
     const s = await deps.loadWorkspace();
     // The partner as SAP's customer list (the form's Customer list) holds it.
     const known = s.sapRows?.partners ?? (await cachedLookup("businessPartners", () => readBusinessPartners()));

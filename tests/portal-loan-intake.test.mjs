@@ -202,24 +202,37 @@ test("relay mode: POST creates a Status 01 T001 row for the customer's partner t
   assert.deepEqual({ ...o, submittedAt: "" }, { portalId: "84", submittedAt: "", purpose: "Working capital", collateral: COLLATERAL, remarks: "", requestedAmount: 2500000, tenureMonths: 12 });
 });
 
-test("409 while the customer's portal application is open (01 or 04); a decided one does not block", async () => {
+test("a customer may have several open applications (01 or 04) at once: each is its own row and origin, none is refused", async () => {
   relayMode();
-  const row = sap.rows.get("9990/00000001");
-  assert.ok(row, "the row from the test before");
-  for (const status of ["01", "04"]) {
-    row.Status = status;
+  const first = sap.rows.get("9990/00000001");
+  assert.ok(first, "the row from the test before");
+  const made = ["9990-00000001"];
+  // Another application while the first is Pending (01), then while the first is Correction Required (04), then once it is decided (03).
+  for (const [status, extra] of [
+    ["01", {}],
+    ["04", { remarks: "third" }],
+    ["03", { tenureMonths: null, startDate: null, remarks: "fourth" }],
+  ]) {
+    first.Status = status;
     reset();
-    const r = await post(APPLY);
-    assert.equal(r.status, 409, status);
-    assert.match((await r.json()).error, /already have a loan application/);
-    assert.equal(sap.writes.length, 0, "nothing written");
+    const r = await post({ ...APPLY, ...extra });
+    const body = await r.json();
+    assert.equal(r.status, 201, `${status}: ${JSON.stringify(body)}`);
+    assert.deepEqual(Object.keys(body), ["application"], "the response shape is unchanged");
+    assert.equal(body.application.status, "01");
+    assert.ok(!made.includes(body.application.id), "its own number, never one already in use");
+    made.push(body.application.id);
+    const w = sap.writes.filter((x) => x.method === "POST");
+    assert.equal(w.length, 1, "one new row written, none of the existing ones touched");
+    assert.equal(w[0].body.CustomerCode, "0000100440", "for the same business partner");
+    if (extra.startDate === null) assert.ok(!("StartDate" in w[0].body) && !("EndDate" in w[0].body), "no dates without a start date");
   }
-  row.Status = "03";
-  reset();
-  const r = await post({ ...APPLY, tenureMonths: null, startDate: null, remarks: "second" });
-  assert.equal(r.status, 201, await r.text());
-  const w = sap.writes.find((x) => x.method === "POST").body;
-  assert.ok(!("StartDate" in w) && !("EndDate" in w), "no dates without a start date");
+  assert.equal(new Set(made).size, 4);
+  // Every application is the customer's own in the origin store, and the three made here are open together (the first was decided meanwhile).
+  const mine = Object.entries(origins()).filter(([, o]) => o.portalId === "84").map(([k]) => k);
+  assert.deepEqual(mine.sort(), [...made].sort(), "each application has its own origin");
+  const open = [...sap.rows.values()].filter((r) => ["01", "04"].includes(r.Status));
+  assert.equal(open.length, 3, "three applications of one customer are open side by side");
 });
 
 test("422 when the customer has no SAP business partner yet; nothing is written", async () => {

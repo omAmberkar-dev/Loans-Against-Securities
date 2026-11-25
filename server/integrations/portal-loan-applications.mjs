@@ -15,7 +15,7 @@
  *
  * In relay mode these SAP calls go through the job relay as the technical user, in the portal's
  * scope (sap/client.mjs runPortalLoanWrite / runPortalRead: only T001 / T003 rows may be written).
- * One open application (Status 01 or 04) per customer from the portal.
+ * A customer may have several open applications (Status 01 or 04) at once (2026-11-26): each is its own T001 row and origin.
  */
 import { DEFAULT_PENAL_INTEREST } from "../../src/utils/penalInterest.js";
 import { DEFAULT_COMPANY_CODE } from "../../src/utils/companyCode.js";
@@ -31,8 +31,6 @@ import { readCollateralMaster } from "./sap/security-class.mjs";
 import { collateralLineOf, createLasSanction, lasSanctionPath, remarksPropertyOf, sapStamp } from "./sap/loan-sanction.mjs";
 
 const text = (v) => String(v ?? "").trim();
-/* An application still open: pending with the maker or checker, or returned for correction. */
-export const OPEN = [LAS_STATUS.pending, LAS_STATUS.reversed];
 /* The company code a portal application is raised in: LAS's default, unless PORTAL_LOAN_COMPANY_CODE says otherwise. */
 export const portalCompanyCode = () => text(process.env.PORTAL_LOAN_COMPANY_CODE) || DEFAULT_COMPANY_CODE;
 
@@ -151,7 +149,7 @@ export function appOf(key, origin, row, remarksProperty = "", securityOf = () =>
   };
 }
 
-/* Two submissions of one customer at once must not both pass the open-application check. */
+/* One customer's submission being made: a double click or a retry meanwhile is refused, not saved twice. */
 const inFlight = new Set();
 
 /* POST (the first portal form's body): the T001 row, then its origin. Returns the App. The portal now
@@ -165,8 +163,6 @@ export async function createPortalLoanApplication(body) {
     const partner = await findSapCustomerForApplication(a.portalId);
     if (!partner) throw refuse("Your customer account is not set up for loans yet. Please try again once your onboarding is approved.", 422);
     const service = sapService("lasSanction");
-    const open = (await ownApplications(a.portalId, service)).find((x) => OPEN.includes(text(x.row.Status)));
-    if (open) throw refuse("You already have a loan application in progress. You can apply again once it is decided.", 409);
     const bp = await partnerOf(partner);
     const today = localStamp().date;
     const p = {
