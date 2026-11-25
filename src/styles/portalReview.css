@@ -139,22 +139,35 @@
   font-size: 12px;
 }
 
-/* The details update's footer (PortalDetailsRequestDialog.jsx): a compact footer, every button the same size. Selectors are
+/* The details update's footer (PortalDetailsRequestDialog.jsx): a compact footer, small buttons sized to their labels. Selectors are
    doubled so they win over the shared modal footer's rules. */
 .overlay .modal .modal-foot.pd-foot {
   padding: 8px 12px;
   gap: 8px;
+  justify-content: flex-end;
+}
+.overlay .modal .pd-foot .button-row {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+/* The same dialog's body: tighter than the shared record body's roomy padding and section spacing. */
+.overlay .modal.modal.modal.pd-pop .modal-body.record-body:has(.detail-section) {
+  padding: 12px 20px 16px;
+  gap: 10px;
+}
+.overlay .modal.modal.modal.pd-pop .detail-section > h3 {
+  margin-bottom: 10px;
 }
 .overlay .modal .pd-foot .button {
-  width: 200px;
-  min-width: 200px;
-  max-width: 200px;
+  width: auto;
+  min-width: 0;
+  max-width: none;
   white-space: nowrap;
-  height: var(--control-height);
-  min-height: var(--control-height);
-  padding: 0 16px;
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 14px;
   justify-content: center;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 /* The change request's field cards (PortalDetailsRequestDialog.jsx, PortalChangeRequestDialog.jsx): one card per field,
@@ -209,7 +222,8 @@
 }
 
 /* Empty values in a comparison: words, not dashes. */
-.prv-compare .empty {
+/* (Only the span: `display: block` on a td.empty pulled the cell out of its row, breaking the row's height and borders.) */
+.prv-compare span.empty {
   display: block;
   color: var(--text-secondary);
   font-size: inherit;
@@ -218,8 +232,14 @@
   line-height: inherit;
 }
 .prv-compare td:nth-child(2) > span.empty,
-.prv-compare td.empty {
+/* The shared `.empty` empty-state class (app.css) pads and centres; a cell here keeps the row's own padding and alignment. */
+.prv-table.prv-compare tbody td.empty {
+  padding: 10px 18px;
+  text-align: left;
+  font-size: inherit;
   font-weight: 400;
+  color: var(--text-secondary);
+  font-style: italic;
 }
 
 /* The comparison table's columns: fixed widths, one left alignment for headers and entries, so each entry sits under its title. */

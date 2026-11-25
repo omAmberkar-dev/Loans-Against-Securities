@@ -18,7 +18,7 @@ import { portalDrawdownRefusal } from "../integrations/portal-drawdown-guard.mjs
 import { announceCommand } from "../integrations/portal-events.mjs";
 import { loanPaidNotice } from "../integrations/event-notices.mjs";
 import { tellCustomer } from "../integrations/portal-tell.mjs";
-import { assertNotWithCustomer } from "../integrations/portal-loan-pushback.mjs";
+import { assertLoanNotWithCustomer } from "../integrations/portal-loan-guard.mjs";
 import { DomainError, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { invalidateWorkspace } from "../workspace/workspace-cache.mjs";
@@ -198,7 +198,7 @@ export async function runCommand({ req, res, user: u }) {
   }
 
   // A portal application with the customer for correction is not decided or advanced meanwhile (portal-loan-pushback.mjs).
-  assertNotWithCustomer(b.action, payload);
+  await assertLoanNotWithCustomer(b.action, payload);
 
   let pre;
   try {

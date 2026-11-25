@@ -36,6 +36,8 @@ const BROWSER = {
   "server/integrations/portal-agreement-sync.mjs": "src/local-api/browser/agreement-sync.js",
   // The portal drawdowns' stages are the backend's store (GET /api/portal/drawdown-origins).
   "server/integrations/portal-drawdown-guard.mjs": "src/local-api/browser/portal-drawdown-guard.js",
+  // A portal loan application with the customer for correction is held; its origin records are the backend's (GET /api/portal/loan-origins).
+  "server/integrations/portal-loan-guard.mjs": "src/local-api/browser/portal-loan-guard.js",
   "server/integrations/tpi-transfer-db.mjs": "src/local-api/browser/tpi-transfer-db.js",
 };
 const swaps = new Map(Object.entries(BROWSER).map(([from, to]) => [at(from), path.resolve(root, to)]));

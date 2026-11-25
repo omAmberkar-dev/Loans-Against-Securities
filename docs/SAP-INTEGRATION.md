@@ -587,29 +587,20 @@ an individual FI customer on DS4/100. Once confirmed, the one-line change is set
 
 `Region` on the SAP address is an SAP T005S region key, **not** a GST state code —
 Maharashtra is `13` in SAP and `27` in a GSTIN. `config/sap-regions.json` maps LAS's
-free-text state field to these SAP keys, and currently holds exactly nine states,
-seeded only from what was observed in live DS4 address data on the probe date:
+free-text state field to these SAP keys. It was first seeded with nine states observed in
+live DS4 address data, and on 2026-11-26 completed from the T005S rows for country IN
+(every state and union territory with a name in T005U, plus alternative spellings such as
+Odisha/Orissa). Keys 28, 29 and 37 have no name in T005U and the city-style keys
+(A1–A4, AMB, BAN, BOM, …) are not states, so those are not mapped.
 
-| State | SAP region |
-| --- | --- |
-| Gujarat | 06 |
-| Haryana | 07 |
-| Karnataka | 10 |
-| Madhya Pradesh | 12 |
-| Maharashtra | 13 |
-| Rajasthan | 20 |
-| Tamil Nadu | 22 |
-| Uttar Pradesh | 24 |
-| Telangana | 36 |
-
-A state not in this table fails loudly (`regionFor` throws a `DomainError`) rather than
+A state not in the file fails loudly (`regionFor` throws a `DomainError`) rather than
 defaulting to something — a wrong region would silently land master data in the wrong
-tax jurisdiction. A customer in any state not listed above cannot be created in SAP
-until someone adds that state's key from T005S.
+tax jurisdiction. A customer in an unlisted state cannot be created in SAP until someone
+adds that state's key from T005S.
 
-Delhi is deliberately absent. Both region `30` and region `33` appear against Delhi city
-names in DS4 address data, and FI has not confirmed which is the correct key, so
-guessing has been avoided rather than resolved.
+Delhi is mapped to `30`, as T005S names it (`33` is Chhattisgarh there). DS4 address data
+once showed both `30` and `33` against Delhi city names; FI has not confirmed which of
+those older addresses was correct, but `33` cannot be Delhi's key.
 
 ## Official documentation consulted
 

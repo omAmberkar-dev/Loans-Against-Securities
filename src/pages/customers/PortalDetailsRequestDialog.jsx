@@ -69,7 +69,7 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
             <DetailsBadge tone={STATUS_TONE[d.status]}>{d.status}</DetailsBadge>
           </span>
         }
-        wide="preview" className="cr-pop"
+        wide="preview" className="cr-pop pd-pop"
         art="onboarding"
         onClose={() => !asking && !busy && onClose()}
       >
@@ -111,9 +111,7 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
           {tab === "history" && <HistoryTimeline history={d.history} />}
         </div>
         <footer className="modal-foot pd-foot">
-          <Button secondary onClick={() => !asking && !busy && onClose()}>
-            Close
-          </Button>
+          {/* No Close button: the header's × and Esc close it. */}
           <div className="button-row">
             {role && (
               <>

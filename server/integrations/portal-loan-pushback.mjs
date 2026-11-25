@@ -222,7 +222,7 @@ export async function resubmitPortalLoanApplication(key, body, d = deps) {
 
 /* The moves LAS's own screens make on an application that is with the customer are refused until they resubmit it. */
 // Advance, reject and return are the checker's and the maker's moves; Edit & Resubmit is the maker's own, for a record Reversed to them.
-const HELD = ["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"];
+export const HELD = ["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"];
 export function assertNotWithCustomer(action, payload, d = deps) {
   if (!HELD.includes(action) || !payload?.id) return;
   let key;
