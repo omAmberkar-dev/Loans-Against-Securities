@@ -26,6 +26,7 @@ import {
   groupRows,
   isAmount,
   required,
+  recentColumnKey,
   sortRows,
   totalText,
 } from "../tables/layout.js";
@@ -176,7 +177,9 @@ export function Table({
             .includes(search.toLowerCase()),
         )),
   );
-  const list = sortRows(filtered, allCols, layout);
+  /* Latest first until a sort is chosen (a date column, descending); a tree or grouped table keeps its own order. */
+  const recent = !layout.sort.length && !layout.subtotals.length && !tree ? recentColumnKey(allCols, filtered) : null;
+  const list = sortRows(filtered, allCols, recent ? { ...layout, sort: [{ col: recent, desc: true }] } : layout);
   const grouped = layout.subtotals.length > 0;
   const groups = grouped ? groupRows(list, allCols, layout.subtotals) : [];
   const treed = !!tree && !grouped;

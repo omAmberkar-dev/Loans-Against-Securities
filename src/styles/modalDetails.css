@@ -254,21 +254,23 @@ html[data-detail-header="chip"] .overlay .modal.modal.modal .detail-section > h3
 /* The review notes / approval remarks (proposal.jsx ReviewNotes): a strip pinned under the scrolling application (ModalHost
    `pinned`), above the footer, one line high. */
 .review-notes {
-  display: block;
-  flex: none;
-  padding: 8px var(--space-4);
+  /* display: block; */
+  z-index: 1;
+  justify-content: center;
+  /* flex: none; */
+  padding: 5rem var(--space-4);
   background: var(--surface-elevated, var(--surface));
-  border-top: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+  border-top: 1px dashed var(--border, rgba(128, 128, 128, 0.3));
 }
 .review-notes textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  height: 30px;
-  min-height: 30px;
+  height: 3rem;
+  min-height: 1rem;
   /* One line, its text centred vertically: the line is as tall as the box, and nothing is padded at the top or bottom. */
-  line-height: 28px;
-  padding: 0 12px;
+  /* line-height: 28px; */
+  padding-top: 1.1rem;
   margin: 0;
   text-align: left;
   resize: none;

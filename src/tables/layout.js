@@ -84,6 +84,19 @@ export function normalizeLayout(input, cols, defaults = {}) {
     density: input?.density === "comfortable" ? "comfortable" : "compact",
   };
 }
+/* The column a table lists its latest first by, when nobody has chosen a sort (human, 2026-11-25: "all the tables by default
+   show the latest first"): a date column, the creation date first, then the request, decision and change dates, then any
+   other date. Null when the table has no date column. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+const RECENT_FIRST = [/creat/i, /request|raise|submit|receiv|post|propos|approv|decid|chang|updat/i, /./];
+export function recentColumnKey(cols, rows) {
+  const dated = cols.filter((c) => !c.noRecent && rows.some((r) => { const v = sortValue(c, r); return typeof v === "string" && ISO_DATE.test(v); }));
+  for (const rank of RECENT_FIRST) {
+    const hit = dated.find((c) => rank.test(c.key));
+    if (hit) return hit.key;
+  }
+  return null;
+}
 export function sortRows(rows, cols, layout) {
   const byKey = new Map(cols.map((c) => [c.key, c]));
   const rules = [

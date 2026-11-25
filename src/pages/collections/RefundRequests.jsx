@@ -194,7 +194,17 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
         <span className="rr-receipts">
           {linesOf(r).map((l) => (
             <span key={l.receiptId}>
-              <b>{dash(l.receipt?.srNo)}</b>
+              {/* The receipt number opens this refund's details (both the maker's and the checker's list). */}
+              <button
+                type="button"
+                className="text-button pp-link"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setViewing(r);
+                }}
+              >
+                <b>{dash(l.receipt?.srNo)}</b>
+              </button>
               {(r.doneReceipts || []).includes(l.receiptId) && r.status !== "Approved" ? " · refunded" : ""}
             </span>
           ))}
