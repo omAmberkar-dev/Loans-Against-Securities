@@ -50,7 +50,10 @@ export function ApproveButton({ p, onDone }) {
     going.current = true;
     setBusy(true);
     try {
-      const r = await runCommand("proposalAdvance", { id: p.id, approve: true, reference: "Sanction approved" });
+      // The checker's optional remarks from the box at the bottom of the application go in the audit trail with the approval.
+      const remarks = (reviewNotes.get(`approve:${p.id}`) || "").trim();
+      const r = await runCommand("proposalAdvance", { id: p.id, approve: true, reference: remarks || "Sanction approved" });
+      reviewNotes.delete(`approve:${p.id}`);
       const fresh = await reload();
       onDone?.();
       const saved = fresh?.proposals?.find((x) => x.id === p.id);
@@ -85,6 +88,54 @@ export function ApproveButton({ p, onDone }) {
     </>
   );
 }
+/* The maker's optional review notes for the checker (human, 2026-11-25): a box at the bottom of the application itself, not a
+   second step after "Send to checker". The text is kept per application so the button, in the footer, sends what the box holds. */
+const reviewNotes = new Map();
+/* `kind`: "send" (the maker's notes for the checker) or "approve" (the checker's remarks with the approval). */
+export function ReviewNotes({ p, kind = "send" }) {
+  const key = `${kind}:${p.id}`;
+  const [text, setText] = useState(reviewNotes.get(key) || "");
+  return (
+    <label className="review-notes">
+      <textarea
+        rows="1"
+        maxLength={500}
+        placeholder={kind === "approve" ? "Approval remarks (optional)" : "Review notes for the checker (optional)"}
+        aria-label={kind === "approve" ? "Approval remarks" : "Review notes for the checker"}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          reviewNotes.set(key, e.target.value);
+        }}
+      />
+    </label>
+  );
+}
+/* The maker's Send to checker (stage 10 or 20): sent at once with the notes from the box above, nothing more to fill in. */
+export function SendToCheckerButton({ p }) {
+  const { act } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const going = useRef(false);
+  async function send() {
+    if (going.current) return;
+    going.current = true;
+    setBusy(true);
+    try {
+      await act("proposalAdvance", { id: p.id, reference: (reviewNotes.get(`send:${p.id}`) || "").trim() });
+      reviewNotes.delete(`send:${p.id}`);
+    } catch {
+      // act has shown the error; the button comes back so it can be sent again.
+      going.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Button loading={busy} aria-busy={busy || undefined} onClick={send}>
+      Send to checker
+    </Button>
+  );
+}
+
 /* An application waiting for the checker: saved by the maker (stage 10, 20 or 30) and
    not returned to the maker. */
 export const pendingApproval = (p) =>
@@ -490,7 +541,7 @@ export function proposalDetail(workspace) {
       {/* The maker's own steps before the checker (human, 2026-11-22): send it on with its fees, or reject it. */}
       {maker && [10, 20].includes(p.stage) && !p.returned && (
         <>
-          <Button onClick={() => advance(p)}>Send to checker</Button>
+          <SendToCheckerButton p={p} />
           <Button
             secondary
             danger
@@ -575,5 +626,12 @@ export function proposalDetail(workspace) {
     );
   /* The Sanction Memo, maker and checker, at every stage (human, 2026-10-15): a tool, so a
      view-only popup (a hyperlink on another screen) shows it too. */
-  return { title, sub, body, actions, tools: <SanctionMemoButton p={p} /> };
+  /* The notes for the checker (maker) or the approval remarks (checker), pinned under the scrolling application (ModalHost). */
+  const pinned =
+    maker && [10, 20].includes(p.stage) && !p.returned ? (
+      <ReviewNotes p={p} />
+    ) : checker && pendingApproval(p) && p.stage === 30 ? (
+      <ReviewNotes p={p} kind="approve" />
+    ) : null;
+  return { title, sub, body, actions, pinned, tools: <SanctionMemoButton p={p} /> };
 }

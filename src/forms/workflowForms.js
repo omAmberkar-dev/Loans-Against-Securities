@@ -329,6 +329,9 @@ export function workflowForms(workspace) {
           serialize: serializeFees,
           check: (v) => feeProblem(v.fees),
         }),
+        // The maker's review notes for the checker (human, 2026-11-25): one line pinned above the buttons, sent with the save
+        // and kept in the audit trail (the command's reference).
+        nf("reference", "Review notes (optional)", { required: false, pinned: true, placeholder: "Review notes for the checker (optional)" }),
       ],
       saved || (!editing && portal?.initial) || {},
       // An edit names the application it changes. A new one is saved, then initiated for collateral pledging in TPI (human,

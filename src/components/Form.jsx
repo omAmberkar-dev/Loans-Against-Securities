@@ -230,9 +230,13 @@ export function Form({
       open = false;
     };
   }, [fields]);
+  /* A field `pinned` (the sanction form's review notes) is kept out of the body and shown as one line above the buttons,
+     so it stays at the bottom while the form scrolls. */
+  const pinnedField = fields.find((f) => f.pinned) || null;
+  const visible = pinnedField ? fields.filter((f) => f !== pinnedField) : fields;
   // Tabs, if any field names one: [name, fields] in order, Basic Details first.
-  const groups = fields.some((f) => f.tab)
-    ? [...new Set([BASIC_TAB, ...fields.map(tabOf)])].map((name) => [name, fields.filter((f) => tabOf(f) === name)])
+  const groups = visible.some((f) => f.tab)
+    ? [...new Set([BASIC_TAB, ...visible.map(tabOf)])].map((name) => [name, visible.filter((f) => tabOf(f) === name)])
     : null;
   const [tab, setTab] = useState(BASIC_TAB);
   useEffect(() => setProblem(null), [values]);
@@ -495,7 +499,7 @@ export function Form({
         )}
         {/* Each tab is a plain wrapper that carries `hidden`: on the grid itself, .form-grid's
             display: grid would override it and show every tab at once. */}
-        {(groups || [[BASIC_TAB, fields]]).map(([name, list]) => {
+        {(groups || [[BASIC_TAB, visible]]).map(([name, list]) => {
           const grid = (
         <div key={name} className={"form-grid" + (columns === 3 ? " cols-3" : "")}>
           {chunks(list).map((c) =>
@@ -532,6 +536,18 @@ export function Form({
           </p>
         )}
       </div>
+      {pinnedField && (
+        <div className="review-notes">
+          <textarea
+            rows="1"
+            maxLength={500}
+            aria-label={pinnedField.label}
+            placeholder={pinnedField.placeholder || pinnedField.label}
+            value={values[pinnedField.name] ?? ""}
+            onChange={(e) => setValues({ ...values, [pinnedField.name]: e.target.value })}
+          />
+        </div>
+      )}
       <footer className="modal-foot">
         {busy && waiting && (
           <span className="form-waiting" role="status">

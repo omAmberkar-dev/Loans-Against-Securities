@@ -142,7 +142,7 @@ export function ModalHost() {
         />
       </Modal>
     );
-  const { title, sub, body, actions, tools } = DETAILS[modal.type]?.(workspace) || {
+  const { title, sub, body, actions, tools, pinned } = DETAILS[modal.type]?.(workspace) || {
     title: "",
     sub: "",
     body: null,
@@ -166,6 +166,8 @@ export function ModalHost() {
         )}
         {body}
       </div>
+      {/* A strip that stays under the scrolling body, above the footer (the review notes / approval remarks). */}
+      {pinned}
       <footer className="modal-foot">
         <Button secondary onClick={close}>
           Close
