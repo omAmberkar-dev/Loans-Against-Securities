@@ -273,12 +273,12 @@ export function StatementOfAccount() {
                 <FileText size={18} aria-hidden="true" /> Transaction Summary
               </h3>
               <div className="sa-tools">
-                <span className="sa-unit" role="group" aria-label="Amounts in">
-                  Amt:
-                  <button type="button" aria-pressed={unit === "actual"} className={unit === "actual" ? "on" : ""} onClick={() => setUnit("actual")}>
+                <span className="ra-unit" role="group" aria-label="Amounts in">
+                  <span>Amt:</span>
+                  <button type="button" aria-pressed={unit === "actual"} className={unit === "actual" ? "active" : ""} onClick={() => setUnit("actual")}>
                     Actual
                   </button>
-                  <button type="button" aria-pressed={unit === "crores"} className={unit === "crores" ? "on" : ""} onClick={() => setUnit("crores")}>
+                  <button type="button" aria-pressed={unit === "crores"} className={unit === "crores" ? "active" : ""} onClick={() => setUnit("crores")}>
                     Crores
                   </button>
                 </span>

@@ -528,11 +528,11 @@ export function Prepayment({ only = "" } = {}) {
 
       <div className="ra-tabs-row">
         {refundPage ? (
-          // Yet to Refund | Customer Requests | Awaiting Approval | Refunded, on the same line as Amt: (human, 2026-11-17, 2026-11-19).
+          // Yet to Refund | Awaiting Approval | Refunded, on the same line as Amt: (human, 2026-11-17, 2026-11-19). Customer
+          // Requests are part of Awaiting Approval (human, 2026-11-25).
           <Tabs
             items={[
               ["todo", "Yet to Refund"],
-              ["requests", "Customer Requests"],
               ["awaiting", "Awaiting Approval"],
               ["done", "Refunded"],
             ]}
@@ -728,7 +728,7 @@ export function Prepayment({ only = "" } = {}) {
         <Panel
           className="rc-card"
           title="Limit Shortfall"
-          subtitle="Facilities whose max loan amount at today's prices is below the sanctioned amount, and the prepayments made on them"
+          subtitle="Facilities whose outstanding is above their updated max loan amount at today's prices (Action Required on the Limit Monitoring report), and the prepayments made on them"
           action={
             <Button secondary small onClick={loadShort} disabled={short.loading}>
               Refresh
@@ -951,14 +951,12 @@ export function Prepayment({ only = "" } = {}) {
       {tab === "refund" && !(refundPage && refundView === "todo") && (
         <RefundRequests
           companyCode={f.companyCode}
-          statuses={refundView === "done" ? ["Approved"] : refundView === "requests" ? ["Requested"] : ["Pending", "Approving", "Rejected", "Declined"]}
-          title={refundView === "done" ? "Refunded" : refundView === "requests" ? "Customer Requests" : "Awaiting Approval"}
+          statuses={refundView === "done" ? ["Approved"] : ["Requested", "Pending", "Approving", "Rejected", "Declined"]}
+          title={refundView === "done" ? "Refunded" : "Awaiting Approval"}
           subtitle={
             refundView === "done"
               ? "Refunds the checker approved: recorded in SAP and e-mailed to the customer."
-              : refundView === "requests"
-                ? "Refunds customers asked for in the portal. Forward to checker sends one for approval; Decline needs a reason, which the customer sees."
-                : "Refunds sent to the checker (a customer's from the portal too), those the checker rejected and those declined. The customer is refunded and e-mailed only once approved."
+              : "Refunds customers asked for in the portal (Forward to checker sends one for approval; Decline needs a reason, which the customer sees), refunds sent to the checker, and those the checker rejected or declined. The customer is refunded and e-mailed only once approved."
           }
           maker={maker}
           // An admin (maker and checker) approves here too, never a request of their own (the server refuses it).

@@ -550,18 +550,54 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       <section className="cq-panel">
 
         <div className="cq-status-tabs">
-          <StatusTabs
-            keys={tabs}
-            active={tab}
-            onSelect={(key) => {
-              setTab(key);
-              setPage(0);
-              setSelected(new Set());
-            }}
-            count={(key) =>
-              rows.filter((r) => inStatusTab(key, r.status)).length
-            }
-          />
+          <div className="cq-status-row">
+            <StatusTabs
+              keys={tabs}
+              active={tab}
+              onSelect={(key) => {
+                setTab(key);
+                setPage(0);
+                setSelected(new Set());
+              }}
+              count={(key) =>
+                rows.filter((r) => inStatusTab(key, r.status)).length
+              }
+            />
+            {canSelect && (tab === "pending" || tab === "all") && (
+              <div className="cq-panel-actions">
+                <button
+                  type="button"
+                  className="cq-button primary"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => approve(selectedIds)}
+                >
+                  {busy ? (
+                    <>
+                      <Loader /> Approving…
+                    </>
+                  ) : selectedIds.length ? (
+                    `${submitting ? "Submit" : "Approve"} (${selectedIds.length})`
+                  ) : (
+                    "Approve"
+                  )}
+                </button>
+                {canReject && (
+                  <button
+                    type="button"
+                    className="cq-button danger-outline"
+                    disabled={selectedIds.length === 0 || busy}
+                    onClick={() => {
+                      setActionError("");
+                      setRejecting(selectedIds.map((id) => rows.find((r) => r.id === id)));
+                    }}
+                  >
+                    <XCircle size={14} /> {selectedIds.length ? `Reject (${selectedIds.length})` : "Reject"}
+                  </button>
+                )}
+              </div>
+            )}
+
+          </div>
         </div>
 
         {error && (
@@ -629,49 +665,6 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
               >
                 <RotateCcw size={12} /> Reset
               </button>
-            )}
-            {onNew && (
-              <button type="button" className="cq-button primary" onClick={onNew}>
-                <Plus size={16} /> Add New Customer
-              </button>
-            )}
-            {canSelect && (tab === "pending" || tab === "all") && (
-              <div className="cq-panel-actions">
-                {canReject && (
-                  <button
-                    type="button"
-                    className="cq-button danger-outline"
-                    disabled={selectedIds.length === 0 || busy}
-                    onClick={() => {
-                      setActionError("");
-                      setRejecting(
-                        selectedIds.map((id) => rows.find((r) => r.id === id)),
-                      );
-                    }}
-                  >
-                    <XCircle size={14} />{" "}
-                    {selectedIds.length
-                      ? `Reject (${selectedIds.length})`
-                      : "Reject"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="cq-button primary"
-                  disabled={selectedIds.length === 0 || busy}
-                  onClick={() => approve(selectedIds)}
-                >
-                  {busy ? (
-                    <>
-                      <Loader /> Approving…
-                    </>
-                  ) : selectedIds.length ? (
-                    `${submitting ? "Submit" : "Approve"} (${selectedIds.length})`
-                  ) : (
-                    "Approve"
-                  )}
-                </button>
-              </div>
             )}
           </div>
         </div>

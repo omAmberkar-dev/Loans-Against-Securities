@@ -15,3 +15,13 @@ export function feesOf(list) {
     return { flowType: flowType.toUpperCase(), amount: number(f.amount, 0.01), date: date(f.date) };
   });
 }
+/* Each fee's date falls within the start and end date of what it is on (a sanction's or a drawdown's). An empty bound is open. */
+const dmy = (iso) => String(iso).split("-").reverse().join("-");
+export function feesWithin(fees, from, to) {
+  fees.forEach((f, i) => {
+    const n = `Fee/Charges row ${i + 1}: `;
+    check(!from || f.date >= from, n + `the date must be on or after the start date, ${dmy(from)}.`);
+    check(!to || f.date <= to, n + `the date must be on or before the end date, ${dmy(to)}.`);
+  });
+  return fees;
+}

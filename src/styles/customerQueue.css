@@ -1507,3 +1507,31 @@
 .cq-doc-add select {
   max-width: 320px;
 }
+
+/* The status tabs with Add New Customer at their right (CustomerRequestQueue.jsx). */
+.cq-status-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.cq-status-row > .tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.cq-status-row > .cq-button {
+  flex: none;
+  white-space: nowrap;
+  margin: 0;
+}
+
+/* The customer tabs with Add New Customer at their right (CustomersPage.jsx). */
+.cust-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

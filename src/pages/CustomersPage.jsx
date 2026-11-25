@@ -8,6 +8,7 @@
  * Details updates: the Demat / Bank details customers asked LAS to add to their record, which a maker applies or
  * declines (customers/PortalDetailsRequests.jsx).
  */
+import { Plus } from "lucide-react";
 import React from "react";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { CustomerRequestQueue } from "./customers/CustomerRequestQueue.jsx";
@@ -19,11 +20,19 @@ export function CustomersPage() {
   const portal = maker || checker;
   return (
     <>
-      {portal &&
-        tabs([
-          ["requests", "Customer requests"],
-          ["portal-changes", "Change requests"],
-        ])}
+      {portal && (
+        <div className="cust-tabs-row">
+          {tabs([
+            ["requests", "Customer requests"],
+            ["portal-changes", "Change requests"],
+          ])}
+          {maker && tab !== "portal-changes" && (
+            <button type="button" className="cq-button primary" onClick={() => setRequesting(true)}>
+              <Plus size={16} /> Add New Customer
+            </button>
+          )}
+        </div>
+      )}
       {portal && tab === "portal-changes" ? (
         <PortalChangeRequests />
       ) : (

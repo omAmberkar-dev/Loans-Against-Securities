@@ -6,49 +6,48 @@
  * own decisions are held (the server refuses them too) and this shows where it is.
  */
 import React, { useState } from "react";
-import { RotateCcw, AlertTriangle } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { pushbackToCustomer } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
-import { Loader } from "../../components/Loader.jsx";
+import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { PUSHBACK_FIELDS, PUSHBACK_MIN, PUSHBACK_STATUS } from "../../../server/services/portal-loan-pushback-rules.mjs";
-import { Frame } from "../../pages/customers/CustomerRequestActions.jsx";
+import { section, strip } from "./detailsGrid.jsx";
+import { num } from "../../utils/format.js";
 import { originOf, usePortalOrigins } from "./portalOrigin.jsx";
 
 /* Whether the application is with the customer for correction, from its origin record. */
 export const withCustomer = (origin) => origin?.pushback?.status === PUSHBACK_STATUS.returned;
 
+/* The pop-up in the record layout (as the other record pop-ups): a summary strip, sections with their headings, and Close on
+   the left beside the action on the right. Its remarks are required; the fields to correct are optional. */
 export function PortalPushbackDialog({ p, pending, error, onConfirm, onClose }) {
   const [picked, setPicked] = useState({});
   const [remarks, setRemarks] = useState("");
   const [touched, setTouched] = useState(false);
   const invalid = remarks.trim().length < PUSHBACK_MIN;
   const toggle = (key) => setPicked((cur) => (key in cur ? Object.fromEntries(Object.entries(cur).filter(([k]) => k !== key)) : { ...cur, [key]: "" }));
+  const submit = () => {
+    setTouched(true);
+    if (invalid || pending) return;
+    onConfirm({ remarks: remarks.trim(), items: Object.entries(picked).map(([field_key, remark]) => ({ field_key, remark: remark.trim() })) });
+  };
   return (
-    <Frame title="Pushback to Customer" label={`Pushback to Customer: ${p.partnerDesc || p.id}`} onClose={onClose} wide>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTouched(true);
-          if (invalid || pending) return;
-          onConfirm({ remarks: remarks.trim(), items: Object.entries(picked).map(([field_key, remark]) => ({ field_key, remark: remark.trim() })) });
-        }}
-      >
-        <div className="cq-modal-body">
-          <p className="cq-modal-note">
-            The customer sees your remarks and the fields you flag on the portal, corrects them and submits again. Until then the
-            application is with the customer and cannot be approved, rejected or returned here.
-          </p>
-          {error && (
-            <div className="cq-dialog-error nomargin" role="alert">
-              <AlertTriangle size={16} />
-              <div>{error}</div>
-            </div>
-          )}
-          <fieldset className="cq-modal-field">
-            <legend>
-              What needs correcting <small>(optional)</small>
-            </legend>
+    <Modal title="Pushback to Customer" subtitle={p.partnerDesc || p.id} wide="preview" onClose={onClose}>
+      <div className="modal-body record-body">
+        {strip([
+          ["Requested amount (₹)", num(p.requested)],
+          ["Customer", p.partnerDesc],
+          ["Stage", p.stage === 20 ? "Credit assessment" : "Application created"],
+        ])}
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+        {section(
+          "What needs correcting",
+          <div className="pb-fields">
             {PUSHBACK_FIELDS.map((f) => (
               <div key={f.key} className="pa-reason">
                 <label className={f.key in picked ? "on" : ""}>
@@ -65,11 +64,12 @@ export function PortalPushbackDialog({ p, pending, error, onConfirm, onClose }) 
                 )}
               </div>
             ))}
-          </fieldset>
-          <label className="cq-modal-field">
-            <span>
-              Remarks for the customer <em>*</em>
-            </span>
+            <p className="muted">Optional. The customer sees the fields you flag on the portal, and corrects them.</p>
+          </div>,
+        )}
+        {section(
+          "Remarks for the customer",
+          <label className="pb-remarks">
             <textarea
               rows="4"
               autoFocus
@@ -84,26 +84,20 @@ export function PortalPushbackDialog({ p, pending, error, onConfirm, onClose }) 
                 {remarks.trim() ? `Enter remarks of at least ${PUSHBACK_MIN} characters.` : "Remarks are required to return an application to the customer."}
               </small>
             )}
-          </label>
+          </label>,
+        )}
+      </div>
+      <footer className="modal-foot">
+        <Button secondary onClick={() => !pending && onClose()}>
+          Close
+        </Button>
+        <div className="button-row">
+          <Button warning loading={pending} disabled={invalid || pending} onClick={submit}>
+            {pending ? "Sending to the portal…" : "Pushback to Customer"}
+          </Button>
         </div>
-        <footer className="cq-modal-foot">
-          <button type="button" className="cq-button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="cq-button warning" disabled={invalid || pending}>
-            {pending ? (
-              <>
-                <Loader /> Sending to the portal…
-              </>
-            ) : (
-              <>
-                <RotateCcw size={14} /> Pushback to Customer
-              </>
-            )}
-          </button>
-        </footer>
-      </form>
-    </Frame>
+      </footer>
+    </Modal>
   );
 }
 

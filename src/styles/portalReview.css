@@ -5,29 +5,39 @@
  */
 .prv-table-wrap {
   overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .prv-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12.5px;
 }
-.prv-table th {
-  padding: 6px 10px;
+.prv-table thead th {
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-muted, var(--surface));
+  background: var(--surface-subtle, #f5f8fc);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-align: left;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  text-align: left;
 }
-.prv-table td {
-  padding: 7px 10px;
+.prv-table tbody td {
+  padding: 5px 12px;
   border-bottom: 1px solid var(--border);
   color: var(--text-primary);
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
+}
+.prv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.prv-table tbody tr:hover td {
+  background: var(--surface-subtle, #f7fafd);
 }
 .prv-table td.num {
   text-align: right;
@@ -36,8 +46,36 @@
 .prv-table td.mono {
   font-family: var(--font-sans);
 }
-.prv-table tr.changed td.requested {
-  font-weight: 700;
+/* The comparison table (a change request's Current and Requested): the field, what the record holds, what is asked.
+   Columns sized to their content, comfortable spacing, the requested values in bold. */
+.prv-table-wrap:has(> .prv-compare) {
+  width: 100%;
+}
+.prv-compare {
+  width: 100%;
+}
+.prv-compare thead th {
+  padding: 9px 18px;
+}
+.prv-compare tbody td {
+  padding: 10px 18px;
+  line-height: 1.4;
+}
+.prv-compare td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.prv-compare td:nth-child(2) {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.prv-compare td:nth-child(3) {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.prv-compare tr.changed td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary-blue);
 }
 .prv-warning {
   display: flex;
@@ -57,3 +95,155 @@
   color: var(--text-secondary);
   font-size: 12.5px;
 }
+
+/* The details update's history as a timeline (PortalDetailsRequestDialog.jsx HistoryTimeline). */
+.dd-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dd-timeline li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 0 0 14px 0;
+}
+.dd-timeline li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+.dd-timeline li:last-child::before {
+  display: none;
+}
+.dd-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--primary-blue);
+  box-shadow: 0 0 0 3px var(--surface-subtle);
+}
+.dd-timeline b {
+  display: block;
+  font-size: var(--text-sm);
+}
+.dd-timeline small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* The details update's footer (PortalDetailsRequestDialog.jsx): a compact footer, every button the same size. Selectors are
+   doubled so they win over the shared modal footer's rules. */
+.overlay .modal .modal-foot.pd-foot {
+  padding: 8px 12px;
+  gap: 8px;
+}
+.overlay .modal .pd-foot .button {
+  width: 200px;
+  min-width: 200px;
+  max-width: 200px;
+  white-space: nowrap;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 16px;
+  justify-content: center;
+  font-size: var(--text-md);
+}
+
+/* The change request's field cards (PortalDetailsRequestDialog.jsx, PortalChangeRequestDialog.jsx): one card per field,
+   its name on top and the current and requested values side by side. */
+.prv-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.prv-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.prv-card.changed {
+  border-left: 3px solid var(--primary-blue);
+}
+.prv-card-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.prv-card-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.prv-card-values small {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.prv-card-values .cur {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.prv-card-values b {
+  color: var(--primary-blue);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The change request pop-ups (the details update and the customer's change request): narrower, the table's width. */
+.overlay .modal.modal.modal.wide.cr-pop {
+  --modal-max: 760px;
+}
+
+/* Empty values in a comparison: words, not dashes. */
+.prv-compare .empty {
+  display: block;
+  color: var(--text-secondary);
+  font-size: inherit;
+  font-style: italic;
+  font-weight: 400;
+  line-height: inherit;
+}
+.prv-compare td:nth-child(2) > span.empty,
+.prv-compare td.empty {
+  font-weight: 400;
+}
+
+/* The comparison table's columns: fixed widths, one left alignment for headers and entries, so each entry sits under its title. */
+.prv-compare {
+  table-layout: fixed;
+}
+.prv-compare th,
+.prv-compare td {
+  text-align: left;
+  vertical-align: middle;
+}
+.prv-compare th:nth-child(1),
+.prv-compare td:nth-child(1) {
+  width: 40%;
+}
+.prv-compare th:nth-child(2),
+.prv-compare td:nth-child(2) {
+  width: 28%;
+}
+.prv-compare th:nth-child(3),
+.prv-compare td:nth-child(3) {
+  width: 32%;
+}
+.prv-compare td {
+  white-space: normal;
+}
+

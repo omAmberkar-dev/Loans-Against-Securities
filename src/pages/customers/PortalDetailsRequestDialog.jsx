@@ -6,16 +6,15 @@
  * The steps go to POST /api/portal/details-requests/{id}/action (server/integrations/portal-details-requests.mjs).
  */
 import React, { useState } from "react";
-import { CheckCircle2, RotateCcw, Send, XCircle } from "lucide-react";
 import { StatusBadge as DetailsBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { RemarksDialog } from "../../components/RemarksDialog.jsx";
-import { details, section } from "../../modals/details/detailsGrid.jsx";
+import { section } from "../../modals/details/detailsGrid.jsx";
+import { Tabs } from "../../components/Tabs.jsx";
 import { actOnPortalDetailsRequest } from "../../api/endpoints.js";
 import { READINESS } from "../../../server/services/customer-readiness-rules.mjs";
-import { PortalHistory, stamp } from "../applications/PortalLoanApplicationDialog.jsx";
-import { RecordId } from "./cqShared.jsx";
+import { stamp } from "../applications/PortalLoanApplicationDialog.jsx";
 import "../../styles/portalReview.css";
 
 export const STATUS_TONE = { Requested: "blue", Forwarded: "amber", Returned: "amber", Applied: "green", Declined: "red" };
@@ -31,6 +30,7 @@ export const detailsRoleOf = (d, { maker, checker }) => (d?.status === "Requeste
 export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onClose }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [tab, setTab] = useState("details");
   const [asking, setAsking] = useState(""); // "decline" | "send_back"
   const forward = d.status === "Requested";
   const maker = role === "maker";
@@ -65,11 +65,11 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
         title={name}
         subtitle={
           <span className="record-sub">
-            <RecordId label="Details Update" value={`#${d.id}`} />
+            {d.partner && <span className="record-sub-text">Customer No. {d.partner}</span>}
             <DetailsBadge tone={STATUS_TONE[d.status]}>{d.status}</DetailsBadge>
           </span>
         }
-        wide="preview"
+        wide="preview" className="cr-pop"
         art="onboarding"
         onClose={() => !asking && !busy && onClose()}
       >
@@ -79,23 +79,27 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
               {error}
             </div>
           )}
-          {section(
-            `${kindText(d.kind)} asked for`,
+          <Tabs sub items={[["details", "Details"], ["history", "History"]]} active={tab} onSelect={setTab} />
+          {tab === "details" && section(
+            "Requested Changes",
             fields.length === 0 ? (
               <p className="muted">No details listed.</p>
             ) : (
               <div className="prv-table-wrap">
-                <table className="prv-table" aria-label="Details requested">
+                <table className="prv-table prv-compare" aria-label="Requested changes">
                   <thead>
                     <tr>
                       <th>Field</th>
+                      <th>Current</th>
                       <th>Requested</th>
                     </tr>
                   </thead>
                   <tbody>
                     {fields.map((f) => (
-                      <tr key={f.label}>
+                      <tr key={f.label} className="changed">
                         <td>{f.label}</td>
+                        {/* Only the fields the record is empty for are asked (portal-details-requests.mjs): none is held now. */}
+                        <td className="empty">Not on record</td>
                         <td className="requested">{String(f.value)}</td>
                       </tr>
                     ))}
@@ -104,50 +108,33 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
               </div>
             ),
           )}
-          {details(
-            [
-              ["Request ID", `#${d.id}`],
-              ["Customer", name],
-              ["Customer No.", d.partner],
-              ["Details", kindText(d.kind)],
-              ["Status", d.status],
-              ["Requested", stamp(d.requestedAt)],
-            ],
-            "Request",
-          )}
-          <PortalHistory history={d.history} />
+          {tab === "history" && <HistoryTimeline history={d.history} />}
         </div>
-        <footer className="modal-foot record-foot">
+        <footer className="modal-foot pd-foot">
           <Button secondary onClick={() => !asking && !busy && onClose()}>
             Close
           </Button>
-          <span className="record-actions">
+          <div className="button-row">
             {role && (
               <>
                 <Button secondary danger disabled={!!busy} onClick={() => setAsking("decline")}>
-                  <XCircle size={14} /> Decline
+                  Decline
                 </Button>
                 <Button warning disabled={!!busy} onClick={() => setAsking("send_back")}>
-                  <RotateCcw size={14} /> {forward ? "Send back to customer" : "Send back to maker"}
+                  {forward ? "Send back to customer" : "Send back to maker"}
                 </Button>
                 {forward ? (
                   <Button loading={busy === "forward"} disabled={!!busy} onClick={() => act("forward")}>
-                    {busy === "forward" ? (
-                      "Forwarding…"
-                    ) : (
-                      <>
-                        <Send size={14} /> Forward to Checker
-                      </>
-                    )}
+                    {busy === "forward" ? "Forwarding…" : "Forward to Checker"}
                   </Button>
                 ) : (
                   <Button loading={busy === "approve"} disabled={!!busy} onClick={() => act("approve")}>
-                    <CheckCircle2 size={14} /> Approve
+                    Approve
                   </Button>
                 )}
               </>
             )}
-          </span>
+          </div>
         </footer>
       </Modal>
       {asking === "send_back" && (
@@ -171,5 +158,40 @@ export function PortalDetailsRequestDialog({ request: d, name, role, onDone, onC
         />
       )}
     </>
+  );
+}
+
+/* The history as a timeline: each step with who did it and when, and what it changed where SAP kept both values. */
+const historyValue = (v) => (v == null || v === "" ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+function HistoryTimeline({ history }) {
+  return section(
+    "History",
+    !history?.length ? (
+      <p className="muted">No history yet.</p>
+    ) : (
+      <ol className="dd-timeline" aria-label="History">
+        {history.map((h, i) => {
+          const from = historyValue(h.before_value);
+          const to = historyValue(h.after_value);
+          // The entry's full time (date, hour, minute, second) and who did it, as LAS keeps them (at, by).
+          const when = h.at || h.created_at;
+          const who = [h.by || h.actor, when ? stamp(when) : ""].filter(Boolean).join(" · ");
+          return (
+            <li key={`${h.created_at}-${i}`}>
+              <span className="dd-dot" aria-hidden="true" />
+              <div>
+                <b>{h.action}</b>
+                {who && <small>{who}</small>}
+                {(from || to) && (
+                  <small>
+                    {from || "—"} → {to || "—"}
+                  </small>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    ),
   );
 }

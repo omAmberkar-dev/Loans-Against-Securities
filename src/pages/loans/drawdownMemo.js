@@ -1,7 +1,7 @@
 /*
  * The Drawdown Memo PDF (human, 2026-10-15), in the Sanction Memo's layout
  * (modals/details/sanctionMemo.js, after the business's Sanction_Memo_100440.pdf): the
- * date, logo and "Drawdown Memo" header with the customer's name; 1. Drawdown Overview;
+ * date and "Drawdown Memo" header with the customer's name; 1. Drawdown Overview;
  * 2. Financial Terms; 3. Recommendations; 4. Terms and Conditions; the three signature
  * blocks (Prepared, Reviewed, Approved By), left blank to sign. Before the checker's
  * approval SAP has made no TRM deal, so the maker's memo says the drawdown is pending
@@ -124,13 +124,8 @@ export function drawdownMemoPdf(m) {
     }
   };
 
-  // Header: the logo, the template's title with the customer's name, the date.
-  doc.pill(L + 28, 30, 34, 9, [0.8, 0.13, 0.15]);
-  doc.pill(L + 28, 41, 26, 9, [0.92, 0.66, 0.1]);
-  doc.pill(L + 28, 52, 22, 9, [0.11, 0.5, 0.24]);
-  doc.pill(L + 28, 63, 9, 9, [0.55, 0.55, 0.55]);
+  // Header: the customer's name, the memo's title, the date.
   const mid = (L + R) / 2;
-  doc.text(mid, 34, "Template", { font: "F2", size: 11, align: "center" });
   doc.text(mid, 52, clip(m.customerName || "", 300, "F2", 11), { font: "F2", size: 11, align: "center" });
   doc.text(mid, 70, "Drawdown Memo", { font: "F2", size: 11, align: "center" });
   const date = dmy(m.date);

@@ -28,7 +28,7 @@ import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
 import { Skeleton } from "../components/Skeleton.jsx";
-import { usePortalOrigins, withPortalBadge } from "../modals/details/portalOrigin.jsx";
+import { PortalBadge, originOf, usePortalOrigins } from "../modals/details/portalOrigin.jsx";
 import { SancStageBadge } from "../modals/details/agreement.jsx";
 import { SANC_STAGE_NEXT, awaitingAgreement, sancStageLabel } from "../utils/sanctionAgreement.js";
 /*
@@ -42,7 +42,17 @@ export function ApplicationsPage() {
   const sanctions = useSanctions(data);
   const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA || tab === AGREEMENT ? tab : DEFAULT_STATUS_TAB;
   /* An application a customer made on the portal carries a Portal badge (modals/details/portalOrigin.jsx). */
-  const mc = withPortalBadge(lasCols, usePortalOrigins());
+  const origins = usePortalOrigins();
+  /* Every tab lists the same columns (the sanction record's); an application LAS holds is shaped as such a record (asRecord), and the
+     columns only it has (Pledging, the agreement stage) read it by its application id. */
+  const prop = (r) => proposalRows.find((p) => p.id === r.ApplicationId);
+  const sourceCol = {
+    key: "RecordSource",
+    label: "Source",
+    render: (r) => (originOf(origins, prop(r)) ? <PortalBadge /> : "LAS"),
+    export: (r) => (originOf(origins, prop(r)) ? "Portal" : "LAS"),
+  };
+  const listCols = [...sanctionCols.slice(0, -1), sourceCol, sanctionCols[sanctionCols.length - 1]];
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application
      TPI has pledged; a maker (an admin too) sees every pending one, with its pledging status. */
   /* In the agreement flow (human, 2026-11-17; src/utils/sanctionAgreement.js) the checker sees every
@@ -50,40 +60,65 @@ export function ApplicationsPage() {
   const agreementFlow = !!data.agreementFlow;
   const applied = proposalRows.filter((p) => pendingApproval(p) && (agreementFlow || maker || !checker || isPledged(p, data.pledging)));
   const pendingCols = agreementFlow
-    ? mc
+    ? listCols
     : [
-        ...mc,
+        ...listCols,
         {
           key: "pledging",
           label: "Pledging",
-          render: (r) => <PledgingBadge view={pledgingOf(r, data.pledging)} />,
-          export: (r) => pledgingOf(r, data.pledging).label,
+          render: (r) => (prop(r) ? <PledgingBadge view={pledgingOf(prop(r), data.pledging)} /> : "—"),
+          export: (r) => (prop(r) ? pledgingOf(prop(r), data.pledging).label : ""),
         },
       ];
   /* Approved by the checker, before the facility: the agreement offered or signed, the pledge. */
   const inAgreement = proposalRows.filter(awaitingAgreement);
   const agreementCols = [
-    ...mc,
+    ...listCols,
     {
       key: "sancStage",
       label: "Agreement stage",
-      render: (r) => <SancStageBadge code={r.sancStage} />,
-      export: (r) => sancStageLabel(r.sancStage),
+      render: (r) => <SancStageBadge code={prop(r)?.sancStage} />,
+      export: (r) => sancStageLabel(prop(r)?.sancStage),
     },
-    { key: "next", label: "Next", render: (r) => SANC_STAGE_NEXT[r.sancStage] || "—", export: (r) => SANC_STAGE_NEXT[r.sancStage] || "" },
+    { key: "next", label: "Next", render: (r) => SANC_STAGE_NEXT[prop(r)?.sancStage] || "—", export: (r) => SANC_STAGE_NEXT[prop(r)?.sancStage] || "" },
     {
       key: "checkerApprovedOn",
       label: "Approved on",
-      render: (r) => (r.checkerApprovedOn ? date(r.checkerApprovedOn) : "—"),
-      export: (r) => r.checkerApprovedOn || "",
+      render: (r) => (prop(r)?.checkerApprovedOn ? date(prop(r).checkerApprovedOn) : "—"),
+      export: (r) => prop(r)?.checkerApprovedOn || "",
     },
   ];
   const returned = proposalRows.filter((p) => p.returned);
   const records = sanctions.result?.records || [];
+  /* All (human, 2026-11-25): every application of every status. SAP's sanction records hold the approved, rejected and returned
+     ones; each LAS application SAP has no record of yet (pending, in the agreement stage) is listed too, as a record with its status. */
+  const recorded = new Set(records.map((r) => r.id));
+  const asRecord = (p) => ({
+    id: p.id,
+    CompanyCode: p.companyCode || "",
+    SrNo: p.sapSrNo || "",
+    SanctionNumber: p.sanctionNo || "",
+    ApplicationId: p.id,
+    BusinessPartner: p.partner || "",
+    BusinessPartnerDescription: p.partnerDesc || "",
+    ProductType: "",
+    ProductCategory: p.productCategory || "",
+    SanctionName: p.sanctionName || "",
+    StartDate: p.startDate || "",
+    EndDate: p.endDate || "",
+    LoanType: p.loanType || "",
+    LimitAmount: p.requested || 0,
+    UtilizedAmount: null,
+    AvailableAmount: null,
+    CollateralLines: [],
+    Status: p.stage === 99 ? "03" : p.returned ? "04" : p.stage >= 31 ? "02" : "01",
+  });
+  const unrecorded = proposalRows.filter((p) => !recorded.has(`${p.companyCode}/${p.sapSrNo}`));
+  const allRecords = [...records, ...unrecorded.map(asRecord)];
   const ofStatus = (code) => records.filter((r) => (code === APPROVED ? isApprovedSanction(r) : r.Status === code));
   const added = addedCollateral(proposalRows, data.pledging);
   const count = (key) =>
-    ({ [EXTRA]: added.length, [AGREEMENT]: inAgreement.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: records.length })[key];
+    ({ [EXTRA]: added.length, [AGREEMENT]: inAgreement.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: allRecords.length })[key];
   /* New application in the table's toolbar row on every tab (human, 2026-11-11), as Add New
      Customer is on every Customer onboarding tab. A maker's (an admin's too) only. */
   const newApplication = maker && (
@@ -93,13 +128,14 @@ export function ApplicationsPage() {
     </Button>
   );
   const applications = (rows, title, subtitle, name) => (
-    <Panel title={title} subtitle={subtitle}>
+    <Panel>
       <Table
-        cols={mc}
-        rows={rows}
+        cols={listCols}
+        rows={rows.map(asRecord)}
         name={name}
-        toolsAction={newApplication}
-        onRow={(r) => setModal({ type: "proposal", id: r.id })}
+        filterKey="ProductCategory"
+        filters={data.productCategories}
+        onRow={(r) => setModal({ type: "proposal", id: r.ApplicationId })}
       />
     </Panel>
   );
@@ -113,27 +149,32 @@ export function ApplicationsPage() {
       )}
       <Table
         cols={pendingCols}
-        rows={applied}
+        rows={applied.map(asRecord)}
         name="Applications"
-        toolsAction={newApplication}
-        onRow={(r) => setModal({ type: "proposal", id: r.id })}
+        filterKey="ProductCategory"
+        filters={data.productCategories}
+        onRow={(r) => setModal({ type: "proposal", id: r.ApplicationId })}
       />
     </Panel>
   );
   return (
     <>
-      <StatusTabs
-        active={status}
-        onSelect={setTab}
-        count={count}
-        extra={[...(agreementFlow || inAgreement.length ? [[AGREEMENT, "Agreement & pledging"]] : []), [EXTRA, "Extra collateral"]]}
-      />
+      {/* The status tabs with the main action (New application) at their right, as the customer screens. */}
+      <div className="tabs-action-row">
+        <StatusTabs
+          active={status}
+          onSelect={setTab}
+          count={count}
+          extra={[...(agreementFlow || inAgreement.length ? [[AGREEMENT, "Agreement & pledging"]] : []), [EXTRA, "Extra collateral"]]}
+        />
+        {newApplication}
+      </div>
       {status === EXTRA
         ? <ExtraCollateral added={added} />
         : status === AGREEMENT
         ? (
           <Panel>
-            <Table cols={agreementCols} rows={inAgreement} name="Agreement and pledging" toolsAction={newApplication} onRow={(r) => setModal({ type: "proposal", id: r.id })} />
+            <Table cols={agreementCols} rows={inAgreement.map(asRecord)} name="Agreement and pledging" filterKey="ProductCategory" filters={data.productCategories} onRow={(r) => setModal({ type: "proposal", id: r.ApplicationId })} />
           </Panel>
         )
         : status === "pending"
@@ -150,7 +191,7 @@ export function ApplicationsPage() {
           : (
             <Sanctions
               {...sanctions}
-              toolsAction={newApplication}
+              cols={listCols.map((c) => (c.key === "PurchaseTransactions" ? { ...c, keep: true } : c))}
               {...{
                 approved: {
                   records: ofStatus(APPROVED),
@@ -159,7 +200,7 @@ export function ApplicationsPage() {
                   subtitle: "Sanctioned facilities with their limit, utilisation and debenture details",
                 },
                 rejected: { records: ofStatus(REJECTED), title: "Rejected applications", subtitle: "Applications declined at credit review" },
-                all: { records, title: "All applications", subtitle: "The complete application book across all stages", keepTransactions: true },
+                all: { records: allRecords, title: "All applications", subtitle: "The complete application book across all stages", keepTransactions: true },
               }[status]}
             />
           )}
@@ -361,14 +402,14 @@ export const collateralLineCols = (companyCode, keepTransaction) => [
 ];
 
 /* The sanction records of one status, from GET /api/sanctions (useSanctions). */
-export function Sanctions({ result, error, records, title, subtitle, keepTransactions = false, toolsAction = null }) {
-  const { data } = useWorkspace();
+export function Sanctions({ result, error, records, title, subtitle, keepTransactions = false, toolsAction = null, cols: columns = null }) {
+  const { data, setModal } = useWorkspace();
   const [open, setOpen] = useState(null);
   // Each record with its Purchase Transaction Nos as text, for search, sort and export.
   const rows = records.map((r) => ({ ...r, PurchaseTransactions: purchaseTransactionText(lineTransactions(r)) }));
   return (
     <>
-      <Panel title={title} subtitle={subtitle}>
+      <Panel>
         {error ? (
           <div className="error" role="alert">
             {error}
@@ -377,13 +418,14 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
           <Skeleton variant="table" rows={6} label="Loading sanctions" />
         ) : (
           <Table
-            cols={keepTransactions ? keptSanctionCols : sanctionCols}
+            cols={columns || (keepTransactions ? keptSanctionCols : sanctionCols)}
             rows={rows}
             name={title}
             filterKey="ProductCategory"
             filters={data.productCategories}
             toolsAction={toolsAction}
-            onRow={setOpen}
+            // A row SAP holds no sanction record for (pending, in the agreement stage) opens the application itself.
+            onRow={(r) => (r.SrNo || !r.ApplicationId ? setOpen(r) : setModal({ type: "proposal", id: r.ApplicationId }))}
           />
         )}
       </Panel>

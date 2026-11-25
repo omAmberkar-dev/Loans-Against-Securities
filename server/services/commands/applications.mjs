@@ -20,7 +20,7 @@ import {
   localStamp,
 } from "../validation.mjs";
 import { audit } from "../ledger.mjs";
-import { feesOf } from "../fees.mjs";
+import { feesOf, feesWithin } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
 import { productCategories } from "../../workspace/seed.mjs";
 import { SANCTION_LOAN_TYPE } from "../../../src/utils/productTypes.js";
@@ -158,6 +158,8 @@ function applyTermEdits(p, b, pre) {
         ? sanctionEndDate(startDate)
         : p.endDate;
   check(!startDate || !endDate || endDate >= startDate, "End date cannot be before the start date.");
+  // A fee already entered keeps its date within the sanction's start and end (the dates may have just changed).
+  if (p.fees?.length) feesWithin(p.fees, startDate, endDate);
   if (startDate !== p.startDate || endDate !== p.endDate) {
     p.startDate = startDate;
     p.endDate = endDate;
@@ -305,8 +307,8 @@ export const applicationCommands = {
       currency: optChoice(b.currency, ["INR"], "currency"),
       // 18% unless the maker sends another (2026-11-17; utils/penalInterest.js).
       penalCharges: blank(b.penalCharges) ? DEFAULT_PENAL_INTEREST : number(b.penalCharges, 0, MAX_PENAL_INTEREST),
-      // Fee/Charges: posted on the facility when the checker's Approve generates it.
-      fees: feesOf(b.fees),
+      // Fee/Charges: posted on the facility when the checker's Approve generates it; each within the sanction's dates.
+      fees: feesWithin(feesOf(b.fees), startDate, endDate),
       additionalInterest: optNumber(b.additionalInterest, 0, 50),
       incremental: flag(b.incremental),
       gst: flag(b.gst),

@@ -342,44 +342,32 @@ export function proposalDetail(workspace) {
         ],
         ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
       ])}
+      {/* Sanction details and Loan details side by side (one column on a narrow screen). */}
+      <div className="pr-pair">
+      {/* Sanction details: the facility, its request and stage, and when the checker approved it. */}
       {details(
         [
           ["Request Id", p.sapSrNo],
           ["Company code", p.companyCode && <CompanyCode code={p.companyCode} />],
-          ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
+          ["Facility No", p.sanctionNo && <FacilityLink number={p.sanctionNo} companyCode={p.companyCode} />],
+          ["Stage", p.returned ? "Returned to maker" : data.stages?.[p.stage]],
           ["Approved", p.approvedOn && `${date(p.approvedOn)}${p.approvedBy ? ` by ${p.approvedBy}` : ""}`],
-          // LAS's own reference, only where SAP has not numbered the application.
-          ["LAS reference", !p.sapSrNo && p.id],
         ],
-        "Application",
+        "Sanction details",
       )}
-      {/* After the checker's Approve in the agreement flow: the agreement, the pledge, the facility. */}
-      <AgreementSection p={p} />
-      {/* Applied through the portal: the customer's own words, for the maker and the checker alike. */}
-      <PortalOriginSection p={p} />
       {details(
         [
-          ["Customer type", c?.type],
-          ["Business partner (SAP)", p.partner && `${p.partner}${p.partnerDesc ? ` – ${p.partnerDesc}` : ""}`],
+          // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was); the
+          // summary strip leads with the sanctioned amount once there is one, so the requested one stays here.
+          ["Requested amount (₹)", p.sanction != null && p.stage >= 31 && p.requested > 0 && num(p.requested)],
+          ["Start date", p.startDate && date(p.startDate)],
+          ["End date", p.endDate && date(p.endDate)],
+          // 0 reads blank (human, 2026-11-03): SAP holds an unset PenalInterest as 0.
+          ["Penal interest (%)", pctText(p.penalCharges)],
         ],
-        "Customer",
+        "Loan details",
       )}
-      {/* Who decided is not in SAP, and the remarks only once ZFS_LAS_WEB_T001 has a field
-          for them (loan-sanction.mjs lasSanctionRemarks): "none recorded" rather than a blank. */}
-      {p.returned && (
-        <div className="notice amber" role="status">
-          <span>
-            Pushed back to the maker{p.returnedBy ? ` by ${p.returnedBy}` : ""}
-            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason || "none recorded"}
-          </span>
-        </div>
-      )}
-      {p.stage === 99 && (
-        <div className="error" role="status">
-          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks:{" "}
-          {p.rejectionReason || "none recorded"}
-        </div>
-      )}
+      </div>
       {/* In the form's order: collateral above the loan terms. One section with TPI's pledging
           (human, 2026-11-09: "merge and have a compact no scroll view"): TPI's status above the
           lines, each line's own TPI status and demat number as columns. */}
@@ -512,17 +500,41 @@ export function proposalDetail(workspace) {
             />
           </>,
         )}
+      {/* Application and customer: when it was raised, the customer, and the portal's account of it, if it came from there. */}
       {details(
         [
-          // SAP's RequestedAmount reads 0 when none was saved (at least ₹1 when one was); the
-          // summary strip leads with the sanctioned amount once there is one, so the requested one stays here.
-          ["Requested amount (₹)", p.sanction != null && p.stage >= 31 && p.requested > 0 && num(p.requested)],
-          ["Start date", p.startDate && date(p.startDate)],
-          ["End date", p.endDate && date(p.endDate)],
-          // 0 reads blank (human, 2026-11-03): SAP holds an unset PenalInterest as 0.
-          ["Penal interest (%)", pctText(p.penalCharges)],
+          ["Raised", p.createdAt && `${date(p.createdAt)}${p.createdBy ? ` by ${p.createdBy}` : ""}`],
+          // LAS's own reference, only where SAP has not numbered the application.
+          ["LAS reference", !p.sapSrNo && p.id],
         ],
-        "Loan terms",
+        "Application",
+      )}
+      {/* After the checker's Approve in the agreement flow: the agreement, the pledge, the facility. */}
+      <AgreementSection p={p} />
+      {/* Applied through the portal: the customer's own words, for the maker and the checker alike. */}
+      <PortalOriginSection p={p} />
+      {details(
+        [
+          ["Customer type", c?.type],
+          ["Business partner (SAP)", p.partner && `${p.partner}${p.partnerDesc ? ` – ${p.partnerDesc}` : ""}`],
+        ],
+        "Customer",
+      )}
+      {/* Who decided is not in SAP, and the remarks only once ZFS_LAS_WEB_T001 has a field
+          for them (loan-sanction.mjs lasSanctionRemarks): "none recorded" rather than a blank. */}
+      {p.returned && (
+        <div className="notice amber" role="status">
+          <span>
+            Pushed back to the maker{p.returnedBy ? ` by ${p.returnedBy}` : ""}
+            {p.returnedOn ? ` on ${date(p.returnedOn)}` : ""}. Remarks: {p.returnReason || "none recorded"}
+          </span>
+        </div>
+      )}
+      {p.stage === 99 && (
+        <div className="error" role="status">
+          Rejected{p.rejectedBy ? ` by ${p.rejectedBy}` : ""}{p.rejectedOn ? ` on ${date(p.rejectedOn)}` : ""}. Remarks:{" "}
+          {p.rejectionReason || "none recorded"}
+        </div>
       )}
           </>
         }

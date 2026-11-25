@@ -18,9 +18,20 @@ export function TooltipLayer() {
   const [tip, setTip] = useState(null),
     timer = useRef(),
     target = useRef(),
-    box = useRef();
+    box = useRef(),
+    // An element whose plain `title` is shown here instead of the browser's own tooltip, until the pointer leaves it.
+    stashed = useRef(null);
   useEffect(() => {
+    const restore = () => {
+      const el = stashed.current;
+      if (!el) return;
+      const text = el.getAttribute("data-tip");
+      if (text !== null) el.setAttribute("title", text);
+      el.removeAttribute("data-tip");
+      stashed.current = null;
+    };
     const hide = () => {
+      restore();
       clearTimeout(timer.current);
       target.current?.removeAttribute("aria-describedby");
       target.current = null;
@@ -37,13 +48,19 @@ export function TooltipLayer() {
       }, wait);
     };
     const over = (e) => {
-      const el = e.target.closest?.("[data-tip]");
+      const el = e.target.closest?.("[data-tip],[title]");
       if (el === target.current) return;
       hide();
-      if (el) show(el, DELAY);
+      if (!el) return;
+      if (!el.hasAttribute("data-tip")) {
+        el.setAttribute("data-tip", el.getAttribute("title"));
+        el.removeAttribute("title");
+        stashed.current = el;
+      }
+      show(el, DELAY);
     };
     const out = (e) => {
-      const el = e.target.closest?.("[data-tip]");
+      const el = e.target.closest?.("[data-tip],[title]");
       if (el && !el.contains(e.relatedTarget)) hide();
     };
     const focus = (e) => {

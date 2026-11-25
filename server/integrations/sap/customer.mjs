@@ -708,30 +708,20 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
      checker's Pending queue (drawdown.mjs resubmitDrawdownRow). This sat inside the decision
      block above, after its return, so it never ran: the maker's Resubmit answered OK while SAP
      kept 04, and the drawdown stayed in the maker's Reversed tab (fixed 2026-11-04). */
-  if (action === "drawdownResubmit")
-    return { drawdownResubmission: await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath)) };
+  if (action === "drawdownResubmit") {
+    const r = s.requests.find((x) => x.id === b.id);
+    const drawdownResubmission = await resubmitDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath));
+    if (b.fees === undefined) return { drawdownResubmission };
+    return { drawdownResubmission, ...(await saveDrawdownFee(s, u, b, r, drawdownResubmission.srNo, configPath)) };
+  }
   /* The maker's edit of a drawdown still waiting for the checker (2026-11-17): the SAME row gets the
      corrected terms and stays Status 01 (drawdown.mjs editDrawdownRow); no new row is POSTed. */
   if (action === "drawdownEdit") {
     const r = s.requests.find((x) => x.id === b.id);
-    const fees = feesOf(b.fees);
-    // The Fee/Charge may be added to a pending drawdown that has none: ZFS_LAS_WEB_T005 holds one per drawdown.
-    if (fees.length && (r?.fees || []).length)
-      throw new DomainError("This drawdown already has its Fee/Charge in SAP (ZFS_LAS_WEB_T005 holds one per drawdown).", 409);
     checkOneFee(b.fees);
     const drawdownEdition = await editDrawdownRow(s, u, b, sapService("lasDrawdown", configPath), optionalSapService("lasRepaySch", configPath));
-    if (!fees.length) return { drawdownEdition };
-    const p = s.proposals.find((x) => x.id === r?.proposalId);
-    try {
-      const feeRegistered = await createFeeRow(
-        sapService("lasFee", configPath),
-        buildFeeRow({ srNo: drawdownEdition.srNo, belongsTo: BELONGS_TO.drawdown, sanctionNo: p?.sanctionNo, fee: fees[0], user: u }),
-      );
-      return { drawdownEdition, feeRegistered };
-    } catch (e) {
-      // The terms are saved already; the fee is added again by saving the edit once more.
-      throw new DomainError(`The drawdown's changes were saved, but its Fee/Charge was not: ${e.message} Save the edit again to add the Fee/Charge.`, e.status || 502);
-    }
+    if (b.fees === undefined) return { drawdownEdition };
+    return { drawdownEdition, ...(await saveDrawdownFee(s, u, b, r, drawdownEdition.srNo, configPath)) };
   }
   /* Receipts are SAP's rows of ZFS_LAS_WEB_T007 (receipt.mjs): a submission POSTs them,
      all or nothing, and SAP numbers each; the checker's decision PATCHes the row's status.
@@ -916,5 +906,24 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     throw error;
   } finally {
     inFlight.delete(b.id);
+  }
+}
+
+/* A drawdown's Fee/Charge in SAP (ZFS_LAS_WEB_T005, one per drawdown), brought to the fee its edit or correction saved:
+   added, changed or removed (updateFeeRow). The terms are saved already when this runs; a refusal says so. */
+async function saveDrawdownFee(s, u, b, r, srNo, configPath) {
+  const p = s.proposals.find((x) => x.id === r?.proposalId);
+  try {
+    const feeRegistered = await updateFeeRow(sapService("lasFee", configPath), {
+      srNo,
+      belongsTo: BELONGS_TO.drawdown,
+      sanctionNo: p?.sanctionNo,
+      before: r?.fees?.[0],
+      after: feesOf(b.fees)[0],
+      user: u,
+    });
+    return feeRegistered ? { feeRegistered } : {};
+  } catch (e) {
+    throw new DomainError(`The drawdown's changes were saved, but its Fee/Charge was not: ${e.message} Save the edit again to finish it.`, e.status || 502);
   }
 }

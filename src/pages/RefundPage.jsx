@@ -27,7 +27,7 @@ export function RefundPage() {
         onSelect={setView}
       />
       {view === "todo" ? (
-        <RefundRequests companyCode="" checker statuses={["Pending", "Approving"]} title="Yet to Refund" />
+        <RefundRequests companyCode="" checker statuses={["Pending", "Approving"]} title="Yet to Refund" receiptsLabel="Receipt Count" />
       ) : (
         <RefundRequests companyCode="" statuses={["Approved", "Rejected"]} title="Refunded" subtitle="Refunds approved (recorded in SAP, the customer e-mailed) and those rejected." />
       )}

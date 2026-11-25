@@ -24,7 +24,7 @@ import {
   today,
 } from "../validation.mjs";
 import { termMonths } from "../loan-application.mjs";
-import { feesOf } from "../fees.mjs";
+import { feesOf, feesWithin } from "../fees.mjs";
 import { drawingPower, valuation } from "../valuation.mjs";
 import { REPAYMENT, checkSchedule, plannedSchedule } from "../../../src/utils/repaymentSchedule.js";
 import { drawdownBlock, drawdownProductTypeOf, productByKey, repaymentAllowed, sanctionDrawdownProduct } from "../../../src/utils/productTypes.js";
@@ -202,6 +202,8 @@ function correctDrawdown(s, u, b, r) {
   check(!others || !picked || others.key === picked.key, `This sanction's drawdowns are ${others?.label}: this drawdown must be ${others?.label} too.`);
   r.amount = number(b.amount, 1);
   r.terms = terms;
+  // A correction may change the Fee/Charge too (human, 2026-11-25); its date stays within the drawdown's start and end.
+  if (b.fees !== undefined) r.fees = feesWithin(feesOf(b.fees), terms.startDate, terms.endDate);
   const schedule = repaymentScheduleOf(r.terms, r.amount, b);
   if (schedule) r.schedule = schedule;
   else delete r.schedule;
@@ -242,7 +244,7 @@ export const loanCommands = {
       // A User Defined drawdown's schedule (ZFS_LAS_WEB_T018 in live mode).
       ...(schedule && { schedule }),
       // Fee/Charges: posted on the drawdown's TRM deal when the checker's Approve creates it.
-      fees: feesOf(b.fees),
+      fees: feesWithin(feesOf(b.fees), terms.startDate, terms.endDate),
       // SAP's serial number of its LasDrawdown row (live mode), the Drawdown No; "" otherwise.
       sapSrNo: pre?.lasDrawdown?.srNo || "",
       status: "Pending",

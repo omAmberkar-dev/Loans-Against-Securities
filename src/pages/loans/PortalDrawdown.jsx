@@ -77,7 +77,7 @@ export function PortalDrawdownSection({ d }) {
           ["Submitted", when(rec.submittedAt)],
           ["Round", String(rec.round || 1)],
         ],
-        "Portal request",
+        "History",
       )}
       {!!rec.history?.length && (
         <table className="prv-table" aria-label="Remark history">

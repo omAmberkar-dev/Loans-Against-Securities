@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Columns3, Save, Trash2 } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowDown, ArrowUp, ChevronDown, Columns3, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Modal } from "./Modal.jsx";
 import {
   isAmount,
@@ -201,6 +202,94 @@ export function useTableLayout(id, cols, defaults = {}) {
   };
 }
 
+/* The layout chooser: one dropdown (Standard, then the saved layouts, and "+ Add layout" at its foot) with a pencil beside it
+   that edits the layout in view. Closes on a click outside or Escape. */
+function LayoutPicker({ c, onAdd, onEdit }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(null);
+  const ref = useRef(null);
+  const trigger = useRef(null);
+  const menu = useRef(null);
+  // The menu is drawn on the page, beside the trigger, so no table toolbar or panel can clip it.
+  useLayoutEffect(() => {
+    if (!open || !trigger.current) return;
+    const r = trigger.current.getBoundingClientRect();
+    setAt({ top: r.bottom + 6, left: r.left, anchor: { top: r.top, bottom: r.bottom } });
+  }, [open]);
+  // Kept on the screen: shifted in from the right edge, and opened above the button when there is no room below.
+  useLayoutEffect(() => {
+    if (!at || !menu.current) return;
+    const m = menu.current.getBoundingClientRect(),
+      pad = 8;
+    let left = Math.max(pad, Math.min(at.left, window.innerWidth - m.width - pad));
+    let top = at.top;
+    if (top + m.height > window.innerHeight - pad) top = Math.max(pad, at.anchor.top - m.height - 6);
+    if (left !== at.left || top !== at.top) setAt({ ...at, left, top });
+  }, [at]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e) => ref.current && !ref.current.contains(e.target) && !menu.current?.contains(e.target) && setOpen(false);
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const chosen = c.saved.find((x) => x.name === c.selected);
+  const pick = (name) => {
+    c.choose(name);
+    setOpen(false);
+  };
+  return (
+    <div className="layout-picker" ref={ref}>
+      <span className="layout-picker-label">Layout</span>
+      <button ref={trigger} type="button" className="layout-picker-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>
+          {chosen ? chosen.name : "Standard"}
+          {chosen?.isDefault ? " (default)" : ""}
+        </span>
+        <ChevronDown size={14} />
+      </button>
+      {open && createPortal(
+        <ul ref={menu} role="listbox" className="layout-picker-menu" style={at ? { top: at.top, left: at.left } : undefined}>
+          {[{ name: "", label: "Standard" }, ...c.saved.map((x) => ({ name: x.name, label: `${x.name}${x.isDefault ? " (default)" : ""}` }))].map((x) => (
+            <li key={x.name || "standard"} role="option" aria-selected={(c.selected || "") === x.name} className="layout-picker-row">
+              <button type="button" className="layout-picker-pick" onClick={() => pick(x.name)}>
+                {x.label}
+              </button>
+              <button
+                type="button"
+                className="layout-picker-edit"
+                aria-label={`Edit layout ${x.label}`}
+                data-tip="Change this layout"
+                onClick={() => {
+                  pick(x.name);
+                  onEdit();
+                }}
+              >
+                <Pencil size={13} />
+              </button>
+            </li>
+          ))}
+          <li className="layout-picker-add">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onAdd();
+              }}
+            >
+              <Plus size={14} /> Add layout
+            </button>
+          </li>
+        </ul>
+      , document.body)}
+    </div>
+  );
+}
+
 /* `inline`: the controls sit in the table's own toolbar row (Table's `compact`), not a bar of their own. */
 export function LayoutToolbar({ control: c, grouping = true, units = true, inline = false, rowsPerPage }) {
   const [dialog, setDialog] = useState("");
@@ -223,39 +312,7 @@ export function LayoutToolbar({ control: c, grouping = true, units = true, inlin
   return (
     <>
       <div className={"table-layoutbar" + (inline ? " inline" : "")} aria-label="Table layout controls">
-        <label>
-          Layout{" "}
-          <select
-            aria-label="Saved layout"
-            value={c.selected}
-            onChange={(e) => c.choose(e.target.value)}
-          >
-            <option value="">Standard</option>
-            {c.saved.map((x) => (
-              <option key={x.name} value={x.name}>
-                {x.name}
-                {x.isDefault ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        {c.changed && <span className="layout-modified">Modified</span>}
-        <button
-          type="button"
-          className="button secondary small"
-          onClick={() => setDialog("change")}
-        >
-          <Columns3 size={13} />
-          Change Layout
-        </button>
-        <button
-          type="button"
-          className="button secondary small"
-          onClick={() => setDialog("save")}
-        >
-          <Save size={13} />
-          Save Layout
-        </button>
+        <LayoutPicker c={c} onAdd={() => setDialog("save")} onEdit={() => setDialog("change")} />
         {admin && (
           <button type="button" className="button secondary small" onClick={setStandard}>
             Set as standard

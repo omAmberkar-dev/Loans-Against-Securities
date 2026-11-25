@@ -121,7 +121,7 @@
 }
 
 /* Match Reporting's pale dialog header and its two overlapping corner arches. */
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head) {
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head) {
   isolation: isolate;
   overflow: hidden;
   background: var(--reporting-dialog);
@@ -131,22 +131,22 @@
 :is(.cq-dialog-head, .cq-modal-head) {
   position: relative;
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::before,
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::after {
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)::before,
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)::after {
   content: "";
   position: absolute;
   pointer-events: none;
   border-radius: 50%;
   z-index: -1;
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::before {
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)::before {
   width: 245px;
   height: 245px;
   right: -70px;
   top: -150px;
   border: 25px solid #8cc3ec55;
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)::after {
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)::after {
   width: 205px;
   height: 205px;
   right: -35px;
@@ -154,14 +154,14 @@
   border: 1px solid #ffffffb8;
   box-shadow: 0 0 0 16px #eaf6ff50;
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)
   :is(h2, h3, .icon-button, .cq-close, .cq-modal-close) {
   color: var(--reporting-dialog-ink);
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head) p {
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head) p {
   color: var(--reporting-dialog-muted);
 }
-:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head)
+:is(.modal-head, .modal-head.band, .cq-dialog-head, .cq-modal-head, .rc-drawer-head)
   :is(.icon-button, .cq-close, .cq-modal-close):hover {
   color: var(--reporting-dialog-ink);
   background: var(--reporting-dialog-hover);

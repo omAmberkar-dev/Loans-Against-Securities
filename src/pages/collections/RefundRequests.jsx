@@ -41,7 +41,8 @@ const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 /* `companyCode` ("" for every company code); `checker`: Approve / Reject on pending requests; `maker`: Forward to checker / Decline on a customer's Requested ones; `reloadKey`: read again when it changes;
    `onChange()`: after a decision (the receipts' balances changed). */
 /* `statuses`: the statuses shown (the Refund page's sub-tabs: Yet to Refund, Refunded); `title`, `subtitle`. */
-export function RefundRequests({ companyCode, checker = false, maker = false, reloadKey = 0, onChange = () => {}, onLoaded = () => {}, statuses = null, title = "", subtitle = "" }) {
+/* `receiptsLabel`: the Receipts column's header ("Receipt ID" on the refund tabs; "Receipt Count" on Yet to Refund). */
+export function RefundRequests({ companyCode, checker = false, maker = false, reloadKey = 0, onChange = () => {}, onLoaded = () => {}, statuses = null, title = "", subtitle = "", receiptsLabel = "Receipt ID" }) {
   const [list, setList] = useState({ requests: null, error: "" });
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState(null);
@@ -188,7 +189,7 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
     { key: "customerName", label: "Customer Name", render: (r) => dash(customerNameOf(r)), export: (r) => customerNameOf(r) },
     {
       key: "receipts",
-      label: "Receipts",
+      label: receiptsLabel,
       // Each receipt with its own refund, one per line.
       render: (r) => (
         <span className="rr-receipts">

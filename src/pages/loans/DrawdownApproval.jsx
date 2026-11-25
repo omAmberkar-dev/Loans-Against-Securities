@@ -137,7 +137,7 @@ function DrawdownApprovalBody({ d, canDecide, checker, live }) {
           Pushback ask for theirs). */}
       <ApprovalTabs
         label="Drawdown Details"
-        extra={portalRec ? { title: "Portal Request", content: <PortalRequestTab d={d} checker={checker} live={live} /> } : undefined}
+        extra={portalRec ? { title: "History", content: <PortalRequestTab d={d} checker={checker} live={live} /> } : undefined}
         /* No Principal Repayment Schedule tab, for the maker or the checker (human, 2026-11-19):
            just Drawdown Details and Fees & Charges. */
         details={

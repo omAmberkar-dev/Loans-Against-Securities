@@ -34,6 +34,7 @@ import { indian, parseAmount } from "../utils/amount.js";
 import { isZero } from "../utils/format.js";
 
 const cell = { padding: "7px 8px", verticalAlign: "middle" };
+const dmyOf = (iso) => String(iso).split("-").reverse().join("-");
 let next = 0;
 export const newFee = () => ({
   key: `fee-${++next}`,
@@ -114,7 +115,7 @@ export const serializeFees = (rows) =>
   }));
 
 /* The first problem with the submitted rows (serializeFees), or "": the server's rules. */
-export function feeProblem(fees) {
+export function feeProblem(fees, range = {}) {
   for (const [i, f] of fees.entries()) {
     const n = `Fee/Charges row ${i + 1}: `;
     if (!f.flowType) return n + "select a flow type.";
@@ -125,11 +126,14 @@ export function feeProblem(fees) {
       return n + "enter an amount above zero, e.g. 10,000 or 10K.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || ""))
       return n + "enter a valid date.";
+    // The date falls within the start and end date of what the fee is on (human, 2026-11-25).
+    if (range.from && f.date < range.from) return n + `the date must be on or after the start date, ${dmyOf(range.from)}.`;
+    if (range.to && f.date > range.to) return n + `the date must be on or before the end date, ${dmyOf(range.to)}.`;
   }
   return "";
 }
 
-export function FeeCharges({ value: rows, onChange, error, highlightTotals = false, principal, principalOf, defaultDate, defaultDateOf, values }) {
+export function FeeCharges({ value: rows, onChange, error, highlightTotals = false, principal, principalOf, defaultDate, defaultDateOf, rangeOf, values }) {
   /* Every change builds on the latest rows, not those of the last render: two quick clicks
      on + Row add two rows. */
   const latest = useRef(rows);
@@ -166,6 +170,8 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
   /* The start date a row's Date defaults to (ISO), or "" while there is none. */
   const startDate = String((defaultDate ?? (defaultDateOf ? defaultDateOf(values || {}) : "")) || "");
   const fallbackDate = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : "";
+  // The dates a fee may fall on: the start and end date of what it is on (rangeOf(values)); the date inputs show them.
+  const range = rangeOf ? rangeOf(values || {}) : {};
   /* What follows from the inputs: a percentage fee's amount from its rate and the principal, and
      a row's date from the start date while the maker has not chosen one. One change for both. */
   useEffect(() => {
@@ -327,6 +333,8 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                       type="date"
                       style={{ width: "100%", minWidth: 0 }}
                       aria-label={`Date, fee ${i + 1}`}
+                      min={range.from || undefined}
+                      max={range.to || undefined}
                       value={r.date}
                       title={r.dateAuto && !r.dateManual ? "The start date, by default. Change it if the fee falls on another date." : undefined}
                       // The maker's own date: the start date no longer replaces it.

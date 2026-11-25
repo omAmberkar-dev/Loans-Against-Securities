@@ -19,7 +19,7 @@ import { CALC_METHODS, FREQUENCIES, INTEREST_CATEGORIES, INTEREST_FREQUENCY, MON
 import { REPAYMENT } from "../../utils/repaymentSchedule.js";
 import { fmtAmount } from "./loanRules.js";
 import { formatDrawdownAmount, parseDrawdownAmount } from "./drawdownAmount.js";
-import { FeeCharges, FeeSummary, feeProblem, initialFees, serializeFees } from "../../forms/FeeCharges.jsx";
+import { FeeCharges, FeeSummary, feeProblem, initialFees, newFee, serializeFees } from "../../forms/FeeCharges.jsx";
 import { NO_FACILITY } from "../../tables/facilityNo.jsx";
 
 const has = (list, v) => list.some((o) => o.value === v);
@@ -78,11 +78,12 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
       // Installment and EMI only (human, 2026-11-06); no default either.
       repaymentFreq: optionValue(REPAYMENT_FREQUENCIES, request?.repaymentFreq) || "",
     }));
-  // Fee/Charges rows: posted on the drawdown's TRM deal when the checker's Approve creates it.
-  // A new drawdown opens with one blank entry row; a correction keeps its saved fees.
-  // A pending drawdown with no Fee/Charge yet takes one in its edit (drawdownEdit; SAP holds one per drawdown).
-  const canAddFee = pendingEdit && !(request.fees || []).length;
-  const [fees, setFees] = useState(() => (request && !canAddFee ? request.fees || [] : initialFees()));
+  // Fee/Charge rows: posted on the drawdown's TRM deal when the checker's Approve creates it. A new drawdown opens with one blank
+  // entry row. A drawdown still with the checker, or returned to the maker, keeps its Fee/Charge editable (human, 2026-11-25): the
+  // saved row is changed in SAP by the edit or the resubmission, and its date stays within the drawdown's start and end dates.
+  const editableFees = !request || pendingEdit || request.status === "Reversed";
+  const savedFee = (f) => ({ ...newFee(), flowType: f.flowType, amount: indian(f.amount), date: f.date });
+  const [fees, setFees] = useState(() => (request && !editableFees ? request.fees || [] : request?.fees?.length ? request.fees.map(savedFee) : initialFees()));
   // Both tabs always (human, 2026-10-29: the Fees & Charges tab in drawdown creation, as on the
   // sanction form); a correction shows its saved fees there, read-only (a resubmission keeps them).
   // Repayment Schedule last (human, 2026-11-06), so the first two stay where makers know them.
@@ -162,7 +163,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "Cannot be before the Start Date";
     const within = (v) => (!facility.startDate || v >= facility.startDate) && (!facility.endDate || v <= facility.endDate);
     const range = `Must fall within ${date(facility.startDate)} and ${date(facility.endDate)}`;
-    const fee = request && !canAddFee ? "" : feeProblem(serializeFees(fees));
+    const fee = editableFees ? feeProblem(serializeFees(fees), { from: form.startDate, to: form.endDate }) : "";
     if (fee) e.fees = fee;
     if (form.startDate && !within(form.startDate)) e.startDate = range;
     if (form.endDate && !e.endDate && !within(form.endDate)) e.endDate = range;
@@ -191,7 +192,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
         monthEnd: form.monthEnd ? MONTH_END.yes : MONTH_END.no,
         // Only what the type uses: a frequency for Installment / EMI.
         repaymentFreq: periodic ? form.repaymentFreq : "",
-        fees: request && !canAddFee ? undefined : serializeFees(fees),
+        fees: editableFees ? serializeFees(fees) : undefined,
       }, request);
     } catch (err) {
       // The popup stays open with what was typed; the button comes back.
@@ -354,7 +355,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
           <div role="tabpanel" aria-label={TABS[1]} hidden={tab !== TABS[1]}>
             <section className="ld-section">
               <h3>Fees &amp; Charges</h3>
-              {request && !canAddFee ? (
+              {!editableFees ? (
                 <FeeSummary fees={fees} highlightTotals defaultDate={form.startDate} />
               ) : (
                 <FeeCharges
@@ -367,6 +368,7 @@ export function DrawdownModal({ facility, request, onClose, onCreate }) {
                   highlightTotals
                   principal={amount.value}
                   defaultDate={form.startDate}
+                  rangeOf={() => ({ from: form.startDate || "", to: form.endDate || "" })}
                 />
               )}
             </section>

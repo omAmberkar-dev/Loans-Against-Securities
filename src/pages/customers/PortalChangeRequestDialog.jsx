@@ -19,7 +19,8 @@ import { Skeleton } from "../../components/Skeleton.jsx";
 import { details, section } from "../../modals/details/detailsGrid.jsx";
 import { actOnPortalChangeRequest, getPortalChangeRequest } from "../../api/endpoints.js";
 import { PortalHistory, stamp } from "../applications/PortalLoanApplicationDialog.jsx";
-import { RecordId, StatusBadge } from "./cqShared.jsx";
+import { StatusBadge } from "./cqShared.jsx";
+import { Tabs } from "../../components/Tabs.jsx";
 import { PortalConfirmDialog, PortalRemarkDialog } from "./PortalRemarkDialog.jsx";
 import "../../styles/portalReview.css";
 
@@ -83,6 +84,7 @@ const DONE = {
 export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
   const [req, setReq] = useState(null);
   const [loadError, setLoadError] = useState("");
+  const [tab, setTab] = useState("details");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(""); // "reject" | "return" | "approve"
@@ -125,11 +127,11 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
         title={name}
         subtitle={
           <span className="record-sub">
-            <RecordId label="Change Request" value={`#${id}`} />
+            {req?.customer_no && <span className="record-sub-text">Customer No. {req.customer_no}</span>}
             {status && <StatusBadge value={changeStatus(status)} />}
           </span>
         }
-        wide="preview"
+        wide="preview" className="cr-pop"
         art="onboarding"
         onClose={() => !asking && onClose()}
       >
@@ -148,6 +150,9 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
             !loadError && <Skeleton variant="form" rows={4} label="Loading the change request from the portal" />
           ) : (
             <>
+              <Tabs sub items={[["details", "Details"], ["history", "History"]]} active={tab} onSelect={setTab} />
+              {tab === "details" && (
+              <>
               {req.locked && (
                 <div className="prv-warning" role="note">
                   <AlertTriangle size={16} />
@@ -164,7 +169,7 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                   <p className="muted">No changed fields listed.</p>
                 ) : (
                   <div className="prv-table-wrap">
-                    <table className="prv-table" aria-label="Requested changes">
+                    <table className="prv-table prv-compare" aria-label="Requested changes">
                       <thead>
                         <tr>
                           <th>Field</th>
@@ -179,8 +184,8 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                           return (
                             <tr key={f} className={now !== asked ? "changed" : undefined}>
                               <td>{fieldLabel(f)}</td>
-                              <td>{now || "—"}</td>
-                              <td className="requested">{asked || "—"}</td>
+                              <td>{now || <span className="empty">Not on record</span>}</td>
+                              <td className="requested">{asked || <span className="empty">Not given</span>}</td>
                             </tr>
                           );
                         })}
@@ -189,22 +194,28 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                   </div>
                 ),
               )}
-              {details(
-                [
-                  ["Request ID", `#${req.id}`],
-                  ["Customer", req.customer_name],
-                  ["Email", req.customer_email],
-                  ["Portal Customer", req.portal_customer_id],
-                  ["Status", changeStatus(req.status)],
-                  ["Requested", stamp(req.requested_at)],
-                  ["Maker", req.maker_actor],
-                  ["Checker", req.checker_actor],
-                  ["Updated", stamp(req.updated_at)],
-                  ["Rejection / Return Reason", req.rejection_reason],
-                ],
-                "Request",
+              </>
               )}
-              <PortalHistory history={req.history} />
+              {tab === "history" && (
+                <>
+                {details(
+                  [
+                    ["Request ID", `#${req.id}`],
+                    ["Customer", req.customer_name],
+                    ["Email", req.customer_email],
+                    ["Portal Customer", req.portal_customer_id],
+                    ["Status", changeStatus(req.status)],
+                    ["Requested", stamp(req.requested_at)],
+                    ["Maker", req.maker_actor],
+                    ["Checker", req.checker_actor],
+                    ["Updated", stamp(req.updated_at)],
+                    ["Rejection / Return Reason", req.rejection_reason],
+                  ],
+                  "Request",
+                )}
+                <PortalHistory history={req.history} />
+                </>
+              )}
             </>
           )}
         </div>

@@ -2386,3 +2386,128 @@ tfoot tr.total-row td {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* The layout chooser (TableLayouts.jsx LayoutPicker): one dropdown and a pencil beside it. */
+.layout-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.layout-picker-label {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.layout-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  min-width: 150px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--primary-blue);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  justify-content: space-between;
+  box-shadow: 0 1px 2px rgb(18 101 200 / 0.12);
+}
+.layout-picker-trigger:hover {
+  background: var(--surface-subtle);
+}
+.layout-picker-trigger[aria-expanded="true"] {
+  box-shadow: 0 0 0 3px rgb(18 101 200 / 0.18);
+}
+.layout-picker-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  min-width: 220px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-lg);
+}
+.layout-picker-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.layout-picker-menu button:hover {
+  background: var(--surface-subtle);
+}
+.layout-picker-menu [aria-selected="true"] button {
+  color: var(--primary-blue);
+  font-weight: 600;
+}
+.layout-picker-add {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.layout-picker-add button {
+  color: var(--primary-blue);
+  font-weight: 600;
+}
+.layout-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.layout-picker-row .layout-picker-pick {
+  flex: 1;
+  min-width: 0;
+}
+.layout-picker-menu .layout-picker-edit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.layout-picker-menu .layout-picker-edit:hover,
+.layout-picker-menu .layout-picker-edit:focus-visible {
+  background: rgb(18 101 200 / 0.12);
+  color: var(--primary-blue);
+}
+
+/* A tab row with the page's main action at its right (Applications & Sanctions; as the customer screens). */
+.tabs-action-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tabs-action-row > .tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tabs-action-row > .button {
+  flex: none;
+  white-space: nowrap;
+}

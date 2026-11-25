@@ -118,7 +118,8 @@ export async function updateFeeRow(service, { srNo, belongsTo, sanctionNo = "", 
     "PATCH",
     path,
     "",
-    { FlowType: text(after.flowType), Amount: Number(after.amount), FeesDate: after.date, ChangedBy: sapUser(user), ChangedDate: stamp.date, ChangedTime: stamp.time },
+    // SAP wants Currency with Amount (its own row's, else INR, as buildFeeRow writes it).
+    { FlowType: text(after.flowType), Amount: Number(after.amount), Currency: text(read.body?.Currency) || "INR", FeesDate: after.date, ChangedBy: sapUser(user), ChangedDate: stamp.date, ChangedTime: stamp.time },
     etag,
   );
   if (res.status < 200 || res.status > 299) throw refused("changed", res);

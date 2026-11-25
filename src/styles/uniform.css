@@ -1687,67 +1687,51 @@ code {
   margin-top: 8px;
 }
 
-/* ── The Amt: Actual | Crores switch as one input group (human, 2026-11-19) ─────────────────────────
-   Two joined segments in one rounded outline, a hairline between them; the chosen one tinted.
-   Same markup in Existing Receipts (.rc-unit) and the Invoice Report / Prepayment (.ra-unit). */
+/* ── The Amt: Actual | Crores switch (every screen) ───────────────────────────────────────────────
+   One segmented control: the "Amt:" label inside the track, the two options joined, the chosen one solid blue.
+   Used by Existing Receipts (.rc-unit), the Invoice Report, Prepayment, Prepayment Approval and Receipt Allocation (.ra-unit). */
 :root :is(.ra-unit, .rc-unit) {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  margin-left: 44px; /* room for the "Amt:" label, which sits outside the track */
+  gap: 2px;
+  margin: 0;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
   font-size: 12px;
-  font-weight: 500;
   color: var(--muted);
 }
 :root :is(.ra-unit, .rc-unit) span {
-  position: absolute;
-  right: 100%;
-  margin-right: 8px;
-  padding: 0;
-  color: var(--muted);
-  font-weight: 500;
-}
-/* Segmented control: the buttons sit in one bordered, rounded track; the chosen one is solid blue. */
-:root :is(.ra-unit, .rc-unit) .seg,
-:root :is(.ra-unit, .rc-unit) button {
-  min-width: 0;
-  height: 30px;
+  position: static;
   margin: 0;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+  padding: 0 8px 0 8px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
-:root :is(.ra-unit, .rc-unit) button + button {
-  position: relative;
-}
-:root :is(.ra-unit, .rc-unit) button + button::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 1px;
-  background: var(--line);
+:root :is(.ra-unit, .rc-unit) button {
+  height: 28px;
+  min-width: 64px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 :root :is(.ra-unit, .rc-unit) button:hover:not(.active) {
   background: var(--surface-subtle);
-  color: var(--ink);
 }
 :root :is(.ra-unit, .rc-unit) button.active {
   background: var(--blue);
   color: #fff;
-  font-weight: 700;
 }
-:root :is(.ra-unit, .rc-unit) button.active::before,
-:root :is(.ra-unit, .rc-unit) button.active + button::before {
-  display: none;
+:root :is(.ra-unit, .rc-unit) button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
 }

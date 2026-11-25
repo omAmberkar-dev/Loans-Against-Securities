@@ -140,7 +140,12 @@ export function workflowForms(workspace) {
      { initial: { partner, requested, startDate }, extra: { portalLoanApplicationId }, onCancel,
      onSaved(result) }. The Customer list then offers only that business partner (picked, so it
      cannot be changed); onCancel runs when the form is closed without saving. */
-  const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0, portal = null } = {}) => {
+  /* A sanction's Fee/Charge dates fall within its start and end: the end date as saved, else the one a new sanction gets from its start. */
+const sanctionFeeRange = (v, existing) => ({
+  from: v.startDate || "",
+  to: (existing && v.startDate === existing.startDate && existing.endDate) || (v.startDate ? tenureEndDate(v.startDate) : ""),
+});
+const proposalForm = (existing = null, resubmit = false, { extraLine = false, shortfall = 0, portal = null } = {}) => {
     /* The business partners as SAP returned them, by BP number, so the customer type
        can be read from the one chosen. Filled when the Customer list loads. */
     const partners = new Map();
@@ -323,11 +328,11 @@ export function workflowForms(workspace) {
           component: FeeCharges,
           // A percentage fee is of the Sanction Amount (human, 2026-11-04); the Date defaults to
           // the Sanction Start Date.
-          props: { highlightTotals: true, principalOf: (v) => v.requested, defaultDateOf: (v) => v.startDate },
+          props: { highlightTotals: true, principalOf: (v) => v.requested, defaultDateOf: (v) => v.startDate, rangeOf: (v) => sanctionFeeRange(v, existing) },
           // One blank entry row to start with; left blank, it is no fee.
           default: initialFees(),
           serialize: serializeFees,
-          check: (v) => feeProblem(v.fees),
+          check: (v) => feeProblem(v.fees, sanctionFeeRange(v, existing)),
         }),
         // The maker's review notes for the checker (human, 2026-11-25): one line pinned above the buttons, sent with the save
         // and kept in the audit trail (the command's reference).
@@ -760,10 +765,10 @@ export function workflowForms(workspace) {
           component: FeeCharges,
           // A percentage fee is of the drawdown amount (human, 2026-11-04); the Date defaults to
           // the Drawdown Start Date.
-          props: { highlightTotals: true, principalOf: (v) => v.amount, defaultDateOf: (v) => v.startDate },
+          props: { highlightTotals: true, principalOf: (v) => v.amount, defaultDateOf: (v) => v.startDate, rangeOf: (v) => ({ from: v.startDate || "", to: v.endDate || "" }) },
           default: initialFees(),
           serialize: serializeFees,
-          check: (v) => feeProblem(v.fees),
+          check: (v) => feeProblem(v.fees, { from: v.startDate || "", to: v.endDate || "" }),
         }),
       ],
       initial,
