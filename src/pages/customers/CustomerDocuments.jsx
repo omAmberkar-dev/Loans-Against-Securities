@@ -155,8 +155,39 @@ export async function openSavedDocument(requestId, doc, disposition) {
    own, each key individual's, the signatory's, banking and tax, the bank's field investigation, and "Other Documents". Under a
    group's heading: its files, then what it still lacks. `canChange` for a maker (the server checks it too). The checklist is
    LAS's own (services/document-checklist.mjs); only the customer type's identity card still blocks a request. */
-export function RequestDocuments({ request, canChange = false }) {
+const TYPE_OF_EXT = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+
+/* `preview`: the record's Documents tab, the list beside a card showing the picked file (as a portal application's). */
+export function RequestDocuments({ request, canChange = false, preview = false }) {
   const [state, setState] = useState({ loading: true });
+  const [sel, setSel] = useState(null); // the document shown in the preview card
+  const [shown, setShown] = useState(null); // { url, type, name } of it
+  const [opening, setOpening] = useState(false);
+  const files = useRef(new Map()); // docNumber -> { url, type }: each opened once
+  useEffect(() => () => files.current.forEach((f) => URL.revokeObjectURL(f.url)), []);
+  useEffect(() => {
+    if (preview && !sel && state.records?.length) setSel(state.records[0]);
+  }, [preview, sel, state.records]);
+  useEffect(() => {
+    if (!preview || !sel) return undefined;
+    const key = String(sel.docNumber);
+    if (files.current.has(key)) return setShown({ ...files.current.get(key), name: sel.fileName }), undefined;
+    let live = true;
+    setOpening(true);
+    getCustomerDocumentFile(request.id, sel.docNumber, "inline")
+      .then((blob) => {
+        const ext = String(sel.fileName || "").split(".").pop().toLowerCase();
+        const type = /^(image|application)\/(?!octet)/.test(blob.type) ? blob.type : TYPE_OF_EXT[ext] || blob.type;
+        const f = { url: URL.createObjectURL(new Blob([blob], { type })), type };
+        files.current.set(key, f);
+        if (live) setShown({ ...f, name: sel.fileName });
+      })
+      .catch(() => live && setShown(null))
+      .finally(() => live && setOpening(false));
+    return () => {
+      live = false;
+    };
+  }, [preview, sel?.docNumber]);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
@@ -246,7 +277,7 @@ export function RequestDocuments({ request, canChange = false }) {
         .filter((g) => g.types.length)
     : [];
 
-  return (
+  const list = (
     <div className="cq-docs">
       {locked && <p className="cq-docs-note">{LOCKED_MESSAGE}</p>}
       {checklist.note && <p className="cq-docs-note">{checklist.note}</p>}
@@ -283,7 +314,13 @@ export function RequestDocuments({ request, canChange = false }) {
             {g.docs.map((d) => {
               const doc = byNumber.get(String(d.docNumber)) || d;
               return (
-                <li key={doc.docNumber} className="cq-doc" data-type={doc.typeId}>
+                <li
+                  key={doc.docNumber}
+                  className={"cq-doc" + (preview && sel && String(sel.docNumber) === String(doc.docNumber) ? " active" : "")}
+                  data-type={doc.typeId}
+                  onClick={preview ? () => setSel(doc) : undefined}
+                  style={preview ? { cursor: "pointer" } : undefined}
+                >
                   <FileText size={16} className="cq-doc-icon" aria-hidden="true" />
                   <span className="cq-doc-name">
                     <small>{labelOfType(doc.typeId)}</small>
@@ -372,6 +409,39 @@ export function RequestDocuments({ request, canChange = false }) {
           </button>
         </div>
       )}
+    </div>
+  );
+  if (!preview) return list;
+  return (
+    <div className="pa-docs">
+      <div className="pa-card pa-doc-table pa-doc-list">{list}</div>
+      <div className="pa-card pa-doc-view">
+        <header>
+          <span className="pa-doc-icon">
+            <FileText size={16} aria-hidden="true" />
+          </span>
+          <span className="pa-doc-title">
+            <b>{sel ? labelOfType(sel.typeId) : "Preview"}</b>
+            <small>{shown ? shown.name : opening ? "Opening…" : "No file selected"}</small>
+          </span>
+          {sel && (
+            <button type="button" className="button secondary small" onClick={() => open(sel, "attachment")}>
+              <Download size={14} /> Download
+            </button>
+          )}
+        </header>
+        <div className={"pa-doc-stage" + (shown && !opening ? " filled" : "")}>
+          {opening && <Skeleton variant="form" rows={4} label="Opening the document" />}
+          {!opening && shown && (/^image\//.test(shown.type) ? <img src={shown.url} alt={shown.name} /> : <iframe title={shown.name} src={shown.url} />)}
+          {!opening && !shown && (
+            <div className="pa-doc-empty">
+              <FileText size={26} aria-hidden="true" />
+              <b>No Document to Preview</b>
+              <small>Pick a document on the left to see it here.</small>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

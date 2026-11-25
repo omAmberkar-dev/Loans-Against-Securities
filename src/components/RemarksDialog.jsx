@@ -1,6 +1,8 @@
 import React, { useRef, useState } from "react";
 import { Button } from "./Button.jsx";
 import { Modal } from "./Modal.jsx";
+import { MarkGrid } from "./FieldMarker.jsx";
+import { composeRemarks } from "../utils/returnRemarks.js";
 
 /*
  * The checker's remarks for Reject or Pushback, in their own small pop-up opened by those buttons
@@ -14,17 +16,23 @@ import { Modal } from "./Modal.jsx";
  *   kind     "reject" (red) or "pushback" (amber): the confirm button's colour and words
  *   record   what is decided, for the title ("Reject drawdown 10000168")
  *   title    the title's verb instead of Reject / Pushback (the maker's "Return to customer")
+ *   fields   a Pushback only: [{ key, label, text, group? }], the record's fields as read-only boxes the checker clicks to flag
+ *            for correction, each with a remark. The flags travel inside the remarks text (utils/returnRemarks.js), so the
+ *            maker sees them and the usual pushback carries them; `maxLength` counts them too.
  */
-export function RemarksDialog({ kind, record = "", label, title, placeholder, minLength = 1, maxLength = 200, onSubmit, onClose }) {
+export function RemarksDialog({ kind, record = "", label, title, placeholder, minLength = 1, maxLength = 200, fields, onSubmit, onClose }) {
   const reject = kind === "reject";
   const [text, setText] = useState("");
+  const [marks, setMarks] = useState({}); // field key -> remark, for each field flagged
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const name = label || (reject ? "Rejection remarks" : "Pushback remarks");
   const send = async (e) => {
     e.preventDefault();
-    const why = text.trim();
+    const flags = (fields || []).filter((f) => f.key in marks).map((f) => ({ label: f.label, remark: marks[f.key] }));
+    const why = composeRemarks(text, flags);
+    if (why.length > maxLength) return setError(`The remarks and the flagged fields come to ${why.length} characters; at most ${maxLength} are kept. Shorten them.`);
     if (why.length < minLength)
       return setError(
         minLength > 1
@@ -46,9 +54,15 @@ export function RemarksDialog({ kind, record = "", label, title, placeholder, mi
     }
   };
   return (
-    <Modal title={`${title || (reject ? "Reject" : "Pushback")}${record ? ` ${record}` : ""}`} wide="narrow" onClose={() => !busy && onClose()}>
+    <Modal title={`${title || (reject ? "Reject" : "Pushback")}${record ? ` ${record}` : ""}`} wide={fields?.length && !reject ? "review" : "narrow"} onClose={() => !busy && onClose()}>
       <form className="remarks-dialog" onSubmit={send} noValidate>
         <div className="modal-body">
+          {!reject && fields?.length > 0 && (
+            <div className="remarks-marks">
+              <p className="pa-rf-hint">Click a field to flag it for correction, then say what to change. Click it again to unflag.</p>
+              <MarkGrid fields={fields} marks={marks} onChange={setMarks} />
+            </div>
+          )}
           <label className={"field" + (error ? " has-error" : "")} data-size="full">
             <span>
               {name} <em aria-hidden="true">*</em>
@@ -64,7 +78,7 @@ export function RemarksDialog({ kind, record = "", label, title, placeholder, mi
               onChange={(e) => (setText(e.target.value), setError(""))}
             />
             <small className="remarks-count">
-              {text.length} / {maxLength}
+              {composeRemarks(text, (fields || []).filter((f) => f.key in marks).map((f) => ({ label: f.label, remark: marks[f.key] }))).length} / {maxLength}
             </small>
             {error && (
               <small className="remarks-error" role="alert">

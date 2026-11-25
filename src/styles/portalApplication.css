@@ -1,0 +1,452 @@
+/* The portal application review dialog (pages/customers/PortalApplicationDialog.jsx): its tab strip, the
+   two-column Basic details, the Documents list with its previewer, and the History table. */
+/* The tab strip sits close under the header, and close above its content (the body is a column with a 28px gap, so a
+   negative margin brings the content up to 16px). */
+:root .overlay .modal.modal.modal .modal-body:has(> .pa-tabs) {
+  padding-top: 0;
+}
+.overlay .modal.modal.modal .pa-tabs {
+  margin: 0 0 -12px;
+}
+/* Basic details: the customer on the left, contact, banking and demat on the right; one column when narrow. */
+.pa-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 40px;
+  align-items: stretch;
+}
+:root .overlay .modal.modal.modal .pa-cols > :is(.detail-section, .detail-section + .detail-section) {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+:root .overlay .modal.modal.modal .pa-cols > * > .detail-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+}
+@media (max-width: 900px) {
+  .pa-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+/* Documents: a Type / File / Status table selects; the card beside it previews the one selected. */
+.pa-docs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 16px;
+  height: min(64vh, 580px);
+}
+.pa-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pa-doc-table {
+  overflow-y: auto;
+}
+.pa-doc-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.pa-doc-table th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+}
+.pa-doc-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--divider, var(--border));
+  vertical-align: middle;
+}
+.pa-doc-table tbody tr {
+  cursor: pointer;
+}
+.pa-doc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.pa-doc-table tbody tr:hover {
+  background: var(--surface-subtle, var(--surface));
+}
+:root .pa-doc-table tbody tr.active,
+:root .pa-doc-table tbody tr.active td {
+  background: var(--primary-soft);
+  color: var(--text-primary);
+}
+:root .pa-doc-table tbody tr.active td.muted {
+  color: var(--text-secondary);
+}
+.pa-doc-table tbody tr.active td:first-child {
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+:root .pa-doc-table td button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.pa-doc-table td.muted {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.pa-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--status-success, #2e9a5b);
+  border-radius: 999px;
+  background: var(--status-success-soft, #e6f4ec);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pa-status svg {
+  color: var(--status-success, #2e9a5b);
+}
+/* The preview card: the document's name under its type, and the stage, dashed until a file is shown. */
+.pa-doc-view {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.pa-doc-view > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.pa-doc-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--blue);
+  flex: none;
+}
+.pa-doc-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pa-doc-title b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pa-doc-title small {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-doc-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin: 0 12px 12px;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pa-doc-stage.filled {
+  border-style: solid;
+  border-color: var(--border);
+}
+.pa-doc-stage iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.pa-doc-stage img {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  padding: 10px;
+}
+.pa-doc-empty {
+  display: grid;
+  gap: 4px;
+  margin: auto;
+  justify-items: center;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.pa-doc-empty b {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pa-doc-empty small {
+  font-size: 11.5px;
+}
+@media (max-width: 800px) {
+  .pa-docs {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .pa-doc-view {
+    height: 60vh;
+  }
+}
+
+.pa-history {
+  margin-top: 24px;
+}
+
+/* Banking and Demat fields still to be filled in: outlined in the warning colour (tooltip: the stage they are needed). */
+:root .field.pa-pending :is(input, select) {
+  border-color: color-mix(in srgb, var(--status-warning, #d98a00) 45%, #fff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-warning, #d98a00) 45%, #fff);
+}
+:root .field.pa-pending :is(input, select):focus {
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 1px var(--primary-blue);
+}
+
+/* Earlier correction remarks: one card per return, newest first: who sent it back and when, the remark, and each
+   flagged field with its reason and whether the customer changed it. */
+.pa-returns {
+  display: grid;
+  gap: 12px;
+}
+.pa-return {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--status-warning, #d98a00);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pa-return > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  background: var(--surface-subtle, var(--surface));
+  font-size: 12.5px;
+}
+.pa-return-round {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--status-warning-soft, #fff4dc);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pa-return-who {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.pa-return-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+.pa-return-remark {
+  margin: 0;
+  padding: 10px 14px 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pa-return-items {
+  display: grid;
+  margin: 0;
+  padding: 6px 14px 8px;
+  list-style: none;
+}
+.pa-return-items li {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--divider, var(--border));
+  font-size: 12.5px;
+}
+.pa-return-items li:last-child {
+  border-bottom: 0;
+}
+.pa-return-items b {
+  font-weight: 600;
+}
+.pa-return-items span {
+  color: var(--text-secondary);
+}
+.pa-return-items em {
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pa-return-items em.fixed {
+  border-color: var(--status-success, #2e9a5b);
+  background: var(--status-success-soft, #e6f4ec);
+}
+.pa-return-items em.kept {
+  border-color: var(--status-warning, #d98a00);
+  background: var(--status-warning-soft, #fff4dc);
+}
+@media (max-width: 700px) {
+  .pa-return-items li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pa-return-when {
+    margin-left: 0;
+  }
+}
+
+/* Return for correction: the application's form as the customer filled it, read-only; a click flags a field and opens a
+   small bubble under it for what to correct. */
+.pa-rf-hint {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.pa-rf-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 32px;
+  align-items: start;
+}
+.pa-rf-sec h4 {
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pa-rf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.pa-rf-field {
+  position: relative;
+  min-width: 0;
+}
+.pa-rf-hit {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.pa-rf-field.can .pa-rf-hit {
+  cursor: pointer;
+}
+.pa-rf-field.can .pa-rf-hit:hover {
+  border-color: var(--border);
+}
+.pa-rf-field.flagged .pa-rf-hit,
+:root .pa-rf-field .pa-rf-hit:focus-visible {
+  border-color: var(--status-warning, #d98a00);
+  background: var(--status-warning-soft, #fff4dc);
+  outline: 0;
+}
+.pa-rf-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+:root .pa-rf-hit input {
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+  opacity: 1;
+  color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+}
+.pa-rf-bubble {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max(100% - 16px, 240px);
+  min-width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--status-warning, #d98a00);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(15, 30, 60, 0.18);
+}
+.pa-rf-bubble::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 16px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--status-warning, #d98a00);
+  border-width: 1px 0 0 1px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+:root .pa-rf-bubble input,
+:root .pa-rf-bubble input:focus,
+:root .pa-rf-bubble input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: #fff;
+  font-size: 12.5px;
+}
+:root .pa-rf-bubble .pa-rf-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.pa-rf-note {
+  display: block;
+  margin: 2px 8px 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .pa-rf-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The customer record's document list inside the Documents tab's left card. */
+.pa-doc-list {
+  padding: 4px 0;
+}
+.pa-doc-list .cq-doc.active {
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--blue);
+}

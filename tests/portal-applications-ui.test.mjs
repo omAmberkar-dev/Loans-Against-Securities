@@ -117,11 +117,13 @@ test("the maker returns an application to the customer with a reason and a demat
   t.after(() => ui.dom.window.close());
   // The maker's return reads "Return for Correction" (2026-11-04); the pop-up confirms it as a return to the customer.
   ui.button("Return for Correction", ui.dialog()).click();
-  await ui.until(() => /PAN does not match/.test(ui.dialog().textContent), "the return reasons");
-  const check = (text) => [...ui.dialog().querySelectorAll("label")].find((l) => l.textContent.includes(text)).querySelector("input").click();
-  check("PAN does not match");
-  check("Demat ID");
-  const remark = () => ui.dialog().querySelector('input[aria-label="Remark for Demat ID"]');
+  await ui.until(() => ui.dialog().querySelector(".pa-rf-field"), "the read-only form");
+  // The form shows the latest values, read-only; a click on a field (or its name) flags it and opens its remark bubble.
+  assert.ok(ui.dialog().querySelector("input[disabled][value=\"IN30012345678901\"]"), "the Demat ID, disabled");
+  const flag = (text) => [...ui.dialog().querySelectorAll('.pa-rf-hit[role="button"]')].find((l) => l.querySelector(".pa-rf-label").textContent === text).click();
+  flag("PAN");
+  flag("Demat ID");
+  const remark = () => ui.dialog().querySelector('.pa-rf-bubble input[aria-label="Remark for Demat ID"]');
   await ui.until(remark, "the demat remark box");
   Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, "value").set.call(remark(), "Does not match the CML");
   remark().dispatchEvent(new ui.dom.window.Event("input", { bubbles: true }));
@@ -175,7 +177,7 @@ test("a resubmitted application is marked with its round and shows the earlier c
   assert.match(ui.doc.querySelector('[aria-label="Open Osprey Security Solutions"]').textContent, /Resubmitted · round 2/);
   const text = ui.dialog().textContent;
   assert.match(text, /Resubmitted · round 2/);
-  assert.match(text, /Earlier Correction Remarks/);
+  assert.match(text, /Correction Remarks/);
   assert.match(text, /Round 1 · returned by the maker \(maker1\)/);
   assert.match(text, /Please correct the PAN\./);
   assert.match(text, /PAN: PAN does not match \(Typo\) · changed by the customer/);

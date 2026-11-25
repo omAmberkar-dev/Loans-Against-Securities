@@ -16,8 +16,8 @@
  * empty field the customer left blank is an input the maker fills in. The Demat and Bank details are required: Submit for Approval
  * stays off until they are all complete (the portal refuses it too, las_integration.py). The checker's Approve is held the same way.
  */
-import React, { useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, CheckCircle2, ExternalLink, RotateCcw, Save, Search, Send, UserPlus, XCircle } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowRight, BadgeCheck, CheckCircle2, Download, FileText, RotateCcw, Save, Search, Send, UserPlus, XCircle } from "lucide-react";
 import { useDematLookup } from "./vendorRequest/useIdentityChecks.js";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -26,7 +26,7 @@ import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx
 import { alphaOut } from "../../utils/sapNumber.js";
 import { titleCase } from "../../utils/format.js";
 import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
-import { LOCKED_FIELDS, MAKER_REQUIRED, REQUIRED_LABELS, isFilled, missingRequired } from "../../../server/services/portal-application-rules.mjs";
+import { BANK_REQUIRED, DEMAT_REQUIRED, LOCKED_FIELDS, MAKER_REQUIRED, REQUIRED_LABELS, isFilled, missingRequired } from "../../../server/services/portal-application-rules.mjs";
 import {
   actOnPortalApplication,
   createPortalSapCustomer,
@@ -37,7 +37,7 @@ import {
 } from "../../api/endpoints.js";
 import { Loader } from "../../components/Loader.jsx";
 import { Skeleton } from "../../components/Skeleton.jsx";
-import { PdfViewer } from "../../components/PdfViewer.jsx";
+import "../../styles/portalApplication.css";
 import { PortalRejectDialog, PortalReturnDialog } from "./PortalActionDialogs.jsx";
 import { RecordId, StatusBadge } from "./cqShared.jsx";
 import { Badge } from "../../components/Badge.jsx";
@@ -66,28 +66,38 @@ function EarlierReturns({ history }) {
   const done = (history?.returns || []).filter((r) => r.resubmitted_at).reverse();
   if (!done.length) return null;
   return section(
-    "Earlier Correction Remarks",
-    <ul className="record-docs">
+    "Correction Remarks",
+    <div className="pa-returns">
       {done.map((r) => (
-        <li key={`${r.round_no}-${r.rejected_at}`}>
-          <span>
-            Round {r.round_no} · returned by the {r.role}
-            {r.by ? ` (${r.by})` : ""} on {stamp(r.rejected_at)} · resubmitted {stamp(r.resubmitted_at)}
-          </span>
-          {r.remark && <p className="muted">{r.remark}</p>}
+        <article key={`${r.round_no}-${r.rejected_at}`} className="pa-return">
+          <header>
+            <span className="pa-return-round">Round {r.round_no}</span>
+            <span className="pa-return-who">
+              Returned by the {r.role}
+              {r.by ? ` (${r.by})` : ""}
+            </span>
+            <span className="pa-return-when">
+              {stamp(r.rejected_at)} <ArrowRight size={12} aria-hidden="true" /> resubmitted {stamp(r.resubmitted_at)}
+            </span>
+          </header>
+          {r.remark && <p className="pa-return-remark">{r.remark}</p>}
           {r.items.length > 0 && (
-            <ul>
+            <ul className="pa-return-items">
               {r.items.map((i) => (
                 <li key={`${i.field_key}-${i.reason_label}`}>
-                  {i.field_label}: {i.reason_label}
-                  {i.remark ? ` (${i.remark})` : ""} · {i.fixed ? "changed by the customer" : "kept as it was"}
+                  <b>{i.field_label}</b>
+                  <span>
+                    {i.reason_label}
+                    {i.remark ? ` · ${i.remark}` : ""}
+                  </span>
+                  <em className={i.fixed ? "fixed" : "kept"}>{i.fixed ? "Changed by the customer" : "Kept as it was"}</em>
                 </li>
               ))}
             </ul>
           )}
-        </li>
+        </article>
       ))}
-    </ul>,
+    </div>,
   );
 }
 
@@ -96,6 +106,9 @@ function EarlierReturns({ history }) {
    maker must see that it is missing. The portal sends no demat fields at all while its database lacks
    the columns (its demat_account.sql not run). */
 const DEMAT_TITLE = "Demat Account Details";
+/* The Basic details tab in two columns: the customer on the left, how to reach and pay it on the right. */
+// In row order, two to a row: each row is as tall as its taller section, so the headings of a row share a line.
+const BASIC_ORDER = ["Identity & Classification", DEMAT_TITLE, "Registration & Compliance", "Banking Details", "Address", "Contact"];
 export const DEMAT_MISSING =
   "The portal sent no demat account details for this customer. A loan against securities needs the demat account the securities are pledged from: return the application for correction and flag the demat fields.";
 /* The maker's form: the same fact, with the maker's own step (the Demat details are filled in here and are required). */
@@ -113,7 +126,12 @@ const FILLABLE = [
   "demat_id", "dp_id", "bo_id", "depository",
   "street", "city", "district", "region", "postal_code",
 ];
+/* A Demat or Bank field still empty is outlined in the warning colour, its tooltip saying at which stage it is needed
+   (customer-readiness-rules.mjs: Demat before a sanction, Bank before a drawdown). */
+const pendingStage = (key) =>
+  DEMAT_REQUIRED.includes(key) ? "Needed before a sanction can be raised for this customer." : BANK_REQUIRED.includes(key) ? "Needed before a drawdown can be raised for this customer." : "";
 const canFillKey = (key) => FILLABLE.includes(key) && !LOCKED_FIELDS.includes(key);
+const LOCKED_FOR_CUSTOMER = ["vendor_legal_name", "street", "region", "postal_code", "pan", "email", "registration_number", "contact_person"];
 const SELECTS = { depository: ["CDSL", "NSDL"] };
 
 /* [label, value, kind, key] by tab and section; kind "wide" spans the row, "mono" is a code, key the portal's field. */
@@ -221,6 +239,29 @@ const lockTip = (key, d) => {
   return "Not filled in by the customer, and not part of what the maker fills in.";
 };
 
+/* The History tab's rows, oldest first: when, by (the role), who (the person), what. Built from the application's own
+   dates and the portal's returns (each with who returned it and whether the customer resubmitted). */
+const timeOf = (v) => {
+  const t = new Date(String(v || "").replace(" ", "T")).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
+const cap = (v) => (v ? String(v).charAt(0).toUpperCase() + String(v).slice(1) : "");
+export function historyRows(a, d) {
+  const customer = d.name || a.legal_name || "";
+  const rows = [];
+  const add = (at, by, who, what) => at && rows.push({ at, by, who, what });
+  add(d.created_at, "Customer", customer, "Application created on the portal");
+  add(a.submitted_at, "Customer", customer, "Submitted");
+  const returns = a.history?.returns || [];
+  for (const r of returns) {
+    add(r.rejected_at, cap(r.role), r.by, `Returned to the customer${r.remark ? `: ${r.remark}` : ""}`);
+    add(r.resubmitted_at, "Customer", customer, `Resubmitted (round ${Number(r.round_no) + 1})`);
+  }
+  if (!returns.length) add(d.returned_at, "", "", "Returned to the customer");
+  add(d.updated_at, "System", "", "Last updated");
+  return rows.sort((x, y) => timeOf(x.at) - timeOf(y.at));
+}
+
 export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClose }) {
   const [app, setApp] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -231,8 +272,11 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   const [draft, setDraft] = useState({}); // what the maker has typed into the empty fields, not yet saved
   const [confirmAccount, setConfirmAccount] = useState(""); // the maker's re-entry of the account number, never saved
   const [saved, setSaved] = useState(""); // what the last save did, shown above the details
-  const [viewer, setViewer] = useState(null); // { url, name }
-  const [opening, setOpening] = useState("");
+  const [tab, setTab] = useState("basic"); // basic | documents | history
+  const [picked, setPicked] = useState(""); // the document shown in the Documents tab
+  const [preview, setPreview] = useState(null); // { url, type, name } of the picked document
+  const [previewing, setPreviewing] = useState(false);
+  const files = useRef(new Map()); // document id -> { url, type }: each opened once
   const [sap, setSap] = useState(undefined); // the SAP customer: undefined while unknown, null when none
 
   const load = () => {
@@ -250,8 +294,8 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
   useEffect(load, [id]);
 
   // Esc and the backdrop close this dialog only when nothing is open over it.
-  const covered = rejecting || returning || viewer;
-  useEffect(() => () => viewer && URL.revokeObjectURL(viewer.url), [viewer]);
+  const covered = rejecting || returning;
+  useEffect(() => () => files.current.forEach((f) => URL.revokeObjectURL(f.url)), []);
 
   /* The maker fills in the form here: the queue is the maker's, and the user holds the maker role. */
   const canFill = !!app && role === "maker" && app.queue === "maker";
@@ -359,18 +403,34 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
     }
   }
 
-  async function openDocument(doc) {
-    setOpening(doc.id);
+  /* The picked document in the previewer: fetched through the portal once, then kept for the dialog's life. */
+  async function pick(doc) {
+    setPicked(doc.id);
     setError("");
+    const label = doc.original_name || doc.type || "Document";
+    const kept = files.current.get(doc.id);
+    if (kept) return setPreview({ ...kept, name: label });
+    setPreview(null);
+    setPreviewing(true);
     try {
       const blob = await getPortalDocument(app.id, doc.id);
-      setViewer({ url: URL.createObjectURL(blob), name: doc.original_name || doc.type || "Document" });
+      // The portal's content type can come back empty or generic: fall back to the file's extension.
+      const ext = String(doc.original_name || "").split(".").pop().toLowerCase();
+      const byExt = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+      const type = /^(image\/|application\/pdf)/.test(blob.type) ? blob.type : byExt || blob.type || "";
+      const file = { url: URL.createObjectURL(new Blob([blob], { type })), type };
+      files.current.set(doc.id, file);
+      setPreview({ ...file, name: label });
     } catch (e) {
-      setError(`${doc.original_name || "The document"} could not be opened: ${e.message}`);
+      setError(`${label} could not be opened: ${e.message}`);
     } finally {
-      setOpening("");
+      setPreviewing(false);
     }
   }
+  // The first document is shown as the tab opens.
+  useEffect(() => {
+    if (tab === "documents" && app?.documents?.length && !picked) pick(app.documents[0]);
+  }, [tab, app]);
 
   const name = app?.legal_name || "Portal application";
   const tabSections = app ? tabs(app, details_, sap).flatMap((t) => t.sections) : [];
@@ -388,8 +448,15 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
     if (canFill && key && canFillKey(key) && !isFilled(details_[key])) {
       const options = SELECTS[key];
       const required = MAKER_REQUIRED.includes(key);
+      const stage = pendingStage(key);
       const input = (
-        <Field key={key} label={label} required={required} className={wide} tip={required ? "Required before the application is submitted." : undefined}>
+        <Field
+          key={key}
+          label={label}
+          required={required}
+          className={[wide, stage && "pa-pending"].filter(Boolean).join(" ")}
+          tip={required ? "Required before the application is submitted." : stage || undefined}
+        >
           {options ? (
             <select value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} disabled={!!busy}>
               <option value="">—</option>
@@ -415,7 +482,12 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
       return (
         <React.Fragment key={key}>
           {input}
-          <Field label="Confirm Account Number" required tip="Re-enter the account number. It must match Account No." className={accountMismatch ? "has-error" : ""}>
+          <Field
+            label="Confirm Account Number"
+            required
+            tip={`Re-enter the account number. It must match Account No. ${pendingStage("bank_account_no")}`}
+            className={["pa-pending", accountMismatch && "has-error"].filter(Boolean).join(" ")}
+          >
             <input
               type="password"
               autoComplete="off"
@@ -485,6 +557,19 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
             )}
           </div>
         )}
+        {app && (
+          <div className="tabs sub pa-tabs" role="tablist" aria-label="Application sections">
+            {[
+              ["basic", "Basic Details"],
+              ["documents", `Documents${app.documents?.length ? ` (${app.documents.length})` : ""}`],
+              ["history", "History"],
+            ].map(([key, label]) => (
+              <button type="button" key={key} role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {!app
           ? !loadError && <Skeleton variant="form" rows={5} label="Loading the application from the portal" />
           : (
@@ -494,45 +579,140 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
                   {saved}
                 </p>
               )}
-              <EarlierReturns history={app.history} />
-              {tabSections.map((s) => {
-                // The maker's form: the same sections, with the fields the customer left empty open for the maker.
-                if (canFill && s.title !== "System & Audit")
-                  return (
-                    <section key={s.title} className="detail-section">
-                      <h3>{titleCase(s.title)}</h3>
-                      {s.title === DEMAT_TITLE && !DEMAT_KEYS.some((k) => Object.prototype.hasOwnProperty.call(details_, k)) && (
-                        <p className="muted demat-missing">{MAKER_DEMAT_MISSING}</p>
-                      )}
-                      <div className="pa-edit-grid">{s.fields.map(formField)}</div>
-                    </section>
-                  );
-                return (
-                  <React.Fragment key={s.title}>
-                    {details(s.fields.map(([label, value]) => [label, value]), s.title) ??
-                      (s.title === DEMAT_TITLE && section(DEMAT_TITLE, <p className="muted demat-missing">{DEMAT_MISSING}</p>))}
-                  </React.Fragment>
-                );
-              })}
-              {section(
-                "Supporting Documents",
-                app.documents === null ? (
-                  <p className="muted">The portal's document storage is not configured, so its documents cannot be listed.</p>
-                ) : app.documents.length === 0 ? (
-                  <p className="muted">No documents attached.</p>
-                ) : (
-                  <ul className="record-docs">
-                    {app.documents.map((doc) => (
-                      <li key={doc.id} className="pa-doc">
-                        <span>{doc.type || "Document"}</span>
-                        <button type="button" className="table-link" disabled={!!opening} onClick={() => openDocument(doc)}>
-                          {opening === doc.id ? <Loader /> : <ExternalLink size={13} />} {doc.original_name || doc.type}
-                          {doc.size != null && <small> · {size(doc.size)}</small>}
-                        </button>
-                      </li>
+              {tab === "basic" && (
+                <>
+                  <EarlierReturns history={app.history} />
+                  <div className="pa-cols">
+                    {[BASIC_ORDER].map((titles, i) => (
+                      <React.Fragment key={i}>
+                        {titles.map((title) => {
+                          const s = tabSections.find((x) => x.title === title);
+                          if (!s) return null;
+                          // The maker's form: the same sections, with the fields the customer left empty open for the maker.
+                          if (canFill)
+                            return (
+                              <section key={s.title} className="detail-section">
+                                <h3>{titleCase(s.title)}</h3>
+                                {s.title === DEMAT_TITLE && !DEMAT_KEYS.some((k) => Object.prototype.hasOwnProperty.call(details_, k)) && (
+                                  <p className="muted demat-missing">{MAKER_DEMAT_MISSING}</p>
+                                )}
+                                <div className="pa-edit-grid">{s.fields.map(formField)}</div>
+                              </section>
+                            );
+                          return (
+                            <React.Fragment key={s.title}>
+                              {details(s.fields.map(([label, value]) => [label, value]), s.title) ??
+                                (s.title === DEMAT_TITLE && section(DEMAT_TITLE, <p className="muted demat-missing">{DEMAT_MISSING}</p>))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </React.Fragment>
                     ))}
-                  </ul>
-                ),
+                  </div>
+                </>
+              )}
+              {tab === "documents" &&
+                (app.documents === null ? (
+                    <p className="muted">The portal's document storage is not configured, so its documents cannot be listed.</p>
+                  ) : app.documents.length === 0 ? (
+                    <p className="muted">No documents attached.</p>
+                  ) : (
+                    <div className="pa-docs">
+                      <div className="pa-card pa-doc-table">
+                        <table aria-label="Documents">
+                          <thead>
+                            <tr>
+                              <th>Type</th>
+                              <th>File</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {app.documents.map((doc) => (
+                              <tr key={doc.id} className={picked === doc.id ? "active" : ""} onClick={() => pick(doc)}>
+                                <td>
+                                  <button type="button" aria-pressed={picked === doc.id}>
+                                    {titleCase(doc.type || "Document")}
+                                  </button>
+                                </td>
+                                <td className="muted">
+                                  {doc.original_name || "—"}
+                                  {doc.size != null && ` · ${size(doc.size)}`}
+                                </td>
+                                <td>
+                                  <span className="pa-status">
+                                    <CheckCircle2 size={12} aria-hidden="true" /> Uploaded
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="pa-card pa-doc-view">
+                        <header>
+                          <span className="pa-doc-icon">
+                            <FileText size={16} aria-hidden="true" />
+                          </span>
+                          <span className="pa-doc-title">
+                            <b>{app.documents.find((d) => d.id === picked)?.type ? titleCase(app.documents.find((d) => d.id === picked).type) : "Preview"}</b>
+                            <small>{preview ? preview.name : previewing ? "Opening…" : "No file selected"}</small>
+                          </span>
+                          {preview && !previewing && (
+                            <a className="button secondary small" href={preview.url} download={preview.name}>
+                              <Download size={14} /> Download
+                            </a>
+                          )}
+                        </header>
+                        <div className={"pa-doc-stage" + (preview && !previewing ? " filled" : "")}>
+                          {previewing && <Skeleton variant="form" rows={4} label="Opening the document" />}
+                          {!previewing && preview &&
+                            (/^image\//.test(preview.type) ? (
+                              <img src={preview.url} alt={preview.name} />
+                            ) : (
+                              <iframe title={preview.name} src={preview.url} />
+                            ))}
+                          {!previewing && !preview && (
+                            <div className="pa-doc-empty">
+                              <FileText size={26} aria-hidden="true" />
+                              <b>No Document to Preview</b>
+                              <small>Pick a document type on the left to see it here.</small>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                ))}
+              {tab === "history" && (
+                <>
+                  {details(
+                    (tabSections.find((x) => x.title === "System & Audit")?.fields || [])
+                      .filter(([label]) => !["Submitted", "Returned", "Created", "Updated"].includes(label))
+                      .map(([label, value]) => [label, value]),
+                  )}
+                  <div className="prv-table-wrap pa-history">
+                      <table className="prv-table" aria-label="History">
+                        <thead>
+                          <tr>
+                            <th>When</th>
+                            <th>By</th>
+                            <th>Who</th>
+                            <th>What</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {historyRows(app, details_).map((r, i) => (
+                            <tr key={`${r.at}-${i}`}>
+                              <td>{stamp(r.at)}</td>
+                              <td>{r.by || "—"}</td>
+                              <td>{r.who || "—"}</td>
+                              <td>{r.what}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                  </div>
+                </>
               )}
             </>
           )}
@@ -612,6 +792,14 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
         <PortalReturnDialog
           app={app}
           role={role}
+          // Not something the customer can correct on the portal's form (confirmed with its frontend): filled in from the verified
+          // GSTIN, the login name, or with no input on the form at all. The portal's reasons for them would lead nowhere.
+          locked={LOCKED_FOR_CUSTOMER}
+          form={tabs(app, details_, sap)
+            .flatMap((t) => t.sections)
+            .filter((s) => BASIC_ORDER.includes(s.title))
+            .sort((x, y) => BASIC_ORDER.indexOf(x.title) - BASIC_ORDER.indexOf(y.title))
+            .map((s) => ({ title: s.title, fields: s.fields.map(([label, value, , key]) => ({ label, key, text: textOf(value, details_, key) })) }))}
           pending={busy === "return"}
           error={error}
           onConfirm={async (details) => (await act("return", details)) && setReturning(false)}
@@ -621,7 +809,6 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           }}
         />
       )}
-      {viewer && <PdfViewer title={viewer.name} subtitle={name} url={viewer.url} fileName={viewer.name} onClose={() => setViewer(null)} />}
     </>
   );
 }

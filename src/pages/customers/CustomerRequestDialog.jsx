@@ -8,6 +8,7 @@
  * the request does not hold is left out rather than shown as a blank.
  */
 import React, { useEffect, useState } from "react";
+import "../../styles/portalApplication.css";
 import { Pencil, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -35,7 +36,16 @@ function tabs(r) {
     {
       label: "Overview",
       sections: [
-        { title: "Identity & Classification", fields: [["Customer Legal Name", v.vendorLegalName, "wide"], ["Customer Type", v.vendorType]] },
+        {
+          title: "Identity & Classification",
+          fields: [
+            ["Customer Legal Name", v.vendorLegalName, "wide"],
+            ["Customer Type", v.vendorType],
+            ["Legal Entity Type", v.legalEntityType],
+            ["Year Established", v.yearEstablished],
+            ["Relationship Manager", v.assignedRm],
+          ],
+        },
         { title: "Contact", fields: [["Email", v.vendorEmail], ["Contact No", r.phone]] },
       ],
     },
@@ -97,9 +107,6 @@ function tabs(r) {
             ["Customer RAQ No.", r.id],
             ["Customer Id", r.sapCustomer || (r.status === "Rejected" ? "Not created" : "Pending checker approval"), r.sapCustomer ? "sapCustomer" : undefined],
             ["SAP Status", r.sapStatus],
-            ["Legal Entity Type", v.legalEntityType],
-            ["Year Established", v.yearEstablished],
-            ["Relationship Manager", v.assignedRm],
             ["Maker", r.createdBy],
             ["Raised", r.createdAt],
             ["Checker", r.approvedBy || r.rejectedBy || r.reversedBy],
@@ -110,6 +117,9 @@ function tabs(r) {
     },
   ];
 }
+
+/* The Basic Details tab in two columns, two to a row, as a portal application's (PortalApplicationDialog.jsx). */
+const BASIC_ORDER = ["Identity & Classification", "Demat Account Details", "Registration & Compliance", "Banking Details", "Address", "Contact"];
 
 /* The request's key individuals (a firm's partners, a company's directors, ...), read from SAP when the popup opens: the
    Aadhaar as SAP keeps it (masked only), each PAN with whether it was verified. */
@@ -158,9 +168,11 @@ function KeyIndividualsRecord({ request }) {
 
 /* `canChangeDocuments`: the user's role may upload, replace and remove documents (a maker). */
 export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocuments = false, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose }) {
+  const [tab, setTab] = useState("basic"); // basic | documents | history
   if (!request) return null;
   const isPending = request.status === "Pending";
   const sections = tabs(request).flatMap((t) => t.sections);
+  const system = sections.find((x) => x.title === "System & Audit");
   return (
     <Modal
       title={request.name}
@@ -220,31 +232,66 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
             {error}
           </div>
         )}
-        {sections.map((s) => (
-          <React.Fragment key={s.title}>
-            {details(
-              s.fields.map(([label, value]) => [label, value]),
-              s.title,
+        <div className="tabs sub pa-tabs" role="tablist" aria-label="Customer record sections">
+          {[
+            ["basic", "Basic Details"],
+            ["documents", "Documents"],
+            ["history", "History"],
+          ].map(([key, label]) => (
+            <button type="button" key={key} role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "basic" && (
+          <>
+            <div className="pa-cols">
+              {BASIC_ORDER.map((title) => {
+                const s = sections.find((x) => x.title === title);
+                return s ? (
+                  <React.Fragment key={s.title}>
+                    {details(
+                      s.fields.map(([label, value]) => [label, value]),
+                      s.title,
+                    )}
+                  </React.Fragment>
+                ) : null;
+              })}
+            </div>
+            <KeyIndividualsRecord request={request} />
+          </>
+        )}
+        {tab === "documents" && <RequestDocuments request={request} canChange={canChangeDocuments} preview />}
+        {tab === "history" && (
+          <>
+            {details((system?.fields || []).map(([label, value]) => [label, value]))}
+            {request.history?.length > 0 && (
+              <div className="prv-table-wrap pa-history">
+                <table className="prv-table" aria-label="History">
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Who</th>
+                      <th>What</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {request.history.map((h, i) => (
+                      <tr key={i}>
+                        <td>{stamp(h.at)}</td>
+                        <td>{h.by || "—"}</td>
+                        <td>
+                          <b>{h.event}</b>
+                          {h.detail && <div className="muted">{h.detail}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </React.Fragment>
-        ))}
-        <KeyIndividualsRecord request={request} />
-        {section("Supporting Documents", <RequestDocuments request={request} canChange={canChangeDocuments} />)}
-        {request.history?.length > 0 &&
-          section(
-            "History",
-            <ol className="cq-history">
-              {request.history.map((h, i) => (
-                <li key={i}>
-                  <b>{h.event}</b>
-                  <small>
-                    {h.by} · {h.at}
-                  </small>
-                  {h.detail && <p>{h.detail}</p>}
-                </li>
-              ))}
-            </ol>,
-          )}
+          </>
+        )}
       </div>
       {/* Close, then the role's actions in the order every screen uses (human, 2026-10-29):
           the checker's Reject, Pushback, Approve; the maker's Edit. */}

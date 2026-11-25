@@ -225,6 +225,22 @@ function DrawdownApprovalBody({ d, canDecide, checker, live }) {
   );
 }
 
+/* What the maker entered on a drawdown, as the read-only boxes of the Pushback's field marking (RemarksDialog `fields`). */
+const drawdownFields = (d) =>
+  [
+    ["Drawdown", "Drawdown Amount", d.amount == null ? "" : `${money(d.amount, d.currency)}`],
+    ["Drawdown", "Product Type", d.productType],
+    ["Terms", "Start Date", dmy(d.startDate)],
+    ["Terms", "End Date", dmy(d.endDate)],
+    ["Terms", "Principal Repayment Type", repaymentTypeName(d.repaymentType)],
+    ["Terms", "Principal Repayment Frequency", d.repaymentFreq],
+    ["Interest", "Interest Category", d.interestCategory],
+    ["Interest", "Interest Rate", d.rate == null ? "" : `${d.rate}%`],
+    ["Interest", "Calculation Method", d.interestCalc],
+    ["Interest", "Interest Frequency", d.frequency],
+    ["Interest", "Month End", d.monthEnd],
+  ].map(([group, label, text]) => ({ key: label, group, label, text: String(text ?? "") }));
+
 /* Reject, Pushback and Approve: the existing requestDecide on the LAS request, through act().
    Approve needs no remarks; Reject and Pushback open the remarks pop-up and send from there
    (human, 2026-10-26: a remark is required for those, and the maker sees it). */
@@ -276,6 +292,7 @@ function DrawdownDecision({ d }) {
           kind={asking}
           record={record}
           label="Checker Remarks"
+          fields={drawdownFields(d)}
           onSubmit={(reason) => send(asking === "reject" ? "Reject" : "Pushback", reason)}
           onClose={() => setAsking(null)}
         />
