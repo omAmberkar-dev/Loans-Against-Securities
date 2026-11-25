@@ -225,6 +225,8 @@ export const createPortalSapCustomer = (id) => request("/portal/sap-customer", {
 // each came from and what the customer wrote, { origins: { "<companyCode>/<SrNo>": origin } }
 // (server/integrations/portal-loan-applications.mjs).
 export const getPortalLoanOrigins = () => request("/portal/loan-origins");
+// The maker's or the checker's Pushback to Customer on one of them: { id, remarks, items: [{ field_key, remark }] }; answered once the portal confirms.
+export const pushbackToCustomer = (id, { remarks, items }) => request("/portal/loan-pushback", { id, remarks, items });
 // Changes customers request on the portal to their saved details: the list (queue "maker",
 // "checker" or "all"), one with its old / requested / current values, and an action by role
 // (maker: forward | return | reject; checker: approve | return | reject; a remark for return and reject).

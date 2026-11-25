@@ -28,7 +28,7 @@ import { sapRequest } from "./sap/client.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { lasSancService } from "./sap/lookups.mjs";
 import { readCollateralMaster } from "./sap/security-class.mjs";
-import { collateralLineOf, createLasSanction, lasSanctionPath, remarksPropertyOf } from "./sap/loan-sanction.mjs";
+import { collateralLineOf, createLasSanction, lasSanctionPath, remarksPropertyOf, sapStamp } from "./sap/loan-sanction.mjs";
 
 const text = (v) => String(v ?? "").trim();
 /* An application still open: pending with the maker or checker, or returned for correction. */
@@ -92,7 +92,7 @@ export async function partnerOf(partner) {
 }
 
 /* One T001 row by its key, or null when SAP no longer holds it (a maker deleted it; SAP clears rejected ones). */
-async function readRow(service, key) {
+export async function readRow(service, key) {
   const [companyCode, srNo] = [key.slice(0, key.indexOf("-")), key.slice(key.indexOf("-") + 1)];
   const res = await sapRequest(service, "GET", lasSanctionPath(companyCode, srNo), "$expand=_Collateral");
   if (res.status === 404) return null;
@@ -115,12 +115,18 @@ export function appOf(key, origin, row, remarksProperty = "", securityOf = () =>
   const status = text(row.Status) || LAS_STATUS.pending;
   const label = lasStatusLabel(status);
   const decided = [LAS_STATUS.rejected, LAS_STATUS.reversed].includes(status);
+  // Returned to the customer for correction (portal-loan-pushback.mjs): SAP's status is unchanged; the origin holds the state.
+  const back = origin.pushback;
+  const withCustomer = back?.status === "Returned to Customer";
   return {
     id: key,
     status,
     statusLabel: label,
-    statusText: statusText(label),
+    statusText: withCustomer ? back.status : statusText(label),
     requestedAmount: origin.requestedAmount ?? (Number(row.RequestedAmount) || 0),
+    // The T001 row's current limit: what the maker or checker set (the row's RequestedAmount is the limit LAS shows as the sanction's),
+    // as against requestedAmount above, which is the customer's original ask.
+    sanctionedAmount: Number(row.RequestedAmount) || 0,
     currency: text(row.Currency) || "INR",
     tenureMonths: origin.tenureMonths ?? null,
     startDate: text(row.StartDate) || null,
@@ -133,10 +139,15 @@ export function appOf(key, origin, row, remarksProperty = "", securityOf = () =>
     submittedAt: origin.submittedAt || "",
     sanctionNo: status === LAS_STATUS.approved ? text(row.SanctionNo) : "",
     decisionRemark: decided && remarksProperty ? text(row[remarksProperty]) : "",
+    // A return (04 Reversed): the checker's reason and the day SAP set it, as the workspace's proposal holds them (sap-workspace.mjs
+    // returnReason, returnedOn). The portal shows them under the application.
+    ...(status === LAS_STATUS.reversed && { returnReason: remarksProperty ? text(row[remarksProperty]) : "", returnedOn: sapStamp(row.ChangedDate, row.ChangedTime).date || null }),
     // What the LAS maker filled in (human, 2026-11-16: "keep both systems in sync both ways").
     loanType: { code: text(row.LoanType), label: text(row.LoanType) ? ownProduct(row.LoanType)?.label || text(row.LoanType) : "" },
     penalInterest: row.PenalInterest == null || row.PenalInterest === "" ? null : Number(row.PenalInterest),
     lasCollateral: (Array.isArray(row._Collateral) ? row._Collateral : []).map((c) => collateralLineOf(c, securityOf)),
+    // What the customer is asked to correct, and when: only while it is with them, never LAS's user names.
+    ...(back && { pushback: { status: back.status, round: back.round, ...(withCustomer && { returnedAt: back.returnedAt, remarks: back.remarks, items: back.items || [] }) } }),
   };
 }
 

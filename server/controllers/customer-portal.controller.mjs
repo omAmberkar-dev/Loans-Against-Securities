@@ -26,7 +26,8 @@ import { createPortalLoanApplication, listPortalLoanApplications } from "../inte
 import { customerFinance } from "../integrations/customer-finance.mjs";
 import { customerDocument, customerInvoices, customerJourney, DOCUMENT_KINDS } from "../integrations/customer-journey.mjs";
 import { DomainError } from "../services/index.mjs";
-import { portalReadFailure } from "../integrations/sap/client.mjs";
+import { portalReadFailure, runPortalLoanWrite } from "../integrations/sap/client.mjs";
+import { resubmitPortalLoanApplication } from "../integrations/portal-loan-pushback.mjs";
 import { PAN_PATTERN, normalisePan, partnersWithPan } from "../integrations/sap/pan-lookup.mjs";
 import { portalCustomerId } from "../integrations/portal-customer.mjs";
 
@@ -121,6 +122,22 @@ export async function postCustomerLoanApplication({ req, res }) {
     if (e.customerSafe) throw e;
     console.error(`CUSTOMER_PORTAL_FAILED loan-application portal=${String(body?.portalId ?? "").slice(0, 12)} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
     throw new DomainError(NOT_SUBMITTED, 503);
+  }
+}
+
+/* PUT /api/customer-portal/loan-applications/<companyCode>-<SrNo> — the customer's correction of an application LAS returned to them
+   (integrations/portal-loan-pushback.mjs): 200 { application }; 404, 409 and 400 as said, anything else a plain 503. */
+export const LOAN_APPLICATION_PREFIX = "/api/customer-portal/loan-applications/";
+export async function putCustomerLoanApplication({ req, res, url }) {
+  const key = decodeURIComponent(url.pathname.slice(LOAN_APPLICATION_PREFIX.length));
+  if (!/^[A-Za-z0-9]{1,10}-[A-Za-z0-9]{1,20}$/.test(key)) throw new DomainError("Loan application not found.", 404);
+  const body = await readJsonBody(req);
+  try {
+    return sendJson(res, 200, { application: await runPortalLoanWrite(() => resubmitPortalLoanApplication(key, body)) });
+  } catch (e) {
+    if (e.customerSafe) throw e;
+    console.error(`CUSTOMER_PORTAL_FAILED loan-application-resubmit portal=${String(body?.portalId ?? "").slice(0, 12)} reason=${portalReadFailure() || "SAP_ERROR"}: ${e.message}`);
+    throw new DomainError("Your corrected loan application could not be submitted right now. Please try again in a little while.", 503);
   }
 }
 

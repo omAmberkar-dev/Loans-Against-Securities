@@ -64,6 +64,12 @@ export function PortalOriginSection({ p }) {
           ["Tenure", o.tenureMonths ? `${o.tenureMonths} months` : ""],
           ["Purpose", o.purpose],
           ["Customer remarks", o.remarks],
+          // Pushback to Customer (portal-loan-pushback.mjs): where it is, and the last round's remarks.
+          ["Correction status", o.pushback?.status],
+          ["Returned to customer", o.pushback?.returnedAt ? `${when(o.pushback.returnedAt)} by ${o.pushback.returnedBy} (round ${o.pushback.round})` : ""],
+          ["Remarks to customer", o.pushback?.remarks],
+          ["Fields to correct", (o.pushback?.items || []).map((i) => (i.remark ? `${i.label}: ${i.remark}` : i.label)).join("; ")],
+          ["Resubmitted by customer", o.pushback?.resubmittedAt ? when(o.pushback.resubmittedAt) : ""],
         ],
         "Portal application",
       )}

@@ -27,6 +27,7 @@ import {
   getPortalChangeRequest,
   getPortalChangeRequests,
   getPortalLoanOrigins,
+  postPortalLoanPushback,
   postPortalChangeAction,
 } from "../controllers/portal.controller.mjs";
 import {
@@ -58,6 +59,8 @@ import {
   getPanCheck,
   getCustomerLoanApplications,
   postCustomerLoanApplication,
+  putCustomerLoanApplication,
+  LOAN_APPLICATION_PREFIX,
 } from "../controllers/customer-portal.controller.mjs";
 import { getPortalCustomerDocumentContent, getPortalCustomerDocuments } from "../controllers/customer-portal-documents.controller.mjs";
 import {
@@ -163,6 +166,7 @@ export const routes = [
   // and the application view; integrations/portal-loan-applications.mjs), and the portal's customer
   // change requests (maker, then checker).
   { method: "GET", path: "/api/portal/loan-origins", handler: getPortalLoanOrigins },
+  { method: "POST", path: "/api/portal/loan-pushback", handler: postPortalLoanPushback },
   { method: "GET", path: "/api/portal/change-requests", handler: getPortalChangeRequests },
   { method: "GET", path: "/api/portal/change-request", handler: getPortalChangeRequest },
   { method: "POST", path: "/api/portal/change-action", handler: postPortalChangeAction },
@@ -181,6 +185,8 @@ export const routes = [
   // (human, 2026-11-16; integrations/portal-loan-applications.mjs). The POST is the portal's only SAP write.
   { method: "POST", path: "/api/customer-portal/loan-applications", handler: postCustomerLoanApplication, portalKey: true },
   { method: "GET", path: "/api/customer-portal/loan-applications", handler: getCustomerLoanApplications, portalKey: true },
+  // The customer's correction of an application LAS returned to them (Pushback to Customer; integrations/portal-loan-pushback.mjs).
+  { method: "PUT", prefix: LOAN_APPLICATION_PREFIX, handler: putCustomerLoanApplication, portalKey: true },
   // The customer's own KYC / onboarding documents held in SAP DMS (T017 links to their T009 request):
   // read only, scoped to that customer (controllers/customer-portal-documents.controller.mjs).
   { method: "GET", path: "/api/customer-portal/kyc-documents", handler: getPortalCustomerDocuments, portalKey: true },

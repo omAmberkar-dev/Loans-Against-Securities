@@ -23,7 +23,8 @@ import { FacilityLink } from "../../pages/loans/trm-deal/FacilityLink.jsx";
 import { DealLink, purchaseTransactionText } from "../../pages/loans/trm-deal/DealLink.jsx";
 import { lineStatusText, lineTone, pledgingOf } from "../../utils/pledging.js";
 import { PledgingHeading, PledgingSummary, tpiLineOf } from "./pledging.jsx";
-import { PortalOriginSection } from "./portalOrigin.jsx";
+import { PortalOriginSection, originOf, usePortalOrigins } from "./portalOrigin.jsx";
+import { HeldWhileWithCustomer, PortalPushbackButton, withCustomer } from "./PortalPushback.jsx";
 import { AgreementSection, DossierPane } from "./agreement.jsx";
 import { awaitingAgreement } from "../../utils/sanctionAgreement.js";
 import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
@@ -150,8 +151,16 @@ export const isApproved = (p) => !!p && p.stage >= 31 && p.stage !== 99;
  */
 export function CheckerDecision({ p, onDone }) {
   const { data, form } = useWorkspace();
+  const origin = originOf(usePortalOrigins(), p);
   // The checker decides only at Sanction approval (30), after the maker has sent the application on (human, 2026-11-22).
   if (!pendingApproval(p) || p.stage !== 30) return null;
+  // Returned to the customer for correction (Pushback to Customer): nothing to decide until they resubmit it.
+  if (withCustomer(origin))
+    return (
+      <span className="form-waiting" role="status">
+        With the customer for correction since {origin.pushback.returnedAt?.slice(0, 10)}: no decision until they resubmit it.
+      </span>
+    );
   /* Only once TPI has pledged its collateral (human, 2026-11-03); the server refuses the
      decisions otherwise too (pledging.controller.mjs checkPledgedForChecker). Not in the agreement
      flow (human, 2026-11-17): the checker decides on the Dossier, and the pledge follows the signature. */
@@ -176,6 +185,7 @@ export function CheckerDecision({ p, onDone }) {
       <Button warning onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
         Pushback
       </Button>
+      <PortalPushbackButton p={p} onDone={onDone} />
       <ApproveButton p={p} onDone={onDone} />
     </>
   );
@@ -537,7 +547,13 @@ export function proposalDetail(workspace) {
       {/* No Approve for the maker (human, 2026-10-28): the checker's alone, and the
           server refuses it to a maker too (proposalAdvance). The maker may edit a pending one. */}
       {maker && pendingApproval(p) && !p.approvedBy && <EditTermsButton p={p} />}
-      {maker && p.returned && <EditTermsButton p={p} resubmit />}
+      {/* Pushback to Customer, for an application the customer made on the portal: the maker's too, before it goes to the checker. */}
+      {maker && [10, 20].includes(p.stage) && <PortalPushbackButton p={p} />}
+      {maker && p.returned && (
+        <HeldWhileWithCustomer p={p}>
+          <EditTermsButton p={p} resubmit />
+        </HeldWhileWithCustomer>
+      )}
       {/* The maker's own steps before the checker (human, 2026-11-22): send it on with its fees, or reject it. */}
       {maker && [10, 20].includes(p.stage) && !p.returned && (
         <>

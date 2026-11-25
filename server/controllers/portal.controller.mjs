@@ -28,6 +28,7 @@ import {
 } from "../integrations/portal.mjs";
 import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009, storeApplicationDocuments } from "../integrations/portal-customer.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
+import { pushbackToCustomer } from "../integrations/portal-loan-pushback.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { REQUIRED_LABELS, missingRequired } from "../services/portal-application-rules.mjs";
 
@@ -184,6 +185,12 @@ export async function postPortalSapCustomer({ req, res, user }) {
 /* GET /api/portal/loan-origins — { origins: { "<companyCode>/<SrNo>": origin } }. */
 export async function getPortalLoanOrigins({ res }) {
   return sendJson(res, 200, { origins: portalLoanOrigins() });
+}
+
+/* POST /api/portal/loan-pushback { id, remarks, items? } — the maker's or the checker's Pushback to Customer on an application the
+   customer made on the portal (integrations/portal-loan-pushback.mjs). Answered only once the portal has confirmed it. */
+export async function postPortalLoanPushback({ req, res, user }) {
+  return sendJson(res, 200, await pushbackToCustomer(user, await readJsonBody(req)));
 }
 
 /*

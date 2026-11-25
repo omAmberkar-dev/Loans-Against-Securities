@@ -235,7 +235,8 @@ export function collateralNotice(stage, { sanctionNo, reference = "", details = 
   const when = new Date().toISOString();
   const facts = [["Sanction No.", sanction], ...(ref ? [["Reference", ref]] : []), ...details.filter(([, value]) => text(value)), ["Status", spec.status], ["Date and time", when.replace("T", " ").slice(0, 16) + " UTC"]];
   return {
-    type: "collateral",
+    // A repayment by prepayment is a drawdown's event on the portal; sales and additions stay collateral.
+    type: kind === "repayment" ? "drawdown" : "collateral",
     source_key: portalSourceKey(ref ? `collateral-${kind}:${sanction}:${ref}:${stage.split(":")[1]}` : `collateral-${kind}:${sanction}:${stage.split(":")[1]}:${moment()}`),
     subject: `${spec.what} ${spec.title} on Sanction ${sanction}`,
     summary: `${spec.what}${ref ? ` ${ref}` : ""} on Sanction ${sanction} ${spec.line}`,

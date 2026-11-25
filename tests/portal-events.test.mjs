@@ -323,6 +323,7 @@ test("a repayment against the facility: initiated by the maker, performed when t
   const n = initiated[0].notices[0];
   assert.equal(n.subject, "Repayment initiated on Sanction 100132");
   assert.equal(n.source_key, "collateral-repayment:100132:PP-7:initiated");
+  assert.equal(n.type, "drawdown", "a prepayment is a drawdown's event on the portal");
   assert.match(n.body, /Amount: Rs\.12,000\.50/);
   assert.match(n.body, /Drawdown No\.: 80000017/);
   // An approval names the deal; its drawdown names the customer and the sanction.
