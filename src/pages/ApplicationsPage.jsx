@@ -94,6 +94,8 @@ export function ApplicationsPage() {
      ones; each LAS application SAP has no record of yet (pending, in the agreement stage) is listed too, as a record with its status. */
   const recorded = new Set(records.map((r) => r.id));
   const asRecord = (p) => ({
+    // A LAS application shaped as a record, not one of SAP's own: its row opens the application (Sanctions onRow).
+    fromApplication: true,
     id: p.id,
     CompanyCode: p.companyCode || "",
     SrNo: p.sapSrNo || "",
@@ -424,8 +426,9 @@ export function Sanctions({ result, error, records, title, subtitle, keepTransac
             filterKey="ProductCategory"
             filters={data.productCategories}
             toolsAction={toolsAction}
-            // A row SAP holds no sanction record for (pending, in the agreement stage) opens the application itself.
-            onRow={(r) => (r.SrNo || !r.ApplicationId ? setOpen(r) : setModal({ type: "proposal", id: r.ApplicationId }))}
+            // A row SAP holds no sanction record for (pending, in the agreement stage) opens the application itself, as on Pending
+            // (it has SrNo too, but no collateral lines in the record shape: the sanction display would show none).
+            onRow={(r) => (!r.fromApplication && (r.SrNo || !r.ApplicationId) ? setOpen(r) : setModal({ type: "proposal", id: r.ApplicationId }))}
           />
         )}
       </Panel>

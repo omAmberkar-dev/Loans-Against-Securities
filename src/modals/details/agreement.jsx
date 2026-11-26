@@ -33,6 +33,12 @@ export const SancStageBadge = ({ code }) => (sancStageLabel(code) ? <StatusBadge
 
 /* A PDF in the viewer, with Download. `file`: { url, name, title, subtitle }. */
 function PdfViewer({ file, onClose }) {
+  const save = () => {
+    const a = Object.assign(document.createElement("a"), { href: file.url, download: file.name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
   return (
     <Modal title={file.title} subtitle={file.subtitle} onClose={onClose} wide="memo">
       <div className="modal-body">
