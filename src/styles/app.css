@@ -91,8 +91,8 @@
  * LoadingDots.jsx draws the same). Their colours come from the tokens, so night mode has them.
  */
 /* The full-screen splash while the session and workspace load (components/Splash.jsx):
-   the logo in a ring that turns in the logo's colours, the step, and a sweeping bar.
-   The card rises in once; failed, the ring stops and greys out. */
+   the Fourth Signal logo's dots stretching into the logo and back, the title and the step.
+   The card rises in once; failed, the dots stop and grey out (DSA Central's design). */
 .splash {
   min-height: 100vh;
   display: grid;
@@ -107,22 +107,25 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  width: min(340px, 100%);
+  gap: 0.75rem;
+  width: min(21.25rem, 100%);
   text-align: center;
   animation: splash-in 0.45s ease-out both;
 }
-/* The mark: the logo's four colours as four dots in a column, each stretching into a bar at the logo's
-   width ratios (9 : 6 : 4 : 1), then back to dots, looping. Shown static (as dots) when it fails. */
+/* The mark, fully stretched, is the Fourth Signal creator logo (ported from DSA Central, 2026-11-27): four dots in a column, each
+   stretching into a bar at the logo's lengths (186 : 134 : 95 units on a 62-unit height; the grey one stays a dot), 10-unit gaps, a
+   darker dot at each bar's left end, then back to dots, looping. The longest bar is 30px. The colours are the logo's own, the same
+   in light and dark. Failed, the bars stop as dots and turn the line colour. */
 .splash-mark {
-  --dot: 10px;
+  --dot: 0.625rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: calc(var(--dot) * 10 / 62);
+  margin-bottom: 0.25rem;
 }
 .splash-mark i {
+  position: relative;
   display: block;
   width: var(--dot);
   height: var(--dot);
@@ -130,34 +133,45 @@
   background: var(--bar);
   animation: splash-stretch 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
+.splash-mark i::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--cap);
+}
 .splash-mark i:nth-child(1) {
-  --bar: var(--red);
-  --to: 3.5em;
+  --bar: #c72027;
+  --cap: #941a1d;
+  --to: calc(var(--dot) * 186 / 62);
 }
 .splash-mark i:nth-child(2) {
-  --bar: var(--yellow);
-  --to: 2.75em;
+  --bar: #f0b319;
+  --cap: #ce9b2c;
+  --to: calc(var(--dot) * 134 / 62);
 }
 .splash-mark i:nth-child(3) {
-  --bar: var(--green);
-  --to: 1.5em;
+  --bar: #148842;
+  --cap: #13592e;
+  --to: calc(var(--dot) * 95 / 62);
 }
 .splash-mark i:nth-child(4) {
-  --bar: var(--muted);
-  --to: .75em;
+  --bar: #828286;
+  --cap: #828286;
+  --to: var(--dot);
 }
 .splash-title {
   color: var(--navy);
-  font-size: 16px;
+  font-size: 0.9375rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .splash-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .splash-step.error {
   color: var(--red);
@@ -167,10 +181,13 @@
   animation: none;
   background: var(--line);
 }
+.splash.failed .splash-mark i::before {
+  background: var(--line);
+}
 @keyframes splash-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(0.5rem);
   }
 }
 /* Dots, then bars, then dots again: held a moment at each end. */
