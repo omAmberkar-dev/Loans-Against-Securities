@@ -145,7 +145,7 @@ test("a drawdown approved through the server emails the customer its Drawdown Me
   );
   const server = await startServer({
     SAP_SERVICES_CONFIG: services,
-    SAP_DS4_100_NIIF_PASSWORD: "FourthSignal@0508",
+    SAP_DS4_100_NIIF_PASSWORD: "test-sap-password",
     MAIL_TRANSPORT: "json",
     MAIL_BCC: "om.a@fourthsignal.com, omamberkar08@gmail.com",
     SMTP_HOST: "",

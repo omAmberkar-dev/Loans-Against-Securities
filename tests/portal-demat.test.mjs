@@ -79,7 +79,7 @@ const bankSap = await startFakeSap({
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-demat-"));
 const entry = (base) => ({ kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base });
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
 writeFileSync(
   process.env.SAP_SERVICES_CONFIG,
   JSON.stringify({

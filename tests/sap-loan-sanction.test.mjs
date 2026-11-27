@@ -69,7 +69,7 @@ const answers = (payload, url, method) =>
     ? { status: 201, body: { ...payload, SrNo: "10000004", CreatedBy: "FS_DEV3", "@odata.etag": ETAG } }
     : { status: method === "DELETE" ? 204 : 200, body: {} };
 async function live(fn, options) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap({ sets, respond: answers, ...options });
   try {
     await fn(fake, config(fake));

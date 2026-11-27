@@ -246,7 +246,7 @@ test("drawdownEdit does not count the drawdown's own pending amount twice agains
 });
 
 test("an edited pending drawdown is PATCHed on its own SAP row, still Status 01, remark kept; a decided one is refused", async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   let rowStatus = "01";
   const rowPath = (name) => String(name).startsWith("LasDrawdown(");
   const fake = await startFakeSap({

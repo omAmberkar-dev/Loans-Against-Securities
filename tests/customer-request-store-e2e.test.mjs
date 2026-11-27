@@ -115,7 +115,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
       LAS_DATA_DIR: dataDir,
       CUSTOMER_STORE: "sap",
       SAP_MODE: "live",
-      SAP_DS4_100_NIIF_PASSWORD: "FourthSignal@0508",
+      SAP_DS4_100_NIIF_PASSWORD: "test-sap-password",
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
       VERIFICATION_SERVICES_CONFIG: verifications,
@@ -324,7 +324,7 @@ test("SAP down when the queue loads: an empty list with the reason, never record
   );
   const saved = { config: process.env.SAP_SERVICES_CONFIG, password: process.env.SAP_DS4_100_NIIF_PASSWORD };
   process.env.SAP_SERVICES_CONFIG = services;
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   t.after(() => {
     for (const [k, v] of [["SAP_SERVICES_CONFIG", saved.config], ["SAP_DS4_100_NIIF_PASSWORD", saved.password]])
       v === undefined ? delete process.env[k] : (process.env[k] = v);

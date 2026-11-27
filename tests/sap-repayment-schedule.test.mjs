@@ -56,7 +56,7 @@ const userDefined = (p) => ({
 const rowSet = (prefix, body) => (name) => (String(name).startsWith(prefix) ? () => ({ status: 200, body }) : undefined);
 
 test("a User Defined drawdown writes its schedule rows to T018 right after SAP numbers it", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap({
     respond: (payload, url) => (url.pathname.endsWith("/LasDrawdown") ? { status: 201, body: { CompanyCode: "9990", SrNo: "20000009" } } : { status: 201, body: payload }),
   });
@@ -82,7 +82,7 @@ test("a User Defined drawdown writes its schedule rows to T018 right after SAP n
 });
 
 test("a schedule row SAP refuses removes the rows written and the drawdown itself: nothing is saved", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   let posts = 0;
   const fake = await startFakeSap({
     sets: new Proxy(
@@ -122,7 +122,7 @@ test("a schedule row SAP refuses removes the rows written and the drawdown itsel
 });
 
 test("a resubmit replaces the schedule before the row goes back to Pending", { skip: "No Product Type offers User Defined since 2026-11-12 (config/product-types.json): re-enable with Maturity's structure" }, async () => {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap({
     sets: new Proxy(
       {},

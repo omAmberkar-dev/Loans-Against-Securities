@@ -56,7 +56,7 @@ const invoiceSets = {
   AllocationItem: () => ({ status: 200, body: { value: dues() } }),
 };
 async function live(options, fn, fiDefaults) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   // The same `sets` object the test holds: some add to it while the fake runs.
   const sets = options.sets || {};
   for (const [k, v] of Object.entries(invoiceSets)) sets[k] ??= v;

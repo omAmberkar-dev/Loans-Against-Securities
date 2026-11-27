@@ -95,7 +95,7 @@ async function setup(t, { emailAnswer, sapOptions = {} }) {
       PORT: String(port),
       LAS_DATA_DIR: path.join(dir, "data"),
       SAP_MODE: "live",
-      SAP_DS4_100_NIIF_PASSWORD: "FourthSignal@0508",
+      SAP_DS4_100_NIIF_PASSWORD: "test-sap-password",
       SAP_SERVICES_CONFIG: services,
       SAP_CUSTOMER_FIELDS_CONFIG: fields,
       SHARED_SERVICES_URL: `http://127.0.0.1:${shared.address().port}`,

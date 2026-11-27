@@ -42,7 +42,7 @@ function sets({ flows = [], row }) {
   );
 }
 async function live(fn, { respond, flows, row, closure } = {}) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap({ respond, sets: sets({ flows, row }) });
   try {
     await fn(fake, config(fake, { closure }));

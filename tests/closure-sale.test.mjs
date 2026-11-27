@@ -43,7 +43,7 @@ const withPurchase = (row) =>
   new Proxy({}, { get: (t, k) => (typeof k === "string" && k.startsWith("SecurityDeal(") && row ? () => ({ status: 200, body: row }) : undefined) });
 
 async function live(fn, { sets, respond, defaults } = {}) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap({ respond, sets });
   try {
     await fn(fake, sapService("trmSecDeal", config(fake, defaults)));

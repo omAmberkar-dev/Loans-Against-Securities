@@ -76,7 +76,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "las-collateral-"));
 const store = path.join(dir, "collateral-monitoring.json");
 process.env.COLLATERAL_MONITOR_STORE = store;
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
 process.env.PORTAL_JOURNEY_KEY = KEY;
 const service = (name) => ({ kind: "odata", auth: "sap-ds4", client: "100", tlsVerify: false, timeoutMs: 2000, base: `${sap.base}/${name}` });
 writeFileSync(

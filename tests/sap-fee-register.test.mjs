@@ -18,7 +18,7 @@ const maker = { username: "maker", role: "maker" };
 const DD_ROW = "LasDrawdown(CompanyCode='9990',SrNo='10000070')";
 
 async function live({ failFee } = {}, fn) {
-  process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+  process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   let drawdown = null;
   const fake = await startFakeSap({
     sets: { [DD_ROW]: () => (drawdown ? { status: 200, body: { ...drawdown, "@odata.etag": 'W/"dd"' } } : { status: 404, body: { error: { message: "Not found" } } }) },

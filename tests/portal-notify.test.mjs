@@ -143,7 +143,7 @@ writeFileSync(
   }),
 );
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_DS4_100_NIIF_PASSWORD = "FourthSignal@0508";
+process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
 
 const mail = await import("../server/integrations/approval-mail.mjs");
 const { readCustomerDetails } = await import("../server/integrations/sap/bp-details.mjs");
