@@ -798,15 +798,19 @@ const flowOut = (f) => ({ flowKey: text(f.FlowKey), flowType: text(f.FlowType), 
  * SAP works the interest after it out on the reduced principal (VERIFY REQUIRED: that TRM
  * recalculates the deal's interest and later repayments when the 1108 flow is posted, as its
  * flow-type and condition settings decide). Until 2026-11-12 it was one 1108 flow per principal
- * due it reduced, on that due's date, so the principal fell only as those dues came. A full
- * repayment still posts one flow per due: it settles them all as of its Revised End Date.
+ * due it reduced, on that due's date, so the principal fell only as those dues came.
+ * A full repayment is posted the same way (human, 2026-11-27): ONE 1108 flow for all the principal it
+ * settles, on its Revised End Date (never before the Prepayment Date). Posted per due on each due's own
+ * date, as it was, SAP kept the deal's interest running to the end date and the 1120 in place (deals
+ * 80000030 and 80000031, T014 1000000019 / 1000000020), unlike a partial prepayment's 1108, which SAP
+ * netted off the final repayment and recalculated the interest after.
  */
 export const buildMainFlows = (service, d, request, assignment) => {
   /* CalcDate (MainFlow's calculation date, Edm.Date; human, 2026-11-13): the day the principal
      decrease counts from for the interest, the flow's own date, as SAP fills it on the deal's 1106
      disbursement flow (PaymentDate = CalcDate). Sent without it, SAP refused the 1108 flow with
-     "Correct the calculation date / BAPI processing was terminated". The flows themselves are
-     unchanged: a partial prepayment's one on the Prepayment Date, a full one's per due. */
+     "Correct the calculation date / BAPI processing was terminated". One flow for all the
+     principal, on the Prepayment Date (partial) or the Revised End Date (full). */
   const flow = (PaymentDate, PaymentAmount) => ({
     CompanyCode: d.companyCode,
     FinancialTransaction: d.disbursementNo,
@@ -816,9 +820,10 @@ export const buildMainFlows = (service, d, request, assignment) => {
     PaymentAmount,
     Assignment: assignment,
   });
-  if (request.prepaymentType === FULL) return request.flows.map((x) => flow(x.dueDate, x.amount));
   const principal = Math.round(request.flows.reduce((t, x) => t + Math.round(x.amount * 100), 0)) / 100;
-  return principal > 0 ? [flow(request.prepaymentDate, principal)] : [];
+  // A full repayment's principal falls on its Revised End Date (the day its settlement interest runs to).
+  const date = request.prepaymentType === FULL ? request.revisedEndDate || request.prepaymentDate : request.prepaymentDate;
+  return principal > 0 ? [flow(date, principal)] : [];
 };
 
 /*
@@ -938,10 +943,18 @@ async function postPrepayment({ dealItem, receipt: receiptService }, d, request,
       continue;
     }
     if (res.status === 502 || res.status === 504) {
-      // The answer was lost: SAP may have made the flow. Look before deciding.
-      const found = await lasFlowsOn(dealItem, d, assignment)
-        .then((rows) => rows.find((x) => sameFlow(x, body) && !posted.some((p) => p.FlowKey === x.FlowKey)))
-        .catch(() => undefined);
+      /* The answer was lost: SAP may have made the flow, or may still be making it (the BAPI
+         recalculates the deal's interest and T008, which outlasts the gateway's wait, as for deal
+         80000019's 1,615 on 2026-11-27: T008 got the row, the deal did not at that moment). Look
+         now and again over about a minute before deciding it was not posted. */
+      let found;
+      for (const wait of [0, 4000, 8000, 12000, 16000, 20000]) {
+        if (wait) await new Promise((done) => setTimeout(done, wait));
+        found = await lasFlowsOn(dealItem, d, assignment)
+          .then((rows) => rows.find((x) => sameFlow(x, body) && !posted.some((p) => p.FlowKey === x.FlowKey)))
+          .catch(() => undefined);
+        if (found) break;
+      }
       if (found) {
         posted.push({ ...body, ...found });
         continue;

@@ -41,6 +41,8 @@ import { TooltipLayer } from "./components/Tooltip.jsx";
 import "./styles/uniform.css";
 // After it: the record pop-ups' flat summary-strip-and-sections look (styles/modalDetails.css).
 import "./styles/modalDetails.css";
+// Last of all: the night (dark theme) fixes for the few fixed light colours left on screens (styles/night.css).
+import "./styles/night.css";
 // Record pop-up group titles with an icon chip (option 4). To go back to the plain bold title with a
 // rule under it (option 1), delete this line.
 document.documentElement.dataset.detailHeader = "chip";

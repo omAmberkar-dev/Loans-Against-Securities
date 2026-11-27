@@ -70,7 +70,9 @@ import "./collections.css";
 import { Skeleton } from "../../components/Skeleton.jsx";
 
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
-const today = () => new Date().toISOString().slice(0, 10);
+/* Today's date in India (IST), as yyyy-mm-dd. toISOString() gives the UTC date, which is the
+   previous day before 05:30 IST. */
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const amt = (p) => num((p || 0) / 100);
 /* A short facility's prepayments in the book on screen (its company code's, T014): "1 pending,
    2 approved". Another company code's book is not read here: said so. */
