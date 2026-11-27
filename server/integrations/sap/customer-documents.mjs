@@ -56,6 +56,10 @@ const check = (problem) => {
   if (problem) throw new DomainError(problem, 400);
 };
 
+/* A link row's shared type id. SAP keeps DocTypeId in upper case (a plain CHAR, 2026-11-27: PAN, BANK), the ids here are lower
+   case, so it is read lower-cased; a row from before the column is the type its SAP code stands for. */
+const typeIdOfRow = (r) => String(r.DocTypeId || "").trim().toLowerCase() || typeIdOfSap(r.DocType);
+
 /* A link row as the screens know a document. */
 const toDoc = (r) => ({
   requestId: r.RequestID,
@@ -65,7 +69,7 @@ const toDoc = (r) => ({
   docType: r.DocType || "",
   // The shared document type id and who the document is about (SAP's DocTypeId and Holder, since 2026-11-24); a row from
   // before them is the type its SAP code stands for, held by the customer itself.
-  typeId: r.DocTypeId || typeIdOfSap(r.DocType),
+  typeId: typeIdOfRow(r),
   holder: r.Holder || "",
   description: r.Description || "",
   fileName: r.FileName || "",
@@ -149,7 +153,7 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
       keyIndividuals: people,
       gstRegistered: Boolean(String(v.gstin ?? "").trim()),
       registered: Boolean(String(v.registrationNumber ?? "").trim()),
-      documents: links.map((l) => ({ docNumber: unpad(l.DocNumber), typeId: l.DocTypeId || typeIdOfSap(l.DocType), holder: l.Holder || "" })),
+      documents: links.map((l) => ({ docNumber: unpad(l.DocNumber), typeId: typeIdOfRow(l), holder: l.Holder || "" })),
     });
   }
   /* The checklist with the documents: { checklist, records } (each record with its type id and holder). */
@@ -180,7 +184,7 @@ export function makeCustomerDocumentStore({ assertWritable = assertRequestWritab
       const h = String(r.Holder ?? "").trim();
       return h === holder || (!h && holder === "signatory") || (h === "signatory" && !holder);
     };
-    const held = links.filter((r) => (r.DocTypeId || typeIdOfSap(r.DocType)) === typeId && sameHolder(r)).length;
+    const held = links.filter((r) => typeIdOfRow(r) === typeId && sameHolder(r)).length;
     const max = maxFilesOf(typeId);
     const label = given ? labelOfType(typeId) : type.label;
     if (held >= max)

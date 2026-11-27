@@ -25,7 +25,9 @@ import { DomainError, localStamp } from "../services/index.mjs";
 import { originKey, readOrigins, recordOrigin } from "../workspace/portal-loan-origin-store.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { sapRequest } from "./sap/client.mjs";
+import { sapPortalPath } from "../config.mjs";
 import { sapService } from "./sap/customer.mjs";
+import { readOriginsFromSap } from "./sap/loan-origin.mjs";
 import { lasSancService } from "./sap/lookups.mjs";
 import { readCollateralMaster } from "./sap/security-class.mjs";
 import { collateralLineOf, createLasSanction, lasSanctionPath, remarksPropertyOf, sapStamp } from "./sap/loan-sanction.mjs";
@@ -233,6 +235,8 @@ async function securityNames(apps) {
 }
 
 /* For LAS's own screens: every origin, by the workspace's application id (<companyCode>/<SrNo>). */
-export function portalLoanOrigins() {
-  return Object.fromEntries(Object.entries(readOrigins()).map(([key, o]) => [key.replace("-", "/"), o]));
+export async function portalLoanOrigins() {
+  // With PORTAL_PATH_SAP=on the origins are T050/T051 in SAP; otherwise the file.
+  const origins = sapPortalPath() ? await readOriginsFromSap(sapService("lasReq")) : readOrigins();
+  return Object.fromEntries(Object.entries(origins).map(([key, o]) => [key.replace("-", "/"), o]));
 }

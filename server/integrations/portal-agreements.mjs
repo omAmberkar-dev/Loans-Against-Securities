@@ -21,7 +21,7 @@ import { agreementReference } from "../../src/modals/details/agreementPdf.js";
 import { agreementServices } from "./sap/customer.mjs";
 import { agreementDaysOf, agreementFlowOn, readAgreement, recordSignature } from "./sap/sanction-agreement.mjs";
 import { sanctionDocuments } from "./sap/sanction-documents.mjs";
-import { readCustomerLoans } from "./customer-journey.mjs";
+import { readCustomerLoans, readProposalByKey } from "./customer-journey.mjs";
 import { initiateAfterSignature } from "../controllers/pledging.controller.mjs";
 import { readStore, updateStore } from "../workspace/portal-agreement-store.mjs";
 import { signatoryOf } from "./portal-signatory.mjs";
@@ -88,6 +88,20 @@ async function ownAgreement(customerId, id) {
   const services = agreementServices();
   if (!agreementFlowOn(services.lasSanction)) throw notFound();
   const p = (await customerApplications(customerId)).find((x) => x.companyCode === key.companyCode && unpad(x.sapSrNo) === key.srNo);
+  if (!p) throw notFound();
+  const state = await readAgreement(services, p);
+  const offer = state.offers.find((o) => o.version === key.version);
+  if (!offer) throw notFound();
+  return { p, state, offer, signedDoc: signedCopy(state, key.version), key, services, id: agreementId(p.companyCode, p.sapSrNo, key.version) };
+}
+
+/* The same, found from the agreement id alone (the SAP event path: no customer number to start from). */
+async function ownAgreementById(_customerId, id) {
+  const key = parseAgreementId(idOf(id));
+  if (!key) throw notFound();
+  const services = agreementServices();
+  if (!agreementFlowOn(services.lasSanction)) throw notFound();
+  const p = await readProposalByKey(key.companyCode, key.srNo);
   if (!p) throw notFound();
   const state = await readAgreement(services, p);
   const offer = state.offers.find((o) => o.version === key.version);
@@ -265,6 +279,41 @@ async function signedEvent(body, { pledge, today }) {
     console.log(`PORTAL_AGREEMENT_SIGNED ${id} duplicate=${!!signed.duplicate} pledging=${pledging.initiated || pledging.held ? "initiated" : "pending"}`);
     return { status: 200, body: { accepted: true, duplicate: !!signed.duplicate } };
   });
+}
+
+/*
+ * The signed agreement as the SAP path delivers it (no-database plan; sap/agreement-events.mjs): the portal wrote the customer's
+ * signing row (T047) and put the signed PDF in DMS itself, and SAP wrote the event and consumed the OTP proof, so LAS does not check
+ * the proof again and keeps no ledger. What it does is what signedEvent does after those checks: link the signed document in T015
+ * (no upload), move the sanction to the signed stage, and start pledging. `row` is the T047 row (snake_case properties).
+ * → { status: "done" | "duplicate" | "error", reason? }: "error" is a bad row (no signed document, not this offer, no longer open),
+ *   logged and passed over by the reader; anything thrown is a failure to try again.
+ */
+export async function signedFromSap(row, { pledge = initiateAfterSignature, today = localStamp().date, owner = ownAgreementById, record = recordSignature } = {}) {
+  const id = text(row.agreement_id);
+  const doc = unpad(row.signed_doc_number);
+  if (!doc) return { status: "error", reason: `agreement ${id} has no signed_doc_number, so the stage was not moved` };
+  let ctx;
+  try {
+    ctx = await owner(text(row.customer_id), id);
+  } catch (e) {
+    if (e instanceof AgreementError && e.status === 404) return { status: "error", reason: `agreement ${id} was not found for customer ${text(row.customer_id)}` };
+    throw e;
+  }
+  if (ctx.signedDoc) return { status: "duplicate" };
+  if (statusOf(ctx, today, agreementDaysOf(ctx.services.documents)) !== "sent") return { status: "error", reason: `agreement ${id} is no longer open for signature` };
+  if (text(row.issued_sha256).toLowerCase() !== ctx.offer.sha256) return { status: "error", reason: `agreement ${id}: issued_sha256 is not the offer on file (re-issued)` };
+  try {
+    await record(ctx.p, { existing: { docNumber: doc }, by: "PORTAL", originalSha256: ctx.offer.sha256, signedSha256: text(row.signed_sha256) }, ctx.services, { today });
+  } catch (e) {
+    // A refusal of the document itself (not a PDF, not the signed hash, expired) is a bad row; SAP or the network failing is retried.
+    if (e.status >= 400 && e.status < 500) return { status: "error", reason: `agreement ${id}: ${e.message}` };
+    throw e;
+  }
+  const pledging = await pledge({ ...ctx.p, sancStage: SANC_STAGE.signed });
+  if (!pledging.initiated && !pledging.held) console.error(`SANCTION_AGREEMENT_PLEDGING_PENDING ${id}: ${pledging.error}`);
+  console.log(`PORTAL_AGREEMENT_SIGNED_FROM_SAP ${id} pledging=${pledging.initiated || pledging.held ? "initiated" : "pending"}`);
+  return { status: "done" };
 }
 
 /* The ledger entry, the proof as used, and the evidence: one write. */

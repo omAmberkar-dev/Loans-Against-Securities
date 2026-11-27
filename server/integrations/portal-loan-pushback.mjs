@@ -25,7 +25,7 @@
  * SAP, then LAS's record, and each step is repeatable: if SAP or the record fails after the portal confirmed, pressing the button
  * again is answered `duplicate` by the portal and finishes the rest.
  */
-import { portalApiUrl, portalLasKey } from "../config.mjs";
+import { portalApiUrl, portalLasKey, sapPortalPath } from "../config.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { LAS_STATUS } from "../../src/utils/lasStatus.js";
 import { PUSHBACK_FIELDS, PUSHBACK_ITEM_MAX, PUSHBACK_MAX, PUSHBACK_MIN, PUSHBACK_STATUS } from "../services/portal-loan-pushback-rules.mjs";
@@ -34,6 +34,8 @@ import { portalSourceKey } from "./approval-mail.mjs";
 import { pushNotification } from "./portal.mjs";
 import { addMonths, appOf, checkedApplication, readRow } from "./portal-loan-applications.mjs";
 import { sapService } from "./sap/customer.mjs";
+import { readOriginsFromSap, recordOriginInSap } from "./sap/loan-origin.mjs";
+import { createReturn } from "./sap/returns.mjs";
 import { patchLasSanction, remarksPropertyOf } from "./sap/loan-sanction.mjs";
 import { markSentToChecker } from "../services/sent-to-checker.mjs";
 import { invalidateWorkspace } from "../workspace/workspace-cache.mjs";
@@ -43,8 +45,12 @@ const refuse = (message, status = 400) => Object.assign(new DomainError(message,
 
 /* What the routes use: replaced by the tests (no SAP, no portal). */
 export const deps = {
-  readOrigins,
-  recordOrigin,
+  // With PORTAL_PATH_SAP=on the origin is T050/T051 and the return is a T024/T025 round the portal reads from SAP; otherwise the file
+  // and the portal's HTTP API, as before.
+  sapPath: () => sapPortalPath(),
+  readOrigins: () => (sapPortalPath() ? readOriginsFromSap(sapService("lasReq")) : readOrigins()),
+  recordOrigin: (key, origin) => (sapPortalPath() ? recordOriginInSap(sapService("lasReq"), key, origin) : recordOrigin(key, origin)),
+  createReturn: (input) => createReturn(sapService("lasReturn"), input),
   readRow: (key) => readRow(sapService("lasSanction"), key),
   patchRow: (companyCode, srNo, fields) => patchLasSanction(companyCode, srNo, fields, sapService("lasSanction")),
   remarksProperty: () => remarksPropertyOf(sapService("lasSanction")),
@@ -112,7 +118,7 @@ export async function pushbackToCustomer(user, body, d = deps) {
     throw new DomainError(`You are signed in as ${user?.role}: only a maker or a checker returns a portal application to the customer.`, 403);
   const key = originKeyOf(body?.id);
   const { remarks, items } = checkedPushback(body);
-  const origin = d.readOrigins()[key];
+  const origin = (await d.readOrigins())[key];
   if (!origin || !text(origin.portalId)) throw new DomainError(`Application ${key.replace("-", "/")} was not made on the customer portal, so there is no customer to return it to.`, 409);
   if (origin.pushback?.status === PUSHBACK_STATUS.returned)
     throw new DomainError(`Application ${key.replace("-", "/")} is already with the customer for correction (round ${origin.pushback.round}, since ${origin.pushback.returnedAt}). It comes back when they resubmit it.`, 409);
@@ -123,20 +129,39 @@ export async function pushbackToCustomer(user, body, d = deps) {
     if (!row) throw new DomainError(`SAP no longer holds application ${key.replace("-", "/")}. Refresh the list.`, 404);
     if (![LAS_STATUS.pending, LAS_STATUS.reversed].includes(text(row.Status)))
       throw new DomainError(`Application ${key.replace("-", "/")} is already decided (status ${text(row.Status)}); it can no longer be returned to the customer.`, 409);
-    if (!d.connected()) throw new DomainError("The customer portal is not connected (PORTAL_API_URL, PORTAL_LAS_KEY), so the pushback was not sent. The application is unchanged.", 503);
+    const viaSap = d.sapPath();
+    if (!viaSap && !d.connected()) throw new DomainError("The customer portal is not connected (PORTAL_API_URL, PORTAL_LAS_KEY), so the pushback was not sent. The application is unchanged.", 503);
 
-    const round = (origin.pushback?.round || 0) + 1;
+    let round = (origin.pushback?.round || 0) + 1;
     const at = d.now();
-    const notice = pushbackNotice({ key, portalId: origin.portalId, round, remarks, items, by: user.username, at, sanctionNo: row.SanctionNo });
-    let reply;
-    try {
-      reply = await d.push(notice);
-    } catch (e) {
-      console.error(`PORTAL_LOAN_PUSHBACK_NOT_SENT las=${key} round=${round}: ${e.message}`);
-      throw new DomainError(`The portal did not confirm the pushback, so it was not recorded and the application is unchanged: ${e.message} Try again.`, 502);
+    let portalReply;
+    if (viaSap) {
+      // The return is a round in SAP (T024/T025, entity LOAN_APP): the portal reads it there and SAP tells it with an event. SAP
+      // numbers the round and refuses a second open one. Every flagged field needs a remark in SAP; one with none takes the overall remarks.
+      const made = await d.createReturn({
+        entityType: "LOAN_APP",
+        entityKey: key.replace("-", "/"),
+        fromRole: user.role === "checker" ? "CHECKER" : "MAKER",
+        toRole: "CUSTOMER",
+        byUser: user.username,
+        entityRound: round - 1,
+        overallRemark: remarks,
+        items: items.map((i) => ({ fieldKey: i.field_key, fieldLabel: i.label, fieldGroup: "Loan application", remark: i.remark || remarks })),
+      });
+      round = made.roundNo || round;
+      portalReply = "sap";
+    } else {
+      const notice = pushbackNotice({ key, portalId: origin.portalId, round, remarks, items, by: user.username, at, sanctionNo: row.SanctionNo });
+      let reply;
+      try {
+        reply = await d.push(notice);
+      } catch (e) {
+        console.error(`PORTAL_LOAN_PUSHBACK_NOT_SENT las=${key} round=${round}: ${e.message}`);
+        throw new DomainError(`The portal did not confirm the pushback, so it was not recorded and the application is unchanged: ${e.message} Try again.`, 502);
+      }
+      portalReply = reply?.duplicate ? "duplicate" : reply?.pushed ? "pushed" : "";
+      if (!portalReply) throw new DomainError("The portal did not confirm the pushback, so it was not recorded and the application is unchanged. Try again.", 502);
     }
-    const portalReply = reply?.duplicate ? "duplicate" : reply?.pushed ? "pushed" : "";
-    if (!portalReply) throw new DomainError("The portal did not confirm the pushback, so it was not recorded and the application is unchanged. Try again.", 502);
 
     // The row moves to Reversed (04) with the remarks as its return reason, as the checker's return leaves it (the remarks field once
     // SAP has one: remarksPropertyOf). Repeating it is harmless, so a failure here is finished by pressing the button again.
@@ -180,7 +205,7 @@ export async function pushbackToCustomer(user, body, d = deps) {
    maker and the checker see the correction), then the correction is accepted: the application is with LAS again. */
 export async function resubmitPortalLoanApplication(key, body, d = deps) {
   const a = checkedApplication(body);
-  const origin = d.readOrigins()[key];
+  const origin = (await d.readOrigins())[key];
   if (!origin || text(origin.portalId) !== a.portalId) throw refuse("Loan application not found.", 404);
   if (origin.pushback?.status !== PUSHBACK_STATUS.returned) throw refuse("This application is not waiting for your correction.", 409);
   const row = await d.readRow(key);
@@ -220,18 +245,68 @@ export async function resubmitPortalLoanApplication(key, body, d = deps) {
   return appOf(key, next, { ...row, Status: LAS_STATUS.pending, ...(property && { [property]: "" }), RequestedAmount: a.requestedAmount, ...(a.startDate ? { StartDate: a.startDate } : {}), ...(endDate ? { EndDate: endDate } : {}) });
 }
 
+/*
+ * The customer's correction on the SAP path (the event return.resubmitted, obj_type LOAN_APP, obj_key "<companyCode>/<srNo>"): the portal
+ * wrote the corrected terms to T050/T051 (the origin) and called the round's resubmit; it does not touch T001. Here LAS does what the
+ * HTTP resubmission does: the corrected amount and dates to the T001 row, Status back to Pending (01) with the return reason cleared,
+ * then the origin marked "Resubmitted by Customer" with the time. Repeating it is harmless (a resubmitted origin is a duplicate).
+ * → { status: "done" | "duplicate" | "error", reason? }: "error" is a bad row (no origin, not with the customer, no application, decided).
+ */
+export async function resubmittedFromSap(event, d = deps) {
+  let key;
+  try {
+    key = originKeyOf(event.obj_key);
+  } catch {
+    return { status: "error", reason: `obj_key "${event.obj_key}" is not a loan application` };
+  }
+  const origin = (await d.readOrigins())[key];
+  if (!origin) return { status: "error", reason: `application ${key.replace("-", "/")} has no origin row (T050)` };
+  if (origin.pushback?.status === PUSHBACK_STATUS.resubmitted) return { status: "duplicate" };
+  if (origin.pushback?.status !== PUSHBACK_STATUS.returned) return { status: "error", reason: `application ${key.replace("-", "/")} is not with the customer for correction` };
+  const row = await d.readRow(key);
+  if (!row) return { status: "error", reason: `SAP no longer holds application ${key.replace("-", "/")}` };
+  if (![LAS_STATUS.pending, LAS_STATUS.reversed].includes(text(row.Status))) return { status: "error", reason: `application ${key.replace("-", "/")} is already decided (status ${text(row.Status)})` };
+  const [companyCode, srNo] = [key.slice(0, key.indexOf("-")), key.slice(key.indexOf("-") + 1)];
+  const startDate = text(origin.startDate);
+  const endDate = startDate && origin.tenureMonths ? addMonths(startDate, origin.tenureMonths) : "";
+  const property = d.remarksProperty();
+  await d.patchRow(companyCode, srNo, {
+    Status: LAS_STATUS.pending,
+    ...(property && { [property]: "" }),
+    RequestedAmount: origin.requestedAmount,
+    ...(startDate ? { StartDate: startDate } : {}),
+    ...(endDate ? { EndDate: endDate } : {}),
+  });
+  const at = d.now();
+  await d.recordOrigin(key, { ...origin, resubmittedAt: at, pushback: { ...origin.pushback, status: PUSHBACK_STATUS.resubmitted } });
+  d.invalidate();
+  console.log(`PORTAL_LOAN_RESUBMITTED_FROM_SAP las=${key} portal=${origin.portalId} round=${origin.pushback?.round}`);
+  return { status: "done" };
+}
+
 /* The moves LAS's own screens make on an application that is with the customer are refused until they resubmit it. */
 // Advance, reject and return are the checker's and the maker's moves; Edit & Resubmit is the maker's own, for a record Reversed to them.
 export const HELD = ["proposalAdvance", "proposalReject", "proposalReverse", "proposalResubmit"];
-export function assertNotWithCustomer(action, payload, d = deps) {
-  if (!HELD.includes(action) || !payload?.id) return;
-  let key;
+function heldKey(action, payload) {
+  if (!HELD.includes(action) || !payload?.id) return "";
   try {
-    key = originKeyOf(payload.id);
+    return originKeyOf(payload.id);
   } catch {
-    return;
+    return "";
   }
-  const back = d.readOrigins()[key]?.pushback;
+}
+function assertNotHeld(key, back) {
+  // From SAP the origin carries only the round and the state (the rest is in the return round), so the day is told only when known.
   if (back?.status === PUSHBACK_STATUS.returned)
-    throw new DomainError(`Application ${key.replace("-", "/")} is with the customer for correction (round ${back.round}, since ${back.returnedAt}). It comes back to the maker when they resubmit it.`, 409);
+    throw new DomainError(`Application ${key.replace("-", "/")} is with the customer for correction (round ${back.round}${back.returnedAt ? `, since ${back.returnedAt}` : ""}). It comes back to the maker when they resubmit it.`, 409);
+}
+/* With a synchronous origin source (the file store, the browser guard's copy). */
+export function assertNotWithCustomer(action, payload, d = deps) {
+  const key = heldKey(action, payload);
+  if (key) assertNotHeld(key, d.readOrigins()[key]?.pushback);
+}
+/* With an origin source that may be asynchronous (SAP): what the server's guard calls. */
+export async function assertNotWithCustomerAsync(action, payload, d = deps) {
+  const key = heldKey(action, payload);
+  if (key) assertNotHeld(key, (await d.readOrigins())[key]?.pushback);
 }

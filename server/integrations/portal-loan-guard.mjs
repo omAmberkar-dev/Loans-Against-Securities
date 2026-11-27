@@ -4,8 +4,8 @@
  * assertNotWithCustomer). The frontend runs the same command in the browser, where there is no file: it swaps this module
  * for src/local-api/browser/portal-loan-guard.js (vite.config.mjs), which asks the backend.
  */
-import { assertNotWithCustomer } from "./portal-loan-pushback.mjs";
+import { assertNotWithCustomerAsync } from "./portal-loan-pushback.mjs";
 
 export async function assertLoanNotWithCustomer(action, payload) {
-  assertNotWithCustomer(action, payload);
+  await assertNotWithCustomerAsync(action, payload);
 }

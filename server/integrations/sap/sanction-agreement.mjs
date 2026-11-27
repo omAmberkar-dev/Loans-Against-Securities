@@ -238,7 +238,9 @@ export async function withdrawAgreement(s, u, b, services) {
 export async function recordSignature(p, input, services, { today = localStamp().date } = {}) {
   const prop = stageProperty(services);
   if (!p || p.stage !== AGREEMENT_STAGE) throw new DomainError("This application has no agreement waiting for a signature.", 409);
-  const bytes = input.bytes;
+  // `input.existing` { docNumber, docVersion? }: the portal put the signed PDF in DMS itself (no-database path); its bytes are read
+  // from there, checked like any upload, and LAS links that document in T015 instead of uploading another copy.
+  const bytes = input.existing ? (await sanctionDocuments.readDms(services, input.existing.docNumber, input.existing.docVersion)).bytes : input.bytes;
   if (!isPdf(bytes)) throw new DomainError("The signed agreement must be a PDF file.", 422);
   if (bytes.length > SIGNED_PDF_MAX) throw new DomainError(`The signed agreement is larger than ${SIGNED_PDF_MAX / 1024 / 1024} MB.`, 422);
   const sha256 = await sha256Hex(bytes);
@@ -262,11 +264,14 @@ export async function recordSignature(p, input, services, { today = localStamp()
   if (expires && today > expires) throw new DomainError(`This agreement expired on ${expires}.`, 409);
 
   const fileName = `Loan_Agreement_${p.companyCode}_${unpad(p.sapSrNo)}_v${state.current.version}_signed.pdf`;
-  await sanctionDocuments.upload(
-    services,
-    { companyCode: p.companyCode, srNo: p.sapSrNo, docType: state.types.signed, fileName, bytes, comments: agreementComments({ type: state.types.signed, version: state.current.version, sha256 }) },
-    input.by,
-  );
+  const comments = agreementComments({ type: state.types.signed, version: state.current.version, sha256 });
+  if (input.existing)
+    await sanctionDocuments.linkExisting(
+      services,
+      { companyCode: p.companyCode, srNo: p.sapSrNo, docNumber: input.existing.docNumber, docVersion: input.existing.docVersion, fileName, size: bytes.length, comments },
+      input.by,
+    );
+  else await sanctionDocuments.upload(services, { companyCode: p.companyCode, srNo: p.sapSrNo, docType: state.types.signed, fileName, bytes, comments }, input.by);
   await patchLasSanction(p.companyCode, p.sapSrNo, { [prop]: SANC_STAGE.signed, AgreementSignedOn: today }, services.lasSanction);
   return { agreementId: id, version: state.current.version, sha256, signedOn: today };
 }

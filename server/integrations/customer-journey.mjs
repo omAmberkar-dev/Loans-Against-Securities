@@ -231,6 +231,14 @@ async function numberInvoices(rows, companyCode, portalId) {
  * where deals is the progress by deal and invoices the posted invoice groups ({ key, rows }), or
  * null when the flows could not be read (the sanctions and drawdowns still show).
  */
+/* One application as the workspace holds it (the proposal with its stage and approval day), found by its company code and SAP serial
+   alone, or null: for the SAP event path, which knows the application from the event and not the customer's portal number. */
+export async function readProposalByKey(companyCode, srNo) {
+  const applications = await readSanctionRowsWithCollateral(sapService("lasSanction"));
+  const s = workspaceFromSap({ applications, drawdowns: [] });
+  return s.proposals.find((p) => text(p.companyCode) === text(companyCode) && unpadded(p.sapSrNo) === unpadded(srNo)) || null;
+}
+
 export async function readCustomerLoans(portalId) {
   const partner = await findSapCustomerForApplication(portalId);
   if (!partner) return null;

@@ -166,4 +166,44 @@ export async function content(services, companyCode, srNo, docNumber) {
   return { fileName: row.FileName || `document-${unpad(row.DocNumber)}.pdf`, mimeType: row.MimeType || "application/pdf", bytes, doc: toSanctionDoc(row) };
 }
 
-export const sanctionDocuments = { list, upload, setComments, content };
+/* The original of a DMS document by its number (version 00 unless given), whoever linked it: { bytes }. For a file another party
+   put in DMS (the portal's signed agreement) before LAS links it. */
+export async function readDms(services, docNumber, docVersion = "00") {
+  if (!/^\d{1,25}$/.test(String(docNumber ?? ""))) throw new DomainError("Enter a valid document number.", 400);
+  const file = await sapRequest(services.dms, "GET", `${dmsPath(docNumber, docVersion)}/SAP__self.GetOriginal()`);
+  if (!ok(file)) throw refused(`document ${unpad(docNumber)}`, file);
+  const bytes = base64ToBytes(file.body?.Content || "");
+  if (!bytes.length) throw new DomainError(`SAP returned document ${unpad(docNumber)} without its file content.`, 502);
+  return { bytes, fileName: file.body?.FileName || "" };
+}
+
+/* Links a DMS document somebody else already uploaded to the application (T015 row), with no upload. input: { companyCode, srNo,
+   docNumber, docVersion?, fileName, size, comments }. A refused link leaves the DMS document alone: it is not LAS's. */
+export async function linkExisting(services, input, username) {
+  const { category } = sanctionDocTypes(services.documents);
+  const stamp = localStamp();
+  const docNumber = unpad(input.docNumber);
+  const named = services.docTypes ? (await sanctionDocLabels(services.docTypes, category)).get(parseAgreementComments(input.comments).type) : "";
+  const description = String(named || AGREEMENT_DOC_LABELS[parseAgreementComments(input.comments).type] || "Document").slice(0, 40);
+  const row = {
+    CompanyCode: input.companyCode,
+    SrNo: String(input.srNo).trim(),
+    DocNumber: docNumber,
+    DocVersion: input.docVersion || "00",
+    DocCategory: category,
+    Description: description,
+    FileName: baseName(input.fileName),
+    MimeType: "application/pdf",
+    FileSize: Number(input.size) || 0,
+    DocDate: stamp.date,
+    Comments: String(input.comments || "").slice(0, 255),
+    CreatedBy: sapUser(username),
+    CreatedDate: stamp.date,
+    CreatedTime: stamp.time,
+  };
+  const link = await sapRequest(services.documents, "POST", SANCTION_DOCUMENT_SET, "", row);
+  if (!ok(link)) throw refused(`the link of document ${docNumber} to application ${input.companyCode}/${unpad(input.srNo)} (ZFS_LAS_WEB_T015)`, link);
+  return toSanctionDoc({ ...row, ...(link.body && typeof link.body === "object" ? link.body : {}), DocNumber: docNumber });
+}
+
+export const sanctionDocuments = { list, upload, setComments, content, readDms, linkExisting };

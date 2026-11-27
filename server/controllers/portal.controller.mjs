@@ -184,7 +184,7 @@ export async function postPortalSapCustomer({ req, res, user }) {
 
 /* GET /api/portal/loan-origins — { origins: { "<companyCode>/<SrNo>": origin } }. */
 export async function getPortalLoanOrigins({ res }) {
-  return sendJson(res, 200, { origins: portalLoanOrigins() });
+  return sendJson(res, 200, { origins: await portalLoanOrigins() });
 }
 
 /* POST /api/portal/loan-pushback { id, remarks, items? } — the maker's or the checker's Pushback to Customer on an application the

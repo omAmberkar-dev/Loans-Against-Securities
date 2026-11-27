@@ -18,6 +18,8 @@ export const notifyCustomerFallbackEmail = "";
 export const customerStore = "sap";
 export const portalApiUrl = "";
 export const portalLasKey = "";
+// The portal path through SAP (server/config.mjs sapPortalPath) is the server's: the browser never reads portal events or origins itself.
+export const sapPortalPath = () => false;
 export const portalJourneyKey = "";
 export const portalIntegrationKey = "";
 export const lasCallbackSecret = "";

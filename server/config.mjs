@@ -62,3 +62,8 @@ export const portalJourneyKey = process.env.PORTAL_JOURNEY_KEY || "";
    LAS_CALLBACK_SECRET (HMAC-SHA256 of the raw body, X-LAS-Signature). Unset, each refuses with a 503. */
 export const portalIntegrationKey = process.env.LAS_CENTRAL_INTEGRATION_KEY || "";
 export const lasCallbackSecret = process.env.LAS_CALLBACK_SECRET || "";
+
+/* The portal path through SAP (2026-11-27, no-database plan): with PORTAL_PATH_SAP=on, what LAS and the Customer Onboarding portal
+   exchange (returns, events, documents) goes through SAP tables (T024/T025, T030, T017) instead of the portal's HTTP API. Off by
+   default: the HTTP path keeps working until the cutover, then this is turned on and the HTTP code is removed. */
+export const sapPortalPath = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.PORTAL_PATH_SAP || "").trim());

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertNotWithCustomer, checkedPushback, deps, pushbackToCustomer, resubmitPortalLoanApplication } from "../server/integrations/portal-loan-pushback.mjs";
+import { assertNotWithCustomer, checkedPushback, deps, pushbackToCustomer, resubmitPortalLoanApplication, resubmittedFromSap } from "../server/integrations/portal-loan-pushback.mjs";
 import { appOf } from "../server/integrations/portal-loan-applications.mjs";
 
 /*
@@ -17,8 +17,14 @@ const ROW = { Status: "01", Currency: "INR", RequestedAmount: 500000, StartDate:
 /* A fresh set of doubles: the origin store in memory, the portal answering as told. */
 function world({ origin = ORIGIN, row = ROW, answer = { pushed: true }, connected = true } = {}) {
   const store = { [KEY]: origin };
-  const w = { store, pushed: [], saved: [], patched: [], cleared: [], invalidated: 0, answer, row, connected, fail: null, patchFails: null };
+  const w = { store, pushed: [], saved: [], patched: [], cleared: [], created: [], sap: false, roundNo: 1, createFails: null, invalidated: 0, answer, row, connected, fail: null, patchFails: null };
   Object.assign(deps, {
+    sapPath: () => w.sap,
+    createReturn: async (input) => {
+      w.created.push(input);
+      if (w.createFails) throw w.createFails;
+      return { roundNo: w.roundNo };
+    },
     readOrigins: () => store,
     recordOrigin: async (key, o) => {
       if (w.recordFails) throw new Error("disk full");
@@ -281,4 +287,55 @@ test("the whole loop: Pending, Reversed with the customer, Pending again for the
   await pushbackToCustomer(CHECKER, body({ remarks: "Second round: the tenure is too long." }));
   assert.equal(status(), "04");
   assert.equal(w.store[KEY].pushback.round, 2);
+});
+
+test("on the SAP path the return is a T024/T025 round, nothing goes to the portal's HTTP API, and SAP's round number is recorded", async () => {
+  const w = world({ connected: false });
+  w.sap = true;
+  w.roundNo = 3;
+  const out = await pushbackToCustomer(CHECKER, body({ items: [{ field_key: "requestedAmount", remark: "Lower it" }, { field_key: "purpose" }] }));
+  assert.deepEqual([out.ok, out.round, out.portalReply, out.status], [true, 3, "sap", "Returned to Customer"]);
+  assert.equal(w.pushed.length, 0, "no HTTP push");
+  const made = w.created[0];
+  assert.deepEqual([made.entityType, made.entityKey, made.fromRole, made.toRole, made.byUser], ["LOAN_APP", "9990/10000254", "CHECKER", "CUSTOMER", "checker1"]);
+  assert.equal(made.overallRemark, "The loan amount is not what the securities support.");
+  // A flagged field with no remark of its own takes the overall remarks: SAP needs a remark on every field.
+  assert.deepEqual(made.items.map((i) => [i.fieldKey, i.remark]), [["requestedAmount", "Lower it"], ["purpose", "The loan amount is not what the securities support."]]);
+  assert.equal(w.patched[0].fields.Status, "04");
+  assert.equal(w.saved[0].pushback.round, 3);
+});
+
+test("on the SAP path a refused return leaves the application as it was (SAP's ROUND_OPEN 409 is passed on)", async () => {
+  const w = world();
+  w.sap = true;
+  w.createFails = Object.assign(new Error("That record already has an open return"), { status: 409 });
+  await assert.rejects(pushbackToCustomer(MAKER, body()), (e) => e.status === 409);
+  assert.equal(w.patched.length, 0);
+  assert.equal(w.saved.length, 0);
+});
+
+const RETURNED = { ...ORIGIN, startDate: "2026-12-01", tenureMonths: 12, requestedAmount: 450000, pushback: { status: "Returned to Customer", round: 2 } };
+const eventOf = (extra = {}) => ({ seq_no: "7", action: "return.resubmitted", obj_type: "LOAN_APP", obj_key: "9990/10000254", ...extra });
+
+test("the correction from SAP: the corrected terms go to T001, Status back to 01 with the reason cleared, the origin is marked resubmitted", async () => {
+  const w = world({ origin: RETURNED, row: { ...ROW, Status: "04" } });
+  assert.deepEqual(await resubmittedFromSap(eventOf()), { status: "done" });
+  assert.deepEqual(w.patched[0].fields, { Status: "01", Remarks: "", RequestedAmount: 450000, StartDate: "2026-12-01", EndDate: "2027-12-01" });
+  assert.deepEqual([w.saved[0].pushback.status, w.saved[0].resubmittedAt, w.saved[0].pushback.round], ["Resubmitted by Customer", "2026-11-25T06:00:00.000Z", 2]);
+  // The same event again changes nothing.
+  assert.deepEqual(await resubmittedFromSap(eventOf()), { status: "duplicate" });
+  assert.equal(w.patched.length, 1);
+});
+
+test("the correction from SAP: no origin row, not with the customer, no application and a decided one are bad rows, nothing changed", async () => {
+  let w = world({ origin: RETURNED });
+  assert.match((await resubmittedFromSap(eventOf({ obj_key: "9990/99999999" }))).reason, /no origin row/);
+  assert.match((await resubmittedFromSap(eventOf({ obj_key: "nonsense" }))).reason, /not a loan application/);
+  w = world({ origin: ORIGIN });
+  assert.match((await resubmittedFromSap(eventOf())).reason, /not with the customer/);
+  w = world({ origin: RETURNED, row: null });
+  assert.match((await resubmittedFromSap(eventOf())).reason, /no longer holds/);
+  w = world({ origin: RETURNED, row: { ...ROW, Status: "02" } });
+  assert.match((await resubmittedFromSap(eventOf())).reason, /already decided/);
+  assert.equal(w.patched.length, 0);
 });
