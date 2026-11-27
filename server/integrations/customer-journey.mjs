@@ -441,7 +441,7 @@ export async function customerJourney(portalId, deps = {}) {
     collateralSummary: c.collateralSummary,
     collateralAvailable: c.collateralAvailable,
     collateralRequests: c.collateralRequests,
-    refunds: refundsOf(loans.partner),
+    refunds: await refundsOf(loans.partner),
   };
 }
 
@@ -491,7 +491,7 @@ export async function customerDocument(portalId, kind, id) {
     return { fileName: drawdownMemoFileName(memo), bytes: drawdownMemoPdf(memo) };
   }
   // A refund's Refund Details, by its RF- reference (refund-documents.mjs; the refund is the customer's own).
-  if (kind === "refund") return refundDocumentOf(loans.partner, id);
+  if (kind === "refund") return await refundDocumentOf(loans.partner, id);
   if (kind === "invoice") {
     const inv = (loans.invoices || []).find((x) => invoiceId(x.key) === id);
     if (!inv) return null;

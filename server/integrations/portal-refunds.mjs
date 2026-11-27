@@ -16,7 +16,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { DomainError, permissions } from "../services/index.mjs";
-import { REFUND_STATUS, linesOf, readRequests, saveRequests } from "../controllers/refund-requests.controller.mjs";
+import { REFUND_STATUS, linesOf, loadRequests, storeRequests } from "../controllers/refund-requests.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { portalSourceKey } from "./approval-mail.mjs";
 import { refundForwardedNotice, refundRequestedNotice } from "./event-notices.mjs";
@@ -109,7 +109,7 @@ export async function portalRefundOptions(portalId) {
   const partner = await deps.findPartner(portalId);
   if (!partner) return { receipts: [], asOf: todayIndia(), notAvailable: [] };
   const { receipts, asOf, notAvailable } = await excessReceipts(partner);
-  const open = new Set(readRequests().requests.filter((r) => OPEN_STATUSES.includes(r.status)).flatMap((r) => linesOf(r).map((l) => l.receiptId)));
+  const open = new Set((await loadRequests()).requests.filter((r) => OPEN_STATUSES.includes(r.status)).flatMap((r) => linesOf(r).map((l) => l.receiptId)));
   return {
     receipts: receipts.map((r) => ({
       receiptId: r.id,
@@ -152,7 +152,7 @@ export function requestOf(r) {
 export async function listPortalRefunds(portalId) {
   const partner = await deps.findPartner(portalId);
   if (!partner) return [];
-  return readRequests()
+  return (await loadRequests())
     .requests.filter((r) => mineOf(r, partner))
     .sort((a, b) => text(b.requestedAt).localeCompare(text(a.requestedAt)))
     .map(requestOf);
@@ -204,7 +204,7 @@ export async function createPortalRefund(body) {
   }
   const codes = new Set(lines.map((l) => byId.get(l.receiptId).companyCode));
   if (codes.size > 1) throw refuse("Choose receipts of one loan account in a single request: send one request for each.", 409);
-  const data = readRequests();
+  const data = await loadRequests();
   const open = new Set(data.requests.filter((r) => OPEN_STATUSES.includes(r.status)).flatMap((r) => linesOf(r).map((l) => l.receiptId)));
   const taken = lines.filter((l) => open.has(l.receiptId));
   if (taken.length) throw refuse(`Receipt ${taken.map((l) => byId.get(l.receiptId).srNo).join(", ")} already has a refund request in progress.`, 409);
@@ -228,7 +228,7 @@ export async function createPortalRefund(body) {
     history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
   };
   data.requests.unshift(r);
-  await saveRequests(data);
+  await storeRequests(data);
   console.log(`PORTAL_REFUND_REQUESTED ${r.id} portal=${portalId} lines=${lines.length}`);
   // The customer's own request is acknowledged in their Notification Center, with its Refund Request PDF (event-notices.mjs).
   void tellCustomer(r.customer, refundRequestedNotice(r, "customer portal"));
@@ -265,7 +265,7 @@ export async function makerPortalRefundAction(user, b) {
   if (!["forward", "decline"].includes(action)) throw new DomainError("Choose forward or decline.");
   const remark = text(b?.remark);
   if (action === "decline" && !remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
-  const data = readRequests();
+  const data = await loadRequests();
   const r = data.requests.find((x) => x.id === text(b?.id));
   if (!r) throw new DomainError("That refund request no longer exists.", 404);
   if (r.status !== REFUND_STATUS.requested) throw new DomainError(`Refund request ${r.id} is ${r.status}, not waiting for the maker. Refresh the list.`, 409);
@@ -275,7 +275,7 @@ export async function makerPortalRefundAction(user, b) {
     r.forwardedBy = user.username;
     r.forwardedAt = at;
     r.history.push({ at, by: user.username, action: "Forwarded", ...(remark && { note: remark }) });
-    await saveRequests(data);
+    await storeRequests(data);
     // Fire and forget: the customer is told it is with the checker; a failed push never changes the forward.
     void tellCustomer(r.customer, refundForwardedNotice(r, user.username));
     return { request: r, message: `Refund request ${r.id} sent to the checker.` };
@@ -285,7 +285,7 @@ export async function makerPortalRefundAction(user, b) {
   r.declinedAt = at;
   r.remarks = remark;
   r.history.push({ at, by: user.username, action: "Declined", note: remark });
-  await saveRequests(data);
+  await storeRequests(data);
   const portal = await announceDecline(r, user.username);
   return { request: r, portal, message: `Refund request ${r.id} declined; the customer sees the reason.` };
 }

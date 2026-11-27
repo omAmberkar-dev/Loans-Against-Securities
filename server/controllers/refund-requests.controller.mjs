@@ -25,7 +25,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { rootDir } from "../config.mjs";
+import { rootDir, sapPortalPath } from "../config.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { readRequestsFromSap, saveRequestsToSap } from "../integrations/sap/refund-requests.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -51,6 +53,9 @@ export function readRequests(file = storeFile()) {
 }
 const save = (data) => writeStore(data, storeFile());
 export const saveRequests = save;
+/* What the handlers use: with PORTAL_PATH_SAP=on the requests are T054/T055/T056 in SAP (sap/refund-requests.mjs), else the file above. */
+export const loadRequests = async () => (sapPortalPath() ? readRequestsFromSap(sapService("lasReq")) : readRequests());
+export const storeRequests = async (data) => (sapPortalPath() ? saveRequestsToSap(sapService("lasReq"), data) : save(data));
 const allowed = (key, user, words) => {
   if (!permissions[key].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: ${words}`, 403);
 };
@@ -66,7 +71,7 @@ export const linesOf = (r) => (Array.isArray(r.lines) ? r.lines : [{ receiptId: 
 export async function getRefundRequests({ res, url, user }) {
   allowed("refundView", user, "you cannot see refund requests.");
   const cc = text(url.searchParams.get("companyCode"));
-  const { requests } = readRequests();
+  const { requests } = await loadRequests();
   return sendJson(res, 200, { requests: requests.filter((r) => !cc || r.companyCode === cc) });
 }
 
@@ -109,7 +114,7 @@ export async function postRefundRequest({ req, res, user }) {
   if (new Set(lines.map((l) => l.receiptId)).size !== lines.length) throw new DomainError("A receipt is named twice.");
   const customers = new Set(lines.map((l) => l.receipt.customer));
   if (customers.size > 1) throw new DomainError("One refund is for one customer: choose receipts of the same customer.");
-  const data = readRequests();
+  const data = await loadRequests();
   const open = new Set(
     data.requests
       .filter((r) => r.companyCode === companyCode && [REFUND_STATUS.requested, REFUND_STATUS.pending, REFUND_STATUS.approving].includes(r.status))
@@ -133,7 +138,7 @@ export async function postRefundRequest({ req, res, user }) {
     history: [{ at: stamp(), by: user.username, action: "Requested" }],
   };
   data.requests.unshift(r);
-  await save(data);
+  await storeRequests(data);
   // The customer's Notification Center is told the refund was initiated, with its Refund Request PDF (event-notices.mjs).
   void tellCustomer(r.customer, refundRequestedNotice(r, user.username));
   const which = lines.length === 1 ? `receipt ${first.srNo || lines[0].receiptId}` : `${lines.length} receipts`;
@@ -143,7 +148,7 @@ export async function postRefundRequest({ req, res, user }) {
 export async function postRefundClaim({ req, res, user }) {
   allowed("refundApprove", user, "only a checker approves a refund.");
   const b = await readJsonBody(req);
-  const data = readRequests();
+  const data = await loadRequests();
   const r = find(data, b?.id);
   if (r.requestedBy === user.username || r.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for or forwarded this refund.", 403);
   const stale = r.status === REFUND_STATUS.approving && Date.now() - Date.parse(r.claimedAt || 0) > CLAIM_MS;
@@ -151,14 +156,14 @@ export async function postRefundClaim({ req, res, user }) {
   r.status = REFUND_STATUS.approving;
   r.claimedBy = user.username;
   r.claimedAt = stamp();
-  await save(data);
+  await storeRequests(data);
   return sendJson(res, 200, { ok: true, request: r });
 }
 
 export async function postRefundFinish({ req, res, user }) {
   allowed("refundApprove", user, "only a checker approves a refund.");
   const b = await readJsonBody(req);
-  const data = readRequests();
+  const data = await loadRequests();
   const r = find(data, b?.id);
   if (r.status !== REFUND_STATUS.approving || r.claimedBy !== user.username) throw new DomainError(`Refund request ${r.id} is not being approved by you.`, 409);
   // The receipts SAP has refunded so far (a retry after a failure part-way refunds only the rest).
@@ -184,7 +189,7 @@ export async function postRefundFinish({ req, res, user }) {
   }
   delete r.claimedBy;
   delete r.claimedAt;
-  await save(data);
+  await storeRequests(data);
   // The refund went through in SAP: the customer's Notification Center is told it was paid, with its Refund Payment Advice.
   if (b?.ok) void tellCustomer(r.customer, refundPaidNotice(r, user.username));
   return sendJson(res, 200, { ok: true, request: r });
@@ -195,7 +200,7 @@ export async function postRefundReject({ req, res, user }) {
   const b = await readJsonBody(req);
   const remarks = text(b?.remarks);
   if (remarks.length < 10) throw new DomainError("Give the reason for rejecting, at least 10 characters.");
-  const data = readRequests();
+  const data = await loadRequests();
   const r = find(data, b?.id);
   if (r.requestedBy === user.username || r.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you asked for or forwarded this refund.", 403);
   if (r.status !== REFUND_STATUS.pending) throw new DomainError(`Refund request ${r.id} is ${r.status}, not awaiting approval.`, 409);
@@ -206,6 +211,6 @@ export async function postRefundReject({ req, res, user }) {
   r.rejectedAt = stamp();
   r.remarks = remarks;
   r.history.push({ at: r.rejectedAt, by: user.username, action: "Rejected", note: remarks });
-  await save(data);
+  await storeRequests(data);
   return sendJson(res, 200, { ok: true, request: r });
 }

@@ -9,7 +9,7 @@
  * builder as the e-mail (src/pages/collections/refundPdf.js), so it shows what the customer was sent.
  */
 import { refundFileName, refundPdf } from "../../src/pages/collections/refundPdf.js";
-import { readRequests } from "../controllers/refund-requests.controller.mjs";
+import { loadRequests } from "../controllers/refund-requests.controller.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -48,14 +48,14 @@ export function refundModelOf(r) {
   };
 }
 
-const approvedFor = (partner) => {
+const approvedFor = async (partner) => {
   const want = unpadded(partner);
-  return readRequests().requests.filter((r) => r.status === "Approved" && unpadded(r.customer) === want);
+  return (await loadRequests()).requests.filter((r) => r.status === "Approved" && unpadded(r.customer) === want);
 };
 
 /* The customer's approved refunds, newest first, for the journey's list. */
-export function refundsOf(partner) {
-  return approvedFor(partner)
+export async function refundsOf(partner) {
+  return (await approvedFor(partner))
     .map((r) => {
       const m = refundModelOf(r);
       return {
@@ -74,8 +74,8 @@ export function refundsOf(partner) {
 }
 
 /* The Refund Details PDF of one of the customer's approved refunds, or null. */
-export function refundDocumentOf(partner, id) {
-  const r = approvedFor(partner).find((x) => x.id === text(id));
+export async function refundDocumentOf(partner, id) {
+  const r = (await approvedFor(partner)).find((x) => x.id === text(id));
   if (!r) return null;
   const model = refundModelOf(r);
   return { fileName: refundFileName(model), bytes: refundPdf(model) };
