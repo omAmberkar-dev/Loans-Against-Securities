@@ -30,8 +30,9 @@
  *               to; a full repayment's Prepayment Date and Revised End Date fall before
  *               the original end date, the Revised End Date not before the Prepayment Date.
  *
- * Posted (human, 2026-10-15): one 1108 MainFlow per principal due the prepayment reduces,
- * on the due's own date, for the amount allocated to it; the receipts' ZbAmt goes down by
+ * Posted (human, 2026-10-15; as one flow since 2026-11-12 partial, 2026-11-27 full: see
+ * buildMainFlows): one 1108 MainFlow for the principal the prepayment reduces, on the
+ * Prepayment Date (a full repayment: its Revised End Date); the receipts' ZbAmt goes down by
  * what each gives. Charges, GST and interest (a full repayment's too) are not posted yet,
  * so the receipts give only the principal posted.
  *
@@ -327,8 +328,8 @@ export function workOut(f, ctx) {
   if (total > excess) problems.push("Total Prepayment Amount exceeds Available Excess Amount.");
   if (full && prepay < settle.total) problems.push(`Prepayment Amount must cover the full settlement total (${rs(settle.total)}).`);
 
-  // What is posted to SAP (human, 2026-10-15): the principal only, one flow per due on the
-  // due's own date; charges, GST and interest are not posted yet. The receipts give that.
+  // What is posted to SAP (human, 2026-10-15): the principal only, the dues it reduces (posted as one
+  // 1108, buildMainFlows); charges, GST and interest are not posted yet. The receipts give that.
   const postFlows = dues.filter((x) => isPrincipal(x) && x.allocating > 0).map((x) => ({ id: x.id, dueDate: x.dueDate, flowType: x.flowType, amount: x.allocating }));
   const posted = postFlows.reduce((s, x) => s + x.amount, 0);
   const view = receiptView(receipts, d, keyDate, posted, pending);

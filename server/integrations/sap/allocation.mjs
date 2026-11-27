@@ -81,13 +81,21 @@ export const flowRemaining = (r) => Math.max(0, -flowBalance(r));
 /* The T008 due of a TRM flow: same deal, flow type and pay or due date (and company code). */
 function dueOfFlow(flow, rows) {
   const day = (v) => text(v).slice(0, 10);
-  return rows.find(
+  const same = rows.filter(
     (r) =>
       unpadded(r.ZdisburseRfha) === unpadded(flow.deal) &&
       text(r.Zflow) === text(flow.flowType) &&
       (!flow.companyCode || text(r.Zbukrs) === text(flow.companyCode)) &&
       ((day(r.ZpayDate) && day(r.ZpayDate) === day(flow.paymentDate)) || (day(r.ZdueDate) && day(r.ZdueDate) === day(flow.dueDate))),
   );
+  if (same.length < 2) return same[0];
+  /* SAP re-creates a deal's flows after a prepayment, so one date can hold several rows of one
+     flow type (T008's key has the flow's creation date and time): the row of this very flow,
+     else the latest one, which is what the deal holds now. */
+  const created = (r) => `${text(r.ZcDate)}${text(r.ZcTime)}`;
+  const digits = (v) => text(v).replace(/\D/g, "");
+  const exact = same.find((r) => digits(r.ZcDate) && digits(r.ZcDate) === digits(flow.createdOn) && digits(r.ZcTime) === digits(flow.createdAt));
+  return exact || same.reduce((a, b) => (created(b) > created(a) ? b : a));
 }
 export function flowSettlement(flow, rows) {
   if (!Array.isArray(rows)) return null;

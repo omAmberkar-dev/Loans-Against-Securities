@@ -58,6 +58,15 @@ export const flowStatus = (f) => {
   return due && due < day() ? { text: "Pending", tone: "pending" } : { text: "Invoiced", tone: "invoiced" };
 };
 const tagOf = flowStatus;
+/* SAP's own posting status of a flow (TreasuryFlow FinTransFlowPostingStatus, as the deal's Cash Flow
+   tab names it): 1 Flagged for posting, 2 Posting carried out. A code not listed shows as stored. */
+const POSTING_TEXT = { 1: "Flagged for posting", 2: "Posting carried out" };
+const postingText = (f) => {
+  const code = String(f.postingStatus ?? "").trim();
+  const text = POSTING_TEXT[code] || code;
+  // The deal's activity the flow belongs to, to match SAP's Cash Flow tab (it shows one activity).
+  return f.activity ? `${text} · Act. ${f.activity}` : text;
+};
 /* Each stage as the shared status pill (components/Badge.jsx; human, 2026-11-19): Pending is a due past its
    date, unpaid, so red. */
 const FLOW_TONE = { prepay: "purple", paid: "green", partial: "amber", "not-invoiced": "grey", invoiced: "blue", pending: "red" };
@@ -92,7 +101,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
   const late = rows.filter((f) => flowStatus(f).tone === "pending");
   const lateTotal = late.reduce((a, f) => a + (balanceOf(f) ?? Math.abs(signed(f))), 0);
   const next = rows.find((f) => !isPrepayment(f) && (balanceOf(f) ?? 1) > 0 && String(f.dueDate || f.paymentDate || "").slice(0, 10) >= day());
-  const cols = 9;
+  const cols = 10;
   return (
     <>
       {rows.length > 0 && (
@@ -136,6 +145,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
               <th className="num">Paid</th>
               <th className="num">Balance</th>
               <th className="mid">Priority</th>
+              <th className="mid">SAP Posting</th>
               <th className="mid">Status</th>
             </tr>
           </thead>
@@ -167,6 +177,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
                     {balanceOf(f) == null ? "" : num(balanceOf(f))}
                   </td>
                   <td className="mid">{flowInfo(f).priority ?? ""}</td>
+                  <td className="mid">{postingText(f)}</td>
                   <td className="mid">
                     {tagOf(f) ? <StatusBadge tone={FLOW_TONE[tagOf(f).tone]}>{tagOf(f).text}</StatusBadge> : ""}
                   </td>
@@ -184,7 +195,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
                 <td className="num">{amountText(total)}</td>
                 <td className="num">{paidTotal == null ? "" : num(paidTotal)}</td>
                 <td className="num">{balanceTotal == null ? "" : num(balanceTotal)}</td>
-                <td colSpan={2} />
+                <td colSpan={3} />
               </tr>
             </tfoot>
           )}

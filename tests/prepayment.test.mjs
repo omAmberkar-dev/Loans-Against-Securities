@@ -695,9 +695,10 @@ test("a receipt allocated in SAP after the request was raised is not reduced: Ap
 
 /* SAP refused the 1108 flow without its calculation date (human, 2026-11-13: "Correct the
    calculation date / BAPI processing was terminated"): every flow carries CalcDate, its own
-   date, as SAP keeps it on the deal's 1106 flow. The posting is otherwise as it was: a partial
-   prepayment one flow on the Prepayment Date, a full one a flow per due on that due's date. */
-test("each 1108 flow carries its calculation date: the Prepayment Date (partial) or the due's date (full)", () => {
+   date, as SAP keeps it on the deal's 1106 flow. One flow for all the principal: on the Prepayment
+   Date (partial) or, for a full repayment (human, 2026-11-27, as the partial), on its Revised End
+   Date, else the Prepayment Date. */
+test("each 1108 flow carries its calculation date: the Prepayment Date (partial) or the Revised End Date (full)", () => {
   const d = { companyCode: "9990", disbursementNo: "70000067" };
   const flows = [
     { dueDate: "2027-01-13", amount: 5000.25 },
@@ -707,12 +708,14 @@ test("each 1108 flow carries its calculation date: the Prepayment Date (partial)
   assert.deepEqual(partial, [
     { CompanyCode: "9990", FinancialTransaction: "70000067", FlowType: "1108", PaymentDate: "2026-12-13", CalcDate: "2026-12-13", PaymentAmount: 8292.59, Assignment: "LASPP1" },
   ]);
-  const full = buildMainFlows(undefined, d, { prepaymentType: FULL, prepaymentDate: "2026-12-13", flows }, "LASPP2");
+  const full = buildMainFlows(undefined, d, { prepaymentType: FULL, prepaymentDate: "2026-12-13", revisedEndDate: "2026-12-15", flows }, "LASPP2");
   assert.deepEqual(
     full.map((f) => [f.PaymentDate, f.CalcDate, f.PaymentAmount]),
-    [
-      ["2027-01-13", "2027-01-13", 5000.25],
-      ["2027-02-13", "2027-02-13", 3292.34],
-    ],
+    [["2026-12-15", "2026-12-15", 8292.59]],
+  );
+  const fullNoEnd = buildMainFlows(undefined, d, { prepaymentType: FULL, prepaymentDate: "2026-12-13", flows }, "LASPP3");
+  assert.deepEqual(
+    fullNoEnd.map((f) => [f.PaymentDate, f.CalcDate, f.PaymentAmount]),
+    [["2026-12-13", "2026-12-13", 8292.59]],
   );
 });

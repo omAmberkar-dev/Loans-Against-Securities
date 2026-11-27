@@ -40,6 +40,9 @@ export async function getTreasuryFlows({ res, url }) {
     readDealFlows(sapService("trmFlowPost"), { companyCode: q.get("companyCode"), deal: q.get("deal") }),
     readCompanyDues(sapService("lasAllocation"), q.get("companyCode")),
   ]);
+  // The cashflow is SAP's own flows (what its Cash Flow tab shows); T008 only gives each its
+  // settlement, paid and balance. T008 can be behind the deal (deal 80000019, 2026-11-27: its
+  // 1120 and interest dues differed from the deal's), so its amounts are never shown.
   return sendJson(res, 200, { source: "sap", flows: flows.map((f) => ({ ...f, ...flowPayment(f, dues) })) });
 }
 

@@ -5,7 +5,7 @@
  * one under another, as an application or a drawdown shows them, the request's documents
  * (RequestDocuments: View and Download; a maker's Upload, Replace and Remove until the
  * request is approved or rejected), and the checker's actions in the shared footer. A field
- * the request does not hold is left out rather than shown as a blank.
+ * the request does not hold keeps its label and reads "Not provided" (2026-11-26).
  */
 import React, { useEffect, useState } from "react";
 import "../../styles/portalApplication.css";
@@ -57,10 +57,10 @@ function tabs(r) {
           fields: [
             ["PAN", v.pan, "pan"],
             ["GSTIN", v.gstin, "gstin"],
-            // The MSME status decides which one the customer gives (2026-11-16); a leftover of the other is not shown.
-            ["CIN", cinApplies(v.msmeStatus) ? v.cin : "", "cin"],
+            // The MSME status decides which one the customer gives (2026-11-16): the other does not apply, so it is not listed at all.
+            ...(cinApplies(v.msmeStatus) ? [["CIN", v.cin, "cin"]] : []),
             ["Registration No", v.registrationNumber, "registrationNumber"],
-            ["Udyam No", udyamApplies(v.msmeStatus) ? v.udyamNumber : "", "udyamNumber"],
+            ...(udyamApplies(v.msmeStatus) ? [["Udyam No", v.udyamNumber, "udyamNumber"]] : []),
             ["MSME Status", v.msmeStatus],
             ["Aadhaar No", v.aadhaar, "aadhaar"],
           ],
@@ -253,6 +253,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
                     {details(
                       s.fields.map(([label, value]) => [label, value]),
                       s.title,
+                      { keepEmpty: true, gridClass: s.title === "Contact" ? "contact-grid" : "" },
                     )}
                   </React.Fragment>
                 ) : null;

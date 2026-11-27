@@ -22,7 +22,7 @@ import { useDematLookup } from "./vendorRequest/useIdentityChecks.js";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Field, ReadonlyField } from "../../components/Field.jsx";
-import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
+import { NOT_PROVIDED, details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { titleCase } from "../../utils/format.js";
 import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
@@ -109,8 +109,7 @@ const DEMAT_TITLE = "Demat Account Details";
 /* The Basic details tab in two columns: the customer on the left, how to reach and pay it on the right. */
 // In row order, two to a row: each row is as tall as its taller section, so the headings of a row share a line.
 const BASIC_ORDER = ["Identity & Classification", DEMAT_TITLE, "Registration & Compliance", "Banking Details", "Address", "Contact"];
-export const DEMAT_MISSING =
-  "The portal sent no demat account details for this customer. A loan against securities needs the demat account the securities are pledged from: return the application for correction and flag the demat fields.";
+export const DEMAT_MISSING ="";
 /* The maker's form: the same fact, with the maker's own step (the Demat details are filled in here and are required). */
 const DEMAT_KEYS = ["demat_id", "dp_id", "bo_id", "depository"];
 const MAKER_DEMAT_MISSING =
@@ -228,6 +227,10 @@ function tabs(a, d, sap) {
     },
   ];
 }
+
+/* The MSME status decides whether a CIN or an Udyam No applies; the one that does not is not listed at all.
+   Any other field with no value stays listed, as "Not provided" (human, 2026-11-26). */
+const applies = (key, d) => !(key === "cin" && !cinApplies(d.msme_status)) && !(key === "udyam_number" && !udyamApplies(d.msme_status));
 
 /* The read-only value of a field in the form: its text, from the portal's value when it is text, else the raw one. */
 const textOf = (value, d, key) => (typeof value === "string" ? value : key ? String(d[key] ?? "") : "");
@@ -511,16 +514,16 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
         </div>
       );
     }
-    // A read-only value left empty is not shown, as the details list leaves it out (a CIN that does not apply, for one).
+    // A read-only value left empty keeps its label and reads "Not provided"; a CIN or Udyam No that does not apply is not listed.
+    if (!applies(key, details_)) return null;
     const text = textOf(value, details_, key);
-    if (text === "") return null;
     return (
       <ReadonlyField
         key={key || label}
         label={label}
-        value={text}
+        value={text === "" ? NOT_PROVIDED : text}
         tip={key ? lockTip(key, details_) : "Not filled in by the customer, and not part of what the maker fills in."}
-        className={wide}
+        className={[wide, text === "" && "is-empty"].filter(Boolean).join(" ")}
       />
     );
   }
@@ -599,12 +602,11 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
                                 <div className="pa-edit-grid">{s.fields.map(formField)}</div>
                               </section>
                             );
-                          return (
-                            <React.Fragment key={s.title}>
-                              {details(s.fields.map(([label, value]) => [label, value]), s.title) ??
-                                (s.title === DEMAT_TITLE && section(DEMAT_TITLE, <p className="muted demat-missing">{DEMAT_MISSING}</p>))}
-                            </React.Fragment>
-                          );
+                          const rows = s.fields.filter(([, , , key]) => applies(key, details_)).map(([label, value]) => [label, value]);
+                          // The Demat section keeps its warning when the portal sent no demat value at all.
+                          if (s.title === DEMAT_TITLE && !DEMAT_KEYS.some((k) => isFilled(details_[k])))
+                            return section(DEMAT_TITLE, <><p className="muted demat-missing">{DEMAT_MISSING}</p>{details(rows, undefined, { keepEmpty: true })}</>);
+                          return <React.Fragment key={s.title}>{details(rows, s.title, { keepEmpty: true, gridClass: s.title === "Contact" ? "contact-grid" : "" })}</React.Fragment>;
                         })}
                       </React.Fragment>
                     ))}

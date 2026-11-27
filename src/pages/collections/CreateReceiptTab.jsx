@@ -15,7 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TableTotals } from "../../components/TableTotals.jsx";
 import { createPortal } from "react-dom";
-import { ChevronRight, Plus, Send, Table2, Trash2, X } from "lucide-react";
+import { ChevronRight, Plus, RefreshCw, Send, Table2, Trash2, X } from "lucide-react";
 import {
   getBusinessPartners,
   getCompanyCodes,
@@ -845,6 +845,10 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
   const [at, setAt] = useState({ sanctionNo: scope.sanctionNo, disbursement: scope.disbursement });
   // TRM deal → { loading } | { flows } | { error }
   const [byDeal, setByDeal] = useState({});
+  // Refresh from SAP (human, 2026-11-27): the flows are read again on every open; this reads them again
+  // on demand, e.g. right after a prepayment posts, and shows when SAP last answered.
+  const [reload, setReload] = useState(0);
+  const [readAt, setReadAt] = useState(null);
   const sanctions = useMemo(
     () => sanctionOptions(pools.sanctions, companyCode, customer),
     [pools, companyCode, customer],
@@ -864,14 +868,18 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
     setByDeal(Object.fromEntries(numbers.map((n) => [n, { loading: true }])));
     numbers.forEach((deal) =>
       getTreasuryFlows({ companyCode, deal }).then(
-        ({ flows }) => live && setByDeal((m) => ({ ...m, [deal]: { flows: Array.isArray(flows) ? flows : [] } })),
+        ({ flows }) => {
+          if (!live) return;
+          setByDeal((m) => ({ ...m, [deal]: { flows: Array.isArray(flows) ? flows : [] } }));
+          setReadAt(new Date());
+        },
         (e) => live && setByDeal((m) => ({ ...m, [deal]: { error: e.message } })),
       ),
     );
     return () => {
       live = false;
     };
-  }, [deals, companyCode]);
+  }, [deals, companyCode, reload]);
 
   const sanctionDeals = (no) => deals.filter((d) => d.sanctionNo === no);
   const flowsOf = (list) =>
@@ -918,6 +926,12 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
           </button>
         </header>
         <div className="rc-drawer-body">
+          <div className="rc-flow-refresh" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, marginBottom: 8 }}>
+            {readAt && <span style={{ fontSize: 12, opacity: 0.7 }}>Read from SAP at {readAt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
+            <button type="button" className="text-button" onClick={() => setReload((n) => n + 1)} disabled={loadingOf(deals)}>
+              <RefreshCw size={14} /> Refresh from SAP
+            </button>
+          </div>
           {/* The trail back up, once below the customer (at the customer it only repeats the heading). */}
           {at.sanctionNo && <nav className="rc-flow-trail" aria-label="Cashflow level">
             <button type="button" disabled={!at.sanctionNo} onClick={() => open({ sanctionNo: "", disbursement: "" })}>

@@ -21,16 +21,19 @@ const needsRow = (label, value) =>
  * fields; a section whose every value is empty is left out whole. A pair's optional third
  * entry is its class ("is-total": a total, on the total colour).
  */
-export const details = (entries, title) => {
-  const kept = entries.filter(([, v]) => shown(v));
+export const NOT_PROVIDED = "Not Provided";
+/* `keepEmpty` (the customer onboarding pop-ups, 2026-11-26): a pair with no value keeps its label and reads
+   "Not provided", so the section always lists the same fields. */
+export const details = (entries, title, { keepEmpty = false, gridClass = "" } = {}) => {
+  const kept = keepEmpty ? entries : entries.filter(([, v]) => shown(v));
   if (!kept.length) return null;
   const grid = (
-    <dl className="details-grid">
+    <dl className={["details-grid", gridClass].filter(Boolean).join(" ")}>
       {kept.map(([a, b, className]) => (
         <div key={a} className={[className, needsRow(a, b) && "detail-field-wide"].filter(Boolean).join(" ")}>
           <dt>{a}</dt>
           {/* An SAP number reads without its ALPHA zeros (utils/sapNumber.js). */}
-          <dd>{dateText(alphaOut(b))}</dd>
+          <dd className={shown(b) ? undefined : "not-provided"}>{shown(b) ? dateText(alphaOut(b)) : NOT_PROVIDED}</dd>
         </div>
       ))}
     </dl>

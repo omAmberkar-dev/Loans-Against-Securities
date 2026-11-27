@@ -450,3 +450,26 @@
   background: var(--primary-soft);
   box-shadow: inset 3px 0 0 var(--blue);
 }
+
+/* A customer onboarding field with no value: "Not Provided", in the light (muted) text colour. */
+.overlay .modal .details-grid dd.not-provided,
+.overlay .modal .is-readonly.is-empty .input {
+  color: var(--muted);
+}
+
+/* Contact: Email at one corner, Contact No at the other, on one row. A long email wraps inside its own column
+   instead of pushing Contact No onto the next line (2026-11-26). */
+.overlay .modal .details-grid.contact-grid {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.overlay .modal .details-grid.contact-grid > :first-child dd {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.overlay .modal .details-grid.contact-grid > :last-child {
+  justify-self: end;
+  text-align: right;
+}
+.overlay .modal .details-grid.contact-grid > .detail-field-wide {
+  grid-column: auto;
+}
