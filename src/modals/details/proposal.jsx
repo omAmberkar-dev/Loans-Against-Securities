@@ -1,7 +1,8 @@
 /* The proposal record in the detail modal: its title, subtitle, body and the actions
    the signed-in role may take on it. */
-import React, { useRef, useState } from "react";
-import { runCommand } from "../../api/endpoints.js";
+import React, { useEffect, useRef, useState } from "react";
+import { getSanctions, runCommand } from "../../api/endpoints.js";
+import { collateralLineCols } from "../../pages/ApplicationsPage.jsx";
 import { Badge, StatusBadge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
 import { Table } from "../../components/Table.jsx";
@@ -284,6 +285,33 @@ function additionPledging(p, pledging) {
   return { pledged, label: pledged ? "Pledged" : [...new Set(states)].join(", "), statusOf };
 }
 
+/* The collateral of an application LAS holds no lines for (its Collateral section read empty): the
+   lines SAP holds on its sanction record, in the same table as the sanction screens. Matched by the
+   record id (`${CompanyCode}/${SrNo}`, as ApplicationsPage asRecord keys it). */
+function SapSanctionCollateral({ p, data }) {
+  const [record, setRecord] = useState(null);
+  useEffect(() => {
+    let current = true;
+    getSanctions(data)
+      .then((r) => current && setRecord((r?.records || []).find((s) => s.id === `${p.companyCode}/${p.sapSrNo}`) || { CollateralLines: [] }))
+      .catch(() => current && setRecord({ CollateralLines: [] }));
+    return () => {
+      current = false;
+    };
+  }, [data, p.companyCode, p.sapSrNo]);
+  if (!record) return null;
+  return (
+    <Table
+      cols={collateralLineCols(record.CompanyCode || p.companyCode, true)}
+      rows={(record.CollateralLines || []).map((l) => ({ ...l, id: l.Security }))}
+      name="Collateral lines"
+      plain
+      compact
+      tableClassName="collateral-view"
+    />
+  );
+}
+
 export function proposalDetail(workspace) {
   const {
     advance,
@@ -375,7 +403,7 @@ export function proposalDetail(workspace) {
         showPledging ? <PledgingHeading p={p} /> : "Collateral",
         <>
           {showPledging && <PledgingSummary p={p} error={modal.pledgingError} />}
-          <Table
+          {!(p.collateralLines || []).length ? <SapSanctionCollateral p={p} data={data} /> : <Table
             cols={[
               /* Lines from the collateral master carry its product type and SAP security
                  class; older ones (the seed's) a collateral type and a master price. */
@@ -458,7 +486,7 @@ export function proposalDetail(workspace) {
             plain
             compact
             tableClassName="collateral-view"
-          />
+          />}
           {details([
             // The label names the currency: the figure has no "₹" of its own (human, 2026-10-29).
             ["Total collateral value (₹)", p.collateralValue != null && num(p.collateralValue)],

@@ -11,7 +11,6 @@ import { Download, FileText } from "lucide-react";
 import { getProductType } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
-import { SignOffTrail } from "../../components/SignOffTrail.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { memoFileName, memoOf, sanctionMemoPdf } from "./sanctionMemo.js";
 import { SANCTION_COLLATERAL_TYPES, securityTickers } from "../../forms/collateralMaster.js";
@@ -50,7 +49,7 @@ export function SanctionMemoButton({ p }) {
       const tickers = lines.length ? await securityTickers(lines) : new Map();
       const memo = memoOf(p, { productName: product(p.productId)?.name || "", productTypeName: await productTypeName(p.loanType), today: today(), typeName, tickers });
       const url = URL.createObjectURL(new Blob([sanctionMemoPdf(memo)], { type: "application/pdf" }));
-      setOpen({ url, name: memoFileName(memo), approved: !!memo.sanctionNo, sanctionNo: memo.sanctionNo, signOff: memo.signOff });
+      setOpen({ url, name: memoFileName(memo), approved: !!memo.sanctionNo, sanctionNo: memo.sanctionNo });
     } finally {
       setBusy(false);
     }
@@ -80,7 +79,6 @@ export function SanctionMemoButton({ p }) {
           wide="memo"
         >
           <div className="modal-body">
-            <SignOffTrail signOff={open.signOff} />
             <iframe className="memo-frame" title="Sanction Memo" src={open.url} />
           </div>
           <footer className="modal-foot">
