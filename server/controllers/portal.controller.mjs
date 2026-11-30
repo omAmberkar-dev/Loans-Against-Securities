@@ -15,17 +15,15 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import {
   actOnApplication,
-  actOnChangeRequest,
   editApplication,
   getApplication,
-  getChangeRequest,
   getDocument,
   getReturnReasons,
   listApplications,
-  listChangeRequests,
   QUEUES,
   withoutContent,
 } from "../integrations/portal.mjs";
+import { actOnChangeRequest, getChangeRequest, listChangeRequests } from "../integrations/sap/change-requests.mjs";
 import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009, storeApplicationDocuments } from "../integrations/portal-customer.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { pushbackToCustomer } from "../integrations/portal-loan-pushback.mjs";

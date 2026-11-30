@@ -12,25 +12,13 @@
  *   POST /las/applications/{id}/actions   {role, action, by, remark, items, to}
  *   POST /las/applications/{id}/edit      {by, values}: the maker's correction of the form, still with the maker
  *
- * Its customer change requests and Notification Center (human, 2026-11-16; the portal's
- * change_requests_review.py, notification_center.py). Its loan applications are no longer the
- * portal's: they are SAP rows the portal creates through LAS (integrations/portal-loan-applications.mjs).
+ * Its Notification Center (human, 2026-11-16; the portal's notification_center.py):
  *
- *   GET  /las/change-requests?queue=maker|checker|all
- *   GET  /las/change-requests/{id}
- *   POST /las/change-requests/{id}/actions     {role, action, by, remark}
  *   POST /las/notifications                    one communication LAS sent the customer, with its PDFs as
  *                                              emailed (`attachments`, base64) (201, or 200 {duplicate})
  *
- * Its customer change requests and Notification Center (human, 2026-11-16; the portal's
- * change_requests_review.py, notification_center.py). Its loan applications are no longer the
- * portal's: they are SAP rows the portal creates through LAS (integrations/portal-loan-applications.mjs).
- *
- *   GET  /las/change-requests?queue=maker|checker|all
- *   GET  /las/change-requests/{id}
- *   POST /las/change-requests/{id}/actions     {role, action, by, remark}
- *   POST /las/notifications                    one communication LAS sent the customer, with its PDFs as
- *                                              emailed (`attachments`, base64) (201, or 200 {duplicate})
+ * Customer change requests are no longer the portal's: they are read from SAP (integrations/sap/change-requests.mjs),
+ * since the portal's /las API was removed (commit ffa0467).
  *
  * A portal refusal keeps its own message and status (400, 404, 409), so the screen shows
  * what the portal said; a missing or wrong key, or a portal that does not answer, is a 503
@@ -138,11 +126,6 @@ export async function getDocument(appId, docId) {
   if (!doc?.content_base64) throw new DomainError("The portal did not send this document's file.", 404);
   return { contentType: mimeTypeOf(doc.original_name) || "application/octet-stream", bytes: Buffer.from(doc.content_base64, "base64") };
 }
-
-/* The changes customers ask to make to their details: the maker's queue, the checker's, or all. */
-export const listChangeRequests = (queue) => json(`/change-requests?queue=${encodeURIComponent(queue)}`);
-export const getChangeRequest = (requestId) => json(`/change-requests/${id(requestId, "change request")}`);
-export const actOnChangeRequest = (requestId, body) => json(`/change-requests/${id(requestId, "change request")}/actions`, { method: "POST", json: body });
 
 /* One communication LAS sent the customer, for the portal's Notification Center: { pushed, id } or
    { duplicate: true } (the same source_key again). A short wait: an approval never waits on it. */

@@ -309,6 +309,10 @@ export function rowToRequest(row) {
     // A reversed request keeps the business partner SAP created for it.
     sapCustomer: str(row.BusinessPartner),
     sapStatus: str(row.BusinessPartner) ? "Created" : "",
+    // The portal's own status of the row (PortalStatus: 01 maker review, 05 checker review, 02 approved),
+    // and whether the customer sent the request through Customer Central (Source SELF_SERVICE).
+    portalStatus: str(row.PortalStatus),
+    selfService: str(row.Source) === "SELF_SERVICE",
     history: [],
     etag: row["@odata.etag"] || "",
   };
@@ -460,6 +464,27 @@ export async function markApproved(service, id, { etag, businessPartner, approve
     throw tell(refusal(res, "update the request"));
   }
   throw tell(refusal(res, "update the request"));
+}
+
+/* The portal's status of an approved request: Customer Central opens the customer's dashboard on 02. */
+export const PORTAL_APPROVED = "02";
+
+/*
+ * Moves a self-service request's PortalStatus to 02 after markApproved has approved it. Only that
+ * column is written, so BusinessPartner, status and remark stay as markApproved left them. SAP
+ * enforces the transition itself (a refused move throws with SAP's own text). If the PATCH is
+ * unconfirmed the row is read: already 02 is success. Temporary: replace this PATCH with the
+ * checkerApprove action once SAP publishes it (see docs/SAP-PERSISTENCE-REQUIREMENTS.md).
+ */
+export async function markPortalApproved(service, id, { etag, portalStatus }) {
+  if (str(portalStatus) === PORTAL_APPROVED) return;
+  const res = await sapRequest(service, "PATCH", key(id), "", { PortalStatus: PORTAL_APPROVED }, { "if-match": etag || "*" });
+  if (res.status >= 200 && res.status < 300) return;
+  if (res.status === 502 || res.status === 412) {
+    const now = await getRequest(service, id).catch(() => null);
+    if (now && str(now.PortalStatus) === PORTAL_APPROVED) return;
+  }
+  throw refusal(res, "set the request's portal status");
 }
 
 /*

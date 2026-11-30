@@ -15,6 +15,8 @@ import {
   getRequest,
   listRequests,
   markApproved,
+  markPortalApproved,
+  PORTAL_APPROVED,
   rowToRequest,
   setStatus,
 } from "../integrations/sap/customer-requests.mjs";
@@ -121,16 +123,37 @@ async function forChecker(user, action, id) {
   return request;
 }
 
+/*
+ * A self-service request's customer portal shows "under review" until its PortalStatus is 02, so after
+ * LAS approves it in SAP the status moves on. Only then is the customer emailed, so a failure here is
+ * retried by approving again: an Approved self-service row whose portal status is not 02 gets just this
+ * step (its partner is already on the row, so none is created again).
+ */
 async function approve({ req, res, user, id }) {
   const request = await forChecker(user, "customerRequestApprove", id);
-  if (request.status !== "Pending") throw new DomainError("Only a pending request can be approved.");
-  const created = await createCustomerForRequest(request);
-  const approved = await markApproved(store(), id, {
-    etag: request.etag,
-    businessPartner: created.sapCustomer,
-    approvedBy: user.username,
-  });
-  auditLog(user, "Approved", id, `SAP customer ${approved.sapCustomer}${created.adopted ? " (existing partner adopted)" : ""}`);
+  const portalRetry = request.status === "Approved" && request.selfService && request.portalStatus !== PORTAL_APPROVED;
+  if (request.status !== "Pending" && !portalRetry) throw new DomainError("Only a pending request can be approved.");
+  let created = null;
+  let approved = request;
+  if (request.status === "Pending") {
+    created = await createCustomerForRequest(request);
+    approved = await markApproved(store(), id, {
+      etag: request.etag,
+      businessPartner: created.sapCustomer,
+      approvedBy: user.username,
+    });
+  }
+  if (request.selfService) {
+    try {
+      await markPortalApproved(store(), id, { etag: approved.etag, portalStatus: approved.portalStatus });
+    } catch (e) {
+      throw new DomainError(
+        `Approved in SAP as customer ${approved.sapCustomer}, but the customer portal still shows the request as under review: ${e.message} Approve again to retry; the customer is emailed only once the portal is updated.`,
+        e.status || 502,
+      );
+    }
+  }
+  auditLog(user, "Approved", id, `SAP customer ${approved.sapCustomer}${created?.adopted ? " (existing partner adopted)" : ""}`);
   const failures = await notifyRequestApproved({
     request: approved,
     approvedBy: user.username,
