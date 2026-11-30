@@ -5,11 +5,15 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Moon,
   RefreshCw,
   ShieldCheck,
+  Sun,
 } from "lucide-react";
+import { switchTheme } from "../utils/themeTransition.js";
 import FourthSignalMark from "../components/FourthSignalMark.jsx";
 import { Illustration } from "../components/Illustration.jsx";
+import { LoginPreview } from "../components/LoginPreview.jsx";
 import { signIn } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
@@ -102,7 +106,33 @@ const previewRows = [
   ["Receipt R-0932", "Allocation", "Pending"],
 ];
 
-export function LoginPage({ onLogin }) {
+/* Day / night switch, floating top right as in Customer Central's sign-in (it has no top bar here).
+   Same circular reveal from the button as the navbar's toggle (utils/themeTransition.js). */
+function ThemeSwitch({ theme, setTheme }) {
+  const dark = theme === "dark";
+  return (
+    <div className="lp-theme">
+      <button
+        type="button"
+        className="icon-button theme-toggle"
+        aria-pressed={dark}
+        aria-label={dark ? "Day" : "Night"}
+        data-tip={dark ? "Switch to day mode" : "Switch to night mode"}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          switchTheme(dark ? "light" : "dark", setTheme, {
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+          });
+        }}
+      >
+        {dark ? <Sun size={17} /> : <Moon size={17} />}
+      </button>
+    </div>
+  );
+}
+
+export function LoginPage({ onLogin, theme = "light", setTheme }) {
   const [username, setUsername] = useState("maker"),
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
@@ -128,11 +158,15 @@ export function LoginPage({ onLogin }) {
     };
     if (!username.trim()) return fail("username", "Enter your username.");
     if (!password) return fail("password", "Enter your password.");
-    if (!captchaInput.trim()) return fail("captcha", "Enter the captcha code shown in the picture.");
+    if (!captchaInput.trim())
+      return fail("captcha", "Enter the captcha code shown in the picture.");
     // Exactly as shown: case-sensitive.
     if (captchaInput.trim() !== captcha) {
       refreshCaptcha();
-      return fail("captcha", "The captcha code does not match. Type the new code shown.");
+      return fail(
+        "captcha",
+        "The captcha code does not match. Type the new code shown.",
+      );
     }
     setBusy(true);
     setError("");
@@ -155,6 +189,7 @@ export function LoginPage({ onLogin }) {
 
   return (
     <main className="lp">
+      {setTheme && <ThemeSwitch theme={theme} setTheme={setTheme} />}
       <section className="lp-intro">
         <div className="lp-brand">
           <FourthSignalMark className="lp-brand-mark" />
@@ -164,10 +199,10 @@ export function LoginPage({ onLogin }) {
           </div>
         </div>
 
-        <span className="lp-pill">
+        {/* <span className="lp-pill">
           <i aria-hidden="true" />
           Loan Against Securities · Daily LTV · NSDL &amp; CDSL
-        </span>
+        </span>*/}
 
         <h1>
           Unlock liquidity.
@@ -175,9 +210,10 @@ export function LoginPage({ onLogin }) {
         </h1>
 
         <p className="lp-lede">
-          A borrower pledges shares or mutual fund units and draws against them instead of selling.
-          LAS Central prices that collateral every day, sets drawing power from it, carries the
-          pledge through the depository, and services the loan to closure.
+          A borrower pledges shares or mutual fund units and draws against them
+          instead of selling. LAS Central prices that collateral every day, sets
+          drawing power from it, carries the pledge through the depository, and
+          services the loan to closure.
         </p>
 
         <ul className="lp-checks">
@@ -189,76 +225,12 @@ export function LoginPage({ onLogin }) {
           ))}
         </ul>
 
-        <div className="lp-preview" aria-hidden="true">
-          <div className="lp-preview-bar">
-            <span />
-            <span />
-            <span />
-            <em>preview / workspace</em>
-          </div>
-          <div className="lp-preview-body">
-            <aside className="lp-preview-side">
-              <b className="is-active">Collateral</b>
-              <b>Drawdowns</b>
-              <b>Receipts</b>
-              <b>Closure</b>
-            </aside>
-            <div className="lp-preview-main">
-              <div className="lp-preview-stats">
-                <div>
-                  <small>Cover</small>
-                  <strong>Eligible</strong>
-                </div>
-                <div>
-                  <small>Drawing power</small>
-                  <strong>Daily</strong>
-                </div>
-                <div>
-                  <small>Pledge</small>
-                  <strong>Secure</strong>
-                </div>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Record</th>
-                    <th>Kind</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {previewRows.map(([record, kind, status]) => (
-                    <tr key={record}>
-                      <td>{record}</td>
-                      <td>{kind}</td>
-                      <td>
-                        <span>{status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="lp-float lp-float--top">
-            <ShieldCheck size={15} />
-            <span>
-              <strong>Secure login</strong>
-              <small>Encrypted session</small>
-            </span>
-          </div>
-          <div className="lp-float lp-float--bottom">
-            <Lock size={15} />
-            <span>
-              <strong>Protected data</strong>
-              <small>Your details stay private</small>
-            </span>
-          </div>
-        </div>
+        {/* The portal's own components with made-up data, the screens taking turns (components/LoginPreview.jsx). */}
+        <LoginPreview />
 
         <div className="lp-hero">
           <div className="lp-cycle" aria-hidden="true">
-            <span>From onboarding to closure</span>
+            <span>From Onboarding to Closure</span>
             {lifecycle.map(([number, title]) => (
               <b key={number}>
                 <i>{number}</i> {title}
@@ -268,10 +240,10 @@ export function LoginPage({ onLogin }) {
           <Illustration name="collateral" size={130} />
         </div>
 
-        <div className="lp-intro-foot">
+        {/* <div className="lp-intro-foot">
           <span>LAS Central</span>
           <span>Customer Onboarding &amp; Lending Operations</span>
-        </div>
+        </div>*/}
       </section>
 
       <section className="lp-panel">
@@ -279,7 +251,7 @@ export function LoginPage({ onLogin }) {
           <span className="lp-lock">
             <Lock size={22} />
           </span>
-          <h2>Welcome back</h2>
+          <h2>Welcome</h2>
           <p className="lp-sub">Sign in to continue to LAS Central.</p>
           <span className="lp-rule" aria-hidden="true" />
 
@@ -288,18 +260,28 @@ export function LoginPage({ onLogin }) {
             field="username"
             className={bad === "username" ? "has-error" : ""}
             value={username}
-            onChange={(e) => (setUsername(e.target.value), bad === "username" && setBad(""))}
+            onChange={(e) => (
+              setUsername(e.target.value),
+              bad === "username" && setBad("")
+            )}
             autoComplete="username"
             aria-invalid={bad === "username"}
             required
           />
 
-          <Field label="Password" field="password" className={bad === "password" ? "has-error" : ""}>
+          <Field
+            label="Password"
+            field="password"
+            className={ bad === "password" ? "has-error" : "" }
+          >
             <div className="lp-password">
               <input
                 type={show ? "text" : "password"}
                 value={password}
-                onChange={(e) => (setPassword(e.target.value), bad === "password" && setBad(""))}
+                onChange={(e) => (
+                  setPassword(e.target.value),
+                  bad === "password" && setBad("")
+                )}
                 aria-invalid={bad === "password"}
                 placeholder="Enter your password"
                 autoComplete="current-password"
@@ -315,15 +297,21 @@ export function LoginPage({ onLogin }) {
             </div>
           </Field>
 
-          <div className={"field" + (bad === "captcha" ? " has-error" : "")} data-field="captcha">
+          <div
+            className={"field" + (bad === "captcha" ? " has-error" : "")}
+            data-field="captcha"
+          >
             <span>
-              Captcha (case-sensitive)<b> *</b>
+              Captcha<b> *</b>
             </span>
             <div className="lp-captcha-row">
               <Captcha code={captcha} onRefresh={refreshCaptcha} />
               <input
                 value={captchaInput}
-                onChange={(e) => (setCaptchaInput(e.target.value), bad === "captcha" && setBad(""))}
+                onChange={(e) => (
+                  setCaptchaInput(e.target.value),
+                  bad === "captcha" && setBad("")
+                )}
                 aria-invalid={bad === "captcha"}
                 placeholder="Enter the code"
                 aria-label="Captcha code"
@@ -339,37 +327,39 @@ export function LoginPage({ onLogin }) {
 
           <ErrorBox error={error} />
 
-          <Button loading={busy}>
+          <Button loading={busy} className={"primary_button"}>
             {busy ? "Signing in…" : "Sign in"}
             {!busy && <ArrowRight size={18} />}
           </Button>
 
-          <div className="lp-demo">
+          {/* <div className="lp-demo">
             <span>Local demonstration</span>
             <p>Choose a role to explore the workflow.</p>
             <div>
-              {["maker", "checker", "operations", "auditor", "admin"].map((role) => (
-                <button
-                  type="button"
-                  className={username === role ? "active" : ""}
-                  onClick={() => {
-                    setUsername(role);
-                    setPassword("LasDemo!2026");
-                  }}
-                  key={role}
-                >
-                  {role}
-                </button>
-              ))}
+              {["maker", "checker", "operations", "auditor", "admin"].map(
+                (role) => (
+                  <button
+                    type="button"
+                    className={username === role ? "active" : ""}
+                    onClick={() => {
+                      setUsername(role);
+                      setPassword("LasDemo!2026");
+                    }}
+                    key={role}
+                  >
+                    {role}
+                  </button>
+                ),
+              )}
             </div>
             <small>
               Demo password: <code>LasDemo!2026</code>
             </small>
-          </div>
+          </div>*/}
 
-          <div className="lp-note">
+          {/* <div className="lp-note">
             <AlertTriangle size={15} /> SAP live · Connected accounting
-          </div>
+          </div>*/}
         </form>
         <p className="lp-foot">Fourth Signal · LAS Central</p>
       </section>

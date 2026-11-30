@@ -38,14 +38,15 @@ const pctOf = (share) => (share > 0 && share < 0.005 ? "<1%" : `${(share * 100).
 
 /* One row per item: its label, a bar made of segments (each { v, tone }) on a shared scale, and the figure at the end.
    `max`: the end of the scale (the largest row when not given). */
-export function BarRows({ rows, max, label, segs, right, tip, aria, onRow }) {
+export function BarRows({ rows, max, label, segs, right, tip, aria, onRow, tooltip }) {
   const top = max || Math.max(1, ...rows.map((r) => segs(r).reduce((s, x) => s + x.v, 0)));
   return (
     <ol className="op-rows" aria-label={aria}>
       {rows.map((r, i) => (
         <li
           key={i}
-          title={tip(r).join("\n")}
+          // title={tip(r).join("\n")}
+          title={ tooltip ? tooltip(r) : tip(r).join("\n") }
           style={{ "--i": i }}
           className={onRow ? "clickable" : undefined}
           onClick={onRow ? () => onRow(r) : undefined}
@@ -90,30 +91,33 @@ export function LtvBands() {
   const rows = useMemo(() => ltvBands(facilities), [facilities]);
   const total = rows.reduce((s, r) => s + r.exposure, 0);
   return (
-    <Panel title="Collateral health: exposure by LTV band" action={<ChartLink to="limits" label="Limit monitoring" />}>
+    <Panel title="Collateral health: exposure by LTV band" action={<ChartLink to="limits" label="" />}>
       {!facilities.length ? (
         <Empty>No valued facility with an outstanding balance.</Empty>
       ) : (
         <BarRows
           rows={rows}
+          tooltip={(r) => r.range}
           aria="Outstanding exposure by LTV band"
           onRow={(r) => goFiltered(go, "limits", { table: "Limit monitoring", status: r.tone === "warn" || r.tone === "bad" ? "action" : "none" })}
           label={(r) => r.band}
           segs={(r) => [{ v: r.exposure, tone: r.tone }]}
           right={(r) => (
             <>
-              {compact(r.exposure)}
-              <small>{count(r.accounts)} a/c</small>
+              {
+                compact(r.exposure)
+              }
+              { r.accounts ? (<small>({count(r.accounts)})</small>) : "-" }
             </>
           )}
           tip={(r) => [r.band, `Exposure ${compact(r.exposure)}`, `Facilities ${count(r.accounts)}`, `Average LTV ${r.avgLtv}%`]}
         />
       )}
-      <footer className="panel-summary">
+      {/* <footer className="panel-summary">
         <span>
           Outstanding ÷ collateral value · <b>{compact(total)}</b> across {facilities.length} {facilities.length === 1 ? "facility" : "facilities"} · a/c = accounts
         </span>
-      </footer>
+      </footer>*/}
     </Panel>
   );
 }
@@ -124,7 +128,7 @@ export function OriginationPipeline() {
   const rows = useMemo(() => originationPipeline(data.proposals), [data.proposals]);
   const total = rows.reduce((s, r) => s + r.count, 0);
   return (
-    <Panel title="Origination pipeline" action={<ChartLink to="proposals" label="Applications" />}>
+    <Panel title="Origination pipeline" action={<ChartLink to="proposals" label="" />}>
       <BarRows
         rows={rows}
         aria="Applications in each stage before the facility is active"
@@ -133,17 +137,17 @@ export function OriginationPipeline() {
         segs={(r) => [{ v: r.count - r.returned, tone: "primary" }, { v: r.returned, tone: "warn" }]}
         right={(r) => (
           <>
-            {count(r.count)}
+            { r.count ? count(r.count) : "-"}
             {r.returned ? <small>{r.returned} returned</small> : null}
           </>
         )}
         tip={(r) => [r.stage, `In stage ${r.count}`, `Returned to the maker ${r.returned}`]}
       />
-      <footer className="panel-summary">
+      {/* <footer className="panel-summary">
         <span>
           <b>{count(total)}</b> {total === 1 ? "application" : "applications"} before the facility is active · amber = returned to the maker
         </span>
-      </footer>
+      </footer>*/}
     </Panel>
   );
 }
@@ -295,7 +299,7 @@ export function OverdueAgeing() {
   }, []);
   const ageing = useMemo(() => (run.report ? overdueAgeing(run.report.analysis.byClass) : null), [run.report]);
   return (
-    <Panel title="Overdue ageing" action={<ChartLink to="reports" label="Reports" />}>
+    <Panel title="Overdue ageing" action={<ChartLink to="reports" label="" />}>
       {run.loading && <Skeleton variant="table" rows={4} cols={3} label="Reading the ageing report from SAP" />}
       {run.error && <p className="error oa-empty">{run.error}</p>}
       {ageing &&
@@ -309,7 +313,9 @@ export function OverdueAgeing() {
             right={(r) => (
               <>
                 {compact(r.outstanding)}
-                <small>{count(r.accounts)} a/c</small>
+                {
+                  r.accounts ? ( <small>({count(r.accounts)})</small>) : "-"
+                }
               </>
             )}
             tip={(r) => [r.bucket, r.range, `Outstanding ${compact(r.outstanding)}`, `Accounts ${count(r.accounts)}`]}
@@ -317,13 +323,13 @@ export function OverdueAgeing() {
         ) : (
           <Empty>No overdue bands in the policy.</Empty>
         ))}
-      {ageing && (
+      {/* {ageing && (
         <footer className="panel-summary">
           <span>
             <b>{compact(ageing.notDue)}</b> is not yet due · as of {run.report.keyDate} · from SAP dues
           </span>
         </footer>
-      )}
+      )}*/}
     </Panel>
   );
 }

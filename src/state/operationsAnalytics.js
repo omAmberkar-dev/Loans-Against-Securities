@@ -14,10 +14,10 @@ const money2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /* The band limits are the dashboard's (its note: "illustrative; set them to your credit policy"). */
 export const LTV_BANDS = [
-  { band: "Healthy (<45%)", below: 45, tone: "ok" },
-  { band: "Watch (45-50%)", below: 50, tone: "muted" },
-  { band: "Margin call (50-60%)", below: 60, tone: "warn" },
-  { band: "Liquidation (60%+)", below: Infinity, tone: "bad" },
+  { band: "Healthy",      range: "<45",   below: 45, tone: "ok" },
+  { band: "Watch",        range: "45-50", below: 50, tone: "muted" },
+  { band: "Margin Call",  range: "50-60", below: 60, tone: "warn" },
+  { band: "Liquidation",  range: "60+",    below: Infinity, tone: "bad" },
 ];
 export const MARGIN_CALL_LTV = 50;
 export const LIQUIDATION_LTV = 60;
@@ -53,6 +53,7 @@ export function ltvBands(facilities) {
     const value = mine.reduce((s, f) => s + f.value, 0);
     return {
       band: b.band,
+      range: b.range,
       tone: b.tone,
       accounts: mine.length,
       facilities: mine,
