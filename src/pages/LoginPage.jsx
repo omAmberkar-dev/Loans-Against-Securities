@@ -1,24 +1,28 @@
 import React, { useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Eye,
   EyeOff,
+  Lock,
   RefreshCw,
-  AlertTriangle,
+  ShieldCheck,
 } from "lucide-react";
-import fsLogo from "../assets/fs-logo.png";
-import { CreatorBrand } from "../components/CreatorBrand.jsx";
+import FourthSignalMark from "../components/FourthSignalMark.jsx";
+import { Illustration } from "../components/Illustration.jsx";
 import { signIn } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
 import { flagFieldSoon } from "../utils/fieldFocus.js";
-// Matches the DSA visual demo captcha; this is not a server-side security control.
+import "../styles/loginPage.css";
+
 const ErrorBox = ({ error }) =>
   error ? (
-    <div className="error" role="alert">
+    <div className="lp-error" role="alert">
       {error}
     </div>
   ) : null;
+
 // Upper and lower case, so the code is case-sensitive (human, 2026-11-05); no look-alikes (I l 1, O o 0).
 const CAPTCHA_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
 const newCaptcha = () =>
@@ -26,14 +30,15 @@ const newCaptcha = () =>
     { length: 5 },
     () => CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)],
   ).join("");
+
 // The captcha is drawn in the text colour at five strengths, so it follows the theme.
 const INK = [1, 0.78, 0.9, 0.7, 0.84];
 function Captcha({ code, onRefresh }) {
   const jitter = (i, seed) => ((code.charCodeAt(i) * seed) % 100) / 100;
   return (
-    <div className="captcha">
+    <div className="lp-captcha">
       <svg
-        className="captcha-art"
+        className="lp-captcha-art"
         viewBox="0 0 150 42"
         role="img"
         aria-label={"Captcha characters: " + code.split("").join(" ")}
@@ -67,7 +72,7 @@ function Captcha({ code, onRefresh }) {
       </svg>
       <button
         type="button"
-        className="captcha-refresh"
+        className="lp-captcha-refresh"
         onClick={onRefresh}
         aria-label="Get a new captcha code"
         data-tip="Get a new captcha code"
@@ -77,6 +82,26 @@ function Captcha({ code, onRefresh }) {
     </div>
   );
 }
+
+const highlights = [
+  ["Collateral", "Drawing power from daily LTV"],
+  ["Depository", "NSDL & CDSL pledge lifecycle"],
+  ["Independent", "Maker, checker and operations"],
+];
+
+const lifecycle = [
+  ["01", "Onboard", "KYC, dedupe and SAP customer"],
+  ["02", "Sanction", "Limit against eligible cover"],
+  ["03", "Pledge", "Depository confirms the cover"],
+  ["04", "Service", "Draw, bill, monitor margin, close"],
+];
+
+const previewRows = [
+  ["Pledge P-2041", "Collateral", "Confirmed"],
+  ["Drawdown D-7718", "Disbursement", "Approved"],
+  ["Receipt R-0932", "Allocation", "Pending"],
+];
+
 export function LoginPage({ onLogin }) {
   const [username, setUsername] = useState("maker"),
     [password, setPassword] = useState(""),
@@ -87,10 +112,12 @@ export function LoginPage({ onLogin }) {
     [bad, setBad] = useState("");
   const [captcha, setCaptcha] = useState(newCaptcha),
     [captchaInput, setCaptchaInput] = useState("");
+
   const refreshCaptcha = () => {
     setCaptcha(newCaptcha());
     setCaptchaInput("");
   };
+
   async function submit(e) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -125,87 +152,137 @@ export function LoginPage({ onLogin }) {
       setBusy(false);
     }
   }
+
   return (
-    <main className="login">
-      <section className="login-pitch">
-        <div className="brand light">
-          <img src={fsLogo} alt="" className="login-mark" />
+    <main className="lp">
+      <section className="lp-intro">
+        <div className="lp-brand">
+          <FourthSignalMark className="lp-brand-mark" />
           <div>
             <strong>LAS Central</strong>
-            <small>Lending & collateral operations</small>
+            <small>Lending &amp; collateral operations</small>
           </div>
         </div>
-        <div className="pitch-body">
-          <span className="login-kicker">Loan Against Securities</span>
-          <h1>
-            Unlock liquidity.
-            <br />
-            Keep the portfolio intact.
-          </h1>
-          <p>
-            A borrower pledges shares or mutual fund units and draws against
-            them instead of selling. LAS Central prices that collateral every
-            day, sets drawing power from it, carries the pledge through the
-            depository, and services the loan to closure.
-          </p>
-          <div className="login-benefits">
-            {[
-              /* The headline word is set at 22px, so it stays one short token and
-                 the substance goes in the line beneath it. */
-              ["Collateral", "Drawing power from daily LTV"],
-              ["Depository", "NSDL & CDSL pledge lifecycle"],
-              ["Independent", "Maker, checker and operations"],
-            ].map(([title, detail]) => (
-              <div key={title}>
-                <b>{title}</b>
-                <small>{detail}</small>
+
+        <span className="lp-pill">
+          <i aria-hidden="true" />
+          Loan Against Securities · Daily LTV · NSDL &amp; CDSL
+        </span>
+
+        <h1>
+          Unlock liquidity.
+          <span>Keep the portfolio intact.</span>
+        </h1>
+
+        <p className="lp-lede">
+          A borrower pledges shares or mutual fund units and draws against them instead of selling.
+          LAS Central prices that collateral every day, sets drawing power from it, carries the
+          pledge through the depository, and services the loan to closure.
+        </p>
+
+        <ul className="lp-checks">
+          {highlights.map(([title, detail]) => (
+            <li key={title}>
+              <strong>{title}</strong>
+              <span>{detail}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="lp-preview" aria-hidden="true">
+          <div className="lp-preview-bar">
+            <span />
+            <span />
+            <span />
+            <em>preview / workspace</em>
+          </div>
+          <div className="lp-preview-body">
+            <aside className="lp-preview-side">
+              <b className="is-active">Collateral</b>
+              <b>Drawdowns</b>
+              <b>Receipts</b>
+              <b>Closure</b>
+            </aside>
+            <div className="lp-preview-main">
+              <div className="lp-preview-stats">
+                <div>
+                  <small>Cover</small>
+                  <strong>Eligible</strong>
+                </div>
+                <div>
+                  <small>Drawing power</small>
+                  <strong>Daily</strong>
+                </div>
+                <div>
+                  <small>Pledge</small>
+                  <strong>Secure</strong>
+                </div>
               </div>
-            ))}
-          </div>
-          <div className="login-flow">
-            <p>From onboarding to closure</p>
-            <ol>
-              {[
-                ["01", "Onboard", "KYC, dedupe and SAP customer"],
-                ["02", "Sanction", "Limit against eligible cover"],
-                ["03", "Pledge", "Depository confirms the cover"],
-                ["04", "Service", "Draw, bill, monitor margin, close"],
-              ].map(([n, t, d]) => (
-                <li key={n}>
-                  <i aria-hidden="true" />
-                  <span>{n}</span>
-                  <b>{t}</b>
-                  <small>{d}</small>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="login-capabilities">
-            {[
-              ["Onboarding", ["Document review", "Operations sign-off"]],
-              ["Collateral", ["Approved securities", "Daily LTV monitoring"]],
-              ["Servicing", ["Receipt allocation", "Margin and closure"]],
-            ].map(([group, items]) => (
-              <div key={group}>
-                <b>{group}</b>
-                <span>
-                  {items.map((item) => (
-                    <small key={item}>{item}</small>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Record</th>
+                    <th>Kind</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.map(([record, kind, status]) => (
+                    <tr key={record}>
+                      <td>{record}</td>
+                      <td>{kind}</td>
+                      <td>
+                        <span>{status}</span>
+                      </td>
+                    </tr>
                   ))}
-                </span>
-              </div>
-            ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="lp-float lp-float--top">
+            <ShieldCheck size={15} />
+            <span>
+              <strong>Secure login</strong>
+              <small>Encrypted session</small>
+            </span>
+          </div>
+          <div className="lp-float lp-float--bottom">
+            <Lock size={15} />
+            <span>
+              <strong>Protected data</strong>
+              <small>Your details stay private</small>
+            </span>
           </div>
         </div>
-        <footer>
-          LAS Central <span>Customer Onboarding & Lending Operations</span>
-        </footer>
+
+        <div className="lp-hero">
+          <div className="lp-cycle" aria-hidden="true">
+            <span>From onboarding to closure</span>
+            {lifecycle.map(([number, title]) => (
+              <b key={number}>
+                <i>{number}</i> {title}
+              </b>
+            ))}
+          </div>
+          <Illustration name="collateral" size={130} />
+        </div>
+
+        <div className="lp-intro-foot">
+          <span>LAS Central</span>
+          <span>Customer Onboarding &amp; Lending Operations</span>
+        </div>
       </section>
-      <section className="login-panel">
-        <form onSubmit={submit} className="login-card" noValidate>
+
+      <section className="lp-panel">
+        <form onSubmit={submit} className="lp-card" noValidate>
+          <span className="lp-lock">
+            <Lock size={22} />
+          </span>
           <h2>Welcome back</h2>
-          <p>Sign In To Continue To LAS Central.</p>
-          <span className="login-rule" aria-hidden="true" />
+          <p className="lp-sub">Sign in to continue to LAS Central.</p>
+          <span className="lp-rule" aria-hidden="true" />
+
           <Field
             label="Username"
             field="username"
@@ -216,8 +293,9 @@ export function LoginPage({ onLogin }) {
             aria-invalid={bad === "username"}
             required
           />
+
           <Field label="Password" field="password" className={bad === "password" ? "has-error" : ""}>
-            <div className="password-control">
+            <div className="lp-password">
               <input
                 type={show ? "text" : "password"}
                 value={password}
@@ -236,11 +314,12 @@ export function LoginPage({ onLogin }) {
               </button>
             </div>
           </Field>
+
           <div className={"field" + (bad === "captcha" ? " has-error" : "")} data-field="captcha">
             <span>
               Captcha (case-sensitive)<b> *</b>
             </span>
-            <div className="captcha-row">
+            <div className="lp-captcha-row">
               <Captcha code={captcha} onRefresh={refreshCaptcha} />
               <input
                 value={captchaInput}
@@ -257,40 +336,42 @@ export function LoginPage({ onLogin }) {
               />
             </div>
           </div>
+
           <ErrorBox error={error} />
+
           <Button loading={busy}>
             {busy ? "Signing in…" : "Sign in"}
             {!busy && <ArrowRight size={18} />}
           </Button>
-          <div className="demo-login">
+
+          <div className="lp-demo">
             <span>Local demonstration</span>
             <p>Choose a role to explore the workflow.</p>
             <div>
-              {["maker", "checker", "operations", "auditor", "admin"].map(
-                (role) => (
-                  <button
-                    type="button"
-                    className={username === role ? "active" : ""}
-                    onClick={() => {
-                      setUsername(role);
-                      setPassword("LasDemo!2026");
-                    }}
-                    key={role}
-                  >
-                    {role}
-                  </button>
-                ),
-              )}
+              {["maker", "checker", "operations", "auditor", "admin"].map((role) => (
+                <button
+                  type="button"
+                  className={username === role ? "active" : ""}
+                  onClick={() => {
+                    setUsername(role);
+                    setPassword("LasDemo!2026");
+                  }}
+                  key={role}
+                >
+                  {role}
+                </button>
+              ))}
             </div>
             <small>
               Demo password: <code>LasDemo!2026</code>
             </small>
           </div>
-          <div className="login-note live">
+
+          <div className="lp-note">
             <AlertTriangle size={15} /> SAP live · Connected accounting
           </div>
         </form>
-        <CreatorBrand />
+        <p className="lp-foot">Fourth Signal · LAS Central</p>
       </section>
     </main>
   );
