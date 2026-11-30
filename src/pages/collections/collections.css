@@ -1574,13 +1574,13 @@
   }
 }
 
-/* Prepayment in the app's compact size (human, 2026-10-28): the page (.pp-page, Create and
-   Approval) and its dialogs (.pp-dialog) at 11px type, 28px controls and tighter spacing,
-   as Receipt creation (.rc-entry). */
-:is(.pp-page, .pp-dialog) {
+/* Prepayment's dialogs (.pp-dialog, Create and review) in the compact size (human, 2026-10-28): 11px type,
+   28px controls and tighter spacing, as Receipt creation (.rc-entry). The page itself (.pp-page) is at the
+   app's own sizes (human, 2026-11-30: "match the application"). */
+.pp-dialog {
   font-size: 11px;
 }
-:is(.pp-page, .pp-dialog) :is(input:not([type="checkbox"]):not([type="radio"]), select, .combo-trigger) {
+.pp-dialog :is(input:not([type="checkbox"]):not([type="radio"]), select, .combo-trigger) {
   height: 28px;
   min-height: 28px;
   padding: 0 7px;
@@ -1590,45 +1590,30 @@
 /* The table's search keeps room for its icon. The input rule above carries two :not() terms, so it
    outranks a plain `.search input` here whatever the order and set the padding to 7px, which put the
    icon on the placeholder; this repeats them so the icon room wins. */
-:is(.pp-page, .pp-dialog) .search input:not([type="checkbox"]):not([type="radio"]) {
+.pp-dialog .search input:not([type="checkbox"]):not([type="radio"]) {
   padding-left: 26px;
 }
-:is(.pp-page, .pp-dialog) textarea {
+.pp-dialog textarea {
   padding: 5px 7px;
   font-size: 11px;
 }
-:is(.pp-page, .pp-dialog) .field > span {
+.pp-dialog .field > span {
   font-size: 11px;
 }
-:is(.pp-page, .pp-dialog) :is(.button, .button.small) {
+.pp-dialog :is(.button, .button.small) {
   min-height: 28px;
   height: 28px;
   padding: 0 10px;
   font-size: 11px;
 }
-.pp-page .ra-kpis {
-  margin-bottom: 8px;
-}
-.pp-page .ra-kpis > div {
-  padding: 6px 12px;
-}
-.pp-page .ra-kpis span {
-  font-size: 10px;
-}
-.pp-page .ra-kpis b {
-  font-size: 12px;
-}
-.pp-page .ra-tabs-row {
-  margin-bottom: 8px;
-}
-:is(.pp-page, .pp-dialog) .ra-t {
+.pp-dialog .ra-t {
   font-size: 11px;
 }
-:is(.pp-page, .pp-dialog) .ra-t th {
+.pp-dialog .ra-t th {
   padding: 5px 7px;
   font-size: 10px;
 }
-:is(.pp-page, .pp-dialog) .ra-t td {
+.pp-dialog .ra-t td {
   padding: 4px 7px;
 }
 .pp-dialog {
@@ -1653,14 +1638,10 @@
 .pp-dialog .pp-kv dd {
   font-size: 12px;
 }
-:is(.pp-page, .pp-dialog) :is(.pp-warn, .pp-hint, .pp-note) {
+.pp-dialog :is(.pp-warn, .pp-hint, .pp-note) {
   margin-top: 6px;
   padding: 5px 8px;
   font-size: 11px;
-}
-.pp-page .pa-filters {
-  padding: 6px 14px;
-  gap: 6px;
 }
 
 /* The cashflow's tags (human, 2026-11-04): Paid once SAP's dues show it knocked off, Unpaid

@@ -490,7 +490,7 @@ export function Prepayment({ only = "" } = {}) {
     }));
 
   return (
-    <div className="ra-page pp-page">
+    <div className="ra-page">
       {prefill && (
         <p className="notice info pp-handoff" role="status">
           Limit shortfall on Facility {prefill.sanctionNo || "—"}
@@ -2205,6 +2205,55 @@ export function PrepaymentForm({
                     ]}
                   />
                 </table>
+                {!full && w.interest.length > 0 && (
+                  <>
+                    <h4 className="pp-section">Interest Breakdown</h4>
+                    <table className="ra-t">
+                      <thead>
+                        <tr>
+                          <th>Interest Period</th>
+                          <th>Due Date</th>
+                          <th className="r">Interest</th>
+                          <th className="r">Paid</th>
+                          <th className="r">Balance</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {w.interest.map((x) => (
+                          <tr key={x.id}>
+                            <td>
+                              {x.calcFrom
+                                ? `${date(x.calcFrom)} to ${date(x.calcTo)}`
+                                : "—"}
+                            </td>
+                            <td>{date(x.dueDate)}</td>
+                            <td className="r">{amt(x.amount)}</td>
+                            <td className="r">{amt(x.allocated)}</td>
+                            <td className="r">{amt(x.balance)}</td>
+                            <td>{x.due ? "Due" : "Upcoming"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <TableTotals
+                        rows={w.interest}
+                        columns={[
+                          null,
+                          null,
+                          { key: "amount", export: (r) => r.amount / 100 },
+                          { key: "allocated", export: (r) => (r.allocated || 0) / 100 },
+                          { key: "balance", export: (r) => r.balance / 100 },
+                          null,
+                        ]}
+                      />
+                    </table>
+                    <p className="pp-hint">
+                      Open interest on this disbursement, as SAP holds it. A
+                      partial prepayment posts principal only; SAP recalculates
+                      the interest on the reduced principal once it is posted.
+                    </p>
+                  </>
+                )}
               </>
             )}
           </>

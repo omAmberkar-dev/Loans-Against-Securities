@@ -172,6 +172,15 @@ export const prepayableDues = (flows, scope, keyDate) =>
     .sort(dueOrder);
 export const prepayablePrincipal = (flows, scope, keyDate) => prepayableDues(flows, scope, keyDate).reduce((s, f) => s + f.balance, 0);
 
+/* The disbursement's open interest dues with their calculation periods, for a partial prepayment's
+   interest breakdown (read-only: the prepayment posts principal only, SAP recalculates the interest
+   on the reduced principal). `due` is true when the interest falls on or before the Prepayment Date. */
+export const interestBreakdown = (flows, scope, keyDate) =>
+  ofDisbursement(flows, scope)
+    .filter((f) => isInterest(f) && f.balance > 0 && !f.posted)
+    .sort(dueOrder)
+    .map((f) => ({ ...f, due: !keyDate || f.dueDate <= keyDate }));
+
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 /* Full Early Repayment as of the Revised End Date (an estimate; SAP recalculates on approval). */
@@ -333,7 +342,8 @@ export function workOut(f, ctx) {
   const postFlows = dues.filter((x) => isPrincipal(x) && x.allocating > 0).map((x) => ({ id: x.id, dueDate: x.dueDate, flowType: x.flowType, amount: x.allocating }));
   const posted = postFlows.reduce((s, x) => s + x.amount, 0);
   const view = receiptView(receipts, d, keyDate, posted, pending);
-  return { full, method, charges, gst, prepay, total, excess, cap, settle, dues, view, warning, problems, customLines, fundable, flows: postFlows, posted };
+  const interest = full ? [] : interestBreakdown(flows, d, keyDate);
+  return { full, method, charges, gst, prepay, total, excess, cap, settle, dues, interest, view, warning, problems, customLines, fundable, flows: postFlows, posted };
 }
 
 /* The request Confirm sends (and the Posting Overview shows). */

@@ -49,7 +49,6 @@ import {
   useTableLayout,
 } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
-import { PartnerLink } from "../loans/trm-deal/PartnerLink.jsx";
 import { PortalApplicationDialog } from "./PortalApplicationDialog.jsx";
 
 
@@ -814,12 +813,17 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                               ) : c.key === "status" ? (
                                 <StatusBadge value={r.status} />
                               ) : c.key === "sapCustomerText" ? (
-                                // The Customer Id opens SAP's display of the partner, once SAP has
-                                // created it (human, 2026-11-02); before then it says why there is none.
+                                // The Customer Id opens the request, as the name and the RAQ No. do
+                                // (human, 2026-11-30); before SAP creates it, it says why there is none.
                                 r.sapCustomer ? (
-                                  <span className="cq-sapno">
-                                    <PartnerLink partner={r.sapCustomer} />
-                                  </span>
+                                  <button
+                                    type="button"
+                                    className="cq-sapno table-link"
+                                    aria-label={`Open customer ${r.sapCustomerText}`}
+                                    onClick={() => setOpen(r.id)}
+                                  >
+                                    {r.sapCustomerText}
+                                  </button>
                                 ) : (
                                   <span className="cq-sapno pending">{r.sapCustomerText}</span>
                                 )

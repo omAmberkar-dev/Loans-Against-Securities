@@ -1,0 +1,79 @@
+/* ── One layout for every pop-up (human, 2026-11-30) ─────────────────────────────────────────
+   The record pop-ups (styles/modalDetails.css: header, summary strip, titled sections on a flat white
+   surface, Close left / action right) set the look. This file brings the pop-ups that are not records
+   (data-entry forms, remarks, confirmations, SAP displays, report dialogs) onto the same shell, from
+   one place: the same white canvas, the same 32px inset for header, body and footer, the same hairline
+   footer, and form groups titled like a record's sections. Fields keep their boxes. The PDF memo
+   viewers (.memo-frame) keep their own frame. */
+.overlay .modal.modal.modal:not(:has(.memo-frame)) {
+  --dt-size: 11.5px;
+  --dd-size: 13px;
+  background: var(--surface);
+}
+.overlay .modal.modal.modal:not(:has(.memo-frame)) .modal-body {
+  background: var(--surface);
+  padding: 24px 32px 28px;
+}
+.overlay .modal.modal.modal:not(:has(.memo-frame)) :is(.modal-head, .modal-foot) {
+  padding-inline: 32px;
+}
+.overlay .modal.modal.modal:not(:has(.memo-frame)) .modal-foot {
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* A form: Cancel on the left, the action on the right (a record's Close / action). */
+.overlay .modal.modal.modal form > .modal-foot {
+  justify-content: space-between;
+}
+.overlay .modal.modal.modal form > .modal-foot > .form-waiting {
+  order: 1;
+  margin: 0 auto 0 12px;
+}
+.overlay .modal.modal.modal form > .modal-foot > :last-child {
+  order: 2;
+  margin-left: auto;
+}
+
+/* The form is no longer a bordered card on a grey canvas: it sits on the surface like a record, and each
+   group's heading is a record section title (dark, a firm rule under it) rather than a tinted band. */
+.overlay .modal.modal.modal form .form-grid {
+  --form-pad: 0px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  gap: 16px 24px;
+}
+.overlay .modal.modal.modal form .form-grid > .form-section {
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1.5px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.overlay .modal.modal.modal form .form-grid > .form-section:not(:first-child) {
+  margin-top: 12px;
+}
+.overlay .modal.modal.modal form .field > span {
+  color: var(--text-secondary);
+  font-size: var(--dt-size);
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  .overlay .modal.modal.modal:not(:has(.memo-frame)) .modal-body {
+    padding: 20px 16px 24px;
+  }
+  .overlay .modal.modal.modal:not(:has(.memo-frame)) :is(.modal-head, .modal-foot) {
+    padding-inline: 16px;
+  }
+}

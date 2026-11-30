@@ -26,7 +26,10 @@ import {
   QUEUES,
   withoutContent,
 } from "../integrations/portal.mjs";
+import { sapPortalPath } from "../config.mjs";
 import { createSapCustomerForApplication, findSapCustomerForApplication, recordInT009, storeApplicationDocuments } from "../integrations/portal-customer.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { listChangeRequestsFromSap } from "../integrations/sap/change-requests.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { pushbackToCustomer } from "../integrations/portal-loan-pushback.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -205,7 +208,8 @@ export async function postPortalLoanPushback({ req, res, user }) {
 export async function getPortalChangeRequests({ res, url, user }) {
   const queue = (url.searchParams.get("queue") || "").toLowerCase();
   allowedQueue(user, queue);
-  return sendJson(res, 200, await listChangeRequests(queue));
+  // With PORTAL_PATH_SAP=on the queue is T044/T045 in SAP (ZFS_SD_LASCHGREQ); otherwise the portal's own list, as before.
+  return sendJson(res, 200, sapPortalPath() ? await listChangeRequestsFromSap(sapService("lasChangeReq"), queue) : await listChangeRequests(queue));
 }
 
 /* GET /api/portal/change-request?id= — the request, the customer's current values, its history. */

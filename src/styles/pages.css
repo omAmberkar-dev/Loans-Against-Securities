@@ -663,11 +663,55 @@
 .report-body {
   min-width: 0;
 }
+/* The dashboards' KPIs sit on one line (human, 2026-11-30): the columns are set per page (the card count),
+   so the row never wraps; the cards are tighter and their text is cut short rather than wrapping. */
+.stats.report-stats {
+  grid-template-columns: repeat(var(--kpi-count, 6), minmax(0, 1fr));
+  gap: var(--space-3);
+}
 .report-stats .stat {
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-3) var(--space-3);
+  min-width: 0;
+  overflow: hidden;
+}
+.report-stats .stat span,
+.report-stats .stat small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .report-stats .stat strong {
-  font-size: 20px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+/* The dashboards' chart panels: three across on a wide screen, two then one as the window narrows. */
+.report-grid3,
+.report-grid2 {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+.report-grid3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.report-grid2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .report-grid3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .report-grid3 > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 700px) {
+  .report-grid3,
+  .report-grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .report-body .table-tools {
   flex-wrap: wrap;

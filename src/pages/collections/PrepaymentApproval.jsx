@@ -120,7 +120,7 @@ export function PrepaymentApproval() {
     }));
 
   return (
-    <div className="ra-page pp-page">
+    <div className="ra-page">
       {/* Each total is also a filter: a click lists those requests, a second click all of them. */}
       <div className="ra-kpis pa-kpis" role="group" aria-label="Totals - click to filter the list">
         {[

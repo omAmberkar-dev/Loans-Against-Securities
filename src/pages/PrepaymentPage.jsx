@@ -12,6 +12,6 @@ import { PrepaymentApproval } from "./collections/PrepaymentApproval.jsx";
 
 export function PrepaymentPage() {
   const { checker, maker } = useWorkspace();
-  // rc-workflow: the receipt screens' page canvas and card styles (collections.css).
-  return <div className="rc-workflow">{checker && !maker ? <PrepaymentApproval /> : <Prepayment />}</div>;
+  // The app's own page canvas and cards (human, 2026-11-30: "match the application"), not the receipt screens' rc-workflow.
+  return checker && !maker ? <PrepaymentApproval /> : <Prepayment />;
 }
