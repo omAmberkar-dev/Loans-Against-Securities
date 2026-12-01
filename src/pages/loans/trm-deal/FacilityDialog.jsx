@@ -39,7 +39,7 @@ export function FacilityDialog({ target, onClose }) {
     [drawdowns, setDrawdowns] = useState(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
-    [tab, setTab] = useState("structure"),
+    [tab, setTab] = useState(target.tab || "structure"),
     [deal, setDeal] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
