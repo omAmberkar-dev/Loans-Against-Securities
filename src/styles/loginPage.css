@@ -18,7 +18,8 @@
   --lp-blue-tint: rgb(26 95 214 / 0.1);
   --lp-green: #22a06b;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  /*grid-template-columns: minmax(0, 1fr) 360px;*/
+  grid-template-columns: 2.5fr 1fr 0.2fr;
   gap: 1.25rem;
   /* One screen, no vertical scroll on a desktop: the page is the viewport's height. */
   height: 100vh;
@@ -32,6 +33,23 @@
 .lp-intro,
 .lp-panel {
   min-height: 0;
+}
+
+/* Day / night switch, floating top right (the sign-in has no top bar). */
+.lp-theme {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 60;
+}
+.lp-theme .icon-button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--lp-line);
+  border-radius: 50%;
+  background: var(--lp-surface);
+  color: var(--lp-ink);
+  box-shadow: 0 4px 14px rgb(15 31 61 / 0.12);
 }
 
 :root[data-theme="dark"] .lp {
@@ -53,13 +71,17 @@
 .lp-intro {
   position: relative;
   display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  flex-wrap: nowrap;
+  flex-grow: 1;
   min-width: 0;
   flex-direction: column;
   gap: 1.1rem;
   padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1.5rem, 3.5vw, 3rem);
-  border: 1px solid var(--lp-line);
+  /*border: 1px solid var(--lp-line);*/
   border-radius: 1.25rem;
-  background: linear-gradient(160deg, var(--lp-soft-top) 0%, var(--lp-soft-bottom) 100%);
+  /*background: linear-gradient(160deg, var(--lp-soft-top) 0%, var(--lp-soft-bottom) 100%);*/
   overflow: hidden;
 }
 
@@ -129,7 +151,7 @@
   margin: 0.4rem 0 0;
   color: var(--lp-ink);
   font-size: clamp(2.2rem, 4vw, 3.5rem);
-  font-weight: 850;
+  font-weight: 1000;
   line-height: 1.03;
   letter-spacing: -0.045em;
 }
@@ -206,7 +228,7 @@
 
 .lp-preview-body {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
+  grid-template-columns: 10.5rem minmax(0, 1fr);
 }
 
 .lp-preview-side {
@@ -231,56 +253,94 @@
   color: var(--lp-blue);
 }
 
-.lp-preview-main {
-  display: grid;
-  gap: 0.7rem;
-  min-width: 0;
-  padding: 0.8rem;
+/* The screens (components/LoginPreview.jsx): the portal's own components at a smaller size, one laid over the
+   other while they change. */
+.lp-screens {
+  position: relative;
+  height: clamp(20rem, 38svh, 31rem);
+  overflow: hidden;
 }
-
-.lp-preview-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+.lp-screens::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  height: 3rem;
+  background: linear-gradient(to bottom, transparent, var(--lp-surface));
+  pointer-events: none;
 }
-
-.lp-preview-stats div {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--lp-line);
-  border-radius: 0.6rem;
+.lp-screen {
+  position: absolute;
+  inset: 0;
+  padding: 0.85rem;
+  overflow: hidden;
+  will-change: opacity, transform;
 }
-
-.lp-preview-stats small { color: var(--lp-muted); font-size: 0.68rem; }
-.lp-preview-stats strong { font-size: 0.95rem; }
-
-.lp-preview table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.74rem;
+.lp-screen.in {
+  z-index: 2;
+  animation: lp-screen-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
-
-.lp-preview th,
-.lp-preview td {
-  padding: 0.5rem 0.45rem;
-  border-bottom: 1px solid var(--lp-line);
-  text-align: left;
+.lp-screen.out {
+  z-index: 1;
+  animation: lp-screen-out 0.9s cubic-bezier(0.4, 0, 0.6, 1) both;
 }
-
-.lp-preview th {
-  color: var(--lp-muted);
-  font-size: 0.68rem;
-  font-weight: 700;
+/* The first screen is simply there; only a screen that replaces another moves. */
+.lp-screens > .lp-screen.in:only-child {
+  animation: none;
 }
-
-.lp-preview td span {
-  padding: 0.12rem 0.5rem;
-  border-radius: 999px;
+.lp-screen-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  zoom: 0.72;
+}
+@keyframes lp-screen-in {
+  from { opacity: 0; transform: translateY(0.9rem) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lp-screen-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-0.6rem) scale(0.99); }
+}
+/* The sidebar's marker slides to the screen now showing. */
+.lp-preview-side { position: relative; }
+.lp-preview-side b {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: color 0.5s ease;
+}
+.lp-preview-side b.is-active { background: transparent; }
+.lp-preview-marker {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  right: 0.7rem;
+  height: 1.9rem;
+  border-radius: 0.5rem;
   background: var(--lp-blue-tint);
-  color: var(--lp-blue);
-  font-size: 0.68rem;
-  font-weight: 700;
+  transform: translateY(calc(var(--at, 0) * (1.9rem + 0.25rem)));
+  transition: transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.lp-preview { position: relative; }
+/* A thin bar under the window filling as the next screen nears. */
+.lp-preview-progress {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 4;
+  height: 2px;
+  background: var(--lp-blue);
+  transform-origin: left;
+  animation: lp-progress var(--ms, 6s) linear both;
+}
+@keyframes lp-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-preview-progress { display: none; }
 }
 
 /* The two floating badges overlapped the preview's table at larger sizes, so they are not drawn. */
@@ -359,7 +419,11 @@
 }
 
 .lp-card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  /*grid-template-rows: auto;*/
   gap: 0.8rem;
   padding: clamp(1.4rem, 3vw, 2.2rem);
   border: 1px solid var(--lp-line);
@@ -400,9 +464,16 @@
   color: var(--lp-muted);
 }
 
+/*.primary_button {
+    border-color: var(--lp-blue);
+    color: var(--lp-blue);
+}*/
+
 .lp-password {
   display: flex;
-  align-items: center;
+  gap: 0.5rem;
+  /*grid-template-columns: 4fr 1fr;*/
+  justify-content: space-evenly;
 }
 
 .lp-password input { flex: 1; min-width: 0; }
@@ -427,10 +498,11 @@
 }
 
 .lp-captcha-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  /*grid-template-columns: minmax(0, 1fr);*/
   gap: 0.5rem;
-  align-items: stretch;
+  /*align-items: stretch;*/
+  justify-content: space-evenly;
 }
 
 .lp-captcha {
@@ -464,6 +536,8 @@
 .lp-card .button {
   width: 100%;
   justify-content: center;
+  /*border-color: var(--lp-blue);
+  color: var(--lp-blue);*/
 }
 
 .lp-demo {
@@ -530,7 +604,7 @@
   }
 
   .lp-preview-body {
-    grid-template-columns: 7rem minmax(0, 1fr);
+    grid-template-columns: 9.5rem minmax(0, 1fr);
   }
 
   .lp-float {
@@ -585,10 +659,24 @@
   }
 
   .lp-intro {
-    padding: 1.25rem;
+    /*padding: 1.25rem;*/
   }
 
   .lp-hero .illo {
     display: none;
   }
 }
+
+.lp-preview-side b { white-space: nowrap; }
+
+/* Sidebar items of one fixed height, so the sliding marker always lines up with them. */
+.lp-preview-side { min-width: 0; overflow: hidden; }
+.lp-preview-side b {
+  box-sizing: border-box;
+  height: 1.9rem;
+  padding: 0 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+}
+.lp-preview-side b svg { flex: none; }

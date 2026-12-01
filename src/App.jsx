@@ -250,7 +250,7 @@ export function App() {
   }
   const run = (a, p) => act(a, p, false).catch(() => {});
   if (checking) return <Splash step="Opening LAS Central…" />;
-  if (!user) return <LoginPage onLogin={setUser} />;
+  if (!user) return <LoginPage onLogin={setUser} theme={theme} setTheme={setTheme} />;
   if (!sap.ready && !data) return <Splash step="Connecting to SAP through the relay…" />;
   // The workspace being read: the app's own shape, shimmering (AppSkeleton); a failure, the splash with Retry.
   if (!data && !error) return <AppSkeleton />;

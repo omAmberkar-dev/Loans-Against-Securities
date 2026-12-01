@@ -341,6 +341,9 @@
 }
 .op-value {
   text-align: right;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-evenly;
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;

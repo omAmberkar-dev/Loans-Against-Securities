@@ -26,8 +26,6 @@ export const STATUS_WORDS = {
   APPLIED: "approved",
   CANCELLED: "cancelled",
 };
-const QUEUE_OF = { REQUESTED: "maker", FORWARDED: "checker" };
-const QUEUE_STATUS = { maker: "REQUESTED", checker: "FORWARDED" };
 const LAS_OWN_KINDS = ["DEMAT", "BANK"];
 
 const text = (v) => String(v ?? "").trim();
@@ -99,7 +97,6 @@ export async function listChangeRequestsFromSap(service, queue, deps = {}) {
  * Not confirmed: whether SAP has a Returned status (none seen); a status or field name not in the tables below is
  * shown as SAP sends it. Every request is shown locked: SAP holds no loan-disbursement check here.
  */
-import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { sapService } from "./customer.mjs";
 import { getRequest } from "./customer-requests.mjs";

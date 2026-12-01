@@ -157,7 +157,7 @@ export function OperationsSummary() {
         <Kpi label="Utilisation" value={utilisation === null ? "—" : `${utilisation}%`} tone="blue" onClick={() => go("limits")} opens="Limit monitoring" />
         <Kpi label="Drawing power" value={rupees(portfolio.available)} tone="navy" onClick={() => go("loans")} opens="Loans & drawdowns" />
       </KpiCarousel>
-      <TypedTake parts={parts} />
+      {/* <TypedTake parts={parts} />*/}
     </>
   );
 }
