@@ -110,39 +110,13 @@ function valuesOfBody(kind, raw) {
   return values;
 }
 
-/* POST: one request, one customer, one kind, status Requested. Nothing is written to SAP. */
-export async function createDetailsRequest(body) {
-  const portalId = portalIdOf(body?.portalId);
-  const kind = kindOf(body?.kind);
-  const values = valuesOfBody(kind, body?.values);
-  const partner = await deps.findPartner(portalId);
-  if (!partner) throw refuse("Your customer account is not set up for loans yet. Please try again once your onboarding is approved.", 404);
-  const data = readRequests();
-  const title = READINESS[kind].title.toLowerCase();
-  if (data.requests.some((r) => r.portalId === portalId && r.kind === kind && [STATUS.requested, STATUS.forwarded].includes(r.status)))
-    throw refuse(`You already have a request to update your ${title} waiting for review. Please wait for it to be dealt with.`, 409);
-  const held = await deps.readiness(partner, kind);
-  if (!held.found) throw refuse("Your customer record is not available to update yet. Please try again once your onboarding is approved.", 404);
-  const empty = new Set(held.missing.map((m) => m.key));
-  // What the record already holds is never replaced, so it is not kept either.
-  const fill = Object.fromEntries(Object.entries(values).filter(([key]) => empty.has(key)));
-  if (!Object.keys(fill).length) throw refuse(`Nothing to update: those ${title} are already held on your record.`, 409);
-  const now = new Date().toISOString();
-  const r = {
-    id: `DU-${randomUUID().slice(0, 8).toUpperCase()}`,
-    portalId,
-    partner: unpadded(partner),
-    kind,
-    values: fill,
-    status: STATUS.requested,
-    requestedAt: now,
-    requestedBy: "customer portal",
-    history: [{ at: now, by: "customer portal", action: "Requested by customer" }],
-  };
-  data.requests.unshift(r);
-  await saveRequests(data);
-  console.log(`PORTAL_DETAILS_REQUESTED ${r.id} portal=${portalId} kind=${kind} fields=${Object.keys(fill).length}`);
-  return { id: r.id, kind, status: r.status, requestedAt: r.requestedAt };
+/*
+ * POST: no longer stores anything. The customer portal writes its Demat and Bank requests straight to SAP
+ * (ZFS_SD_LASONB, LasChangeRequest, kind DEMAT / BANK), where the Change Requests tab lists them. The local JSON
+ * store is not written for new requests (AGENTS.md: all data lives in SAP).
+ */
+export async function createDetailsRequest() {
+  throw refuse("Demat and bank detail requests are now sent to SAP by the customer portal. Please try again from the portal.", 410);
 }
 
 /* A request as the maker's screen reads it (values included: the maker applies them). */

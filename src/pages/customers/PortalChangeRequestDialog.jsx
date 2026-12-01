@@ -150,6 +150,11 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
             !loadError && <Skeleton variant="form" rows={4} label="Loading the change request from the portal" />
           ) : (
             <>
+              {role && (
+                <p className="muted" role="note">
+                  Interim: until SAP publishes its own change-request actions, LAS sets this change's status itself. SAP's actions will replace it.
+                </p>
+              )}
               <Tabs sub items={[["details", "Details"], ["history", "History"]]} active={tab} onSelect={setTab} />
               {tab === "details" && (
               <>

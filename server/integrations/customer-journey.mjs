@@ -242,6 +242,15 @@ export async function readProposalByKey(companyCode, srNo) {
 export async function readCustomerLoans(portalId) {
   const partner = await findSapCustomerForApplication(portalId);
   if (!partner) return null;
+  return readCustomerLoansOf(partner, { portalId });
+}
+
+/*
+ * The customer's loans for a partner number. `invoices: false` skips the invoice numbering, which writes to SAP,
+ * for callers that need only the deals' progress. `flowsRead` says whether SAP's deal flows came back: when false,
+ * the deals' progress is not to be trusted.
+ */
+export async function readCustomerLoansOf(partner, { portalId = "", invoices: withInvoices = true } = {}) {
   const bp = unpadded(partner);
   const [applications, drawdowns] = await Promise.all([
     readSanctionRowsWithCollateral(sapService("lasSanction")),
@@ -261,6 +270,7 @@ export async function readCustomerLoans(portalId) {
   let deals = new Map(),
     invoices = [];
   const companies = [...new Set(s.proposals.map((p) => p.companyCode))];
+  let flowsRead = false;
   try {
     const master = sapService("trmMaster");
     const types = await readFlowTypes(master);
@@ -271,16 +281,19 @@ export async function readCustomerLoans(portalId) {
       const flows = latestActivity(await readDealsFlows(sapService("trmFlowPost"), companyCode, [...mine.keys()]));
       for (const [deal, progress] of dealProgress(flows, types, today)) deals.set(`${companyCode}/${deal}`, progress);
       const posted = invoiceRows(flows, { deals: mine, types, gst: gstTypesOf(optionalService("lasAllocation")) }).filter((r) => r.invoiced);
-      await numberInvoices(posted, companyCode, portalId);
-      invoices.push(...groupsOf(posted, invoiceKey));
+      if (withInvoices) {
+        await numberInvoices(posted, companyCode, portalId);
+        invoices.push(...groupsOf(posted, invoiceKey));
+      }
     }
+    flowsRead = true;
   } catch (e) {
     console.error(`CUSTOMER_JOURNEY_FLOWS_FAILED portal=${portalId}: ${e.message}`);
     invoices = null;
   }
   // Whether the customer's own rows came with their T003 collateral lines (customer-collateral.mjs).
   const collateral = collateralRead(applications.filter((a) => unpadded(a.CustomerCode) === bp));
-  return { partner: bp, proposals: s.proposals, requests: s.requests, products: s.products, deals, invoices, collateralRead: collateral };
+  return { partner: bp, proposals: s.proposals, requests: s.requests, products: s.products, deals, invoices, collateralRead: collateral, flowsRead };
 }
 
 const productName = (loans, p) => loans.products?.find((x) => x.id === p.productId)?.name || "";
@@ -327,6 +340,19 @@ const drawdownOf = (loans, r) => {
     ...drawdownStages(r, deal),
   };
 };
+
+/*
+ * Whether any of a customer's drawdowns is disbursed or settled, by partner number: the journey's own rule (drawdownOf).
+ * A customer with no drawdowns is not disbursed, and no flow is read for one. Throws when the drawdowns' flows cannot be
+ * read, so a caller never takes a failed read for "nothing disbursed".
+ */
+export async function customerDisbursed(partner) {
+  if (!unpadded(partner)) return false;
+  const loans = await readCustomerLoansOf(partner, { invoices: false });
+  if (!loans.requests.length) return false;
+  if (!loans.flowsRead) throw new Error("the drawdowns' disbursement flows could not be read from SAP");
+  return loans.requests.some((r) => ["disbursed", "settled"].includes(drawdownOf(loans, r).status));
+}
 
 const paise = (v) => Math.round((Number(v) || 0) * 100);
 
