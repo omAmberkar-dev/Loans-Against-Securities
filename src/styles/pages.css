@@ -663,29 +663,78 @@
 .report-body {
   min-width: 0;
 }
-/* The dashboards' KPIs sit on one line (human, 2026-11-30): the columns are set per page (the card count),
-   so the row never wraps; the cards are tighter and their text is cut short rather than wrapping. */
+/* The dashboards' KPI tiles: a label, the figure, and a caption of up to two lines (no cut-off text). The tiles
+   fill the row as wide as they can be, four or three to a row, and wrap onto the next row rather than squeeze. */
+/* Fixed-width tiles, centred as one group across the page: the whole KPI row sits in the middle. */
 .stats.report-stats {
-  grid-template-columns: repeat(var(--kpi-count, 6), minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 170px));
+  gap: var(--space-2);
+  justify-content: center;
+}
+.report-stats .stat > div:first-child {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  text-align: center;
 }
 .report-stats .stat {
-  padding: var(--space-3) var(--space-3);
+  padding: 8px 10px;
   min-width: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
 }
-.report-stats .stat span,
+.report-stats .stat > div span {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
 .report-stats .stat small {
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.3;
+  opacity: 0.65;
 }
 .report-stats .stat strong {
-  font-size: 17px;
+  font-size: 16px;
+  line-height: 1.1;
   white-space: nowrap;
 }
+/* The charts sit in the middle of their panel, vertically as well as across (human, 2026-12-01). */
+.report-grid3 > section,
+.report-grid2 > section {
+  display: flex;
+  flex-direction: column;
+}
+/* Auto margins centre the chart's own box between the header and the panel's foot without changing its own layout
+   (the donut keeps its pie and legend side by side). */
+.report-grid3 > section > :not(.panel-head),
+.report-grid2 > section > :not(.panel-head) {
+  margin-block: auto;
+  min-height: 0;
+}
 /* The dashboards' chart panels: three across on a wide screen, two then one as the window narrows. */
+/* Four charts, two by two; one column on a narrow screen. */
+.report-grid4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+.report-grid4 > section {
+  display: flex;
+  flex-direction: column;
+}
+.report-grid4 > section > :not(.panel-head) {
+  margin-block: auto;
+  min-height: 0;
+}
 .report-grid3,
 .report-grid2 {
   display: grid;
@@ -708,6 +757,7 @@
   }
 }
 @media (max-width: 700px) {
+  .report-grid4,
   .report-grid3,
   .report-grid2 {
     grid-template-columns: minmax(0, 1fr);

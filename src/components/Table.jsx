@@ -94,6 +94,8 @@ export function Table({
   /* One toolbar row (search, count, layout, export, `toolsAction`) and tighter rows: every
      table's standard (human, 2026-10-28), so the screens need less vertical scrolling. */
   compact = true,
+  /* The Layout picker and its controls; a table that has no use for them (a drill-down list) turns them off. */
+  layoutControls = true,
   toolsAction = null,
   /* A screen's own filters (pick lists, a date, a search), placed in the same toolbar row. */
   toolsFilters = null,
@@ -513,7 +515,7 @@ export function Table({
                 search to the record count stay at the left. No Refresh of the table's own: the
                 top bar's Refresh reads the same workspace again. */}
             <div className="table-tools-end">
-              {compact && <LayoutToolbar control={control} grouping={grouping} units={units} inline rowsPerPage={size} />}
+              {compact && layoutControls && <LayoutToolbar control={control} grouping={grouping} units={units} inline rowsPerPage={size} />}
               <button
                 type="button"
                 className={exportLabel ? "button secondary small" : "icon-button"}
@@ -527,7 +529,7 @@ export function Table({
               {toolsAction}
             </div>
           </div>
-          {!compact && <LayoutToolbar control={control} grouping={grouping} units={units} rowsPerPage={size} />}
+          {!compact && layoutControls && <LayoutToolbar control={control} grouping={grouping} units={units} rowsPerPage={size} />}
         </>
       )}
       <div

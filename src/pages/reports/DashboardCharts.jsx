@@ -23,7 +23,7 @@ export const TONE_COLOR = {
   muted: CHART_COLORS[4],
 };
 /* Charts keep a modest size, centred in their panel, rather than stretching to the panel's full width. */
-const SVG_STYLE = { width: "100%", maxWidth: 520, height: "auto", display: "block" };
+const SVG_STYLE = { width: "100%", maxWidth: 520, height: "auto", display: "block", margin: "0 auto" };
 /* Centres a chart in its panel; the labels under the bars are centred on each bar. */
 const Centre = ({ children }) => <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>{children}</div>;
 const pct = (share) => `${(share * 100).toFixed(1)}%`;
@@ -44,17 +44,18 @@ function Legend({ items }) {
 }
 
 /* ── Donut: share of a whole (pie with a hole) ───────────────────────── */
-export function DonutChart({ parts, centre, centreLabel, aria, onSlice }) {
+export function DonutChart({ parts, centre, centreLabel, aria, onSlice, solid = false }) {
   const shown = parts.filter((p) => p.value > 0);
   const total = shown.reduce((s, p) => s + p.value, 0);
   if (!total) return null;
-  const rho = 65;
-  const sw = 30;
+  // solid: a full pie (the stroke reaches the centre); otherwise a donut with its figure in the hole.
+  const rho = solid ? 50 : 65;
+  const sw = solid ? 100 : 30;
   const circ = 2 * Math.PI * rho;
   let acc = 0;
   return (
-    <div style={{ display: "flex", flexWrap: "nowrap", gap: 16, alignItems: "center", justifyContent: "center", width: "100%", minWidth: 0, minHeight: 200 }}>
-      <svg viewBox="0 0 200 200" role="img" aria-label={aria} style={{ width: 140, maxWidth: "45%", height: "auto", display: "block", flex: "none" }}>
+    <div style={{ display: "flex", flexWrap: "nowrap", gap: 60, alignItems: "center", justifyContent: "center", width: "100%", minWidth: 0, minHeight: 200 }}>
+      <svg viewBox="0 0 200 200" role="img" aria-label={aria} style={{ width: solid ? 150 : 220, maxWidth: "45%", height: "auto", display: "block", flex: "none" }}>
         {shown.map((p) => {
           const len = (p.value / total) * circ;
           const off = acc;
@@ -65,8 +66,8 @@ export function DonutChart({ parts, centre, centreLabel, aria, onSlice }) {
             </circle>
           );
         })}
-        <text x="100" y="98" textAnchor="middle" fontSize="16" fontWeight="700" fill="currentColor">{centre}</text>
-        <text x="100" y="116" textAnchor="middle" fontSize="10" fill="currentColor" fillOpacity="0.6">{centreLabel}</text>
+        {!solid && <text x="100" y="98" textAnchor="middle" fontSize="16" fontWeight="700" fill="currentColor">{centre}</text>}
+        {!solid && <text x="100" y="116" textAnchor="middle" fontSize="10" fill="currentColor" fillOpacity="0.6">{centreLabel}</text>}
       </svg>
       <div style={{ flex: "0 1 230px", minWidth: 0 }}>
         <Legend items={shown.map((p) => ({ label: p.label, color: p.color, figure: pct(p.value / total) }))} />
@@ -195,6 +196,107 @@ export function LineChart({ points, thresholds, aria, yLabel, xLabel, unit = "%"
             <title>{p.tip}</title>
           </circle>
         ))}
+      </svg>
+    </Centre>
+  );
+}
+
+/* ── Box plot: the spread of a value (median, middle half, and the whiskers to the lowest and highest) ── */
+const quantile = (sorted, p) => {
+  const i = (sorted.length - 1) * p;
+  const lo = Math.floor(i);
+  const hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+};
+export function BoxPlot({ values, thresholds = [], aria, unit = "%" }) {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const stats = { min: s[0], q1: quantile(s, 0.25), median: quantile(s, 0.5), q3: quantile(s, 0.75), max: s[s.length - 1] };
+  const W = 360;
+  const H = 150;
+  const L = 24;
+  const R = 340;
+  const top = Math.max(10, stats.max, ...thresholds.map((t) => t.y)) * 1.1;
+  const sx = (v) => L + (v / top) * (R - L);
+  const mid = 70;
+  const bh = 34;
+  return (
+    <Centre>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} style={SVG_STYLE}>
+        <line x1={L} x2={R} y1={H - 26} y2={H - 26} stroke="currentColor" strokeOpacity="0.25" />
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+          <text key={f} x={sx(f * top)} y={H - 12} textAnchor="middle" fontSize="9" fill="currentColor" fillOpacity="0.6">{`${Math.round(f * top)}${unit}`}</text>
+        ))}
+        {thresholds.map((t) => (
+          <g key={t.label}>
+            <line x1={sx(t.y)} x2={sx(t.y)} y1={mid - bh} y2={mid + bh} stroke={t.color} strokeWidth="1.5" strokeDasharray="5 4" />
+            <text x={sx(t.y)} y={mid - bh - 5} textAnchor="middle" fontSize="9" fill={t.color}>{`${t.label} ${t.y}${unit}`}</text>
+          </g>
+        ))}
+        {/* whiskers: lowest to highest, with end caps */}
+        <line x1={sx(stats.min)} x2={sx(stats.q1)} y1={mid} y2={mid} stroke="currentColor" strokeOpacity="0.6" />
+        <line x1={sx(stats.q3)} x2={sx(stats.max)} y1={mid} y2={mid} stroke="currentColor" strokeOpacity="0.6" />
+        <line x1={sx(stats.min)} x2={sx(stats.min)} y1={mid - 10} y2={mid + 10} stroke="currentColor" strokeOpacity="0.6" />
+        <line x1={sx(stats.max)} x2={sx(stats.max)} y1={mid - 10} y2={mid + 10} stroke="currentColor" strokeOpacity="0.6" />
+        {/* the box: middle half of the facilities */}
+        <rect x={sx(stats.q1)} y={mid - bh / 2} width={Math.max(2, sx(stats.q3) - sx(stats.q1))} height={bh} rx="3" fill={CHART_COLORS[0]} fillOpacity="0.35" stroke={CHART_COLORS[0]} strokeWidth="1.5">
+          <title>{`Middle half: ${stats.q1.toFixed(1)}${unit} to ${stats.q3.toFixed(1)}${unit}`}</title>
+        </rect>
+        <line x1={sx(stats.median)} x2={sx(stats.median)} y1={mid - bh / 2} y2={mid + bh / 2} stroke={CHART_COLORS[0]} strokeWidth="2.5">
+          <title>{`Median: ${stats.median.toFixed(1)}${unit}`}</title>
+        </line>
+        {[
+          ["Lowest", stats.min, sx(stats.min), "start"],
+          ["Median", stats.median, sx(stats.median), "middle"],
+          ["Highest", stats.max, sx(stats.max), "end"],
+        ].map(([label, v, x, anchor]) => (
+          <text key={label} x={x} y={mid + bh / 2 + 16} textAnchor={anchor} fontSize="9" fill="currentColor" fillOpacity="0.8">{`${label} ${v.toFixed(1)}${unit}`}</text>
+        ))}
+      </svg>
+    </Centre>
+  );
+}
+
+/* ── Variance: how far each facility's collateral value moved, as bars either side of zero ── */
+export function VarianceBars({ rows, aria }) {
+  // rows: { label, pct, tip } with pct the change in %, positive or negative. Vertical columns either side of zero.
+  const W = 360;
+  const H = 290;
+  const zero = 115; // the zero line's height
+  const half = 85; // the longest column's length each way
+  // The names are angled up and to the right from under each bar, so the bars stop short of the right edge to leave them room.
+  const room = 80;
+  const slot = (W - 12 - room) / Math.max(1, rows.length);
+  const peak = Math.max(1, ...rows.map((r) => Math.abs(r.pct)));
+  return (
+    <Centre>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} style={{ ...SVG_STYLE, overflow: "visible" }}>
+        <line x1="6" x2={W - 6 - room} y1={zero} y2={zero} stroke="currentColor" strokeOpacity="0.35" />
+        {rows.map((r, i) => {
+          const x = 6 + i * slot + slot * 0.2;
+          const w = slot * 0.6;
+          const h = Math.max((Math.abs(r.pct) / peak) * half, 1);
+          const up = r.pct >= 0;
+          return (
+            <g key={r.label + i}>
+              <rect x={x} y={up ? zero - h : zero} width={w} height={h} rx="2" fill={up ? TONE_COLOR.ok : TONE_COLOR.bad}>
+                <title>{r.tip}</title>
+              </rect>
+              <text x={x + w / 2} y={up ? zero - h - 4 : zero + h + 11} textAnchor="middle" fontSize="9" fill="currentColor">{`${r.pct > 0 ? "+" : ""}${r.pct.toFixed(1)}%`}</text>
+              <text
+                x={x + w / 2}
+                y={H - 8}
+                textAnchor="start"
+                transform={`rotate(-35 ${x + w / 2 - 3} ${H - 8})`}
+                fontSize="8"
+                fill="currentColor"
+                fillOpacity="0.75"
+              >
+                {r.label.length > 16 ? `${r.label.slice(0, 15)}…` : r.label}
+              </text>
+            </g>
+          );
+        })}
       </svg>
     </Centre>
   );

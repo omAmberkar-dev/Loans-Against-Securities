@@ -98,7 +98,7 @@ export function LoanExposureDashboard() {
         />
       </div>
       <div className="report-grid3">
-        <Panel title="Exposure by LTV band" subtitle="Outstanding in each band of loan-to-value">
+        <Panel title="Outstanding by LTV Band" subtitle="Total outstanding per loan-to-value range · click a bar">
           {bands.length ? (
             <ColumnChart
               aria="Outstanding exposure by LTV band"
@@ -109,7 +109,7 @@ export function LoanExposureDashboard() {
             <p className="muted oa-empty">No valued facility with an outstanding balance.</p>
           )}
         </Panel>
-        <Panel title="Borrower share" subtitle="Top five borrowers by outstanding principal">
+        <Panel title="Outstanding by BP" subtitle="Top five business partners' share of active principal · click a slice">
           {borrowerParts.length ? (
             <DonutChart
               parts={borrowerParts}
@@ -122,7 +122,7 @@ export function LoanExposureDashboard() {
             <p className="muted oa-empty">No active loan to show.</p>
           )}
         </Panel>
-        <Panel title="Facilities by outstanding" subtitle="How many facilities fall in each outstanding size (₹ lakh)">
+        <Panel title="Outstanding by Facility Size" subtitle="Number of facilities per outstanding band (₹ lakh) · click a bar">
           {facilities.length ? (
             <Histogram
               values={facilities.map((f) => f.outstanding / 1e5)}
