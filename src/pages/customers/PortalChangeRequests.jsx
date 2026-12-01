@@ -81,7 +81,7 @@ export function PortalChangeRequests() {
       kind: "change",
       raw: c,
       mine: !!roleFor(c),
-      name: c.customer_name || "Name not sent by the portal",
+      name: c.customer_name || nameOfPartner(c.customer_no) || "Name not sent by the portal",
       type: "Portal change",
       what: (c.changed_fields || []).map(fieldLabel).join(", "),
       contact: c.customer_email || "",

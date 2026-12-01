@@ -17,6 +17,7 @@ import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { remarks } from "../../forms/fields.js";
+import { securityTickers } from "../../forms/collateralMaster.js";
 import { date } from "../../utils/format.js";
 import { SANC_STAGE, SANC_STAGE_NEXT, SIGNED_PDF_MAX, agreementExpiry, agreementId, awaitingAgreement, sancStageLabel } from "../../utils/sanctionAgreement.js";
 import { details, section } from "./detailsGrid.jsx";
@@ -87,10 +88,12 @@ export function DossierPane({ p }) {
       getPartnerDocuments(p.partner).catch(() => null),
       // A portal customer's uploads live on the portal, not in SAP DMS, so they are read from the application.
       portalId ? getPortalApplication(portalId).then((a) => a?.documents || []).catch(() => []) : [],
+      // FSDB's tickers of the collateral's ISINs, so the Ticker column is filled as on the memo (empty when FSDB cannot say).
+      (p.collateralLines || []).length ? securityTickers(p.collateralLines).catch(() => new Map()) : new Map(),
     ])
-      .then(([customer, documents, portalDocuments]) => {
+      .then(([customer, documents, portalDocuments, tickers]) => {
         if (!live) return;
-        const m = dossierOf(p, { productName, today: todayIso(), customer, documents, portalDocuments, approval: { by: user?.username || "", on: "" } });
+        const m = dossierOf(p, { productName, today: todayIso(), customer, documents, portalDocuments, tickers, approval: { by: user?.username || "", on: "" } });
         url = URL.createObjectURL(new Blob([sanctionDossierPdf(m)], { type: "application/pdf" }));
         setFile({ url, name: dossierFileName(p) });
       });

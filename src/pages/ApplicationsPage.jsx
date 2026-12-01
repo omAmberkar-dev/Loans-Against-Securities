@@ -28,7 +28,7 @@ import { date, isZero, money, num, pctText } from "../utils/format.js";
 import { CompanyCode } from "../components/SapName.jsx";
 import { applicationId } from "../utils/display.js";
 import { Skeleton } from "../components/Skeleton.jsx";
-import { PortalBadge, originOf, usePortalOrigins } from "../modals/details/portalOrigin.jsx";
+import { originOf, usePortalOrigins } from "../modals/details/portalOrigin.jsx";
 import { SancStageBadge } from "../modals/details/agreement.jsx";
 import { SANC_STAGE_NEXT, awaitingAgreement, sancStageLabel } from "../utils/sanctionAgreement.js";
 /*
@@ -49,8 +49,8 @@ export function ApplicationsPage() {
   const sourceCol = {
     key: "RecordSource",
     label: "Source",
-    render: (r) => (originOf(origins, prop(r)) ? <PortalBadge /> : "LAS"),
-    export: (r) => (originOf(origins, prop(r)) ? "Portal" : "LAS"),
+    render: (r) => (originOf(origins, prop(r)) ? "CSS" : "LAS"),
+    export: (r) => (originOf(origins, prop(r)) ? "CSS" : "LAS"),
   };
   const listCols = [...sanctionCols.slice(0, -1), sourceCol, sanctionCols[sanctionCols.length - 1]];
   /* Collateral pledging (human, 2026-11-03): the checker's Pending lists only an application

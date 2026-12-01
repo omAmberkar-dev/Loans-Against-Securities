@@ -13,6 +13,8 @@ import {
   ReceiptText,
   HandCoins,
   ListChecks,
+  Gauge,
+  ShieldCheck,
 } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -22,6 +24,8 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { compact, date, dateTime, num } from "../utils/format.js";
 import { facilityNoCol } from "../tables/facilityNo.jsx";
 import { DpdAgeingReport } from "./reports/DpdAgeingReport.jsx";
+import { CollateralDashboard } from "./reports/CollateralDashboard.jsx";
+import { LoanExposureDashboard } from "./reports/LoanExposureDashboard.jsx";
 import { StatementOfAccount } from "./reports/StatementOfAccount.jsx";
 import { applicationId } from "../utils/display.js";
 import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
@@ -616,6 +620,10 @@ const REPORTS = [
   { id: "receipt-list", title: "Receipt List", description: "View every receipt recorded and its approval status.", icon: ReceiptText, tone: "blue", Screen: ReceiptListReport },
   { id: "collection-list", title: "Collection List", description: "View the money collected and what is left to allocate.", icon: HandCoins, tone: "green", Screen: CollectionListReport },
   { id: "allocation-list", title: "Allocation List", description: "View which receipt paid which due, line by line.", icon: ListChecks, tone: "amber", Screen: AllocationListReport },
+  // Where the book is exposed, from the figures the Overview already holds (human, 2026-11-30).
+  { id: "loan-exposure", title: "Loan Exposure Dashboard", description: "See outstanding, collateral cover, LTV bands and borrower concentration at a glance.", icon: Gauge, tone: "amber", Screen: LoanExposureDashboard },
+  // Pledged securities, their value, LTV and cover by facility (human, 2026-11-30).
+  { id: "collateral-dashboard", title: "Collateral Dashboard", description: "Track pledged securities, collateral value and cover against exposure.", icon: ShieldCheck, tone: "green", Screen: CollateralDashboard },
   // Limit monitoring left the tiles for its own sidebar page (human, 2026-11-04: LimitMonitoringPage.jsx).
 ];
 /* The Reports & audit page: the tiles, or the report the URL names with its breadcrumb. */

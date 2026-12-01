@@ -38,7 +38,7 @@ const pctOf = (share) => (share > 0 && share < 0.005 ? "<1%" : `${(share * 100).
 
 /* One row per item: its label, a bar made of segments (each { v, tone }) on a shared scale, and the figure at the end.
    `max`: the end of the scale (the largest row when not given). */
-function BarRows({ rows, max, label, segs, right, tip, aria, onRow }) {
+export function BarRows({ rows, max, label, segs, right, tip, aria, onRow }) {
   const top = max || Math.max(1, ...rows.map((r) => segs(r).reduce((s, x) => s + x.v, 0)));
   return (
     <ol className="op-rows" aria-label={aria}>

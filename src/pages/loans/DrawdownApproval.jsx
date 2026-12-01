@@ -9,6 +9,7 @@
  * the same view from the List of Drawdowns (its Drawdown Request ID link), read-only: no
  * decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
  */
+import { heading } from "../../modals/details/detailsGrid.jsx";
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
@@ -90,7 +91,7 @@ const Item = ({ label, children }) => (
 );
 const Card = ({ title, children }) => (
   <section className="detail-section">
-    <h3>{title}</h3>
+    <h3>{heading(title)}</h3>
     <dl className="details-grid">{children}</dl>
   </section>
 );
@@ -207,7 +208,7 @@ function DrawdownApprovalBody({ d, canDecide, checker, live }) {
         }
         fees={
         <section className="detail-section dd-fees">
-          <h3>Fees &amp; Charges</h3>
+          <h3>{heading("Fees & Charges")}</h3>
           <div className="detail-section-body">
             {fees.length ? (
               <FeeSummary fees={fees} compact highlightTotals defaultDate={d.startDate} />

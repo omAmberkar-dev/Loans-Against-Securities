@@ -9,6 +9,17 @@ const open = [];
 let bodyOverflow = "";
 /* The dialog widths a Modal takes by name (wide="…"). */
 const KINDS = ["full", "review", "preview", "form", "narrow", "compact", "deal", "memo"];
+/* Every banded dialog's heading carries a picture, as the application and sanction pop-ups' do
+   (human, 2026-11-30): the one a caller names, else the one its title suggests. */
+const ART_BY_TITLE = [
+  [/customer|partner|onboard|vendor|key individual|missing/i, "customers"],
+  [/collateral|security|securities|pledg|sale|sell/i, "collateral"],
+  [/drawdown/i, "drawdown"],
+  [/receipt|payment|prepayment|refund|invoice|allocat|journal|fi document|margin/i, "wallet"],
+  [/report|limit|dpd|ageing|analytic|column|layout|filter/i, "analytics"],
+  [/facility|deal|bank|loan|closure/i, "bank"],
+];
+const artFor = (title) => ART_BY_TITLE.find(([re]) => re.test(title || ""))?.[1] || "approval";
 /*
  * Every dialog is drawn at the end of <body> (a portal), not where it is declared. A dialog
  * opened from inside another one (the Sanction / Drawdown Memo from an application's footer)
@@ -19,6 +30,7 @@ const KINDS = ["full", "review", "preview", "form", "narrow", "compact", "deal",
 /* `band`: the blue header band (white type), for the workflow dialogs — an application,
    a customer, a form. The small outcome and confirmation dialogs pass band={false}. */
 export function Modal({ title, subtitle, onClose, children, wide = false, band = true, art, className = "" }) {
+  if (band && !art) art = artFor(title);
   const ref = useRef();
   const opener = useRef(document.activeElement);
   const close = useRef(onClose);

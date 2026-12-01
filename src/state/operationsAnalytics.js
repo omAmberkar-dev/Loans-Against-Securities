@@ -55,6 +55,7 @@ export function ltvBands(facilities) {
       band: b.band,
       tone: b.tone,
       accounts: mine.length,
+      facilities: mine,
       exposure: money2(exposure),
       avgLtv: value ? Math.round((exposure / value) * 1000) / 10 : 0,
     };
