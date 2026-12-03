@@ -31,8 +31,11 @@ function fakeSap({ fail } = {}) {
     if (fail?.(method, path)) return fail(method, path);
     if (method === "GET") return rows.has(idOf(path)) ? { status: 200, body: rows.get(idOf(path)) } : { status: 404, body: {} };
     if (method === "POST") {
-      rows.set(body.closure_req_id, { ...body, "@odata.etag": `W/"${++etag}"` });
-      return { status: 201, body: rows.get(body.closure_req_id) };
+      // SAP numbers a new closure request itself (early numbering): a supplied id is refused, as SAP dumps.
+      if (body.closure_req_id) return { status: 500, body: { error: { message: "ABAP Runtime error RAISE_SHORTDUMP" } } };
+      const id = `CL-${String(rows.size + 1).padStart(8, "0")}`;
+      rows.set(id, { ...body, closure_req_id: id, "@odata.etag": `W/"${++etag}"` });
+      return { status: 201, body: rows.get(id) };
     }
     if (method === "PATCH") {
       const id = idOf(path);
@@ -47,14 +50,16 @@ function fakeSap({ fail } = {}) {
 
 test("a request is written to T049 and reads back as the file store gave it", async () => {
   const sap = fakeSap();
-  await saveClosureRequestsToSap(service, { requests: [{ ...NEW }] }, sap);
-  const row = sap.rows.get("CR-AB12CD34");
+  const data = { requests: [{ ...NEW }] };
+  await saveClosureRequestsToSap(service, data, sap);
+  assert.equal(data.requests[0].id, "CL-00000001", "the request takes the number SAP drew");
+  const row = sap.rows.get("CL-00000001");
   assert.equal(row.company_code, "1000");
   assert.equal(row.sr_no, "123");
   assert.equal(row.customer_id, "CR1A2B3C4D");
   assert.equal(row.status, "Requested");
   const { requests } = await readClosureRequestsFromSap(service, sap);
-  assert.deepEqual(requests, [{ ...NEW }]);
+  assert.deepEqual(requests, [{ ...NEW, id: "CL-00000001" }]);
 });
 
 test("a declined request keeps who, when and why, and its history gains the Declined entry", async () => {
@@ -90,7 +95,7 @@ test("newest request first", async () => {
   const sap = fakeSap();
   await saveClosureRequestsToSap(service, { requests: [{ ...NEW, id: "CR-OLD00001", requestedAt: "2026-12-01T05:00:00.000Z" }, { ...NEW, id: "CR-NEW00002", requestedAt: "2026-12-03T05:00:00.000Z" }] }, sap);
   const { requests } = await readClosureRequestsFromSap(service, sap);
-  assert.deepEqual(requests.map((r) => r.id), ["CR-NEW00002", "CR-OLD00001"]);
+  assert.deepEqual(requests.map((r) => r.requestedAt), ["2026-12-03T05:00:00.000Z", "2026-12-01T05:00:00.000Z"]);
 });
 
 test("SAP's refusal is a clear error, and an unreachable SAP is a 503", async () => {

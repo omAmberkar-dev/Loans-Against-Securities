@@ -5,7 +5,8 @@
  * CR-XXXXXXXX", so the link lives in SAP, and everything here reads it from the closure.
  */
 export const REQUEST_MARK = "Customer request";
-const MARKED = /^Customer request (CR-[A-Z0-9]{8})\b/;
+// CR-… for a request kept in the file, CL-… once SAP numbers it (ZFS_LAS23).
+const MARKED = /^Customer request ((?:CR|CL)-[A-Z0-9]{8})\b/;
 const text = (v) => String(v ?? "").trim();
 
 /* The Initiate remark for a request (SAP's limit, 200): the mark and the id first, then the customer's own words as far as they fit. */

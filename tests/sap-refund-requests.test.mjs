@@ -59,7 +59,8 @@ function fakeSap({ rows = [], fi = [], held = true } = {}) {
       request: async (_s, method, path, _q, body, headers) => {
         calls.push({ method, path, body, headers });
         if (method === "GET") return held ? { status: 200, body: { "@odata.etag": 'W/"H"' } } : { status: 404, body: {} };
-        return { status: method === "DELETE" ? 204 : 201, body: {} };
+        // SAP numbers a new refund request itself (early numbering): the create answers with the number it drew.
+        return { status: method === "DELETE" ? 204 : 201, body: method === "POST" && path === "LasRefundRequest" ? { refund_req_id: "RF-00000099" } : {} };
       },
     },
   };
@@ -89,6 +90,10 @@ test("a new request is created with its lines; one whose receipts were refunded 
   const data = { requests: [request({ id: "RF-NEW00001" })] };
   await saveRequestsToSap(service, data, deps);
   assert.deepEqual(calls.map((c) => [c.method, c.path.split("(")[0]]), [["GET", "LasRefundRequest"], ["POST", "LasRefundRequest"], ["DELETE", "LasRefundLine"], ["POST", "LasRefundLine"]]);
+  // The create carries no id (SAP would dump); the request takes the number SAP answered with, and its lines are written under it.
+  assert.ok(!("refund_req_id" in calls[1].body));
+  assert.equal(data.requests[0].id, "RF-00000099");
+  assert.equal(calls[3].body.refund_req_id, "RF-00000099");
   const rows = [headOf(request())];
   const held = fakeSap({ rows });
   const read = await readRequestsFromSap(service, held.deps);

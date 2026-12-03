@@ -101,8 +101,14 @@ export async function saveClosureRequestsToSap(service, data, deps = {}) {
     const body = headOf(r);
     const held = await request(service, "GET", requestPath(r.id));
     if (held.status === 404) {
-      const made = await request(service, "POST", REQUEST_SET, "", body);
+      // SAP numbers a closure request itself (early numbering, range ZFS_LAS23, "CL-"): it dumps if the caller supplies the id. So the
+      // request is created without one and LAS adopts the number SAP answers with, in place.
+      const { closure_req_id, ...createBody } = body;
+      const made = await request(service, "POST", REQUEST_SET, "", createBody);
       if (!ok(made)) throw refused(`the loan closure request ${r.id}`, made);
+      const assigned = text(made.body?.closure_req_id);
+      if (!assigned) throw new DomainError(`SAP created loan closure request ${r.id} but did not answer with its number, so it cannot be kept.`, 502);
+      r.id = assigned;
     } else if (ok(held)) {
       const { closure_req_id, ...change } = body;
       const patched = await request(service, "PATCH", requestPath(r.id), "", change, { "If-Match": held.body?.["@odata.etag"] || "*" });
