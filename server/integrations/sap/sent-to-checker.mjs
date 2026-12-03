@@ -14,9 +14,13 @@
  */
 import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
-import { LAS_SANCTION_SET, lasSanctionPath } from "./loan-sanction.mjs";
 import { readAll } from "./security-class.mjs";
 
+/* Not imported from loan-sanction.mjs: that module is part of an import cycle with drawdown.mjs (a cold import of it fails with "Cannot access RETURNED_STATUS before
+   initialization"), which would break this module and its test whenever it is loaded first. */
+const LAS_SANCTION_SET = "LasSanction";
+const quote = (v) => String(v ?? "").replace(/'/g, "''");
+const lasSanctionPath = (companyCode, srNo) => `${LAS_SANCTION_SET}(CompanyCode='${quote(companyCode)}',SrNo='${quote(srNo)}')`;
 const text = (v) => String(v ?? "").trim();
 const ok = (res) => res.status >= 200 && res.status < 300;
 const refused = (what, res) =>
@@ -32,10 +36,13 @@ function splitId(id) {
   return { companyCode: String(id).slice(0, at), srNo: String(id).slice(at + 1) };
 }
 
-/* The filter is not used: SAP stores an empty timestamp as an initial value, so `SentToCheckerAt ne null` is true for every row (found 2026-12-03: all 61
-   applications came back). Only the three columns are read, and a row is "sent" when its SentToCheckerAt really holds a value. */
+/* SAP stores an empty timestamp as an initial value, so `SentToCheckerAt ne null` (and `ne 0001-01-01…`) is true for every row: all 61 applications came
+   back (found 2026-12-03). `gt 2000-01-01T00:00:00Z` is what SAP answers correctly (only the real sends), so SAP does the filtering; the rows are checked again
+   here with isSet, in case a system answers the filter differently. */
+export const SENT_FILTER = "SentToCheckerAt gt 2000-01-01T00:00:00Z";
 export async function readSentIdsFromSap(service, deps = {}) {
-  const rows = await (deps.readAll || readAll)(service, LAS_SANCTION_SET, "$select=CompanyCode,SrNo,SentToCheckerBy,SentToCheckerAt", "applications sent to the checker");
+  const query = `$select=CompanyCode,SrNo,SentToCheckerBy,SentToCheckerAt&$filter=${encodeURIComponent(SENT_FILTER)}`;
+  const rows = await (deps.readAll || readAll)(service, LAS_SANCTION_SET, query, "applications sent to the checker");
   return rows.filter((r) => isSet(r.SentToCheckerAt)).map(idOf);
 }
 

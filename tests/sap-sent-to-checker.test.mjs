@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { idOf, readSentIdsFromSap, writeSentToSap } from "../server/integrations/sap/sent-to-checker.mjs";
+import { SENT_FILTER, idOf, readSentIdsFromSap, writeSentToSap } from "../server/integrations/sap/sent-to-checker.mjs";
 
 /*
  * The maker-to-checker send on the application row (integrations/sap/sent-to-checker.mjs: LasSanction SentToCheckerBy / SentToCheckerAt, T001) against
@@ -41,7 +41,9 @@ test("the ids sent are those whose SentToCheckerAt really holds a value: null, e
   });
   assert.deepEqual(ids, ["9990/10000270", "9990/10000236"]);
   assert.equal(asked.set, "LasSanction");
-  assert.equal(asked.query, "$select=CompanyCode,SrNo,SentToCheckerBy,SentToCheckerAt", "no $filter: SAP treats an empty timestamp as not null");
+  // SAP does the filtering with a date above the year 2000: `ne null` and `ne 0001-01-01` return every row (the empty timestamp is an initial value).
+  assert.equal(decodeURIComponent(asked.query), "$select=CompanyCode,SrNo,SentToCheckerBy,SentToCheckerAt&$filter=SentToCheckerAt gt 2000-01-01T00:00:00Z");
+  assert.equal(SENT_FILTER, "SentToCheckerAt gt 2000-01-01T00:00:00Z");
   assert.equal(idOf({ CompanyCode: "9990", SrNo: "10000270" }), "9990/10000270");
 });
 
