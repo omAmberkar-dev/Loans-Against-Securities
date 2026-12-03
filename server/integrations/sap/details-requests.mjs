@@ -19,8 +19,9 @@
  *   decideDetailsRequest(service, id, { from, to, fields })   moves the request from status `from` to `to`, with `fields` (maker_user, customer_reason ...),
  *                                                PATCHed with the row's ETag (a 412 is read again once); a request no longer in `from` is a 409
  *
- * The history is rebuilt from the columns, as T044 has no history table. The checker's note when sending a forwarded request back to the maker has
- * no column (customer_reason is read by the customer), so it is not kept in SAP.
+ * The history is rebuilt from the columns, as T044 has no history table. The checker's note when sending a forwarded request back to the maker is a
+ * return round of the generic return set (T024, entity type CHANGE_REQ, returned to MAKER, overall remark; sap/returns.mjs), not customer_reason,
+ * which the customer reads. readSendBackRemarks gives the notes still waiting for a maker (open rounds, status 05).
  */
 import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
@@ -56,7 +57,7 @@ export function historyOf(h) {
 }
 
 /* A T044 header and its T045 values → the request the screens use; only the values of the kind's own keys. */
-export function requestOf(h, values = [], names = {}) {
+export function requestOf(h, values = [], names = {}, sendBacks = {}) {
   const kind = KIND_OF[text(h.kind)] || text(h.kind).toLowerCase();
   const status = LAS_STATUS[text(h.status)] || text(h.status);
   const partner = unpadded(h.business_partner);
@@ -70,7 +71,8 @@ export function requestOf(h, values = [], names = {}) {
     status,
     requestedAt: text(h.requested_at),
     remark: ["Declined", "Returned"].includes(status) ? text(h.customer_reason) : "",
-    makerRemark: "",
+    // The checker's note to the maker: the open internal return round of this request (T024, CHANGE_REQ), shown while it waits as Requested.
+    makerRemark: status === "Requested" ? text(sendBacks[text(h.change_req_id)]) : "",
     // Who forwarded it (the checker must be someone else); the screens ignore it.
     forwardedBy: status === "Forwarded" ? text(h.maker_user) : "",
     history: historyOf(h),
@@ -83,7 +85,7 @@ const valuesByRequest = (rows) => {
   return by;
 };
 
-export async function readDetailsRequests(service, { names = {} } = {}, deps = {}) {
+export async function readDetailsRequests(service, { names = {}, sendBacks = {} } = {}, deps = {}) {
   const all = deps.readAll || readAll;
   const kinds = Object.keys(KIND_OF).map((k) => `kind eq '${k}'`).join(" or ");
   const [heads, values] = await Promise.all([
@@ -93,18 +95,25 @@ export async function readDetailsRequests(service, { names = {} } = {}, deps = {
   const by = valuesByRequest(values);
   return heads
     .filter((h) => text(h.status)) // a row the portal has not finished writing has no status yet
-    .map((h) => requestOf(h, by.get(text(h.change_req_id)) || [], names))
+    .map((h) => requestOf(h, by.get(text(h.change_req_id)) || [], names, sendBacks))
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 }
 
-export async function readDetailsRequest(service, id, { names = {} } = {}, deps = {}) {
+export async function readDetailsRequest(service, id, { names = {}, sendBacks = {} } = {}, deps = {}) {
   const res = await (deps.request || sapRequest)(service, "GET", headPath(id));
   if (res.status === 404) return null;
   if (!ok(res)) throw refused(`details request ${id}`, res);
   if (!KIND_OF[text(res.body.kind)]) return null;
   const filter = `$filter=${encodeURIComponent(`change_req_id eq '${quote(id)}'`)}`;
   const values = await (deps.readAll || readAll)(service, VALUE_SET, filter, `details request ${id} values`);
-  return requestOf(res.body, values, names);
+  return requestOf(res.body, values, names, sendBacks);
+}
+
+/* The checker's notes waiting for the maker: the open internal rounds (T024 status 05) of entity type CHANGE_REQ, { [change_req_id]: overall remark }. */
+export async function readSendBackRemarks(returnService, deps = {}) {
+  const filter = `$filter=${encodeURIComponent("entity_type eq 'CHANGE_REQ' and status eq '05'")}`;
+  const rows = await (deps.readAll || readAll)(returnService, "LasReturn", filter, "returns waiting for the maker");
+  return Object.fromEntries(rows.map((r) => [text(r.entity_key), text(r.overall_remark)]));
 }
 
 /* Moves a request from `from` to `to` with `fields`; read again once when the row changed under us (412). Returns the request as it is now. */

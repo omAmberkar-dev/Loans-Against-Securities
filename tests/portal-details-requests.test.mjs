@@ -64,8 +64,40 @@ function fakeSap({ heads = [], values = {}, conflicts = 0, fail } = {}) {
   };
 }
 
-function use({ heads, values, ...rest } = {}) {
+/* The generic return set (T024) as the module uses it: one open round per record, 05 with the maker, 03 resubmitted, 06 withdrawn. */
+function fakeReturns({ failWithdraw = false } = {}) {
+  const rounds = [];
+  const log = [];
+  const isOpen = (r) => ["01", "02", "05"].includes(r.status);
+  return {
+    rounds,
+    log,
+    api: {
+      remarks: async () => Object.fromEntries(rounds.filter((r) => r.status === "05").map((r) => [r.entity_key, r.overall_remark])),
+      open: async (id) => rounds.find((r) => r.entity_key === id && isOpen(r)) || null,
+      create: async (input) => {
+        log.push(["create", input]);
+        if (rounds.some((r) => r.entity_key === input.entityKey && isOpen(r))) throw Object.assign(new Error("That record already has an open return"), { status: 409 });
+        const row = { entity_type: input.entityType, entity_key: input.entityKey, round_no: String(rounds.filter((r) => r.entity_key === input.entityKey).length + 1).padStart(3, "0"), status: input.toRole === "CUSTOMER" ? "02" : "05", overall_remark: input.overallRemark, from: input.fromRole, to: input.toRole, by: input.byUser };
+        rounds.push(row);
+        return row;
+      },
+      resubmit: async (id, round) => {
+        log.push(["resubmit", id, round]);
+        rounds.find((r) => r.entity_key === id && r.round_no === round).status = "03";
+      },
+      withdraw: async (id, round) => {
+        log.push(["withdraw", id, round]);
+        if (failWithdraw) throw new Error("SAP could not be reached");
+        rounds.find((r) => r.entity_key === id && r.round_no === round).status = "06";
+      },
+    },
+  };
+}
+
+function use({ heads, values, failWithdraw, ...rest } = {}) {
   const f = fakeSap({ heads, values, ...rest });
+  const ret = fakeReturns({ failWithdraw });
   const filled = [];
   Object.assign(deps, {
     service: () => ({ key: "lasOnb" }),
@@ -73,8 +105,9 @@ function use({ heads, values, ...rest } = {}) {
     completeDetails: async (partner, kind, vals, by) => (filled.push({ partner, kind, vals, by }), { filled: Object.keys(vals) }),
     now: () => "2026-12-03T10:00:00.000Z",
     sap: f.sap,
+    returns: ret.api,
   });
-  return { ...f, filled };
+  return { ...f, filled, rounds: ret.rounds, returnLog: ret.log };
 }
 
 test("the list: Demat and Bank requests as the screen reads them, newest first, with the customer's name, status words and a history from the columns", async () => {
@@ -150,9 +183,69 @@ test("send back: the maker returns a Requested one to the customer with the reas
   await assert.rejects(() => detailsRequestAction({ username: "Maker1", role: "admin" }, { id: "UR000000003", action: "send_back", remark: "x" }), (e) => e.status === 403 && /different users/.test(e.message), "the maker who forwarded it, even in another case");
   const back = await detailsRequestAction(checker, { id: "UR000000003", action: "send_back", remark: "Check the DP id" });
   assert.equal(back.status, "Requested");
-  assert.equal(back.makerRemark, "Check the DP id", "the answer carries the note; T044 has no column for it");
+  assert.equal(back.makerRemark, "Check the DP id", "the maker reads the note, from the open return round");
   const row = table.get("UR000000003");
   assert.deepEqual([row.status, row.maker_user, row.maker_at, row.customer_reason], ["REQUESTED", "", null, ""], "the forward is withdrawn and the customer-visible reason is untouched");
+});
+
+test("send back by the checker is a return round to the MAKER in the generic return set (T024, CHANGE_REQ), never the customer's reason", async () => {
+  const { rounds, returnLog, table } = use({ heads: [head("UR000000003", { status: "FORWARDED", maker_user: "maker1" })], values: {} });
+  await detailsRequestAction(checker, { id: "UR000000003", action: "send_back", remark: "Check the DP id" });
+  assert.deepEqual(returnLog[0], ["create", { entityType: "CHANGE_REQ", entityKey: "UR000000003", fromRole: "CHECKER", toRole: "MAKER", byUser: "checker1", overallRemark: "Check the DP id" }]);
+  assert.deepEqual([rounds.length, rounds[0].status, rounds[0].round_no], [1, "05", "001"]);
+  assert.equal(table.get("UR000000003").customer_reason, "", "the customer reads customer_reason: the note is not put there");
+  // The note reaches the maker in the list, while the request waits as Requested.
+  const listed = (await listDetailsRequests(maker, "Requested")).find((r) => r.id === "UR000000003");
+  assert.equal(listed.makerRemark, "Check the DP id");
+  // Forwarding it again answers the note: the open round is closed (resubmitted), the note no longer shows, and a later send back is round 002.
+  await detailsRequestAction(maker, { id: "UR000000003", action: "forward" });
+  assert.deepEqual(returnLog.at(-1), ["resubmit", "UR000000003", "001"]);
+  assert.equal(rounds[0].status, "03");
+  assert.equal((await listDetailsRequests(checker, "Forwarded"))[0].makerRemark, "");
+  await detailsRequestAction({ username: "checker2", role: "checker" }, { id: "UR000000003", action: "send_back", remark: "Still wrong" });
+  assert.deepEqual([rounds.length, rounds[1].round_no, rounds[1].status], [2, "002", "05"]);
+});
+
+test("a send back whose move failed is retried without a second round (SAP allows one open round per record)", async () => {
+  const { rounds, returnLog } = use({ heads: [head("UR000000003", { status: "FORWARDED", maker_user: "maker1" })], values: {}, fail: (m) => (m === "PATCH" ? { status: 400, body: { error: { message: "bad value" } } } : null) });
+  await assert.rejects(() => detailsRequestAction(checker, { id: "UR000000003", action: "send_back", remark: "Check the DP id" }), /refused the change/);
+  assert.equal(rounds.length, 1, "the round was written before the move");
+  // The retry: SAP accepts now; the open round is reused, not created again.
+  const sap = fakeSap({ heads: [head("UR000000003", { status: "FORWARDED", maker_user: "maker1" })], values: {} });
+  deps.sap = sap.sap;
+  const r = await detailsRequestAction(checker, { id: "UR000000003", action: "send_back", remark: "Check the DP id" });
+  assert.equal(r.status, "Requested");
+  assert.equal(returnLog.filter((l) => l[0] === "create").length, 1);
+  assert.equal(rounds.length, 1);
+});
+
+test("a request declined, or returned to the customer, while the checker's note is open: the round is withdrawn; a failure doing so is logged and never undoes the decision", async () => {
+  const one = use({ heads: [head("UR000000003", { status: "FORWARDED", maker_user: "maker1" })], values: {} });
+  await detailsRequestAction(checker, { id: "UR000000003", action: "send_back", remark: "Check" });
+  await detailsRequestAction(maker, { id: "UR000000003", action: "decline", remark: "Not needed" });
+  assert.equal(one.rounds[0].status, "06", "declined: the open round is withdrawn");
+  assert.equal(one.table.get("UR000000003").status, "REJECTED");
+
+  const two = use({ heads: [head("UR000000004", { status: "FORWARDED", maker_user: "maker1" })], values: {} });
+  await detailsRequestAction(checker, { id: "UR000000004", action: "send_back", remark: "Check" });
+  await detailsRequestAction(maker, { id: "UR000000004", action: "send_back", remark: "Send the statement" });
+  assert.equal(two.rounds[0].status, "06", "returned to the customer: the open round is withdrawn");
+  assert.equal(two.table.get("UR000000004").status, "RETURNED");
+
+  const three = use({ heads: [head("UR000000005", { status: "FORWARDED", maker_user: "maker1" })], values: {}, failWithdraw: true });
+  await detailsRequestAction(checker, { id: "UR000000005", action: "send_back", remark: "Check" });
+  const logged = [];
+  const keep = console.error;
+  console.error = (...a) => logged.push(a.join(" "));
+  let result;
+  try {
+    result = await detailsRequestAction(maker, { id: "UR000000005", action: "decline", remark: "No" });
+  } finally {
+    console.error = keep;
+  }
+  assert.equal(result.status, "Declined", "the decision stands");
+  assert.equal(three.table.get("UR000000005").status, "REJECTED");
+  assert.equal(logged.some((l) => /PORTAL_DETAILS_ROUND_NOT_CLOSED UR000000005/.test(l)), true);
 });
 
 test("approve: only a checker, not the maker who forwarded it; the record is written first (completeDetails, the checker's name), then T044 is APPLIED", async () => {

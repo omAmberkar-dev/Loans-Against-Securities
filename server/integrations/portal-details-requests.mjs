@@ -10,13 +10,15 @@
  * Maker-checker order: the maker forwards a Requested update to the checker, declines it with a reason, or returns it to the customer (send_back);
  * the checker approves a Forwarded one, the only step that writes the customer's record (the existing completeDetails: only the fields it holds
  * empty, under the checker's own session), declines it with a reason, or sends it back to the maker. The maker who forwarded it cannot approve or
- * send it back. A reason is the customer-visible customer_reason of T044. The values include bank account numbers: they are never logged.
+ * send it back. A reason is the customer-visible customer_reason of T044; the checker's note to the maker is a return round (T024, entity type
+ * CHANGE_REQ). The values include bank account numbers: they are never logged.
  */
 import { DomainError, permissions } from "../services/index.mjs";
 import { READINESS } from "../services/customer-readiness-rules.mjs";
 import { completeDetails } from "./customer-readiness.mjs";
 import { sapService } from "./sap/customer.mjs";
-import { decideDetailsRequest, readDetailsRequest, readDetailsRequests, SAP_STATUS } from "./sap/details-requests.mjs";
+import { decideDetailsRequest, readDetailsRequest, readDetailsRequests, readSendBackRemarks, SAP_STATUS } from "./sap/details-requests.mjs";
+import { createReturn, openRound, resubmitReturn, withdrawReturn } from "./sap/returns.mjs";
 import { readAll } from "./sap/security-class.mjs";
 
 export const STATUS = { requested: "Requested", forwarded: "Forwarded", returned: "Returned", applied: "Applied", declined: "Declined" };
@@ -37,6 +39,14 @@ export const deps = {
   now: () => new Date().toISOString(),
   // The SAP readers the module calls, replaced by the tests ({ readAll, request }); empty: the real ones.
   sap: {},
+  // The checker's note to the maker is a return round of the generic return set (T024, entity type CHANGE_REQ, returned to MAKER).
+  returns: {
+    remarks: () => readSendBackRemarks(sapService("lasReturn")),
+    open: (id) => openRound(sapService("lasReturn"), "CHANGE_REQ", id),
+    create: (input) => createReturn(sapService("lasReturn"), input),
+    resubmit: (id, round) => resubmitReturn(sapService("lasReturn"), "CHANGE_REQ", id, round),
+    withdraw: (id, round) => withdrawReturn(sapService("lasReturn"), "CHANGE_REQ", id, round),
+  },
 };
 
 /* A request as the maker's screen reads it (values included: the checker applies them). */
@@ -61,7 +71,9 @@ export async function listDetailsRequests(user, status = "all") {
   if (!canView(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: you cannot see customers' details updates.`, 403);
   const want = text(status) || "all";
   if (want !== "all" && !Object.values(STATUS).includes(want)) throw new DomainError("status: Requested, Forwarded, Returned, Applied, Declined or all.");
-  const requests = await readDetailsRequests(deps.service(), { names: await deps.names() }, deps.sap);
+  // The notes waiting for a maker are context for the list: a failure reading them does not hide the requests.
+  const sendBacks = await deps.returns.remarks().catch(() => ({}));
+  const requests = await readDetailsRequests(deps.service(), { names: await deps.names(), sendBacks }, deps.sap);
   return requests.filter((r) => want === "all" || r.status === want).map(makerRequestOf);
 }
 
@@ -77,14 +89,30 @@ export async function detailsRequestAction(user, b) {
   const service = deps.service();
   const decide = (rid, spec) => decideDetailsRequest(service, rid, spec, deps.sap);
   const at = deps.now();
-  const snapshot = async (names = {}) => {
-    const r = await readDetailsRequest(service, id, { names }, deps.sap);
+  const snapshot = async (extra = {}) => {
+    const r = await readDetailsRequest(service, id, extra, deps.sap);
     if (!r) throw new DomainError("That details update request no longer exists.", 404);
     return r;
   };
   const notWaiting = (r, want) => new DomainError(`Details update ${r.id} is ${r.status}, not ${want.toLowerCase()}. Refresh the list.`, 409);
   // The customer's name is only for the answer: a failure reading it does not undo or hide what was just done.
-  const done = async () => makerRequestOf(await snapshot(await deps.names().catch(() => ({}))));
+  const done = async () =>
+    makerRequestOf(await snapshot({ names: await deps.names().catch(() => ({})), sendBacks: await deps.returns.remarks().catch(() => ({})) }));
+  // An internal round (the checker's note to the maker) still open on this request: { round_no, ... }, or null.
+  const internalRound = async () => {
+    const open = await deps.returns.open(id);
+    return open && String(open.status) === "05" ? open : null;
+  };
+  // The request left the maker's queue for good (declined, or returned to the customer): the open internal round is withdrawn. Best effort, never
+  // undoing what was just decided; a failure is logged (no values) and the round can be withdrawn later.
+  const closeInternalRound = async () => {
+    try {
+      const open = await internalRound();
+      if (open) await deps.returns.withdraw(id, open.round_no);
+    } catch (e) {
+      console.error(`PORTAL_DETAILS_ROUND_NOT_CLOSED ${id}: ${e.message}`);
+    }
+  };
   const makerFields = { maker_user: user?.username, maker_at: at };
   const checkerFields = { checker_user: user?.username, checker_at: at };
 
@@ -92,6 +120,9 @@ export async function detailsRequestAction(user, b) {
     if (!isMaker) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards a customer's details update to the checker.`, 403);
     const r = await snapshot();
     if (r.status !== STATUS.requested) throw notWaiting(r, STATUS.requested);
+    // Forwarding answers the checker's note: its open round is closed (resubmitted) first, so the next send back is a new round.
+    const waiting = await internalRound();
+    if (waiting) await deps.returns.resubmit(id, waiting.round_no);
     await decide(id, { from: SAP_STATUS.requested, to: SAP_STATUS.forwarded, fields: makerFields });
     return done();
   }
@@ -105,6 +136,7 @@ export async function detailsRequestAction(user, b) {
     if (![STATUS.requested, STATUS.forwarded].includes(r.status)) throw notWaiting(r, STATUS.forwarded);
     const from = r.status === STATUS.requested ? SAP_STATUS.requested : SAP_STATUS.forwarded;
     await decide(id, { from, to: SAP_STATUS.rejected, fields: { customer_reason: remark, ...(from === SAP_STATUS.requested ? makerFields : checkerFields) } });
+    await closeInternalRound();
     return done();
   }
 
@@ -116,13 +148,18 @@ export async function detailsRequestAction(user, b) {
     if (r.status === STATUS.forwarded) {
       if (!isChecker) throw new DomainError("Only the checker sends a forwarded request back to the maker.", 403);
       if (sameUser(r.forwardedBy, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
-      // T044 has no column for the checker's note to the maker (customer_reason is read by the customer), so only the move is kept.
+      // The note is a return round to the MAKER in the generic return set (T024, CHANGE_REQ), never customer_reason (the customer reads that). SAP allows
+      // one open round per record, so a round already open (an earlier send back whose move failed) is reused.
+      if (!(await internalRound())) {
+        await deps.returns.create({ entityType: "CHANGE_REQ", entityKey: id, fromRole: "CHECKER", toRole: "MAKER", byUser: user.username, overallRemark: remark });
+      }
       await decide(id, { from: SAP_STATUS.forwarded, to: SAP_STATUS.requested, fields: { maker_user: "", maker_at: null } });
-      return { ...(await done()), makerRemark: remark };
+      return done();
     }
     if (r.status === STATUS.requested) {
       if (!isMaker) throw new DomainError("Only the maker sends a request back to the customer.", 403);
       await decide(id, { from: SAP_STATUS.requested, to: SAP_STATUS.returned, fields: { customer_reason: remark, ...makerFields } });
+      await closeInternalRound();
       return done();
     }
     throw notWaiting(r, STATUS.requested);
