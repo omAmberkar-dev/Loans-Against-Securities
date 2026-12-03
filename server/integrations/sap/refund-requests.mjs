@@ -27,7 +27,8 @@ const quote = (v) => String(v ?? "").replace(/'/g, "''");
 const pad = (n, width = 3) => String(n).padStart(width, "0");
 const ok = (res) => res.status >= 200 && res.status < 300;
 const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(text(v)) ? text(v).slice(0, 10) : null);
-const money = (v) => String(Math.round((Number(v) || 0) * 100) / 100);
+/* A decimal goes to SAP as a JSON number: a quoted "1685.53" is refused (Edm.Decimal), found by the first live write, 2026-12-03. */
+const money = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const requestPath = (id) => `${REQUEST_SET}(refund_req_id='${quote(id)}')`;
 const lineKey = (id, no) => `${LINE_SET}(refund_req_id='${quote(id)}',line_no='${pad(no)}')`;
 const fiKey = (id, seq) => `${FIDOC_SET}(refund_req_id='${quote(id)}',seq='${pad(seq)}')`;

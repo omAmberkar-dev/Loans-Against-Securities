@@ -27,7 +27,7 @@ const request = (extra = {}) => ({
 test("a request goes to the T054 row and back unchanged: amounts, history, receipts in full and the portal's own fields", () => {
   const r = request({ source: "portal", note: "Please refund", portalId: "84", doneReceipts: ["9990-123"] });
   const row = headOf(r);
-  assert.deepEqual([row.refund_req_id, row.company_code, row.as_of, row.business_partner, row.customer_id, row.amount, row.status, row.requested_by, row.done], ["RF-E1A28233", "9990", "2026-11-20", "10000201", "", "1500.5", "Pending", "maker1", false]);
+  assert.deepEqual([row.refund_req_id, row.company_code, row.as_of, row.business_partner, row.customer_id, row.amount, row.status, row.requested_by, row.done], ["RF-E1A28233", "9990", "2026-11-20", "10000201", "", 1500.5, "Pending", "maker1", false]);
   assert.deepEqual(requestOf(row), r);
 });
 
@@ -46,7 +46,7 @@ test("T055 lines: the receipt's paise are rupees, the serial is 8 digits, a refu
   const [line] = lineRowsOf(request({ doneReceipts: ["9990-123"] }));
   assert.deepEqual(
     [line.line_no, line.receipt_sr_no, line.receipt_amount, line.kept_for_dues, line.refund_amount, line.sanction_no, line.done],
-    ["001", "00000123", "2500", "100", "1500.5", "S-1", true],
+    ["001", "00000123", 2500, 100, 1500.5, "S-1", true],
   );
 });
 
