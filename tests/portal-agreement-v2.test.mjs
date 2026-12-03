@@ -1,33 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, createHmac, randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
 /*
- * LAS Central's side of the agreement contract v2 (docs/LAS-AGREEMENT-INTEGRATION.md of the portal): the
- * "agreement sent" notice and its retries, the inbound ledger, and the checks on the portal's events that
- * come before SAP is read. Config is read at import, so the environment is set first.
+ * LAS Central's side of the agreement contract v2 (docs/LAS-AGREEMENT-INTEGRATION.md of the portal) once the agreements moved to SAP (AGENTS.md; the
+ * file data/portal-agreements.json and its replay ledger, OTP-proof ledger and HTTP notice queue are gone): the agreement id, the tenure, the integration
+ * key, the signing evidence and renewals read from T047/T048, and the "agreement sent" event written to T030. SAP is a double; no SAP is called.
  */
-process.env.PORTAL_API_URL = "http://portal.test";
-process.env.LAS_CALLBACK_SECRET = "callback-secret";
 process.env.LAS_CENTRAL_INTEGRATION_KEY = "int-key";
-process.env.PORTAL_AGREEMENT_STORE = path.join(mkdtempSync(path.join(tmpdir(), "las-agreements-")), "portal-agreements.json");
 
-const notice = await import("../server/integrations/portal-agreement-notice.mjs");
-const { readStore, updateStore } = await import("../server/workspace/portal-agreement-store.mjs");
-const { ingestEvent, AgreementError, tenureOf } = await import("../server/integrations/portal-agreements.mjs");
+const { tenureOf } = await import("../server/integrations/portal-agreements.mjs");
 const { agreementId, parseAgreementId } = await import("../src/utils/sanctionAgreement.js");
 const { requireIntegrationKey } = await import("../server/middleware/portal-key.mjs");
-
-const reset = () =>
-  updateStore((s) => {
-    s.notices = [];
-    s.events = {};
-    s.otpProofs = {};
-  });
-const reply = (status, body = {}) => async () => ({ status, json: async () => body });
+const { readAgreementRecords, readRenewal, renewalOf } = await import("../server/integrations/sap/agreement-store.mjs");
+const { findSentEvent, postSentEvent, sentKey } = await import("../server/integrations/sap/agreement-sent-event.mjs");
+const notice = await import("../server/integrations/portal-agreement-notice.mjs");
 
 test("the agreement id is URL-safe and parses back; the old slash form still parses", () => {
   assert.equal(agreementId("1000", "00055", 2), "1000-55-2");
@@ -49,136 +35,71 @@ test("X-Integration-Key: right passes, wrong is 401", () => {
   assert.throws(() => requireIntegrationKey({ headers: {} }), { status: 401 });
 });
 
-test("the sent notice is HMAC-signed over the exact body and delivered on 2xx", async () => {
-  await reset();
+test("the signing evidence and the renewals are read from T047 and T048 as the file store's two maps gave them", async () => {
+  const rows = {
+    LasAgreementSigning: [{ agreement_id: "1000-55-1", signed_at: "2026-11-18T12:39:00.863Z" }],
+    LasAgreementRenewal: [
+      { agreement_id: "1000-55-1", state: "requested", requested_at: "2026-12-01T05:00:00Z", note: "please renew", withdrawn_at: null },
+      { agreement_id: "1000-56-1", state: "requested", requested_at: "2026-12-01T05:00:00Z", note: "", withdrawn_at: "2026-12-02T05:00:00Z" },
+      { agreement_id: "1000-57-1", state: "done", requested_at: "", note: "", withdrawn_at: "" },
+    ],
+  };
+  const out = await readAgreementRecords({ key: "lasAgr" }, { readAll: async (_s, set) => rows[set] });
+  assert.deepEqual(out.agreements, { "1000-55-1": { signedAt: "2026-11-18T12:39:00.863Z" } });
+  assert.equal(out.renewals["1000-55-1"].state, "requested");
+  assert.equal(out.renewals["1000-55-1"].note, "please renew");
+  assert.equal(out.renewals["1000-56-1"].state, "none", "a withdrawn request is no longer open");
+  assert.equal(out.renewals["1000-57-1"].state, "none", "any other state is not an open request");
+  assert.equal(renewalOf(null), null);
+});
+
+test("one renewal is read by its key; a missing one is null; SAP trouble is an error", async () => {
+  const hit = await readRenewal({ key: "lasAgr" }, "1000-55-1", { request: async (_s, m, path) => ({ status: 200, body: { agreement_id: "1000-55-1", state: "requested", requested_at: "x", note: "n" }, path }) });
+  assert.equal(hit.state, "requested");
+  assert.equal(await readRenewal({ key: "lasAgr" }, "1000-99-1", { request: async () => ({ status: 404, body: {} }) }), null);
+  await assert.rejects(() => readRenewal({ key: "lasAgr" }, "1000-55-1", { request: async () => ({ status: 502, body: {} }) }), (e) => e.status === 503);
+});
+
+test("the agreement-sent event is one T030 row, written once; one already there is the delivery", async () => {
   const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push({ url, init });
-    return { status: 200, json: async () => ({ accepted: true }) };
-  };
-  await notice.queueSentNotice({ customerId: "7", agreementId: "1000-55-1", version: 1 }, { send: false });
-  const out = await notice.flushNotices({ fetchImpl });
-  assert.deepEqual(out, { delivered: 1, retrying: 0, dead: 0 });
-  const { url, init } = calls[0];
-  assert.equal(url, "http://portal.test/integrations/las/events");
-  assert.equal(init.headers["X-LAS-Signature"], `sha256=${createHmac("sha256", "callback-secret").update(init.body).digest("hex")}`);
-  const body = JSON.parse(init.body);
-  assert.equal(body.event_type, "las.agreement.sent.v1");
-  assert.equal(body.customer_id, 7);
-  assert.equal(body.agreement_id, "1000-55-1");
-  assert.equal(body.source_system, "LAS-Central");
-  assert.match(body.event_id, /^[0-9a-f-]{36}$/);
-  assert.equal(notice.noticeStatus("1000-55-1").state, "delivered");
+  const none = { readAll: async () => [], request: async (_s, m, p, _q, body) => (calls.push({ m, p, body }), { status: 201, body: {} }), now: () => "2026-12-03T10:00:00.000Z" };
+  const out = await postSentEvent({ key: "lasCore" }, { customerId: "7", agreementId: "1000-55-1", version: 1, reissue: false }, none);
+  assert.deepEqual(out, { state: "delivered", at: "2026-12-03T10:00:00.000Z" });
+  assert.equal(calls.length, 1);
+  const body = calls[0].body;
+  assert.equal(calls[0].p, "LasEvent");
+  assert.equal(body.source_key, "AGREEMENT|1000-55-1|1|SENT");
+  assert.deepEqual([body.target_app, body.obj_type, body.obj_key, body.action, body.round_no], ["PORTAL", "AGREEMENT", "1000-55-1", "agreement.sent", 1]);
+  assert.deepEqual(JSON.parse(body.after_json), { customer_id: "7", agreement_id: "1000-55-1", version: 1, reissue: false });
+  assert.equal(sentKey("1000-55-1", 2), "AGREEMENT|1000-55-1|2|SENT", "a reissue is a new version, so a new key");
+
+  const posted = [];
+  const held = { readAll: async () => [{ event_at: "2026-12-02T09:00:00Z" }], request: async () => (posted.push(1), { status: 201, body: {} }) };
+  assert.deepEqual(await postSentEvent({ key: "lasCore" }, { customerId: "7", agreementId: "1000-55-1", version: 1 }, held), { state: "delivered", duplicate: true, at: "2026-12-02T09:00:00Z" });
+  assert.equal(posted.length, 0, "nothing is written twice");
+  assert.ok(await findSentEvent({ key: "lasCore" }, "1000-55-1", 1, held));
 });
 
-test("a notice for an agreement already queued is not queued twice", async () => {
-  await reset();
-  const a = await notice.queueSentNotice({ customerId: "7", agreementId: "1000-56-1", version: 1 }, { send: false });
-  const b = await notice.queueSentNotice({ customerId: "7", agreementId: "1000-56-1", version: 1 }, { send: false });
-  assert.equal(a.eventId, b.eventId);
-  assert.equal(readStore().notices.length, 1);
+test("SAP refusing the event is a clear error, an unreachable SAP a 503", async () => {
+  const refuse = { readAll: async () => [], request: async () => ({ status: 400, body: { error: { message: "bad value" } } }) };
+  await assert.rejects(() => postSentEvent({ key: "lasCore" }, { customerId: "7", agreementId: "1000-55-1", version: 1 }, refuse), /refused the agreement-sent event of 1000-55-1: bad value/);
+  const down = { readAll: async () => [], request: async () => ({ status: 502, body: {} }) };
+  await assert.rejects(() => postSentEvent({ key: "lasCore" }, { customerId: "7", agreementId: "1000-55-1", version: 1 }, down), (e) => e.status === 503);
 });
 
-test("customer_not_ready is retried with the same bytes; a 422 is dead at once", async () => {
-  await reset();
-  const bodies = [];
-  const answers = [reply(409, { code: "customer_not_ready" }), reply(200, { accepted: true })];
-  const fetchImpl = (url, init) => {
-    bodies.push(init.body);
-    return answers.shift()();
-  };
-  let t = Date.now();
-  await notice.queueSentNotice({ customerId: "7", agreementId: "1000-57-1", version: 1 }, { send: false, now: t });
-  assert.deepEqual(await notice.flushNotices({ fetchImpl, now: () => t }), { delivered: 0, retrying: 1, dead: 0 });
-  // Not due yet: nothing is sent.
-  assert.deepEqual(await notice.flushNotices({ fetchImpl, now: () => t + 1000 }), { delivered: 0, retrying: 0, dead: 0 });
-  t += 3000; // 2^1 s after the first failure
-  assert.deepEqual(await notice.flushNotices({ fetchImpl, now: () => t }), { delivered: 1, retrying: 0, dead: 0 });
-  assert.equal(bodies.length, 2);
-  assert.equal(bodies[0], bodies[1], "the same bytes each time");
+test("the notice never throws (an Approve does not fail for the portal), reports its state, and Resend writes only what is missing", async () => {
+  const fine = await notice.queueSentNotice({ customerId: "7", agreementId: "1000-55-1", version: 1 }, { post: async () => ({ state: "delivered", at: "t" }), service: () => ({}) });
+  assert.deepEqual(fine, { state: "delivered", at: "t" });
+  const failed = await notice.queueSentNotice({ customerId: "7", agreementId: "1000-55-1", version: 1 }, { post: async () => { throw new Error("SAP is down"); }, service: () => ({}) });
+  assert.deepEqual(failed, { state: "failed", lastError: "SAP is down" });
 
-  await notice.queueSentNotice({ customerId: "9", agreementId: "1000-58-1", version: 1 }, { send: false, now: t });
-  const dead = await notice.flushNotices({ fetchImpl: reply(422, { code: "invalid_event" }), now: () => t });
-  assert.equal(dead.dead, 1);
-  assert.equal(notice.noticeStatus("1000-58-1").state, "dead");
-  // Sent again by hand: a new notice that goes.
-  await notice.resendNotice("1000-58-1", { send: false, now: t });
-  assert.deepEqual(await notice.flushNotices({ fetchImpl: reply(200), now: () => t }), { delivered: 1, retrying: 0, dead: 0 });
-});
+  assert.equal(await notice.noticeStatus("nonsense"), null);
+  assert.equal(await notice.noticeStatus("1000-55-1", { find: async () => null, service: () => ({}) }), null);
+  assert.deepEqual(await notice.noticeStatus("1000-55-1", { find: async () => ({ event_at: "t" }), service: () => ({}) }), { state: "delivered", attempts: 1, lastError: "", at: "t" });
 
-test("retry rules: ordering and server trouble retry, other 4xx are final, attempts are capped", () => {
-  assert.equal(notice.retryable(409, "customer_not_ready"), true);
-  assert.equal(notice.retryable(409, "something_else"), false);
-  for (const s of [0, 401, 408, 429, 500, 503]) assert.equal(notice.retryable(s, ""), true, String(s));
-  for (const s of [400, 404, 422]) assert.equal(notice.retryable(s, ""), false, String(s));
-  assert.equal(notice.backoffSeconds(1), 2);
-  assert.equal(notice.backoffSeconds(5), 32);
-  assert.equal(notice.backoffSeconds(15), 900);
-});
-
-test("a notice whose send died mid-way is taken up again once its lease ends", async () => {
-  await reset();
-  const t = Date.now();
-  await notice.queueSentNotice({ customerId: "7", agreementId: "1000-59-1", version: 1 }, { send: false, now: t });
-  await updateStore((s) => {
-    s.notices[0].state = "sending";
-    s.notices[0].lockedUntil = new Date(t + 60000).toISOString();
-  });
-  assert.equal((await notice.flushNotices({ fetchImpl: reply(200), now: () => t + 1000 })).delivered, 0, "leased: left alone");
-  assert.equal((await notice.flushNotices({ fetchImpl: reply(200), now: () => t + 61000 })).delivered, 1, "lease over: sent");
-});
-
-/* ---- inbound events: what is refused before SAP is read ---- */
-const pdf = Buffer.from("%PDF-1.4\nsigned\n%%EOF");
-const sha = (b) => createHash("sha256").update(b).digest("hex");
-const signed = (over = {}) => ({
-  contract_version: "1.0",
-  event_id: randomUUID(),
-  event_type: "portal.agreement.signed.v1",
-  occurred_at: "2026-11-18T10:00:00Z",
-  source_system: "LAS-Customer-Portal",
-  customer_id: 7,
-  agreement_id: "1000-55-1",
-  version: 1,
-  signed_at: "2026-11-18T10:00:00Z",
-  signed_by: "a@b.test",
-  client_ip: "1.2.3.4",
-  signing: { method: "esign", evidence: { issued_sha256: "a".repeat(64), signed_sha256: sha(pdf), otp_proof_id: "proof-1", signer_name: "Asha" } },
-  document: { filename: "x.pdf", mime_type: "application/pdf", byte_size: pdf.length, sha256: sha(pdf), base64: pdf.toString("base64") },
-  ...over,
-});
-const refused = async (body, status, code) => {
-  await assert.rejects(ingestEvent(body), (e) => e instanceof AgreementError && e.status === status && e.code === code, `${status} ${code}`);
-};
-
-test("the signed event is validated: envelope, document, hashes, proof id", async () => {
-  await refused({ ...signed(), contract_version: "2.0" }, 422, "invalid_event");
-  await refused({ ...signed(), event_id: "not-a-uuid" }, 422, "invalid_event");
-  await refused({ ...signed(), source_system: "other" }, 422, "invalid_event");
-  await refused({ ...signed(), event_type: "portal.something.v1" }, 422, "invalid_event");
-  await refused(signed({ customer_id: "abc" }), 422, "invalid_customer");
-  const b = signed();
-  await refused({ ...b, document: { ...b.document, base64: "!!!!" } }, 422, "invalid_event");
-  await refused({ ...b, document: { ...b.document, sha256: "0".repeat(64) } }, 422, "invalid_event");
-  const notPdf = Buffer.from("hello world, not a pdf");
-  await refused({ ...b, document: { ...b.document, base64: notPdf.toString("base64"), sha256: sha(notPdf) }, signing: { method: "esign", evidence: { ...b.signing.evidence, signed_sha256: sha(notPdf) } } }, 422, "invalid_event");
-  await refused({ ...b, signing: { method: "esign", evidence: { ...b.signing.evidence, signed_sha256: "f".repeat(64) } } }, 422, "invalid_event");
-  await refused({ ...b, signing: { method: "esign", evidence: { ...b.signing.evidence, otp_proof_id: "" } } }, 422, "invalid_event");
-  await refused({ ...b, signing: { method: "drawn", evidence: b.signing.evidence } }, 422, "invalid_event");
-});
-
-test("an event_id seen before: the same event is a duplicate, a different one conflicts", async () => {
-  await reset();
-  const b = signed();
-  // Seed the ledger the way a recorded event leaves it, then replay.
-  const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v ?? null));
-  await updateStore((s) => {
-    s.events[b.event_id] = { digest: sha(Buffer.from(stable(b))), type: b.event_type, agreementId: b.agreement_id, at: new Date().toISOString() };
-  });
-  assert.deepEqual(await ingestEvent(b), { status: 200, body: { accepted: true, duplicate: true } });
-  await refused({ ...b, signed_by: "someone-else@b.test" }, 409, "event_conflict");
-});
-
-test("an unknown event type is refused", async () => {
-  await refused({ ...signed(), event_type: "portal.agreement.declined.v1" }, 422, "invalid_event");
+  const posts = [];
+  assert.equal(await notice.resendNotice("1000-55-1", { find: async () => ({ event_at: "t" }), post: async (...a) => posts.push(a), service: () => ({}) }), false);
+  assert.equal(await notice.resendNotice("1000-55-1", { find: async () => null, post: async (...a) => posts.push(a), service: () => ({}) }), true);
+  assert.equal(posts.length, 1, "only the missing event is written");
+  assert.equal(typeof notice.startAgreementNotices(), "function", "nothing to flush any more; the start-up call still works");
 });

@@ -77,7 +77,7 @@ import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction
 import { getMakerPortalClosures, getPortalClosureOptions, getPortalClosureRequests, postPortalClosureAction, postPortalClosureRequest } from "../controllers/customer-portal-closures.controller.mjs";
 import { getPortalDetailsRequests, getPortalReadiness, postPortalDetailsRequest, postPortalDetailsRequestAction } from "../controllers/customer-portal-details.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
-import { V1_PREFIX, getAgreementApi, postAgreementEvent } from "../controllers/portal-agreements-v1.controller.mjs";
+import { V1_PREFIX, getAgreementApi } from "../controllers/portal-agreements-v1.controller.mjs";
 import { getAgreementNotice, postAgreementNoticeResend } from "../controllers/agreement-notice.controller.mjs";
 import { getSanctionPipeline, postSanctionPipelineRun } from "../controllers/sanction-pipeline.controller.mjs";
 import { relayMode } from "../integrations/sap/client.mjs";
@@ -223,7 +223,6 @@ export const routes = [
   // customer's agreements and their PDFs from LAS Central and posts the signed agreement and renewal events,
   // with X-Integration-Key. The POST writes only that application's T001 row, its T015 rows and DMS uploads (app.mjs).
   { method: "GET", prefix: `${V1_PREFIX}/customers/`, handler: getAgreementApi, integrationKey: true },
-  { method: "POST", path: `${V1_PREFIX}/agreement-events`, handler: postAgreementEvent, integrationKey: true },
   // The agreement stage's job: its last run, and an admin's Run now (integrations/sanction-pipeline.mjs).
   { method: "GET", path: "/api/agreement-notice", handler: getAgreementNotice },
   { method: "POST", path: "/api/agreement-notice/resend", handler: postAgreementNoticeResend },

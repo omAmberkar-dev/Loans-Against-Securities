@@ -5,20 +5,15 @@
  *   GET  /api/integrations/customer-portal/v1/customers/{customer_id}/agreements                       { items }
  *   GET  .../customers/{customer_id}/agreements/{agreement_id}/document          the PDF as issued (X-Content-SHA256)
  *   GET  .../customers/{customer_id}/agreements/{agreement_id}/signed-document   the PDF as signed
- *   POST .../agreement-events      portal.agreement.signed.v1 | portal.agreement.renewal_requested.v1 |
- *                                  portal.agreement.renewal_withdrawn.v1
- *
+ *   (The portal no longer POSTs agreement events here: it writes T047/T048 in SAP and LAS reads the T030 stream, sap/agreement-events.mjs.)
  * A refusal is { error, code, field? } with the contract's status. Anything SAP or the relay did is a 503
  * `temporarily_unavailable` (the portal tells the customer to try again), its reason in the server log.
  */
-import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { AgreementError, ingestEvent, issuedDocument, listAgreements, signedDocument } from "../integrations/portal-agreements.mjs";
+import { AgreementError, issuedDocument, listAgreements, signedDocument } from "../integrations/portal-agreements.mjs";
 import { portalReadFailure } from "../integrations/sap/client.mjs";
 
 export const V1_PREFIX = "/api/integrations/customer-portal/v1";
-/* The signed PDF (5 MB) in base64, with the rest of the event. */
-const EVENT_BODY_LIMIT = 8 * 1024 * 1024;
 
 function refusal(res, e) {
   return sendJson(res, e.status, { error: e.message, code: e.code, ...(e.field && { field: e.field }) });
@@ -54,15 +49,5 @@ export function getAgreementApi({ res, url }) {
       "X-Content-SHA256": doc.sha256,
     });
     res.end(doc.bytes);
-  });
-}
-
-export async function postAgreementEvent({ req, res }) {
-  return safely(res, "POST agreement-events", async () => {
-    const body = await readJsonBody(req, EVENT_BODY_LIMIT);
-    const out = await ingestEvent(body);
-    // Only the id and the outcome in the log: never the PDF, the proof or the signer.
-    console.log(`PORTAL_AGREEMENT_EVENT ${body?.event_type} ${body?.agreement_id} -> ${out.status} ${JSON.stringify(out.body)}`);
-    return sendJson(res, out.status, out.body);
   });
 }

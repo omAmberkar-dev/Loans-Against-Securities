@@ -9,7 +9,8 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { noticeStatus, resendNotice } from "../integrations/portal-agreement-notice.mjs";
 import { DomainError } from "../services/index.mjs";
-import { readStore } from "../workspace/portal-agreement-store.mjs";
+import { readRenewal } from "../integrations/sap/agreement-store.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
 
 const idOf = (v) => {
   const id = String(v ?? "").trim();
@@ -19,14 +20,14 @@ const idOf = (v) => {
 
 export async function getAgreementNotice({ res, url }) {
   const id = idOf(url.searchParams.get("agreementId"));
-  const store = readStore();
-  const r = store.renewals[id];
-  return sendJson(res, 200, { notice: noticeStatus(id, store), renewal: r?.state === "requested" ? { state: r.state, requestedAt: r.requestedAt, note: r.note || "" } : null });
+  // The event the portal was told with is a T030 row, the renewal request a T048 row (sap/agreement-store.mjs).
+  const [notice, r] = await Promise.all([noticeStatus(id), readRenewal(sapService("lasAgr"), id)]);
+  return sendJson(res, 200, { notice, renewal: r?.state === "requested" ? { state: r.state, requestedAt: r.requestedAt, note: r.note || "" } : null });
 }
 
 export async function postAgreementNoticeResend({ req, res, user }) {
   if (!["checker", "admin"].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker or admin sends the notice again.`, 403);
   const id = idOf((await readJsonBody(req))?.agreementId);
   if (!(await resendNotice(id))) throw new DomainError("This agreement has no failed notice to send again.", 409);
-  return sendJson(res, 200, { ok: true, notice: noticeStatus(id) });
+  return sendJson(res, 200, { ok: true, notice: await noticeStatus(id) });
 }
