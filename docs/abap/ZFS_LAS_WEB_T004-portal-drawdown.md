@@ -1,6 +1,6 @@
 # Portal drawdowns in SAP: what the SAP side must add
 
-Status: **SAP side not built; LAS code not written.** Written 2026-12-03 from the live `$metadata` of `ZFS_SD_LASDRAWDOWN` (service `lasDrawdown`,
+Status: **decided 2026-12-03: extra columns on T004. SAP side not built; LAS code written and waiting for the columns (flag `LAS_SAP_STORES`, off).** Written 2026-12-03 from the live `$metadata` of `ZFS_SD_LASDRAWDOWN` (service `lasDrawdown`,
 entity `LasDrawdown`, T004) and `server/workspace/portal-drawdown-store.mjs`. This is the "drawdowns → T004 portal fields" item of the
 migration plan (#las, 2026-12-02), which was waiting on the table shapes.
 
@@ -28,47 +28,42 @@ InterestRate, InterestCalculationMethod, InterestFrequency, SanctionNo, MonthEnd
 It has **no** field for the portal id, the stage, the round, the submission time, the customer's terms or the history. Status and Remark already
 carry "returned to the customer" (Status 04 plus the maker's remark), as the code says today. Everything else is missing.
 
-## 3. Proposed SAP objects (for the SAP developer to confirm or change)
+## 3. Decision and the columns SAP must add to T004 (2026-12-03)
 
-A new table rather than more columns on T004, so that T004's own behaviour (the maker's drawdowns) is untouched:
+The portal workflow goes on **extra columns of T004 itself**, not a new table. SAP adds these to `ZFS_LAS_WEB_T004` and exposes them on
+`LasDrawdown` (service `ZFS_SD_LASDRAWDOWN`, `lasDrawdown`) with these **exact property names** (the LAS code uses them as written):
 
-**`LasPortalDrawdown` (table number to be assigned), key `company_code` (4) + `sr_no` (8)**
+| Property | Type | From the file store | Notes |
+|---|---|---|---|
+| `PortalId` | String(10) | `portalId` | the portal customer's RequestID (`CR…`); **empty = the maker's own drawdown**, not a portal request |
+| `PortalSanctionId` | String(13) | `sanctionId` | the sanction's id in `1000/123` form (T004's `SanctionNo` is the sanction *number*, a different value) |
+| `PortalStage` | String(10) | `stage` | `maker`, `checker`, `returned`, `rejected` |
+| `PortalRound` | Int32 | `round` | 1, then +1 on every resubmit |
+| `PortalSubmittedAt` | DateTimeOffset | `submittedAt` | |
+| `PortalTermsJson` | String | `terms` | the customer's submitted terms, as JSON |
+| `PortalHistoryJson` | String | `history` | `[{ at, by, action, remark, round }]`: submit, forward, return, resubmit |
 
-| Column | Type | From |
-|---|---|---|
-| `portal_id` | CHAR 10 | `portalId` |
-| `business_partner` | CHAR 10 | `partner` |
-| `sanction_no` | CHAR 13 | `sanctionNo` |
-| `stage` | CHAR 10 | `stage` (`maker`, `checker`, `returned`) |
-| `round_no` | NUMC 3 | `round` |
-| `submitted_at` | TIMESTAMP | `submittedAt` |
-| `terms_json` | STRING | `terms`, as JSON |
-| `local_last_changed_at` | computed | ETag |
+All writable by the portal's technical user (it already has `LasDrawdown` POST and PATCH in its scope; nothing more is opened). `BusinessPartner` and
+`SanctionNo` are read from the row's own columns. The row's ETag replaces the file's lock: LAS PATCHes with `If-Match`, reads again on a 412 and gives up
+with a 409 on a second one.
 
-History: **no column.** Each history entry is a pushback round or an event that SAP already has: the maker's return with its remark is a row of the
-single pushback set (T024/T025, entity type `DRAWDOWN`), and submit, forward and resubmit are `T030` events (`drawdown.submitted`, `.forwarded`,
-`.resubmitted`). LAS rebuilds the history from those, as it does for closure requests. This needs the pushback set to accept a `DRAWDOWN` entity
-type (the plan lists "return rounds for sanction, drawdown, receipt …" under Phase 3).
+History stays a JSON column for now, because the pushback set (T024/T025) has no `DRAWDOWN` entity type and T030 has no drawdown events. It can move to those
+later without changing LAS's record.
 
-Published in a service LAS can read and write (either `ZFS_SD_LASREQ`, `lasReq`, or a new one; LAS only needs the service name for
-`config/sap-services.json`). Same ETag rules as the other `lasReq` entities.
+## 4. LAS side (done, behind `LAS_SAP_STORES`, off by default)
 
-## 4. LAS changes once SAP has it (not done)
+- `server/integrations/sap/portal-drawdowns.mjs`: read every portal row (`PortalId ne ''`) and update one row with its ETag.
+- `server/workspace/portal-drawdown-store.mjs`: `loadPortalDrawdowns` and `updatePortalDrawdown` use it when the flag is on, the file otherwise.
+- `server/integrations/portal-drawdowns.mjs`, `portal-drawdown-guard.mjs` and the origins controller read through `loadPortalDrawdowns` (all were already async
+  or are now). The browser build's guard already asks the backend, so it needs no change.
+- `tests/sap-portal-drawdowns.test.mjs` (SAP doubles); `tests/portal-drawdowns.test.mjs` awaits the origins.
+- Not done: `scripts/migrate-portal-drawdowns.mjs` for the 9 records in `data/portal-drawdowns.json`, because it needs the columns to exist to write to. It
+  is a dry run by default, as for table layouts.
 
-1. `server/integrations/sap/portal-drawdowns.mjs`: read and save, as `sap/closure-requests.mjs` (snapshot, changed rows only, ETag on PATCH).
-2. `portal-drawdown-store.mjs`: `loadPortalDrawdowns` and `updatePortalDrawdown` use it when `LAS_SAP_STORES=on`, the file otherwise.
-3. `portal-drawdown-guard.mjs` reads the store synchronously and is swapped for a browser build in relay mode
-   (`src/local-api/browser/portal-drawdown-guard.js`, `vite.config.mjs`): both must become async together.
-4. `sap/client.mjs runPortalLoanWrite`: the portal key may write only the loan-application and `LasDrawdown` rows today. It needs the new
-   entity added to that scope, and nothing else.
-5. `scripts/migrate-portal-drawdowns.mjs` (dry run by default) to copy the existing records; `data/portal-drawdowns.json` is deleted in step 4 of
-   the plan, by the user.
-6. Tests with SAP doubles, as for the other stores.
+## 5. Left for the SAP side
 
-## 5. Questions
+1. Add the seven columns to T004 and expose them on `LasDrawdown`, with the property names above; tell LAS when `$metadata` shows them.
+2. Then: the dry-run migration of the 9 records, the first live round, and turning `LAS_SAP_STORES` on.
 
-1. New table (as proposed) or columns on T004? What is the table number?
-2. Does the pushback set accept entity type `DRAWDOWN`, and are `drawdown.submitted`, `.forwarded` and `.resubmitted` accepted event types in T030?
-3. Is a `terms_json` string acceptable, or should the customer's terms be real columns? (They duplicate what T004 holds once the drawdown is created,
-   but they differ after a return and before a resubmit.)
-4. Records to migrate: `data/portal-drawdowns.json` holds 9 on this machine (2026-12-03). Are the other machines' files to be merged, or is this the set?
+Two switches: `LAS_SAP_STORES=on` moves the other stores; the portal drawdowns also need `LAS_SAP_PORTAL_DRAWDOWNS=on`, which stays off until the columns exist
+(with only the first on, LAS keeps using `data/portal-drawdowns.json` for them, so nothing breaks in the meantime).

@@ -7,11 +7,11 @@
  * src/local-api/browser/portal-drawdown-guard.js (vite.config.mjs), which asks the backend.
  */
 import { portalDrawdownHold } from "../../src/utils/portalDrawdowns.js";
-import { keyOfRequestId, readPortalDrawdowns } from "../workspace/portal-drawdown-store.mjs";
+import { keyOfRequestId, loadPortalDrawdowns } from "../workspace/portal-drawdown-store.mjs";
 
 export const GUARDED_ACTIONS = ["requestDecide", "drawdownResubmit", "drawdownEdit"];
 
 export async function portalDrawdownRefusal(action, payload) {
   if (!GUARDED_ACTIONS.includes(action) || !payload?.id) return "";
-  return portalDrawdownHold(readPortalDrawdowns()[keyOfRequestId(payload.id)], action);
+  return portalDrawdownHold((await loadPortalDrawdowns())[keyOfRequestId(payload.id)], action);
 }

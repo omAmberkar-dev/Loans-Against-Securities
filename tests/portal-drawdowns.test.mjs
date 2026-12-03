@@ -251,7 +251,7 @@ test("relay mode: POST makes exactly one Status 01 LasDrawdown row through the j
   );
   assert.equal(d.terms.repaymentType, "02");
   // The maker's list: the workflow record, by the workspace's id (GET /api/portal/drawdown-origins).
-  const origin = portal.portalDrawdownOrigins()["9990/00000001"];
+  const origin = (await portal.portalDrawdownOrigins())["9990/00000001"];
   assert.deepEqual([origin.stage, origin.portalId, origin.round], ["maker", "84", 1]);
   // One open portal request per sanction.
   const again = await post(REQUEST);

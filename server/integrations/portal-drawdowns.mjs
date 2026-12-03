@@ -43,7 +43,7 @@ import { drawingPower } from "../services/valuation.mjs";
 import { feesOf } from "../services/fees.mjs";
 import { BELONGS_TO, buildFeeRow, checkOneFee, createFeeRow } from "./sap/fee-register.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
-import { keyOfRequestId, portalDrawdownKey, readPortalDrawdowns, updatePortalDrawdown } from "../workspace/portal-drawdown-store.mjs";
+import { keyOfRequestId, loadPortalDrawdowns, portalDrawdownKey, updatePortalDrawdown } from "../workspace/portal-drawdown-store.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { odataErrorMessage, sapRequest } from "./sap/client.mjs";
 import { prepareCommand, sapService } from "./sap/customer.mjs";
@@ -295,7 +295,7 @@ async function customerOf(portalId) {
 export async function portalDrawdownOptions(portalId) {
   const partner = await deps.findPartner(portalId);
   const s = partner ? await deps.loadWorkspace() : null;
-  const store = s ? readPortalDrawdowns() : {};
+  const store = s ? await loadPortalDrawdowns() : {};
   return {
     sanctions: s ? ownSanctions(s, partner).map((p) => sanctionOf(s, store, p)) : [],
     choices: CHOICES,
@@ -309,7 +309,7 @@ export async function listPortalDrawdowns(portalId) {
   const partner = await deps.findPartner(portalId);
   if (!partner) return [];
   const s = await deps.loadWorkspace();
-  const store = readPortalDrawdowns();
+  const store = await loadPortalDrawdowns();
   const own = new Set(ownSanctions(s, partner).map((p) => p.id));
   return s.requests
     .filter((r) => r.type === "Drawdown" && own.has(r.proposalId) && r.sapSrNo)
@@ -326,7 +326,7 @@ export async function createPortalDrawdown(body) {
     // Any of their own: one not approved is refused by LAS's own rule ("Only an approved sanction can be drawn.").
     const p = ownProposals(s, partner).find((x) => sanctionIdOf(x) === text(body?.sanctionId) || x.id === text(body?.sanctionId));
     if (!p) throw refuse("Select one of your approved sanctions.");
-    if (openPortalRequest(s, readPortalDrawdowns(), p)) throw refuse("You already have a drawdown request in progress on this sanction.", 409);
+    if (openPortalRequest(s, await loadPortalDrawdowns(), p)) throw refuse("You already have a drawdown request in progress on this sanction.", 409);
     const b = lasBody(body, p, s);
     validate(s, p, b, "drawdownRequest");
     // The maker's own pipeline: SAP's row first (prepareCommand), then the command on the workspace (audit).
@@ -377,7 +377,7 @@ export async function resubmitPortalDrawdown(id, body) {
   const portalId = portalIdOf(body?.portalId);
   const key = keyOfRequestId(decodeURIComponent(text(id)));
   return once(portalId, async () => {
-    const rec = readPortalDrawdowns()[key];
+    const rec = (await loadPortalDrawdowns())[key];
     if (!rec || rec.portalId !== portalId) throw refuse("This drawdown request cannot be changed.", 409);
     if (rec.stage !== PORTAL_STAGES.returned) throw refuse("This drawdown request is not returned to you for correction.", 409);
     const partner = await customerOf(portalId);
@@ -409,8 +409,8 @@ export async function resubmitPortalDrawdown(id, body) {
 }
 
 /* For LAS's screens: every portal drawdown's record, by the workspace's id (<companyCode>/<SrNo>). */
-export function portalDrawdownOrigins() {
-  return Object.fromEntries(Object.entries(readPortalDrawdowns()).map(([key, rec]) => [workspaceId(key), rec]));
+export async function portalDrawdownOrigins() {
+  return Object.fromEntries(Object.entries(await loadPortalDrawdowns()).map(([key, rec]) => [workspaceId(key), rec]));
 }
 
 /*
@@ -425,7 +425,7 @@ export async function makerPortalDrawdownAction(user, b) {
   const action = text(b?.action);
   if (!["forward", "return", "reject"].includes(action)) throw new DomainError("Choose forward, return or reject.");
   const key = keyOfRequestId(b?.id);
-  const rec = readPortalDrawdowns()[key];
+  const rec = (await loadPortalDrawdowns())[key];
   if (!rec) throw new DomainError("This drawdown was not requested through the portal.", 404);
   if (rec.stage !== PORTAL_STAGES.maker) throw new DomainError("This portal drawdown request is no longer with the maker. Refresh the list.", 409);
   const remark = text(b?.remark);

@@ -15,7 +15,9 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
-import { rootDir } from "../config.mjs";
+import { rootDir, sapPortalDrawdowns } from "../config.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { readPortalDrawdownsFromSap, updatePortalDrawdownInSap } from "../integrations/sap/portal-drawdowns.mjs";
 import { DomainError } from "../services/errors.mjs";
 
 export const STORE_VERSION = 1;
@@ -58,7 +60,7 @@ async function lock(file) {
 }
 
 /* change(current record or undefined) → the new record; under the lock, so a check made in it holds. */
-export async function updatePortalDrawdown(key, change, file = portalDrawdownFile()) {
+export async function updatePortalDrawdownFile(key, change, file = portalDrawdownFile()) {
   mkdirSync(path.dirname(file), { recursive: true });
   const release = await lock(file);
   try {
@@ -89,3 +91,9 @@ export async function updatePortalDrawdown(key, change, file = portalDrawdownFil
     release();
   }
 }
+
+/* What the integration uses: with LAS_SAP_STORES=on and LAS_SAP_PORTAL_DRAWDOWNS=on the workflow is on the drawdown's own T004 row (integrations/sap/portal-drawdowns.mjs), else
+   the file above. loadPortalDrawdowns gives { "<companyCode>-<SrNo>": record }; updatePortalDrawdown(key, change) saves what change returns. */
+export const loadPortalDrawdowns = async () => (sapPortalDrawdowns() ? readPortalDrawdownsFromSap(sapService("lasDrawdown")) : readPortalDrawdowns());
+export const updatePortalDrawdown = async (key, change, file) =>
+  sapPortalDrawdowns() ? updatePortalDrawdownInSap(sapService("lasDrawdown"), key, change) : updatePortalDrawdownFile(key, change, file);

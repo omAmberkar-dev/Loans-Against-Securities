@@ -72,3 +72,7 @@ export const sapPortalPath = () => /^(1|true|on|yes|sap)$/i.test(String(process.
    data/*.json files are read and written in SAP tables (table layouts: T076–T078, integrations/sap/table-layouts.mjs). Off by default
    until the first live round against SAP has passed (step 2); then the file code is removed (step 4). */
 export const sapStores = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_STORES || "").trim());
+
+/* Portal drawdowns on SAP need seven Portal* columns on T004 that SAP does not have yet (docs/abap/ZFS_LAS_WEB_T004-portal-drawdown.md). Until they
+   exist, LAS_SAP_STORES=on alone must not move them: this second switch, LAS_SAP_PORTAL_DRAWDOWNS=on, is set once $metadata shows the columns. */
+export const sapPortalDrawdowns = () => sapStores() && /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_PORTAL_DRAWDOWNS || "").trim());

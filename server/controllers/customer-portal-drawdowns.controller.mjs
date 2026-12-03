@@ -76,7 +76,7 @@ export async function putPortalDrawdown({ req, res, url }) {
 
 /* GET /api/portal/drawdown-origins — { drawdowns: { "<companyCode>/<SrNo>": record } } */
 export async function getPortalDrawdownOrigins({ res }) {
-  return sendJson(res, 200, { drawdowns: portalDrawdownOrigins() });
+  return sendJson(res, 200, { drawdowns: await portalDrawdownOrigins() });
 }
 
 /* POST /api/portal/drawdown-action { id, action: forward | return | reject, remark } */
