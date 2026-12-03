@@ -1,6 +1,6 @@
 # Portal drawdowns in SAP: what the SAP side must add
 
-Status: **decided 2026-12-03: extra columns on T004. SAP side not built; LAS code written and waiting for the columns (flag `LAS_SAP_STORES`, off).** Written 2026-12-03 from the live `$metadata` of `ZFS_SD_LASDRAWDOWN` (service `lasDrawdown`,
+Status: **done in SAP 2026-12-03** (see section 6): the columns are on T004, exposed on `LasDrawdown`, and live in `$metadata`. LAS code is written and still off (`LAS_SAP_PORTAL_DRAWDOWNS`) until the 9 records are migrated.
 entity `LasDrawdown`, T004) and `server/workspace/portal-drawdown-store.mjs`. This is the "drawdowns → T004 portal fields" item of the
 migration plan (#las, 2026-12-02), which was waiting on the table shapes.
 
@@ -35,10 +35,10 @@ The portal workflow goes on **extra columns of T004 itself**, not a new table. S
 
 | Property | Type | From the file store | Notes |
 |---|---|---|---|
-| `PortalId` | String(10) | `portalId` | the portal customer's RequestID (`CR…`); **empty = the maker's own drawdown**, not a portal request |
+| `PortalCustomerId` | String(10) | `portalId` | the portal customer's RequestID (`CR…`); **empty = the maker's own drawdown**, not a portal request |
 | `PortalSanctionId` | String(13) | `sanctionId` | the sanction's id in `1000/123` form (T004's `SanctionNo` is the sanction *number*, a different value) |
 | `PortalStage` | String(10) | `stage` | `maker`, `checker`, `returned`, `rejected` |
-| `PortalRound` | Int32 | `round` | 1, then +1 on every resubmit |
+| `PortalRound` | String(3), NUMC | `round` | 1, then +1 on every resubmit; sent as `"001"`, `"002"` … |
 | `PortalSubmittedAt` | DateTimeOffset | `submittedAt` | |
 | `PortalTermsJson` | String | `terms` | the customer's submitted terms, as JSON |
 | `PortalHistoryJson` | String | `history` | `[{ at, by, action, remark, round }]`: submit, forward, return, resubmit |
@@ -52,7 +52,7 @@ later without changing LAS's record.
 
 ## 4. LAS side (done, behind `LAS_SAP_STORES`, off by default)
 
-- `server/integrations/sap/portal-drawdowns.mjs`: read every portal row (`PortalId ne ''`) and update one row with its ETag.
+- `server/integrations/sap/portal-drawdowns.mjs`: read every portal row (`PortalCustomerId ne ''`) and update one row with its ETag.
 - `server/workspace/portal-drawdown-store.mjs`: `loadPortalDrawdowns` and `updatePortalDrawdown` use it when the flag is on, the file otherwise.
 - `server/integrations/portal-drawdowns.mjs`, `portal-drawdown-guard.mjs` and the origins controller read through `loadPortalDrawdowns` (all were already async
   or are now). The browser build's guard already asks the backend, so it needs no change.
@@ -67,3 +67,14 @@ later without changing LAS's record.
 
 Two switches: `LAS_SAP_STORES=on` moves the other stores; the portal drawdowns also need `LAS_SAP_PORTAL_DRAWDOWNS=on`, which stays off until the columns exist
 (with only the first on, LAS keeps using `data/portal-drawdowns.json` for them, so nothing breaks in the meantime).
+
+## 6. What was done in SAP (2026-12-03, through ADT with the LAS technical login)
+
+T004 already had `portal_customer_id`, `portal_stage`, `portal_round` and `portal_submitted_at` (not yet exposed), so only the rest were added, and all seven exposed:
+
+- `ZFS_LAS_WEB_T004`: added `portal_sanction_id` (CHAR 13), `portal_terms_json` (STRING), `portal_history_json` (STRING). Transport `DS4K906954`.
+- `ZFS_R_LASDRAWDOWNTP` (root view), `ZFS_C_LASDRAWDOWNTP` (projection) and the behaviour definition's field mapping: the seven fields under the names above. Transport `DS4K907209`.
+- Activated together; `$metadata` of `ZFS_SD_LASDRAWDOWN` then listed `PortalCustomerId`, `PortalStage`, `PortalRound` (String 3), `PortalSubmittedAt`, `PortalSanctionId`, `PortalTermsJson`, `PortalHistoryJson`.
+- The property `PortalId` of the first draft is `PortalCustomerId` in SAP; LAS uses SAP's name.
+- Originals of the four sources were saved before the change (the author's scratch folder), for a rollback.
+- Not changed: `drawdown_product_key` on T004 (not exposed, not LAS's to expose here).

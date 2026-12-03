@@ -3,9 +3,9 @@
  * instead of data/portal-drawdowns.json (AGENTS.md; Rakshit's migration plan, #las 2026-12-02; decision 2026-12-03: extra columns on T004).
  * The columns SAP must add are listed in docs/abap/ZFS_LAS_WEB_T004-portal-drawdown.md:
  *
- *   PortalId (10)  PortalSanctionId (13)  PortalStage (10)  PortalRound (Int32)  PortalSubmittedAt  PortalTermsJson  PortalHistoryJson
+ *   PortalCustomerId (10)  PortalSanctionId (13)  PortalStage (10)  PortalRound (3, a NUMC string)  PortalSubmittedAt  PortalTermsJson  PortalHistoryJson
  *
- * A row with an empty PortalId is the maker's own drawdown, not a portal request. The record the integration uses is the file store's, unchanged:
+ * A row with an empty PortalCustomerId is the maker's own drawdown, not a portal request. The record the integration uses is the file store's, unchanged:
  *
  *   { portalId, partner, sanctionId, sanctionNo, stage, round, submittedAt, terms, history: [{ at, by, action, remark, round }] }
  *
@@ -21,7 +21,7 @@ import { drawdownRowPath } from "./drawdown.mjs";
 import { readAll } from "./security-class.mjs";
 
 export const DRAWDOWN_SET = "LasDrawdown";
-export const PORTAL_COLUMNS = ["PortalId", "PortalSanctionId", "PortalStage", "PortalRound", "PortalSubmittedAt", "PortalTermsJson", "PortalHistoryJson"];
+export const PORTAL_COLUMNS = ["PortalCustomerId", "PortalSanctionId", "PortalStage", "PortalRound", "PortalSubmittedAt", "PortalTermsJson", "PortalHistoryJson"];
 
 const text = (v) => String(v ?? "").trim();
 const ok = (res) => res.status >= 200 && res.status < 300;
@@ -41,9 +41,9 @@ const json = (v, fallback) => {
 
 /* A LasDrawdown row → the portal record the integration takes, or null when the row is not a portal request. */
 export function recordOf(row) {
-  if (!text(row?.PortalId)) return null;
+  if (!text(row?.PortalCustomerId)) return null;
   return {
-    portalId: text(row.PortalId),
+    portalId: text(row.PortalCustomerId),
     partner: text(row.BusinessPartner),
     sanctionId: text(row.PortalSanctionId),
     sanctionNo: text(row.SanctionNo),
@@ -57,10 +57,10 @@ export function recordOf(row) {
 
 /* The columns of a record, as PATCHed onto the row. */
 export const columnsOf = (r) => ({
-  PortalId: text(r.portalId).slice(0, 10),
+  PortalCustomerId: text(r.portalId).slice(0, 10),
   PortalSanctionId: text(r.sanctionId).slice(0, 13),
   PortalStage: text(r.stage).slice(0, 10),
-  PortalRound: Number(r.round) || 1,
+  PortalRound: String(Math.min(999, Math.max(1, Number(r.round) || 1))).padStart(3, "0"),
   PortalSubmittedAt: iso(r.submittedAt),
   PortalTermsJson: JSON.stringify(r.terms || {}),
   PortalHistoryJson: JSON.stringify(r.history || []),
@@ -68,7 +68,7 @@ export const columnsOf = (r) => ({
 
 export async function readPortalDrawdownsFromSap(service, deps = {}) {
   const all = deps.readAll || readAll;
-  const rows = await all(service, DRAWDOWN_SET, `$filter=${encodeURIComponent("PortalId ne ''")}`, "portal drawdowns");
+  const rows = await all(service, DRAWDOWN_SET, `$filter=${encodeURIComponent("PortalCustomerId ne ''")}`, "portal drawdowns");
   const out = {};
   for (const row of rows) {
     const record = recordOf(row);

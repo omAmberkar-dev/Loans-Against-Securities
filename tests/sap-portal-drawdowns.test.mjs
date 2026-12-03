@@ -4,7 +4,7 @@ import { columnsOf, readPortalDrawdownsFromSap, recordOf, updatePortalDrawdownIn
 
 /*
  * Portal drawdown workflow on the LasDrawdown row (integrations/sap/portal-drawdowns.mjs, the Portal* columns on T004) against an in-memory
- * fake of the row: a portal row reads back as the file store's record, a maker's own row (no PortalId) is not a portal request, an update
+ * fake of the row: a portal row reads back as the file store's record, a maker's own row (no PortalCustomerId) is not a portal request, an update
  * is PATCHed with the row's ETag and retried once on a 412, a missing row is a clear 404, and SAP's refusals become clear errors. No SAP is called.
  */
 const service = { key: "lasDrawdown" };
@@ -77,11 +77,11 @@ test("a 412 is read and decided once more; a second 412 is a 409", async () => {
 });
 
 test("a first save on a row with no portal fields gets undefined as the current record", async () => {
-  const sap = fakeSap({ row: rowOf({ PortalId: "", PortalTermsJson: "", PortalHistoryJson: "" }) });
+  const sap = fakeSap({ row: rowOf({ PortalCustomerId: "", PortalTermsJson: "", PortalHistoryJson: "" }) });
   let got = "unset";
   await updatePortalDrawdownInSap(service, "1000-00000045", (cur) => ((got = cur), RECORD), sap);
   assert.equal(got, undefined);
-  assert.equal(sap.row().PortalId, "CR1A2B3C4D");
+  assert.equal(sap.row().PortalCustomerId, "CR1A2B3C4D");
 });
 
 test("a missing row is a 404, SAP's refusal is a clear error, an unreachable SAP is a 503", async () => {
