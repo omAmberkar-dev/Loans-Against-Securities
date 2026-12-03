@@ -16,7 +16,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { rootDir } from "../config.mjs";
+import { rootDir, sapStores } from "../config.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { readClosureRequestsFromSap, saveClosureRequestsToSap } from "../integrations/sap/closure-requests.mjs";
 import { DomainError } from "../services/errors.mjs";
 import { closureOfRequest } from "../services/portal-closure-ref.mjs";
 import { writeStore } from "./collateral-monitoring-store.mjs";
@@ -34,6 +36,10 @@ export function readClosureRequests(file = storeFile()) {
   }
 }
 export const saveClosureRequests = (data, file = storeFile()) => writeStore(data, file);
+
+/* What the handlers use: with LAS_SAP_STORES=on the requests are T049 in SAP (integrations/sap/closure-requests.mjs), else the file above. */
+export const loadClosureRequests = async () => (sapStores() ? readClosureRequestsFromSap(sapService("lasReq")) : readClosureRequests());
+export const storeClosureRequests = async (data) => (sapStores() ? saveClosureRequestsToSap(sapService("lasReq"), data) : saveClosureRequests(data));
 
 /* The request of this facility still waiting for the maker (not declined, no closure made from it yet), if any. */
 export const waitingRequestOf = (requests, proposalId, closures = []) =>

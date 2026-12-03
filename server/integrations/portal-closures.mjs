@@ -29,7 +29,7 @@ import { CLOSURE_STATUS, closureOf, isOpenClosure } from "../../src/utils/closur
 import { DomainError, permissions } from "../services/index.mjs";
 import { checkClear } from "../services/closure.mjs";
 import { closureOfRequest } from "../services/portal-closure-ref.mjs";
-import { CLOSURE_REQUEST_STATUS, readClosureRequests, saveClosureRequests, waitingRequestOf } from "../workspace/portal-closure-store.mjs";
+import { CLOSURE_REQUEST_STATUS, loadClosureRequests, storeClosureRequests, waitingRequestOf } from "../workspace/portal-closure-store.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { announce, closureNotice } from "./portal-events.mjs";
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
@@ -174,7 +174,7 @@ export async function closureOptions(portalId) {
   const partner = await deps.findPartner(portalId);
   if (!partner) return { facilities: [] };
   const s = await deps.loadWorkspace();
-  const { requests } = readClosureRequests();
+  const { requests } = await loadClosureRequests();
   const active = ownFacilities(s, partner).filter((p) => p.stage === 80);
   const facilities = await Promise.all(
     active.map(async (p) => {
@@ -210,7 +210,7 @@ export async function listPortalClosures(portalId) {
   const partner = await deps.findPartner(portalId);
   if (!partner) return [];
   const s = await deps.loadWorkspace();
-  const { requests } = readClosureRequests();
+  const { requests } = await loadClosureRequests();
   const mine = ownFacilities(s, partner);
   const ids = new Set(mine.map((p) => p.id));
   const rows = requests.filter((r) => ids.has(r.proposalId)).map((r) => requestOf(r, s));
@@ -239,13 +239,13 @@ export async function createPortalClosure(body) {
   const p = ownFacilities(s, partner).find((x) => sanctionIdOf(x) === facilityId);
   if (!p) throw refuse(NOT_AVAILABLE, 409);
   if (p.stage !== 80) throw refuse("Only an active loan can be closed.", 409);
-  const data = readClosureRequests();
+  const data = await loadClosureRequests();
   if (openRequestOf(data.requests, s, p) || isOpenClosure(closureOf(p, s.closures))) throw refuse("A closure request for this loan is already in progress.", 409);
   const check = await deps.readCheck(s, p);
   const blocker = blockerOf(check);
   if (blocker) throw refuse(blocker, check ? 409 : 503);
   // The store is read again after SAP answered: a second request that got in meanwhile is refused, not doubled.
-  const fresh = readClosureRequests();
+  const fresh = await loadClosureRequests();
   if (openRequestOf(fresh.requests, s, p)) throw refuse("A closure request for this loan is already in progress.", 409);
   const now = new Date().toISOString();
   const r = {
@@ -261,7 +261,7 @@ export async function createPortalClosure(body) {
     history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
   };
   fresh.requests.unshift(r);
-  await saveClosureRequests(fresh);
+  await storeClosureRequests(fresh);
   console.log(`PORTAL_CLOSURE_REQUESTED ${r.id} portal=${portalId} sanction=${r.sanctionNo}`);
   return requestOf(r, s);
 }
@@ -271,7 +271,7 @@ export async function createPortalClosure(body) {
 export async function makerPortalClosures(user) {
   if (!permissions.refundView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: you cannot see customer closure requests.`, 403);
   const s = await deps.loadWorkspace();
-  const { requests } = readClosureRequests();
+  const { requests } = await loadClosureRequests();
   const rows = await Promise.all(
     requests.map(async (r) => {
       const p = (s.proposals || []).find((x) => x.id === r.proposalId);
@@ -336,7 +336,7 @@ export async function makerPortalClosureAction(user, b) {
   if (text(b?.action) !== "decline") throw new DomainError("A customer's closure request is started with Initiate Closure, or declined: choose decline.");
   const remark = text(b?.remark);
   if (!remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
-  const data = readClosureRequests();
+  const data = await loadClosureRequests();
   const r = data.requests.find((x) => x.id === text(b?.id));
   if (!r) throw new DomainError("That closure request no longer exists.", 404);
   if (r.status !== CLOSURE_REQUEST_STATUS.requested || closureOfRequest(r, (await deps.loadWorkspace()).closures)) throw new DomainError(`Closure request ${r.id} is no longer with the maker. Refresh the list.`, 409);
@@ -346,7 +346,7 @@ export async function makerPortalClosureAction(user, b) {
   r.declinedAt = at;
   r.remarks = remark.slice(0, 500);
   r.history.push({ at, by: user.username, action: "Declined", note: r.remarks });
-  await saveClosureRequests(data);
+  await storeClosureRequests(data);
   const portal = await announceDecline(r, r.partner, user.username);
   return { request: r, portal, message: `Closure request ${r.id} declined; the customer sees the reason.` };
 }
