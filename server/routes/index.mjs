@@ -75,7 +75,7 @@ import {
 import { PORTAL_APPLICATION_PREFIX, putPortalApplicationDocuments } from "../controllers/portal-application-documents.controller.mjs";
 import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction, postPortalRefundRequest } from "../controllers/customer-portal-refunds.controller.mjs";
 import { getMakerPortalClosures, getPortalClosureOptions, getPortalClosureRequests, postPortalClosureAction, postPortalClosureRequest } from "../controllers/customer-portal-closures.controller.mjs";
-import { getPortalDetailsRequests, getPortalReadiness, postPortalDetailsRequest, postPortalDetailsRequestAction } from "../controllers/customer-portal-details.controller.mjs";
+import { getPortalDetailsRequests, postPortalDetailsRequestAction } from "../controllers/customer-portal-details.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
 import { V1_PREFIX, getAgreementApi } from "../controllers/portal-agreements-v1.controller.mjs";
 import { getAgreementNotice, postAgreementNoticeResend } from "../controllers/agreement-notice.controller.mjs";
@@ -209,10 +209,6 @@ export const routes = [
   { method: "GET", path: "/api/customer-portal/closure-options", handler: getPortalClosureOptions, portalKey: true },
   { method: "GET", path: "/api/customer-portal/closure-requests", handler: getPortalClosureRequests, portalKey: true },
   { method: "POST", path: "/api/customer-portal/closure-requests", handler: postPortalClosureRequest, portalKey: true },
-  // A customer missing Demat / Bank details asks LAS to add them (2026-11-21; integrations/portal-details-requests.mjs): the portal
-  // only STORES the request (its key never writes T009); the maker applies or declines it (POST /api/portal/details-request-action).
-  { method: "GET", path: "/api/customer-portal/readiness", handler: getPortalReadiness, portalKey: true },
-  { method: "POST", path: "/api/customer-portal/details-update-requests", handler: postPortalDetailsRequest, portalKey: true },
   // LAS's own New loan application and New drawdown forms, run by the portal (human, 2026-11-16;
   // controllers/customer-portal-las-forms.controller.mjs): the read APIs those forms call, this customer's
   // drawdown workspace, and the application through LAS's proposalCreate (Customer → maker → checker).
@@ -236,7 +232,7 @@ export const routes = [
   { method: "POST", path: "/api/portal/closure-action", handler: postPortalClosureAction },
   // The maker's forward / decline of a customer's refund request from the portal.
   { method: "POST", path: "/api/portal/refund-action", handler: postPortalRefundAction },
-  // The maker's view of customers' Demat / Bank details update requests, and their apply / decline.
+  // The maker's and checker's view of customers' Demat / Bank details requests (SAP change requests), and their forward / approve / decline / send back.
   { method: "GET", path: "/api/portal/details-requests", handler: getPortalDetailsRequests },
   { method: "POST", path: "/api/portal/details-request-action", handler: postPortalDetailsRequestAction },
 ];

@@ -1,125 +1,45 @@
 /*
- * A portal customer's request to update their Demat or Bank details (2026-11-21): the customer is missing the Demat
- * details (needed before a sanction) or the Bank details (needed before a drawdown) and asks LAS to add them. The
- * request waits as "Requested" for a LAS maker, who applies it (the existing completeDetails: the customer's T009 row,
- * only the fields it holds empty) or declines it with a reason. The portal reads LAS's record (readiness) and opens its
- * Apply buttons only once LAS holds the details.
+ * A portal customer's request to update their Demat or Bank details (2026-11-21): the customer is missing the Demat details (needed before a
+ * sanction) or the Bank details (needed before a drawdown). The portal writes the request straight to SAP (ZFS_SD_LASONB, LasChangeRequest,
+ * kind DEMAT / BANK), and LAS's maker and checker decide it here, in SAP's change-request tables (sap/details-requests.mjs): there is no file
+ * store (data/customer-details-requests.json is gone; AGENTS.md), no portal-facing HTTP route, and nothing is held in LAS.
  *
- *   portalReadiness(portalId)             { found, demat: { missing, request }, bank: { missing, request } }
- *   createDetailsRequest(body)            a new request, status Requested
- *   listDetailsRequests(status)           the maker's list
- *   detailsRequestAction(user, b)         { id, action: forward | approve | decline, remark }
+ *   listDetailsRequests(user, status)     the maker's and the checker's list, newest first
+ *   detailsRequestAction(user, b)         { id, action: forward | approve | decline | send_back, remark }
  *
- * SECURITY BOUNDARY: the portal's key may write nothing to SAP but its customer's loan application rows
- * (sap/client.mjs runPortalLoanWrite), so a request made with it is only STORED here (data/customer-details-requests.json,
- * CUSTOMER_DETAILS_REQUEST_STORE; the same safe write as the refund requests). The T009 write is the maker's, under
- * their own session. The values include bank account numbers: they are never logged and never sent back to the portal.
- * Refusals the customer may read are `customerSafe` (as portal-drawdowns.mjs); anything SAP did is a plain 503 in the controller.
+ * Maker-checker order: the maker forwards a Requested update to the checker, declines it with a reason, or returns it to the customer (send_back);
+ * the checker approves a Forwarded one, the only step that writes the customer's record (the existing completeDetails: only the fields it holds
+ * empty, under the checker's own session), declines it with a reason, or sends it back to the maker. The maker who forwarded it cannot approve or
+ * send it back. A reason is the customer-visible customer_reason of T044. The values include bank account numbers: they are never logged.
  */
-import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { rootDir } from "../config.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
 import { READINESS } from "../services/customer-readiness-rules.mjs";
-import { writeStore } from "../workspace/collateral-monitoring-store.mjs";
-import { completeDetails, readiness } from "./customer-readiness.mjs";
-import { findSapCustomerForApplication } from "./portal-customer.mjs";
-import { portalIdOf } from "./portal-drawdowns.mjs";
-
-export { portalIdOf };
-
-/* What the routes read: replaced by the tests (a known partner, a fake T009). */
-export const deps = {
-  findPartner: (portalId) => findSapCustomerForApplication(portalId),
-  readiness: (partner, kind) => readiness(partner, kind),
-  completeDetails: (partner, kind, values, by) => completeDetails(partner, kind, values, by),
-};
+import { completeDetails } from "./customer-readiness.mjs";
+import { sapService } from "./sap/customer.mjs";
+import { decideDetailsRequest, readDetailsRequest, readDetailsRequests, SAP_STATUS } from "./sap/details-requests.mjs";
+import { readAll } from "./sap/security-class.mjs";
 
 export const STATUS = { requested: "Requested", forwarded: "Forwarded", returned: "Returned", applied: "Applied", declined: "Declined" };
 export const KINDS = Object.keys(READINESS);
 
 const text = (v) => String(v ?? "").trim();
-const refuse = (message, status = 400, extra = {}) => Object.assign(new DomainError(message, status), { customerSafe: true, ...extra });
-const storeFile = () => process.env.CUSTOMER_DETAILS_REQUEST_STORE || path.join(rootDir, "data", "customer-details-requests.json");
-
-export function readRequests(file = storeFile()) {
-  if (!existsSync(file)) return { requests: [] };
-  try {
-    const data = JSON.parse(readFileSync(file, "utf8"));
-    return { ...data, requests: Array.isArray(data.requests) ? data.requests : [] };
-  } catch (e) {
-    throw new DomainError(`The customer details request store ${file} could not be read (${e.message}). It was left as it is.`, 500);
-  }
-}
-export const saveRequests = (data) => writeStore(data, storeFile());
-
-const kindOf = (v) => {
-  const kind = text(v);
-  if (!KINDS.includes(kind)) throw refuse("kind must be demat or bank.");
-  return kind;
-};
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
 
-/* The most recent request of `kind` for the customer, as the portal sees it: never the values, never the LAS user. */
-export function portalRequestOf(r) {
-  return r ? { id: r.id, status: r.status, requestedAt: r.requestedAt, remark: [STATUS.declined, STATUS.returned].includes(r.status) ? text(r.remark) : "" } : null;
-}
-function latest(data, portalId, kind) {
-  return data.requests
-    .filter((r) => r.portalId === portalId && r.kind === kind)
-    .sort((a, b) => text(b.requestedAt).localeCompare(text(a.requestedAt)))[0];
-}
+/* What the routes read and do: replaced by the tests (a fake SAP, a fake T009). */
+export const deps = {
+  service: () => sapService("lasOnb"),
+  completeDetails: (partner, kind, values, by) => completeDetails(partner, kind, values, by),
+  // The customer's name by business partner, from T009 (the change request has none).
+  names: async () => {
+    const rows = await readAll(sapService("lasWeb"), "LasWebTP", "$select=BusinessPartner,ClientName", "customer names");
+    return Object.fromEntries(rows.map((r) => [unpadded(r.BusinessPartner), text(r.ClientName)]));
+  },
+  now: () => new Date().toISOString(),
+  // The SAP readers the module calls, replaced by the tests ({ readAll, request }); empty: the real ones.
+  sap: {},
+};
 
-/* GET readiness: what LAS's record of the customer lacks, by kind, and the latest request of each kind. */
-export async function portalReadiness(portalId) {
-  const none = { found: false, demat: { missing: [], request: null }, bank: { missing: [], request: null } };
-  const partner = await deps.findPartner(portalId);
-  if (!partner) return none;
-  const data = readRequests();
-  const out = { found: false, demat: { missing: [], request: portalRequestOf(latest(data, portalId, "demat")) }, bank: { missing: [], request: portalRequestOf(latest(data, portalId, "bank")) } };
-  for (const kind of KINDS) {
-    const r = await deps.readiness(partner, kind);
-    // No T009 row: nothing LAS can read or fill, so it holds the customer back from nothing.
-    if (r.found) {
-      out.found = true;
-      out[kind].missing = r.missing.map(({ key, label }) => ({ key, label }));
-    }
-  }
-  if (!out.found) {
-    out.demat.missing = [];
-    out.bank.missing = [];
-  }
-  return out;
-}
-
-/* The body's values: only the fields of `kind`, cleaned and checked (400 with the field's own message), at least one given. */
-function valuesOfBody(kind, raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw refuse("Enter the details to add.");
-  const values = {};
-  for (const f of READINESS[kind].fields) {
-    const given = raw[f.key];
-    if (given === undefined || given === null || text(given) === "") continue;
-    if (typeof given === "object") throw refuse(`${f.label} is not valid.`, 400, { field: f.key });
-    const value = f.clean(given);
-    const problem = f.check(value);
-    if (problem) throw refuse(problem, 400, { field: f.key });
-    values[f.key] = value;
-  }
-  if (!Object.keys(values).length) throw refuse("Enter at least one of the details to add.");
-  return values;
-}
-
-/*
- * POST: no longer stores anything. The customer portal writes its Demat and Bank requests straight to SAP
- * (ZFS_SD_LASONB, LasChangeRequest, kind DEMAT / BANK), where the Change Requests tab lists them. The local JSON
- * store is not written for new requests (AGENTS.md: all data lives in SAP).
- */
-export async function createDetailsRequest() {
-  throw refuse("Demat and bank detail requests are now sent to SAP by the customer portal. Please try again from the portal.", 410);
-}
-
-/* A request as the maker's screen reads it (values included: the maker applies them). */
+/* A request as the maker's screen reads it (values included: the checker applies them). */
 export const makerRequestOf = (r) => ({
   id: r.id,
   portalId: r.portalId,
@@ -136,20 +56,17 @@ export const makerRequestOf = (r) => ({
 
 const canView = (role) => permissions.portalMakerAct.includes(role) || permissions.portalCheckerAct.includes(role);
 
-/* GET (session): status Requested | Applied | Declined | all (default all), newest first. */
-export function listDetailsRequests(user, status = "all") {
+/* GET (session): status Requested | Forwarded | Returned | Applied | Declined | all (default all), newest first. */
+export async function listDetailsRequests(user, status = "all") {
   if (!canView(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: you cannot see customers' details updates.`, 403);
   const want = text(status) || "all";
-  if (want !== "all" && !Object.values(STATUS).includes(want)) throw new DomainError("status: Requested, Applied, Declined or all.");
-  return readRequests()
-    .requests.filter((r) => want === "all" || r.status === want)
-    .sort((a, b) => text(b.requestedAt).localeCompare(text(a.requestedAt)))
-    .map(makerRequestOf);
+  if (want !== "all" && !Object.values(STATUS).includes(want)) throw new DomainError("status: Requested, Forwarded, Returned, Applied, Declined or all.");
+  const requests = await readDetailsRequests(deps.service(), { names: await deps.names() }, deps.sap);
+  return requests.filter((r) => want === "all" || r.status === want).map(makerRequestOf);
 }
 
-/* The maker's and the checker's actions, in maker-checker order (2026-11-21): the maker forwards a Requested update to the
-   checker, or declines it with a reason; the checker approves a Forwarded one, the only step that writes to SAP (completeDetails,
-   under the checker's own session), or declines it with a reason. The maker who forwarded it cannot approve it. */
+const sameUser = (a, b) => !!a && text(a).toLowerCase() === text(b).toLowerCase();
+
 export async function detailsRequestAction(user, b) {
   const action = text(b?.action);
   if (!["forward", "approve", "decline", "send_back"].includes(action)) throw new DomainError("Choose forward, approve, decline or send back.");
@@ -157,86 +74,79 @@ export async function detailsRequestAction(user, b) {
   const isChecker = permissions.portalCheckerAct.includes(user?.role);
   const remark = text(b?.remark);
   const id = text(b?.id);
-  const find = (data) => {
-    const r = data.requests.find((x) => x.id === id);
+  const service = deps.service();
+  const decide = (rid, spec) => decideDetailsRequest(service, rid, spec, deps.sap);
+  const at = deps.now();
+  const snapshot = async (names = {}) => {
+    const r = await readDetailsRequest(service, id, { names }, deps.sap);
     if (!r) throw new DomainError("That details update request no longer exists.", 404);
     return r;
   };
-  const at = new Date().toISOString();
-  const notWaiting = (r, status) => new DomainError(`Details update ${r.id} is ${r.status}, not ${status.toLowerCase()}. Refresh the list.`, 409);
+  const notWaiting = (r, want) => new DomainError(`Details update ${r.id} is ${r.status}, not ${want.toLowerCase()}. Refresh the list.`, 409);
+  // The customer's name is only for the answer: a failure reading it does not undo or hide what was just done.
+  const done = async () => makerRequestOf(await snapshot(await deps.names().catch(() => ({}))));
+  const makerFields = { maker_user: user?.username, maker_at: at };
+  const checkerFields = { checker_user: user?.username, checker_at: at };
 
   if (action === "forward") {
     if (!isMaker) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards a customer's details update to the checker.`, 403);
-    const data = readRequests();
-    const r = find(data);
+    const r = await snapshot();
     if (r.status !== STATUS.requested) throw notWaiting(r, STATUS.requested);
-    r.status = STATUS.forwarded;
-    r.forwardedBy = user.username;
-    r.forwardedAt = at;
-    r.history.push({ at, by: user.username, action: "Forwarded to checker" });
-    await saveRequests(data);
-    return makerRequestOf(r);
+    await decide(id, { from: SAP_STATUS.requested, to: SAP_STATUS.forwarded, fields: makerFields });
+    return done();
   }
 
   if (action === "decline") {
     if (!isMaker && !isChecker) throw new DomainError(`You are signed in as ${user?.role}: you cannot decline a customer's details update.`, 403);
     if (!remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
-    const data = readRequests();
-    const r = find(data);
+    const r = await snapshot();
     if (r.status === STATUS.requested && !isMaker) throw new DomainError("Only the maker declines a request not yet forwarded to the checker.", 403);
     if (r.status === STATUS.forwarded && !isChecker) throw new DomainError("Only the checker declines a request the maker has forwarded.", 403);
     if (![STATUS.requested, STATUS.forwarded].includes(r.status)) throw notWaiting(r, STATUS.forwarded);
-    r.status = STATUS.declined;
-    r.declinedBy = user.username;
-    r.declinedAt = at;
-    r.remark = remark;
-    r.history.push({ at, by: user.username, action: "Declined", note: remark });
-    await saveRequests(data);
-    return makerRequestOf(r);
+    const from = r.status === STATUS.requested ? SAP_STATUS.requested : SAP_STATUS.forwarded;
+    await decide(id, { from, to: SAP_STATUS.rejected, fields: { customer_reason: remark, ...(from === SAP_STATUS.requested ? makerFields : checkerFields) } });
+    return done();
   }
 
   if (action === "send_back") {
     if (!remark) throw new DomainError("Enter the reason for sending it back: the reader is told it.");
-    const data = readRequests();
-    const r = find(data);
+    const r = await snapshot();
     // The checker sends a forwarded request back to the maker (it waits as Requested again); the maker sends a request
     // back to the customer (Returned: the customer sees the reason and may send the details again).
     if (r.status === STATUS.forwarded) {
       if (!isChecker) throw new DomainError("Only the checker sends a forwarded request back to the maker.", 403);
-      if (r.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
-      r.status = STATUS.requested;
-      r.makerRemark = remark;
-      delete r.forwardedBy;
-      delete r.forwardedAt;
-      r.history.push({ at, by: user.username, action: "Sent back to maker", note: remark });
-    } else if (r.status === STATUS.requested) {
-      if (!isMaker) throw new DomainError("Only the maker sends a request back to the customer.", 403);
-      r.status = STATUS.returned;
-      r.remark = remark;
-      r.returnedBy = user.username;
-      r.returnedAt = at;
-      r.history.push({ at, by: user.username, action: "Returned to customer", note: remark });
-    } else {
-      throw notWaiting(r, STATUS.requested);
+      if (sameUser(r.forwardedBy, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
+      // T044 has no column for the checker's note to the maker (customer_reason is read by the customer), so only the move is kept.
+      await decide(id, { from: SAP_STATUS.forwarded, to: SAP_STATUS.requested, fields: { maker_user: "", maker_at: null } });
+      return { ...(await done()), makerRemark: remark };
     }
-    await saveRequests(data);
-    return makerRequestOf(r);
+    if (r.status === STATUS.requested) {
+      if (!isMaker) throw new DomainError("Only the maker sends a request back to the customer.", 403);
+      await decide(id, { from: SAP_STATUS.requested, to: SAP_STATUS.returned, fields: { customer_reason: remark, ...makerFields } });
+      return done();
+    }
+    throw notWaiting(r, STATUS.requested);
   }
 
   // approve: the checker's, on a forwarded request, by someone other than the maker who forwarded it.
   if (!isChecker) throw new DomainError(`You are signed in as ${user?.role}: only a checker approves a customer's details update.`, 403);
-  const snapshot = find(readRequests());
-  if (snapshot.status !== STATUS.forwarded) throw notWaiting(snapshot, STATUS.forwarded);
-  if (snapshot.forwardedBy === user.username) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
-  // The SAP write first, under the checker's own session: a failure leaves the request Forwarded (the error is the caller's).
-  const { filled } = await deps.completeDetails(snapshot.partner, snapshot.kind, snapshot.values, user.username);
-  const data = readRequests();
-  const r = find(data);
-  r.status = STATUS.applied;
-  r.appliedBy = user.username;
-  r.appliedAt = at;
-  r.filled = filled;
-  r.history.push({ at, by: user.username, action: "Approved and applied", ...(filled.length ? {} : { note: "The customer's record already held these details, so nothing was written." }) });
-  await saveRequests(data);
-  return makerRequestOf(r);
+  const r = await snapshot();
+  if (r.status !== STATUS.forwarded) throw notWaiting(r, STATUS.forwarded);
+  if (sameUser(r.forwardedBy, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
+  // The customer's record first, under the checker's own session: a failure leaves the request Forwarded (the error is the caller's).
+  // Approving again after a failure of the step below is safe: completeDetails fills only the fields the record still holds empty.
+  await deps.completeDetails(r.partner, r.kind, r.values, user.username);
+  try {
+    await decide(id, {
+      from: SAP_STATUS.forwarded,
+      to: SAP_STATUS.applied,
+      fields: { ...checkerFields, applied_at: at },
+      expect: (head) => {
+        if (sameUser(head.maker_user, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
+      },
+    });
+  } catch (e) {
+    throw new DomainError(`The customer's record was updated, but SAP did not mark details update ${id} Applied: ${e.message} Approve it again (nothing is written twice).`, e.status || 502);
+  }
+  return done();
 }
