@@ -67,3 +67,8 @@ export const lasCallbackSecret = process.env.LAS_CALLBACK_SECRET || "";
    exchange (returns, events, documents) goes through SAP tables (T024/T025, T030, T017) instead of the portal's HTTP API. Off by
    default: the HTTP path keeps working until the cutover, then this is turned on and the HTTP code is removed. */
 export const sapPortalPath = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.PORTAL_PATH_SAP || "").trim());
+
+/* LAS's own stores in SAP (AGENTS.md; Rakshit's migration plan, #las 2026-12-02, step 1): with LAS_SAP_STORES=on, the stores that were
+   data/*.json files are read and written in SAP tables (table layouts: T076–T078, integrations/sap/table-layouts.mjs). Off by default
+   until the first live round against SAP has passed (step 2); then the file code is removed (step 4). */
+export const sapStores = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_STORES || "").trim());

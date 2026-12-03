@@ -49,12 +49,12 @@ test("the newest request comes first", () => {
   assert.deepEqual(out.map((r) => r.id), ["UR000000002", "UR000000001"]);
 });
 
-test("each queue asks SAP for its own status, and LAS's own details requests are left out", () => {
+test("each queue asks SAP for its own status, and every kind (Demat and Bank included) is listed", () => {
   const decode = (q) => decodeURIComponent(queryFor(q));
   assert.match(decode("maker"), /Status eq 'REQUESTED'/);
   assert.match(decode("checker"), /Status eq 'FORWARDED'/);
-  assert.doesNotMatch(decode("all"), /Status eq/);
-  for (const q of ["maker", "checker", "all"]) assert.match(decode(q), /Kind ne 'DEMAT' and Kind ne 'BANK'/);
+  assert.equal(queryFor("all"), "");
+  for (const q of ["maker", "checker", "all"]) assert.doesNotMatch(decode(q), /Kind/);
   assert.throws(() => queryFor("everyone"), /queue must be/);
 });
 

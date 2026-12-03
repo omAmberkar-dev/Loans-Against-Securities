@@ -13,7 +13,9 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
-import { rootDir } from "../config.mjs";
+import { rootDir, sapStores } from "../config.mjs";
+import { sapService } from "../integrations/sap/customer.mjs";
+import { readStandard, readUserTables, saveStandard, saveUserTable } from "../integrations/sap/table-layouts.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError } from "../services/errors.mjs";
@@ -74,6 +76,8 @@ export function cleanLayouts(list) {
 
 /* GET /api/table-layouts */
 export async function getTableLayouts({ res, user }) {
+  // With LAS_SAP_STORES=on the layouts are T076/T077 in SAP (integrations/sap/table-layouts.mjs); otherwise the file, as before.
+  if (sapStores()) return sendJson(res, 200, { tables: await readUserTables(sapService("lasPref"), user.username) });
   return sendJson(res, 200, { tables: readStore()[user.username] || {} });
 }
 
@@ -89,14 +93,16 @@ const DENSITIES = ["compact", "comfortable"];
 const UNIT_IDS = ["actual", "thousands", "lakhs", "crores", "millions"];
 
 export async function getStandardTableLayout({ res }) {
+  if (sapStores()) return sendJson(res, 200, { standard: await readStandard(sapService("lasPref")) });
   return sendJson(res, 200, { standard: readStore()[STANDARD_KEY] || null });
 }
 
 export async function saveStandardTableLayout({ req, res, user }) {
   if (!permissions.tableStandard.includes(user.role)) throw new DomainError("Only an admin sets the standard table layout.", 403);
   const b = (await readJsonBody(req)) || {};
-  const data = readStore();
-  const current = data[STANDARD_KEY] || {};
+  const onSap = sapStores();
+  const data = onSap ? {} : readStore();
+  const current = (onSap ? await readStandard(sapService("lasPref")) : data[STANDARD_KEY]) || {};
   const next = { ...current };
   if (b.density !== undefined) {
     if (!DENSITIES.includes(b.density)) throw new DomainError("density: compact or comfortable.", 400);
@@ -116,8 +122,11 @@ export async function saveStandardTableLayout({ req, res, user }) {
   next.pageSize ||= 8;
   next.changedBy = user.username;
   next.changedOn = new Date().toISOString();
-  data[STANDARD_KEY] = next;
-  writeStore(data);
+  if (onSap) await saveStandard(sapService("lasPref"), next);
+  else {
+    data[STANDARD_KEY] = next;
+    writeStore(data);
+  }
   return sendJson(res, 200, { standard: next });
 }
 
@@ -128,6 +137,10 @@ export async function saveTableLayouts({ req, res, user }) {
   if (!id || id.length > 300) throw new DomainError("Name the table whose layouts these are.", 400);
   const layouts = cleanLayouts(b.layouts);
   const selected = String(b.selected ?? "").slice(0, 40);
+  if (sapStores()) {
+    await saveUserTable(sapService("lasPref"), user.username, id, layouts, selected);
+    return sendJson(res, 200, { ok: true });
+  }
   const data = readStore();
   data[user.username] = { ...(data[user.username] || {}), [id]: { layouts, selected, changedOn: new Date().toISOString() } };
   writeStore(data);
