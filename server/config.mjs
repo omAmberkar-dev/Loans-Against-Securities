@@ -76,3 +76,7 @@ export const sapStores = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.
 /* Portal drawdowns on SAP need seven Portal* columns on T004 that SAP does not have yet (docs/abap/ZFS_LAS_WEB_T004-portal-drawdown.md). Until they
    exist, LAS_SAP_STORES=on alone must not move them: this second switch, LAS_SAP_PORTAL_DRAWDOWNS=on, is set once $metadata shows the columns. */
 export const sapPortalDrawdowns = () => sapStores() && /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_PORTAL_DRAWDOWNS || "").trim());
+
+/* The maker-to-checker send on the application row (T001 SentToCheckerBy/At, exposed 2026-12-03): with LAS_SAP_STORES=on and LAS_SAP_SENT_TO_CHECKER=on it is
+   kept in SAP, otherwise in data/sent-to-checker.json. The second switch lets the first stay on while the columns are not live in a given system. */
+export const sapSentToChecker = () => sapStores() && /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_SENT_TO_CHECKER || "").trim());

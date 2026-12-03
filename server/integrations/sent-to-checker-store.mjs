@@ -5,7 +5,9 @@
  */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
-import { rootDir } from "../config.mjs";
+import { rootDir, sapSentToChecker } from "../config.mjs";
+import { sapService } from "./sap/customer.mjs";
+import { readSentIdsFromSap, writeSentToSap } from "./sap/sent-to-checker.mjs";
 import { DomainError } from "../services/errors.mjs";
 
 const storeFile = () => process.env.SENT_TO_CHECKER_STORE || path.join(rootDir, "data", "sent-to-checker.json");
@@ -46,11 +48,14 @@ function writeSent(data, file = storeFile()) {
 
 /* The ids sent and not yet decided. */
 export async function readSentIds() {
+  // With LAS_SAP_SENT_TO_CHECKER=on (and LAS_SAP_STORES=on) the send is on the application row in SAP (sap/sent-to-checker.mjs), else the file.
+  if (sapSentToChecker()) return readSentIdsFromSap(sapService("lasSanction"));
   return Object.keys(readSent());
 }
 
 /* Records (sent true) or clears (sent false) one application's send. */
 export async function writeSentId(id, by, sent) {
+  if (sapSentToChecker()) return writeSentToSap(sapService("lasSanction"), id, by, sent);
   const data = readSent();
   if (sent) data[id] = { by, at: new Date().toISOString() };
   else delete data[id];
