@@ -27,9 +27,9 @@ import { DomainError, permissions } from "../services/index.mjs";
 const allowed = (key, user) => permissions[key].includes(user?.role);
 
 /* GET /api/collateral-monitoring */
-export async function getCollateralMonitoring({ res, user }) {
+export async function getCollateralMonitoring({ res, user }, deps = {}) {
   if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral shortfall monitoring.`, 403);
-  const view = monitoringView();
+  const view = await monitoringView(deps.store ? { store: deps.store } : {});
   const fullEmail = allowed("collateralMonitorEmails", user);
   return sendJson(res, 200, {
     ...view,

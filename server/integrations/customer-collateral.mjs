@@ -26,7 +26,7 @@
  * user, no SAP error text.
  */
 import { LAS_STATUS, lasStatusLabel } from "../../src/utils/lasStatus.js";
-import { readStore, storeFile } from "../workspace/collateral-monitoring-store.mjs";
+import { sapCollateralStore } from "./sap/collateral-monitoring.mjs";
 import { EVENT_STATUS, statusOf } from "../services/collateral-monitoring.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { LAS_SANCTION_SET, readLasSanctionRows } from "./sap/loan-sanction.mjs";
@@ -145,7 +145,7 @@ export async function customerCollateral(proposals, { read = true } = {}, deps =
   const master = await (deps.master || masterByClass)().catch(() => new Map());
   let data = null;
   try {
-    data = (deps.store || (() => readStore(storeFile())))();
+    data = await (deps.store || (() => sapCollateralStore().load()))();
   } catch (e) {
     console.error(`CUSTOMER_COLLATERAL_MONITOR_FAILED ${e.message}`);
     available = false;

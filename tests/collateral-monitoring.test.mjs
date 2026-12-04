@@ -1,27 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PORTAL_LOGO_BASE64 } from "../server/integrations/portal-logo.mjs";
 import { tmpdir } from "node:os";
+import { PORTAL_LOGO_BASE64 } from "../server/integrations/portal-logo.mjs";
 
 /*
  * Daily collateral shortfall monitoring (human, 2026-11-03; integrations/collateral-monitor.mjs,
  * services/collateral-monitoring.mjs, services/shortfall-email.mjs): the exposure from SAP's T008
  * dues (customer-finance.mjs, the portal's "outstanding"), the TPI-pledged lines at FSDB's price,
  * LTV once, the event and its notices, the store, the lock and the screen's masking. SAP, TPI,
- * FSDB and the mailer are stubs; the store is a temporary directory. Nothing live is called and
+ * FSDB and the mailer are stubs; the store is in memory (sap/collateral-monitoring.mjs memoryCollateralStore). Nothing live is called and
  * no email leaves (MAIL_TRANSPORT=json, example.test addresses only).
  */
 process.env.MAIL_TRANSPORT = "json";
+// A temporary directory for test fixtures (an FSDB config), never a store.
 const dir = mkdtempSync(join(tmpdir(), "las-csm-"));
-process.env.COLLATERAL_MONITOR_STORE = join(dir, "screen-store.json");
 
 const { workspaceFromSap } = await import("../server/workspace/sap-workspace.mjs");
 const { bookFromSap, completedRun, runCollateralMonitoring, scheduleCheck } = await import("../server/integrations/collateral-monitor.mjs");
 const { EMAILS_OFF, eventView, monitoringConfig } = await import("../server/services/collateral-monitoring.mjs");
 const { SHORTFALL_SUBJECT, shortfallEmail, shortfallEmailMissing } = await import("../server/services/shortfall-email.mjs");
-const { readStore, writeStore } = await import("../server/workspace/collateral-monitoring-store.mjs");
+const { memoryCollateralStore } = await import("../server/integrations/sap/collateral-monitoring.mjs");
 const { clearFsdbCache, fsdbRates } = await import("../server/integrations/fsdb-rates.mjs");
 const { sendMail } = await import("../server/integrations/mailer.mjs");
 const { getCollateralMonitoring } = await import("../server/controllers/collateral-monitoring.controller.mjs");
@@ -133,9 +133,9 @@ const CONFIG = { email: { companyName: "Test Finance Ltd", contactDetails: "las.
 /* A mailbox stub, and the deps of a run on a fresh store. */
 function harness({ config = CONFIG, emails = "on", email = "finance@osprey.example.test" } = {}) {
   const sent = [];
-  const file = join(mkdtempSync(join(dir, "run-")), "collateral-monitoring.json");
+  const memory = memoryCollateralStore();
   const deps = {
-    file,
+    store: memory,
     now: () => NOW,
     config: monitoringConfig(config),
     env: { COLLATERAL_MONITOR_EMAILS: emails },
@@ -150,7 +150,7 @@ function harness({ config = CONFIG, emails = "on", email = "finance@osprey.examp
     },
   };
   const run = (options = {}, more = {}) => runCollateralMonitoring({ trigger: "scheduler", ...options }, { ...deps, ...more });
-  return { deps, sent, file, run, store: () => readStore(file) };
+  return { deps, sent, memory, run, store: () => memory.data() };
 }
 
 test("collateral sufficient: no event, no email, the run completed", async () => {
@@ -347,7 +347,7 @@ test("the scheduled run twice on one day: the second is skipped; Run now again s
   assert.ok(completedRun(s, "2026-11-03"));
 });
 
-test("concurrent runs are locked: in this process, and across processes by the lock file", async () => {
+test("concurrent runs are locked: a second run while one is under way is refused, and the lock is released after", async () => {
   const h = harness();
   let release;
   const slow = (args) => new Promise((r) => (release = () => r(book()(args))));
@@ -356,14 +356,13 @@ test("concurrent runs are locked: in this process, and across processes by the l
   await assert.rejects(h.run({ force: true }), (e) => e.status === 409 && /already under way/.test(e.message));
   release();
   await first;
-  // The CLI (another process) holds the lock: refused; a stale lock is taken over.
+  // Another holder of the store's lock (another process): refused; once released, a run goes ahead.
   const g = harness();
-  writeFileSync(`${g.file}.lock`, JSON.stringify({ owner: "cli by cli", at: new Date(NOW - 60000).toISOString() }));
+  const held = await g.memory.lock({ owner: "cli by cli" });
   await assert.rejects(g.run(), (e) => e.status === 409 && /cli by cli/.test(e.message));
-  writeFileSync(`${g.file}.lock`, JSON.stringify({ owner: "cli by cli", at: new Date(NOW - 2 * 3600000).toISOString() }));
+  await held.release();
   const { run } = await g.run();
   assert.equal(run.status, "Completed");
-  assert.ok(!existsSync(`${g.file}.lock`), "released");
 });
 
 test("several loans are processed independently: one cannot be valued, one throws, the others go on", async () => {
@@ -505,22 +504,12 @@ test("SAP unreadable: the run fails as a whole and no event changes", async () =
   assert.deepEqual(h.store().events, before);
 });
 
-test("the store: written whole and atomically, a corrupt one refused and kept", async () => {
-  const file = join(mkdtempSync(join(dir, "store-")), "s.json");
-  await writeStore({ events: [{ id: "A" }], runs: [], audit: [] }, file);
-  assert.deepEqual(readStore(file).events, [{ id: "A" }]);
-  assert.deepEqual(readdirSync(join(file, "..")), ["s.json"], "no temporary file left");
-  writeFileSync(file, "{ not json");
-  assert.throws(() => readStore(file), (e) => e.status === 500 && /nothing was overwritten/.test(e.message));
-  assert.equal(readFileSync(file, "utf8"), "{ not json");
-});
-
 test("the screen: a maker sees the events with the address masked, a checker in full; operations is refused", async () => {
   const h = harness();
-  await h.run({}, { file: process.env.COLLATERAL_MONITOR_STORE });
+  await h.run();
   const call = async (role) => {
     const res = { writeHead: (s) => (res.status = s), end: (b) => (res.body = JSON.parse(b)) };
-    await getCollateralMonitoring({ res, user: { username: role, role } });
+    await getCollateralMonitoring({ res, user: { username: role, role } }, { store: h.memory });
     return res;
   };
   const maker = await call("maker");

@@ -276,7 +276,7 @@ export function sapLimitStore(deps = {}) {
   };
   // SAP refuses null for a decimal (or date) on create: an unknown value is left out, and SAP keeps its initial value (0, no date).
   const post = (set, body, what) => send("POST", set, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null)), what);
-  const patch = (path, body, what) => send("PATCH", path, body, what);
+  const patch = (path, body, what) => send("PATCH", path, Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null)), what);
 
   async function load() {
     const svc = service();

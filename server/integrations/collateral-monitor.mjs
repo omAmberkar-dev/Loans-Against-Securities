@@ -3,7 +3,7 @@
  * (an approved sanction with an approved drawdown that still owes something, or an open event):
  * the exposure, its TPI-pledged securities at FSDB's price, the eligible value and the shortfall
  * (services/collateral-monitoring.mjs has the rules and the formulas), the event kept in the
- * monitor's store (workspace/collateral-monitoring-store.mjs), and the customer emailed.
+ * monitor's store in SAP (ZFS_SD_LASMON, sap/collateral-monitoring.mjs; the audit in T075), and the customer emailed.
  *
  *   SAP      the workspace (loadWorkspace: sanctions with their T003 lines, drawdowns, the
  *            collateral master) and every T008 due, turned into the schedule by financeOf
@@ -22,7 +22,7 @@
  * goes on the first run after it is switched on. A notice is "Accepted by mail server" (with its
  * message id) or "Failed" (tried again on the next run or Run now); never "delivered".
  *
- * One run at a time (the store's lock, across the server and the CLI). The scheduled run and the
+ * One run at a time (the store's lock: a lock row in SAP, across the server and the CLI). The scheduled run and the
  * CLI skip a day that already has a completed run (the date key); Run now runs again, and sends
  * only what is still owed. Each loan is in its own try/catch, and the store is saved after each,
  * so an email accepted is never forgotten by a run that fails later.
@@ -49,7 +49,7 @@ import {
   valueLoan,
 } from "../services/collateral-monitoring.mjs";
 import { shortfallEmail, shortfallEmailMissing } from "../services/shortfall-email.mjs";
-import { acquireLock, readStore, storeFile, writeStore } from "../workspace/collateral-monitoring-store.mjs";
+import { sapCollateralStore } from "./sap/collateral-monitoring.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { bookFromSap, bookOfParts, readBook, withDrawdowns } from "./collateral-book.mjs";
 import { dueRow, exposureOf, financeOf } from "./customer-finance.mjs";
@@ -243,32 +243,39 @@ let current = null; // the run under way in this process: { runId, startedAt }
 /*
  * One monitoring run for `date` (YYYY-MM-DD, IST; default today). `force`: run even when the day
  * already has a completed run (Run now / Retry). Resolves with { run } or { skipped, run }; a run
- * under way (here or in the CLI) is a DomainError (409). `deps` are for the tests: { file, config,
+ * under way (here or in the CLI) is a DomainError (409). `deps` are for the tests: { store, config,
  * now, env, readBook, readPledging, prices, emailOf, send, transportReady }.
  */
 export async function runCollateralMonitoring({ date, trigger = "manual", by = "system", force = false } = {}, deps = {}) {
   const now = deps.now || Date.now;
   const cfg = deps.config || readMonitoringConfig();
-  const file = deps.file || storeFile();
+  const store = deps.store || sapCollateralStore();
   const today = istDay(now());
   const day = text(date) || today;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new DomainError("The monitoring date must be YYYY-MM-DD.", 400);
   if (day > today) throw new DomainError(`The monitoring date ${day} is in the future.`, 400);
   if (current) throw new DomainError(`A collateral monitoring run is already under way (${current.runId}), started ${current.startedAt}. Wait for it to finish.`, 409);
-  const lock = acquireLock(file, { owner: `${trigger} by ${by}`, staleMs: cfg.scheduler.lockStaleMs, now });
+  current = { runId: "starting", startedAt: new Date(now()).toISOString() };
+  let lock;
+  try {
+    lock = await store.lock({ owner: `${trigger} by ${by}`, staleMs: cfg.scheduler.lockStaleMs, now });
+  } catch (e) {
+    current = null;
+    throw e;
+  }
   const stamp = () => new Date(now()).toISOString();
   const run = { runId: `CSR-${day.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`, dateKey: day, trigger, by, startedAt: stamp(), finishedAt: "", status: RUN_STATUS.running, emailsEnabled: emailsEnabled(deps.env), counts: {}, results: [], errors: [] };
   current = run;
   try {
-    const data = readStore(file);
+    const data = await store.load();
     const done = completedRun(data, day);
     if (done && !force) return { skipped: true, reason: `The run for ${day} already completed (${done.runId}).`, run: done };
     // A run left "Running" by a process that stopped: we hold the lock, so it is not under way.
     for (const r of data.runs) if (r.status === RUN_STATUS.running) Object.assign(r, { status: RUN_STATUS.interrupted, finishedAt: r.finishedAt || run.startedAt });
     data.runs.unshift(run);
-    await writeStore(data, file);
+    await store.save(data);
     const actor = { username: by };
-    const save = () => writeStore(data, file);
+    const save = () => store.save(data);
     let book;
     try {
       book = await (deps.readBook || readBook)({ date: day });
@@ -330,7 +337,7 @@ export async function runCollateralMonitoring({ date, trigger = "manual", by = "
     return { run };
   } finally {
     current = null;
-    lock.release();
+    await lock.release();
   }
 }
 
@@ -369,7 +376,7 @@ export function startCollateralMonitor({ env = process.env, log = console, now =
     busy = true;
     try {
       const c = readMonitoringConfig();
-      if (!c.scheduler.enabled || scheduleCheck(readStore(), c, now()) !== "run") return;
+      if (!c.scheduler.enabled || scheduleCheck(await sapCollateralStore().load(), c, now()) !== "run") return;
       const { run } = await runCollateralMonitoring({ trigger: "scheduler", by: "system" }, { config: c, now, env });
       log.log(`COLLATERAL_MONITOR_RUN ${run.runId} ${run.status}${run.errors.length ? `: ${run.errors.join(" | ")}` : ""}`);
     } catch (e) {
@@ -390,9 +397,9 @@ export function startCollateralMonitor({ env = process.env, log = console, now =
 }
 
 /* The screen's view: the config that matters, the last runs and every event. */
-export function monitoringView({ file = storeFile(), env = process.env } = {}) {
+export async function monitoringView({ store = sapCollateralStore(), env = process.env } = {}) {
   const cfg = readMonitoringConfig();
-  const data = readStore(file);
+  const data = await store.load();
   return {
     config: {
       emailsEnabled: emailsEnabled(env),
@@ -495,7 +502,7 @@ export async function liveValuation(deps = {}) {
     ),
   ];
   const prices = await pricesOf(isins, { prices: deps.prices, now, asOf: day === today ? "" : day });
-  const data = readStore(deps.file || storeFile());
+  const data = await (deps.store || sapCollateralStore()).load();
   const runs = data.runs.filter((r) => DONE.has(r.status) && Array.isArray(r.results) && !(String(r.dateKey || "") > day));
   const valuedAt = new Date(now()).toISOString();
   const loans = book.loans.map((loan) => {
