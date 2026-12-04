@@ -35,7 +35,9 @@
  * FinTransFlowPostingDate is selected ("invalid value '01.01.20'"), so it is never selected.
  */
 import { DomainError } from "../../services/index.mjs";
-import { gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
+import { ALLOCATION_SET, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
+import { dueKey, penalByDeal } from "../../services/penal-charges.mjs";
+import { readFileSync } from "node:fs";
 import { FLOW_SET, postFlows } from "./flow-posting.mjs";
 import { JOURNAL_ENTRY_SET } from "./accounting-document.mjs";
 import { readAll, readDrawdownProductTypes } from "./security-class.mjs";
@@ -105,6 +107,8 @@ export function lasDeals(s, companyCode) {
       customerName: (s.customers || []).find((c) => unpadded(c.sapCustomer) === customer)?.name || text(p?.partnerDesc),
       rate: r.terms?.rate ?? null,
       calcMethod: text(r.terms?.interestCalc),
+      // The sanction's Penal interest (% p.a.): the penal charges of its dues are worked out at it.
+      penalRate: p?.penalCharges ?? null,
     });
   }
   return deals;
@@ -186,6 +190,7 @@ export function invoiceRows(flows, { deals, types, gst = {}, products = new Map(
       productType: product,
       productName: products.get(product) || "",
       kind: due ? "Due" : "Fee",
+      penal: null,
       interestRate: flowType === INTEREST_FLOW && deal.rate !== null && deal.rate !== undefined ? Number(deal.rate) : null,
       calcMethod: flowType === INTEREST_FLOW ? deal.calcMethod : "",
       cgst: 0,
@@ -216,6 +221,7 @@ export function invoiceRows(flows, { deals, types, gst = {}, products = new Map(
       productType: "",
       productName: "",
       kind: "Fee",
+      penal: null,
       interestRate: null,
       calcMethod: "",
       cgst: 0,
@@ -292,6 +298,7 @@ export async function readInvoiceReport(s, selection, { flows: flowService, mast
   if (!deals.size) return { ...q, rows: [], deals: 0, documentsError: "" };
   const [raw, types, products] = await Promise.all([readDealsFlows(flowService, q.companyCode, [...deals.keys()]), readFlowTypes(master), productNames(master)]);
   const rows = invoiceRows(latestActivity(raw), { deals, types, gst: gstTypesOf(allocation), products, dueFrom: q.dueFrom, dueTo: q.dueTo });
+  const penal = await addPenal(rows, { s, deals, types, allocation, companyCode: q.companyCode });
   let documentsError = "";
   if (rows.some((r) => r.invoiced))
     try {
@@ -315,7 +322,65 @@ export async function readInvoiceReport(s, selection, { flows: flowService, mast
       if (!(e instanceof DomainError)) throw e;
       registerError = e.message;
     }
-  return { ...q, rows, deals: deals.size, documentsError, ...(register && { registerError }) };
+  return { ...q, rows, deals: deals.size, penal, documentsError, ...(register && { registerError }) };
+}
+
+const policyFile = () => process.env.DPD_POLICY_CONFIG || new URL("../../../config/dpd-policy.json", import.meta.url);
+/* Today in IST (the day the penal charges are worked out to). */
+const istToday = (now = Date.now()) => new Date(now + 5.5 * 3600000).toISOString().slice(0, 10);
+
+/*
+ * The penal charges (Loan: Penal Charges, flow 1430) of the dues in the rows, as of today: each Due row gets `penal` (rupees, up to today, on
+ * what is still overdue as the payments leave it), and the answer lists per deal what could not be worked out and why. Calculated, never
+ * posted: the invoice total includes it and nothing is written to SAP. A failure to read the dues is reported, never fails the report.
+ */
+export async function addPenal(rows, { s, deals, types, allocation, companyCode, now, readDues } = {}) {
+  const keyDate = istToday(now);
+  const empty = { asOf: keyDate, flowType: "1430", flowName: "Loan: Penal Charges", total: 0, deals: {}, error: "" };
+  const dealList = [...new Set(rows.filter((r) => r.kind === "Due").map((r) => r.disbursementNo))];
+  if (!dealList.length) return empty;
+  try {
+    const t008 = await (readDues || (() => readAll(allocation, ALLOCATION_SET, "", "dues")))();
+    const policy = JSON.parse(readFileSync(policyFile(), "utf8"));
+    const byDeal = penalByDeal({
+      t008,
+      receipts: s.receipts || [],
+      companyCode,
+      deals: dealList.map((d) => ({ deal: d, penalRate: deals.get(d)?.penalRate ?? null })),
+      keyDate,
+      categoryOf: (flowType) => types.get(flowType)?.category || "",
+      policy,
+    });
+    let total = 0;
+    const info = {};
+    for (const [deal, p] of byDeal) {
+      info[deal] = { available: p.available, reason: p.reason, incomplete: p.incomplete, total: p.total };
+      if (p.available) total += p.total;
+    }
+    // A deal's amount is split over its due rows by the due (pay date and flow type); two rows of one due share it once.
+    const used = new Set();
+    for (const r of rows) {
+      if (r.kind !== "Due") continue;
+      const p = byDeal.get(r.disbursementNo);
+      if (!p?.available) continue;
+      const key = dueKey(r.dueDate, r.flowType);
+      const first = !used.has(`${r.disbursementNo}|${key}`);
+      used.add(`${r.disbursementNo}|${key}`);
+      r.penal = first ? p.byDue.get(key) ?? 0 : 0;
+    }
+    return { ...empty, total: Math.round(total * 100) / 100, deals: info };
+  } catch (e) {
+    return { ...empty, error: `The penal charges could not be worked out: ${e.message}` };
+  }
+}
+
+/* GET /api/sap/penal-charges: one deal's penal charges as of today, for its Other Flows. Calculated, never posted. */
+export async function readDealPenal(s, { companyCode, deal }, { master, allocation }) {
+  const deals = lasDeals(s, companyCode);
+  const types = await readFlowTypes(master);
+  const key = String(deal ?? "").trim().replace(/^0+(?=\d)/, "");
+  const penal = await addPenal([{ kind: "Due", disbursementNo: key }], { s, deals, types, allocation, companyCode });
+  return { asOf: penal.asOf, flowType: penal.flowType, flowName: penal.flowName, error: penal.error, ...(penal.deals[key] || { available: false, reason: "Deal not found." }) };
 }
 
 /* Postings at SAP right now, by company code and deal: a second click is refused. */

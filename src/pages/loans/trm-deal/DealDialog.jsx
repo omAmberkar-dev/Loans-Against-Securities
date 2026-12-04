@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { LoadNote } from "./LoadNote.jsx";
-import { getTrmDeal } from "../../../api/endpoints.js";
+import { getDealPenal, getTrmDeal } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
 import { Skeleton } from "../../../components/Skeleton.jsx";
 import { Modal } from "../../../components/Modal.jsx";
@@ -605,6 +605,21 @@ function Administration({ deal }) {
 /** SAP "Other Flows": the additional flows (category 90) of the active activity. */
 function OtherFlows({ deal }) {
   const rows = otherFlowsOf(deal);
+  const companyCode = deal?.CompanyCode;
+  const dealNo = String(deal?.FinancialTransaction ?? "").replace(/^0+(?=\d)/, "");
+  const [penal, setPenal] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setPenal(null);
+    if (companyCode && dealNo)
+      getDealPenal({ companyCode, deal: dealNo })
+        .then((p) => live && setPenal(p))
+        .catch(() => live && setPenal(null));
+    return () => {
+      live = false;
+    };
+  }, [companyCode, dealNo]);
+  const penalShown = penal?.available && Number(penal.total) > 0;
   return (
     <Box title="Other Flows">
       <div className="td-scroll">
@@ -622,6 +637,18 @@ function OtherFlows({ deal }) {
             </tr>
           </thead>
           <tbody>
+            {penalShown && (
+              <tr>
+                <td>{penal.flowType}</td>
+                <td>{penal.flowName}</td>
+                <td>+</td>
+                <td className="num">{signed(penal.total)}</td>
+                <td>INR</td>
+                <td>{penal.asOf}</td>
+                <td></td>
+                <td>Calculated, not posted</td>
+              </tr>
+            )}
             {rows.length ? (
               rows.map((f) => (
                 <tr
@@ -637,7 +664,7 @@ function OtherFlows({ deal }) {
                   <td>{postingText(f)}</td>
                 </tr>
               ))
-            ) : (
+            ) : penalShown ? null : (
               <tr>
                 <td colSpan={8} className="td-muted">
                   No other flows.
@@ -647,7 +674,7 @@ function OtherFlows({ deal }) {
           </tbody>
         </table>
       </div>
-      <p className="td-muted">Entries {rows.length}</p>
+      <p className="td-muted">Entries {rows.length + (penalShown ? 1 : 0)}</p>
     </Box>
   );
 }

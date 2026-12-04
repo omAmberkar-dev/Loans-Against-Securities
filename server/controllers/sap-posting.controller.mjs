@@ -22,7 +22,7 @@ import { postJournalEntry, readJournalEntry } from "../integrations/sap/accounti
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
 import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs";
-import { lasDeals, postInvoiceFlows, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
+import { lasDeals, postInvoiceFlows, readDealPenal, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
 import { customerMail, invoiceNotice, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { DomainError } from "../services/index.mjs";
@@ -72,6 +72,12 @@ export async function getInvoiceReport({ res, url, user }) {
   checkerOnly(user, "The Invoice Report is for checkers.");
   const report = await readInvoiceReport(await loadWorkspace(), Object.fromEntries(url.searchParams), invoiceServices());
   return sendJson(res, 200, { source: "sap", ...report });
+}
+
+export async function getDealPenal({ res, url }) {
+  const q = url.searchParams;
+  const penal = await readDealPenal(await loadWorkspace(), { companyCode: q.get("companyCode"), deal: q.get("deal") }, invoiceServices());
+  return sendJson(res, 200, { source: "sap", ...penal });
 }
 
 export async function postInvoice({ req, res, user }) {

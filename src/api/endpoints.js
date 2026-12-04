@@ -150,6 +150,8 @@ export const getDpdReport = ({ keyDate, customer = "", disbursement = "", testRu
   request(`/reports/dpd?${new URLSearchParams({ keyDate, customer, disbursement, testRun: String(testRun) })}`);
 // Postings to SAP (checker only), each a test run unless testRun is false: a TRM deal's
 // flows (TreasuryFlow), TBB1 for one deal (PostFlows), an FI journal entry (JournalEntry).
+export const getDealPenal = ({ companyCode, deal }) =>
+  request(`/sap/penal-charges?${new URLSearchParams({ companyCode, deal })}`);
 export const getTreasuryFlows = ({ companyCode, deal }) =>
   request(`/sap/treasury-flows?${new URLSearchParams({ companyCode, deal })}`);
 export const postTreasuryFlows = ({ companyCode, deal, dueDate = "", postingDate = "", documentDate = "", testRun = true }) =>

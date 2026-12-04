@@ -63,9 +63,14 @@ export function reportSelection(f) {
 }
 
 export const gstOf = (r) => (Number(r.cgst) || 0) + (Number(r.sgst) || 0) + (Number(r.igst) || 0);
-/* A row's invoice amount: the due or fee with its GST. */
-export const invoiceAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(r)) * 100) / 100;
+/* The penal charges (Loan: Penal Charges, flow 1430) worked out on a Due row up to the report's day: calculated, never posted. */
+export const penalOf = (r) => Number(r.penal) || 0;
+/* A row's invoice amount: the due or fee with its GST and its penal charges. */
+export const invoiceAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(r) + penalOf(r)) * 100) / 100;
 export const totalOf = (rows) => Math.round(rows.reduce((a, r) => a + invoiceAmount(r), 0) * 100) / 100;
+/* What Post to Finance sends to SAP for a row: the due or fee with its GST, without the penal charges (not posted). */
+export const postingAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(r)) * 100) / 100;
+export const postingTotalOf = (rows) => Math.round(rows.reduce((a, r) => a + postingAmount(r), 0) * 100) / 100;
 
 /* The rows the screen shows: the customer, Dues/Fees and the search, on the rows read. */
 /* `sanction`: one sanction's rows only (human, 2026-11-16: "i can create invoice even for particular
@@ -118,6 +123,7 @@ export const invoiceLines = (rows) =>
     const base = { sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, dueDate: r.dueDate };
     return [
       { ...base, paymentHead: r.flowName || r.flowType, amount: r.amount, rate: r.interestRate ?? "" },
+      ...(penalOf(r) > 0 ? [{ ...base, paymentHead: `Penal charges on ${r.flowName || r.flowType}`, amount: penalOf(r), rate: "" }] : []),
       ...[
         ["cgst", "CGST"],
         ["sgst", "SGST"],
@@ -146,7 +152,7 @@ export function postingBatches(rows) {
     b.flowIds.push(r.id, ...(r.gstFlows || []).map((g) => g.id));
     if (r.dueDate > b.dueDate) b.dueDate = r.dueDate;
   }
-  return [...byDeal.values()].map((b) => ({ ...b, amount: totalOf(b.rows) })).sort((a, b) => Number(a.deal) - Number(b.deal) || a.deal.localeCompare(b.deal));
+  return [...byDeal.values()].map((b) => ({ ...b, amount: postingTotalOf(b.rows) })).sort((a, b) => Number(a.deal) - Number(b.deal) || a.deal.localeCompare(b.deal));
 }
 
 /* SAP's posting status of a flow (VTBFHAPO-SBEWEBE), as the screen says it. */

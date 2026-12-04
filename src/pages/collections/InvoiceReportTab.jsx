@@ -65,11 +65,14 @@ import {
   filterRows,
   gstOf,
   groupsOf,
-  invoiceAmount,
+
   invoiceCount,
   invoiceKey,
   invoiceLines,
   monthLabel,
+  penalOf,
+  postingAmount,
+  postingTotalOf,
   postable,
   postingBatches,
   postingStatusText,
@@ -328,6 +331,7 @@ export function InvoiceReportTab() {
       { label: "Dues / Fees", key: "kind" },
       { label: "Due Date", key: "dueDate", export: (r) => date(r.dueDate) },
       { label: "Due Amt", key: "amount" },
+      { label: "Penal Charges", key: "penal", export: (r) => (r.kind === "Due" && r.penal !== null && r.penal !== undefined ? r.penal : "") },
       ...(showGst
         ? [
             { label: "CGST", key: "cgst" },
@@ -911,6 +915,7 @@ function InvoiceTable({
     { key: "flowType", label: "Flow Type", export: flowText },
     { key: "dueDate", label: "Due Date", export: (r) => date(r.dueDate) },
     { key: "amount", label: head("Due Amt"), amount: true },
+    { key: "penal", label: head("Penal Charges"), amount: true },
     ...(showGst
       ? [
           { key: "cgst", label: head("CGST"), amount: true },
@@ -1008,6 +1013,8 @@ function InvoiceTable({
         );
       case "dueDate":
         return date(r.dueDate);
+      case "penal":
+        return r.kind === "Due" && r.penal !== null && r.penal !== undefined ? money(r.penal) : "—";
       case "amount":
       case "cgst":
       case "sgst":
@@ -1273,6 +1280,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
               <th>Flow Type</th>
               <th>Due Date</th>
               <th className="r">Amount (₹)</th>
+              <th className="r">Penal Charges (₹)</th>
             </tr>
           </thead>
           <tbody>
@@ -1290,6 +1298,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
                 <td className="wrap">{flowText(r)}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
+                <td className="r">{r.kind === "Due" && r.penal !== null && r.penal !== undefined ? num(r.penal) : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -1301,6 +1310,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
               <td className="r ra-alloc">
                 {totalText({ key: "amount" }, rows)}
               </td>
+              <td className="r">{num(rows.reduce((a, r) => a + penalOf(r), 0))}</td>
             </tr>
           </tfoot>
         </table>
@@ -1386,7 +1396,7 @@ export function PostModal({ batches, onCancel, onDone }) {
   const checking = checks.some((c) => c.state === "checking");
   const ready = batches.filter((_, i) => checks[i].state === "ok");
   const flows = ready.reduce((a, b) => a + b.rows.length, 0);
-  const amount = totalOf(ready.flatMap((b) => b.rows));
+  const amount = postingTotalOf(ready.flatMap((b) => b.rows));
   const customers = new Set(
     batches.flatMap((b) => b.rows.map((r) => unpadded(r.customer))),
   );
@@ -1450,8 +1460,8 @@ export function PostModal({ batches, onCancel, onDone }) {
             ],
             [
               "Amount",
-              num(totalOf(batches.flatMap((b) => b.rows))),
-              "with GST",
+              num(postingTotalOf(batches.flatMap((b) => b.rows))),
+              "with GST, penal not posted",
               "blue",
             ],
             ["Disbursements", batches.length, "one TBB1 run each"],
@@ -1519,7 +1529,7 @@ export function PostModal({ batches, onCancel, onDone }) {
                       <td>{date(r.dueDate)}</td>
                       <td className="r">{num(r.amount)}</td>
                       <td className="r">{gstOf(r) ? num(gstOf(r)) : "—"}</td>
-                      <td className="r ra-alloc">{num(invoiceAmount(r))}</td>
+                      <td className="r ra-alloc">{num(postingAmount(r))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1530,7 +1540,7 @@ export function PostModal({ batches, onCancel, onDone }) {
                     null,
                     { key: "amount" },
                     { key: "gst", export: gstOf },
-                    { key: "invoiceAmount", export: invoiceAmount },
+                    { key: "invoiceAmount", export: postingAmount },
                   ]}
                 />
               </table>
@@ -1600,7 +1610,7 @@ export function ResultModal({ results, onClose, onInvoiced }) {
   const ok = results.filter((r) => r.ok),
     bad = results.filter((r) => !r.ok);
   const docs = ok.reduce((a, r) => a + r.documents.length, 0);
-  const amount = totalOf(ok.flatMap((r) => r.batch.rows));
+  const amount = postingTotalOf(ok.flatMap((r) => r.batch.rows));
   return (
     <Modal
       title={
