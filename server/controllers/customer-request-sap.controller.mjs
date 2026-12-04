@@ -129,9 +129,13 @@ async function forChecker(user, action, id) {
  * retried by approving again: an Approved self-service row whose portal status is not 02 gets just this
  * step (its partner is already on the row, so none is created again).
  */
+// A row the portal tracks: sent through Customer Central (SELF_SERVICE), or any row that carries a PortalStatus (a migrated customer
+// with a portal login: its portal shows "under review" until the status is 02). Only those get the portal step at approval.
+const portalTracked = (request) => request.selfService || request.portalStatus !== "";
+
 async function approve({ req, res, user, id }) {
   const request = await forChecker(user, "customerRequestApprove", id);
-  const portalRetry = request.status === "Approved" && request.selfService && request.portalStatus !== PORTAL_APPROVED;
+  const portalRetry = request.status === "Approved" && portalTracked(request) && request.portalStatus !== PORTAL_APPROVED;
   if (request.status !== "Pending" && !portalRetry) throw new DomainError("Only a pending request can be approved.");
   let created = null;
   let approved = request;
@@ -143,7 +147,7 @@ async function approve({ req, res, user, id }) {
       approvedBy: user.username,
     });
   }
-  if (request.selfService) {
+  if (portalTracked(approved)) {
     try {
       await markPortalApproved(store(), id, { etag: approved.etag, portalStatus: approved.portalStatus });
     } catch (e) {
