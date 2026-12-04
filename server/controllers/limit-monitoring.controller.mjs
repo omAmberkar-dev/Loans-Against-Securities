@@ -27,7 +27,7 @@ const allowed = (key, user) => permissions[key].includes(user?.role);
 /* GET /api/limit-monitoring/eod */
 export async function getLimitMonitoringEod({ res, user }) {
   if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see limit monitoring.`, 403);
-  const view = limitMonitoringView();
+  const view = await limitMonitoringView();
   const full = allowed("collateralMonitorEmails", user);
   return sendJson(res, 200, {
     ...view,

@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { ALERT_STATUS, SAME_DAY, limitConfig, limitScheduleCheck, notifyLimitReport, runLimitMonitoring } from "../server/integrations/limit-monitor.mjs";
 import { alertDue, breached, eodSnapshot } from "../server/services/limit-monitoring.mjs";
+import { memoryLimitStore } from "../server/integrations/sap/limit-monitoring.mjs";
 import { limitAlertEmail } from "../server/services/limit-alert-email.mjs";
 import { limitRecords } from "../src/pages/reports/limitMonitoring/records.js";
 import { facilitiesOf } from "../src/pages/reports/limitMonitoring/model.js";
@@ -50,13 +48,12 @@ function facilitiesOn(date, list, { priceDate: dayOfPrice = date } = {}) {
 
 /* A monitor on a temporary store; `days` maps a date to its facilities (or an Error to throw). */
 function monitor({ emails = "on", send, emailOf, config = {}, pushPortal } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "las-limit-"));
-  const file = path.join(dir, "limit-monitoring.json");
+  const store = memoryLimitStore();
   const sent = [];
   const days = new Map();
   let reads = 0;
   const deps = (ms) => ({
-    file,
+    store,
     now: () => ms,
     config: limitConfig({ ...config }),
     footer: { companyName: "Fourth Signal Capital", contactDetails: "las@example.com" },
@@ -78,7 +75,7 @@ function monitor({ emails = "on", send, emailOf, config = {}, pushPortal } = {})
     },
   });
   const m = {
-    file,
+    memory: store,
     sent,
     get reads() {
       return reads;
@@ -91,8 +88,8 @@ function monitor({ emails = "on", send, emailOf, config = {}, pushPortal } = {})
     // The Limit Monitoring Report run (human, 2026-11-11): today's alerts at once.
     report: (date, time = "11:00") => notifyLimitReport({ by: "tester" }, deps(at(date, time))),
     deps: (date, time = "11:00") => deps(at(date, time)),
-    store: () => JSON.parse(readFileSync(file, "utf8")),
-    close: () => rmSync(dir, { recursive: true, force: true }),
+    store: () => store.data(),
+    close: () => {},
   };
   return m;
 }
@@ -449,15 +446,13 @@ test("a portal customer's alert is told to the portal once, keyed by the alert; 
    portal customer's alert reaches the portal like the scheduled one's. The store, the mail and the push are test doubles. */
 async function reportRun(t, body) {
   const { postLimitReportRun } = await import("../server/controllers/limit-monitoring.controller.mjs");
-  const dir = mkdtempSync(path.join(tmpdir(), "las-limit-run-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const sent = [],
     told = [];
   const req = { headers: {}, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
   let out;
   const res = { writeHead() {}, end(b) { out = JSON.parse(b); } };
   await postLimitReportRun({ req, res, user: { username: "maker1", role: "admin" } }, {
-    file: path.join(dir, "limit-monitoring.json"),
+    store: memoryLimitStore(),
     now: () => at(MON, "11:00"),
     config: limitConfig({}),
     footer: { companyName: "Fourth Signal Capital", contactDetails: "las@example.com" },

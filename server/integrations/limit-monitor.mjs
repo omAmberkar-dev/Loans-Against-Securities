@@ -22,9 +22,9 @@
  *            times), or "Not sent" (why: e-mails off, no address, ...; tried again on the next
  *            day's run). Never "delivered": only the mail server's acceptance is known
  *
- *   store    data/limit-monitoring.json (LIMIT_MONITOR_STORE names another): { days, alerts,
- *            runs, audit }, written whole and atomically under its own lock, as the shortfall
- *            monitor's store (workspace/collateral-monitoring-store.mjs)
+ *   store    SAP (ZFS_SD_LASMON, sap/limit-monitoring.mjs): { days, alerts, runs } loaded at the
+ *            start, only what changed written back; one run at a time by a lock row in SAP
+ *            (data/limit-monitoring.json is gone: AGENTS.md)
  *   config   config/collateral-monitoring.json "limitMonitoring": { enabled, runTimeIst,
  *            consecutiveDays, maxEmailAttempts, retryMinutes }; its e-mail footer is the file's
  *            "email" (companyName, contactDetails)
@@ -32,9 +32,8 @@
  * It reads and e-mails only: it never changes a sanction, drawdown, facility or collateral.
  */
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { appUrl, rootDir } from "../config.mjs";
+import { appUrl } from "../config.mjs";
 import { actionLinks } from "../../src/pages/reports/limitMonitoring/actionLinks.js";
 import { DomainError } from "../services/errors.mjs";
 import { DELIVERY, configGaps, validEmail } from "../services/collateral-monitoring.mjs";
@@ -42,7 +41,6 @@ import { alertDue, eodSnapshot, facilityKeyOf } from "../services/limit-monitori
 import { limitCheck } from "../../src/pages/reports/limitMonitoring/model.js";
 import { limitAlertEmail, limitAlertMissing } from "../services/limit-alert-email.mjs";
 import { valuation } from "../services/valuation.mjs";
-import { acquireLock, readStore, writeStore } from "../workspace/collateral-monitoring-store.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { limitRecords } from "../../src/pages/reports/limitMonitoring/records.js";
 import { facilitiesOf } from "../../src/pages/reports/limitMonitoring/model.js";
@@ -53,9 +51,9 @@ import { emailCopy, pushPortalNotice } from "./approval-mail.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { sanctionRecords } from "./sap/loan-sanction.mjs";
+import { sapLimitStore } from "./sap/limit-monitoring.mjs";
 
 const configFile = () => process.env.COLLATERAL_MONITOR_CONFIG || new URL("../../config/collateral-monitoring.json", import.meta.url);
-export const limitStoreFile = () => process.env.LIMIT_MONITOR_STORE || path.join(rootDir, "data", "limit-monitoring.json");
 const text = (v) => String(v ?? "").trim();
 const IST_MS = 5.5 * 3600 * 1000;
 const istTime = (ms) => new Date(ms + IST_MS).toISOString().slice(11, 16);
@@ -166,27 +164,34 @@ let current = null; // the run under way in this process
  * One run for today (IST). Captures today's EOD snapshot unless it already has one, checks every
  * facility, raises the alerts due and sends those owed. Refused before runTimeIst (EOD not yet
  * complete) and while another run is under way (409). Resolves with { run }. `deps` are for the
- * tests: { file, config, footer, now, env, readFacilities, emailOf, send, transportReady }.
+ * tests: { store, config, footer, now, env, readFacilities, emailOf, send, transportReady }.
  */
 export async function runLimitMonitoring({ trigger = "manual", by = "system" } = {}, deps = {}) {
   const now = deps.now || Date.now;
   const cfg = deps.config || readLimitConfig();
   const footer = deps.footer || readMonitoringConfig();
-  const file = deps.file || limitStoreFile();
+  const store = deps.store || sapLimitStore();
   const ms = now();
   const date = istDay(ms);
   if (istTime(ms) < cfg.runTimeIst)
     throw new DomainError(`End-of-day values are captured after ${cfg.runTimeIst} IST, once the day's market data is complete; it is ${istTime(ms)} IST now.`, 409);
   if (current) throw new DomainError(`A limit monitoring run is already under way (${current.runId}). Wait for it to finish.`, 409);
-  const lock = acquireLock(file, { owner: `limit ${trigger} by ${by}`, staleMs: cfg.lockStaleMs, now });
+  current = { runId: "starting" };
+  let lock;
+  try {
+    lock = await store.lock({ owner: `limit ${trigger} by ${by}`, staleMs: cfg.lockStaleMs, now });
+  } catch (e) {
+    current = null;
+    throw e;
+  }
   const stamp = () => new Date(now()).toISOString();
   const run = { runId: `LMR-${date.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`, date, trigger, by, startedAt: stamp(), finishedAt: "", captured: "", results: [], sent: [], errors: [] };
   current = run;
   try {
-    const data = readStore(file);
+    const data = await store.load();
     data.days ||= [];
     data.alerts ||= [];
-    const save = () => writeStore(data, file);
+    const save = () => store.save(data);
     let day = data.days.find((d) => d.date === date);
     // 1. Today's EOD snapshot, once: a captured (or market-closed) day is never read again.
     if (!day || day.status === "failed") {
@@ -284,7 +289,7 @@ export async function runLimitMonitoring({ trigger = "manual", by = "system" } =
     return { run };
   } finally {
     current = null;
-    lock.release();
+    await lock.release();
   }
 }
 
@@ -311,18 +316,18 @@ export async function notifyLimitReport({ by = "system", asOf = "" } = {}, deps 
   const now = deps.now || Date.now;
   const cfg = deps.config || readLimitConfig();
   const footer = deps.footer || readMonitoringConfig();
-  const file = deps.file || limitStoreFile();
+  const store = deps.store || sapLimitStore();
   // A past date's report (asOf) keys its alerts by that date: one per facility per date (2026-11-23).
   const date = asOf || istDay(now());
   if (!cfg.enabled) return { date, facilities: 0, raised: 0, sent: [], skipped: "limit monitoring is off (config/collateral-monitoring.json)" };
   if (current) throw new DomainError(`A limit monitoring run is already under way (${current.runId}). The report's alerts are sent on its next run.`, 409);
   const read = await (deps.readFacilities || readFacilities)({ now });
-  const lock = acquireLock(file, { owner: `limit report by ${by}`, staleMs: cfg.lockStaleMs, now });
+  const lock = await store.lock({ owner: `limit report by ${by}`, staleMs: cfg.lockStaleMs, now });
   const stamp = () => new Date(now()).toISOString();
   const runId = `LMS-${date.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`;
   const out = { date, runId, facilities: read.facilities.length, raised: 0, sent: [] };
   try {
-    const data = readStore(file);
+    const data = await store.load();
     data.alerts ||= [];
     for (const f of read.facilities) {
       // The report's own rule: the Outstanding against the Updated Max Loan Amount (model.js limitCheck).
@@ -371,12 +376,12 @@ export async function notifyLimitReport({ by = "system", asOf = "" } = {}, deps 
       if (attempt.status === DELIVERY.accepted) alert.status = ALERT_STATUS.accepted;
       else if (attempt.status === DELIVERY.failed && alert.attempts.filter((x) => x.status === DELIVERY.failed).length >= cfg.maxEmailAttempts) alert.status = ALERT_STATUS.exhausted;
       out.sent.push({ alertId: alert.id, facilityId: alert.facilityId, status: attempt.status, reason: attempt.reason || attempt.error });
-      await writeStore(data, file);
+      await store.save(data);
     }
-    await writeStore(data, file);
+    await store.save(data);
     return out;
   } finally {
-    lock.release();
+    await lock.release();
   }
 }
 
@@ -416,7 +421,7 @@ export function startLimitMonitor({ env = process.env, log = console, now = Date
     busy = true;
     try {
       const c = readLimitConfig();
-      if (!c.enabled || limitScheduleCheck(readStore(limitStoreFile()), c, now()) !== "run") return;
+      if (!c.enabled || limitScheduleCheck(await sapLimitStore().load(), c, now()) !== "run") return;
       const { run } = await runLimitMonitoring({ trigger: "scheduler", by: "system" }, { config: c, now, env });
       log.log(`LIMIT_MONITOR_RUN ${run.runId} capture=${run.captured || "kept"} alerts=${run.sent.length}${run.errors.length ? `: ${run.errors.join(" | ")}` : ""}`);
     } catch (e) {
@@ -437,9 +442,9 @@ export function startLimitMonitor({ env = process.env, log = console, now = Date
 }
 
 /* The screen's view: the last EOD days (without their line detail), every alert, the config. */
-export function limitMonitoringView({ file = limitStoreFile(), env = process.env } = {}) {
+export async function limitMonitoringView({ store = sapLimitStore(), env = process.env } = {}) {
   const cfg = readLimitConfig();
-  const data = readStore(file);
+  const data = await store.load();
   return {
     config: { enabled: cfg.enabled && text(env.LIMIT_MONITOR).toLowerCase() !== "off", runTimeIst: cfg.runTimeIst, consecutiveDays: cfg.consecutiveDays, emailsEnabled: limitEmailsEnabled(env), gaps: configGaps(readMonitoringConfig()) },
     running: current ? { runId: current.runId, startedAt: current.startedAt } : null,

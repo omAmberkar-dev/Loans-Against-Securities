@@ -366,6 +366,15 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdoc_o4/srvd_a2x/sap/zfs_sd_lasdoc/0001",
       "description": "ZFS_SD_LASDOC (OData V4, no-database plan, 2026-11-26) - ZFS_LAS_WEB_T017 with the no-database columns (State, RoundNo, OriginalName, Sha256, UploadedAt, UploadedByUser, Source, ReplacedBy, SupersedesDocNumber); property names are CamelCase"
     },
+    "lasMon": {
+      "table": "LasEodDay, LasEodFacility, LasEodLine, LasLimitAlert, LasLimitAlertDay, LasLimitAlertAttempt, LasLimitRun, LasLimitRunItem, LasCollRun, LasCollRunItem, LasShortfall*, LasMonAudit",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasmon_o4/srvd_a2x/sap/zfs_sd_lasmon/0001",
+      "description": "ZFS_SD_LASMON (OData V4) - limit monitoring (T067-T074), collateral monitoring (T060-T066) and the monitoring audit (T075, create-only); property names are the table columns (snake_case)"
+    },
     "lasReturn": {
       "table": "LasReturn, LasReturnItem, LasFieldChange, LasReturnEntity, LasReturnField",
       "kind": "odata",
