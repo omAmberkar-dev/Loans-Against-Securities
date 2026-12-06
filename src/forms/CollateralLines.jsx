@@ -156,13 +156,9 @@ function Valuation({ line: l, n, retry }) {
         )}
       </small>
     );
-  // The time is shown once for all lines, beside Refresh rates (human, 2026-11-03).
-  if (isZero(l.saved) || l.saved === rate.price) return null;
-  return (
-    <small className="muted collateral-valuation-note" style={note} aria-label={`Valuation, line ${n}`}>
-      Saved: {indian(l.saved)}
-    </small>
-  );
+  // The time is shown once for all lines, beside Refresh rates; the saved value is not shown
+  // (human, 2026-12-03).
+  return null;
 }
 
 /* Under a shortfall's line: nothing while all is well (human, 2026-11-12: "don't show this

@@ -10,6 +10,7 @@
  * Unreadable or without a number: null, and the portal then says the agreement cannot be signed yet.
  */
 import { getApplication } from "./portal.mjs";
+import { portalIdOfPartner } from "./portal-customer-id.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const TTL = 60000;
@@ -23,7 +24,7 @@ export function mobileOf(value) {
 }
 
 export async function signatoryOf(p, { customerId, now = Date.now(), read = getApplication } = {}) {
-  const id = text(customerId || /^PORTAL-(\d+)$/.exec(text(p?.externalId))?.[1]);
+  const id = text(customerId || (await portalIdOfPartner({ partner: p?.partner, externalId: p?.externalId })));
   if (!id) return null;
   const hit = cache.get(id);
   if (hit && now - hit.at < TTL) return hit.value;

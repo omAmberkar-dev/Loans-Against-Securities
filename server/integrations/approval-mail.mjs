@@ -26,6 +26,7 @@ import { mailMode, sendMail } from "./mailer.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
+import { portalIdOfPartner } from "./portal-customer-id.mjs";
 import { PORTAL_LOGO_BASE64 } from "./portal-logo.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
@@ -492,7 +493,8 @@ export async function pushPortalNotice(mail, notice, copy = mail?.portalCopy) {
     const given = typeof notice === "function" ? await notice(mail) : notice;
     const list = [].concat(given || []).filter(Boolean);
     if (!list.length) return { skipped: "nothing to tell the portal" };
-    const portalId = PORTAL_CUSTOMER.exec(String(mail.externalId ?? "").trim())?.[1];
+    // PORTAL-<id> on the partner, else the id of its customer request (portal-customer-id.mjs); "" skips.
+    const portalId = await portalIdOfPartner({ partner: mail?.partner, externalId: mail?.externalId });
     if (!portalId) {
       console.debug(`PORTAL_NOTIFICATION_SKIPPED partner=${mail?.partner || ""}: not a portal customer`);
       return { skipped: "not a portal customer" };

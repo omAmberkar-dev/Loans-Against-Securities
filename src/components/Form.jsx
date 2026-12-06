@@ -270,14 +270,29 @@ export function Form({
   const shownError = (f) => (problem?.name === f.name ? problem.message : tried && !quiet[f.name] ? errors[f.name] || "" : "");
   const { out, errors } = normalise(fields, values);
   const details = useDetailsGate(gate, out);
-  // Each follow() field the user has not typed into, with the figure it should read.
+  /* Each follow() field with the figure it should read. A field keeps following while the user has
+     not typed into it, and also while it still reads the figure it last followed (an amount left at
+     the max, or opened at it): the user pinned it only by choosing a different figure. */
+  const lastFollow = useRef(null);
   const following = fields
-    .filter((f) => f.follow && !typed[f.name])
+    .filter((f) => f.follow)
     .map((f) => [f.name, followText(f, f.follow(out))]);
-  const followKey = JSON.stringify(following);
+  const followKey = JSON.stringify([following, fields.filter((f) => f.follow).map((f) => [!!typed[f.name], typed[f.name] ? null : values[f.name]])]);
   useEffect(() => {
-    const next = Object.fromEntries(following.filter(([name, text]) => values[name] !== text));
-    if (Object.keys(next).length) setValues((v) => ({ ...v, ...next }));
+    const prev = lastFollow.current;
+    lastFollow.current = Object.fromEntries(following);
+    // Untyped fields follow always; a typed one is replaced whenever the figure itself changes
+    // (a quantity added or dropped), so the sanction moves with the collateral both ways.
+    const next = Object.fromEntries(
+      following.filter(([name, text]) => {
+        if (values[name] === text) return false;
+        return !typed[name] || (prev != null && prev[name] !== text);
+      }),
+    );
+    if (Object.keys(next).length) {
+      setValues((v) => ({ ...v, ...next }));
+      setTyped((t) => ({ ...t, ...Object.fromEntries(Object.keys(next).map((n) => [n, false])) }));
+    }
   }, [followKey]);
   for (const [name, r] of Object.entries(remote))
     if (r.loading) errors[name] = "Still loading. Wait a moment.";

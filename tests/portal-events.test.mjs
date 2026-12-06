@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocationNotice, announce, announceCommand, announceSale, collateralNotice, customerFacing, eventsOfCommand, forgetPortalIds, loanNotice, portalIdOf, receiptNotice, saleNotice } from "../server/integrations/portal-events.mjs";
 import { invoiceStatus } from "../server/integrations/customer-journey.mjs";
+import { setRequestIdLookup } from "../server/integrations/portal-customer-id.mjs";
 
 /*
  * What a maker's or checker's action on a receipt tells the portal (human, 2026-11-19, portal-events.mjs): a
@@ -156,6 +157,7 @@ test("announceCommand runs in the background and swallows a broken workspace", a
 });
 
 test("a partner's PORTAL id is read once and remembered", async () => {
+  setRequestIdLookup(async () => []); // no LasWebTP row: an LAS-made customer with no PORTAL- id is no portal customer
   forgetPortalIds();
   let reads = 0;
   const read = async () => (reads++, { externalId: "PORTAL-106" });
@@ -165,6 +167,17 @@ test("a partner's PORTAL id is read once and remembered", async () => {
   forgetPortalIds();
   assert.equal(await portalIdOf("700500", { read: async () => ({ externalId: "" }) }), ""); // an LAS-made customer
   assert.equal(await portalIdOf("700501", { read: async () => ({ externalId: "SOMETHING-ELSE" }) }), "");
+});
+
+test("a customer with no PORTAL- id is told by its one customer request's RequestID (portal-customer-id.mjs)", async () => {
+  forgetPortalIds();
+  const previous = setRequestIdLookup(async (bp) => (bp === "700815" || bp === "0000700815" ? ["CR00000107"] : []));
+  try {
+    assert.equal(await portalIdOf("700815", { read: async () => ({ externalId: "" }) }), "CR00000107");
+  } finally {
+    setRequestIdLookup(previous);
+    forgetPortalIds();
+  }
 });
 
 test("an invoice's status is read from the dues of its own deal, flow and date", () => {

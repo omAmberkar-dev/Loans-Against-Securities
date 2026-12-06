@@ -153,6 +153,9 @@ const { findRoute } = await import("../server/routes/index.mjs");
 const outbox = await import("../server/integrations/portal-outbox.mjs");
 const { readOutbox } = await import("../server/workspace/portal-outbox-store.mjs");
 const { invoiceKey } = await import("../src/pages/collections/invoiceReport.js");
+const { setRequestIdLookup } = await import("../server/integrations/portal-customer-id.mjs");
+// No LasWebTP rows unless a test names some: a partner without a PORTAL- id is then skipped, as before.
+setRequestIdLookup(async () => []);
 const bp = { ...sap.service, key: "bp-notify-test" };
 test.after(async () => {
   await portal.close();
@@ -680,4 +683,24 @@ test("relay mode: a notice with its PDFs goes through POST /api/svc/portal-notif
   await services.postServicePortalNotify({ req: Readable.from([Buffer.from(JSON.stringify({ notification }))]), res: r, user: { username: "checker", role: "checker" } });
   assert.equal(r.status, 200);
   assert.equal(pushes()[0].body.attachments[0].content_base64.length, content_base64.length);
+});
+
+test("a customer LAS created through its customer request: the one LasWebTP row's RequestID is its portal id; none or two rows are skipped", async () => {
+  await reset();
+  reply = () => [201, { id: "comm-cr" }];
+  const rows = { "700000815": ["CR00000107"], "700000816": ["CR00000108", "CR00000109"] };
+  const previous = setRequestIdLookup(async (bp) => rows[bp] || []);
+  try {
+    const cr = { to: "finance@acme.example", subject: "Drawdown approved", externalId: "", partner: "700000815" };
+    assert.deepEqual(await mail.pushPortalNotice(cr, { type: "email", source_key: "test:cr" }), { pushed: true });
+    assert.equal(pushes().length, 1);
+    assert.equal(pushes()[0].body.portal_id, "CR00000107", "the RequestID, as a string");
+    assert.equal(typeof pushes()[0].body.portal_id, "string");
+
+    assert.deepEqual(await mail.pushPortalNotice({ ...cr, partner: "700000816" }, { type: "email", source_key: "test:two" }), { skipped: "not a portal customer" });
+    assert.deepEqual(await mail.pushPortalNotice({ ...cr, partner: "700000817" }, { type: "email", source_key: "test:none" }), { skipped: "not a portal customer" });
+    assert.equal(pushes().length, 1, "neither was sent");
+  } finally {
+    setRequestIdLookup(previous);
+  }
 });

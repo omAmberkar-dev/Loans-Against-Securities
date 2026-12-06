@@ -94,14 +94,17 @@ test("the Sanction Amount follows the total until the user types one; cleared, i
   assert.ok(f.field("total").classList.contains("is-total"));
   f.type(f.input("max"), "500000");
   await f.until(() => f.input("requested").value === "10,00,000", "amount follows the total");
-  // The user's own figure is kept when the total changes.
+  // A typed figure stands until the total changes; then the amount moves with the total, up or down.
   f.type(f.input("requested"), "750000");
-  f.type(f.input("max"), "600000");
   await f.pause();
   assert.equal(f.input("requested").value, "750000");
+  f.type(f.input("max"), "600000");
+  await f.until(() => f.input("requested").value === "12,00,000", "follows the total up");
+  f.type(f.input("max"), "100000");
+  await f.until(() => f.input("requested").value === "2,00,000", "follows the total down");
   // Cleared: the total again.
   f.type(f.input("requested"), "");
-  await f.until(() => f.input("requested").value === "12,00,000", "follows again once cleared");
+  await f.until(() => f.input("requested").value === "2,00,000", "follows again once cleared");
 });
 
 test("maker: Edit opens the whole saved application, saves to the same record, and the notice names its Request Id", async (t) => {

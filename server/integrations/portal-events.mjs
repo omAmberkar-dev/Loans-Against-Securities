@@ -39,12 +39,12 @@ import { sapService } from "./sap/customer.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
 import { closureRefOf } from "../services/portal-closure-ref.mjs";
 import { attachAdvice, closureInitiatedNotice, prepaymentAdvice } from "./event-notices.mjs";
+import { portalIdOfPartner } from "./portal-customer-id.mjs";
 import { READINESS, listOf } from "../services/customer-readiness-rules.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
 const inr = (v, currency = "INR") => `${currency === "INR" ? "Rs." : `${currency} `}${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const PORTAL_CUSTOMER = /^PORTAL-(\d+)$/;
 
 /* The command → the stage the customer is told, and how the receipt reads in that stage. */
 export const RECEIPT_STAGES = {
@@ -302,7 +302,8 @@ export async function portalIdOf(partner, { read = (p) => readCustomerDetails(sa
   const key = unpadded(partner);
   const hit = IDS.get(key);
   if (hit && now() - hit.at < IDS_TTL_MS) return hit.id;
-  const id = PORTAL_CUSTOMER.exec(text((await read(key)).externalId))?.[1] || "";
+  const details = await read(key);
+  const id = await portalIdOfPartner({ partner: key, externalId: details?.externalId });
   IDS.set(key, { id, at: now() });
   return id;
 }

@@ -233,7 +233,7 @@ test("an edit is valued again on open, the saved value beside it, and saves FSDB
   // Priced as of the sanction's start date (human, 2026-11-14), which is before today.
   assert.equal(f.fsdb.asked.at(-1).date, "2026-11-03");
   assert.equal(f.stamp(), "Prices as of 03-11-2026 12:00 IST · FSDB · for the start date 03-11-2026");
-  assert.equal(f.note(), "Saved: 1,000");
+  assert.equal(f.note(), "");
   assert.equal(f.field("maxLoanAmount").querySelector("input").value, "36,077.5");
   // Refresh rates: one request for every line, today's read again.
   f.fsdb.prices.INE040A01034 = rate("INE040A01034", "HDFCBANK", 722, "2026-11-03 12:05:00");
@@ -250,7 +250,7 @@ test("an edit is valued again on open, the saved value beside it, and saves FSDB
   f.type(f.field("startDate").querySelector("input"), "2026-11-03");
   await f.until(() => f.fsdb.asked.at(-1).date === "2026-11-03", "and back");
   await f.until(() => f.value() === "722", "valued");
-  assert.equal(f.note(), "Saved: 1,000");
+  assert.equal(f.note(), "");
   f.submit();
   await f.until(() => f.dom.window.sent.length === 1, "saved");
   // The SAP mapping is unchanged: the line's collateralValue (T003 CollateralValue) is FSDB's.
