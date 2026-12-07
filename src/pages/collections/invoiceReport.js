@@ -19,6 +19,7 @@ export const KINDS = [
   ["ALL", "All"],
   ["DUES", "Due"],
   ["FEES", "Fees"],
+  ["PENAL", "Penal charges"],
 ];
 export const unpadded = (n) =>
   String(n ?? "")
@@ -65,6 +66,62 @@ export function reportSelection(f) {
 export const gstOf = (r) => (Number(r.cgst) || 0) + (Number(r.sgst) || 0) + (Number(r.igst) || 0);
 /* The penal charges (Loan: Penal Charges, flow 1430) worked out on a Due row up to the report's day: calculated, never posted. */
 export const penalOf = (r) => Number(r.penal) || 0;
+/* A row's drawdown: the penal charges and the row blocks go by it (the disbursement when a row has no drawdown number). */
+export const drawdownKeyOf = (r) => unpadded(r.drawdownNo) || unpadded(r.disbursementNo);
+/* A drawdown's penal charges as a row of the table (flow 1430, the Fee kind), in the same columns as the flows: calculated, never posted. */
+export function penalRowOf(last, p) {
+  return {
+    ...last,
+    id: `penal-${last.id}`,
+    kind: "Fee",
+    flowType: "1430",
+    flowName: "Loan: Penal Charges",
+    dueDate: "",
+    amount: p.amount,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    gstFlows: [],
+    documents: [],
+    invoiceNo: "",
+    interestRate: null,
+    calcMethod: "",
+    blocked: null,
+    penal: null,
+    penalLine: true,
+    penalBreakdowns: p.breakdowns || [],
+  };
+}
+/* The rows grouped by drawdown, in the order the drawdowns first appear: each drawdown's flows are kept together. */
+export function drawdownBlocksOf(rows) {
+  const order = [];
+  const by = new Map();
+  for (const r of rows) {
+    const k = drawdownKeyOf(r);
+    if (!by.has(k)) {
+      by.set(k, []);
+      order.push(k);
+    }
+    by.get(k).push(r);
+  }
+  return order.map((k) => by.get(k));
+}
+/* The penal charges of rows, one horizontal line per drawdown (not a column): calculated, never posted. */
+export function penalLinesOf(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const p = penalOf(r);
+    if (!p) continue;
+    const k = drawdownKeyOf(r);
+    const line = by.get(k) || { key: k, drawdownNo: r.drawdownNo || r.disbursementNo, sanctionNo: r.sanctionNo, amount: 0, disbursements: [], breakdowns: [] };
+    line.amount = Math.round((line.amount + p) * 100) / 100;
+    const d = unpadded(r.disbursementNo);
+    if (!line.disbursements.includes(d)) line.disbursements.push(d);
+    if (r.penalBreakdown) line.breakdowns.push(r.penalBreakdown);
+    by.set(k, line);
+  }
+  return [...by.values()];
+}
 /* A row's invoice amount: the due or fee with its GST and its penal charges. */
 export const invoiceAmount = (r) => Math.round(((Number(r.amount) || 0) + gstOf(r) + penalOf(r)) * 100) / 100;
 export const totalOf = (rows) => Math.round(rows.reduce((a, r) => a + invoiceAmount(r), 0) * 100) / 100;
@@ -84,7 +141,8 @@ export function filterRows(rows, { customer = "", sanction = "", disbursement = 
       (!customer || unpadded(r.customer) === unpadded(customer)) &&
       (!sanction || unpadded(r.sanctionNo) === unpadded(sanction)) &&
       (!disbursement || unpadded(r.disbursementNo) === unpadded(disbursement)) &&
-      (kind === "ALL" || (kind === "DUES") === (r.kind === "Due")) &&
+      // Penal charges: the rows of a drawdown that carries its penal (each drawdown's penal line follows them).
+      (kind === "ALL" || (kind === "PENAL" ? penalOf(r) > 0 : (kind === "DUES") === (r.kind === "Due"))) &&
       (!q ||
         [r.customer, r.customerName, r.sanctionNo, r.disbursementNo, r.drawdownNo, r.flowType, r.flowName, r.productType, ...(r.documents || []).map((d) => d.accountingDocument)]
           .join(" ")
@@ -123,7 +181,19 @@ export const invoiceLines = (rows) =>
     const base = { sanctionNo: r.sanctionNo, disbursementNo: r.disbursementNo, dueDate: r.dueDate };
     return [
       { ...base, paymentHead: r.flowName || r.flowType, amount: r.amount, rate: r.interestRate ?? "" },
-      ...(penalOf(r) > 0 ? [{ ...base, paymentHead: `Penal charges on ${r.flowName || r.flowType}`, amount: penalOf(r), rate: "" }] : []),
+      ...(r.penalLines?.length
+        ? r.penalLines
+            .filter((l) => Number(l.amount) > 0)
+            .map((l) => ({
+              ...base,
+              dueDate: l.dueDate || base.dueDate,
+              paymentHead: `Loan: Penal Charges (${String(l.from).split("-").reverse().join("-")} to ${String(l.to).split("-").reverse().join("-")}, ${l.days} ${l.days === 1 ? "day" : "days"})`,
+              amount: l.amount,
+              rate: "",
+            }))
+        : penalOf(r) > 0
+          ? [{ ...base, paymentHead: `Penal charges on ${r.flowName || r.flowType}`, amount: penalOf(r), rate: "" }]
+          : []),
       ...[
         ["cgst", "CGST"],
         ["sgst", "SGST"],

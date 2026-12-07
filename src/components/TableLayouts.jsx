@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SearchSelect } from "./Combo.jsx";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, ChevronDown, Columns3, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Modal } from "./Modal.jsx";
@@ -585,7 +586,7 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
               {draft.sort.map((s, i) => (
                 <div key={i}>
                   <span>{i + 1}.</span>
-                  <select
+                  <SearchSelect
                     aria-label={`Sort field ${i + 1}`}
                     value={s.col}
                     onChange={(e) =>
@@ -607,8 +608,8 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
                           {draft.headers[x.key] || x.label}
                         </option>
                       ))}
-                  </select>
-                  <select
+                  </SearchSelect>
+                  <SearchSelect
                     aria-label={`Sort direction ${i + 1}`}
                     value={s.desc ? "desc" : "asc"}
                     onChange={(e) =>
@@ -623,7 +624,7 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
                   >
                     <option value="asc">Ascending</option>
                     <option value="desc">Descending</option>
-                  </select>
+                  </SearchSelect>
                   <button
                     type="button"
                     className="icon-button"
@@ -685,7 +686,7 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
               {draft.subtotals.map((key, i) => (
                 <div key={i}>
                   <span>{i + 1}.</span>
-                  <select
+                  <SearchSelect
                     aria-label={`Subtotal field ${i + 1}`}
                     value={key}
                     onChange={(e) =>
@@ -708,7 +709,7 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
                           {draft.headers[x.key] || x.label}
                         </option>
                       ))}
-                  </select>
+                  </SearchSelect>
                   <button
                     type="button"
                     className="icon-button"
@@ -759,7 +760,7 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
             {units && c.cols.some(isAmount) && (
               <label>
                 Amount unit
-                <select
+                <SearchSelect
                   aria-label="Amount unit"
                   value={draft.unit}
                   onChange={(e) => patch({ unit: e.target.value })}
@@ -769,19 +770,19 @@ function ChangeLayout({ control: c, onClose, onSave, grouping, units }) {
                       {u.label}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
               </label>
             )}
             <label>
               Row spacing
-              <select
+              <SearchSelect
                 aria-label="Row spacing"
                 value={draft.density}
                 onChange={(e) => patch({ density: e.target.value })}
               >
                 <option value="compact">Compact</option>
                 <option value="comfortable">Comfortable</option>
-              </select>
+              </SearchSelect>
             </label>
             {grouping && (
               <label className="layout-check">

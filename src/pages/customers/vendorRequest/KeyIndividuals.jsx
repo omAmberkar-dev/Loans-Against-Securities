@@ -8,6 +8,7 @@
  * An Aadhaar SAP holds is shown masked and read only (only the mask is ever kept); Replace clears it to type another.
  */
 import React from "react";
+import { SearchSelect } from "../../../components/Combo.jsx";
 import { BadgeCheck, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "../../../components/Button.jsx";
 import { Loader } from "../../../components/Loader.jsx";
@@ -97,14 +98,14 @@ function Person({ kis, row, index, only, disabled, tried }) {
         {ADDRESS_FIELDS.map(([field, label, required]) => (
           <Fld key={field} name={`ki_${field}`} label={label} required={required} error={(field === "pinCode" && has("PIN Code") ? "Enter a valid 6-digit PIN code." : "") || (required && field !== "pinCode" && has("Address") && !row.address[field].trim() ? `${label} is required.` : "")}>
             {field === "state" ? (
-              <select value={row.address.state} onChange={addr("state")} disabled={disabled} aria-label={`${roleHeading(role, index + 1)} state`}>
+              <SearchSelect value={row.address.state} onChange={addr("state")} disabled={disabled} aria-label={`${roleHeading(role, index + 1)} state`}>
                 <option value="">Select state</option>
                 {INDIAN_STATES.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             ) : (
               <input value={row.address[field]} onChange={addr(field)} maxLength={field === "pinCode" ? 6 : 100} inputMode={field === "pinCode" ? "numeric" : undefined} disabled={disabled} aria-label={`${roleHeading(role, index + 1)} ${label.toLowerCase()}`} />
             )}

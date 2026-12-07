@@ -383,6 +383,24 @@ export function postedInvoices(posting, deal) {
     if (fee) fee.lines.push(line(f));
     else invoices.set(`F|${f.id}`, { kind: "Fee", month: String(f.dueDate).slice(0, 7), flowType: f.flowType, flowId: f.id, dueDate: f.dueDate, invoiceNo: f.invoiceNo || "", lines: [line(f)] });
   }
+  // The deal's penal charges, calculated month by month and never posted, are lines of the dues invoice of the posting month (or the first).
+  const dmy = (iso) => String(iso || "").split("-").reverse().join("-");
+  const penalLines = (posting.penal?.lines || [])
+    .filter((l) => Number(l.amount) > 0)
+    .map((l) => ({
+      sanctionNo: deal?.sanctionNo || "",
+      disbursementNo: posting.deal,
+      paymentHead: `Loan: Penal Charges (${dmy(l.from)} to ${dmy(l.to)}, ${l.days} ${l.days === 1 ? "day" : "days"})`,
+      dueDate: l.dueDate,
+      amount: l.amount,
+      rate: "",
+    }));
+  if (penalLines.length) {
+    const dues = [...invoices.values()].filter((i) => i.kind === "Due");
+    const month = String(posting.dueDate || "").slice(0, 7);
+    const target = dues.find((i) => i.month === month) || dues[0] || [...invoices.values()][0];
+    if (target) target.lines.push(...penalLines);
+  }
   return [...invoices.values()].map((i) => ({ ...i, amount: Math.round(i.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0) * 100) / 100 }));
 }
 /* By SAP's invoice number when it has one (as the Invoicing screen names it), else customer and month. */

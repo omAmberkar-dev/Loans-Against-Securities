@@ -18,6 +18,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, Clock, Coins, Download, FileText, Percent, Repeat, TrendingUp } from "lucide-react";
 import { getAccountStatement } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Skeleton } from "../../components/Skeleton.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -156,27 +157,25 @@ export function StatementOfAccount() {
           <form className="dpd-criteria" onSubmit={generate} aria-label="Statement selection" noValidate>
             <label className="field" data-size="md">
               <span>Customer</span>
-              <select aria-label="Customer" value={f.customer} onChange={pickCustomer}>
-                <option value="">All customers</option>
-                {customers.map((c) => (
-                  <option key={c.no} value={c.no}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <Combo
+                label="Customer"
+                value={f.customer}
+                onChange={(v) => pickCustomer({ target: { value: v } })}
+                options={[{ value: "", label: "All customers" }, ...customers.map((c) => ({ value: c.no, label: c.name }))]}
+              />
             </label>
             <label className="field" data-size="md">
               <span>
                 Facility<em> *</em>
               </span>
-              <select aria-label="Facility" value={f.sanction} onChange={pickFacility} aria-invalid={problems.some((p) => /facility/i.test(p)) || undefined}>
-                <option value="">Select the facility</option>
-                {choices.map((x) => (
-                  <option key={x.no} value={x.no}>
-                    {x.no} – {x.name}
-                  </option>
-                ))}
-              </select>
+              <Combo
+                label="Facility"
+                value={f.sanction}
+                onChange={(v) => pickFacility({ target: { value: v } })}
+                invalid={problems.some((p) => /facility/i.test(p)) || undefined}
+                placeholder="Select the facility"
+                options={[{ value: "", label: "Select the facility" }, ...choices.map((x) => ({ value: x.no, label: `${x.no} – ${x.name}` }))]}
+              />
             </label>
             <label className="field" data-size="sm">
               <span>

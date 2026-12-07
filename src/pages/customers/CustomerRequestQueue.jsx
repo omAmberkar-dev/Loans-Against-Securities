@@ -9,6 +9,7 @@
  * re-trigger has no LAS counterpart, so it is not drawn. Styles are in styles/customerQueue.css (.cq).
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { SearchSelect } from "../../components/Combo.jsx";
 import {
   AlertCircle,
   Plus,
@@ -630,7 +631,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           </label>
           <div className="cq-filters">
             {FILTERS.map((f) => (
-              <select
+              <SearchSelect
                 key={f.key}
                 aria-label={`Filter by ${f.label}`}
                 value={filters[f.key] ?? ""}
@@ -645,7 +646,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
                     {v}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             ))}
           </div>
           {/* The count at the left with the search; Layout and the buttons at the right, as

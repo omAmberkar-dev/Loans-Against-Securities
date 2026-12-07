@@ -213,3 +213,41 @@ export function Combo({
     </div>
   );
 }
+
+/* The text of an option's children (a label built from several parts too). */
+function textOf(node) {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (React.isValidElement(node)) return textOf(node.props.children);
+  return "";
+}
+/* The <option> children of a native select, as Combo's options (in order, groups included). */
+function optionsOf(children) {
+  const out = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === "option") {
+      const label = textOf(child.props.children);
+      out.push({ value: String(child.props.value ?? label), label });
+    } else if (child.props.children) out.push(...optionsOf(child.props.children));
+  });
+  return out;
+}
+/*
+ * A native select's drop-in: the same props (value, onChange(e) with e.target.value, disabled, aria-label, aria-invalid) and the same
+ * <option> children, shown as a Combo with a search box. For the selects that have no searchable list of their own.
+ */
+export function SearchSelect({ children, value, onChange, disabled, "aria-label": ariaLabel, "aria-invalid": invalid, placeholder }) {
+  return (
+    <Combo
+      label={ariaLabel}
+      options={optionsOf(children)}
+      value={value ?? ""}
+      onChange={(v) => onChange?.({ target: { value: v } })}
+      disabled={disabled}
+      invalid={invalid}
+      placeholder={placeholder}
+    />
+  );
+}

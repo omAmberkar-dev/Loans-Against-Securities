@@ -4,9 +4,7 @@
  * checker, never the same user, approves or rejects it. Only the approval refunds in SAP and mails the
  * customer (the frontend's SAP route POST /api/sap/receipt-refund, receipt-refund.controller.mjs).
  *
- * SAP has no table for a request awaiting approval, so the requests are kept here, beside the
- * monitoring stores: data/refund-requests.json (REFUND_REQUEST_STORE names another), same safe write.
- * Their long-term home is SAP (a refund request table, or a status on T007).
+ * The requests are kept in SAP (T054/T055/T056, integrations/sap/refund-requests.mjs).
  *
  *   GET  /api/refund-requests?companyCode=      the company code's requests, newest first
  *   POST /api/refund-requests                   maker: { companyCode, receiptId, amount, asOf, receipt }
@@ -22,16 +20,12 @@
  * A request left Approving (the tab closed mid-approval) can be claimed again after CLAIM_MS; the
  * SAP side refuses a second refund of the same balance on its own (the balance check).
  */
-import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
-import { rootDir, sapPortalPath } from "../config.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { readRequestsFromSap, saveRequestsToSap } from "../integrations/sap/refund-requests.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError, permissions } from "../services/index.mjs";
-import { writeStore } from "../workspace/collateral-monitoring-store.mjs";
 import { refundPaidNotice, refundRequestedNotice } from "../integrations/event-notices.mjs";
 import { tellCustomer } from "../integrations/portal-tell.mjs";
 
@@ -39,23 +33,11 @@ import { tellCustomer } from "../integrations/portal-tell.mjs";
    maker, who forwards it (Pending: the checker's, from there as any request) or declines it (Declined, a reason). */
 export const REFUND_STATUS = { requested: "Requested", pending: "Pending", approving: "Approving", approved: "Approved", rejected: "Rejected", declined: "Declined" };
 const CLAIM_MS = 10 * 60 * 1000;
-const storeFile = () => process.env.REFUND_REQUEST_STORE || path.join(rootDir, "data", "refund-requests.json");
 const text = (v) => String(v ?? "").trim();
 
-export function readRequests(file = storeFile()) {
-  if (!existsSync(file)) return { requests: [] };
-  try {
-    const data = JSON.parse(readFileSync(file, "utf8"));
-    return { ...data, requests: Array.isArray(data.requests) ? data.requests : [] };
-  } catch (e) {
-    throw new DomainError(`The refund request store ${file} could not be read (${e.message}). It was left as it is.`, 500);
-  }
-}
-const save = (data) => writeStore(data, storeFile());
-export const saveRequests = save;
-/* What the handlers use: with PORTAL_PATH_SAP=on the requests are T054/T055/T056 in SAP (sap/refund-requests.mjs), else the file above. */
-export const loadRequests = async () => (sapPortalPath() ? readRequestsFromSap(sapService("lasReq")) : readRequests());
-export const storeRequests = async (data) => (sapPortalPath() ? saveRequestsToSap(sapService("lasReq"), data) : save(data));
+/* The requests, read from and written to SAP (T054/T055/T056). */
+export const loadRequests = () => readRequestsFromSap(sapService("lasReq"));
+export const storeRequests = (data) => saveRequestsToSap(sapService("lasReq"), data);
 const allowed = (key, user, words) => {
   if (!permissions[key].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: ${words}`, 403);
 };

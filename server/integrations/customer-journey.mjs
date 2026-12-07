@@ -36,7 +36,7 @@ import { sapService } from "./sap/customer.mjs";
 import { POSTED } from "./sap/disbursement.mjs";
 import { LAS_DRAWDOWN_SET } from "./sap/drawdown.mjs";
 import { invoiceKeyOf, readInvoiceRegister } from "./sap/invoice-register.mjs";
-import { invoiceRows, lasDeals, latestActivity, readDealsFlows } from "./sap/invoice-report.mjs";
+import { addPenal, invoiceRows, lasDeals, latestActivity, monthEndOf, readDealsFlows } from "./sap/invoice-report.mjs";
 import { sapStamp } from "./sap/loan-sanction.mjs";
 import { collateralRead, customerCollateral, NO_COLLATERAL, readSanctionRowsWithCollateral } from "./customer-collateral.mjs";
 import { readCustomerFees } from "./customer-fees.mjs";
@@ -227,6 +227,28 @@ async function numberInvoices(rows, companyCode, portalId) {
 }
 
 /*
+ * The penal charges on a customer's Due invoices, as the bill LAS emails carries them (calculated, never posted): per deal and due month,
+ * to that month's end, on the deal's earliest row of the month (invoice-report.mjs addPenal), so the portal's invoice and PDF show them too.
+ * Dues are read once. A failure leaves the invoices without penal, as before.
+ */
+async function penalOnInvoices(posted, { s, types, companyCode }) {
+  const allocation = optionalService("lasAllocation");
+  const dues = posted.filter((r) => r.kind === "Due");
+  if (!allocation || !dues.length) return;
+  try {
+    const flows = await readAll(allocation, ALLOCATION_SET, "", "dues");
+    const months = new Map();
+    for (const r of dues) {
+      const m = String(r.dueDate || "").slice(0, 7);
+      if (m) months.set(m, [...(months.get(m) || []), r]);
+    }
+    for (const [m, rows] of months) await addPenal(rows, { s, types, allocation, companyCode, keyDate: monthEndOf(`${m}-01`), readDues: async () => flows });
+  } catch (e) {
+    console.error(`CUSTOMER_JOURNEY_PENAL_FAILED: ${e.message}`);
+  }
+}
+
+/*
  * The customer's loans as SAP holds them now: { partner, proposals, requests, deals, invoices }
  * where deals is the progress by deal and invoices the posted invoice groups ({ key, rows }), or
  * null when the flows could not be read (the sanctions and drawdowns still show).
@@ -283,6 +305,7 @@ export async function readCustomerLoansOf(partner, { portalId = "", invoices: wi
       const posted = invoiceRows(flows, { deals: mine, types, gst: gstTypesOf(optionalService("lasAllocation")) }).filter((r) => r.invoiced);
       if (withInvoices) {
         await numberInvoices(posted, companyCode, portalId);
+        await penalOnInvoices(posted, { s, types, companyCode });
         invoices.push(...groupsOf(posted, invoiceKey));
       }
     }

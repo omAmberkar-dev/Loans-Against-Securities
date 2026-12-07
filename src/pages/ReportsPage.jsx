@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   WalletCards,
   CheckCircle2,
@@ -28,7 +28,8 @@ import { CollateralDashboard } from "./reports/CollateralDashboard.jsx";
 import { LoanExposureDashboard } from "./reports/LoanExposureDashboard.jsx";
 import { StatementOfAccount } from "./reports/StatementOfAccount.jsx";
 import { applicationId } from "../utils/display.js";
-import { ReportCrumb, ReportTiles } from "./reports/ReportTiles.jsx";
+import { ReportTiles } from "./reports/ReportTiles.jsx";
+import { usePageHeaderOverride } from "../layout/AppShell.jsx";
 import { CollateralListReport, DrawdownListReport, SanctionListReport } from "./reports/SapLists.jsx";
 import { AllocationListReport, CollectionListReport, ReceiptListReport } from "./reports/CollectionLists.jsx";
 
@@ -643,6 +644,19 @@ export function ReportsPage() {
     setModal,
   } = useWorkspace();
   const report = REPORTS.find((r) => r.id === tab);
+  /* The open report's name is the header's last crumb; the title "Reports & audit" is the way back to the tiles (one heading, not two). */
+  const setHeader = usePageHeaderOverride();
+  useEffect(() => {
+    if (!report) return undefined;
+    setHeader({
+      breadcrumb: ["Workspace", report.title],
+      onTitle: () => {
+        setTab("");
+        location.hash = "reports";
+      },
+    });
+    return () => setHeader(null);
+  }, [report?.id]);
   /* Opening a report is a step in the URL (#reports/<id>), so it can be linked to and Back
      returns to the tiles; the tab is set at once, the hash change only confirms it. */
   const openReport = (id) => {
@@ -653,7 +667,6 @@ export function ReportsPage() {
   const Screen = report.Screen;
   return (
     <>
-      <ReportCrumb title={report.title} onBack={() => openReport("")} />
       {Screen ? (
         <div className="report-layout single">
           <div className="report-body">

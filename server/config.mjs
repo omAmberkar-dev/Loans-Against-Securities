@@ -63,15 +63,15 @@ export const portalJourneyKey = process.env.PORTAL_JOURNEY_KEY || "";
 export const portalIntegrationKey = process.env.LAS_CENTRAL_INTEGRATION_KEY || "";
 export const lasCallbackSecret = process.env.LAS_CALLBACK_SECRET || "";
 
-/* The portal path through SAP (2026-11-27, no-database plan): with PORTAL_PATH_SAP=on, what LAS and the Customer Onboarding portal
-   exchange (returns, events, documents) goes through SAP tables (T024/T025, T030, T017) instead of the portal's HTTP API. Off by
-   default: the HTTP path keeps working until the cutover, then this is turned on and the HTTP code is removed. */
-export const sapPortalPath = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.PORTAL_PATH_SAP || "").trim());
+/* SAP is the default (AGENTS.md: all storage on SAP). The portal path through SAP (2026-11-27): what LAS and the Customer Onboarding
+   portal exchange (returns, events, documents) goes through SAP tables (T024/T025, T030, T017). On unless PORTAL_PATH_SAP is set to
+   off/false/0/no. */
+const offSwitch = (name) => /^(0|false|off|no)$/i.test(String(process.env[name] || "").trim());
+export const sapPortalPath = () => !offSwitch("PORTAL_PATH_SAP");
 
-/* LAS's own stores in SAP (AGENTS.md; Rakshit's migration plan, #las 2026-12-02, step 1): with LAS_SAP_STORES=on, the stores that were
-   data/*.json files are read and written in SAP tables (table layouts: T076–T078, integrations/sap/table-layouts.mjs). Off by default
-   until the first live round against SAP has passed (step 2); then the file code is removed (step 4). */
-export const sapStores = () => /^(1|true|on|yes|sap)$/i.test(String(process.env.LAS_SAP_STORES || "").trim());
+/* LAS's own stores in SAP (AGENTS.md; table layouts: T076–T078, integrations/sap/table-layouts.mjs). On unless LAS_SAP_STORES is set
+   to off/false/0/no. */
+export const sapStores = () => !offSwitch("LAS_SAP_STORES");
 
 /* Portal drawdowns on SAP need seven Portal* columns on T004 that SAP does not have yet (docs/abap/ZFS_LAS_WEB_T004-portal-drawdown.md). Until they
    exist, LAS_SAP_STORES=on alone must not move them: this second switch, LAS_SAP_PORTAL_DRAWDOWNS=on, is set once $metadata shows the columns. */

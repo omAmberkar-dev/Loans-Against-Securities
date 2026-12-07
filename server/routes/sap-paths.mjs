@@ -45,6 +45,8 @@ export const SAP_ROUTE_KEYS = new Set([
   "GET /api/sap/customer-details",
   "GET /api/sap/product-type",
   "GET /api/sap/treasury-flows",
+  "GET /api/sap/penal-charges",
+  "POST /api/sap/penal-posting",
   "POST /api/sap/flow-posting",
   "GET /api/sap/journal-entry",
   "POST /api/sap/journal-entry",

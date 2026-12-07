@@ -128,7 +128,7 @@ const dealKey = (companyCode, deal) => `${text(companyCode)}/${unpadded(deal)}`;
  * The pure half (for the tests): everything from rows already read and filtered to the
  * partner. `flows`, `dues` and `history` may be null (SAP could not answer); `receipts` too.
  */
-export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues, receipts, history, today = localStamp().date, journey = null }) {
+export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues, receipts, history, today = localStamp().date, journey = null, penal = [] }) {
   const own = new Map(); // company/deal → the drawdown
   for (const r of s.requests) if (r.sapInstrument?.number) own.set(dealKey(r.sapInstrument.companyCode, r.sapInstrument.number), r);
   const proposalOf = (r) => s.proposals.find((p) => p.id === r.proposalId);
@@ -228,6 +228,32 @@ export function financeOf({ partner, s, flows, types = new Map(), gst = {}, dues
         return { ...line, status: dueStatus(line, today) };
       })
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.disbursementNo.localeCompare(b.disbursementNo) || a.kind.localeCompare(b.kind));
+    // The penal charges LAS has calculated and SAP does not hold yet (invoice-report.mjs readDealPenal), month by month: shown beside the
+    // dues, marked `calculated`, never paid. What SAP holds is already in the rows above (T008).
+    for (const p of penal || []) {
+      const k = dealKey(p.companyCode, p.disbursementNo);
+      if (!own.has(k)) continue;
+      const dates = [...new Set([...(instalments.get(k) || []), ...(p.lines || []).map((l) => l.to)])].sort();
+      (p.lines || []).forEach((l, i) => {
+        const line = {
+          id: `${k}/${l.to}/1430/calculated-${i + 1}`,
+          disbursementNo: disbursementOf(p.companyCode, p.disbursementNo),
+          sanctionNo: sanctionOfDeal(p.companyCode, p.disbursementNo),
+          instalment: dates.indexOf(l.to) + 1,
+          dueDate: l.to,
+          kind: "fee",
+          description: "Loan: Penal Charges (calculated, not yet posted)",
+          calculated: true,
+          amount: l.amount,
+          paid: 0,
+          advance: 0,
+          outstanding: l.amount,
+          currency: "INR",
+        };
+        schedule.push({ ...line, status: dueStatus(line, today) });
+      });
+    }
+    schedule.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.disbursementNo.localeCompare(b.disbursementNo) || a.kind.localeCompare(b.kind));
   }
 
   // Payments: the partner's receipts, with what each paid due by due when SAP's history says.
@@ -500,7 +526,20 @@ export async function customerFinance(portalId) {
   // The journey's stage rules, loaded here rather than at the top: customer-journey.mjs pulls in the mailer and with it
   // server/config.mjs, which must not be read before the server (or a test) has set its environment.
   const journey = await import("./customer-journey.mjs");
-  const finance = financeOf({ partner, s, flows, types, gst: gstTypesOf(optionalService("lasAllocation")), dues, receipts: receiptRows && s.receipts, history: historyRows, journey });
+  // Penal LAS calculated and SAP does not hold yet, per deal; a deal it cannot work out, or a failure, shows none (as before).
+  const penal = [];
+  if (dues && allocationRows) {
+    const { loadWorkspace } = await import("../workspace/sap-workspace.mjs");
+    const { readDealPenal } = await import("./sap/invoice-report.mjs");
+    const services = { master: sapService("trmMaster"), allocation: sapService("lasAllocation"), flows: sapService("trmFlowPost") };
+    const full = await optional("PENAL", portalId, () => loadWorkspace());
+    for (const companyCode of full ? [...new Set(s.proposals.map((p) => p.companyCode))] : [])
+      for (const deal of lasDeals(s, companyCode).keys()) {
+        const r = await optional("PENAL", portalId, () => readDealPenal(full, { companyCode, deal }, services));
+        if (r?.lines?.length) penal.push({ companyCode, disbursementNo: unpadded(deal), lines: r.lines });
+      }
+  }
+  const finance = financeOf({ partner, s, flows, types, gst: gstTypesOf(optionalService("lasAllocation")), dues, receipts: receiptRows && s.receipts, history: historyRows, journey, penal });
   return {
     onboarded: true,
     customerNo: partner,

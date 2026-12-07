@@ -35,12 +35,14 @@
  * FinTransFlowPostingDate is selected ("invalid value '01.01.20'"), so it is never selected.
  */
 import { DomainError } from "../../services/index.mjs";
-import { ALLOCATION_SET, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
-import { dueKey, penalByDeal } from "../../services/penal-charges.mjs";
+import { ALLOCATION_SET, dealSanction, gstTypesOf, PAID_OUT_CATEGORY, readFlowTypes } from "./allocation.mjs";
+import { buildDpdReport } from "../../services/dpd-report.mjs";
 import { readFileSync } from "node:fs";
 import { FLOW_SET, postFlows } from "./flow-posting.mjs";
 import { JOURNAL_ENTRY_SET } from "./accounting-document.mjs";
 import { readAll, readDrawdownProductTypes } from "./security-class.mjs";
+import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { buildFeePayload } from "./fees.mjs";
 import { completeInvoices, invoiceKeyOf, readInvoiceRegister, registerInvoices } from "./invoice-register.mjs";
 
 const text = (v) => String(v ?? "").trim();
@@ -298,7 +300,8 @@ export async function readInvoiceReport(s, selection, { flows: flowService, mast
   if (!deals.size) return { ...q, rows: [], deals: 0, documentsError: "" };
   const [raw, types, products] = await Promise.all([readDealsFlows(flowService, q.companyCode, [...deals.keys()]), readFlowTypes(master), productNames(master)]);
   const rows = invoiceRows(latestActivity(raw), { deals, types, gst: gstTypesOf(allocation), products, dueFrom: q.dueFrom, dueTo: q.dueTo });
-  const penal = await addPenal(rows, { s, deals, types, allocation, companyCode: q.companyCode });
+  // The invoice's penal is always to a month end (the end of the report's last month), so it matches the DPD report run on that day. The DPD report itself stays date-wise.
+  const penal = await addPenal(rows, { s, types, allocation, companyCode: q.companyCode, keyDate: monthEndOf(q.dueTo) });
   let documentsError = "";
   if (rows.some((r) => r.invoiced))
     try {
@@ -328,59 +331,191 @@ export async function readInvoiceReport(s, selection, { flows: flowService, mast
 const policyFile = () => process.env.DPD_POLICY_CONFIG || new URL("../../../config/dpd-policy.json", import.meta.url);
 /* Today in IST (the day the penal charges are worked out to). */
 const istToday = (now = Date.now()) => new Date(now + 5.5 * 3600000).toISOString().slice(0, 10);
+/* The last day of the month of an ISO date. */
+export const monthEndOf = (iso) => {
+  const [y, m] = String(iso).split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+/* The day before an ISO date: a penal period reads "from" (where the count starts) "to" (its end), never a same-day range. */
+const dayBefore = (iso) => {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  return y ? new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10) : "";
+};
+/* The lines' amounts to paise so that they add up to the deal's total as the DPD report rounds it (largest remainder). */
+const spreadPaise = (lines, total) => {
+  const floors = lines.map((l) => Math.floor(l.amount * 100 + 1e-9));
+  let left = Math.round(total * 100) - floors.reduce((a, f) => a + f, 0);
+  const order = lines.map((l, i) => [l.amount * 100 - floors[i], i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (left <= 0) break;
+    floors[i] += 1;
+    left -= 1;
+  }
+  return lines.map((l, i) => ({ ...l, amount: floors[i] / 100 }));
+};
+const noZeros = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+/* A due is matched to its penal instalments by pay date and flow type (SAP's allocation history key). */
+const dueKeyOf = (payDate, flowType) => `${String(payDate ?? "")}|${String(flowType ?? "").trim()}`;
+const rupees2 = (v) => Math.round(v * 100) / 100;
+/* The sanction's penal rate, as the DPD report reads it (report.controller.mjs). */
+const penalRateOf = (s, companyCode, disbursementNo, sanctionNo) => {
+  const p =
+    dealSanction(s, disbursementNo).proposal ||
+    s.proposals.find((x) => x.sanctionNo && noZeros(x.sanctionNo) === noZeros(sanctionNo) && (!companyCode || !x.companyCode || x.companyCode === companyCode));
+  return p?.penalCharges ?? null;
+};
 
 /*
- * The penal charges (Loan: Penal Charges, flow 1430) of the dues in the rows, as of today: each Due row gets `penal` (rupees, up to today, on
- * what is still overdue as the payments leave it), and the answer lists per deal what could not be worked out and why. Calculated, never
- * posted: the invoice total includes it and nothing is written to SAP. A failure to read the dues is reported, never fails the report.
+ * The penal charges (Loan: Penal Charges, flow 1430) are the DPD report's own calculation (buildDpdReport, dpd-report.mjs): the same dues,
+ * receipts, rate and day, so the invoice and the DPD report agree. Each Due row gets `penal` (rupees, up to the report's day), split over the
+ * due's instalments. A deal the report cannot work out has no penal and says why in `deals`. Calculated, never posted. A failure is reported
+ * in `error` and never fails the report.
  */
-export async function addPenal(rows, { s, deals, types, allocation, companyCode, now, readDues } = {}) {
-  const keyDate = istToday(now);
+export async function addPenal(rows, { s, types, allocation, companyCode, now, readDues, keyDate: asOf } = {}) {
+  const keyDate = /^\d{4}-\d{2}-\d{2}$/.test(String(asOf || "")) ? asOf : istToday(now);
   const empty = { asOf: keyDate, flowType: "1430", flowName: "Loan: Penal Charges", total: 0, deals: {}, error: "" };
-  const dealList = [...new Set(rows.filter((r) => r.kind === "Due").map((r) => r.disbursementNo))];
+  const dealList = [...new Set(rows.map((r) => noZeros(r.disbursementNo)))];
   if (!dealList.length) return empty;
   try {
-    const t008 = await (readDues || (() => readAll(allocation, ALLOCATION_SET, "", "dues")))();
+    const flows = await (readDues || (() => readAll(allocation, ALLOCATION_SET, "", "dues")))();
     const policy = JSON.parse(readFileSync(policyFile(), "utf8"));
-    const byDeal = penalByDeal({
-      t008,
-      receipts: s.receipts || [],
-      companyCode,
-      deals: dealList.map((d) => ({ deal: d, penalRate: deals.get(d)?.penalRate ?? null })),
-      keyDate,
-      categoryOf: (flowType) => types.get(flowType)?.category || "",
+    const report = buildDpdReport({
+      flows,
+      query: { keyDate, customer: "", disbursement: "", testRun: true },
       policy,
+      categoryOf: (flowType) => types.get(flowType)?.category || "",
+      receipts: s.receipts || [],
+      sanctionOf: (deal) => dealSanction(s, deal).sanctionNo,
+      nameOf: (customer) => s.customers.find((x) => noZeros(x.sapCustomer) === customer)?.name || "",
+      rateOf: ({ companyCode: cc, disbursementNo, sanctionNo }) => penalRateOf(s, cc, disbursementNo, sanctionNo),
     });
+    const byDeal = new Map(report.rows.map((x) => [noZeros(x.disbursementNo), x]));
     let total = 0;
     const info = {};
-    for (const [deal, p] of byDeal) {
-      info[deal] = { available: p.available, reason: p.reason, incomplete: p.incomplete, total: p.total };
-      if (p.available) total += p.total;
+    for (const d of dealList) {
+      const x = byDeal.get(d);
+      if (!x) {
+        info[d] = { available: false, reason: "The DPD report has no dues for this deal.", incomplete: false, total: null };
+        continue;
+      }
+      // The month-wise lines the cash flows show: each due's periods, from where the count starts to the month end.
+      const lines = x.penalAvailable
+        ? spreadPaise(
+            x.instalments
+              .flatMap((i) => (i.periods || []).map((pd) => ({ dueDate: i.dueDate, dueFlowType: i.flowType, from: dayBefore(pd.from), to: pd.to, days: pd.days, base: pd.outstanding, amount: pd.amount })))
+              .sort((a, b) => String(a.to).localeCompare(String(b.to)) || String(a.from).localeCompare(String(b.from))),
+            x.penalToDate,
+          ).filter((l) => l.amount > 0)
+        : [];
+      info[d] = { available: !!x.penalAvailable, reason: x.penalReason || "", incomplete: !!x.penalIncomplete, total: x.penalAvailable ? rupees2(x.penalToDate) : null, lines };
+      if (x.penalAvailable) total += x.penalToDate;
     }
-    // A deal's amount is split over its due rows by the due (pay date and flow type); two rows of one due share it once.
-    const used = new Set();
+    // A deal's penal is its whole amount in the DPD report, whatever month its overdue dues fall in, so it is carried once, on the deal's
+    // earliest row in the report (the rows of a deal are shown together by drawdown, the penal line after them).
+    const first = new Map();
     for (const r of rows) {
-      if (r.kind !== "Due") continue;
-      const p = byDeal.get(r.disbursementNo);
-      if (!p?.available) continue;
-      const key = dueKey(r.dueDate, r.flowType);
-      const first = !used.has(`${r.disbursementNo}|${key}`);
-      used.add(`${r.disbursementNo}|${key}`);
-      r.penal = first ? p.byDue.get(key) ?? 0 : 0;
+      const d = noZeros(r.disbursementNo);
+      const cur = first.get(d);
+      if (!cur || String(r.dueDate || "") < String(cur.dueDate || "")) first.set(d, r);
     }
-    return { ...empty, total: Math.round(total * 100) / 100, deals: info };
+    for (const [d, r] of first) {
+      const x = byDeal.get(d);
+      if (x?.penalAvailable && x.penalToDate > 0) {
+        r.penal = rupees2(x.penalToDate);
+        r.penalLines = info[d]?.lines || [];
+        // The DPD report's own breakdown of it (due by due, period by period), for the popup on the penal line.
+        r.penalBreakdown = {
+          disbursementNo: x.disbursementNo,
+          customerNo: x.customerNo,
+          customerName: x.customerName,
+          sanctionNo: x.sanctionNo,
+          currency: x.currency,
+          penalRate: x.penalRate,
+          penalToDate: x.penalToDate,
+          penalReason: x.penalReason || "",
+          penalIncomplete: !!x.penalIncomplete,
+          instalments: x.instalments,
+          keyDate,
+        };
+      }
+    }
+    return { ...empty, total: rupees2(total), deals: info };
   } catch (e) {
     return { ...empty, error: `The penal charges could not be worked out: ${e.message}` };
   }
 }
 
-/* GET /api/sap/penal-charges: one deal's penal charges as of today, for its Other Flows. Calculated, never posted. */
-export async function readDealPenal(s, { companyCode, deal }, { master, allocation }) {
-  const deals = lasDeals(s, companyCode);
+/* The penal flows (1430) SAP already holds for a deal, by payment date: what is posted is SAP's own record, never LAS's. */
+async function postedPenalByDate(flowService, companyCode, deal) {
+  const rows = latestActivity(await readDealsFlows(flowService, companyCode, [unpadded(deal)])).filter((r) => text(r.FinTransFlowType) === "1430");
+  const byDate = new Map();
+  for (const r of rows) byDate.set(text(r.FinTransFlowPaymentDueDate), rupees2((byDate.get(text(r.FinTransFlowPaymentDueDate)) || 0) + Math.abs(Number(r.FinTransFlowPaytAmt) || 0)));
+  return byDate;
+}
+
+/* The calculated lines less what SAP holds already on their payment date (month end): what is still to be posted. */
+const unpostedLines = (lines, posted) => {
+  const left = new Map(posted);
+  return (lines || [])
+    .map((l) => {
+      const have = left.get(l.to) || 0;
+      const take = Math.min(have, l.amount);
+      left.set(l.to, rupees2(have - take));
+      return { ...l, amount: rupees2(l.amount - take) };
+    })
+    .filter((l) => l.amount > 0.004);
+};
+
+/* GET /api/sap/penal-charges: one deal's penal charges as of today, for its Other Flows. `lines` are those not yet posted to SAP (flow 1430, AdditionalFlow). */
+export async function readDealPenal(s, { companyCode, deal }, { master, allocation, flows: flowService }) {
   const types = await readFlowTypes(master);
-  const key = String(deal ?? "").trim().replace(/^0+(?=\d)/, "");
-  const penal = await addPenal([{ kind: "Due", disbursementNo: key }], { s, deals, types, allocation, companyCode });
-  return { asOf: penal.asOf, flowType: penal.flowType, flowName: penal.flowName, error: penal.error, ...(penal.deals[key] || { available: false, reason: "Deal not found." }) };
+  const key = noZeros(deal);
+  // Always to a month end (this month's), as the invoice.
+  const penal = await addPenal([{ kind: "Due", disbursementNo: key }], { s, types, allocation, companyCode, keyDate: monthEndOf(istToday()) });
+  const info = penal.deals[key] || { available: false, reason: "Deal not found." };
+  let lines = info.lines;
+  let posted = 0;
+  if (lines?.length && flowService) {
+    const byDate = await postedPenalByDate(flowService, companyCode, deal);
+    posted = rupees2([...byDate.values()].reduce((a, v) => a + v, 0));
+    lines = unpostedLines(lines, byDate);
+  }
+  return { asOf: penal.asOf, flowType: penal.flowType, flowName: penal.flowName, error: penal.error, ...info, ...(info.lines && { lines, postedToSap: posted }) };
+}
+
+/*
+ * POST /api/sap/penal-posting: the deal's penal charges not yet in SAP, posted as one AdditionalFlow (flow 1430, like a fee: ZFS_SD_TRMDEALITEM)
+ * per month's line, dated at the month end. What SAP holds already is read first and never posted again (SAP is the record). A test run (the
+ * default) posts nothing and answers what would go. One POST at a time, never retried (SAP numbers each flow): a refusal stops there and says
+ * how many went.
+ */
+export async function postDealPenal(s, body = {}, services) {
+  const companyCode = text(body.companyCode),
+    deal = unpadded(body.deal);
+  if (!companyCode || !/^\d{1,13}$/.test(deal)) throw new DomainError("Give the company code and the deal (Disbursement No).", 400);
+  const key = `${companyCode}/${deal}`;
+  if (busy.has(key)) throw new DomainError("A penal posting for this deal is already running.", 409);
+  busy.add(key);
+  try {
+    const penal = await readDealPenal(s, { companyCode, deal }, services);
+    if (penal.error) throw new DomainError(penal.error, 502);
+    if (!penal.available) throw new DomainError(penal.reason || "The penal charges could not be worked out for this deal.", 422);
+    const lines = penal.lines || [];
+    const testRun = body.testRun !== false;
+    const result = { companyCode, deal, testRun, asOf: penal.asOf, alreadyInSap: penal.postedToSap || 0, toPost: lines, posted: [] };
+    if (testRun || !lines.length) return result;
+    for (const l of lines) {
+      const res = await sapRequest(services.dealItem, "POST", "AdditionalFlow", "", buildFeePayload(companyCode, deal, { flowType: "1430", date: l.to, amount: l.amount }));
+      if (res.status !== 201 && res.status !== 200) {
+        const said = res.status === 502 ? `SAP could not be reached, so it was not confirmed. ${odataErrorMessage(res.body)} Check deal ${deal}'s other flows before posting again.` : odataErrorMessage(res.body, `HTTP ${res.status}.`);
+        throw Object.assign(new DomainError(`Penal posting failed (${result.posted.length} of ${lines.length} done) on ${l.to} for ${l.amount} INR, deal ${deal}. ${said}`, res.status === 502 ? 503 : 502), { posted: result.posted });
+      }
+      result.posted.push({ date: l.to, amount: l.amount });
+    }
+    return result;
+  } finally {
+    busy.delete(key);
+  }
 }
 
 /* Postings at SAP right now, by company code and deal: a second click is refused. */
@@ -473,6 +608,15 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
       invoiceRegister = { numbered: invoices.length, completed: done.completed, notPosted: toInvoice.length - postedFlows.length, errors: [...errors, ...done.errors] };
       if (invoiceRegister.errors.length) console.error(`SAP_LAS_INVOICE_COMPLETE_FAILED deal=${companyCode}/${deal}: ${invoiceRegister.errors.join("; ")}`);
     }
+    // The deal's penal charges to the month end of the posting date, month by month: calculated, not posted, shown on the bill.
+    let penal = null;
+    try {
+      const calc = await addPenal([{ kind: "Due", disbursementNo: deal }], { s, types, allocation, companyCode, keyDate: monthEndOf(dueDate) });
+      const info = calc.deals[deal];
+      if (info?.available && info.lines?.length) penal = { asOf: calc.asOf, total: info.total, lines: info.lines };
+    } catch (e) {
+      console.error(`SAP_LAS_PENAL_FOR_BILL_FAILED deal=${companyCode}/${deal}: ${e.message}`);
+    }
     const numberOf = new Map(invoices.map((i) => [i.flowId, i.invoiceNo]));
     const withNo = (f) => (numberOf.has(f.id) ? { ...f, invoiceNo: numberOf.get(f.id) } : f);
     return {
@@ -484,6 +628,7 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
       alsoDue: alsoDue.map(withNo),
       documents: result.documents,
       ...(invoiceRegister && { invoiceRegister }),
+      ...(penal && { penal }),
     };
   } finally {
     if (!testRun) busy.delete(key);

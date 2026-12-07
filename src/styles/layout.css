@@ -926,3 +926,14 @@ li.nav-search-empty {
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
+
+/* A page title that is also the way back (a report's page): looks and acts like a link. */
+.page-title.page-title-link {
+  cursor: pointer;
+}
+.page-title.page-title-link:hover,
+.page-title.page-title-link:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}

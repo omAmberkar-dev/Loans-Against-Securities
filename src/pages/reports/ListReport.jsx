@@ -22,6 +22,7 @@
  */
 import React, { useMemo, useState } from "react";
 import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
@@ -102,24 +103,25 @@ export function ListReport({
               {hasCompany && (
                 <label className="field" data-size="sm">
                   <span>Company Code</span>
-                  <select aria-label="Company Code" value={f.companyCode} onChange={set("companyCode")}>
-                    <option value="">All company codes</option>
-                    {companies.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
+                  <Combo
+                    label="Company Code"
+                    value={f.companyCode}
+                    onChange={(v) => set("companyCode")({ target: { value: v } })}
+                    options={[{ value: "", label: "All company codes" }, ...companies.map((c) => ({ value: c, label: c }))]}
+                  />
                 </label>
               )}
               <label className="field" data-size="md">
                 <span>{customerLabel}</span>
-                <select aria-label={customerLabel} value={f.customer} onChange={set("customer")}>
-                  <option value="">All {customerLabel === "Customer" ? "customers" : `${customerLabel.toLowerCase()}s`}</option>
-                  {customers.map((c) => (
-                    <option key={c} value={c}>
-                      {customerNames.get(c) ? `${c} – ${customerNames.get(c)}` : c}
-                    </option>
-                  ))}
-                </select>
+                <Combo
+                  label={customerLabel}
+                  value={f.customer}
+                  onChange={(v) => set("customer")({ target: { value: v } })}
+                  options={[
+                    { value: "", label: `All ${customerLabel === "Customer" ? "customers" : `${customerLabel.toLowerCase()}s`}` },
+                    ...customers.map((c) => ({ value: c, label: customerNames.get(c) ? `${c} – ${customerNames.get(c)}` : c })),
+                  ]}
+                />
               </label>
               <label className="field" data-size="sm">
                 <span>{dateLabel} from</span>
@@ -132,12 +134,12 @@ export function ListReport({
               {picks.map((p) => (
                 <label className="field" data-size="sm" key={p.key}>
                   <span>{p.label}</span>
-                  <select aria-label={p.label} value={f[p.key]} onChange={set(p.key)}>
-                    <option value="">All</option>
-                    {listed([...all.map(p.of), p.defaults]).map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
+                  <Combo
+                    label={p.label}
+                    value={f[p.key]}
+                    onChange={(v) => set(p.key)({ target: { value: v } })}
+                    options={[{ value: "", label: "All" }, ...listed([...all.map(p.of), p.defaults]).map((v) => ({ value: v, label: v }))]}
+                  />
                 </label>
               ))}
               <div className="dpd-run">

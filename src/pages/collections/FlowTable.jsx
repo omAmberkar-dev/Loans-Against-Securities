@@ -30,6 +30,8 @@ export const CASHFLOW_TYPES = {
   1140: { description: "Annuity Repayment", priority: 4 },
   1200: { description: "Loan Interest Due", priority: 2 },
   1901: { description: "Loan: Processing Fees", priority: 1 },
+  // Penal charges (calculated month by month, never posted): shown, with no allocation priority.
+  1430: { description: "Loan: Penal Charges" },
 };
 /* A prepayment's flow (SAP's PrepaymentFlowType, 1108 by default): shown, tagged Prepayment. */
 export const PREPAYMENT_FLOW = "1108";
@@ -50,6 +52,7 @@ export const invoicedFlow = (f) => isPrepayment(f) || String(f.postingStatus ?? 
    while SAP has not posted it; Invoiced once posted, nothing paid, before its due date; Pending
    once its due date has passed unpaid. A prepayment is money received, not a due: its own tag. */
 export const flowStatus = (f) => {
+  if (f.calculated) return { text: "Calculated, not posted", tone: "calculated" };
   if (isPrepayment(f)) return { text: "Prepayment", tone: "prepay" };
   if (f.settlement === "paid") return { text: "Paid", tone: "paid" };
   if (f.settlement === "partial") return { text: "Partly Paid", tone: "partial" };
@@ -69,7 +72,7 @@ const postingText = (f) => {
 };
 /* Each stage as the shared status pill (components/Badge.jsx; human, 2026-11-19): Pending is a due past its
    date, unpaid, so red. */
-const FLOW_TONE = { prepay: "purple", paid: "green", partial: "amber", "not-invoiced": "grey", invoiced: "blue", pending: "red" };
+const FLOW_TONE = { calculated: "grey", prepay: "purple", paid: "green", partial: "amber", "not-invoiced": "grey", invoiced: "blue", pending: "red" };
 
 /* What approved receipts have paid of a flow and what is left (the server's, from SAP's T008;
    human, 2026-11-05: "add 2 more columns paid and balance"): null for a prepayment, which is
@@ -90,7 +93,8 @@ export function FlowTable({ flows, loading, errors, empty }) {
       dealNo(a) - dealNo(b) ||
       String(a.drawdown || "").localeCompare(String(b.drawdown || "")),
   );
-  const total = rows.reduce((a, f) => a + signed(f), 0);
+  // The totals are SAP's flows: the calculated penal lines are shown, not counted in them.
+  const total = rows.filter((f) => !f.calculated).reduce((a, f) => a + signed(f), 0);
   const sumOf = (of) => {
     const known = rows.map(of).filter((v) => v != null);
     return known.length ? known.reduce((a, v) => a + v, 0) : null;
@@ -100,7 +104,7 @@ export function FlowTable({ flows, loading, errors, empty }) {
   // Past due and unpaid (flowStatus Pending), and the next due still open (human, 2026-11-19: the totals at a glance).
   const late = rows.filter((f) => flowStatus(f).tone === "pending");
   const lateTotal = late.reduce((a, f) => a + (balanceOf(f) ?? Math.abs(signed(f))), 0);
-  const next = rows.find((f) => !isPrepayment(f) && (balanceOf(f) ?? 1) > 0 && String(f.dueDate || f.paymentDate || "").slice(0, 10) >= day());
+  const next = rows.find((f) => !f.calculated && !isPrepayment(f) && (balanceOf(f) ?? 1) > 0 && String(f.dueDate || f.paymentDate || "").slice(0, 10) >= day());
   const cols = 10;
   return (
     <>

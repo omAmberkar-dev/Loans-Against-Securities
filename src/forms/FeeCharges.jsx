@@ -29,7 +29,7 @@ import { TableTotals } from "../components/TableTotals.jsx";
 import { Plus, Trash2 } from "lucide-react";
 import { getFeeFlowTypes } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
-import { Combo } from "../components/Combo.jsx";
+import { Combo, SearchSelect } from "../components/Combo.jsx";
 import { indian, parseAmount } from "../utils/amount.js";
 import { isZero } from "../utils/format.js";
 
@@ -256,7 +256,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                     />
                   </td>
                   <td style={cell}>
-                    <select
+                    <SearchSelect
                       style={{ width: "100%", minWidth: 0 }}
                       aria-label={`Basis, fee ${i + 1}`}
                       value={r.basis || "flat"}
@@ -269,7 +269,7 @@ export function FeeCharges({ value: rows, onChange, error, highlightTotals = fal
                           {b.label}
                         </option>
                       ))}
-                    </select>
+                    </SearchSelect>
                   </td>
                   {showRate && (
                     <td style={cell}>

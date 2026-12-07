@@ -36,7 +36,7 @@ import { StatusBadge } from "../../components/Badge.jsx";
 import { CircleDashed } from "lucide-react";
 import { OPEN_REFUND_STATUSES, RefundCustomerCard, RefundRequests, linesOf, useCustomerDetails } from "./RefundRequests.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Combo } from "../../components/Combo.jsx";
+import { Combo, SearchSelect } from "../../components/Combo.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { RemarksDialog } from "../../components/RemarksDialog.jsx";
 import { Panel } from "../../components/Panel.jsx";
@@ -626,7 +626,7 @@ export function Prepayment({ only = "" } = {}) {
                 <span>
                   Co. Code<em> *</em>
                 </span>
-                <select
+                <SearchSelect
                   aria-label="Co. Code"
                   value={f.companyCode}
                   onChange={set("companyCode")}
@@ -637,7 +637,7 @@ export function Prepayment({ only = "" } = {}) {
                       {c.name ? `${c.code} - ${c.name}` : c.code}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
               </label>
               <label className="field" data-size="sm">
                 <span>
@@ -1492,7 +1492,7 @@ function CreatePrepayment({ choices, initial, ...rest }) {
         <span>
           Disbursement<em> *</em>
         </span>
-        <select
+        <SearchSelect
           aria-label="Disbursement"
           value={d.disbursementNo}
           onChange={(e) =>
@@ -1505,7 +1505,7 @@ function CreatePrepayment({ choices, initial, ...rest }) {
               {amt(x.osPrincipal)}
             </option>
           ))}
-        </select>
+        </SearchSelect>
       </label>
     ) : null;
   return (

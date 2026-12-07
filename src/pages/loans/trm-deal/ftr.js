@@ -182,6 +182,29 @@ export function cashFlowRowsOf(d) {
 export const rateText = (value) =>
   value == null || value === "" || !Number.isFinite(Number(value)) ? "" : percent(value);
 
+/** A deal's calculated penal charges (GET /api/sap/penal-charges) as flows in the deal's own shape, one per month's period: calculated, never posted. */
+export const penalFlowsOf = (penal) =>
+  penal?.available
+    ? (penal.lines || [])
+        .filter((l) => Number(l.amount) > 0)
+        .map((l, i) => ({
+          calculated: true,
+          FinancialInstrumentActivity: "",
+          FinTransFlowCreationDate: "",
+          FinTransFlowCreationTime: "",
+          FinTransFlowNumber: `PENAL-${i + 1}`,
+          FinTransFlowCategory: "90",
+          FinTransFlowType: penal.flowType,
+          FinTransFlowTypeName: penal.flowName,
+          FinTransFlowPaytAmt: l.amount,
+          FinTransFlowPaytAmtCrcy: "INR",
+          FinTransFlowPaytAmtDirection: "+",
+          FinTransFlowPaymentDate: l.to,
+          CalculationPeriodStartDate: l.from,
+          CalculationPeriodEndDate: l.to,
+        }))
+    : [];
+
 /** Other Flows tab: additional flows (flow category 90). */
 export const otherFlowsOf = (d) =>
   activeFlowsOf(d).filter((f) => f.FinTransFlowCategory === "90");

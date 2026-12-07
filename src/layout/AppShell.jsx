@@ -43,8 +43,15 @@ const PAGE_ART = {
   settings: "processing",
 };
 
+/* A page's own header (for a report open on the Reports & audit page): set by the page, cleared when it leaves. */
+const PageHeaderContext = React.createContext(null);
+export function usePageHeaderOverride() {
+  return React.useContext(PageHeaderContext) || (() => {});
+}
+
 export function AppShell({ children }) {
   const { checker, error, maker, notice, page, setError, setNotice } = useWorkspace();
+  const [headerOverride, setHeaderOverride] = React.useState(null);
   const current = NAV.find((n) => n[0] === page) || NAV[0];
   const overview = page === "overview";
   /* A checker's Customer onboarding is the approvals queue alone: one heading, "Customer
@@ -53,6 +60,7 @@ export function AppShell({ children }) {
   const approvalsHeading = page === "customers" && checker && !maker;
   // The rail opens on hover or keyboard focus; mobile keeps its menu button.
   return (
+    <PageHeaderContext.Provider value={setHeaderOverride}>
     <div className="app nav-collapsed">
       <Navbar />
       <div className="app-body">
@@ -62,9 +70,12 @@ export function AppShell({ children }) {
             <div className="surface-arches" aria-hidden="true" />
             <PageHeader
               icon={current[2]}
-              breadcrumb={["Workspace", current[1]]}
+              breadcrumb={headerOverride?.breadcrumb || ["Workspace", current[1]]}
+              titleAction={headerOverride?.onTitle}
               title={
-                overview
+                headerOverride
+                  ? current[1]
+                  : overview
                   ? "Your lending operations, at a glance."
                   : approvalsHeading
                     ? "Customer Onboarding Approval"
@@ -94,5 +105,6 @@ export function AppShell({ children }) {
       <VpnStatus />
       {notice && <Notification onClose={() => setNotice("")}>{notice}</Notification>}
     </div>
+    </PageHeaderContext.Provider>
   );
 }

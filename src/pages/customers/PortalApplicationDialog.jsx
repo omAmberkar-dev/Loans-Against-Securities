@@ -17,6 +17,7 @@
  * stays off until they are all complete (the portal refuses it too, las_integration.py). The checker's Approve is held the same way.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { SearchSelect } from "../../components/Combo.jsx";
 import { AlertTriangle, ArrowRight, BadgeCheck, CheckCircle2, Download, FileText, RotateCcw, Save, Search, Send, UserPlus, XCircle } from "lucide-react";
 import { useDematLookup } from "./vendorRequest/useIdentityChecks.js";
 import { Button } from "../../components/Button.jsx";
@@ -461,14 +462,14 @@ export function PortalApplicationDialog({ id, role, canCreateSap, onDone, onClos
           tip={required ? "Required before the application is submitted." : stage || undefined}
         >
           {options ? (
-            <select value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} disabled={!!busy}>
+            <SearchSelect value={draft[key] ?? ""} onChange={(e) => set(key, e.target.value)} disabled={!!busy}>
               <option value="">—</option>
               {options.map((o) => (
                 <option key={o} value={o}>
                   {o}
                 </option>
               ))}
-            </select>
+            </SearchSelect>
           ) : (
             <input
               type={key === "date_of_birth" ? "date" : "text"}

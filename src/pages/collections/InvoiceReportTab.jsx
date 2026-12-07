@@ -36,7 +36,8 @@ import {
 } from "../../api/endpoints.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { Button } from "../../components/Button.jsx";
-import { Combo } from "../../components/Combo.jsx";
+import { Combo, SearchSelect } from "../../components/Combo.jsx";
+import { PenalBreakdown } from "../reports/DpdAgeingReport.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Panel } from "../../components/Panel.jsx";
@@ -70,7 +71,9 @@ import {
   invoiceKey,
   invoiceLines,
   monthLabel,
-  penalOf,
+  penalLinesOf,
+  drawdownBlocksOf,
+  penalRowOf,
   postingAmount,
   postingTotalOf,
   postable,
@@ -331,7 +334,6 @@ export function InvoiceReportTab() {
       { label: "Dues / Fees", key: "kind" },
       { label: "Due Date", key: "dueDate", export: (r) => date(r.dueDate) },
       { label: "Due Amt", key: "amount" },
-      { label: "Penal Charges", key: "penal", export: (r) => (r.kind === "Due" && r.penal !== null && r.penal !== undefined ? r.penal : "") },
       ...(showGst
         ? [
             { label: "CGST", key: "cgst" },
@@ -576,9 +578,6 @@ export function InvoiceReportTab() {
             The "from" month is later than the "to" month.
           </p>
         )}
-        {report.loading && (
-          <Skeleton variant="table" rows={4} label="Reading the deals' dues and fees from SAP" />
-        )}
         {report.error && (
           <p className="rc-err rc-criteria-note" role="alert">
             The report could not be read from SAP: {report.error}{" "}
@@ -651,7 +650,7 @@ export function InvoiceReportTab() {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select
+              <SearchSelect
                 aria-label="Dues or fees"
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
@@ -661,7 +660,7 @@ export function InvoiceReportTab() {
                     {l}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               {tab === "tobe" && selected.size > 0 && (
                 <button
                   type="button"
@@ -753,8 +752,8 @@ export function InvoiceReportTab() {
               </div>
               {notes}
               {/* Reading the report: the table's shape, not a sentence (human, 2026-11-19). */}
-              {!report.rows && report.loading ? (
-                <Skeleton variant="table" rows={7} cols={8} label="Reading the invoice report from SAP" />
+              {report.loading ? (
+                <Skeleton variant="table" rows={4} cols={6} label="Reading the deals' dues and fees from SAP" />
               ) : (
               <div className="inv-empty-card">
                 <div className="inv-empty-icon">
@@ -915,7 +914,6 @@ function InvoiceTable({
     { key: "flowType", label: "Flow Type", export: flowText },
     { key: "dueDate", label: "Due Date", export: (r) => date(r.dueDate) },
     { key: "amount", label: head("Due Amt"), amount: true },
-    { key: "penal", label: head("Penal Charges"), amount: true },
     ...(showGst
       ? [
           { key: "cgst", label: head("CGST"), amount: true },
@@ -940,6 +938,8 @@ function InvoiceTable({
     allCols,
   );
   const cols = control.shown;
+  // The penal line's amount opens the DPD report's breakdown of it.
+  const [penalOpen, setPenalOpen] = useState(null);
   const list = sortRows(rows, allCols, { ...control.layout, subtotals: [] });
   const groups = groupsOf(list),
     count = Math.max(1, Math.ceil(groups.length / PAGE)),
@@ -1013,9 +1013,14 @@ function InvoiceTable({
         );
       case "dueDate":
         return date(r.dueDate);
-      case "penal":
-        return r.kind === "Due" && r.penal !== null && r.penal !== undefined ? money(r.penal) : "—";
       case "amount":
+        if (r.penalLine && r.penalBreakdowns?.length)
+          return (
+            <button type="button" className="dpd-hotspot" title="See the dues behind the penal charges" onClick={() => setPenalOpen(r.penalBreakdowns[0])}>
+              {money(r.amount)}
+            </button>
+          );
+      // falls through
       case "cgst":
       case "sgst":
       case "igst":
@@ -1025,6 +1030,7 @@ function InvoiceTable({
       case "documents":
         return docsText(r) || "—";
       case "invoiced":
+        if (r.penalLine) return <span className="inv-pill pending">Calculated, not posted</span>;
         return (
           <span
             className={
@@ -1106,12 +1112,21 @@ function InvoiceTable({
                 checked =
                   eligible.length > 0 &&
                   eligible.every((r) => selected.has(r.id)),
-                r0 = g.rows[0];
+                r0 = g.rows[0],
+                // Each drawdown's flows together, its penal line after its last flow.
+                blocks = drawdownBlocksOf(g.rows),
+                flow = blocks.flat(),
+                penalAfter = new Map(
+                  blocks.flatMap((b) => {
+                    const p = penalLinesOf(b)[0];
+                    return p ? [[b[b.length - 1].id, penalRowOf(b[b.length - 1], p)]] : [];
+                  }),
+                );
               return (
                 <React.Fragment key={g.key}>
-                  {g.rows.map((r, i) => (
+                  {flow.map((r, i) => (
+                    <React.Fragment key={r.id}>
                     <tr
-                      key={r.id}
                       className={"inv-row" + (i === 0 ? " inv-first" : "")}
                     >
                       {!invoiced && (
@@ -1159,7 +1174,7 @@ function InvoiceTable({
                           </span>
                         ) : (
                           <span className="inv-flow-sub" title={"Flow " + (i + 1) + " of " + g.rows.length}>
-                            └ Flow {i + 1}
+                            └
                           </span>
                         )}
                       </td>
@@ -1174,6 +1189,18 @@ function InvoiceTable({
                         </td>
                       ))}
                     </tr>
+                    {penalAfter.get(r.id) && (
+                      <tr className="inv-row inv-penal-row">
+                        {!invoiced && <td className="inv-chk" />}
+                        <td className="inv-act" />
+                        {cols.map((c) => (
+                          <td key={c.key} className={c.amount || c.numeric ? "numeric" : undefined}>
+                            {value(penalAfter.get(r.id), c)}
+                          </td>
+                        ))}
+                      </tr>
+                    )}
+                    </React.Fragment>
                   ))}
                   {g.rows.length > 1 && (
                     <tr className="inv-subtotal">
@@ -1251,6 +1278,7 @@ function InvoiceTable({
           </button>
         </div>
       </footer>
+      {penalOpen && <PenalBreakdown row={penalOpen} keyDate={penalOpen.keyDate} unit={penalOpen.currency || "INR"} onClose={() => setPenalOpen(null)} />}
     </div>
   );
 }
@@ -1280,7 +1308,6 @@ export function DetailModal({ rows, invoiced, onClose }) {
               <th>Flow Type</th>
               <th>Due Date</th>
               <th className="r">Amount (₹)</th>
-              <th className="r">Penal Charges (₹)</th>
             </tr>
           </thead>
           <tbody>
@@ -1298,7 +1325,6 @@ export function DetailModal({ rows, invoiced, onClose }) {
                 <td className="wrap">{flowText(r)}</td>
                 <td>{date(r.dueDate)}</td>
                 <td className="r ra-alloc">{num(r.amount)}</td>
-                <td className="r">{r.kind === "Due" && r.penal !== null && r.penal !== undefined ? num(r.penal) : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -1310,11 +1336,15 @@ export function DetailModal({ rows, invoiced, onClose }) {
               <td className="r ra-alloc">
                 {totalText({ key: "amount" }, rows)}
               </td>
-              <td className="r">{num(rows.reduce((a, r) => a + penalOf(r), 0))}</td>
             </tr>
           </tfoot>
         </table>
         </div>
+        {penalLinesOf(rows).map((p) => (
+          <p key={p.key} className="td-muted">
+            Penal charges · Drawdown {dash(p.drawdownNo)} · Disb {p.disbursements.join(", ")} · <b>{num(p.amount)}</b> (calculated, not posted)
+          </p>
+        ))}
         <h3 className="modal-table-heading">Tax, Calculation and Posting</h3>
         <div className="table-wrap">
           <table className="ra-t inv-detail-t">
@@ -1377,6 +1407,8 @@ export function PostModal({ batches, onCancel, onDone }) {
             state: "ok",
             documents: r.documents || [],
             alsoDue: r.alsoDue || [],
+            // The deal's penal charges for the bill (calculated month by month, not posted).
+            penal: r.penal || null,
           };
         } catch (e) {
           check = {
@@ -1532,6 +1564,20 @@ export function PostModal({ batches, onCancel, onDone }) {
                       <td className="r ra-alloc">{num(postingAmount(r))}</td>
                     </tr>
                   ))}
+                  {/* The penal charges the bill will show: calculated, never posted, so not in the totals below. */}
+                  {c.state === "ok" &&
+                    (c.penal?.lines || []).map((l, k) => (
+                      <tr key={`penal-${k}`} className="inv-penal-row">
+                        <td>
+                          1430 – Loan: Penal Charges ({date(l.from)} to {date(l.to)}, {l.days} {l.days === 1 ? "day" : "days"})
+                          <span className="td-muted"> · calculated, not posted</span>
+                        </td>
+                        <td>{date(l.dueDate)}</td>
+                        <td className="r">{num(l.amount)}</td>
+                        <td className="r">—</td>
+                        <td className="r">—</td>
+                      </tr>
+                    ))}
                 </tbody>
                 <TableTotals
                   rows={b.rows}
@@ -1544,6 +1590,12 @@ export function PostModal({ batches, onCancel, onDone }) {
                   ]}
                 />
               </table>
+              {c.state === "ok" && Number(c.penal?.total) > 0 && (
+                <p className="panel-note">
+                  Penal charges {num(c.penal.total)} are calculated up to {date(c.penal.asOf)} and shown on the bill, not posted to SAP. Bill total
+                  including penal: {num(postingTotalOf(b.rows) + Number(c.penal.total))}.
+                </p>
+              )}
               {c.state === "ok" && c.alsoDue.length > 0 && (
                 <div className="inv-also" role="note">
                   <b>

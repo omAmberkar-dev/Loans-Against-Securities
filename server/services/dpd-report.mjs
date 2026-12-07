@@ -213,6 +213,7 @@ export function buildDpdReport({ flows, query, policy, categoryOf, nameOf = () =
       penalAvailable: charges.available,
       penalReason: charges.reason,
       penalIncomplete: charges.incomplete,
+      penalInstalments: charges.instalments.map((i) => ({ payDate: i.payDate, flowType: i.flowType, amount: i.toDateAmount })),
       instalments: charges.instalments,
     });
   }

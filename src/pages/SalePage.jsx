@@ -19,6 +19,7 @@
  * Update from TPI copies TPI's outcomes into SAP (sale-request.controller.mjs postSaleSync).
  */
 import React, { useEffect, useState } from "react";
+import { SearchSelect } from "../components/Combo.jsx";
 import { RefreshCw } from "lucide-react";
 import {
   approveSale,
@@ -215,13 +216,13 @@ export function SalePage() {
       <aside className="sl-side">
         <label className="sl-company">
           <span>Company Code</span>
-          <select value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
+          <SearchSelect value={companyCode} onChange={(e) => setCompanyCode(e.target.value)}>
             {(companies.length ? companies : [{ code: DEFAULT_COMPANY_CODE }]).map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name ? `${c.code} - ${c.name}` : c.code}
               </option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
         <div className="sl-stages" role="tablist" aria-label="Stage">
           {Object.entries(STAGES).map(([k, st]) => (

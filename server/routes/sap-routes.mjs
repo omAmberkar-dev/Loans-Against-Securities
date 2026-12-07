@@ -29,7 +29,7 @@ import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
 import { getAccountStatement } from "../controllers/account-statement.controller.mjs";
-import { getDealPenal, getInvoiceReport, getTreasuryFlows, postInvoice, getJournalEntry, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
+import { getDealPenal, getInvoiceReport, getTreasuryFlows, postInvoice, postPenal, getJournalEntry, postJournalEntryRequest, postTreasuryFlows } from "../controllers/sap-posting.controller.mjs";
 import {
   getAllocationBook,
   getCustomerDetails,
@@ -128,6 +128,7 @@ export const sapRoutes = [
   // Postings to SAP (sap-posting.controller.mjs): checker only, a test run unless testRun is false.
   { method: "GET", path: "/api/sap/treasury-flows", handler: getTreasuryFlows },
   { method: "GET", path: "/api/sap/penal-charges", handler: getDealPenal },
+  { method: "POST", path: "/api/sap/penal-posting", handler: postPenal },
   { method: "POST", path: "/api/sap/flow-posting", handler: postTreasuryFlows },
   { method: "GET", path: "/api/sap/journal-entry", handler: getJournalEntry },
   { method: "POST", path: "/api/sap/journal-entry", handler: postJournalEntryRequest },

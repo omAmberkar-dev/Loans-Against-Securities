@@ -28,7 +28,7 @@ export function Breadcrumb({ items }) {
  * `band`: the blue header band (white type) with an optional illustration — for the
  * overview's welcome, not for every page.
  */
-export function PageHeader({ breadcrumb, title, description, actions, icon: Icon, band = false, illustration }) {
+export function PageHeader({ breadcrumb, title, titleAction, description, actions, icon: Icon, band = false, illustration }) {
   return (
     <header className={"page-heading" + (band ? " band" : "")}>
       <div className="surface-arches" aria-hidden="true" />
@@ -39,7 +39,26 @@ export function PageHeader({ breadcrumb, title, description, actions, icon: Icon
       )}
       <div className="page-heading-text">
         {breadcrumb && <Breadcrumb items={breadcrumb} />}
-        <h1 className="page-title">{title}</h1>
+        {/* A titleAction makes the title the way back (a report's title goes back to the reports list). */}
+        <h1
+          className={"page-title" + (titleAction ? " page-title-link" : "")}
+          onClick={titleAction}
+          onKeyDown={
+            titleAction
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    titleAction();
+                  }
+                }
+              : undefined
+          }
+          role={titleAction ? "button" : undefined}
+          tabIndex={titleAction ? 0 : undefined}
+          title={titleAction ? "Back to the list" : undefined}
+        >
+          {title}
+        </h1>
         {description && <p>{description}</p>}
       </div>
       {actions && <div className="heading-actions">{actions}</div>}

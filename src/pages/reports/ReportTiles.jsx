@@ -4,7 +4,7 @@
  * first crumb returns here.
  */
 import React from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 /* `reports`: [{ id, title, description, icon, tone }], in the order shown; the tone (blue, green,
    amber, red, navy) tints the icon tile only, so the tiles tell apart at a glance. */
@@ -28,25 +28,5 @@ export function ReportTiles({ reports, onOpen }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/* "Reports & audit › <report>": the first crumb is the way back to the tiles. */
-export function ReportCrumb({ title, onBack }) {
-  return (
-    <nav className="breadcrumb report-crumb" aria-label="Breadcrumb">
-      <ol>
-        <li>
-          <button type="button" onClick={onBack} aria-label="Back to Reports & audit">
-            <ArrowLeft size={13} aria-hidden="true" />
-            Reports &amp; audit
-          </button>
-          <ChevronRight size={13} aria-hidden="true" />
-        </li>
-        <li>
-          <span aria-current="page">{title}</span>
-        </li>
-      </ol>
-    </nav>
   );
 }

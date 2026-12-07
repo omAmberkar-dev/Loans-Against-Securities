@@ -892,7 +892,7 @@ export function CashflowDrawer({ scope, pools, customers, onClose }) {
   const loadingOf = (list) => list.some((d) => d.transactionNo && byDeal[d.transactionNo]?.loading);
   const errorsOf = (list) =>
     list.filter((d) => byDeal[d.transactionNo]?.error).map((d) => `${d.label}: ${byDeal[d.transactionNo].error}`);
-  const net = (list) => flowsOf(list).reduce((a, f) => a + signed(f), 0);
+  const net = (list) => flowsOf(list).filter((f) => !f.calculated).reduce((a, f) => a + signed(f), 0);
 
   const customerLabel = customers.find((c) => sameNumber(c.value, customer))?.label || customer;
   const sanction = sanctions.find((x) => x.value === at.sanctionNo);

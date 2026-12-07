@@ -57,6 +57,7 @@ import { getDpdReport } from "../../api/endpoints.js";
 import { clearNavFilter, peekNavFilter } from "../../utils/navFilter.js";
 import { Badge } from "../../components/Badge.jsx";
 import { Button } from "../../components/Button.jsx";
+import { Combo } from "../../components/Combo.jsx";
 import { EmptyState } from "../../components/EmptyState.jsx";
 import { Loader } from "../../components/Loader.jsx";
 import { Modal } from "../../components/Modal.jsx";
@@ -408,25 +409,21 @@ export function DpdAgeingReport() {
               </label>
               <label className="field" data-size="md">
                 <span>Customer No.</span>
-                <select aria-label="Customer No." value={f.customer} onChange={pickCustomer}>
-                  <option value="">All customers</option>
-                  {customers.map((c) => (
-                    <option key={c.no} value={c.no}>
-                      {c.name ? `${c.no} – ${c.name}` : c.no}
-                    </option>
-                  ))}
-                </select>
+                <Combo
+                  label="Customer No."
+                  value={f.customer}
+                  onChange={(v) => pickCustomer({ target: { value: v } })}
+                  options={[{ value: "", label: "All customers" }, ...customers.map((c) => ({ value: c.no, label: c.name ? `${c.no} – ${c.name}` : c.no }))]}
+                />
               </label>
               <label className="field" data-size="md">
                 <span>Disbursement No.</span>
-                <select aria-label="Disbursement No." value={f.disbursement} onChange={pickDisbursement}>
-                  <option value="">All disbursements</option>
-                  {disbursementChoices.map((d) => (
-                    <option key={d.no} value={d.no}>
-                      {d.sanctionNo ? `${d.no} – Sanction ${d.sanctionNo}` : d.no}
-                    </option>
-                  ))}
-                </select>
+                <Combo
+                  label="Disbursement No."
+                  value={f.disbursement}
+                  onChange={(v) => pickDisbursement({ target: { value: v } })}
+                  options={[{ value: "", label: "All disbursements" }, ...disbursementChoices.map((d) => ({ value: d.no, label: d.sanctionNo ? `${d.no} – Sanction ${d.sanctionNo}` : d.no }))]}
+                />
               </label>
               <div className="dpd-run">
                 <Button type="submit" small disabled={run.loading || updating}>
@@ -820,6 +817,16 @@ export function DpdAgeingReport() {
   );
 }
 
+/* The last day of the month of an ISO date. */
+const monthEndOf = (iso) => {
+  const [y, m] = String(iso || "").split("-").map(Number);
+  return y && m ? new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) : "";
+};
+/* The day before an ISO date: a period is read as "from" (where the count starts) "to" (the end), so its days are to − from and never a same-day range. */
+const dayBefore = (iso) => {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  return y ? new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10) : "";
+};
 const KIND = { principal: "Principal", interest: "Interest" };
 const flowOf = (d) => `${d.flowType}${KIND[d.kind] ? ` – ${KIND[d.kind]}` : ""}`;
 const STATUS_TONE = { Paid: "green", "Partially Paid": "amber", Overdue: "red" };
@@ -828,6 +835,78 @@ const STATUS_TONE = { Paid: "green", "Partially Paid": "amber", Overdue: "red" }
 export function PenalBreakdown({ row, keyDate, unit, onClose }) {
   const dues = row.instalments || [];
   const money = (v) => (v === null || v === undefined ? "—" : num(v));
+  // The columns shown for now: the others stay defined below, hidden.
+  const allCols = [
+    {
+      // One row per month's period: from where the count starts (the due date, then the previous month end) ...
+      key: "calcFrom",
+      label: "Calculation From",
+      value: (d) => (d.period ? dayBefore(d.period.from) : ""),
+      render: (d) => (d.period ? date(dayBefore(d.period.from)) : "—"),
+      export: (d) => (d.period ? date(dayBefore(d.period.from)) : ""),
+    },
+    {
+      // ... to the end of that month (or the key date, or the day a payment settled it).
+      key: "calcTo",
+      label: "Calculation To",
+      value: (d) => d.period?.to || "",
+      render: (d) => (d.period ? date(d.period.to) : "—"),
+      export: (d) => (d.period ? date(d.period.to) : ""),
+    },
+    {
+      key: "baseAmount",
+      label: "Base Amount (Outstanding)",
+      amount: true,
+      // Hovering the amount shows the due's actual due date.
+      render: (d) => <span title={`Due date: ${date(d.dueDate)}`}>{money(d.period ? d.period.outstanding : d.outstanding)}</span>,
+      value: (d) => (d.period ? d.period.outstanding : d.outstanding),
+      total: false,
+    },
+                {
+                  // The day the penal starts on this due (the day after its due date, or after a payment changed the balance).
+                  key: "startDate",
+                  label: "Start Date",
+                  value: (d) => d.periods?.[0]?.from || "",
+                  render: (d) => (d.periods?.length ? date(d.periods[0].from) : "—"),
+                  export: (d) => (d.periods?.length ? date(d.periods[0].from) : ""),
+                },
+                {
+                  // The due the row belongs to: rows of different dues can share their calculation dates, so each says which due it is.
+                  key: "dueDate",
+                  label: "Due Date",
+                  value: (d) => d.dueDate || "",
+                  render: (d) => (d.dueDate ? date(d.dueDate) : "—"),
+                  export: (d) => (d.dueDate ? date(d.dueDate) : ""),
+                },
+                { key: "flowType", label: "Flow Type", render: flowOf },
+                { key: "amount", label: `Due Amount (${unit})`, amount: true, total: false, render: (d) => num(d.amount) },
+                { key: "paid", label: `Paid (${unit})`, amount: true, render: (d) => money(d.paid) },
+                { key: "outstanding", label: `Outstanding (${unit})`, amount: true, render: (d) => money(d.outstanding) },
+                {
+                  key: "payments",
+                  label: "Paid On",
+                  value: (d) => d.payments.map((p) => p.date).join(", "),
+                  render: (d) => d.payments.map((p) => date(p.date)).join(", ") || "—",
+                  export: (d) => d.payments.map((p) => date(p.date)).join(", "),
+                },
+                { key: "dpdDays", label: "Days Overdue", numeric: true, amount: false, total: false, value: (d) => d.period?.days ?? 0, render: (d) => (d.period ? d.period.days : "—") },
+                {
+                  key: "toDateAmount",
+                  label: "Penal Charges",
+                  amount: true,
+                  keep: true,
+                  value: (d) => (d.period ? d.period.amount : d.toDateAmount),
+                  render: (d) => (
+                    <>
+                      {money(d.period ? d.period.amount : d.toDateAmount)}
+                      {d.incomplete ? "*" : ""}
+                    </>
+                  ),
+                },
+                { key: "status", label: "Status", render: (d) => <Badge tone={STATUS_TONE[d.status]}>{d.status}</Badge>, export: (d) => d.status },
+  ];
+  const SHOWN = ["dueDate", "flowType", "amount", "calcFrom", "calcTo", "baseAmount", "dpdDays", "toDateAmount", "status"];
+  const penalCols = SHOWN.map((k) => allCols.find((col) => col.key === k)).filter(Boolean);
   const rate = row.penalRate;
   return (
     <Modal
@@ -866,35 +945,12 @@ export function PenalBreakdown({ row, keyDate, unit, onClose }) {
               name="Penal charge dues"
               plain
               showSearch={false}
-              rows={dues.map((d) => ({ ...d, id: `${d.payDate}|${d.flowType}` }))}
-              cols={[
-                { key: "dueDate", label: "Due Date", render: (d) => date(d.dueDate) },
-                { key: "flowType", label: "Flow Type", render: flowOf },
-                { key: "amount", label: `Due (${unit})`, amount: true, render: (d) => num(d.amount) },
-                { key: "paid", label: `Paid (${unit})`, amount: true, render: (d) => money(d.paid) },
-                { key: "outstanding", label: `Outstanding (${unit})`, amount: true, render: (d) => money(d.outstanding) },
-                {
-                  key: "payments",
-                  label: "Paid On",
-                  value: (d) => d.payments.map((p) => p.date).join(", "),
-                  render: (d) => d.payments.map((p) => date(p.date)).join(", ") || "—",
-                  export: (d) => d.payments.map((p) => date(p.date)).join(", "),
-                },
-                { key: "dpdDays", label: "Days Overdue", numeric: true, amount: false, total: false },
-                {
-                  key: "toDateAmount",
-                  label: `Penal Charges (${unit})`,
-                  amount: true,
-                  keep: true,
-                  render: (d) => (
-                    <>
-                      {money(d.toDateAmount)}
-                      {d.incomplete ? "*" : ""}
-                    </>
-                  ),
-                },
-                { key: "status", label: "Status", render: (d) => <Badge tone={STATUS_TONE[d.status]}>{d.status}</Badge>, export: (d) => d.status },
-              ]}
+              rows={dues.flatMap((d) =>
+                d.periods?.length
+                  ? d.periods.map((p) => ({ ...d, period: p, id: `${d.payDate}|${d.flowType}|${p.from}` }))
+                  : [{ ...d, period: null, id: `${d.payDate}|${d.flowType}` }],
+              )}
+              cols={penalCols}
             />,
           )
         ) : (

@@ -24,6 +24,7 @@
  * reviews it and confirms. After, SAP's own split.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { SearchSelect } from "../../components/Combo.jsx";
 import { DEFAULT_COMPANY_CODE } from "../../utils/companyCode.js";
 import {
   CalendarDays,
@@ -530,7 +531,7 @@ export function ReceiptAllocation() {
               <span>
                 Company Code<em> *</em>
               </span>
-              <select
+              <SearchSelect
                 aria-label="Company Code"
                 value={f.companyCode}
                 onChange={set("companyCode")}
@@ -541,7 +542,7 @@ export function ReceiptAllocation() {
                     {c.name ? `${c.code} - ${c.name}` : c.code}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </label>
             <label className="field" data-size="sm">
               <span>
@@ -559,7 +560,7 @@ export function ReceiptAllocation() {
             </label>
             <label className="field" data-size="lg">
               <span>Customer</span>
-              <select
+              <SearchSelect
                 aria-label="Customer"
                 value={f.customer}
                 onChange={set("customer")}
@@ -571,11 +572,11 @@ export function ReceiptAllocation() {
                     {name ? `${code} - ${name}` : code}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </label>
             <label className="field" data-size="md">
               <span>Sanction Number</span>
-              <select
+              <SearchSelect
                 aria-label="Sanction Number"
                 value={f.sanction}
                 onChange={set("sanction")}
@@ -587,11 +588,11 @@ export function ReceiptAllocation() {
                     {x}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             </label>
             <label className="field" data-size="md">
               <span>Disbursement No</span>
-              <select
+              <SearchSelect
                 aria-label="Disbursement No"
                 value={f.disbursement}
                 onChange={set("disbursement")}
@@ -603,7 +604,7 @@ export function ReceiptAllocation() {
                     {x}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
               {f.disbursement && (
                 <DrawdownLink
                   number={f.disbursement}

@@ -22,7 +22,7 @@ import { postJournalEntry, readJournalEntry } from "../integrations/sap/accounti
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { postFlows, readDealFlows } from "../integrations/sap/flow-posting.mjs";
 import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs";
-import { lasDeals, postInvoiceFlows, readDealPenal, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
+import { lasDeals, postDealPenal, postInvoiceFlows, readDealPenal, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
 import { customerMail, invoiceNotice, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { DomainError } from "../services/index.mjs";
@@ -43,7 +43,37 @@ export async function getTreasuryFlows({ res, url }) {
   // The cashflow is SAP's own flows (what its Cash Flow tab shows); T008 only gives each its
   // settlement, paid and balance. T008 can be behind the deal (deal 80000019, 2026-11-27: its
   // 1120 and interest dues differed from the deal's), so its amounts are never shown.
-  return sendJson(res, 200, { source: "sap", flows: flows.map((f) => ({ ...f, ...flowPayment(f, dues) })) });
+  // The deal's penal charges (flow 1430, calculated month by month, never posted) are listed with them, marked `calculated`. A failure to
+  // work them out never fails the flows; `penalError` says so.
+  let penalFlows = [],
+    penalError = "";
+  try {
+    const penal = await readDealPenal(await loadWorkspace(), { companyCode: q.get("companyCode"), deal: q.get("deal") }, invoiceServices());
+    penalError = penal.error || "";
+    penalFlows = (penal.lines || [])
+      .filter((l) => Number(l.amount) > 0)
+      .map((l, i) => ({
+        companyCode: q.get("companyCode"),
+        deal: q.get("deal"),
+        flowNumber: `PENAL-${i + 1}`,
+        flowType: penal.flowType,
+        flowName: penal.flowName,
+        amount: l.amount,
+        currency: "INR",
+        direction: "+",
+        paymentDate: l.to,
+        dueDate: l.dueDate || l.to,
+        postingStatus: "",
+        calculated: true,
+        calcFrom: l.from,
+        calcTo: l.to,
+        calcDays: l.days,
+        baseAmount: l.base,
+      }));
+  } catch (e) {
+    penalError = `The penal charges could not be worked out: ${e.message}`;
+  }
+  return sendJson(res, 200, { source: "sap", flows: [...flows.map((f) => ({ ...f, ...flowPayment(f, dues) })), ...penalFlows], penalError });
 }
 
 export async function postTreasuryFlows({ req, res, user }) {
@@ -63,6 +93,7 @@ export const invoiceServices = () => ({
   flows: sapService("trmFlowPost"),
   master: sapService("trmMaster"),
   allocation: sapService("lasAllocation"),
+  dealItem: sapService("trmDealItem"),
   fi: sapService("fiAccDoc"),
   // The invoice register (ZFS_LAS_WEB_T010): SAP's invoice numbers, when configured.
   register: optionalSapService("lasInvoice"),
@@ -78,6 +109,13 @@ export async function getDealPenal({ res, url }) {
   const q = url.searchParams;
   const penal = await readDealPenal(await loadWorkspace(), { companyCode: q.get("companyCode"), deal: q.get("deal") }, invoiceServices());
   return sendJson(res, 200, { source: "sap", ...penal });
+}
+
+/* POST /api/sap/penal-posting { companyCode, deal, testRun }: the deal's unposted penal charges as 1430 AdditionalFlows (checker only). */
+export async function postPenal({ req, res, user }) {
+  checkerOnly(user);
+  const result = await postDealPenal(await loadWorkspace(), await readJsonBody(req), invoiceServices());
+  return sendJson(res, 200, { source: "sap", ...result });
 }
 
 export async function postInvoice({ req, res, user }) {

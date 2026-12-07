@@ -18,6 +18,7 @@
  * View opens only PDFs and images (INLINE_TYPES), the only types LAS uploads.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { SearchSelect } from "../../components/Combo.jsx";
 import { Download, Eye, FileText, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
   getCustomerDocumentChecklist, getCustomerDocumentFile, getCustomerDocumentTypes, getCustomerDocuments, removeCustomerDocument, replaceCustomerDocument,
@@ -382,7 +383,7 @@ export function RequestDocuments({ request, canChange = false, preview = false }
         <div className="cq-doc-add">
           <label>
             <span>Add:</span>
-            <select value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Document type and whose it is">
+            <SearchSelect value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Document type and whose it is">
               <option value="">Choose a document…</option>
               {options.map((g) => (
                 <optgroup key={g.id} label={g.title}>
@@ -393,7 +394,7 @@ export function RequestDocuments({ request, canChange = false, preview = false }
                   ))}
                 </optgroup>
               ))}
-            </select>
+            </SearchSelect>
           </label>
           <button
             type="button"

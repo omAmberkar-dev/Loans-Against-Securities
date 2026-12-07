@@ -3,6 +3,7 @@
    else to a read-only note of SAP's row and why LAS has no application for it, which the
    row also says under the number. The BP is plain text. */
 import { alphaOut } from "../../utils/sapNumber.js";
+import { SearchSelect } from "../../components/Combo.jsx";
 import React, { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { StatusBadge } from "../../components/Badge.jsx";
@@ -111,24 +112,24 @@ export function DrawdownWorkbench({ rows, onDrawdown, onFacility }) {
                 value={f.txn}
                 onChange={set("txn")}
               />
-              <select aria-label="Co.Code" value={f.co} onChange={set("co")}>
+              <SearchSelect aria-label="Co.Code" value={f.co} onChange={set("co")}>
                 <option value="">Co.Code: All</option>
                 {options("coCode").map((v) => (
                   <option key={v}>{v}</option>
                 ))}
-              </select>
-              <select aria-label="Status" value={f.status} onChange={set("status")}>
+              </SearchSelect>
+              <SearchSelect aria-label="Status" value={f.status} onChange={set("status")}>
                 <option value="">Status: All</option>
                 {options("status").map((v) => (
                   <option key={v}>{v}</option>
                 ))}
-              </select>
-              <select aria-label="Bucket" value={f.bucket} onChange={set("bucket")}>
+              </SearchSelect>
+              <SearchSelect aria-label="Bucket" value={f.bucket} onChange={set("bucket")}>
                 <option value="">All Buckets</option>
                 {options("bucket").map((v) => (
                   <option key={v}>{v}</option>
                 ))}
-              </select>
+              </SearchSelect>
               <button type="button" className="button secondary small" onClick={() => setF(blank)}>
                 RESET
               </button>

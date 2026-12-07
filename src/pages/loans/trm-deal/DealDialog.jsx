@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { LoadNote } from "./LoadNote.jsx";
-import { getDealPenal, getTrmDeal } from "../../../api/endpoints.js";
+import { getDealPenal, getTrmDeal, postDealPenal } from "../../../api/endpoints.js";
 import { Button } from "../../../components/Button.jsx";
 import { Skeleton } from "../../../components/Skeleton.jsx";
 import { Modal } from "../../../components/Modal.jsx";
@@ -24,6 +24,7 @@ import {
   statusOf,
   cashFlowRowsOf,
   otherFlowsOf,
+  penalFlowsOf,
   flowTotals,
   postingText,
   signed,
@@ -86,8 +87,38 @@ export function DealDialog({ target, onClose }) {
   useEffect(() => {
     load();
   }, [load]);
-  const deal = read?.deal,
-    layout = deal ? layoutOf(deal) : null,
+  const deal = read?.deal;
+  // The deal's calculated penal charges (month by month, never posted), shown in its Other Flows and Cash Flow.
+  const [penal, setPenal] = useState(null);
+  const penalCompany = deal?.CompanyCode,
+    penalDeal = String(deal?.FinancialTransaction ?? "").replace(/^0+(?=\d)/, "");
+  useEffect(() => {
+    let live = true;
+    setPenal(null);
+    if (penalCompany && penalDeal)
+      getDealPenal({ companyCode: penalCompany, deal: penalDeal })
+        .then((p) => live && setPenal(p))
+        .catch(() => live && setPenal(null));
+    return () => {
+      live = false;
+    };
+  }, [penalCompany, penalDeal]);
+  const penalRows = penalFlowsOf(penal);
+  // The checker posts what SAP does not hold yet (flow 1430, one AdditionalFlow a month); SAP then lists it as the deal's own flow.
+  const [posting, setPosting] = useState({ busy: false, note: "" });
+  const postPenal = async () => {
+    if (!window.confirm(`Post ${penalRows.length} penal charge flow(s) to SAP on deal ${penalDeal}? SAP cannot undo a posted flow here.`)) return;
+    setPosting({ busy: true, note: "" });
+    try {
+      const r = await postDealPenal({ companyCode: penalCompany, deal: penalDeal, testRun: false });
+      setPosting({ busy: false, note: `${r.posted.length} flow(s) posted to SAP.` });
+      await load();
+      setPenal(await getDealPenal({ companyCode: penalCompany, deal: penalDeal }));
+    } catch (failure) {
+      setPosting({ busy: false, note: failure.message });
+    }
+  };
+  const layout = deal ? layoutOf(deal) : null,
     money = layout?.kind === "moneyMarket";
   const current = layout
     ? layout.tabs.find((item) => item.id === tab) || layout.tabs[0]
@@ -128,10 +159,16 @@ export function DealDialog({ target, onClose }) {
                 ) : (
                   <Administration deal={deal} />
                 ))}
-              {current.id === "otherflows" && <OtherFlows deal={deal} />}
+              {current.id === "otherflows" && <OtherFlows deal={deal} penalRows={penalRows} onPost={penalRows.length ? postPenal : null} posting={posting} />}
               {current.id === "payment" && <PaymentDetails deal={deal} />}
               {current.id === "cashflow" && (
-                <CashFlow rows={cashFlowRowsOf(deal)} />
+                <CashFlow
+                  rows={
+                    penalRows.length
+                      ? [...cashFlowRowsOf(deal), ...penalRows].sort((a, b) => String(a.FinTransFlowPaymentDate || "").localeCompare(String(b.FinTransFlowPaymentDate || "")))
+                      : cashFlowRowsOf(deal)
+                  }
+                />
               )}
               {current.id === "status" &&
                 (money ? (
@@ -603,25 +640,20 @@ function Administration({ deal }) {
 }
 
 /** SAP "Other Flows": the additional flows (category 90) of the active activity. */
-function OtherFlows({ deal }) {
-  const rows = otherFlowsOf(deal);
-  const companyCode = deal?.CompanyCode;
-  const dealNo = String(deal?.FinancialTransaction ?? "").replace(/^0+(?=\d)/, "");
-  const [penal, setPenal] = useState(null);
-  useEffect(() => {
-    let live = true;
-    setPenal(null);
-    if (companyCode && dealNo)
-      getDealPenal({ companyCode, deal: dealNo })
-        .then((p) => live && setPenal(p))
-        .catch(() => live && setPenal(null));
-    return () => {
-      live = false;
-    };
-  }, [companyCode, dealNo]);
-  const penalShown = penal?.available && Number(penal.total) > 0;
+function OtherFlows({ deal, penalRows = [], onPost = null, posting = { busy: false, note: "" } }) {
+  const rows = [...otherFlowsOf(deal), ...penalRows];
   return (
     <Box title="Other Flows">
+      {(onPost || posting.note) && (
+        <p className="panel-note">
+          {onPost && (
+            <Button type="button" onClick={onPost} disabled={posting.busy}>
+              {posting.busy ? "Posting…" : "Post penal to SAP"}
+            </Button>
+          )}{" "}
+          {posting.note}
+        </p>
+      )}
       <div className="td-scroll">
         <table className="ftr-grid ftr-small">
           <thead>
@@ -637,18 +669,6 @@ function OtherFlows({ deal }) {
             </tr>
           </thead>
           <tbody>
-            {penalShown && (
-              <tr>
-                <td>{penal.flowType}</td>
-                <td>{penal.flowName}</td>
-                <td>+</td>
-                <td className="num">{signed(penal.total)}</td>
-                <td>INR</td>
-                <td>{penal.asOf}</td>
-                <td></td>
-                <td>Calculated, not posted</td>
-              </tr>
-            )}
             {rows.length ? (
               rows.map((f) => (
                 <tr
@@ -660,11 +680,11 @@ function OtherFlows({ deal }) {
                   <td className="num">{signed(f.FinTransFlowPaytAmt)}</td>
                   <td>{f.FinTransFlowPaytAmtCrcy}</td>
                   <td>{date(f.FinTransFlowPaymentDate)}</td>
-                  <td>{f.FinTransFlowPostingStatus}</td>
-                  <td>{postingText(f)}</td>
+                  <td>{f.calculated ? "" : f.FinTransFlowPostingStatus}</td>
+                  <td>{f.calculated ? "Calculated, not posted" : postingText(f)}</td>
                 </tr>
               ))
-            ) : penalShown ? null : (
+            ) : (
               <tr>
                 <td colSpan={8} className="td-muted">
                   No other flows.
@@ -674,7 +694,7 @@ function OtherFlows({ deal }) {
           </tbody>
         </table>
       </div>
-      <p className="td-muted">Entries {rows.length + (penalShown ? 1 : 0)}</p>
+      <p className="td-muted">Entries {rows.length}</p>
     </Box>
   );
 }
@@ -715,7 +735,7 @@ const CASH_FLOW_COLUMNS = [
   { label: "Int.Fx.Dte", value: (f) => date(f.FinTransFlowIntrstRateFixDate) },
   { label: "DocumentNo", value: (f) => f.AccountingDocument },
   { label: "PS", value: (f) => f.FinTransFlowPostingStatus },
-  { label: "Post.Stat.", value: (f) => postingText(f) },
+  { label: "Post.Stat.", value: (f) => (f.calculated ? "Calculated, not posted" : postingText(f)) },
   { label: "Percent", num: true, value: (f) => rateText(f.ConditionPercentageRate) },
 ];
 function CashFlow({ rows }) {
@@ -758,7 +778,7 @@ function CashFlow({ rows }) {
           )}
         </tbody>
         <tfoot>
-          {flowTotals(rows).map((t) => (
+          {flowTotals(rows.filter((f) => !f.calculated)).map((t) => (
             <tr key={t.currency} className="ftr-total">
               <td colSpan={totalAt}>Total</td>
               <td className="num">{t.text}</td>

@@ -152,6 +152,7 @@ export const getDpdReport = ({ keyDate, customer = "", disbursement = "", testRu
 // flows (TreasuryFlow), TBB1 for one deal (PostFlows), an FI journal entry (JournalEntry).
 export const getDealPenal = ({ companyCode, deal }) =>
   request(`/sap/penal-charges?${new URLSearchParams({ companyCode, deal })}`);
+export const postDealPenal = ({ companyCode, deal, testRun = true }) => request("/sap/penal-posting", { companyCode, deal, testRun });
 export const getTreasuryFlows = ({ companyCode, deal }) =>
   request(`/sap/treasury-flows?${new URLSearchParams({ companyCode, deal })}`);
 export const postTreasuryFlows = ({ companyCode, deal, dueDate = "", postingDate = "", documentDate = "", testRun = true }) =>

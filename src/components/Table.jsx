@@ -1,4 +1,5 @@
 import { alphaOut } from "../utils/sapNumber.js";
+import { SearchSelect } from "./Combo.jsx";
 import { dateText } from "../utils/format.js";
 import React, { useEffect, useRef, useState } from "react";
 import { onServerLayouts, serverStandard } from "../tables/layoutStore.js";
@@ -438,7 +439,7 @@ export function Table({
             )}
             {toolsFilters}
             {filters.length > 0 && (
-              <select
+              <SearchSelect
                 aria-label={
                   filterLabel === "statuses"
                     ? "Filter status"
@@ -452,10 +453,10 @@ export function Table({
                 {filters.map((f) => (
                   <option key={f}>{f}</option>
                 ))}
-              </select>
+              </SearchSelect>
             )}
             {filterColumns.map((key) => (
-              <select
+              <SearchSelect
                 key={key}
                 aria-label={
                   "Filter " + (allCols.find((c) => c.key === key)?.label || key)
@@ -475,7 +476,7 @@ export function Table({
                   .map((v) => (
                     <option key={v}>{v}</option>
                   ))}
-              </select>
+              </SearchSelect>
             ))}
             {(search ||
               filter ||

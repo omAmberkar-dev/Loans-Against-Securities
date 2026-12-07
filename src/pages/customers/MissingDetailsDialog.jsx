@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { SearchSelect } from "../../components/Combo.jsx";
 import { AlertTriangle, Save } from "lucide-react";
 import { completeCustomerDetails } from "../../api/endpoints.js";
 import { Button } from "../../components/Button.jsx";
@@ -72,14 +73,14 @@ export function MissingDetailsDialog({ issue, onUpdated, onClose }) {
         {fields.map((f) => (
           <Field key={f.key} label={f.label} required>
             {f.options ? (
-              <select value={draft[f.key] ?? ""} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={busy}>
+              <SearchSelect value={draft[f.key] ?? ""} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={busy}>
                 <option value="">—</option>
                 {f.options.map((o) => (
                   <option key={o} value={o}>
                     {o}
                   </option>
                 ))}
-              </select>
+              </SearchSelect>
             ) : (
               <input className={f.mono ? "mono" : ""} value={draft[f.key] ?? ""} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} disabled={busy} autoComplete="off" />
             )}

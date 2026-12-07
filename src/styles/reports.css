@@ -121,8 +121,7 @@
   font: inherit;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
   cursor: pointer;
 }
 /* The chart filter in force, in the table's toolbar, with its clear button. */
