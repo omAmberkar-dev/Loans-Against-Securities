@@ -88,17 +88,22 @@ export const toSanctionDoc = (r) => ({
   etag: r["@odata.etag"] || "",
 });
 
-export async function list(services, companyCode, srNo) {
-  if (services.docTypes) await sanctionDocLabels(services.docTypes, sanctionDocTypes(services.documents).category);
+/* `set` is the link table's entity set: T015's LasSanctionDocument unless a caller reads another with the same columns (T016, memo-documents.mjs). */
+export async function list(services, companyCode, srNo, set = SANCTION_DOCUMENT_SET) {
+  if (services.docTypes) await sanctionDocLabels(services.docTypes, services.documents?.defaults?.Category || sanctionDocTypes(services.documents).category);
   const filter = `CompanyCode eq '${quote(companyCode)}' and SrNo eq '${quote(String(srNo ?? "").trim())}'`;
-  const rows = await readAll(services.documents, SANCTION_DOCUMENT_SET, `$filter=${encodeURIComponent(filter)}`, "sanction documents");
+  const rows = await readAll(services.documents, set, `$filter=${encodeURIComponent(filter)}`, "sanction documents");
   return rows.map(toSanctionDoc).sort((a, b) => a.docType.localeCompare(b.docType) || Number(a.docNumber) - Number(b.docNumber));
 }
 
 /* input: { companyCode, srNo, docType, fileName, bytes (Uint8Array), comments }; `comments` must name
    the type (agreementComments({ type })), as T015 keeps it nowhere else. */
 export async function upload(services, input, username) {
-  const { category } = sanctionDocTypes(services.documents);
+  // input.set / input.table: another link table with T015's columns (T016, memo-documents.mjs); its category is its own default.
+  const set = input.set || SANCTION_DOCUMENT_SET;
+  const table = input.table || "ZFS_LAS_WEB_T015";
+  const category = input.set ? services.documents?.defaults?.Category : sanctionDocTypes(services.documents).category;
+  if (!category) throw new DomainError(`The DMS category of ${table} is not configured (config/sap-services.json).`, 503);
   const fileName = baseName(input.fileName);
   if (!input.companyCode || !input.srNo || !input.docType || !fileName || !input.bytes?.length)
     throw new DomainError("A sanction document needs its application, type, file name and content.", 400);
@@ -129,9 +134,9 @@ export async function upload(services, input, username) {
     CreatedDate: stamp.date,
     CreatedTime: stamp.time,
   };
-  const link = await sapRequest(services.documents, "POST", SANCTION_DOCUMENT_SET, "", row);
+  const link = await sapRequest(services.documents, "POST", set, "", row);
   if (!ok(link))
-    throw await undone(services, docNumber, docVersion, refused(`the link of document ${docNumber} to application ${input.companyCode}/${unpad(input.srNo)} (ZFS_LAS_WEB_T015)`, link));
+    throw await undone(services, docNumber, docVersion, refused(`the link of document ${docNumber} to application ${input.companyCode}/${unpad(input.srNo)} (${table})`, link));
   return toSanctionDoc({ ...row, ...(link.body && typeof link.body === "object" ? link.body : {}), DocNumber: docNumber });
 }
 

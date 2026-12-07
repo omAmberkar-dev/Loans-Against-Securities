@@ -20,8 +20,8 @@
  * The service publishes no deep create, so a table's header and its items are separate calls: a failure part way leaves the items
  * written so far, and the error names what failed. Saving the same table again finishes it.
  */
-import { createHash } from "node:crypto";
 import { DomainError } from "../../services/index.mjs";
+import { sha256Hex } from "../../services/sha256.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 
@@ -39,7 +39,7 @@ const ok = (res) => res.status >= 200 && res.status < 300;
 const refused = (what, res) =>
   new DomainError(`SAP ${res.status === 502 ? "could not be reached, so" : "refused"} ${what}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
 
-export const hashOf = (tableId) => createHash("sha256").update(String(tableId), "utf8").digest("hex");
+export const hashOf = (tableId) => sha256Hex(String(tableId));
 const layoutPath = (u, h) => `${LAYOUT_SET}(username='${quote(u)}',table_id_hash='${quote(h)}')`;
 const itemPath = (u, h, no) => `${ITEM_SET}(username='${quote(u)}',table_id_hash='${quote(h)}',item_no='${pad(no)}')`;
 const prefPath = (u, k) => `${PREF_SET}(username='${quote(u)}',pref_key='${quote(k)}')`;

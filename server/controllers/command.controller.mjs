@@ -323,7 +323,7 @@ export async function runCommand({ req, res, user: u }) {
     const email = await customerMail(
       () =>
         mailSanctionApproved(
-          { p, sanctionNo: pre.facility.number, productName: s.products?.find((x) => x.id === p?.productId)?.name || "" },
+          { p, sanctionNo: pre.facility.number, productName: s.products?.find((x) => x.id === p?.productId)?.name || "", by: u.username },
           { bp: sapService("bp"), master: sapService("trmMaster") },
         ),
       undefined,
@@ -380,7 +380,7 @@ export async function runCommand({ req, res, user: u }) {
     const email = await customerMail(
       () =>
         mailDrawdownApproved(
-          { r, p: s.proposals.find((x) => x.id === r?.proposalId), dealNo: pre.instrument.number },
+          { r, p: s.proposals.find((x) => x.id === r?.proposalId), dealNo: pre.instrument.number, by: u.username },
           { bp: sapService("bp"), master: sapService("trmMaster") },
         ),
       undefined,

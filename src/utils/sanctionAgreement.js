@@ -42,7 +42,8 @@ export const awaitingAgreement = (p) => !!p && p.stage === AGREEMENT_STAGE;
 
 /* The T015 document types (DMS category C65), from lasSanctionDoc's defaults in config/sap-services.json. */
 export const AGREEMENT_DOC = { dossier: "D03", offered: "D04", signed: "D05" };
-export const AGREEMENT_DOC_LABELS = { D03: "Sanction Dossier", D04: "Loan Agreement (as offered)", D05: "Loan Agreement (signed)" };
+// D01 / D02 are SAP's own types of category C65 (Sanction Letter, Drawdown Letter) that hold the approval memos (memo-documents.mjs): LAS's names for them only if SAP's list cannot be read.
+export const AGREEMENT_DOC_LABELS = { D01: "Sanction Memo", D02: "Drawdown Memo", D03: "Sanction Dossier", D04: "Loan Agreement (as offered)", D05: "Loan Agreement (signed)" };
 
 /* Days an offered agreement stays open (SANCTION_AGREEMENT_DAYS on the server; this is the default). */
 export const AGREEMENT_DAYS = 15;

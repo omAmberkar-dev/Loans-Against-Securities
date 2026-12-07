@@ -216,7 +216,7 @@ test("the checker's decision is told to the customer: approval always, rejection
 test("closureDocumentsNotice keys the documents' notice by the closure and names the request; closureFromSap keeps the Initiate remark apart", () => {
   const c = closure({ initRemarks: markedRemark("CR-ABCD1234") });
   const n = closureDocumentsNotice({ sanctionNo: "0000000009", companyCode: "1000" }, c, "LAS");
-  assert.deepEqual([n.type, n.source_key, n.sanction_no, n.application_ref], ["closure", "closure:1000-7", "9", "CR-ABCD1234"]);
+  assert.deepEqual([n.type, n.source_key, n.sanction_no, n.application_ref], ["closure", "closure:1000-CR-ABCD1234", "9", "CR-ABCD1234"]);
   assert.deepEqual(closureRefOf(closure()), { ref: "CLS-1000-7", fromCustomer: false });
   const row = closureFromSap({ Zbukrs: "1000", ZclosureNo: "0000000007", Zsrno: "5", ZsanctionNo: "9", Zstatus: "03", ZinitRemarks: "Customer request CR-ABCD1234: hi", ZapprRemarks: "no dues certificate yet" });
   assert.equal(row.initRemarks, "Customer request CR-ABCD1234: hi");

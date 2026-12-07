@@ -63,8 +63,21 @@
       "description": "ZAPI_FS_LAS_WEB_T015_O4 (OData V4) - entity set LasSanctionDocument, key CompanyCode + SrNo (the T001 application) + DocNumber (the DMS document): DocVersion, DocCategory C65 and file details (every file a PDF). T015 has no DocType: the type (D03 Dossier, D04 agreement as offered, D05 agreement as signed) is in Comments with the version, SHA-256 and the signing area (src/utils/sanctionAgreement.js agreementComments); its name is SAP's DmsDocType of C65 (lasDocTypes). Written by the checker's Approve and the agreement's signature (src/utils/sanctionAgreement.js)",
       "defaults": {
         "Category": "C65",
-        "DocTypes": { "dossier": "D03", "offered": "D04", "signed": "D05" },
+        "DocTypes": { "dossier": "D03", "offered": "D04", "signed": "D05", "memo": "D01" },
         "AgreementDays": 15
+      }
+    },
+    "lasDrawdownDoc": {
+      "table": "ZFS_LAS_WEB_T016 (LasDrawdownDocument: which SAP DMS document belongs to which drawdown request)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t016_o4/srvd_a2x/sap/zapi_fs_las_web_t016_o4/0001",
+      "description": "ZAPI_FS_LAS_WEB_T016_O4 (OData V4) - entity set LasDrawdownDocument, the same columns as T015 (read 2026-12-07: CompanyCode, SrNo, DocNumber, DocVersion, DocCategory, Description, FileName, MimeType, FileSize, DocDate, Comments, CreatedBy/Date/Time; no DocType, so the type is in Comments as T015's). Holds the Drawdown Memo the checker's Approve emailed (memo-documents.mjs), type D02 Drawdown Letter of category C65 (SAP's DmsDocType, lasDocTypes)",
+      "defaults": {
+        "Category": "C65",
+        "DocTypes": { "memo": "D02" }
       }
     },
     "trmFac": {

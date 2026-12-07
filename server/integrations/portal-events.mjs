@@ -37,6 +37,7 @@ import { portalSourceKey } from "./approval-mail.mjs";
 import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
+import { storeNotice } from "./sap/notice-store.mjs";
 import { closureRefOf } from "../services/portal-closure-ref.mjs";
 import { attachAdvice, closureInitiatedNotice, prepaymentAdvice } from "./event-notices.mjs";
 import { portalIdOfPartner } from "./portal-customer-id.mjs";
@@ -94,7 +95,7 @@ export function receiptNotice(action, r, by) {
   const facts = receiptFacts(r);
   return {
     type: "receipt",
-    source_key: portalSourceKey(`receipt:${text(r.companyCode)}-${text(r.srNo)}:${spec.stage}:${moment()}`),
+    source_key: portalSourceKey(`receipt:${text(r.companyCode)}-${text(r.srNo)}:${spec.stage}`),
     subject: `Receipt ${text(r.srNo)}: payment of ${inr(r.amount, r.currency || "INR")} ${spec.title}`,
     summary: `Receipt ${text(r.srNo)} for ${inr(r.amount, r.currency || "INR")} ${spec.line}${r.utrNo ? ` (UTR ${text(r.utrNo)})` : ""}`,
     body: [`Your payment receipt ${spec.line.replace(/\.$/, "")}.`, "", ...facts.map(([label, value]) => `${label}: ${value}`), `Status: ${spec.title}`].join("\n"),
@@ -106,11 +107,11 @@ export function receiptNotice(action, r, by) {
 
 /* The notice for one SAP allocation of a receipt ({ status "S", allocated, allocationNo, remaining }), or null. */
 export function allocationNotice(result, r, by) {
-  if (!result || result.status !== "S" || !(Number(result.allocated) > 0) || !r?.srNo) return null;
+  if (!result || result.status !== "S" || !(Number(result.allocated) > 0) || !r?.srNo || !text(result.allocationNo)) return null;
   const left = Number(result.remaining) > 0 ? ` ${inr(result.remaining, r.currency || "INR")} of the receipt is still unallocated.` : " The receipt is fully allocated.";
   return {
     type: "allocation",
-    source_key: portalSourceKey(`allocation:${text(r.companyCode)}-${text(r.srNo)}:${text(result.allocationNo) || moment()}`),
+    source_key: portalSourceKey(`allocation:${text(r.companyCode)}-${text(result.allocationNo)}`),
     subject: `Receipt ${text(r.srNo)}: ${inr(result.allocated, r.currency || "INR")} allocated to your dues`,
     summary: `${inr(result.allocated, r.currency || "INR")} from receipt ${text(r.srNo)} was applied to your dues.${left}`,
     body: [`${inr(result.allocated, r.currency || "INR")} from your receipt was applied to your dues.${left}`, "", ...receiptFacts(r).map(([label, value]) => `${label}: ${value}`)].join("\n"),
@@ -235,8 +236,8 @@ export function collateralNotice(stage, { sanctionNo, reference = "", details = 
   const when = new Date().toISOString();
   const facts = [["Sanction No.", sanction], ...(ref ? [["Reference", ref]] : []), ...details.filter(([, value]) => text(value)), ["Status", spec.status], ["Date and time", when.replace("T", " ").slice(0, 16) + " UTC"]];
   return {
-    // A repayment by prepayment is a drawdown's event on the portal; sales and additions stay collateral.
-    type: kind === "repayment" ? "drawdown" : "collateral",
+    // A prepayment is CommType collateral (human, 2026-12-07), so the Notification Center lists it under Prepayment; its key keeps collateral-repayment:.
+    type: "collateral",
     source_key: portalSourceKey(ref ? `collateral-${kind}:${sanction}:${ref}:${stage.split(":")[1]}` : `collateral-${kind}:${sanction}:${stage.split(":")[1]}:${moment()}`),
     subject: `${spec.what} ${spec.title} on Sanction ${sanction}`,
     summary: `${spec.what}${ref ? ` ${ref}` : ""} on Sanction ${sanction} ${spec.line}`,
@@ -313,7 +314,7 @@ export const forgetPortalIds = () => IDS.clear();
  * Tells the portal's customer: { skipped } for a customer who is not from the portal, else each notice's
  * outcome. Never throws.
  */
-export async function announce(partner, notices, { resolve = portalIdOf, notify = notifyPortal, now = () => new Date().toISOString() } = {}) {
+export async function announce(partner, notices, { resolve = portalIdOf, notify = notifyPortal, now = () => new Date().toISOString(), store = storeNotice } = {}) {
   const list = [].concat(notices || []).filter(Boolean);
   if (!list.length) return { skipped: "nothing to tell the portal" };
   try {
@@ -326,6 +327,8 @@ export async function announce(partner, notices, { resolve = portalIdOf, notify 
     for (const n of list) {
       try {
         const body = Object.fromEntries(Object.entries({ portal_id: portalId, sent_at: now(), ...n }).filter(([, v]) => v !== undefined && v !== null && text(v) !== ""));
+        // Receipt, allocation and closure notices are also kept in SAP (T033/T034), before the push; a SAP failure is logged, the push goes.
+        await store(body, { customerId: portalId, partner });
         const answer = await notify(body);
         outcomes.push(answer?.queued ? { queued: true } : answer?.skipped ? { skipped: answer.skipped } : answer?.duplicate ? { duplicate: true } : { pushed: true });
       } catch (e) {

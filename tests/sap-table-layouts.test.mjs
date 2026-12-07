@@ -60,6 +60,11 @@ test("the table id is kept as a 64-character SHA-256 hash in the key, and the ra
   assert.notEqual(hashOf("a"), hashOf("b"));
 });
 
+test("the hash of a table id is unchanged by the move to the browser-safe SHA-256 (existing T076 keys still match)", () => {
+  // The value node:crypto's createHash gave before the change.
+  assert.equal(hashOf("sanctions-all"), "c1fb447d4f04604c752dd822ba8b2586765348f7c1f5b1a0caf40c92ee0a15c6");
+});
+
 test("a saved table reads back in the file store's shape", async () => {
   const sap = fakeSap();
   await saveUserTable(service, "maker", "sanctions-all", [layout("Mine", [{ key: "id" }], { isDefault: true }), layout("Short", [{ key: "name" }])], "Mine", sap.deps);

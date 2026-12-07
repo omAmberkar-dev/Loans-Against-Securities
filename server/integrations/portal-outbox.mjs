@@ -102,6 +102,11 @@ export function flushOutbox({ force = false, now = Date.now } = {}) {
  * { skipped }. A refusal that a retry cannot fix throws, as pushNotification does.
  */
 export async function deliverNotice(body, { now = Date.now } = {}) {
+  // The notice as a SAP event too (sap/notice-event.mjs), the way the agreement's notice goes: written in the background, whether or
+  // not the portal takes the push now; a failed write is logged and never holds the push.
+  void import("./sap/notice-event.mjs")
+    .then((m) => m.recordNoticeEvent(body))
+    .catch((e) => console.error(`PORTAL_NOTICE_EVENT_FAILED ${body?.source_key || ""}: ${e.message}`));
   if (!connected()) {
     console.debug(`PORTAL_NOTIFICATION_SKIPPED ${body?.source_key || ""}: PORTAL_API_URL / PORTAL_LAS_KEY not set`);
     return { skipped: "the portal is not connected" };

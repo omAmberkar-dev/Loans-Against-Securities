@@ -27,6 +27,9 @@ import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { readAll } from "./sap/security-class.mjs";
 import { notifyPortal } from "./portal-sync.mjs";
 import { portalIdOfPartner } from "./portal-customer-id.mjs";
+import { storeNotice } from "./sap/notice-store.mjs";
+import { memoSapOn, sendWithMemo } from "./sap/memo-notice.mjs";
+import { saveMemoDocumentQuietly } from "./sap/memo-documents.mjs";
 import { PORTAL_LOGO_BASE64 } from "./portal-logo.mjs";
 import { memoFileName, memoOf, sanctionMemoPdf } from "../../src/modals/details/sanctionMemo.js";
 import { drawdownMemoFileName, drawdownMemoOf, drawdownMemoPdf, drawdownOfRequest } from "../../src/pages/loans/drawdownMemo.js";
@@ -191,8 +194,32 @@ export function pdfsOfNotice(pdfs = [], notice, index, count) {
 const withCopy = (result, html, summary, attachments) =>
   Object.defineProperty(result, "portalCopy", { value: emailCopy(html, summary, attachments), enumerable: false });
 
+/* A memo as SAP keeps it (sap/memo-notice.mjs): the customer's portal id, and the key memoNotice gives the portal (<kind>-approved:<cc>-<srNo>). */
+async function memoOfEmail(to, m) {
+  const docId = `${m.cc}-${m.srNo}`;
+  return {
+    customerId: memoSapOn() ? await portalIdOfPartner({ partner: to.partner, externalId: to.externalId }) : "",
+    businessPartner: to.partner,
+    sourceKey: `${m.kind}-approved:${docId}`,
+    commType: m.kind,
+    subject: m.subject,
+    summary: m.summary,
+    body: m.body,
+    sentTo: to.toFromSap === false ? "" : to.email || "",
+    applicationRef: docId,
+    sanctionNo: m.sanctionNo,
+    drawdownNo: m.drawdownNo,
+    docKind: m.kind,
+    docId,
+    fileName: m.fileName,
+    bytes: m.bytes,
+    sentByUser: m.by,
+    label: m.label,
+  };
+}
+
 /* The sanction approved: its Sanction Memo with SAP's Sanction No. `p` is the application. */
-export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, { bp, master }) {
+export async function mailSanctionApproved({ p, sanctionNo, productName = "", by }, { bp, master }) {
   const today = localStamp().date;
   // Two independent SAP reads, side by side: the checker's Approve waits for this email.
   const [to, typeName] = await Promise.all([recipient(bp, p.partner), productTypeName(master, p.loanType)]);
@@ -214,17 +241,18 @@ export async function mailSanctionApproved({ p, sanctionNo, productName = "" }, 
   });
   const subject = `Sanction ${sanctionNo} approved – Sanction Memo attached`;
   const memoPdf = pdf(sanctionMemoPdf(memo), memoFileName(memo));
-  const sent = await sendMail({
-    to: to.email,
-    subject,
-    html,
-    text,
-    attachments: [logo, memoPdf],
-  });
+  const summary = `Sanction ${sanctionNo} approved: limit ${money(p.sanction, p.currency || "INR")}. The Sanction Memo is attached.`;
+  // The memo is also kept in SAP as the application's document (T015, type D01): never fails the approval or holds the email.
+  await saveMemoDocumentQuietly({ kind: "sanction", companyCode: p.companyCode, srNo: p.sapSrNo, fileName: memoFileName(memo), bytes: memoPdf.content, username: by });
+  // The memo is in SAP before the email goes (memo-notice.mjs): a SAP failure sends nothing and throws here.
+  const sent = await sendWithMemo(
+    await memoOfEmail(to, { kind: "sanction", cc: p.companyCode, srNo: p.sapSrNo, label: "Sanction Memo", subject, summary, body: text, sanctionNo, fileName: memoFileName(memo), bytes: memoPdf.content, by }),
+    () => sendMail({ to: to.email, subject, html, text, attachments: [logo, memoPdf] }),
+  );
   return withCopy(
     { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: memoFileName(memo), subject, partner: to.partner, externalId: to.externalId },
     html,
-    `Sanction ${sanctionNo} approved: limit ${money(p.sanction, p.currency || "INR")}. The Sanction Memo is attached.`,
+    summary,
     [memoPdf],
   );
 }
@@ -278,7 +306,7 @@ export const agreementNotice = (p, offer, sentBy) => ({
 });
 
 /* The drawdown approved: its Drawdown Memo with SAP's deal number. `r` is the request, `p` its application. */
-export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
+export async function mailDrawdownApproved({ r, p, dealNo, by }, { bp, master }) {
   const today = localStamp().date;
   const d = drawdownOfRequest({ ...r, status: "Approved", sapInstrument: { ...(r.sapInstrument || {}), number: dealNo } }, p);
   // Two independent SAP reads, side by side: the checker's Approve waits for this email.
@@ -303,17 +331,18 @@ export async function mailDrawdownApproved({ r, p, dealNo }, { bp, master }) {
   });
   const subject = `Drawdown ${dealNo} approved – Drawdown Memo attached`;
   const memoPdf = pdf(drawdownMemoPdf(memo), drawdownMemoFileName(memo));
-  const sent = await sendMail({
-    to: to.email,
-    subject,
-    html,
-    text,
-    attachments: [logo, memoPdf],
-  });
+  const summary = `Drawdown ${dealNo} approved: ${money(d.amount, d.currency)} against Sanction ${d.sanctionNo}. The Drawdown Memo is attached.`;
+  // The memo is also kept in SAP as the drawdown's document (T016, type D02): never fails the approval or holds the email.
+  await saveMemoDocumentQuietly({ kind: "drawdown", companyCode: p?.companyCode, srNo: r?.sapSrNo, fileName: drawdownMemoFileName(memo), bytes: memoPdf.content, username: by });
+  // The memo is in SAP before the email goes (memo-notice.mjs): a SAP failure sends nothing and throws here.
+  const sent = await sendWithMemo(
+    await memoOfEmail(to, { kind: "drawdown", cc: p?.companyCode, srNo: r?.sapSrNo, label: "Drawdown Memo", subject, summary, body: text, sanctionNo: d.sanctionNo, drawdownNo: dealNo, fileName: drawdownMemoFileName(memo), bytes: memoPdf.content, by }),
+    () => sendMail({ to: to.email, subject, html, text, attachments: [logo, memoPdf] }),
+  );
   return withCopy(
     { ...sent, to: to.email || sent.to, toFromSap: to.fromSap, attachment: drawdownMemoFileName(memo), subject, partner: to.partner, externalId: to.externalId },
     html,
-    `Drawdown ${dealNo} approved: ${money(d.amount, d.currency)} against Sanction ${d.sanctionNo}. The Drawdown Memo is attached.`,
+    summary,
     [memoPdf],
   );
 }
@@ -455,7 +484,8 @@ export function invoiceNotice({ posting, deal }, sentBy) {
   const customer = unpad(deal?.customer);
   const seen = new Set();
   return postedInvoices(posting, deal).map((inv) => {
-    const base = `invoice:${cc}-${posting.deal}-${inv.month}-${inv.kind === "Due" ? "due" : inv.flowType}:${inv.invoiceNo || posting.dueDate}`;
+    // invoice:<company code>-<SAP invoice number> (the number is the invoice's own, so a repeat is the same row); an invoice SAP gave no number keeps the long key.
+    const base = inv.invoiceNo ? `invoice:${cc}-${inv.invoiceNo}` : `invoice:${cc}-${posting.deal}-${inv.month}-${inv.kind === "Due" ? "due" : inv.flowType}:${posting.dueDate}`;
     let key = portalSourceKey(base);
     for (let n = 2; seen.has(key); n++) key = portalSourceKey(`${base}-${n}`);
     seen.add(key);
@@ -529,6 +559,8 @@ export async function pushPortalNotice(mail, notice, copy = mail?.portalCopy) {
             refund: n.refund,
           }).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ""),
         );
+        // Invoice and closure notices are kept in SAP (T033/T034) too, with the PDFs as emailed; a SAP failure is logged, the push goes.
+        await storeNotice(body, { customerId: portalId, partner: mail?.partner, sent: !mail?.emailFailed });
         let timer;
         const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer from the portal within ${PORTAL_WAIT / 1000}s`)), PORTAL_WAIT)));
         const answer = await Promise.race([notifyPortal(body), late]).finally(() => clearTimeout(timer));
@@ -715,7 +747,8 @@ export function closureDocumentsNotice(p, closure, sentBy) {
   if (!sanctionNo || !closure?.closureNo) return null;
   return {
     type: "closure",
-    source_key: portalSourceKey(`closure:${cc}-${closure.closureNo}`),
+    // closure:<company code>-<closure request id> (the application_ref below: the customer's request, else CLS-<cc>-<closure no.>): the id the Loan Closure screen finds it by.
+    source_key: portalSourceKey(`closure:${cc}-${ref}`),
     sanction_no: sanctionNo,
     application_ref: ref.slice(0, 40),
     ...(sentBy && { sent_by: sentBy }),

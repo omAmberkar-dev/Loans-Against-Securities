@@ -10,6 +10,9 @@ import { approvalEmail, customerMail, mailDrawdownApproved, mailInvoicePosted, m
  * is sent anywhere; nodemailer hands the message back.
  */
 process.env.MAIL_TRANSPORT = "json";
+// The memo's SAP write (sap/memo-notice.mjs) is off here: the fake SAP has no lasComm service. tests/memo-notice.test.mjs covers it.
+process.env.PORTAL_MEMO_SAP = "off";
+process.env.MEMO_DOCS = "off";
 
 const APP = {
   id: "9990/10000099",

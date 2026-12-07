@@ -24,7 +24,12 @@ process.env.PORTAL_LAS_KEY = KEY;
 process.env.MAIL_TRANSPORT = "json";
 delete process.env.SAP_TRANSPORT;
 // LAS's outbox (portal-outbox.mjs) in a temporary directory, never data/.
-process.env.PORTAL_OUTBOX_STORE = path.join(mkdtempSync(path.join(tmpdir(), "las-portal-outbox-")), "portal-outbox.json");
+// The notice's SAP event (sap/notice-event.mjs) is written in the background: off here, so the test never reaches SAP.
+process.env.PORTAL_NOTICE_EVENTS = "off";
+// The memo's SAP write (sap/memo-notice.mjs) is off here too: this file's portal is a fake, not SAP.
+process.env.PORTAL_MEMO_SAP = "off";
+process.env.MEMO_DOCS = "off";
+process.env.PORTAL_OUTBOX_STORE =path.join(mkdtempSync(path.join(tmpdir(), "las-portal-outbox-")), "portal-outbox.json");
 
 /* The drawdown approval of approval-mail-server.test.mjs, in this process, for a portal customer. */
 const json = (value) => () => ({ status: 200, body: { value } });
