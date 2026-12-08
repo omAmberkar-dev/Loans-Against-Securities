@@ -53,6 +53,8 @@ import { readPledging } from "../integrations/tpi-pledging.mjs";
 import { keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
 import { DomainError, permissions } from "../services/index.mjs";
 import { announceSale } from "../integrations/portal-events.mjs";
+import { closeOpenRound, logPushback, PUSHBACK_TYPES } from "../integrations/sap/pushback-log.mjs";
+import { openRound, withdrawReturn } from "../integrations/sap/returns.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
@@ -294,6 +296,8 @@ export async function postSaleInitiate({ req, res, user }) {
   await saleIn(companyCode, saleReqNo, SALE_STATUS.transferred, "only a Transferred request (ownership transfer complete) is put up for sale.");
   const remarks = text(b?.remarks);
   await updateSaleRequest(service(), companyCode, saleReqNo, { Status: SALE_STATUS.saleRaised, Remarks: remarks.slice(0, 255) }, user.username);
+  // A sale the checker pushed back is answered: its open round closes (03). The sale is with the checker either way.
+  await closeOpenRound(PUSHBACK_TYPES.sale, `${companyCode}/${saleReqNo}`).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED SALE ${companyCode}/${saleReqNo}: ${e.message}`));
   return sendJson(res, 200, { ok: true, message: `Sale of sale request ${saleReqNo} sent to the checker (Sale Raised).` });
 }
 
@@ -335,7 +339,16 @@ export async function postSaleRejectOrder({ req, res, user }) {
   if (remarks.length < 10) throw new DomainError("Give the reason for rejecting, at least 10 characters.");
   const sale = await saleIn(companyCode, saleReqNo, SALE_STATUS.saleRaised, "not awaiting the sale's approval.");
   if (sale.changedBy && sale.changedBy === user.username) throw new DomainError("Maker and checker must be different users: you initiated this sale.", 403);
-  await updateSaleRequest(service(), companyCode, saleReqNo, { Status: SALE_STATUS.transferred, Remarks: `Sale rejected: ${remarks}`.slice(0, 255) }, user.username);
+  // Back to the maker is a pushback: logged first in SAP's return tables (SALE), withdrawn if the status write fails.
+  const saleKey = `${companyCode}/${saleReqNo}`;
+  await logPushback(PUSHBACK_TYPES.sale, saleKey, { from: "CHECKER", to: "MAKER", by: user.username, remark: remarks });
+  try {
+    await updateSaleRequest(service(), companyCode, saleReqNo, { Status: SALE_STATUS.transferred, Remarks: `Sale rejected: ${remarks}`.slice(0, 255) }, user.username);
+  } catch (e) {
+    const open = await openRound(sapService("lasReturn"), PUSHBACK_TYPES.sale, saleKey).catch(() => null);
+    if (open) await withdrawReturn(sapService("lasReturn"), PUSHBACK_TYPES.sale, saleKey, open.round_no).catch(() => {});
+    throw e;
+  }
   return sendJson(res, 200, { ok: true, message: `Sale of sale request ${saleReqNo} rejected; it is back with the maker (Transferred).` });
 }
 

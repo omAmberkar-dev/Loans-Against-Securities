@@ -57,7 +57,7 @@ test("a request is written to T049 and reads back as the file store gave it", as
   assert.equal(row.company_code, "1000");
   assert.equal(row.sr_no, "123");
   assert.equal(row.customer_id, "CR1A2B3C4D");
-  assert.equal(row.status, "Requested");
+  assert.equal(row.status, "REQUESTED"); // T049 keeps Customer Central's uppercase words
   const { requests } = await readClosureRequestsFromSap(service, sap);
   assert.deepEqual(requests, [{ ...NEW, id: "CL-00000001" }]);
 });
@@ -87,7 +87,7 @@ test("only a new or changed request is written, and an update carries the row's 
   await saveClosureRequestsToSap(service, data, sap);
   const patch = sap.calls.find((c) => c.method === "PATCH");
   assert.ok(patch.headers["If-Match"]);
-  assert.equal(patch.body.status, "Declined");
+  assert.equal(patch.body.status, "DECLINED");
   assert.equal("closure_req_id" in patch.body, false);
 });
 

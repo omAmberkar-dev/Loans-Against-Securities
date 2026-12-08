@@ -16,7 +16,10 @@ import { DomainError } from "../../services/index.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { readAll } from "./security-class.mjs";
 import { sapService } from "./customer.mjs";
-import { getRequest } from "./customer-requests.mjs";
+import { getRequest, overwriteColumns } from "./customer-requests.mjs";
+import { BP_FIELDS, updateBusinessPartner } from "./bp-update.mjs";
+import { lockedIn } from "../../services/change-request-rules.mjs";
+import { createReturn, openRound, resubmitReturn } from "./returns.mjs";
 
 const lit = (v) => `'${quote(String(v))}'`;
 
@@ -82,8 +85,45 @@ export function groupRequests(rows) {
 }
 
 export async function listChangeRequestsFromSap(service, queue, deps = {}) {
-  const rows = await (deps.readAll || readAll)(service, CHANGE_REQUEST_SET, queryFor(text(queue).toLowerCase()), "customer change requests");
-  return groupRequests(rows);
+  const read = deps.readAll || readAll;
+  const list = groupRequests(await read(service, CHANGE_REQUEST_SET, queryFor(text(queue).toLowerCase()), "customer change requests"));
+  return withNames(list, read);
+}
+
+/* The customer's business partner, by Customer Central's rule (sap_customers.partner_by_email): the T009 row's own
+   BusinessPartner, else the one partner named by the other T009 rows with the same e-mail. A migrated customer's row often
+   has none: its partner sits on a second row LAS's maker made. Several different partners, or none, give "" (refused). */
+export async function partnerOfCustomer(customerId, deps = {}) {
+  const service = sapService("lasWeb");
+  const row = await (deps.getRequest || getRequest)(service, customerId);
+  const own = text(row?.BusinessPartner);
+  if (own) return own;
+  const email = text(row?.Email).toLowerCase();
+  if (!email) return "";
+  const rows = await (deps.readAll || readAll)(
+    service,
+    "LasWebTP",
+    `$select=RequestID,BusinessPartner&$filter=${encodeURIComponent(`Email eq '${quote(email)}' and BusinessPartner ne ''`)}`,
+    "the customer's partner by e-mail",
+  );
+  const partners = [...new Set(rows.map((r) => text(r.BusinessPartner)).filter(Boolean))];
+  return partners.length === 1 ? partners[0] : "";
+}
+
+/* The view carries no customer name (nor, mostly, the partner), so the names come from T009 by request ID, in one read.
+   A failed read leaves the names out: the list still shows. */
+async function withNames(list, read) {
+  const ids = [...new Set(list.map((c) => c.customer_id).filter((id) => /^[A-Za-z0-9-]{1,20}$/.test(id)))];
+  if (!ids.length) return list;
+  try {
+    const filter = ids.map((id) => `RequestID eq '${id}'`).join(" or ");
+    const rows = await read(sapService("lasWeb"), "LasWebTP", `$select=RequestID,ClientName&$filter=${encodeURIComponent(filter)}`, "customer names");
+    const names = new Map(rows.map((r) => [text(r.RequestID), text(r.ClientName)]));
+    return list.map((c) => ({ ...c, customer_name: c.customer_name || names.get(c.customer_id) || "" }));
+  } catch (e) {
+    console.error(`CHANGE_REQUEST_NAMES_UNREAD: ${e.message}`);
+    return list;
+  }
 }
 
 /* What SAP must publish before LAS can act on a change request. The view (ZFS_SD_LASCHGREQ) publishes no action. */
@@ -93,19 +133,11 @@ export const MISSING_ACTIONS = [
   "reject a change (maker or checker, with a remark)",
   "return a change to the customer or the maker (with a remark)",
 ];
-const LOCK_DISBURSED = "Your details can't be changed after the customer's loan has been disbursed.";
-const LOCK_UNKNOWN = "LAS cannot check this customer's loan in SAP right now, so the change cannot be applied. Try again later.";
-
-/* The lock from the customer's drawdowns (customer-journey.mjs customerDisbursed, the journey's own rule). A customer with
-   no partner has no loan. A failed read locks: it never unlocks. */
-async function lockOf(partner) {
-  try {
-    const { customerDisbursed } = await import("../../integrations/customer-journey.mjs");
-    return (await customerDisbursed(partner)) ? { locked: true, locked_reason: LOCK_DISBURSED } : { locked: false, locked_reason: "" };
-  } catch (e) {
-    console.error(`CHANGE_REQUEST_LOCK_UNKNOWN partner=${partner}: ${e.message}`);
-    return { locked: true, locked_reason: LOCK_UNKNOWN };
-  }
+/* Change requests are allowed after a loan is disbursed (decided 2026-12-07): no loan lock. What a change may touch is
+   limited by CHANGE_REQUEST_LOCKED_FIELDS (change-request-rules.mjs) alone. `locked` stays in the reply, always false, so
+   the dialog's shape does not change. */
+async function lockOf() {
+  return { locked: false, locked_reason: "" };
 }
 
 /* SAP's T009Field name -> the screen's key (PortalChangeRequestDialog.jsx FIELD_LABELS) and the T009 column with the customer's current value. */
@@ -174,6 +206,8 @@ export async function getChangeRequest(id) {
     current_values: current,
     locked: lock.locked,
     locked_reason: lock.locked_reason,
+    // Fields a change request may not change (change-request-rules.mjs); approving refuses while any is listed.
+    locked_fields: lockedIn(Object.keys(newValues)),
     history: [],
   };
 }
@@ -223,7 +257,35 @@ async function valuesOfRequest(rid, kind) {
   return values;
 }
 
-export async function actOnChangeRequest(id, { action, role, by, remark } = {}) {
+/*
+ * A change of details (PROFILE) on approval (human, 2026-12-07): its new values over the customer's T009 row, then the same
+ * values on the SAP business partner (bp-update.mjs), then the caller sets APPLIED. A locked field
+ * (change-request-rules.mjs) refuses the whole change before anything is written. Both writes are idempotent: a failure
+ * leaves the request Forwarded, and approving again finishes it.
+ */
+export async function applyProfileChange(rid, customerId, partner, who, deps = {}) {
+  const rows = await (deps.readAll || readAll)(sapService("lasChangeReq"), CHANGE_REQUEST_SET, `$filter=${encodeURIComponent(`ChangeReqID eq '${quote(rid)}'`)}`, "the change's values");
+  const changes = rows.filter((x) => text(x.FieldKey)).map((r) => ({ ...fieldOf(text(r.T9Field) || text(r.FieldKey)), value: text(r.NewValue) }));
+  if (!changes.length) throw refuse(`Change request ${rid} lists no changed field, so there is nothing to apply.`, 409);
+  const locked = lockedIn(changes.map((c) => c.key));
+  if (locked.length) throw refuse(`This change asks to change ${locked.join(", ")}, which cannot be changed by a change request. Reject it instead.`, 409);
+  const unknown = changes.filter((c) => !c.t009).map((c) => c.key);
+  if (unknown.length) throw refuse(`LAS does not know where to write ${unknown.join(", ")} on the customer record, so the change was not applied.`, 501);
+  const web = sapService("lasWeb");
+  const row = await (deps.getRequest || getRequest)(web, customerId);
+  if (!row) throw refuse(`The customer record ${customerId} was not found in SAP.`, 404);
+  const { row: saved } = await (deps.overwriteColumns || overwriteColumns)(web, row, Object.fromEntries(changes.map((c) => [c.t009, c.value])), who);
+  const values = Object.fromEntries(changes.map((c) => [c.key, c.value]));
+  const toBp = Object.fromEntries(Object.entries(values).filter(([k]) => BP_FIELDS.includes(k)));
+  const bp = Object.keys(toBp).length ? await (deps.updateBusinessPartner || updateBusinessPartner)(partner, { ...toBp, bank_name: values.bank_name, branch_name: values.branch_name }, saved) : [];
+  console.log(`CHANGE_REQUEST_APPLIED ${rid} customer=${customerId} bp=${partner} t009=${changes.map((c) => c.key).join(",")} bp_fields=${bp.join(",") || "none"} by=${who}`);
+  return { t009: changes.map((c) => c.key), bp };
+}
+
+/* A change request's pushbacks in SAP's return tables (LasReturnEntity CHANGE_REQ: the maker's go to the customer, the checker's to the maker). */
+export const CR_RETURN_TYPE = "CHANGE_REQ";
+
+export async function actOnChangeRequest(id, { action, role, by, remark } = {}, deps = {}) {
   const rid = text(id);
   if (!/^[A-Za-z0-9-]{1,11}$/.test(rid)) throw refuse("A change request id is up to 11 letters and digits.", 400);
   const act = text(action).toLowerCase();
@@ -241,6 +303,9 @@ export async function actOnChangeRequest(id, { action, role, by, remark } = {}) 
   if (act === "forward") {
     if (as !== "maker") throw refuse("Only a maker forwards a change to the checker.", 403);
     if (status !== "REQUESTED") throw waiting("REQUESTED");
+    // A checker's pushback still open is answered by this forward (its round closes: resubmitted).
+    const open = await (deps.openRound || openRound)(sapService("lasReturn"), CR_RETURN_TYPE, rid);
+    if (open) await (deps.resubmitReturn || resubmitReturn)(sapService("lasReturn"), CR_RETURN_TYPE, rid, open.round_no);
     await patchHeader(service, rid, etag, { status: "FORWARDED", maker_user: who, maker_at: now() });
     return { ok: true, id: rid, status: STATUS_WORDS.FORWARDED };
   }
@@ -250,21 +315,45 @@ export async function actOnChangeRequest(id, { action, role, by, remark } = {}) 
     const from = as === "checker" ? "FORWARDED" : "REQUESTED";
     if (!["maker", "checker"].includes(as)) throw refuse("Only a maker or a checker can do this.", 403);
     if (status !== from) throw waiting(from);
-    const to = act === "reject" ? "REJECTED" : "RETURNED";
-    await patchHeader(service, rid, etag, byWho({ status: to, customer_reason: note }));
-    return { ok: true, id: rid, status: STATUS_WORDS[to] };
+    if (act === "return") {
+      // A pushback goes back one step (human, 2026-12-07): the checker's to the maker (REQUESTED again), the maker's to the
+      // customer (RETURNED, the remark in customer_reason). Every pushback is logged as a return round (CHANGE_REQ).
+      const toMaker = as === "checker";
+      const open = await (deps.openRound || openRound)(sapService("lasReturn"), CR_RETURN_TYPE, rid);
+      if (open) await (deps.resubmitReturn || resubmitReturn)(sapService("lasReturn"), CR_RETURN_TYPE, rid, open.round_no);
+      await (deps.createReturn || createReturn)(sapService("lasReturn"), {
+        entityType: CR_RETURN_TYPE,
+        entityKey: rid,
+        fromRole: toMaker ? "CHECKER" : "MAKER",
+        toRole: toMaker ? "MAKER" : "CUSTOMER",
+        byUser: who,
+        overallRemark: note,
+        items: [],
+      });
+      const to = toMaker ? "REQUESTED" : "RETURNED";
+      await patchHeader(service, rid, etag, toMaker ? { status: to, checker_user: who, checker_at: now() } : byWho({ status: to, customer_reason: note }));
+      return { ok: true, id: rid, status: STATUS_WORDS[to] };
+    }
+    await patchHeader(service, rid, etag, byWho({ status: "REJECTED", customer_reason: note }));
+    return { ok: true, id: rid, status: STATUS_WORDS.REJECTED };
   }
 
   // approve
   if (as !== "checker") throw refuse("Only a checker approves a change.", 403);
-  if (!["DEMAT", "BANK"].includes(text(head.kind).toUpperCase()))
-    throw refuse(`Approve is not available yet for a ${text(head.kind) || "this"} change: writing those values to the customer record needs an action SAP has not published (${MISSING_ACTIONS[1]}).`, 501);
+  const kindCode = text(head.kind).toUpperCase();
+  if (!["DEMAT", "BANK", "PROFILE"].includes(kindCode))
+    throw refuse(`Approve is not available for a ${text(head.kind) || "this"} change: only a change of details (PROFILE), Demat or Bank is applied here.`, 501);
   if (status !== "FORWARDED") throw waiting("FORWARDED");
   if (text(head.maker_user).toLowerCase() === who.toLowerCase()) throw refuse("Maker and checker must be different users: you forwarded this change.", 403);
-  const partner = text(head.business_partner) || text((await getRequest(sapService("lasWeb"), text(head.customer_id)))?.BusinessPartner);
+  const partner = text(head.business_partner) || (await partnerOfCustomer(text(head.customer_id), deps));
   if (!partner) throw refuse("This change has no customer record in SAP, so it cannot be approved.", 409);
   const lock = await lockOf(partner);
   if (lock.locked) throw refuse(lock.locked_reason, 409);
+  if (kindCode === "PROFILE") {
+    await applyProfileChange(rid, text(head.customer_id), partner, who);
+    await patchHeader(service, rid, etag, { status: "APPLIED", checker_user: who, checker_at: now(), applied_at: now() });
+    return { ok: true, id: rid, status: STATUS_WORDS.APPLIED };
+  }
   const { completeDetails } = await import("../../integrations/customer-readiness.mjs");
   const kind = text(head.kind).toLowerCase();
   // SAP's values first, under the checker's session. A failure stops here: the status is not written.

@@ -33,7 +33,8 @@ export const linesOf = (r) => (Array.isArray(r.lines) ? r.lines : [{ receiptId: 
 const customerOf = (r) => r.customer || linesOf(r)[0]?.receipt?.customer || "";
 const customerNameOf = (r) => r.customerName || linesOf(r)[0]?.receipt?.customerName || "";
 const receiptsText = (r) => {
-  const nos = linesOf(r).map((l) => l.receipt?.srNo).filter(Boolean);
+  // A request read from SAP (T055) carries the receipt id ("9990/10000115") but no receipt details: its last part is the number.
+  const nos = linesOf(r).map((l) => l.receipt?.srNo || String(l.receiptId || "").split(/[/-]/).pop()).filter(Boolean);
   return nos.length === 1 ? `receipt ${nos[0]}` : `receipts ${nos.join(", ")}`;
 };
 const dash = (v) => (v === undefined || v === null || v === "" ? "—" : v);
@@ -48,6 +49,7 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
   const [note, setNote] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [declining, setDeclining] = useState(null);
+  const [returning, setReturning] = useState(null);
   // A request opened in its pop-up (a row clicked).
   const [viewing, setViewing] = useState(null);
   const hot = useHotspots();
@@ -135,6 +137,15 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
       load();
     }
   }
+  // The maker's pushback to the customer: logged in SAP, the customer corrects and resubmits it (portal-refunds.mjs).
+  async function returnToCustomer(remark) {
+    const r = returning;
+    await actOnPortalRefund(r.id, { action: "return", remark });
+    setReturning(null);
+    setNote({ message: `The customer's refund of ${receiptsText(r)} was returned to them for correction; they see your remark.` });
+    onChange();
+    load();
+  }
   async function decline(remark) {
     const r = declining;
     await actOnPortalRefund(r.id, { action: "decline", remark });
@@ -155,6 +166,9 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
                 <span className="rr-actions" onClick={(e) => e.stopPropagation()}>
                   <Button small onClick={() => forward(r)} loading={busy === r.id} disabled={!!busy}>
                     Forward to checker
+                  </Button>
+                  <Button small secondary onClick={() => setReturning(r)} disabled={!!busy}>
+                    Return to customer
                   </Button>
                   <Button small secondary onClick={() => setDeclining(r)} disabled={!!busy}>
                     Decline
@@ -307,6 +321,19 @@ export function RefundRequests({ companyCode, checker = false, maker = false, re
           onDecline={() => (setViewing(null), setDeclining(viewing))}
           onApprove={() => (setViewing(null), approve(viewing))}
           onReject={() => (setViewing(null), setRejecting(viewing))}
+        />
+      )}
+      {returning && (
+        <RemarksDialog
+          kind="pushback"
+          title="Return to customer"
+          record={`the customer's refund of ${receiptsText(returning)}`}
+          label="Remarks for the customer (they see them)"
+          placeholder="What the customer should correct before resubmitting."
+          minLength={10}
+          maxLength={500}
+          onClose={() => setReturning(null)}
+          onSubmit={returnToCustomer}
         />
       )}
       {declining && (

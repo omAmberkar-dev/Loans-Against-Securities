@@ -300,14 +300,19 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     canResubmit &&
     ["maker", "admin"].includes(user.role) &&
     !r.sapCustomer &&
+    // A customer's own request (Customer Central) is corrected by the customer, never edited here.
+    !r.stage &&
     (r.status === "Pending" || (["Returned", "Reversed"].includes(r.status) && r.createdBy === user.username));
   const rows = useMemo(
     () => [...requests.map(toRow), ...(portalApps || []).map((a) => toPortalRow(a, !!portalRoleFor(a)))],
     [requests, portalApps, maker, checker],
   );
-  const pending = (r) => (r.isPortal ? r.mine : r.status === "Pending");
-  // A request is decided by a checker; a portal application by whoever it waits for.
-  const selectableRow = (r) => pending(r) && (r.isPortal || canAct);
+  // A customer's own request (stage, from its PortalStatus) waits for the maker first, then the checker.
+  const waitsForMe = (q) => !q.stage || (q.stage === "checker" ? canAct : q.stage === "maker" && maker);
+  const pending = (r) => (r.isPortal ? r.mine : r.status === "Pending" && waitsForMe(r.request));
+  // A request is decided by a checker (in bulk too); a portal application by whoever it waits for. The maker's step on a
+  // customer's own request is taken one at a time, in its dialog.
+  const selectableRow = (r) => pending(r) && (r.isPortal || (canAct && r.request.stage !== "maker"));
   const options = useMemo(
     () =>
       Object.fromEntries(
@@ -450,12 +455,13 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
     }
   }
 
-  /* Sends one request back to its maker with the checker's remarks. */
-  async function returnForCorrection(id, { items, remarks }) {
+  /* Sends one request back a step with the remarks: the checker's to the maker, or the maker's to the customer
+     (to: "customer", a customer's own request; SAP logs every pushback as a return round). */
+  async function returnForCorrection(id, { items, remarks }, to = "maker") {
     setBusy(true);
     setActionError("");
     try {
-      const r = await runCommand("customerRequestReturn", {
+      const r = await runCommand(to === "customer" ? "customerRequestReturnToCustomer" : "customerRequestReturn", {
         id,
         items,
         remarks,
@@ -464,6 +470,23 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       return true;
     } catch (e) {
       setActionError(e.message);
+      return false;
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
+  /* The maker's Send to checker on a customer's own request. */
+  async function forward(id) {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await runCommand("customerRequestForward", { id });
+      setNotice(r.message);
+      return true;
+    } catch (e) {
+      setError(e.message);
       return false;
     } finally {
       await reload();
@@ -920,10 +943,18 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
             canReturn
               ? () => {
                   setActionError("");
-                  setReturning(requests.find((r) => r.id === open));
+                  setReturning({ request: requests.find((r) => r.id === open), to: "maker" });
                 }
               : undefined
           }
+          isMaker={maker}
+          onForward={async () => {
+            if (await forward(open)) setOpen(null);
+          }}
+          onReturnToCustomer={() => {
+            setActionError("");
+            setReturning({ request: requests.find((r) => r.id === open), to: "customer" });
+          }}
           onEdit={() => {
             setEditing(requests.find((r) => r.id === open));
             setOpen(null);
@@ -955,11 +986,12 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
       )}
       {returning && (
         <ReturnDialog
-          request={returning}
+          request={returning.request}
+          to={returning.to}
           pending={busy}
           error={actionError}
           onConfirm={async (details) => {
-            if (await returnForCorrection(returning.id, details)) {
+            if (await returnForCorrection(returning.request.id, details, returning.to)) {
               setReturning(null);
               setOpen(null);
             }

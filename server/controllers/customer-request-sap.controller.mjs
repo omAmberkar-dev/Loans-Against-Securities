@@ -21,6 +21,7 @@ import {
   setStatus,
 } from "../integrations/sap/customer-requests.mjs";
 import { notifyRequestApproved, notifyRequestRejected } from "../integrations/notifications.mjs";
+import { forwardToChecker, pushbackHistory, returnToCustomer, returnToMaker } from "../integrations/sap/onboarding-pushback.mjs";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH, joinPhone } from "../services/vendor-request-rules.mjs";
 import { LAS_STATUS } from "../../src/utils/lasStatus.js";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -137,6 +138,8 @@ async function approve({ req, res, user, id }) {
   const request = await forChecker(user, "customerRequestApprove", id);
   const portalRetry = request.status === "Approved" && portalTracked(request) && request.portalStatus !== PORTAL_APPROVED;
   if (request.status !== "Pending" && !portalRetry) throw new DomainError("Only a pending request can be approved.");
+  // A customer's own request is approved only once its maker has forwarded it (PortalStatus 05).
+  if (request.stage && request.stage !== "checker") throw new DomainError("The maker has not sent this request to the checker yet.", 409);
   let created = null;
   let approved = request;
   if (request.status === "Pending") {
@@ -255,8 +258,46 @@ async function reverse({ res, user, id, reason }) {
   });
 }
 
+/*
+ * Pushback on a request the customer sent through Customer Central (onboarding-pushback.mjs, Stage 1: the whole
+ * application, one step back, a remark always, every pushback a round in SAP's return tables).
+ *   customerRequestForward           maker:   to the checker (PortalStatus 05)
+ *   customerRequestReturnToCustomer  maker:   to the customer for correction (a CUSTOMER round; PortalStatus 04)
+ *   customerRequestReturn            checker: to the maker, when the request is portal-tracked (a MAKER round; 01)
+ *   customerRequestHistory           anyone:  the request's pushbacks, oldest first
+ */
+async function portalPushback({ res, user, action, payload }) {
+  const id = String(payload?.id ?? "").trim();
+  if (!id) throw new DomainError("Which request?", 400);
+  if (action === "customerRequestHistory") return sendJson(res, 200, { ok: true, id, history: await pushbackHistory(id) });
+  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.", 403);
+  if (action === "customerRequestForward") {
+    await forwardToChecker(id, { by: user.username });
+    auditLog(user, "Forwarded", id);
+    return sendJson(res, 200, { ok: true, id, message: `Request ${id} sent to the checker.` });
+  }
+  const remark = String(payload.remarks ?? payload.remark ?? "").trim();
+  if (action === "customerRequestReturnToCustomer") {
+    const r = await returnToCustomer(id, { by: user.username, remark, min: MIN_REASON_LENGTH });
+    auditLog(user, "PushbackToCustomer", id, `round=${r.roundNo} remark=${JSON.stringify(remark)}`);
+    return sendJson(res, 200, { ok: true, id, round: r.roundNo, message: `Request ${id} returned to the customer for correction (pushback ${r.roundNo}).` });
+  }
+  const r = await returnToMaker(id, { by: user.username, remark, min: MIN_REASON_LENGTH });
+  auditLog(user, "PushbackToMaker", id, `round=${r.roundNo} remark=${JSON.stringify(remark)}`);
+  return sendJson(res, 200, { ok: true, id, round: r.roundNo, message: `Request ${id} returned to the maker (pushback ${r.roundNo}).` });
+}
+
 /** POST /api/command for the customerRequest* actions. */
 export async function sapCustomerRequestCommand({ req, res, user, body }) {
+  const a = body.action;
+  if (["customerRequestForward", "customerRequestReturnToCustomer", "customerRequestHistory"].includes(a)) return portalPushback({ res, user, action: a, payload: body.payload || {} });
+  if (a === "customerRequestReturn") {
+    const row = await getRequest(store(), body.payload?.id);
+    if (row && rowToRequest(row).stage === "checker") {
+      if (user.username === String(row.CreatedBy ?? "").toLowerCase()) throw new DomainError("Maker and checker must be different users.");
+      return portalPushback({ res, user, action: a, payload: body.payload || {} });
+    }
+  }
   if (body.action === "customerRequestApprove") return approve({ req, res, user, id: body.payload?.id });
   if (body.action === "customerRequestReject" || body.action === "customerRequestReturn") return decide({ res, user, action: body.action, payload: body.payload || {} });
   // A resubmission goes through the Send request endpoint; any other action is unknown here.

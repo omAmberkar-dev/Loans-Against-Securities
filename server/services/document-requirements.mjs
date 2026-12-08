@@ -38,7 +38,8 @@ export const DOCUMENT_TYPES = [
   { id: "trust_deed", label: "Trust deed", sap: "D06" },
   { id: "trust_resolution", label: "Trust resolution", sap: "D06" },
   { id: "bank", label: "Bank account proof", sap: "D04" },
-  { id: "field_investigation_report", label: "Field investigation report", sap: "D06" },
+  // Not in this solution yet (human, 2026-12-07):
+  // { id: "field_investigation_report", label: "Field investigation report", sap: "D06" },
   { id: "other", label: "Other supporting document", sap: "D06" },
 ];
 const BY_ID = new Map(DOCUMENT_TYPES.map((t) => [t.id, t]));
@@ -81,8 +82,8 @@ export const ENTITY_DOCUMENTS = {
   HUF: { title: "HUF Documents", mode: "all", items: [{ id: "pan" }, { id: "huf_declaration" }, { id: "huf_ca_letter" }, { id: "huf_authorisation_letter" }, { id: "huf_bank_statement" }] },
   Trust: { title: "Trust Documents", mode: "all", items: [{ id: "pan" }, { id: "trust_deed" }, { id: "registration_certificate", conditional: "registered" }, { id: "trust_resolution" }] },
 };
-/* Every other entity type (Other): only the signatory's identity kit; the checklist says the type is not mapped. */
-export const UNMAPPED_NOTE = "This legal entity type has no list of its own: only the signatory's identity documents are asked for.";
+/* Every other entity type (Other): no list of its own (the separate authorised signatory's kit is not in this solution yet). */
+export const UNMAPPED_NOTE = "This legal entity type has no list of its own: no documents are required for it yet.";
 
 /* Banking and tax, and the bank's own report. */
 export const BANKING_ITEMS = [{ id: "bank" }, { id: "gstin", conditional: "gstRegistered" }];

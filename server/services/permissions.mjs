@@ -15,6 +15,9 @@ export const permissions = {
   // The maker's send of an application to the checker is recorded by LAS (sent-to-checker.controller.mjs).
   sentToChecker: ["maker", "checker", "admin"],
   customerRequestReturn: ["checker", "admin"],
+  // A customer's own request (Customer Central): the maker forwards it, or pushes it back to the customer (2026-12-07).
+  customerRequestForward: ["maker", "admin"],
+  customerRequestReturnToCustomer: ["maker", "admin"],
   customerRequestResubmit: ["maker", "admin"],
   // The maker's edit of a request still waiting for the checker (2026-11-17, as proposalEdit).
   customerRequestEdit: ["maker", "admin"],
@@ -103,6 +106,7 @@ export const permissions = {
   // Loan Closure (services/closure.mjs): the maker initiates it, a different checker decides it.
   closureInitiate: ["maker", "admin"],
   closureDecide: ["checker", "admin"],
+  closureResubmit: ["maker", "admin"],
   // Collateral master maintenance: a direct SAP write, no maker-checker step.
   collateralMasterCreate: ["maker", "admin"],
   collateralMasterUpdate: ["maker", "admin"],

@@ -121,6 +121,15 @@ export function checkApprovable(check) {
   checkClear(check, "The closure was not approved", " Push it back to the maker.");
 }
 
+/* Why the maker may not resubmit `closure` (a DomainError), or nothing: only one the checker pushed back (04), with the
+   maker's note on what was corrected. The dues are checked again by the caller, as at Initiate. */
+export function checkResubmit(closure, reason) {
+  if (!closure) throw new DomainError("Closure not found.", 404);
+  if (closure.status !== CLOSURE_STATUS.returned)
+    throw new DomainError(`Closure ${closure.closureNo} was not pushed back to the maker (${closure.status.toLowerCase()}), so there is nothing to resubmit.`, 409);
+  if (!text(reason)) throw new DomainError("Say what was corrected before resubmitting the closure.");
+}
+
 /* Why the checker may not decide `closure` as `username` (a DomainError), or nothing. */
 export function checkDecision(closure, decision, username, reason) {
   if (!closure) throw new DomainError("Closure not found.", 404);

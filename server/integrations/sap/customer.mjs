@@ -89,7 +89,7 @@ async function allocateSaleProceeds(s, u, id, configPath) {
   }
 }
 import { checkApprovable, checkDecision } from "../../services/closure.mjs";
-import { decideClosure, initiateClosure, readFacilityCheck } from "./loan-closure.mjs";
+import { decideClosure, initiateClosure, readFacilityCheck, resubmitClosure } from "./loan-closure.mjs";
 import { approvePrepayment, pushBackPrepayment, rejectPrepayment, resubmitPrepayment, submitPrepayment } from "./prepayment.mjs";
 
 /*
@@ -779,6 +779,14 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   /* Loan Closure (services/closure.mjs): the maker's Initiate checks the facility's dues in SAP again
      and saves the closure row as pending; the checker's decision sets it. Without SAP's closure service
      (lasClosure, config/sap-services.json) neither is available: said, never faked. */
+  if (action === "closureResubmit") {
+    const service = optionalSapService("lasClosure", configPath);
+    if (!service) throw new DomainError("Loan closure is not available yet: SAP's closure service (lasClosure) is not set up in config/sap-services.json.", 503);
+    const closure = s.closures.find((c) => c.id === b.id);
+    const owner = closure && s.proposals.find((x) => x.id === closure.proposalId);
+    const check = owner ? await readFacilityCheck(s, owner, { allocation: sapService("lasAllocation", configPath), master: sapService("trmMaster", configPath) }) : undefined;
+    return { closureResubmitted: await resubmitClosure(s, u, b, { service, check }) };
+  }
   if (action === "closureInitiate" || action === "closureDecide") {
     const service = optionalSapService("lasClosure", configPath);
     if (!service)

@@ -28,6 +28,7 @@ import { CLOSURE_STATUS, CLOSURE_STEPS, closureEligibility, closureProgress, clo
 import { date, num } from "../../utils/format.js";
 import { Table } from "../../components/Table.jsx";
 import { details, section } from "./detailsGrid.jsx";
+import { PushbackLog } from "../../components/PushbackLog.jsx";
 
 const today = () => {
   const d = new Date();
@@ -294,6 +295,22 @@ export function ClosureSection({ p, closure }) {
       {section("Steps", <ClosureSteps closure={closure} />)}
       {section("Sale Transactions", <ClosureSales p={p} closure={closure} />)}
       {section("Documents", <ClosureDocuments p={p} closure={closure} />)}
+      {section("Pushbacks", <PushbackLog type="CLOSURE" id={closure.id} />)}
     </>
+  );
+}
+
+/* The maker's Resubmit of a closure the checker pushed back, with a note on what was corrected (closureResubmit). */
+export function ClosureResubmit({ closure }) {
+  const { form } = useWorkspace();
+  if (closure?.status !== CLOSURE_STATUS.returned) return null;
+  return (
+    <Button
+      onClick={() =>
+        form("Resubmit Loan Closure", "closureResubmit", [remarks("reference", "What was corrected")], {}, { id: closure.id, proposalId: closure.proposalId }, undefined, undefined, undefined, undefined, "narrow")
+      }
+    >
+      Resubmit
+    </Button>
   );
 }

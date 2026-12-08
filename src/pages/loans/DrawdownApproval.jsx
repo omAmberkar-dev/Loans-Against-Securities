@@ -10,6 +10,7 @@
  * decision. Both have its Drawdown Memo (DrawdownMemo.jsx), as the view's tools.
  */
 import { heading } from "../../modals/details/detailsGrid.jsx";
+import { PushbackLog } from "../../components/PushbackLog.jsx";
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "../../components/Badge.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
@@ -319,6 +320,12 @@ export function drawdownApprovalDetail(workspace, d) {
     body: (
       <>
         <DrawdownApprovalBody d={d} canDecide={decides} checker={!!workspace.checker} live={!workspace.modal?.view && !workspace.modal?.readOnly} />
+        {d.requestId && (
+          <>
+            {heading("Pushbacks")}
+            <PushbackLog type="DRAWDOWN" id={d.requestId} />
+          </>
+        )}
       </>
     ),
     // The Drawdown Memo, maker and checker, at every status (human, 2026-10-15).

@@ -26,6 +26,7 @@ import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { portalIdOf } from "./portal-drawdowns.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { readPrepaymentBook, todayIndia } from "./sap/prepayment.mjs";
+import { closeCustomerRound, logPushback, PUSHBACK_TYPES, withdrawOpenRound } from "./sap/pushback-log.mjs";
 
 export { portalIdOf };
 
@@ -41,7 +42,8 @@ export const deps = {
 export const MAX_LINES = 50;
 export const MAX_NOTE = 500;
 /* In flight: a receipt with such a request takes no other. */
-export const OPEN_STATUSES = [REFUND_STATUS.requested, REFUND_STATUS.pending, REFUND_STATUS.approving];
+// A request returned to the customer still holds its receipts: they come back to it when the customer resubmits.
+export const OPEN_STATUSES = [REFUND_STATUS.requested, REFUND_STATUS.pending, REFUND_STATUS.approving, REFUND_STATUS.returned];
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -130,7 +132,7 @@ export async function portalRefundOptions(portalId) {
 }
 
 /* What the customer is told of a step: never the LAS user, never an internal error. */
-const CUSTOMER_ACTION = { Forwarded: "Sent for approval" };
+const CUSTOMER_ACTION = { Forwarded: "Sent for approval", "Returned to customer": "Returned to you for correction", "Resubmitted by customer": "Resubmitted" };
 const historyOf = (r) => (r.history || []).filter((h) => h.action !== "Approval failed").map((h) => ({ at: h.at, action: CUSTOMER_ACTION[h.action] || h.action }));
 
 /* A request as the portal shows it. */
@@ -143,7 +145,7 @@ export function requestOf(r) {
     currency: "INR",
     requestedAt: r.requestedAt,
     lines: linesOf(r).map((l) => ({ receiptId: l.receiptId, srNo: l.receipt?.srNo || "", amount: round2(l.amount) })),
-    remark: [REFUND_STATUS.rejected, REFUND_STATUS.declined].includes(r.status) ? text(r.remarks) : "",
+    remark: [REFUND_STATUS.rejected, REFUND_STATUS.declined, REFUND_STATUS.returned].includes(r.status) ? text(r.remarks) : "",
     history: historyOf(r),
   };
 }
@@ -235,6 +237,45 @@ export async function createPortalRefund(body) {
   return requestOf(r);
 }
 
+/* PUT: the customer's correction of a request the maker returned to them: its lines (the same checks as a new request; its
+   own receipts are not counted as taken) and note. It goes back to the maker (Requested); the maker's round in SAP closes. */
+export async function resubmitPortalRefund(id, body) {
+  const portalId = portalIdOf(body?.portalId);
+  const data = await loadRequests();
+  const r = data.requests.find((x) => x.id === text(id));
+  if (!r || text(r.portalId) !== portalId) throw refuse("This refund request cannot be changed.", 409);
+  if (r.status !== REFUND_STATUS.returned) throw refuse("This refund request is not returned to you for correction.", 409);
+  const lines = linesOfBody(body);
+  const note = text(body?.note).slice(0, MAX_NOTE);
+  const partner = await customerOf(portalId);
+  const { receipts, asOf } = await excessReceipts(partner);
+  const byId = new Map(receipts.map((x) => [x.id, x]));
+  if (lines.some((l) => !byId.has(l.receiptId))) throw refuse(NOT_YOURS, 409);
+  for (const l of lines) {
+    const x = byId.get(l.receiptId);
+    if (l.amount > x.remaining / 100 + 0.001) throw refuse(`The refund of receipt ${x.srNo} cannot be more than its excess, ${(x.remaining / 100).toFixed(2)}.`, 409);
+  }
+  const codes = new Set(lines.map((l) => byId.get(l.receiptId).companyCode));
+  if (codes.size > 1) throw refuse("Choose receipts of one loan account in a single request: send one request for each.", 409);
+  const open = new Set(data.requests.filter((x) => x.id !== r.id && OPEN_STATUSES.includes(x.status)).flatMap((x) => linesOf(x).map((l) => l.receiptId)));
+  const taken = lines.filter((l) => open.has(l.receiptId));
+  if (taken.length) throw refuse(`Receipt ${taken.map((l) => byId.get(l.receiptId).srNo).join(", ")} already has a refund request in progress.`, 409);
+  const now = new Date().toISOString();
+  Object.assign(r, {
+    companyCode: [...codes][0],
+    asOf,
+    amount: Math.round(lines.reduce((t, l) => t + l.amount * 100, 0)) / 100,
+    lines: lines.map((l) => ({ receiptId: l.receiptId, amount: l.amount, receipt: keptReceipt(byId.get(l.receiptId), partner) })),
+    status: REFUND_STATUS.requested,
+    ...(note && { note }),
+  });
+  r.history.push({ at: now, by: "customer portal", action: "Resubmitted by customer", ...(note && { note }) });
+  await storeRequests(data);
+  await closeCustomerRound(PUSHBACK_TYPES.refund, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED REFUND_REQ ${r.id}: ${e.message}`));
+  console.log(`PORTAL_REFUND_RESUBMITTED ${r.id} portal=${portalId} lines=${lines.length}`);
+  return requestOf(r);
+}
+
 /* The decline told to the portal as a plain notice (it also lists the status by polling). Never throws. */
 async function announceDecline(r, by) {
   try {
@@ -258,18 +299,33 @@ async function announceDecline(r, by) {
   }
 }
 
-/* The maker's action on a request still with them: forward (Requested -> Pending, the checker's) or decline (remark required). */
+/* The maker's action on a request still with them: forward (Requested -> Pending, the checker's), return (pushback to the
+   customer with a remark, logged in SAP's return tables as REFUND_REQ) or decline (final, remark required). */
 export async function makerPortalRefundAction(user, b) {
-  if (!permissions.receiptRefund.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards or declines a customer's refund request.`, 403);
+  if (!permissions.receiptRefund.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards, returns or declines a customer's refund request.`, 403);
   const action = text(b?.action);
-  if (!["forward", "decline"].includes(action)) throw new DomainError("Choose forward or decline.");
+  if (!["forward", "return", "decline"].includes(action)) throw new DomainError("Choose forward, return or decline.");
   const remark = text(b?.remark);
   if (action === "decline" && !remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
+  if (action === "return" && !remark) throw new DomainError("Enter the remark for the customer: a request is returned only with a remark.");
   const data = await loadRequests();
   const r = data.requests.find((x) => x.id === text(b?.id));
   if (!r) throw new DomainError("That refund request no longer exists.", 404);
   if (r.status !== REFUND_STATUS.requested) throw new DomainError(`Refund request ${r.id} is ${r.status}, not waiting for the maker. Refresh the list.`, 409);
   const at = new Date().toISOString();
+  if (action === "return") {
+    await logPushback(PUSHBACK_TYPES.refund, r.id, { from: "MAKER", to: "CUSTOMER", by: user.username, remark });
+    r.status = REFUND_STATUS.returned;
+    r.remarks = remark;
+    r.history.push({ at, by: user.username, action: "Returned to customer", note: remark });
+    try {
+      await storeRequests(data);
+    } catch (e) {
+      await withdrawOpenRound(PUSHBACK_TYPES.refund, r.id);
+      throw e;
+    }
+    return { request: r, message: `Refund request ${r.id} returned to the customer for correction; the customer sees your remark.` };
+  }
   if (action === "forward") {
     r.status = REFUND_STATUS.pending;
     r.forwardedBy = user.username;

@@ -25,6 +25,7 @@ import { postReceiptRefund } from "../controllers/receipt-refund.controller.mjs"
 import { runCommand } from "../controllers/command.controller.mjs";
 import { sapConnectionStatus } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
+import { getPushbackHistory } from "../controllers/pushback.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
 import { getPledgingPreview, postPledgingInitiate } from "../controllers/pledging.controller.mjs";
 import { getDpdReport } from "../controllers/report.controller.mjs";
@@ -70,6 +71,8 @@ export const sapRoutes = [
   { method: "GET", path: "/api/state", handler: getState },
   { method: "GET", path: "/api/scenario", handler: getScenario },
   { method: "GET", path: "/api/sanctions", handler: getSanctions },
+  // Every pushback of one record, from SAP's return tables (pushback.controller.mjs).
+  { method: "GET", path: "/api/pushback-history", handler: getPushbackHistory },
   // A sanction's collateral as TPI receives it (tpi-collateral.controller.mjs): the body, read only.
   { method: "GET", path: "/api/tpi/collateral", handler: getTpiCollateral },
   // The body Initiate Pledging would send, and Initiate Pledging (pledging.controller.mjs).

@@ -39,6 +39,7 @@ import { Button } from "../../components/Button.jsx";
 import { Combo, SearchSelect } from "../../components/Combo.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { RemarksDialog } from "../../components/RemarksDialog.jsx";
+import { PushbackLog } from "../../components/PushbackLog.jsx";
 import { Panel } from "../../components/Panel.jsx";
 import { Table } from "../../components/Table.jsx";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
@@ -953,7 +954,7 @@ export function Prepayment({ only = "" } = {}) {
       {tab === "refund" && !(refundPage && refundView === "todo") && (
         <RefundRequests
           companyCode={f.companyCode}
-          statuses={refundView === "done" ? ["Approved"] : ["Requested", "Pending", "Approving", "Rejected", "Declined"]}
+          statuses={refundView === "done" ? ["Approved"] : ["Requested", "Returned", "Pending", "Approving", "Rejected", "Declined"]}
           title={refundView === "done" ? "Refunded" : "Awaiting Approval"}
           subtitle={
             refundView === "done"
@@ -2454,6 +2455,12 @@ export function PrepaymentForm({
               </p>
             )}
           </>
+        )}
+        {saved?.id && (
+          <section className="pp-pushbacks" aria-label="Pushbacks">
+            <h4>Pushbacks</h4>
+            <PushbackLog type="PREPAYMENT" id={saved.id} />
+          </section>
         )}
       </div>
       {/* Reject and Pushback ask for their remarks in their own pop-up (human, 2026-11-05),

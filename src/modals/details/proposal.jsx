@@ -15,6 +15,7 @@ import { details, section, strip } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
 import { FeeSummary } from "../../forms/FeeCharges.jsx";
 import { ApprovalTabs } from "../../components/ApprovalTabs.jsx";
+import { PushbackLog } from "../../components/PushbackLog.jsx";
 import { productTypeText } from "../../forms/collateralMaster.js";
 
 /* "23C" → "Equity": the type's description alone, or the code when LAS has none. */
@@ -28,7 +29,7 @@ import { PortalOriginSection, originOf, usePortalOrigins } from "./portalOrigin.
 import { HeldWhileWithCustomer, PortalPushbackButton, withCustomer } from "./PortalPushback.jsx";
 import { AgreementSection, DossierPane } from "./agreement.jsx";
 import { awaitingAgreement } from "../../utils/sanctionAgreement.js";
-import { ClosureDecision, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
+import { ClosureDecision, ClosureResubmit, ClosureSection, InitiateClosure } from "./ClosureSection.jsx";
 import { closureOf } from "../../utils/closure.js";
 
 /*
@@ -186,7 +187,7 @@ export function CheckerDecision({ p, onDone }) {
       <Button warning onClick={decide("Pushback", "proposalReverse", "Pushback remarks")}>
         Pushback
       </Button>
-      <PortalPushbackButton p={p} onDone={onDone} />
+      {/* No Pushback to Customer here: one step back (human, 2026-12-07). The maker sends it on to the customer. */}
       <ApproveButton p={p} onDone={onDone} />
     </>
   );
@@ -564,6 +565,8 @@ export function proposalDetail(workspace) {
           {p.rejectionReason || "none recorded"}
         </div>
       )}
+      {/* Every pushback, the checker's to the maker and the maker's to the customer (SAP's return rounds, LOAN_APP). */}
+      {p.sapSrNo && section("Pushbacks", <PushbackLog type="LOAN_APP" id={p.id} />)}
           </>
         }
         // Only once a closure has been initiated (human, 2026-11-17).
@@ -662,6 +665,7 @@ export function proposalDetail(workspace) {
           checker's direct Close facility. */}
       {maker && <InitiateClosure p={p} closure={closure} />}
       {checker && <ClosureDecision closure={closure} />}
+      {maker && <ClosureResubmit closure={closure} />}
     </>
   );
   /* The checker deciding in the agreement flow sees the Dossier on screen beside the application, to

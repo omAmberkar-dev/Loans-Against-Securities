@@ -282,7 +282,9 @@ export const applicationCommands = {
       ),
       collateralValue: optNumber(b.collateralValue, 0.01),
       ltvPercent: optNumber(b.ltvPercent, 0, 100),
-      companyCode: optText(b.companyCode, "Company code").toUpperCase(),
+      // LAS creates applications only in company code 9990 (docs/testing/LAS-E2E-TEST-SUITE.md). A blank one is filled in here, so no
+      // application reaches SAP without a company code.
+      companyCode: (optText(b.companyCode, "Company code") || "9990").toUpperCase(),
       /* Never entered, and empty until the checker approves the sanction (stage 30):
          then it is the facility number SAP generated (FinancialTransaction). See
          proposalAdvance. */

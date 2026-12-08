@@ -36,6 +36,7 @@ import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { portalIdOf } from "./portal-drawdowns.mjs";
 import { readFacilityCheck } from "./sap/loan-closure.mjs";
 import { sapService } from "./sap/customer.mjs";
+import { closeCustomerRound, logPushback, PUSHBACK_TYPES, withdrawOpenRound } from "./sap/pushback-log.mjs";
 
 export { portalIdOf };
 
@@ -57,7 +58,7 @@ export const deps = {
 
 /* The LAS closure remark's own limit (ZinitRemarks, 200): the customer's note is what the maker's Initiate carries as its remark. */
 export const MAX_NOTE = 200;
-export const CUSTOMER_STATUS = { maker: "Pending with Maker", checker: "Pending with Checker", approved: "Approved", rejected: "Rejected" };
+export const CUSTOMER_STATUS = { maker: "Pending with Maker", checker: "Pending with Checker", approved: "Approved", rejected: "Rejected", returned: "Returned for Correction" };
 
 const text = (v) => String(v ?? "").trim();
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
@@ -99,6 +100,8 @@ export function blockerOf(check) {
 export function statusOf(r, closure) {
   if (r.status === CLOSURE_REQUEST_STATUS.declined)
     return { status: CUSTOMER_STATUS.rejected, stage: "Not Accepted", remark: text(r.remarks) };
+  if (r.status === CLOSURE_REQUEST_STATUS.returned)
+    return { status: CUSTOMER_STATUS.returned, stage: "Returned to You for Correction", remark: text(r.remarks) };
   if (!closure) return { status: CUSTOMER_STATUS.maker, stage: "With Your Relationship Manager", remark: "" };
   switch (closure?.status) {
     case CLOSURE_STATUS.returned:
@@ -115,7 +118,13 @@ export function statusOf(r, closure) {
 }
 
 /* What the customer is told of a step: never the LAS user, never an internal error. */
-const CUSTOMER_ACTION = { "Requested by customer": "Request submitted", "Closure initiated": "Sent for approval", Declined: "Not accepted" };
+const CUSTOMER_ACTION = {
+  "Requested by customer": "Request submitted",
+  "Closure initiated": "Sent for approval",
+  Declined: "Not accepted",
+  "Returned to customer": "Returned to you for correction",
+  "Resubmitted by customer": "Resubmitted",
+};
 function historyOf(r, closure) {
   const rows = (r.history || []).map((h) => ({ at: h.at, action: CUSTOMER_ACTION[h.action] || h.action }));
   if (closure?.approvedOn) rows.push({ at: closure.approvedOn, action: "Approved" });
@@ -226,6 +235,25 @@ export async function listPortalClosures(portalId) {
 /* The note, as plain one-line text within the LAS remark's limit. */
 const noteOf = (v) => text(v).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").replace(/\s+/g, " ").slice(0, MAX_NOTE);
 
+/* PUT: the customer's resubmission of a request the maker returned to them, with their note on what they corrected. It goes
+   back to the maker (Requested), and the maker's pushback round in SAP closes (03). */
+export async function resubmitPortalClosure(id, body) {
+  const portalId = portalIdOf(body?.portalId);
+  if (body?.note != null && typeof body.note !== "string") throw refuse("The note must be text.");
+  const note = noteOf(body?.note);
+  const data = await loadClosureRequests();
+  const r = data.requests.find((x) => x.id === text(id));
+  if (!r || text(r.portalId) !== portalId) throw refuse("This closure request cannot be changed.", 409);
+  if (r.status !== CLOSURE_REQUEST_STATUS.returned) throw refuse("This closure request is not returned to you for correction.", 409);
+  const at = new Date().toISOString();
+  r.status = CLOSURE_REQUEST_STATUS.requested;
+  if (note) r.note = note;
+  r.history.push({ at, by: `portal:${portalId}`, action: "Resubmitted by customer", note });
+  await storeClosureRequests(data);
+  await closeCustomerRound(PUSHBACK_TYPES.closure, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED CLOSURE_REQ ${r.id}: ${e.message}`));
+  return requestOf(r, await deps.loadWorkspace());
+}
+
 /* POST: one request for one of the customer's own active facilities. */
 export async function createPortalClosure(body) {
   const portalId = portalIdOf(body?.portalId);
@@ -330,17 +358,34 @@ async function announceDecline(r, partner, by) {
   }
 }
 
-/* The maker's action on a request still with them: decline (a reason, which the customer sees). The Initiate is the Loan Closure page's own. */
+/* The maker's action on a request still with them: decline (final, a reason the customer sees) or return (pushback to the
+   customer with a remark, logged in SAP's return tables as CLOSURE_REQ; the customer resubmits it). The Initiate is the Loan
+   Closure page's own. */
 export async function makerPortalClosureAction(user, b) {
-  if (!permissions.closureInitiate.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker declines a customer's closure request.`, 403);
-  if (text(b?.action) !== "decline") throw new DomainError("A customer's closure request is started with Initiate Closure, or declined: choose decline.");
+  if (!permissions.closureInitiate.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker declines or returns a customer's closure request.`, 403);
+  const action = text(b?.action);
+  if (!["decline", "return"].includes(action)) throw new DomainError("A customer's closure request is started with Initiate Closure, returned to the customer, or declined: choose return or decline.");
   const remark = text(b?.remark);
-  if (!remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
+  if (!remark) throw new DomainError(action === "return" ? "Enter the remark for the customer: a request is returned only with a remark." : "Enter the reason for declining: the customer is told it.");
   const data = await loadClosureRequests();
   const r = data.requests.find((x) => x.id === text(b?.id));
   if (!r) throw new DomainError("That closure request no longer exists.", 404);
   if (r.status !== CLOSURE_REQUEST_STATUS.requested || closureOfRequest(r, (await deps.loadWorkspace()).closures)) throw new DomainError(`Closure request ${r.id} is no longer with the maker. Refresh the list.`, 409);
   const at = new Date().toISOString();
+  if (action === "return") {
+    // Logged first; taken back if the request's own status is not saved.
+    await logPushback(PUSHBACK_TYPES.closure, r.id, { from: "MAKER", to: "CUSTOMER", by: user.username, remark });
+    r.status = CLOSURE_REQUEST_STATUS.returned;
+    r.remarks = remark.slice(0, 500);
+    r.history.push({ at, by: user.username, action: "Returned to customer", note: r.remarks });
+    try {
+      await storeClosureRequests(data);
+    } catch (e) {
+      await withdrawOpenRound(PUSHBACK_TYPES.closure, r.id);
+      throw e;
+    }
+    return { request: r, message: `Closure request ${r.id} returned to the customer for correction; the customer sees your remark.` };
+  }
   r.status = CLOSURE_REQUEST_STATUS.declined;
   r.declinedBy = user.username;
   r.declinedAt = at;

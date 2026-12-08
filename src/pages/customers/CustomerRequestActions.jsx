@@ -187,14 +187,19 @@ export function ReverseDialog({ request, pending, error, onConfirm, onClose }) {
   );
 }
 
-export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
+/* `to`: "maker" (the checker's pushback) or "customer" (the maker's, on a customer's own request: the whole application goes
+   back to Customer Central, Stage 1, so no areas are picked). A customer's own request has no LAS maker who sent it. */
+export function ReturnDialog({ request, to = "maker", pending, error, onConfirm, onClose }) {
   const [items, setItems] = useState([]);
   const [remarks, setRemarks] = useState("");
   const [touched, setTouched] = useState(false);
   const invalid = tooShort(remarks);
   const toggle = (area) => setItems((cur) => (cur.includes(area) ? cur.filter((x) => x !== area) : [...cur, area]));
+  const toCustomer = to === "customer";
+  const portal = Boolean(request.stage);
+  const who = toCustomer ? "the customer" : portal ? "the maker" : request.createdBy;
   return (
-    <Frame title="Pushback" label={`Pushback: ${request.name}`} onClose={onClose} wide>
+    <Frame title="Pushback" label={`Pushback to ${toCustomer ? "customer" : "maker"}: ${request.name}`} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -209,13 +214,22 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
               <p>Customer request</p>
               <h4>{request.name}</h4>
               <small>
-                {request.id} · sent by {request.createdBy}
+                {request.id} · {portal ? "sent by the customer through Customer Central" : `sent by ${request.createdBy}`}
               </small>
             </div>
           </div>
           <p className="cq-modal-note">
-            The request goes back to <b>{request.createdBy}</b> to correct and resubmit. It leaves your queue until then, and
-            keeps its request ID and data.
+            {toCustomer ? (
+              <>
+                The whole application goes back to <b>the customer</b> on Customer Central, with your remarks, to correct and resubmit. It
+                comes back to the maker's queue once they resubmit, and keeps its request ID and data. The pushback is logged.
+              </>
+            ) : (
+              <>
+                The request goes back to <b>{who}</b> to correct and resubmit. It leaves your queue until then, and keeps its request ID
+                and data.{portal && " The pushback is logged."}
+              </>
+            )}
           </p>
           {error && (
             <div className="cq-dialog-error nomargin" role="alert">
@@ -224,7 +238,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
             </div>
           )}
 
-          <fieldset className="cq-modal-field">
+          {!portal && <fieldset className="cq-modal-field">
             <legend>
               What needs correcting <small>(optional)</small>
             </legend>
@@ -236,16 +250,16 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
                 </label>
               ))}
             </div>
-          </fieldset>
+          </fieldset>}
 
           <label className="cq-modal-field">
             <span>
-              Remarks for the maker <em>*</em>
+              Remarks for {toCustomer ? "the customer" : "the maker"} <em>*</em>
             </span>
             <textarea
               rows="4"
               autoFocus
-              placeholder="Describe what the maker needs to correct"
+              placeholder={`Describe what ${toCustomer ? "the customer" : "the maker"} needs to correct`}
               aria-invalid={touched && invalid}
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
@@ -261,7 +275,7 @@ export function ReturnDialog({ request, pending, error, onConfirm, onClose }) {
           <section className="cq-modal-review" aria-label="Review before sending">
             <h5>Review before sending</h5>
             <dl>
-              <div>
+              <div hidden={portal}>
                 <dt>Areas</dt>
                 <dd>
                   {items.length ? (

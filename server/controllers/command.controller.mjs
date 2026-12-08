@@ -26,6 +26,7 @@ import { markSentToChecker } from "../services/sent-to-checker.mjs";
 import { documentsText } from "../integrations/sap/disbursement.mjs";
 import { lasDeals, postPrepaymentInvoice } from "../integrations/sap/invoice-report.mjs";
 import { invoiceServices } from "./sap-posting.controller.mjs";
+import { after as pushbackAfter, before as pushbackBefore } from "../integrations/pushback-commands.mjs";
 
 /* What the Approve's disbursement did, for its message (integrations/sap/disbursement.mjs). */
 const disbursedText = (i) => {
@@ -85,6 +86,8 @@ const SAP_ACTIONS = new Set([
   // Loan closure: the maker's request and the checker's decision, in SAP's closure table (loan-closure.mjs).
   "closureInitiate",
   "closureDecide",
+  // The maker's resubmission of a closure the checker pushed back (Status 04 -> 01).
+  "closureResubmit",
 ]);
 /* Actions SAP cannot hold yet, by what it lacks (human, 2026-10-14: wait for SAP). Reject
    and Return left it on 2026-10-15: SAP keeps their Status, and their remarks once
@@ -200,6 +203,8 @@ export async function runCommand({ req, res, user: u }) {
   // A portal application with the customer for correction is not decided or advanced meanwhile (portal-loan-pushback.mjs).
   await assertLoanNotWithCustomer(b.action, payload);
 
+  // A checker's pushback is logged in SAP's return tables first; undone if the status write below fails (pushback-commands.mjs).
+  const undoPushback = await pushbackBefore(b.action, payload, u);
   let pre;
   try {
     pre = ADDITION_ACTIONS.has(b.action)
@@ -208,9 +213,12 @@ export async function runCommand({ req, res, user: u }) {
   } catch (e) {
     console.error(`${e.audit || "SAP_COMMAND_FAILED"} ${b.action} ${payload.id || ""}: ${e.message}`);
     if (e.sapProgress) unfinished.set(payload.id, e.sapProgress);
+    if (undoPushback) await undoPushback();
     throw e;
   }
   unfinished.delete(payload.id);
+  // A maker's resubmission closes the checker's open pushback round.
+  await pushbackAfter(b.action, payload);
 
   // The business rules on the workspace as SAP holds it; the change itself is not kept.
   const result = command(s, u, b.action, payload, pre) ?? {};
@@ -238,6 +246,7 @@ export async function runCommand({ req, res, user: u }) {
       await syncApplicationSanction(p, service);
     } catch (e) {
       console.error(`SAP_LAS_SANCTION_SYNC_FAILED ${b.action} application=${payload.id}: ${e.message}`);
+      if (undoPushback) await undoPushback();
       throw new DomainError(`SAP did not take the ${DECIDED[b.action]} (Request Id ${p?.sapSrNo}): ${e.message}`, e.status || 502);
     }
     if (b.action === "proposalEdit")

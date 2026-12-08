@@ -14,7 +14,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { createPortalRefund, listPortalRefunds, makerPortalRefundAction, portalIdOf, portalRefundOptions } from "../integrations/portal-refunds.mjs";
+import { createPortalRefund, listPortalRefunds, makerPortalRefundAction, portalIdOf, portalRefundOptions, resubmitPortalRefund } from "../integrations/portal-refunds.mjs";
 import { forCustomer } from "./customer-portal-drawdowns.controller.mjs";
 
 export const REFUNDS_UNAVAILABLE = "Your refunds cannot be loaded right now. Please try again in a little while.";
@@ -34,6 +34,14 @@ export async function postPortalRefundRequest({ req, res }) {
   const body = await readJsonBody(req);
   const request = await forCustomer("refund", body?.portalId, REFUND_NOT_SUBMITTED, () => createPortalRefund(body));
   return sendJson(res, 201, { request });
+}
+
+/* PUT /api/customer-portal/refund-requests/<id> { portalId, lines, note? }: the customer's correction of a returned request. */
+export async function putPortalRefundRequest({ req, res, url }) {
+  const body = await readJsonBody(req);
+  const id = decodeURIComponent(String(url?.pathname || "").split("/").pop());
+  const request = await forCustomer("refund-resubmit", body?.portalId, REFUND_NOT_SUBMITTED, () => resubmitPortalRefund(id, body));
+  return sendJson(res, 200, { request });
 }
 
 export async function postPortalRefundAction({ req, res, user }) {

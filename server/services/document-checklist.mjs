@@ -45,15 +45,15 @@ function groupsFor({ entityType, vendorType, keyIndividuals = [], gstRegistered 
         const pan = text(k.pan).toUpperCase();
         groups.push({ id: `ki:${pan}`, kind: "keyIndividuals", title: `${role.singular} ${i + 1} KYC`, holder: `ki:${pan}`, accepts: [`ki:${pan}`], mode: "coverage", kit: IDENTITY_KIT, person: text(k.name) });
       });
-  // An Individual and a proprietor are their own signatory: one kit, holder "". Everyone else has a separate signatory.
+  // An Individual and a proprietor are their own signatory: one kit, holder "".
   const own = !organization || type === "Sole proprietorship";
-  groups.push(
-    own
-      ? { id: "individual", kind: "signatory", title: organization ? "Proprietor KYC" : "Identity documents", holder: "", accepts: ["", "signatory"], mode: "coverage", kit: IDENTITY_KIT }
-      : { id: "signatory", kind: "signatory", title: "Authorised signatory KYC", holder: "signatory", accepts: ["signatory", ""], mode: "coverage", kit: IDENTITY_KIT },
-  );
+  if (own) groups.push({ id: "individual", kind: "signatory", title: organization ? "Proprietor KYC" : "Identity documents", holder: "", accepts: ["", "signatory"], mode: "coverage", kit: IDENTITY_KIT });
+  // Not in this solution yet (human, 2026-12-07): a separate authorised signatory's KYC has its own mapping, never built. For
+  // every other entity the identity documents are the key individuals' (Director, Partner, Trustee, Co-parcener...) above.
+  // : { id: "signatory", kind: "signatory", title: "Authorised signatory KYC", holder: "signatory", accepts: ["signatory", ""], mode: "coverage", kit: IDENTITY_KIT },
   groups.push({ id: "banking", kind: "banking", title: "Banking and tax", holder: "", accepts: [""], mode: "all", items: keep(BANKING_ITEMS) });
-  if (organization) groups.push({ id: "fieldInvestigation", kind: "fieldInvestigation", title: "Field investigation", holder: "", accepts: [""], mode: "all", items: FIELD_INVESTIGATION_ITEMS });
+  // Not in this solution yet (human, 2026-12-07): the field investigation report.
+  // if (organization) groups.push({ id: "fieldInvestigation", kind: "fieldInvestigation", title: "Field investigation", holder: "", accepts: [""], mode: "all", items: FIELD_INVESTIGATION_ITEMS });
   return { groups, mapped: !organization || Boolean(entity), role };
 }
 

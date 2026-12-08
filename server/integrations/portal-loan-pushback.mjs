@@ -36,6 +36,7 @@ import { addMonths, appOf, checkedApplication, readRow } from "./portal-loan-app
 import { sapService } from "./sap/customer.mjs";
 import { readOriginsFromSap, recordOriginInSap } from "./sap/loan-origin.mjs";
 import { createReturn } from "./sap/returns.mjs";
+import { closeCustomerRound, closeOpenRound } from "./sap/pushback-log.mjs";
 import { patchLasSanction, remarksPropertyOf } from "./sap/loan-sanction.mjs";
 import { markSentToChecker } from "../services/sent-to-checker.mjs";
 import { invalidateWorkspace } from "../workspace/workspace-cache.mjs";
@@ -51,6 +52,7 @@ export const deps = {
   readOrigins: () => (sapPortalPath() ? readOriginsFromSap(sapService("lasReq")) : readOrigins()),
   recordOrigin: (key, origin) => (sapPortalPath() ? recordOriginInSap(sapService("lasReq"), key, origin) : recordOrigin(key, origin)),
   createReturn: (input) => createReturn(sapService("lasReturn"), input),
+  closeOpenRound: (type, key) => closeOpenRound(type, key),
   readRow: (key) => readRow(sapService("lasSanction"), key),
   patchRow: (companyCode, srNo, fields) => patchLasSanction(companyCode, srNo, fields, sapService("lasSanction")),
   remarksProperty: () => remarksPropertyOf(sapService("lasSanction")),
@@ -114,8 +116,9 @@ const inFlight = new Set();
 /* The maker's or the checker's Pushback to Customer. Resolves { ok, id, status, round, portalReply, pushback } only once the
    portal has confirmed it; anything else is thrown and nothing is changed. */
 export async function pushbackToCustomer(user, body, d = deps) {
-  if (!permissions.proposalAdvance.includes(user?.role))
-    throw new DomainError(`You are signed in as ${user?.role}: only a maker or a checker returns a portal application to the customer.`, 403);
+  // One step back (human, 2026-12-07): the checker pushes back to the maker (proposalReverse); only the maker sends it on to the customer.
+  if (!["maker", "admin"].includes(user?.role) || !permissions.proposalAdvance.includes(user?.role))
+    throw new DomainError(`You are signed in as ${user?.role}: only the maker returns a portal application to the customer. A checker pushes it back to the maker.`, 403);
   const key = originKeyOf(body?.id);
   const { remarks, items } = checkedPushback(body);
   const origin = (await d.readOrigins())[key];
@@ -138,10 +141,12 @@ export async function pushbackToCustomer(user, body, d = deps) {
     if (viaSap) {
       // The return is a round in SAP (T024/T025, entity LOAN_APP): the portal reads it there and SAP tells it with an event. SAP
       // numbers the round and refuses a second open one. Every flagged field needs a remark in SAP; one with none takes the overall remarks.
+      // The checker's pushback the maker is answering is closed first: SAP keeps one open round per record.
+      await d.closeOpenRound("LOAN_APP", key.replace("-", "/"));
       const made = await d.createReturn({
         entityType: "LOAN_APP",
         entityKey: key.replace("-", "/"),
-        fromRole: user.role === "checker" ? "CHECKER" : "MAKER",
+        fromRole: "MAKER",
         toRole: "CUSTOMER",
         byUser: user.username,
         entityRound: round - 1,
@@ -240,6 +245,8 @@ export async function resubmitPortalLoanApplication(key, body, d = deps) {
     },
   };
   await d.recordOrigin(key, next);
+  // The customer answered the maker's pushback: its round in SAP closes (03), when it is there (the SAP path).
+  await (d.closeCustomerRound || closeCustomerRound)("LOAN_APP", key.replace("-", "/")).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED LOAN_APP ${key}: ${e.message}`));
   d.invalidate();
   console.log(`PORTAL_LOAN_RESUBMITTED las=${key} portal=${a.portalId} round=${previous.round}`);
   return appOf(key, next, { ...row, Status: LAS_STATUS.pending, ...(property && { [property]: "" }), RequestedAmount: a.requestedAmount, ...(a.startDate ? { StartDate: a.startDate } : {}), ...(endDate ? { EndDate: endDate } : {}) });

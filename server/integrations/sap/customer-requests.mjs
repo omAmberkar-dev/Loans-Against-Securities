@@ -34,6 +34,11 @@ import { odataErrorMessage, sapGetRaw, sapRequest } from "./client.mjs";
 import { countryCode, countryName } from "./countries.mjs";
 import { LAS_STATUS } from "../../../src/utils/lasStatus.js";
 
+/* Whose turn a portal-tracked request is, from T009's PortalStatus (Customer Central's core/auth.py): 00 draft, 01 and 06
+   the LAS maker, 05 the LAS checker, 04 the customer (returned for correction). Anything else: none. */
+const STAGE_OF = { "00": "draft", "01": "maker", "06": "maker", "05": "checker", "04": "customer" };
+export const stageOf = (portalStatus) => STAGE_OF[String(portalStatus ?? "").trim()] || null;
+
 export const SET = "LasWebTP";
 
 /* Property lengths from $metadata. A value longer than its property is refused by name: it is
@@ -241,7 +246,11 @@ export function rowToRequest(row) {
   const c = loadCodes();
   const reverse = (table, value) => Object.entries(c[table] || {}).find(([, code]) => code === value)?.[0] || value;
   const f = loadFields();
-  const status = statusOf(row);
+  // A request the customer sent through Customer Central moves on its PortalStatus (onboarding-pushback.mjs): whose turn it is
+  // (stage), a draft the customer has not submitted, one with the customer for correction (Returned), one the portal rejected.
+  const stage = !str(row.BusinessPartner) && statusOf(row) === "Pending" ? stageOf(row.PortalStatus) : null;
+  const status =
+    stage === "draft" ? "Draft" : stage === "customer" ? "Returned" : str(row.PortalStatus) === "03" && !str(row.BusinessPartner) ? "Rejected" : statusOf(row);
   const approved = status === "Approved";
   const returnedForCorrection = status === "Reversed" && !str(row.BusinessPartner);
   const remark = str(row[f.remark]);
@@ -313,6 +322,8 @@ export function rowToRequest(row) {
     // and whether the customer sent the request through Customer Central (Source SELF_SERVICE).
     portalStatus: str(row.PortalStatus),
     selfService: str(row.Source) === "SELF_SERVICE",
+    // Whose turn a portal-tracked request is: "maker", "checker", "customer", "draft"; null for a request LAS's maker sent.
+    stage,
     history: [],
     etag: row["@odata.etag"] || "",
   };
@@ -554,6 +565,27 @@ export async function fillMissingColumns(service, row, patch, changedBy) {
   }
   throw refusal(res, `save the details on request ${row.RequestID}`);
 }
+
+/*
+ * An approved change request's values written over the customer's T009 row (change-requests.mjs approve, 2026-12-07):
+ * `patch` is { column: value }, every value replacing the one there (unlike fillMissingColumns). PATCH with If-Match the
+ * row's ETag, then read back: the values must be there. Writing the same values again is harmless, so a retry is safe.
+ */
+export async function overwriteColumns(service, row, patch, changedBy) {
+  const write = Object.fromEntries(Object.entries(patch).map(([c, v]) => [c, str(v)]));
+  if (!Object.keys(write).length) return { row, written: [] };
+  const limits = await readLimits(service);
+  for (const [column, value] of Object.entries(write))
+    if (limits[column] && value.length > limits[column]) throw new DomainError(`SAP's ${column} column holds ${limits[column]} characters; the new value has ${value.length}.`, 400);
+  const stamp = localStamp();
+  const matches = (saved) => saved && Object.entries(write).every(([column, value]) => str(saved[column]) === value);
+  const res = await sapRequest(service, "PATCH", key(row.RequestID), "", { ...write, ChangedBy: str(changedBy).slice(0, 12), ChangedDate: stamp.date, ChangedTime: stamp.time }, { "if-match": row["@odata.etag"] || "*" });
+  const saved = ok2(res) || res.status === 502 || res.status === 412 ? await getRequest(service, row.RequestID).catch(() => null) : null;
+  if (matches(saved)) return { row: saved, written: Object.keys(write) };
+  if (ok2(res)) throw new DomainError(`SAP accepted the update of request ${row.RequestID}, but the new values could not be confirmed by reading the row.`, 502);
+  throw refusal(res, `save the approved change on request ${row.RequestID}`);
+}
+const ok2 = (res) => res.status >= 200 && res.status < 300;
 
 /**
  * The checker's Reject ("Rejected") or Reverse ("Reversed"): the row's status code, with who changed

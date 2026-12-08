@@ -38,6 +38,7 @@ import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { RemarksDialog } from "../components/RemarksDialog.jsx";
+import { PushbackLog } from "../components/PushbackLog.jsx";
 import { Table } from "../components/Table.jsx";
 import { Skeleton } from "../components/Skeleton.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
@@ -396,6 +397,10 @@ function SaleView({ sale: s, receipt, onUploadReceipt, checker, maker, busy, onC
             {s.remarks}
           </p>
         )}
+        <details className="sl-pushbacks">
+          <summary>Pushbacks</summary>
+          <PushbackLog type="SALE" id={`${s.companyCode}/${s.saleReqNo}`} />
+        </details>
         <div className="rf-tree" role="table" aria-label="Lines">
           <div className="rf-row sl-row rf-head" role="row">
             <span>Security</span>

@@ -15,7 +15,7 @@
  */
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { closureOptions, createPortalClosure, listPortalClosures, makerPortalClosureAction, makerPortalClosures, portalIdOf } from "../integrations/portal-closures.mjs";
+import { closureOptions, createPortalClosure, listPortalClosures, makerPortalClosureAction, makerPortalClosures, portalIdOf, resubmitPortalClosure } from "../integrations/portal-closures.mjs";
 import { forCustomer } from "./customer-portal-drawdowns.controller.mjs";
 
 export const CLOSURES_UNAVAILABLE = "Your loan closure details cannot be loaded right now. Please try again in a little while.";
@@ -35,6 +35,14 @@ export async function postPortalClosureRequest({ req, res }) {
   const body = await readJsonBody(req);
   const request = await forCustomer("closure", body?.portalId, CLOSURE_NOT_SUBMITTED, () => createPortalClosure(body));
   return sendJson(res, 201, { request });
+}
+
+/* PUT /api/customer-portal/closure-requests/<id> { portalId, note? }: the customer's resubmission of a returned request. */
+export async function putPortalClosureRequest({ req, res, params, url }) {
+  const body = await readJsonBody(req);
+  const id = params?.id ?? decodeURIComponent(String(url?.pathname || "").split("/").pop());
+  const request = await forCustomer("closure-resubmit", body?.portalId, CLOSURE_NOT_SUBMITTED, () => resubmitPortalClosure(id, body));
+  return sendJson(res, 200, { request });
 }
 
 export async function getMakerPortalClosures({ res, user }) {

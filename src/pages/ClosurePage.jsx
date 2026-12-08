@@ -18,7 +18,7 @@ import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { ClosureDecision, InitiateDialog } from "../modals/details/ClosureSection.jsx";
+import { ClosureDecision, ClosureResubmit, InitiateDialog } from "../modals/details/ClosureSection.jsx";
 import { CLOSURE_STATUS, closureOf, isOpenClosure } from "../utils/closure.js";
 import { date, num } from "../utils/format.js";
 import "./collections/collections.css";
@@ -43,6 +43,7 @@ export function ClosurePage() {
   // maker just initiated, or the checker just decided, moves on at once.
   const [asked, setAsked] = useState({ rows: null, error: "" });
   const [declining, setDeclining] = useState(null);
+  const [returning, setReturning] = useState(null);
   const [askedNote, setAskedNote] = useState("");
   const loadAsked = useCallback(() => {
     getPortalClosureRequests().then(
@@ -54,6 +55,14 @@ export function ClosurePage() {
   useEffect(() => {
     if (maker || checker) loadAsked();
   }, [maker, checker, loadAsked, closuresKey, reads]);
+  // The maker's pushback: logged as a CLOSURE_REQ round in SAP; the customer corrects and resubmits it.
+  async function returnToCustomer(remark) {
+    const r = returning;
+    await actOnPortalClosure(r.id, { action: "return", remark });
+    setReturning(null);
+    setAskedNote(`The customer's closure request for Facility ${r.sanctionNo} was returned to them for correction; they see your remark.`);
+    loadAsked();
+  }
   async function decline(remark) {
     const r = declining;
     await actOnPortalClosure(r.id, { action: "decline", remark });
@@ -117,6 +126,7 @@ export function ClosurePage() {
       render: (r) => (
         <span className="button-row">
           <ClosureDecision closure={r} />
+          <ClosureResubmit closure={r} />
         </span>
       ),
       export: () => "",
@@ -156,6 +166,9 @@ export function ClosurePage() {
                 Initiate Closure
               </Button>
             </span>
+            <Button type="button" small secondary onClick={() => setReturning(r)}>
+              Return to customer
+            </Button>
             <Button type="button" small secondary onClick={() => setDeclining(r)}>
               Decline
             </Button>
@@ -321,6 +334,19 @@ export function ClosurePage() {
       )}
 
       {dialogOpen && <InitiateDialog p={targetFacility} onClose={() => setTarget("")} />}
+      {returning && (
+        <RemarksDialog
+          kind="pushback"
+          title="Return to customer"
+          record={`the customer's closure request for Facility ${returning.sanctionNo}`}
+          label="Remarks for the customer (they see them)"
+          placeholder="What the customer should correct before resubmitting."
+          minLength={10}
+          maxLength={500}
+          onClose={() => setReturning(null)}
+          onSubmit={returnToCustomer}
+        />
+      )}
       {declining && (
         <RemarksDialog
           kind="reject"

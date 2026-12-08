@@ -11,6 +11,7 @@ import { ReceiptAmountLink, allocatedOf } from "../../pages/collections/ReceiptA
 import { RECEIPT_STATUS, purposeLabel, statusLabel, utrTypeLabel } from "../../pages/collections/receiptCodes.js";
 import { details, section, strip } from "./detailsGrid.jsx";
 import { CompanyCode } from "../../components/SapName.jsx";
+import { PushbackLog } from "../../components/PushbackLog.jsx";
 /* Approve, with the loader while SAP approves it (and never sent twice). */
 function ApproveReceipt({ id, disabled, tip, run }) {
   const [busy, setBusy] = useState(false);
@@ -81,6 +82,7 @@ export function receiptDetail(workspace) {
         ],
         "Workflow",
       )}
+      {section("Pushbacks", <PushbackLog type="RECEIPT" id={r.id} />)}
       {allocatedOf(r) > 0 &&
         section(
           "Appropriation details",

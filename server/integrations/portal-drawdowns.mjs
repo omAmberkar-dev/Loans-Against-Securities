@@ -47,6 +47,7 @@ import { keyOfRequestId, loadPortalDrawdowns, portalDrawdownKey, updatePortalDra
 import { findSapCustomerForApplication } from "./portal-customer.mjs";
 import { odataErrorMessage, sapRequest } from "./sap/client.mjs";
 import { prepareCommand, sapService } from "./sap/customer.mjs";
+import { closeCustomerRound, closeOpenRound, logPushback, PUSHBACK_TYPES, withdrawOpenRound } from "./sap/pushback-log.mjs";
 import {
   buildLasDrawdownPayload,
   decideDrawdownRow,
@@ -403,6 +404,8 @@ export async function resubmitPortalDrawdown(id, body) {
       saved = resubmitted(rec);
       console.error(`PORTAL_DRAWDOWN_NOT_RECORDED las=${key} portal=${portalId}: SAP holds the corrected drawdown (Status 01) but its resubmission was not recorded: ${e.message}`);
     }
+    // The customer answered the maker's pushback: its round in SAP closes (03).
+    await closeCustomerRound(PUSHBACK_TYPES.drawdown, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED DRAWDOWN ${r.id}: ${e.message}`));
     console.log(`PORTAL_DRAWDOWN_RESUBMITTED las=${key} portal=${portalId} round=${saved.round}`);
     return ddOf(s, { ...corrected, status: "Pending" }, saved);
   });
@@ -483,15 +486,20 @@ export async function makerPortalDrawdownAction(user, b) {
       if (fee) console.error(`PORTAL_DRAWDOWN_FEE_SAVED_NOT_FORWARDED las=${key}: its Fee/Charge is in T005 but the request was not forwarded: ${e.message}`);
       throw e;
     }
+    // A checker's pushback the maker answered by forwarding: its round closes.
+    await closeOpenRound(PUSHBACK_TYPES.drawdown, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED DRAWDOWN ${r.id}: ${e.message}`));
     return { message: `Verified and forwarded to the checker${fee ? " with its Fee/Charge" : ""} — Drawdown Request No. ${r.sapSrNo}`, record: next };
   }
   if (action === "return") {
-    // The store first, so the checker is held at once; put back if SAP does not take the return.
+    // The pushback is logged first (SAP's return round, MAKER -> CUSTOMER): SAP refusing it leaves everything as it was.
+    await logPushback(PUSHBACK_TYPES.drawdown, r.id, { from: "MAKER", to: "CUSTOMER", by: user.username, remark });
+    // The store next, so the checker is held at once; both put back if SAP does not take the return.
     await updatePortalDrawdown(key, () => next);
     try {
       await decideDrawdownRow(s, decider, { id: r.id, decision: "Pushback", reason: remark }, service);
     } catch (e) {
       await updatePortalDrawdown(key, () => rec).catch((x) => console.error(`PORTAL_DRAWDOWN_RESTORE_FAILED las=${key}: ${x.message}`));
+      await withdrawOpenRound(PUSHBACK_TYPES.drawdown, r.id);
       throw e;
     }
     return {

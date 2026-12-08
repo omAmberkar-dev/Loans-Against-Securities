@@ -45,7 +45,8 @@ export function headOf(r) {
     business_partner: text(r.partner).slice(0, 10),
     customer_id: text(r.portalId).slice(0, 10),
     note: text(r.note).slice(0, 200),
-    status: text(r.status).slice(0, 10),
+    // T049 keeps Customer Central's words: REQUESTED / DECLINED / RETURNED (it creates the rows, and reads them back).
+    status: text(r.status).toUpperCase().slice(0, 10),
     requested_at: iso(r.requestedAt),
     declined_by_user: text(r.declinedBy).slice(0, 100),
     declined_at: iso(r.declinedAt),
@@ -53,11 +54,18 @@ export function headOf(r) {
   };
 }
 
+/* T049's status, in any case, as LAS's word ("REQUESTED" -> "Requested"); an unknown word is kept as it is. */
+const statusWord = (v) => {
+  const s = text(v);
+  return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
+};
+
 /* A T049 row → the request the controllers take. The history is rebuilt from the columns. */
 export function requestOf(row) {
   const note = text(row.note);
   const requestedAt = text(row.requested_at);
-  const declined = text(row.status) === "Declined";
+  const status = statusWord(row.status);
+  const declined = status === "Declined";
   const r = {
     id: text(row.closure_req_id),
     proposalId: `${text(row.company_code)}/${text(row.sr_no)}`,
@@ -66,7 +74,7 @@ export function requestOf(row) {
     partner: text(row.business_partner),
     portalId: text(row.customer_id),
     note,
-    status: text(row.status),
+    status,
     requestedAt,
     history: [{ at: requestedAt, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
   };

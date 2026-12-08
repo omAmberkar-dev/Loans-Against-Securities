@@ -17,7 +17,10 @@ import { sapService } from "../integrations/sap/customer.mjs";
 import { readClosureRequestsFromSap, saveClosureRequestsToSap } from "../integrations/sap/closure-requests.mjs";
 import { closureOfRequest } from "../services/portal-closure-ref.mjs";
 
-export const CLOSURE_REQUEST_STATUS = { requested: "Requested", declined: "Declined" };
+// Returned: the maker pushed it back to the customer with a remark (human, 2026-12-07); the customer resubmits it.
+export const CLOSURE_REQUEST_STATUS = { requested: "Requested", declined: "Declined", returned: "Returned" };
+const storeFile = () => process.env.PORTAL_CLOSURE_STORE || path.join(rootDir, "data", "portal-closure-requests.json");
+
 
 /* The requests, read from and written to SAP (T049). */
 export const loadClosureRequests = () => readClosureRequestsFromSap(sapService("lasReq"));

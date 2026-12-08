@@ -73,8 +73,8 @@ import {
   putPortalDrawdown,
 } from "../controllers/customer-portal-drawdowns.controller.mjs";
 import { PORTAL_APPLICATION_PREFIX, putPortalApplicationDocuments } from "../controllers/portal-application-documents.controller.mjs";
-import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction, postPortalRefundRequest } from "../controllers/customer-portal-refunds.controller.mjs";
-import { getMakerPortalClosures, getPortalClosureOptions, getPortalClosureRequests, postPortalClosureAction, postPortalClosureRequest } from "../controllers/customer-portal-closures.controller.mjs";
+import { getPortalRefundOptions, getPortalRefundRequests, postPortalRefundAction, postPortalRefundRequest, putPortalRefundRequest } from "../controllers/customer-portal-refunds.controller.mjs";
+import { getMakerPortalClosures, getPortalClosureOptions, getPortalClosureRequests, postPortalClosureAction, postPortalClosureRequest, putPortalClosureRequest } from "../controllers/customer-portal-closures.controller.mjs";
 import { getPortalDetailsRequests, postPortalDetailsRequestAction } from "../controllers/customer-portal-details.controller.mjs";
 import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanction } from "../controllers/customer-portal-las-forms.controller.mjs";
 import { V1_PREFIX, getAgreementApi } from "../controllers/portal-agreements-v1.controller.mjs";
@@ -204,11 +204,15 @@ export const routes = [
   { method: "GET", path: "/api/customer-portal/refund-options", handler: getPortalRefundOptions, portalKey: true },
   { method: "GET", path: "/api/customer-portal/refund-requests", handler: getPortalRefundRequests, portalKey: true },
   { method: "POST", path: "/api/customer-portal/refund-requests", handler: postPortalRefundRequest, portalKey: true },
+  // The customer's correction of a refund request the maker returned to them (pushback, 2026-12-07).
+  { method: "PUT", prefix: "/api/customer-portal/refund-requests/", handler: putPortalRefundRequest, portalKey: true },
   // A customer's Loan Closure requests (2026-11-23; integrations/portal-closures.mjs): the customer asks, the maker runs LAS's own Initiate
   // Closure (or declines it), the checker approves it as ever. Status is read from SAP's closure row.
   { method: "GET", path: "/api/customer-portal/closure-options", handler: getPortalClosureOptions, portalKey: true },
   { method: "GET", path: "/api/customer-portal/closure-requests", handler: getPortalClosureRequests, portalKey: true },
   { method: "POST", path: "/api/customer-portal/closure-requests", handler: postPortalClosureRequest, portalKey: true },
+  // The customer's resubmission of a closure request the maker returned to them (pushback, 2026-12-07).
+  { method: "PUT", prefix: "/api/customer-portal/closure-requests/", handler: putPortalClosureRequest, portalKey: true },
   // LAS's own New loan application and New drawdown forms, run by the portal (human, 2026-11-16;
   // controllers/customer-portal-las-forms.controller.mjs): the read APIs those forms call, this customer's
   // drawdown workspace, and the application through LAS's proposalCreate (Customer → maker → checker).

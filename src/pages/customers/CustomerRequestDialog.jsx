@@ -7,15 +7,16 @@
  * request is approved or rejected), and the checker's actions in the shared footer. A field
  * the request does not hold keeps its label and reads "Not provided" (2026-11-26).
  */
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import "../../styles/portalApplication.css";
+import { PushbackLog as SharedPushbackLog } from "../../components/PushbackLog.jsx";
 import { Pencil, RotateCcw, Undo2, XCircle } from "lucide-react";
 import { Button } from "../../components/Button.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { details, section, verbatim } from "../../modals/details/detailsGrid.jsx";
 import { alphaOut } from "../../utils/sapNumber.js";
 import { cinApplies, udyamApplies } from "../../../server/services/vendor-request-rules.mjs";
-import { getKeyIndividuals } from "../../api/endpoints.js";
+import { getKeyIndividuals, runCommand } from "../../api/endpoints.js";
 import { normalizeMobile, roleOf } from "../../../server/services/key-individuals-rules.mjs";
 import { localDate } from "../../utils/format.js";
 import { RequestDocuments } from "./CustomerDocuments.jsx";
@@ -167,10 +168,19 @@ function KeyIndividualsRecord({ request }) {
 }
 
 /* `canChangeDocuments`: the user's role may upload, replace and remove documents (a maker). */
-export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocuments = false, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose }) {
+/* Every pushback of a customer's own request, read from SAP's return rounds (customerRequestHistory): the log. */
+function PushbackLog({ id }) {
+  const load = useCallback(() => runCommand("customerRequestHistory", { id }).then((r) => r.history), [id]);
+  return <SharedPushbackLog load={load} />;
+}
+
+/* `isMaker`, `onForward`, `onReturnToCustomer`: the maker's step on a customer's own request (stage "maker"). */
+export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocuments = false, pending, error, onApprove, onReject, onReturn, onReverse, onEdit, onClose, isMaker = false, onForward, onReturnToCustomer }) {
   const [tab, setTab] = useState("basic"); // basic | documents | history
   if (!request) return null;
   const isPending = request.status === "Pending";
+  const makerStep = isPending && request.stage === "maker" && isMaker;
+  const checkerStep = isPending && canAct && request.stage !== "maker";
   const sections = tabs(request).flatMap((t) => t.sections);
   const system = sections.find((x) => x.title === "System & Audit");
   return (
@@ -190,7 +200,20 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
       onClose={onClose}
     >
       <div className="modal-body record-body">
-        {request.status === "Returned" && (
+        {request.stage === "customer" && (
+          <div className="notice amber record-note" role="note">
+            <span>
+              <b>With the customer for correction.</b> It comes back to the maker once the customer resubmits on Customer Central. The
+              pushbacks are under History.
+            </span>
+          </div>
+        )}
+        {request.stage === "draft" && (
+          <div className="notice record-note" role="note">
+            <span>The customer has not submitted this application on Customer Central yet.</span>
+          </div>
+        )}
+        {request.status === "Returned" && !request.stage && (
           <div className="notice amber record-note" role="note">
             <span>
               <b>Returned for correction</b> by {request.returnedBy} · {stamp(request.returnedAt)}. Remarks: {request.returnRemarks || "none recorded"}
@@ -266,6 +289,7 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
         {tab === "history" && (
           <>
             {details((system?.fields || []).map(([label, value]) => [label, value]))}
+            {request.portalStatus && <PushbackLog id={request.id} />}
             {request.history?.length > 0 && (
               <div className="prv-table-wrap pa-history">
                 <table className="prv-table" aria-label="History">
@@ -301,7 +325,19 @@ export function CustomerRequestDialog({ request, canAct, canEdit, canChangeDocum
           Close
         </Button>
         <span className="record-actions">
-      {isPending && canAct && (
+      {makerStep && (
+        <>
+          {onReturnToCustomer && (
+            <Button warning disabled={pending} onClick={onReturnToCustomer}>
+              <RotateCcw size={14} /> Pushback to Customer
+            </Button>
+          )}
+          <Button loading={pending} onClick={onForward}>
+            {pending ? "Sending…" : "Send to Checker"}
+          </Button>
+        </>
+      )}
+      {checkerStep && (
         <>
           {onReject && (
             <Button secondary danger disabled={pending} onClick={onReject}>

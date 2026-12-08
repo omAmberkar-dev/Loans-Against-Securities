@@ -20,6 +20,8 @@ function world({ origin = ORIGIN, row = ROW, answer = { pushed: true }, connecte
   const w = { store, pushed: [], saved: [], patched: [], cleared: [], created: [], sap: false, roundNo: 1, createFails: null, invalidated: 0, answer, row, connected, fail: null, patchFails: null };
   Object.assign(deps, {
     sapPath: () => w.sap,
+    closeOpenRound: async (type, key) => (w.closed = [...(w.closed || []), [type, key]], null),
+    closeCustomerRound: async (type, key) => (w.answered = [...(w.answered || []), [type, key]], null),
     createReturn: async (input) => {
       w.created.push(input);
       if (w.createFails) throw w.createFails;
@@ -83,11 +85,12 @@ test("a maker's pushback goes to the portal with the remarks and the fields, the
   assert.equal(w.invalidated, 1);
 });
 
-test("the checker may push back too; a second pushback while it is with the customer is refused", async () => {
+test("one step back: the checker cannot send it to the customer; a second pushback while it is with the customer is refused", async () => {
   const w = world();
-  await pushbackToCustomer(CHECKER, body({ items: [] }));
-  assert.equal(w.saved[0].pushback.returnedByRole, "checker");
-  await refused(() => pushbackToCustomer(CHECKER, body()), 409, /already with the customer for correction \(round 1/);
+  await refused(() => pushbackToCustomer(CHECKER, body({ items: [] })), 403, /only the maker returns/);
+  await pushbackToCustomer(MAKER, body({ items: [] }));
+  assert.equal(w.saved[0].pushback.returnedByRole, "maker");
+  await refused(() => pushbackToCustomer(MAKER, body()), 409, /already with the customer for correction \(round 1/);
   assert.equal(w.pushed.length, 1, "nothing was sent the second time");
 });
 
@@ -141,11 +144,11 @@ test("what may be pushed back: roles, a portal application, an open T001 row, a 
   await refused(() => pushbackToCustomer(MAKER, body({ items: [{ field_key: "purpose" }, { field_key: "purpose" }] })), 400, /listed twice/);
   await refused(() => pushbackToCustomer(MAKER, body({ id: "9990/10000999" })), 409, /not made on the customer portal/);
   world({ row: { ...ROW, Status: "02" } });
-  await refused(() => pushbackToCustomer(CHECKER, body()), 409, /already decided/);
+  await refused(() => pushbackToCustomer(MAKER, body()), 409, /already decided/);
   world({ row: { ...ROW, Status: "03" } });
-  await refused(() => pushbackToCustomer(CHECKER, body()), 409, /already decided/);
+  await refused(() => pushbackToCustomer(MAKER, body()), 409, /already decided/);
   world({ row: null });
-  await refused(() => pushbackToCustomer(CHECKER, body()), 404);
+  await refused(() => pushbackToCustomer(MAKER, body()), 404);
   // Reversed (04, with the maker after the checker's return) can still go to the customer.
   const w = world({ row: { ...ROW, Status: "04" } });
   await pushbackToCustomer(MAKER, body());
@@ -214,7 +217,7 @@ test("the customer's resubmission updates the T001 amount and dates, the custome
   assert.equal(app.statusText, "Pending");
   // It is the maker's and the checker's again: the held moves are free, and it can be returned a second time (round 2).
   assert.doesNotThrow(() => assertNotWithCustomer("proposalAdvance", { id: "9990/10000254" }));
-  const again = await pushbackToCustomer(CHECKER, body({ remarks: "Still not right, see the remarks." }));
+  const again = await pushbackToCustomer(MAKER, body({ remarks: "Still not right, see the remarks." }));
   assert.equal(again.round, 2);
   assert.equal(w.pushed.at(-1).source_key, "sanction:9990-10000254:returned-to-customer:r2");
 });
@@ -284,7 +287,7 @@ test("the whole loop: Pending, Reversed with the customer, Pending again for the
   await resubmitPortalLoanApplication(KEY, CORRECTED);
   assert.equal(status(), "01");
   assert.doesNotThrow(() => assertNotWithCustomer("proposalAdvance", { id: "9990/10000254" }), "the maker can send it to the checker again");
-  await pushbackToCustomer(CHECKER, body({ remarks: "Second round: the tenure is too long." }));
+  await pushbackToCustomer(MAKER, body({ remarks: "Second round: the tenure is too long." }));
   assert.equal(status(), "04");
   assert.equal(w.store[KEY].pushback.round, 2);
 });
@@ -293,11 +296,13 @@ test("on the SAP path the return is a T024/T025 round, nothing goes to the porta
   const w = world({ connected: false });
   w.sap = true;
   w.roundNo = 3;
-  const out = await pushbackToCustomer(CHECKER, body({ items: [{ field_key: "requestedAmount", remark: "Lower it" }, { field_key: "purpose" }] }));
+  const out = await pushbackToCustomer(MAKER, body({ items: [{ field_key: "requestedAmount", remark: "Lower it" }, { field_key: "purpose" }] }));
   assert.deepEqual([out.ok, out.round, out.portalReply, out.status], [true, 3, "sap", "Returned to Customer"]);
   assert.equal(w.pushed.length, 0, "no HTTP push");
   const made = w.created[0];
-  assert.deepEqual([made.entityType, made.entityKey, made.fromRole, made.toRole, made.byUser], ["LOAN_APP", "9990/10000254", "CHECKER", "CUSTOMER", "checker1"]);
+  assert.deepEqual([made.entityType, made.entityKey, made.fromRole, made.toRole, made.byUser], ["LOAN_APP", "9990/10000254", "MAKER", "CUSTOMER", "maker1"]);
+  // The checker's pushback the maker is answering is closed first (one open round per record).
+  assert.deepEqual(w.closed?.at(-1), ["LOAN_APP", "9990/10000254"]);
   assert.equal(made.overallRemark, "The loan amount is not what the securities support.");
   // A flagged field with no remark of its own takes the overall remarks: SAP needs a remark on every field.
   assert.deepEqual(made.items.map((i) => [i.fieldKey, i.remark]), [["requestedAmount", "Lower it"], ["purpose", "The loan amount is not what the securities support."]]);

@@ -31,7 +31,8 @@ import { tellCustomer } from "../integrations/portal-tell.mjs";
 
 /* "Requested" and "Declined" are a portal customer's own request (integrations/portal-refunds.mjs): Requested waits for a
    maker, who forwards it (Pending: the checker's, from there as any request) or declines it (Declined, a reason). */
-export const REFUND_STATUS = { requested: "Requested", pending: "Pending", approving: "Approving", approved: "Approved", rejected: "Rejected", declined: "Declined" };
+// Returned: the maker pushed a customer's request back to them with a remark (2026-12-07); the customer resubmits it.
+export const REFUND_STATUS = { requested: "Requested", pending: "Pending", approving: "Approving", approved: "Approved", rejected: "Rejected", declined: "Declined", returned: "Returned" };
 const CLAIM_MS = 10 * 60 * 1000;
 const text = (v) => String(v ?? "").trim();
 

@@ -20,7 +20,7 @@
  * numbers the row, so a request that got no answer is read back before another is sent.
  */
 import { DomainError } from "../../services/index.mjs";
-import { CLOSURE_CODE, DECISION_CODE, checkDecision, checkInitiate, closureFromSap } from "../../services/closure.mjs";
+import { CLOSURE_CODE, DECISION_CODE, checkClear, checkDecision, checkInitiate, checkResubmit, closureFromSap } from "../../services/closure.mjs";
 import { closureCheck } from "../../services/closure-check.mjs";
 import { closureCandidates, readyRows } from "../../services/closure-ready.mjs";
 import { today } from "../../services/validation.mjs";
@@ -171,6 +171,33 @@ export async function decideClosure(s, u, b, { service }) {
   if (res.status < 200 || res.status > 299)
     throw new DomainError(`SAP did not take the decision on closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
   return { closureNo: closure.closureNo, decision: b.decision };
+}
+
+/* The maker's resubmission of a closure the checker pushed back: the row, still Returned (04), back to Pending (01) with the
+   maker's note as its initiation remarks, PATCHed with its ETag. Returns { closureNo }. */
+export async function resubmitClosure(s, u, b, { service, check }) {
+  const closure = s.closures.find((c) => c.id === b.id);
+  checkResubmit(closure, b.reference);
+  const owner = s.proposals.find((x) => x.id === closure.proposalId);
+  if (owner) {
+    if (!check) throw new DomainError("The facility's dues could not be checked, so the closure was not resubmitted.", 503);
+    checkClear(check, "The closure was not resubmitted");
+  }
+  const { key, row } = await readRow(service, closure);
+  if (text(row.Zstatus) !== CLOSURE_CODE.returned) throw new DomainError(`Closure ${closure.closureNo} is no longer with the maker. Refresh the list.`, 409);
+  const stamp = utcStamp();
+  const res = await sapRequest(
+    service,
+    "PATCH",
+    closurePath(key),
+    "",
+    { Zstatus: CLOSURE_CODE.pending, ZinitRemarks: text(b.reference).slice(0, 200), ChangedBy: sapUser(u.username), ChangedDate: stamp.date, ChangedTime: stamp.time },
+    { "if-match": row["@odata.etag"] || "*" },
+  );
+  if (res.status === 412) throw new DomainError(`Closure ${closure.closureNo} was changed in SAP meanwhile. Refresh the list.`, 409);
+  if (res.status < 200 || res.status > 299)
+    throw new DomainError(`SAP did not take the resubmission of closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+  return { closureNo: closure.closureNo };
 }
 
 const failedWrite = (what, res) =>

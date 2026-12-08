@@ -168,6 +168,15 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                   </span>
                 </div>
               )}
+              {req.locked_fields?.length > 0 && (
+                <div className="prv-warning" role="note">
+                  <AlertTriangle size={16} />
+                  <span>
+                    This change asks for {req.locked_fields.map(fieldLabel).join(", ")}, which a change request may not change. It cannot be
+                    approved: return or reject it.
+                  </span>
+                </div>
+              )}
               {section(
                 "Requested Changes",
                 fields.length === 0 ? (
@@ -254,8 +263,8 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                   </Button>
                 ) : (
                   <Button
-                    disabled={!!busy || !req || !!req.locked}
-                    tip={req?.locked ? "Locked: it cannot be applied now." : undefined}
+                    disabled={!!busy || !req || !!req.locked || req.locked_fields?.length > 0}
+                    tip={req?.locked ? "Locked: it cannot be applied now." : req?.locked_fields?.length ? "It asks for a field that cannot be changed." : undefined}
                     onClick={() => setAsking("approve")}
                   >
                     <CheckCircle2 size={14} /> Approve
