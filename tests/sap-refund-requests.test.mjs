@@ -50,12 +50,12 @@ test("T055 lines: the receipt's paise are rupees, the serial is 8 digits, a refu
   );
 });
 
-function fakeSap({ rows = [], fi = [], held = true } = {}) {
+function fakeSap({ rows = [], fi = [], held = true, lineRows = null } = {}) {
   const calls = [];
   return {
     calls,
     deps: {
-      readAll: async (_s, set) => (set === "LasRefundRequest" ? rows : set === "LasRefundFiDoc" ? fi : [{ line_no: "001", seq: "001", "@odata.etag": 'W/"X"' }]),
+      readAll: async (_s, set) => (set === "LasRefundRequest" ? rows : set === "LasRefundFiDoc" ? fi : set === "LasRefundLine" && lineRows ? lineRows : [{ line_no: "001", seq: "001", "@odata.etag": 'W/"X"' }]),
       request: async (_s, method, path, _q, body, headers) => {
         calls.push({ method, path, body, headers });
         if (method === "GET") return held ? { status: 200, body: { "@odata.etag": 'W/"H"' } } : { status: 404, body: {} };
@@ -106,4 +106,31 @@ test("a refusal is SAP's words as a 502, and an unreachable SAP a 503", async ()
   const refusing = (status) => ({ readAll: async () => [], request: async (_s, method) => (method === "GET" ? { status: 404, body: {} } : { status, body: { error: { message: { value: "No way" } } } }) });
   await assert.rejects(saveRequestsToSap(service, { requests: [request()] }, refusing(400)), (e) => e.status === 502 && /No way/.test(e.message));
   await assert.rejects(saveRequestsToSap(service, { requests: [request()] }, refusing(502)), (e) => e.status === 503);
+});
+
+/* A request the portal wrote straight to SAP: no remarks.extra.lines, its receipts are only its T055 rows (company code on the header).
+   LAS reads them back as the approval needs them: "<company>/<serial>" ids, rupees on the line, paise on the receipt. */
+test("read: a request without extra lines gets its lines from its T055 rows", async () => {
+  const rows = [{ refund_req_id: "RF-7", company_code: "9990", business_partner: "0000100440", customer_name: "Osprey", amount: 1200.5, status: "Requested", as_of: "2026-12-08", remarks: "" }];
+  const lineRows = [
+    { refund_req_id: "RF-7", line_no: "002", receipt_company_code: "9990", receipt_sr_no: "10000299", receipt_date: "2026-11-02", sanction_no: "S9", disbursement_no: "D9", utr_no: "UTR2", receipt_amount: 500, kept_for_dues: 100, refund_amount: 400.5 },
+    { refund_req_id: "RF-7", line_no: "001", receipt_company_code: "9990", receipt_sr_no: "10000298", receipt_date: "2026-11-01", sanction_no: "S9", disbursement_no: "D9", utr_no: "UTR1", receipt_amount: "1000.00", kept_for_dues: "200.00", refund_amount: "800" },
+  ];
+  const { requests } = await readRequestsFromSap(service, fakeSap({ rows, lineRows: lineRows }).deps);
+  const r = requests[0];
+  assert.equal(r.companyCode, "9990");
+  assert.deepEqual(r.lines.map((l) => l.receiptId), ["9990/10000298", "9990/10000299"], "ordered by line_no");
+  assert.deepEqual(r.lines.map((l) => l.amount), [800, 400.5], "refund in rupees");
+  assert.deepEqual(r.lines[0].receipt, {
+    srNo: "10000298", date: "2026-11-01", customer: "0000100440", customerName: "Osprey", sanctionNo: "S9", disbursementNo: "D9",
+    utrNo: "UTR1", amount: 100000, dues: 20000, remaining: 80000,
+  });
+});
+
+test("read: a request with its own extra lines keeps them, T055 rows ignored", async () => {
+  const extra = { lines: [{ receiptId: "9990/1", amount: 5, receipt: { srNo: "1", remaining: 10 } }] };
+  const rows = [{ refund_req_id: "RF-8", company_code: "9990", status: "Requested", remarks: JSON.stringify({ extra }) }];
+  const lineRows = [{ refund_req_id: "RF-8", line_no: "001", receipt_company_code: "9990", receipt_sr_no: "77", refund_amount: 1 }];
+  const { requests } = await readRequestsFromSap(service, fakeSap({ rows, lineRows: lineRows }).deps);
+  assert.deepEqual(requests[0].lines, extra.lines);
 });

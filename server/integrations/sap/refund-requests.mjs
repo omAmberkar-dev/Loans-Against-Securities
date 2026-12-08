@@ -106,8 +106,37 @@ export function fiRowsOf(r) {
   });
 }
 
-/* A request from its T054 row (and its T056 documents). `extra.lines` has the receipts in full. */
-export function requestOf(row, fiDocs = []) {
+/* The request's lines from its T055 rows, for a request that has none in `extra` (one the portal wrote straight to SAP, whose
+   receipts are only its T055 rows). Ids and amounts as the approval reads them: the receipt book's "<company>/<serial>", rupees on the
+   line, paise on the receipt. `remaining` is what the portal offered (receipt amount less kept for dues). */
+export function linesFromRows(rows, request = {}) {
+  const paise = (v) => Math.round((Number(v) || 0) * 100);
+  return [...rows]
+    .sort((a, b) => String(a.line_no).localeCompare(String(b.line_no)))
+    .map((row) => {
+      const company = text(row.receipt_company_code), srNo = text(row.receipt_sr_no);
+      const amount = paise(row.receipt_amount), dues = paise(row.kept_for_dues);
+      return {
+        receiptId: `${company}/${srNo}`,
+        amount: Number(row.refund_amount) || 0,
+        receipt: {
+          srNo,
+          date: day(row.receipt_date) || "",
+          customer: text(request.customer),
+          customerName: text(request.customerName),
+          sanctionNo: text(row.sanction_no),
+          disbursementNo: text(row.disbursement_no),
+          utrNo: text(row.utr_no),
+          amount,
+          dues,
+          remaining: Math.max(0, amount - dues),
+        },
+      };
+    });
+}
+
+/* A request from its T054 row (and its T056 documents). `extra.lines` has the receipts in full; without them, its T055 rows do. */
+export function requestOf(row, fiDocs = [], lineRows = []) {
   let parsed = { remarks: "", extra: {} };
   try {
     const v = JSON.parse(row.remarks || "{}");
@@ -134,6 +163,7 @@ export function requestOf(row, fiDocs = []) {
   if (text(row.last_error)) r.lastError = text(row.last_error);
   if (parsed.remarks) r.remarks = parsed.remarks;
   if (!Array.isArray(r.lines)) r.lines = [];
+  if (!r.lines.length && lineRows.length) r.lines = linesFromRows(lineRows, r);
   if (!Array.isArray(r.history)) r.history = [];
   const docs = fiDocs.length ? fiDocs.map((d) => `${text(d.fi_document_no)}/${text(d.fiscal_year)}`) : documents || [];
   if (r.status === "Approved" || text(row.result_message) || docs.length)
@@ -144,10 +174,16 @@ export function requestOf(row, fiDocs = []) {
 /* { requests } newest first, each remembered as read so that a save writes only what changed. */
 export async function readRequestsFromSap(service, deps = {}) {
   const all = deps.readAll || readAll;
-  const [rows, fiRows] = await Promise.all([all(service, REQUEST_SET, "", "refund requests"), all(service, FIDOC_SET, "", "refund FI documents")]);
+  const [rows, fiRows, lineRows] = await Promise.all([
+    all(service, REQUEST_SET, "", "refund requests"),
+    all(service, FIDOC_SET, "", "refund FI documents"),
+    all(service, LINE_SET, "", "refund lines"),
+  ]);
   const fiBy = new Map();
   for (const d of fiRows.sort((a, b) => String(a.seq).localeCompare(String(b.seq)))) fiBy.set(d.refund_req_id, [...(fiBy.get(d.refund_req_id) || []), d]);
-  const requests = rows.map((row) => requestOf(row, fiBy.get(row.refund_req_id) || [])).sort((a, b) => text(b.requestedAt).localeCompare(text(a.requestedAt)));
+  const lineBy = new Map();
+  for (const l of lineRows) lineBy.set(l.refund_req_id, [...(lineBy.get(l.refund_req_id) || []), l]);
+  const requests = rows.map((row) => requestOf(row, fiBy.get(row.refund_req_id) || [], lineBy.get(row.refund_req_id) || [])).sort((a, b) => text(b.requestedAt).localeCompare(text(a.requestedAt)));
   const data = { requests };
   Object.defineProperty(data, SNAP, { value: new Map(requests.map((r) => [r.id, signature(r)])), enumerable: false });
   return data;
