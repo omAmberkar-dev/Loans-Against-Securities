@@ -226,6 +226,9 @@ export function instalmentCharge({ amount, dueDate, payments = [], keyDate, rate
  * `incomplete` marks a due SAP records as paid beyond what its history accounts for: its
  * figures are on the history's payments only, and so may be too high.
  */
+/* The flow type of a prepayment (config/sap-services.json trmDealItem.defaults.PrepaymentFlowType, 1108 Loan: Repayment (without Int)). */
+const PREPAYMENT_FLOW = "1108";
+
 export function disbursementCharges({ dues = [], receipts = [], companyCode = "", disbursementNo = "", keyDate, rate }) {
   const r = penalRate(rate);
   const list = Array.isArray(receipts) ? receipts : [];
@@ -236,6 +239,9 @@ export function disbursementCharges({ dues = [], receipts = [], companyCode = ""
     company = String(companyCode ?? "").trim();
   const merged = new Map();
   for (const d of dues) {
+    // A prepayment's own flow (1108, config trmDealItem.defaults.PrepaymentFlowType) is the customer paying early, not a due that was missed:
+    // it never attracts penal, even while SAP has not allocated it yet (human, 2026-12-09).
+    if (String(d.flowType ?? "").trim() === PREPAYMENT_FLOW) continue;
     const dueDate = isoDay(d.dueDate);
     if (dueDate && dueDate >= keyDate) continue;
     const k = `${d.payDate || d.dueDate}|${d.flowType}`;
