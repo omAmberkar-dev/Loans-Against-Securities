@@ -1,7 +1,8 @@
 /*
  * The sidebar's pages, in order, and the one-line description under each heading. A
- * fourth element limits a page to a role: "checker" pages are shown to checkers (and
- * admins) only, "admin" pages to admins (maker and checker both) only.
+ * fourth element limits a page: "checker" pages are shown to checkers (and admins) only, "admin" pages to
+ * admins (maker and checker both) only, and command keys ("userDisplay|roleDisplay") to users holding one of
+ * their grants (src/utils/authorizations.js).
  */
 import {
   BadgeCheck,
@@ -21,6 +22,7 @@ import {
   ReceiptText,
   Settings,
   Users,
+  UserCog,
   WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
@@ -55,6 +57,8 @@ export const NAV = [
   ["accounting", "SAP accounting", Building2],
   ["reports", "Reports & audit", BarChart3],
   ["settings", "Settings & integrations", Settings],
+  // User and role administration (docs/ROLE-BASED-USERS.md): shown with the userAdmin or roleAdmin display grant.
+  ["access", "Users & roles", UserCog, "userDisplay|roleDisplay"],
 ];
 /* The sidebar's group labels, each shown above the page it names (the reference UI's
    Dashboard · Origination · Servicing · Administration). Labels only: no page moves. */
@@ -93,4 +97,5 @@ export const DESC = {
   reports:
     "Reports on the loan book: days past due, collateral, sanctions, drawdowns, receipts, collections and allocations.",
   settings: "Configure lending policies and review external service readiness.",
+  access: "Who may sign in, the roles they hold and what each role allows.",
 };

@@ -25,7 +25,7 @@ import { sapService } from "../integrations/sap/customer.mjs";
 import { readRequestsFromSap, saveRequestsToSap } from "../integrations/sap/refund-requests.mjs";
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { refundPaidNotice, refundRequestedNotice } from "../integrations/event-notices.mjs";
 import { tellCustomer } from "../integrations/portal-tell.mjs";
 
@@ -40,7 +40,7 @@ const text = (v) => String(v ?? "").trim();
 export const loadRequests = () => readRequestsFromSap(sapService("lasReq"));
 export const storeRequests = (data) => saveRequestsToSap(sapService("lasReq"), data);
 const allowed = (key, user, words) => {
-  if (!permissions[key].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: ${words}`, 403);
+  if (!can(user, key)) throw new DomainError(`You are signed in as ${roleLabel(user)}: ${words}`, 403);
 };
 const find = (data, id) => {
   const r = data.requests.find((x) => x.id === text(id));

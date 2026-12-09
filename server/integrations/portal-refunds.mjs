@@ -15,7 +15,7 @@
  * Refusals the customer may read are `customerSafe` (as portal-drawdowns.mjs).
  */
 import { randomUUID } from "node:crypto";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { REFUND_STATUS, linesOf, loadRequests, storeRequests } from "../controllers/refund-requests.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { portalSourceKey } from "./approval-mail.mjs";
@@ -302,7 +302,7 @@ async function announceDecline(r, by) {
 /* The maker's action on a request still with them: forward (Requested -> Pending, the checker's), return (pushback to the
    customer with a remark, logged in SAP's return tables as REFUND_REQ) or decline (final, remark required). */
 export async function makerPortalRefundAction(user, b) {
-  if (!permissions.receiptRefund.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards, returns or declines a customer's refund request.`, 403);
+  if (!can(user, "receiptRefund")) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a maker forwards, returns or declines a customer's refund request.`, 403);
   const action = text(b?.action);
   if (!["forward", "return", "decline"].includes(action)) throw new DomainError("Choose forward, return or decline.");
   const remark = text(b?.remark);

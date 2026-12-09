@@ -26,5 +26,6 @@ export {
 export { businessDate } from "./calendar.mjs";
 export { accrue, audit } from "./ledger.mjs";
 export { permissions, checkCustomerApprovalAllowed } from "./permissions.mjs";
+export { can, holds, isSuperuser, roleLabel } from "./authorizations.mjs";
 export { command } from "./commands/index.mjs";
 export { snapshot } from "./workspace.mjs";

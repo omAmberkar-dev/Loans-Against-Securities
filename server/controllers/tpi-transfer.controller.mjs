@@ -10,13 +10,13 @@ import { sendJson } from "../http/response.mjs";
 import { insertTransferDb, pledgingLinesDb, readTransfersDb } from "../integrations/tpi-transfer-db.mjs";
 import { readPledging } from "../integrations/tpi-pledging.mjs";
 import { keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 
 const text = (v) => String(v ?? "").trim();
 const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
 
 export async function getTpiTransfers({ res, url, user }) {
-  if (!permissions.collateralMonitorView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral transfers.`, 403);
+  if (!can(user, "collateralMonitorView")) throw new DomainError(`You are signed in as ${roleLabel(user)}, which cannot see collateral transfers.`, 403);
   return sendJson(res, 200, await readTransfersDb({ companyCode: text(url.searchParams.get("companyCode")) }));
 }
 

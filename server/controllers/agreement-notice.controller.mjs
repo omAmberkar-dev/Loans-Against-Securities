@@ -8,7 +8,7 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { noticeStatus, resendNotice } from "../integrations/portal-agreement-notice.mjs";
-import { DomainError } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { readRenewal } from "../integrations/sap/agreement-store.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 
@@ -26,7 +26,7 @@ export async function getAgreementNotice({ res, url }) {
 }
 
 export async function postAgreementNoticeResend({ req, res, user }) {
-  if (!["checker", "admin"].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker or admin sends the notice again.`, 403);
+  if (!can(user, "agreementNotice")) throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a checker or admin sends the notice again.`, 403);
   const id = idOf((await readJsonBody(req))?.agreementId);
   if (!(await resendNotice(id))) throw new DomainError("This agreement has no failed notice to send again.", 409);
   return sendJson(res, 200, { ok: true, notice: await noticeStatus(id) });

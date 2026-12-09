@@ -15,6 +15,7 @@ import {
 } from "../tables/layout.js";
 import { loadServerLayouts, onServerLayouts, saveServerStandard, saveServerTable, serverReady, serverStandard, serverTable } from "../tables/layoutStore.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { can } from "../utils/authorizations.js";
 import "../styles/tableLayouts.css";
 
 /* The layout last chosen on a table, in this browser (the server keeps it per user too). */
@@ -297,7 +298,7 @@ export function LayoutToolbar({ control: c, grouping = true, units = true, inlin
   const [draft, setDraft] = useState(null);
   // Only an admin sets the standard every table opens with (2026-11-23).
   const { user } = useWorkspace();
-  const admin = user?.role === "admin";
+  const admin = can(user, "tableStandard");
   const setStandard = async () => {
     if (!window.confirm("Make this layout's density and unit, and this table's rows per page, the standard for every table? Tables a user has customised keep their own layout.")) return;
     try {

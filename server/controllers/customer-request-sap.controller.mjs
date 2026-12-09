@@ -24,7 +24,7 @@ import { notifyRequestApproved, notifyRequestRejected } from "../integrations/no
 import { forwardToChecker, pushbackHistory, returnToCustomer, returnToMaker } from "../integrations/sap/onboarding-pushback.mjs";
 import { CORRECTION_AREAS, MIN_REASON_LENGTH, joinPhone } from "../services/vendor-request-rules.mjs";
 import { LAS_STATUS } from "../../src/utils/lasStatus.js";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can } from "../services/index.mjs";
 
 const store = () => sapService("lasWeb");
 /* The most rows a screen loads at once; SAP's own count says when there are more. */
@@ -79,7 +79,7 @@ export async function saveRequestInSap(id, values, user, verifyNewEmail = async 
   const request = rowToRequest(row);
   const edited = request.status === "Pending" && !request.sapCustomer;
   if (edited) {
-    if (!permissions.customerRequestEdit.includes(user.role)) throw new DomainError("Only a maker can edit a customer request.", 403);
+    if (!can(user, "customerRequestEdit")) throw new DomainError("Only a maker can edit a customer request.", 403);
   } else {
     if (String(user.username).toLowerCase() !== String(request.createdBy).toLowerCase())
       throw new DomainError("Only the maker who sent this request can correct and resubmit it.");
@@ -115,7 +115,7 @@ const EDITOR_DECIDES = "You edited this request, so another checker must decide 
  */
 /* The request a checker acts on, read from SAP, after the role and maker / checker checks. */
 async function forChecker(user, action, id) {
-  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.");
+  if (!can(user, action)) throw new DomainError("Your role cannot perform this action.");
   const row = await getRequest(store(), id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
@@ -184,7 +184,7 @@ async function approve({ req, res, user, id }) {
  */
 async function decide({ res, user, action, payload }) {
   const reject = action === "customerRequestReject";
-  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.");
+  if (!can(user, action)) throw new DomainError("Your role cannot perform this action.");
   const row = await getRequest(store(), payload?.id);
   if (!row) throw new DomainError("Record not found.", 404);
   const request = rowToRequest(row);
@@ -270,7 +270,7 @@ async function portalPushback({ res, user, action, payload }) {
   const id = String(payload?.id ?? "").trim();
   if (!id) throw new DomainError("Which request?", 400);
   if (action === "customerRequestHistory") return sendJson(res, 200, { ok: true, id, history: await pushbackHistory(id) });
-  if (!permissions[action].includes(user.role)) throw new DomainError("Your role cannot perform this action.", 403);
+  if (!can(user, action)) throw new DomainError("Your role cannot perform this action.", 403);
   if (action === "customerRequestForward") {
     await forwardToChecker(id, { by: user.username });
     auditLog(user, "Forwarded", id);

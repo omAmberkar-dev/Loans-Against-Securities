@@ -9,6 +9,7 @@
  * the backend reaches it (integrations/sap/connectors/).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
+import { ADMIN_PREFIX, adminApi } from "../controllers/admin.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getTpiTransfers } from "../controllers/tpi-transfer.controller.mjs";
 import { getRefundRequests, postRefundClaim, postRefundFinish, postRefundReject, postRefundRequest } from "../controllers/refund-requests.controller.mjs";
@@ -84,6 +85,8 @@ export const routes = [
   { method: "POST", path: "/api/login", handler: login, public: true },
   { method: "*", path: "/api/me", handler: me },
   { method: "POST", path: "/api/logout", handler: logout },
+  // User and role administration (admin.controller.mjs): each request checks the caller's grants.
+  { method: "*", prefix: ADMIN_PREFIX, handler: adminApi },
   // TPI's collateral pledging list (pledging.controller.mjs; config/verification-services.json PLEDGING).
   { method: "GET", path: "/api/pledging", handler: getPledging },
   // How this server reaches SAP (SAP_CONNECTION_MODE), for Settings: no host, user, password or address.

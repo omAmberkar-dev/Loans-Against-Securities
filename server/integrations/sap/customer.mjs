@@ -4,7 +4,7 @@ import { cinApplies, udyamApplies } from "../../services/vendor-request-rules.mj
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
 import { ensureSiAuthorizations } from "./si-authorizations.mjs";
-import { DomainError, checkCustomerApprovalAllowed, command, permissions } from "../../services/index.mjs";
+import { DomainError, checkCustomerApprovalAllowed, command, can } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, editDrawdownRow, resubmitDrawdownRow } from "./drawdown.mjs";
@@ -833,7 +833,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   if (action === "agreementWithdraw") return await withdrawAgreement(s, u, b, agreementServices(configPath));
   if (action === "agreementSignedUpload") {
     const p = s.proposals.find((x) => x.id === b.id);
-    if (!["maker", "admin"].includes(u.role)) throw new DomainError("Only a maker uploads the customer's signed agreement.", 403);
+    if (!can(u, "agreementSignedUpload")) throw new DomainError("Only a maker uploads the customer's signed agreement.", 403);
     let bytes;
     try {
       bytes = base64ToBytes(b.content);
@@ -865,7 +865,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     if (!request) throw new DomainError("Record not found.", 404);
     /* Authorisation BEFORE the irreversible write, as for customerApprove: an SAP business
        partner can be blocked or archived, never deleted. command() repeats these checks. */
-    if (!permissions.customerRequestApprove.includes(u.role))
+    if (!can(u, "customerRequestApprove"))
       throw new DomainError("Your role cannot perform this action.");
     if (u.username === request.createdBy)
       throw new DomainError("Maker and checker must be different users.");

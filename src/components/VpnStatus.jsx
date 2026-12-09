@@ -55,7 +55,7 @@ export function VpnStatus() {
       <span>
         {down.cause === "relay"
           ? `${down.reason} Nothing can be read from or saved to SAP until it is.`
-          : "SAP cannot be reached, so nothing can be read or saved. Connect FortiVPN; the screens refresh once it is back."}
+          : "Could not reach data backend. The screen will refresh once a connnection is established."}
       </span>
     </div>
   );

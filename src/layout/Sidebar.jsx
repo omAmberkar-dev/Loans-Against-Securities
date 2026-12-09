@@ -11,8 +11,10 @@ import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { DESC, NAV, NAV_GROUPS } from "./navigation.js";
 
 export function Sidebar() {
-  const { checker, go, maker, page, setSidebarOpen, sidebarOpen } = useWorkspace();
-  const pages = NAV.filter(([, , , role]) => (role === "checker" ? checker : role === "admin" ? checker && maker : true));
+  const { can, checker, go, maker, page, setSidebarOpen, sidebarOpen } = useWorkspace();
+  const pages = NAV.filter(([, , , need]) =>
+    need === "checker" ? checker : need === "admin" ? checker && maker : need ? need.split("|").some(can) : true,
+  );
   return (
     <>
       {sidebarOpen && (

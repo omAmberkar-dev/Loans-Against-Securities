@@ -16,11 +16,13 @@ test("a password matches only its own salt and hash", () => {
   assert.equal(passwordMatches("maker", "", ""), false);
 });
 
-test("the session token carries the user id, role and name", () => {
-  const s = findSession(issueSession("ananya.ops", Date.now() + 60000, "maker", "Ananya Banerjee"));
-  assert.deepEqual(s, { username: "ananya.ops", role: "maker", name: "Ananya Banerjee" });
-  // A token from before roles were separate: its role is its username.
-  assert.deepEqual(findSession(issueSession("checker", Date.now() + 60000)), { username: "checker", role: "checker", name: "" });
+test("the session token carries the user id, roles, grants and name", () => {
+  const s = findSession(issueSession("ananya.ops", Date.now() + 60000, "MAKER", "Ananya Banerjee", { roles: ["MAKER"], grants: ["session:login", "proposal:create"] }));
+  assert.deepEqual(s, { username: "ananya.ops", role: "MAKER", name: "Ananya Banerjee", roles: ["MAKER"], grants: ["session:login", "proposal:create"] });
+  // A token from before roles were separate: its role is its username, its grants that role's.
+  const old = findSession(issueSession("checker", Date.now() + 60000));
+  assert.deepEqual([old.username, old.role, old.roles], ["checker", "checker", ["checker"]]);
+  assert.ok(old.grants.includes("proposal:approve") && !old.grants.includes("proposal:create"));
 });
 
 test("a new user is sent to SAP hashed, and no response carries the salt or hash", async () => {

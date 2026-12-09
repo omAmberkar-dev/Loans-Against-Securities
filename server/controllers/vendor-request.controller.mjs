@@ -9,7 +9,7 @@ import { appUrlFor, readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import * as outside from "../integrations/shared-services.mjs";
 import * as phoneCheck from "../integrations/phone-verification.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { EMAIL_PATTERN, PIN_PATTERN } from "../services/vendor-request-rules.mjs";
 import { signProof } from "../services/key-proof.mjs";
 import { normalizePan } from "../services/key-individuals-rules.mjs";
@@ -21,9 +21,9 @@ export { submitVendorRequest } from "./vendor-submit.controller.mjs";
 export { verifyNumber };
 
 const allowed = (user) => {
-  if (!permissions.customerCreate.includes(user.role))
+  if (!can(user, "customerCreate"))
     throw new DomainError(
-      `You are signed in as ${user.role}, and only a maker can send a customer request. If this browser has another tab signed in as a different role, sign in again as maker.`,
+      `You are signed in as ${roleLabel(user)}, and only a maker can send a customer request. If this browser has another tab signed in as a different role, sign in again as maker.`,
       403,
     );
 };

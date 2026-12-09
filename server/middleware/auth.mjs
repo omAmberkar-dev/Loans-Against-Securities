@@ -21,7 +21,7 @@ export function currentUser(req) {
   const token = (fromCookie && findSession(fromCookie) && fromCookie) || bearer || fromCookie;
   if (!token) return null;
   const session = findSession(token);
-  return session ? { username: session.username, role: session.role, name: session.name, token } : null;
+  return session ? { ...session, token } : null;
 }
 
 export function requireUser(req) {

@@ -20,13 +20,13 @@ import { sendJson } from "../http/response.mjs";
 import { istDay } from "../integrations/fsdb-rates.mjs";
 import { limitMonitoringView, notifyLimitReport, runLimitMonitoring } from "../integrations/limit-monitor.mjs";
 import { maskEmail } from "../services/collateral-monitoring.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 
-const allowed = (key, user) => permissions[key].includes(user?.role);
+const allowed = (key, user) => can(user, key);
 
 /* GET /api/limit-monitoring/eod */
 export async function getLimitMonitoringEod({ res, user }) {
-  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see limit monitoring.`, 403);
+  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${roleLabel(user)}, which cannot see limit monitoring.`, 403);
   const view = await limitMonitoringView();
   const full = allowed("collateralMonitorEmails", user);
   return sendJson(res, 200, {
@@ -38,7 +38,7 @@ export async function getLimitMonitoringEod({ res, user }) {
 
 /* POST /api/limit-monitoring/eod/run */
 export async function postLimitMonitoringEodRun({ res, user }) {
-  if (!allowed("collateralMonitorRun", user)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker runs the end-of-day limit check.`, 403);
+  if (!allowed("collateralMonitorRun", user)) throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a checker runs the end-of-day limit check.`, 403);
   const { run } = await runLimitMonitoring({ trigger: "manual", by: user.username });
   const { results, ...rest } = run;
   return sendJson(res, 200, { ok: true, run: { ...rest, due: results.filter((r) => r.due).length, facilities: results.length } });
@@ -48,7 +48,7 @@ export async function postLimitMonitoringEodRun({ res, user }) {
    once per facility per day whoever runs it (limit-monitor.mjs notifyLimitReport). `inject` is for tests: the
    store, the mail and the portal push stand in for the real ones. */
 export async function postLimitReportRun({ req, res, user }, inject = {}) {
-  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see limit monitoring.`, 403);
+  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${roleLabel(user)}, which cannot see limit monitoring.`, 403);
   const link = appUrlFor(req);
   /* The facilities and customer e-mails come from the screen, which read them from SAP (human,
      2026-11-16: the backend makes no SAP call and no tab carries one for it). */

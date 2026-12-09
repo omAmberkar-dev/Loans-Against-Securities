@@ -8,6 +8,8 @@ import { credentialsValid, LOGIN_ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 import { passwordMatches } from "../services/passwords.mjs";
 import { findUser } from "../integrations/sap/las-users.mjs";
+import { accessOf } from "../integrations/sap/las-roles.mjs";
+import { holds, legacyGrants } from "../services/authorizations.mjs";
 
 const SESSION_HOURS = 8;
 /* "; Secure" when the browser came over https (human, 2026-11-12: the screens and API served from
@@ -35,10 +37,16 @@ async function sapUser(userId, password, deps) {
   const matches = passwordMatches(password, row?.salt || "0".repeat(32), row?.hash || "0".repeat(128));
   if (!row || !matches) throw new DomainError(WRONG, 401, { field: "password" });
   if (row.active === false) throw new DomainError("This LAS user is disabled. Ask an admin to enable it.", 403, { field: "username" });
-  const role = String(row.role || "").trim();
-  if (!LOGIN_ROLES.includes(role)) throw new DomainError("This LAS user cannot sign in.", 403, { field: "username" });
-  return { username: String(row.user_id).trim(), role, name: String(row.uname || "").trim() };
+  const username = String(row.user_id).trim();
+  // Whitelisting (docs/ROLE-BASED-USERS.md): the roles valid today decide, and signing in is itself a grant
+  // (session:login), which the SYSTEM role does not hold.
+  const access = await (deps.accessOf || accessOf)(username, todayIst());
+  if (!holds(access.grants, "session", "login")) throw new DomainError("This LAS user cannot sign in.", 403, { field: "username" });
+  return { username, role: access.roles.join(", "), roles: access.roles, grants: access.grants, name: String(row.uname || "").trim(), designation: String(row.designation || "").trim() };
 }
+
+/* Today in India (YYYY-MM-DD): the day role assignments are valid on. */
+const todayIst = (now = Date.now()) => new Date(now + 5.5 * 3600000).toISOString().slice(0, 10);
 
 /* The demo users: each sign-in role is a username, all with LAS_DEMO_PASSWORD. Which part is wrong is said plainly
    (the users are listed on the sign-in page, so naming an unknown one gives nothing away). */
@@ -47,7 +55,7 @@ function demoUser(username, password) {
     throw new DomainError(`There is no LAS user "${username.slice(0, 40)}". Use one of: ${LOGIN_ROLES.join(", ")}.`, 401, { field: "username" });
   if (!credentialsValid(username, password))
     throw new DomainError(`Wrong password for user ${username}. Check Caps Lock and try again.`, 401, { field: "password" });
-  return { username, role: username, name: "" };
+  return { username, role: username, roles: [username], grants: legacyGrants(username), name: "" };
 }
 
 /* POST /api/login — issues an eight-hour HttpOnly, SameSite=Strict session cookie. */
@@ -60,23 +68,24 @@ export async function login({ req, res }, deps = {}) {
   // SAP user ids are lower case; the demo roles keep their own spelling (checkerL2).
   const user = usersFromSap() ? await sapUser(raw.toLowerCase(), b.password, deps) : demoUser(raw, b.password);
   // A signed token any instance can check, after a restart too (workspace/sessions.mjs).
-  const token = issueSession(user.username, Date.now() + SESSION_HOURS * 3600000, user.role, user.name);
+  const token = issueSession(user.username, Date.now() + SESSION_HOURS * 3600000, user.role, user.name, { roles: user.roles, grants: user.grants, designation: user.designation });
   return sendJson(
     res,
     200,
     // The token in the body too: screens on another site send it as a Bearer header (middleware/auth.mjs).
-    { user, token },
+    { user: shown(user), token },
     {
       "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
     },
   );
 }
 
+/* What the screens get of a user: who, their roles, and the grants that decide which pages, cards and buttons show. */
+const shown = (user) => ({ username: user.username, role: user.role, roles: user.roles || [user.role], grants: user.grants || [], name: user.name || "", designation: user.designation || "" });
+
 /* GET /api/me — the signed-in user, so a reload can skip the login page. */
 export function me({ res, user }) {
-  return sendJson(res, 200, {
-    user: { username: user.username, role: user.role, name: user.name || "" },
-  });
+  return sendJson(res, 200, { user: shown(user) });
 }
 
 /* POST /api/logout */

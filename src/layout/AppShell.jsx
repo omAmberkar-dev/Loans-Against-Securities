@@ -41,6 +41,7 @@ const PAGE_ART = {
   accounting: "bank",
   reports: "analytics",
   settings: "processing",
+  access: "processing",
 };
 
 /* A page's own header (for a report open on the Reports & audit page): set by the page, cleared when it leaves. */

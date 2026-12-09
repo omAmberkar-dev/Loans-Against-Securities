@@ -9,7 +9,7 @@ import { sendJson } from "../http/response.mjs";
 import { customerMail, mailRefund, refundNotice } from "../integrations/approval-mail.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { refundReceipts } from "../integrations/sap/receipt-refund.mjs";
-import { DomainError, localStamp, permissions } from "../services/index.mjs";
+import { DomainError, can, localStamp, roleLabel } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 
 /*
@@ -20,7 +20,7 @@ import { loadWorkspace } from "../workspace/sap-workspace.mjs";
  */
 export async function postReceiptRefund({ req, res, user }) {
   // The checker's approval of a maker's refund request (refund-requests.controller.mjs claims it first).
-  if (!permissions.refundApprove.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker approves a refund.`, 403);
+  if (!can(user, "refundApprove")) throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a checker approves a refund.`, 403);
   const b = await readJsonBody(req);
   const companyCode = String(b?.companyCode ?? "").trim();
   const lines = Array.isArray(b?.lines) ? b.lines : [{ receiptId: b?.receiptId, amount: b?.amount }];

@@ -11,7 +11,7 @@
 import { sendJson } from "../http/response.mjs";
 import { readBook, withDrawdowns } from "../integrations/collateral-book.mjs";
 import { valueBook } from "../integrations/collateral-valuation.mjs";
-import { DomainError, localStamp, permissions } from "../services/index.mjs";
+import { DomainError, can, localStamp, roleLabel } from "../services/index.mjs";
 
 const LIVE_MS = 60 * 1000;
 const live = new Map(); // day → { at, value }: the last answer, for LIVE_MS
@@ -30,7 +30,7 @@ async function valuation(date) {
 }
 
 export async function getLiveValuation({ res, url, user }, { now = Date.now } = {}) {
-  if (!permissions.collateralMonitorView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral valuations.`, 403);
+  if (!can(user, "collateralMonitorView")) throw new DomainError(`You are signed in as ${roleLabel(user)}, which cannot see collateral valuations.`, 403);
   const fresh = url?.searchParams?.get("fresh") === "1";
   const today = localStamp().date;
   const asked = String(url?.searchParams?.get("date") || "");

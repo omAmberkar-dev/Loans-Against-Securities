@@ -1,5 +1,6 @@
 /* Which roles may run which command, and the pre-transaction customer-approval check. */
 import { check } from "./validation.mjs";
+import { can } from "./authorizations.mjs";
 export const permissions = {
   customerCreate: ["maker", "admin"],
   customerDedupe: ["maker", "admin"],
@@ -112,6 +113,20 @@ export const permissions = {
   collateralMasterCreate: ["maker", "admin"],
   collateralMasterUpdate: ["maker", "admin"],
   collateralMasterDelete: ["maker", "admin"],
+  // Checks that used to be written as role lists in place (2026-12-09, role-based users step 3).
+  proposalSubmit: ["maker", "admin"],
+  proposalApprove: ["checker", "admin"],
+  agreementNotice: ["checker", "admin"],
+  sanctionJobRun: ["admin"],
+  portalDrawdownAct: ["maker", "admin"],
+  paymentInitiate: ["checker", "admin"],
+  postingPost: ["checker", "admin"],
+  // Administration and audit (docs/ROLE-BASED-USERS.md).
+  userDisplay: ["admin"],
+  userMaintain: ["admin"],
+  roleDisplay: ["admin"],
+  roleMaintain: ["admin"],
+  auditExport: ["audit"],
 };
 /*
  * The authorisation half of customerApprove, callable BEFORE the transaction opens.
@@ -122,6 +137,6 @@ export const permissions = {
  * both paths read `permissions`.
  */
 export function checkCustomerApprovalAllowed(u, c) {
-  check(permissions.customerApprove.includes(u.role), "Your role cannot perform this action.");
+  check(can(u, "customerApprove"), "Your role cannot perform this action.");
   check(u.username !== c.createdBy, "Maker and checker must be different users.");
 }

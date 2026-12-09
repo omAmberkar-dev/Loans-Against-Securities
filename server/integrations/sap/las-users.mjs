@@ -78,7 +78,8 @@ function fields(input, partial) {
   put("designation", input.designation, 40, "Designation", false);
   put("phone_number", input.phone, 15, "Phone number", false);
   if (out.phone_number && !/^\+?\d{10,15}$/.test(out.phone_number)) throw new DomainError("Enter a phone number of 10 to 15 digits.", 400);
-  if (input.role !== undefined || !partial) {
+  // The single role column is retired: roles are assignments in ZFS_LAS_USR_ROLE (las-roles.mjs). Kept only when given.
+  if (input.role !== undefined) {
     if (!ROLES.includes(input.role)) throw new DomainError(`Role must be one of: ${ROLES.join(", ")}.`, 400);
     out.role = input.role;
   }

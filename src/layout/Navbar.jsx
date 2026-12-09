@@ -54,7 +54,7 @@ function UserMenu({ name, role, initial, signOut }) {
             </span>
             <div>
               <b>{name}</b>
-              <small>Operations {role}</small>
+              <small>{role}</small>
             </div>
           </div>
           <button
@@ -79,7 +79,10 @@ function UserMenu({ name, role, initial, signOut }) {
 export function Navbar() {
   const { busy, data, reload, setSidebarOpen, setTheme, sidebarOpen, signOut, theme, user } =
     useWorkspace();
-  const name = user.username[0].toUpperCase() + user.username.slice(1);
+  /* The full name and designation from the SAP users table; a user without them (the demo roles) shows
+     the user id and the role, as before. */
+  const name = user.name || user.username[0].toUpperCase() + user.username.slice(1);
+  const designation = user.designation || (user.roles || [user.role]).join(", ");
   /* The refresh icon turns while this button's own reload runs (as it did before the
      restyle), not for every save elsewhere, which shows its own loader. */
   const [refreshing, setRefreshing] = useState(false);
@@ -140,7 +143,7 @@ export function Navbar() {
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
         <NotificationBell />
-        <UserMenu name={name} role={user.role} initial={user.username[0].toUpperCase()} signOut={signOut} />
+        <UserMenu name={name} role={designation} initial={name[0].toUpperCase()} signOut={signOut} />
       </div>
     </header>
   );

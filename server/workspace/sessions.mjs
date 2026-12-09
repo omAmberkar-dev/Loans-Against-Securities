@@ -13,6 +13,7 @@
  * Sign-out forgets the token on this instance and clears the cookie; the browser no longer has it.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { legacyGrants } from "../services/authorizations.mjs";
 
 const secretOf = (env = process.env) => {
   if (String(env.SESSION_SECRET || "").trim()) return String(env.SESSION_SECRET).trim();
@@ -29,10 +30,12 @@ const sign = (body) => createHmac("sha256", secret).update(body).digest("base64u
 const signedOut = new Map(); // token → expiry, for tokens signed out on this instance
 
 /* A new session's token for `username` acting as `role`, valid until `expires` (ms). The claims are
-   {"u":username,"r":role,"n":full name,"e":expiry}; a token from before roles were separate from usernames has no
-   "r", and its role is its username. */
-export function issueSession(username, expires, role = username, name = "") {
-  const body = `v1.${b64(JSON.stringify({ u: username, r: role, ...(name && { n: name }), e: expires }))}`;
+   {"u":username,"r":role,"n":full name,"d":designation,"rs":[role ids],"g":["area:activity"],"e":expiry}: the grants resolved at
+   sign-in (services/authorizations.mjs), as SAP fills the user buffer at logon. A token from before roles were
+   separate from usernames has no "r", and its role is its username; one without "g" has its old role's grants. */
+export function issueSession(username, expires, role = username, name = "", access = {}) {
+  const claims = { u: username, r: role, ...(name && { n: name }), ...(access.designation && { d: access.designation }), ...(access.roles && { rs: access.roles }), ...(access.grants && { g: access.grants }), e: expires };
+  const body = `v1.${b64(JSON.stringify(claims))}`;
   return `${body}.${sign(body)}`;
 }
 
@@ -55,10 +58,15 @@ export function findSession(token, now = Date.now()) {
     return undefined;
   }
   if (!claims || typeof claims.u !== "string" || !(Number(claims.e) > now)) return undefined;
+  const role = typeof claims.r === "string" && claims.r ? claims.r : claims.u;
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : undefined);
   return {
     username: claims.u,
-    role: typeof claims.r === "string" && claims.r ? claims.r : claims.u,
+    role,
     name: typeof claims.n === "string" ? claims.n : "",
+    designation: typeof claims.d === "string" ? claims.d : "",
+    roles: list(claims.rs) || [role],
+    grants: list(claims.g) || legacyGrants(role),
   };
 }
 

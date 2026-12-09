@@ -41,6 +41,7 @@ import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { PaymentMonitorPage } from "./pages/PaymentMonitorPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
+import { AccessAdminPage } from "./pages/AccessAdminPage.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
 import { tableRows } from "./tables/rows.js";
@@ -76,6 +77,7 @@ const PAGES = {
   accounting: AccountingPage,
   reports: ReportsPage,
   settings: SettingsPage,
+  access: AccessAdminPage,
 };
 /* The URL hash: "page", or "page/tab" for one screen of a page, so that screen can be linked
    to and the browser's Back returns from it (Reports & audit's reports: #reports/dpd opens

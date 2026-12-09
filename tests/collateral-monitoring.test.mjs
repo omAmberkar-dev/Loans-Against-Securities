@@ -504,7 +504,7 @@ test("SAP unreadable: the run fails as a whole and no event changes", async () =
   assert.deepEqual(h.store().events, before);
 });
 
-test("the screen: a maker sees the events with the address masked, a checker in full; operations is refused", async () => {
+test("the screen: a maker sees the events with the address masked, a checker in full; a user without the grant is refused", async () => {
   const h = harness();
   await h.run();
   const call = async (role) => {
@@ -519,7 +519,9 @@ test("the screen: a maker sees the events with the address masked, a checker in 
   assert.match(maker.body.exposureNote, /needs business confirmation/);
   const checker = await call("checker");
   assert.deepEqual([checker.body.canRun, checker.body.events[0].recipient.email], [true, "finance@osprey.example.test"]);
-  await assert.rejects(call("audit"), (e) => e.status === 403);
+  // Audit reads every screen (docs/ROLE-BASED-USERS.md), masked; a user holding no grant is refused.
+  assert.equal((await call("audit")).body.canRun, false);
+  await assert.rejects(call("customer"), (e) => e.status === 403);
   assert.equal(eventView({ recipient: null, notifications: [] }, { fullEmail: false }).recipient, null);
 });
 

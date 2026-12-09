@@ -52,7 +52,7 @@ import { SALE_ORDER_STATUS, buildSaleOrder, orderLineOf, saleOrderOf } from "../
 import { buildTransferRequest, transferOf } from "../integrations/tpi-transfer.mjs";
 import { readPledging } from "../integrations/tpi-pledging.mjs";
 import { keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { announceSale } from "../integrations/portal-events.mjs";
 import { closeOpenRound, logPushback, PUSHBACK_TYPES } from "../integrations/sap/pushback-log.mjs";
 import { openRound, withdrawReturn } from "../integrations/sap/returns.mjs";
@@ -60,7 +60,7 @@ import { openRound, withdrawReturn } from "../integrations/sap/returns.mjs";
 const text = (v) => String(v ?? "").trim();
 const unpad = (v) => text(v).replace(/^0+(?=\d)/, "");
 const allowed = (key, user, words) => {
-  if (!permissions[key].includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: ${words}`, 403);
+  if (!can(user, key)) throw new DomainError(`You are signed in as ${roleLabel(user)}: ${words}`, 403);
 };
 const service = () => sapService("lasSale");
 

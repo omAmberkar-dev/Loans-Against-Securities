@@ -19,6 +19,7 @@ import {
   today,
   localStamp,
 } from "../validation.mjs";
+import { can } from "../authorizations.mjs";
 import { audit } from "../ledger.mjs";
 import { feesOf, feesWithin } from "../fees.mjs";
 import { valuation } from "../valuation.mjs";
@@ -433,7 +434,7 @@ export const applicationCommands = {
     if (pre?.agreementOffer) {
       check(b.approve === true && p.stage === 30, "Only an application at sanction approval can be approved by the checker.");
       check(!p.returned, "This application was returned to the maker. The maker must resubmit it first.");
-      check(["checker", "admin"].includes(u.role), "Sanction requires a checker.");
+      check(can(u, "proposalApprove"), "Sanction requires a checker.");
       own(u, p);
       check(p.sanction <= collateralCover(s, p, false), "Sanction exceeds eligible collateral value.");
       p.stage = AGREEMENT_STAGE;
@@ -447,7 +448,7 @@ export const applicationCommands = {
        (sanction-pipeline.mjs) approves it in the name of the checker who approved it. */
     if (p.stage === AGREEMENT_STAGE) {
       check(b.approve === true && p.sancStage === SANC_STAGE.pledged, "The facility is created only once the customer has signed the agreement and TPI has pledged the collateral.");
-      check(["checker", "admin"].includes(u.role), "Sanction requires a checker.");
+      check(can(u, "proposalApprove"), "Sanction requires a checker.");
       own(u, p);
       check(pre?.facility?.number, "SAP did not return a facility number, so the sanction was not approved.");
       p.approvedBy = u.username;
@@ -482,7 +483,7 @@ export const applicationCommands = {
     );
     if (p.stage === 30 || approving) {
       check(
-        ["checker", "admin"].includes(u.role),
+        can(u, "proposalApprove"),
         "Sanction requires a checker.",
       );
       own(u, p);
@@ -521,7 +522,7 @@ export const applicationCommands = {
         );
     } else
       check(
-        ["maker", "admin"].includes(u.role),
+        can(u, "proposalSubmit"),
         "This stage requires a maker.",
       );
     if ([10, 20].includes(p.stage) && !approving) {
@@ -557,10 +558,10 @@ export const applicationCommands = {
   proposalReject(s, u, b) {
     const p = find(s.proposals, b.id);
     if (p.stage === 30) {
-      check(["checker", "admin"].includes(u.role), "Only the checker can reject an application at sanction approval.");
+      check(can(u, "proposalApprove"), "Only the checker can reject an application at sanction approval.");
       own(u, p);
     } else {
-      check([10, 20].includes(p.stage) && ["maker", "admin"].includes(u.role), "The maker rejects an application before it goes to the checker.");
+      check([10, 20].includes(p.stage) && can(u, "proposalSubmit"), "The maker rejects an application before it goes to the checker.");
     }
     check(!p.returned, "Only applications pending approval can be rejected.");
     check(
@@ -579,7 +580,7 @@ export const applicationCommands = {
      until the maker resubmits it. */
   proposalReverse(s, u, b) {
     const p = find(s.proposals, b.id);
-    check(["checker", "admin"].includes(u.role), "Only the checker can return an application to the maker.");
+    check(can(u, "proposalApprove"), "Only the checker can return an application to the maker.");
     own(u, p);
     check(
       p.stage === 30 && !p.returned,

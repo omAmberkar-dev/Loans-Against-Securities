@@ -19,7 +19,7 @@ import { announceCommand } from "../integrations/portal-events.mjs";
 import { loanPaidNotice } from "../integrations/event-notices.mjs";
 import { tellCustomer } from "../integrations/portal-tell.mjs";
 import { assertLoanNotWithCustomer } from "../integrations/portal-loan-guard.mjs";
-import { DomainError, command } from "../services/index.mjs";
+import { DomainError, can, command } from "../services/index.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { invalidateWorkspace } from "../workspace/workspace-cache.mjs";
 import { markSentToChecker } from "../services/sent-to-checker.mjs";
@@ -109,9 +109,9 @@ function refusal(s, b, u) {
     // SAP holds only the checker's sanction approval of a pending application (Status 01 → 02). The maker's
     // send to the checker (10 or 20 → 30) is local; the checker's Approve is taken at 30 only.
     if (payload.approve === true) {
-      if (!["checker", "admin"].includes(u.role) || (p && p.stage !== 30))
+      if (!can(u, "proposalApprove") || (p && p.stage !== 30))
         return "The checker approves an application at sanction approval (stage 30) only.";
-    } else if (!["maker", "admin"].includes(u.role) || (p && ![10, 20].includes(p.stage))) {
+    } else if (!can(u, "proposalSubmit") || (p && ![10, 20].includes(p.stage))) {
       return "Only the maker can send an application to the checker, from Application created or Credit assessment.";
     }
   }

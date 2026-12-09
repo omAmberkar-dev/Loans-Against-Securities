@@ -17,13 +17,13 @@
 import { sendJson } from "../http/response.mjs";
 import { monitoringView, runCollateralMonitoring } from "../integrations/collateral-monitor.mjs";
 import { EXPOSURE_NOTE, eventView } from "../services/collateral-monitoring.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 
-const allowed = (key, user) => permissions[key].includes(user?.role);
+const allowed = (key, user) => can(user, key);
 
 /* GET /api/collateral-monitoring */
 export async function getCollateralMonitoring({ res, user }, deps = {}) {
-  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral shortfall monitoring.`, 403);
+  if (!allowed("collateralMonitorView", user)) throw new DomainError(`You are signed in as ${roleLabel(user)}, which cannot see collateral shortfall monitoring.`, 403);
   const view = await monitoringView(deps.store ? { store: deps.store } : {});
   const fullEmail = allowed("collateralMonitorEmails", user);
   return sendJson(res, 200, {
@@ -37,7 +37,7 @@ export async function getCollateralMonitoring({ res, user }, deps = {}) {
 
 /* POST /api/collateral-monitoring/run */
 export async function postCollateralMonitoringRun({ res, user }) {
-  if (!allowed("collateralMonitorRun", user)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker runs collateral shortfall monitoring.`, 403);
+  if (!allowed("collateralMonitorRun", user)) throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a checker runs collateral shortfall monitoring.`, 403);
   const r = await runCollateralMonitoring({ trigger: "manual", by: user.username, force: true });
   const { results, ...run } = r.run;
   return sendJson(res, 200, { ok: true, run });

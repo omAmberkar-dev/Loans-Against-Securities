@@ -460,6 +460,15 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasuser_o4/srvd_a2x/sap/zfs_sd_lasuser/0001",
       "description": "ZFS_SD_LASUSER (OData V4, 2026-12-09) - LAS users for role-based sign-in (docs/abap/ZFS_LAS_WEB_USR-users.md). Backend only: rows carry the password salt and hash"
     },
+    "lasRole": {
+      "table": "LasRole (ZFS_LAS_ROLE), LasRoleAuth (ZFS_LAS_RL_AUTH), LasRoleComp (ZFS_LAS_RL_COMP), LasUserRole (ZFS_LAS_USR_ROLE)",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasrole_o4/srvd_a2x/sap/zfs_sd_lasrole/0001",
+      "description": "ZFS_SD_LASROLE (OData V4, 2026-12-09) - LAS roles, their area x activity grants, composite roles and user assignments (docs/ROLE-BASED-USERS.md). Backend only"
+    },
     "lasReq": {
       "table": "LasClosureRequest, LasLoanOrigin, LasLoanOriginLine, LasPushbackRound, LasPushbackItem, LasRefundRequest, LasRefundLine, LasRefundFiDoc",
       "kind": "odata",
