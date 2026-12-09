@@ -32,8 +32,8 @@ A facility is offered closure when it is **Active** and has, in SAP now (`servic
 | no excess | no approved receipt balance (T007 ZbAmt) held on its TRM deals or sanction. A customer-level receipt is not counted |
 
 A facility with no drawdowns at all (an approved sanction never drawn) can be closed. Penal (DPD)
-charges are **not** in the check: they are worked out for the DPD report and never posted as a flow, so
-no receipt could clear them. The business is to say how they are settled before closure.
+charges are posted as flow 1430 when Approve Finance posts the dues (2026-12-10), so a posted 1430 is a due
+like any other in the check; one calculated but not yet posted is still not in it.
 
 The check runs when the facility's popup opens (`GET /api/closure/check?id=`, for the button), again
 inside **Initiate** (SAP is the judge, not the screen), and again at the checker's **Approve** (a charge or
@@ -144,6 +144,12 @@ simulation mode).
 | Commands `closureInitiate` (maker), `closureDecide` (checker, not the maker) | `services/commands/closure.mjs`, `integrations/sap/customer.mjs`, `controllers/command.controller.mjs` |
 | Closures in the workspace; stage 85 Closing / 90 Closed | `workspace/sap-workspace.mjs` |
 | Screens: the Loan Closure tab, the maker's button, the checker's buttons, the final documents | `src/modals/details/ClosureSection.jsx`, `src/utils/closure.js`, `src/pages/closure/closureDocuments.js` |
+
+**Which T008 rows count as settled** (human, 2026-12-10; `ALLOCATED_FLOWS_FILTER` in `sap-workspace.mjs`): by
+flow type. A receipt flow (1108 prepayment, 1110) is checked on its assignment `Zuonr` (`LASPP` + the
+Prepayment No.; SAP leaves its `ZrecNo` at 0, and `ZrecNo` holds 8 characters, too few for the Prepayment No.);
+every other flow on `ZrecNo`, the receipt that paid it. The loan's principal takes the 1108 amount off, so a
+fully prepaid deal shows no principal and its facility can be listed for closure.
 
 A facility's **Closing** stage (85, from an approved, unfinished closure) takes it out of every job that
 acts on stage 80 (collateral monitoring, margin, EOD accrual, invoicing, valuation) without touching them.

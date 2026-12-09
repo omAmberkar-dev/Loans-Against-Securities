@@ -1030,7 +1030,7 @@ function InvoiceTable({
       case "documents":
         return docsText(r) || "—";
       case "invoiced":
-        if (r.penalLine) return <span className="inv-pill pending">Calculated, not posted</span>;
+        if (r.penalLine) return <span className="inv-pill pending">Posts with the dues</span>;
         return (
           <span
             className={
@@ -1342,7 +1342,7 @@ export function DetailModal({ rows, invoiced, onClose }) {
         </div>
         {penalLinesOf(rows).map((p) => (
           <p key={p.key} className="td-muted">
-            Penal charges · Drawdown {dash(p.drawdownNo)} · Disb {p.disbursements.join(", ")} · <b>{num(p.amount)}</b> (calculated, not posted)
+            Penal charges · Drawdown {dash(p.drawdownNo)} · Disb {p.disbursements.join(", ")} · <b>{num(p.amount)}</b> (posts to SAP with the dues)
           </p>
         ))}
         <h3 className="modal-table-heading">Tax, Calculation and Posting</h3>
@@ -1493,7 +1493,7 @@ export function PostModal({ batches, onCancel, onDone }) {
             [
               "Amount",
               num(postingTotalOf(batches.flatMap((b) => b.rows))),
-              "with GST, penal not posted",
+              "with GST, penal posts with it",
               "blue",
             ],
             ["Disbursements", batches.length, "one TBB1 run each"],
@@ -1592,7 +1592,7 @@ export function PostModal({ batches, onCancel, onDone }) {
               </table>
               {c.state === "ok" && Number(c.penal?.total) > 0 && (
                 <p className="panel-note">
-                  Penal charges {num(c.penal.total)} are calculated up to {date(c.penal.asOf)} and shown on the bill, not posted to SAP. Bill total
+                  Penal charges {num(c.penal.total)} are calculated up to {date(c.penal.asOf)} and posted to SAP as flow 1430 with these dues when you post. Bill total
                   including penal: {num(postingTotalOf(b.rows) + Number(c.penal.total))}.
                 </p>
               )}

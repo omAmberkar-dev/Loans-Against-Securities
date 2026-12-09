@@ -47,7 +47,7 @@ import {
 } from "../integrations/sap/loan-sanction.mjs";
 import { lasSancService, readBusinessPartners } from "../integrations/sap/lookups.mjs";
 import { ALLOCATION_HISTORY_SET, ALLOCATION_SET, flowBalance, flowRemaining } from "../integrations/sap/allocation.mjs";
-import { DUES_FLOWS, INTEREST_FLOW } from "../integrations/sap/invoice-report.mjs";
+import { DUES_FLOWS, INTEREST_FLOW, RECIEPT_FLOWS } from "../integrations/sap/invoice-report.mjs";
 import { readReceiptRows, receiptFromSap } from "../integrations/sap/receipt.mjs";
 import { BELONGS_TO, feeFromSap, readFeeRows } from "../integrations/sap/fee-register.mjs";
 import { readAll, readCollateralMaster } from "../integrations/sap/security-class.mjs";
@@ -208,6 +208,15 @@ export function drawdownFromSap(d, proposals, { repaymentTypeProperty = "", repa
   };
 }
 
+/*
+ * Which T008 rows the workspace (and so Loan Closure) reads as settled (human, 2026-12-10): a receipt flow
+ * (1108 prepayment, 1110) is marked by its assignment Zuonr (LASPP + the Prepayment No.: SAP leaves its
+ * ZrecNo at 0, and ZrecNo holds 8 characters, too few for the Prepayment No.); every other flow by the
+ * receipt that paid it, ZrecNo.
+ */
+const receiptFlowIs = RECIEPT_FLOWS.map((f) => `Zflow eq '${f}'`).join(" or ");
+export const ALLOCATED_FLOWS_FILTER = `(ZrecNo ne '0' and not (${receiptFlowIs})) or (Zuonr ne '' and (${receiptFlowIs}))`;
+
 /* The principal flows of SAP's dues (T008): every due flow but interest. */
 const PRINCIPAL_FLOWS = DUES_FLOWS.filter((f) => f !== INTEREST_FLOW);
 
@@ -225,10 +234,12 @@ export const loansFromDrawdowns = (requests, dues = []) =>
     .map((r) => {
       const deal = unpadded(r.sapInstrument?.number),
         code = r.sapInstrument?.companyCode || "";
+      const ofDeal = (d) => d.disbursementNo === deal && (!code || !d.companyCode || d.companyCode === code);
+      // A principal due is repaid by what its receipts paid (flow amount less what remains); a receipt flow (1108 prepayment,
+      // 1110) is itself the money repaid, so its whole amount counts, with or without a T008 allocation.
       const repaid = deal
-        ? dues
-            .filter((d) => d.disbursementNo === deal && PRINCIPAL_FLOWS.includes(d.flowType) && (!code || !d.companyCode || d.companyCode === code))
-            .reduce((a, d) => a + Math.max(0, d.flowAmount - d.remaining), 0)
+        ? dues.filter((d) => ofDeal(d) && PRINCIPAL_FLOWS.includes(d.flowType)).reduce((a, d) => a + Math.max(0, d.flowAmount - d.remaining), 0) +
+          dues.filter((d) => ofDeal(d) && RECIEPT_FLOWS.includes(d.flowType)).reduce((a, d) => a + Math.max(0, d.flowAmount), 0)
         : 0;
       return { r, principal: round(Math.max(0, r.amount - repaid)) };
     })
@@ -395,7 +406,7 @@ async function loadWorkspaceFromSap() {
       // Only the receipts' allocation lines: without them the receipts still show.
       // The flows a receipt was allocated to (ZrecNo set). Not ZaAmt: SAP refuses an amount in
       // a filter without its currency, and Zcurr is blank on every row.
-      (async () => readAll(sapService("lasAllocation"), ALLOCATION_SET, `$filter=${encodeURIComponent("ZrecNo ne '0'")}`, "allocation list"))().catch((e) => {
+      (async () => readAll(sapService("lasAllocation"), ALLOCATION_SET, `$filter=${encodeURIComponent(ALLOCATED_FLOWS_FILTER)}`, "allocation list"))().catch((e) => {
         console.error(`SAP_ALLOCATION_READ_FAILED ${e.message}`);
         return [];
       }),

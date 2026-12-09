@@ -178,7 +178,7 @@ export async function getPrepaymentBook({ res, url }) {
     // asOf: the Prepayment Date, the dues a receipt's balance is kept for (today when none).
     // includeFuture=1: the Refund page also lists approved receipts dated after asOf (the Prepayment page does not).
     { companyCode: url.searchParams.get("companyCode"), asOf: url.searchParams.get("asOf"), includeFuture: url.searchParams.get("includeFuture") === "1" },
-    { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay") },
+    { allocation: sapService("lasAllocation"), master: sapService("trmMaster"), request: sapService("lasPrepay"), flows: optionalSapService("trmFlowPost") },
   );
   // The receipts' SAP keys and the dues queue stay on the server.
   const bare = ({ sapKey, sapKeys, ...r }) => r;

@@ -762,6 +762,8 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
       allocation: sapService("lasAllocation", configPath),
       master: sapService("trmMaster", configPath),
       request: sapService("lasPrepay", configPath),
+      // SAP's TRM flows: which open dues are invoiced (prepayment.mjs overdue).
+      flows: optionalSapService("trmFlowPost", configPath),
       ...(action === "prepaymentApprove" && {
         dealItem: sapService("trmDealItem", configPath),
         receipt: sapService("lasReceipt", configPath),

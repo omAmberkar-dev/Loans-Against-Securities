@@ -53,8 +53,9 @@ const cents = (v) => Math.round(Math.abs(Number(v) || 0) * 100);
 
 /* The prototype's Dues flows (c_dues_flow): repayment, annuity, final repayment, interest. */
 /* + 1130, Installment's instalment repayment (condition 1130, human 2026-11-09). */
-export const DUES_FLOWS = ["1110", "1130", "1140", "1120", "1200"];
+export const DUES_FLOWS = ["1130", "1140", "1120", "1200"];
 export const INTEREST_FLOW = "1200";
+export const RECIEPT_FLOWS = ["1110", "1108"];
 /* FinTransFlowPostingStatus of a posted flow (VTBFHAPO-SBEWEBE '2'). */
 export const POSTED_STATUS = "2";
 /* Every TreasuryFlow field the report uses, FinTransFlowPostingDate left out (see above). */
@@ -467,11 +468,11 @@ const unpostedLines = (lines, posted) => {
 };
 
 /* GET /api/sap/penal-charges: one deal's penal charges as of today, for its Other Flows. `lines` are those not yet posted to SAP (flow 1430, AdditionalFlow). */
-export async function readDealPenal(s, { companyCode, deal }, { master, allocation, flows: flowService }) {
+export async function readDealPenal(s, { companyCode, deal, keyDate }, { master, allocation, flows: flowService }) {
   const types = await readFlowTypes(master);
   const key = noZeros(deal);
   // Always to a month end (this month's), as the invoice.
-  const penal = await addPenal([{ kind: "Due", disbursementNo: key }], { s, types, allocation, companyCode, keyDate: monthEndOf(istToday()) });
+  const penal = await addPenal([{ kind: "Due", disbursementNo: key }], { s, types, allocation, companyCode, keyDate: monthEndOf(/^\d{4}-\d{2}-\d{2}$/.test(String(keyDate || "")) ? keyDate : istToday()) });
   const info = penal.deals[key] || { available: false, reason: "Deal not found." };
   let lines = info.lines;
   let posted = 0;
@@ -497,10 +498,21 @@ export async function postDealPenal(s, body = {}, services) {
   if (busy.has(key)) throw new DomainError("A penal posting for this deal is already running.", 409);
   busy.add(key);
   try {
-    const penal = await readDealPenal(s, { companyCode, deal }, services);
+    return await postPenalLines(s, body, services);
+  } finally {
+    busy.delete(key);
+  }
+}
+
+/* The posting itself, for a caller that already holds the deal's busy mark (the invoice posting does). `limit` leaves out lines dated after it. */
+async function postPenalLines(s, body, services, limit = "") {
+  const companyCode = text(body.companyCode),
+    deal = unpadded(body.deal);
+  {
+    const penal = await readDealPenal(s, { companyCode, deal, keyDate: body.keyDate }, services);
     if (penal.error) throw new DomainError(penal.error, 502);
     if (!penal.available) throw new DomainError(penal.reason || "The penal charges could not be worked out for this deal.", 422);
-    const lines = penal.lines || [];
+    const lines = (penal.lines || []).filter((l) => !limit || l.to <= limit);
     const testRun = body.testRun !== false;
     const result = { companyCode, deal, testRun, asOf: penal.asOf, alreadyInSap: penal.postedToSap || 0, toPost: lines, posted: [] };
     if (testRun || !lines.length) return result;
@@ -513,8 +525,6 @@ export async function postDealPenal(s, body = {}, services) {
       result.posted.push({ date: l.to, amount: l.amount });
     }
     return result;
-  } finally {
-    busy.delete(key);
   }
 }
 
@@ -533,7 +543,7 @@ const busy = new Set();
  * unposted flows due up to the date (`alsoDue`), which TBB1 may post with them, money paid
  * out included.
  */
-export async function postInvoiceFlows(s, body = {}, { flows: flowService, master, allocation, register }) {
+export async function postInvoiceFlows(s, body = {}, { flows: flowService, master, allocation, register, dealItem }) {
   const companyCode = text(body.companyCode),
     deal = unpadded(body.deal),
     dueDate = text(body.dueDate);
@@ -553,6 +563,14 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
   if (!testRun && busy.has(key)) throw new DomainError(`Deal ${deal} is already being posted in SAP. Wait for it to finish.`, 409);
   if (!testRun) busy.add(key);
   try {
+    // A real posting first writes the deal's penal charges (flow 1430, month by month up to the posting date's month end, those dated by the
+    // posting date) as AdditionalFlows, so they are unposted flows due by the date: TBB1 then posts them with the dues, and they are invoiced.
+    // SAP's own 1430 rows are read first and never posted twice. A refusal stops here, before any due is posted.
+    let penalPosted = [];
+    if (!testRun && dealItem) {
+      const done = await postPenalLines(s, { companyCode, deal, testRun: false, keyDate: dueDate }, { flows: flowService, master, allocation, dealItem }, dueDate);
+      penalPosted = done.posted;
+    }
     const [raw, types] = await Promise.all([readDealsFlows(flowService, companyCode, [deal]), readFlowTypes(master)]);
     const live = latestActivity(raw);
     const byId = new Map(live.map((f) => [treasuryFlowId(f), f]));
@@ -629,6 +647,7 @@ export async function postInvoiceFlows(s, body = {}, { flows: flowService, maste
       documents: result.documents,
       ...(invoiceRegister && { invoiceRegister }),
       ...(penal && { penal }),
+      penalPosted,
     };
   } finally {
     if (!testRun) busy.delete(key);

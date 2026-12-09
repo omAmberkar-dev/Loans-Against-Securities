@@ -16,11 +16,11 @@
  *                 on one of its TRM deals, or on its sanction with no deal. A customer-level
  *                 receipt (neither) is never counted: it may belong to another facility.
  *
- * Penal (DPD) charges are not in the check: they are worked out for the DPD report and never posted
- * as a flow, so no receipt could clear them and they would block a closure for good. Left to the
- * business to say how they are settled before closure.
+ * Penal (DPD) charges are posted as flow 1430 with the dues at Approve Finance (2026-12-10): a posted
+ * 1430 is a due like any other here; a calculated, unposted one is not in the check.
  *
- *   closureCheck({ proposal, dues, receipts, deals, loans, categoryOf, today })
+ *   closureCheck({ proposal, dues, receipts, deals, loans, categoryOf, receiptFlows, today })
+ *     receiptFlows  the flow types that are receipts, not dues (invoice-report RECIEPT_FLOWS): left out of the dues
  *     dues      T008 rows as allocationFromSap maps them (flowAmount, remaining, dueDate, payDate ...)
  *     deals     the facility's TRM deal numbers
  *     loans     the facility's loans (workspace s.loans): { principal }
@@ -30,7 +30,7 @@ const unpadded = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
 const paise = (v) => Math.round(Number(v || 0) * 100);
 const PAID_OUT_CATEGORY = "10";
 
-export function closureCheck({ proposal: p, dues = [], receipts = [], deals = [], loans = [], categoryOf = () => "", today }) {
+export function closureCheck({ proposal: p, dues = [], receipts = [], deals = [], loans = [], categoryOf = () => "", receiptFlows = [], today }) {
   const sanction = unpadded(p?.sanctionNo);
   const mine = new Set(deals.map(unpadded).filter(Boolean));
   const company = String(p?.companyCode ?? "").trim();
@@ -38,7 +38,8 @@ export function closureCheck({ proposal: p, dues = [], receipts = [], deals = []
     (!company || !d.companyCode || d.companyCode === company) &&
     ((sanction && unpadded(d.sanctionNo) === sanction) || mine.has(unpadded(d.disbursementNo)));
 
-  const open = dues.filter((d) => ofFacility(d) && categoryOf(d.flowType) !== PAID_OUT_CATEGORY && paise(d.remaining) > 0);
+  // A receipt flow (1108, 1110) is the customer's payment, not a due: it never blocks closure; the principal it repaid is taken off the loan (loansFromDrawdowns).
+  const open = dues.filter((d) => ofFacility(d) && categoryOf(d.flowType) !== PAID_OUT_CATEGORY && !receiptFlows.includes(d.flowType) && paise(d.remaining) > 0);
   const dayOf = (d) => String(d.dueDate || d.payDate || "").slice(0, 10);
   const due = open.filter((d) => !dayOf(d) || dayOf(d) <= today);
   const ahead = open.filter((d) => dayOf(d) && dayOf(d) > today);

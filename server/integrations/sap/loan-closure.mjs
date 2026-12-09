@@ -20,26 +20,44 @@
  * numbers the row, so a request that got no answer is read back before another is sent.
  */
 import { DomainError } from "../../services/index.mjs";
-import { CLOSURE_CODE, DECISION_CODE, checkClear, checkDecision, checkInitiate, checkResubmit, closureFromSap } from "../../services/closure.mjs";
+import {
+  CLOSURE_CODE,
+  DECISION_CODE,
+  checkClear,
+  checkDecision,
+  checkInitiate,
+  checkResubmit,
+  closureFromSap,
+} from "../../services/closure.mjs";
 import { closureCheck } from "../../services/closure-check.mjs";
 import { closureCandidates, readyRows } from "../../services/closure-ready.mjs";
 import { today } from "../../services/validation.mjs";
 import { ALLOCATION_SET, readFlowTypes } from "./allocation.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
+import { RECIEPT_FLOWS } from "./invoice-report.mjs"; // used only inside functions: invoice-report reaches this module through an import cycle
 import { readAll } from "./security-class.mjs";
 
 export const CLOSURE_SET = "LasClosure";
 const text = (v) => String(v ?? "").trim();
 const quote = (v) => String(v ?? "").replace(/'/g, "''");
 const unpadded = (n) => text(n).replace(/^0+(?=\d)/, "");
-const utcStamp = (at = new Date()) => ({ date: at.toISOString().slice(0, 10), time: at.toISOString().slice(11, 19) });
+const utcStamp = (at = new Date()) => ({
+  date: at.toISOString().slice(0, 10),
+  time: at.toISOString().slice(11, 19),
+});
 const sapUser = (username) => text(username).slice(0, 12);
 
-export const closurePath = (k) => `${CLOSURE_SET}(Zbukrs='${quote(k.Zbukrs)}',ZclosureNo='${quote(k.ZclosureNo)}')`;
+export const closurePath = (k) =>
+  `${CLOSURE_SET}(Zbukrs='${quote(k.Zbukrs)}',ZclosureNo='${quote(k.ZclosureNo)}')`;
 
 /* Every closure SAP holds, with its lines, as the screens read them. */
 export async function readClosures(service, stamp) {
-  const rows = await readAll(service, CLOSURE_SET, `$expand=${encodeURIComponent("_Lines")}`, "closure list");
+  const rows = await readAll(
+    service,
+    CLOSURE_SET,
+    `$expand=${encodeURIComponent("_Lines")}`,
+    "closure list",
+  );
   return rows.map((r) => closureFromSap(r, stamp));
 }
 
@@ -50,15 +68,25 @@ export async function readClosures(service, stamp) {
  * a failed read fails the check.
  */
 export async function readFacilityCheck(s, p, { allocation, master }) {
-  const [dues, types] = await Promise.all([readCompanyDues(allocation, p.companyCode), readFlowTypes(master)]);
+  const [dues, types] = await Promise.all([
+    readCompanyDues(allocation, p.companyCode),
+    readFlowTypes(master),
+  ]);
   return facilityCheck(s, p, dues, types, today());
 }
 
 /* A company code's dues (T008) as the screens read them. Imported when called: sap-workspace.mjs
    imports this module (readClosures), so not at the top. */
 async function readCompanyDues(allocation, companyCode) {
-  const { allocationFromSap } = await import("../../workspace/sap-workspace.mjs");
-  const rows = await readAll(allocation, ALLOCATION_SET, `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`, "dues");
+  const { allocationFromSap } = await import(
+    "../../workspace/sap-workspace.mjs"
+  );
+  const rows = await readAll(
+    allocation,
+    ALLOCATION_SET,
+    `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`,
+    "dues",
+  );
   return rows.map(allocationFromSap);
 }
 
@@ -72,6 +100,7 @@ function facilityCheck(s, p, dues, types, asOf) {
     deals: loans.map((l) => l.sapTransaction),
     loans,
     categoryOf: (flowType) => types.get(flowType)?.category || "",
+    receiptFlows: RECIEPT_FLOWS,
     today: asOf,
   });
 }
@@ -83,12 +112,27 @@ function facilityCheck(s, p, dues, types, asOf) {
  * list: a facility whose dues are unknown is never listed as clear.
  */
 export async function readClosureReady(s, { allocation, master, keyDate }) {
-  const candidates = closureCandidates({ proposals: s.proposals, loans: s.loans, closures: s.closures, keyDate });
+  const candidates = closureCandidates({
+    proposals: s.proposals,
+    loans: s.loans,
+    closures: s.closures,
+    keyDate,
+  });
   if (!candidates.length) return { keyDate, rows: [] };
   const codes = [...new Set(candidates.map(({ p }) => p.companyCode))];
-  const [types, ...perCode] = await Promise.all([readFlowTypes(master), ...codes.map((c) => readCompanyDues(allocation, c))]);
+  const [types, ...perCode] = await Promise.all([
+    readFlowTypes(master),
+    ...codes.map((c) => readCompanyDues(allocation, c)),
+  ]);
   const duesOf = new Map(codes.map((c, i) => [c, perCode[i]]));
-  return { keyDate, rows: readyRows(candidates, (p) => facilityCheck(s, p, duesOf.get(p.companyCode), types, keyDate), keyDate) };
+  return {
+    keyDate,
+    rows: readyRows(
+      candidates,
+      (p) => facilityCheck(s, p, duesOf.get(p.companyCode), types, keyDate),
+      keyDate,
+    ),
+  };
 }
 
 /* The maker's Initiate: refused with the reason, or the facility's closure row made in SAP as pending
@@ -128,17 +172,34 @@ export async function initiateClosure(s, u, b, { service, check }) {
     );
   const closureNo = text(res.body?.ZclosureNo);
   if ((res.status !== 201 && res.status !== 200) || !closureNo)
-    throw new DomainError(`Closure was not started - SAP refused it: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, 502);
-  return { companyCode: p.companyCode, closureNo: unpadded(closureNo), sapClosureNo: closureNo };
+    throw new DomainError(
+      `Closure was not started - SAP refused it: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      502,
+    );
+  return {
+    companyCode: p.companyCode,
+    closureNo: unpadded(closureNo),
+    sapClosureNo: closureNo,
+  };
 }
 
 /* The row as SAP holds it now, with its ETag. */
 async function readRow(service, closure) {
-  const key = { Zbukrs: closure.companyCode, ZclosureNo: closure.sapClosureNo || closure.closureNo.padStart(10, "0") };
+  const key = {
+    Zbukrs: closure.companyCode,
+    ZclosureNo: closure.sapClosureNo || closure.closureNo.padStart(10, "0"),
+  };
   const read = await sapRequest(service, "GET", closurePath(key));
-  if (read.status === 404) throw new DomainError(`Closure ${closure.closureNo} was not found in SAP.`, 404);
+  if (read.status === 404)
+    throw new DomainError(
+      `Closure ${closure.closureNo} was not found in SAP.`,
+      404,
+    );
   if (read.status !== 200)
-    throw new DomainError(`SAP did not return closure ${closure.closureNo}: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`, read.status === 502 ? 503 : 502);
+    throw new DomainError(
+      `SAP did not return closure ${closure.closureNo}: ${odataErrorMessage(read.body, `HTTP ${read.status}.`)}`,
+      read.status === 502 ? 503 : 502,
+    );
   return { key, row: read.body };
 }
 
@@ -149,7 +210,10 @@ export async function decideClosure(s, u, b, { service }) {
   checkDecision(closure, b.decision, u.username, b.reference);
   const { key, row } = await readRow(service, closure);
   if (text(row.Zstatus) !== CLOSURE_CODE.pending)
-    throw new DomainError(`Closure ${closure.closureNo} is no longer pending approval. Refresh the list.`, 409);
+    throw new DomainError(
+      `Closure ${closure.closureNo} is no longer pending approval. Refresh the list.`,
+      409,
+    );
   const stamp = utcStamp();
   const approving = b.decision === "Approve";
   const res = await sapRequest(
@@ -159,7 +223,9 @@ export async function decideClosure(s, u, b, { service }) {
     "",
     {
       Zstatus: DECISION_CODE[b.decision],
-      ...(text(b.reference) && { ZapprRemarks: text(b.reference).slice(0, 200) }),
+      ...(text(b.reference) && {
+        ZapprRemarks: text(b.reference).slice(0, 200),
+      }),
       ...(approving && { ZapprBy: sapUser(u.username), ZapprOn: today() }),
       ChangedBy: sapUser(u.username),
       ChangedDate: stamp.date,
@@ -167,9 +233,16 @@ export async function decideClosure(s, u, b, { service }) {
     },
     { "if-match": row["@odata.etag"] || "*" },
   );
-  if (res.status === 412) throw new DomainError(`Closure ${closure.closureNo} was changed in SAP while you decided. Refresh the list.`, 409);
+  if (res.status === 412)
+    throw new DomainError(
+      `Closure ${closure.closureNo} was changed in SAP while you decided. Refresh the list.`,
+      409,
+    );
   if (res.status < 200 || res.status > 299)
-    throw new DomainError(`SAP did not take the decision on closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+    throw new DomainError(
+      `SAP did not take the decision on closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      res.status === 502 ? 503 : 502,
+    );
   return { closureNo: closure.closureNo, decision: b.decision };
 }
 
@@ -180,23 +253,44 @@ export async function resubmitClosure(s, u, b, { service, check }) {
   checkResubmit(closure, b.reference);
   const owner = s.proposals.find((x) => x.id === closure.proposalId);
   if (owner) {
-    if (!check) throw new DomainError("The facility's dues could not be checked, so the closure was not resubmitted.", 503);
+    if (!check)
+      throw new DomainError(
+        "The facility's dues could not be checked, so the closure was not resubmitted.",
+        503,
+      );
     checkClear(check, "The closure was not resubmitted");
   }
   const { key, row } = await readRow(service, closure);
-  if (text(row.Zstatus) !== CLOSURE_CODE.returned) throw new DomainError(`Closure ${closure.closureNo} is no longer with the maker. Refresh the list.`, 409);
+  if (text(row.Zstatus) !== CLOSURE_CODE.returned)
+    throw new DomainError(
+      `Closure ${closure.closureNo} is no longer with the maker. Refresh the list.`,
+      409,
+    );
   const stamp = utcStamp();
   const res = await sapRequest(
     service,
     "PATCH",
     closurePath(key),
     "",
-    { Zstatus: CLOSURE_CODE.pending, ZinitRemarks: text(b.reference).slice(0, 200), ChangedBy: sapUser(u.username), ChangedDate: stamp.date, ChangedTime: stamp.time },
+    {
+      Zstatus: CLOSURE_CODE.pending,
+      ZinitRemarks: text(b.reference).slice(0, 200),
+      ChangedBy: sapUser(u.username),
+      ChangedDate: stamp.date,
+      ChangedTime: stamp.time,
+    },
     { "if-match": row["@odata.etag"] || "*" },
   );
-  if (res.status === 412) throw new DomainError(`Closure ${closure.closureNo} was changed in SAP meanwhile. Refresh the list.`, 409);
+  if (res.status === 412)
+    throw new DomainError(
+      `Closure ${closure.closureNo} was changed in SAP meanwhile. Refresh the list.`,
+      409,
+    );
   if (res.status < 200 || res.status > 299)
-    throw new DomainError(`SAP did not take the resubmission of closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`, res.status === 502 ? 503 : 502);
+    throw new DomainError(
+      `SAP did not take the resubmission of closure ${closure.closureNo}: ${odataErrorMessage(res.body, `HTTP ${res.status}.`)}`,
+      res.status === 502 ? 503 : 502,
+    );
   return { closureNo: closure.closureNo };
 }
 
@@ -218,16 +312,32 @@ export async function updateClosure(service, closure, fields, by = "LAS") {
     "PATCH",
     closurePath(key),
     "",
-    { ...fields, ChangedBy: sapUser(by), ChangedDate: stamp.date, ChangedTime: stamp.time },
+    {
+      ...fields,
+      ChangedBy: sapUser(by),
+      ChangedDate: stamp.date,
+      ChangedTime: stamp.time,
+    },
     { "if-match": row["@odata.etag"] || "*" },
   );
-  if (res.status === 412) throw new DomainError(`Closure ${closure.closureNo} was changed in SAP by someone else meanwhile.`, 409);
-  if (res.status < 200 || res.status > 299) throw failedWrite(`the update of closure ${closure.closureNo}`, res);
+  if (res.status === 412)
+    throw new DomainError(
+      `Closure ${closure.closureNo} was changed in SAP by someone else meanwhile.`,
+      409,
+    );
+  if (res.status < 200 || res.status > 299)
+    throw failedWrite(`the update of closure ${closure.closureNo}`, res);
 }
 
 /* PATCH one security line of the closure (LasClosureLine, keyed by the row's keys and LineNum). */
 export async function updateClosureLine(service, closure, lineNo, fields) {
   const path = `LasClosureLine(Zbukrs='${quote(closure.companyCode)}',ZclosureNo='${quote(closure.sapClosureNo || closure.closureNo.padStart(10, "0"))}',ZlineNo='${quote(lineNo)}')`;
-  const res = await sapRequest(service, "PATCH", path, "", fields, { "if-match": "*" });
-  if (res.status < 200 || res.status > 299) throw failedWrite(`the update of line ${lineNo} of closure ${closure.closureNo}`, res);
+  const res = await sapRequest(service, "PATCH", path, "", fields, {
+    "if-match": "*",
+  });
+  if (res.status < 200 || res.status > 299)
+    throw failedWrite(
+      `the update of line ${lineNo} of closure ${closure.closureNo}`,
+      res,
+    );
 }

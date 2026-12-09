@@ -381,8 +381,18 @@ export function requestOf(f, ctx, w, user) {
 
 /* A disbursement is offered for prepayment when it has principal ahead, excess to fund it,
    and no request pending. */
+/* The drawdown's open dues of any flow type (principal, interest, fees, penal) on or before the
+   Prepayment Date (human, 2026-12-10: a prepayment is blocked for that drawdown only while any
+   past fee, interest, principal or penal is not cleared). `overdue` is the book's open dues. */
+export const pastDues = (overdue = [], d, keyDate) =>
+  overdue.filter((x) => x.companyCode === d.companyCode && un(x.disbursementNo) === un(d.disbursementNo) && x.balance > 0 && (x.invoiced === true || x.invoiced === null || !keyDate || String(x.dueDate) <= keyDate));
+export const pastDuesMessage = (d, list) =>
+  `Disbursement ${d.disbursementNo} has past dues that are not cleared (${[...new Set(list.map((x) => x.flowName || x.flowType))].join(", ")}); clear them before prepaying.` +
+  (list.some((x) => x.invoiced === null) ? " SAP's invoice status could not be read for some of them." : "");
+
 export function eligible(d, ctx) {
   const { flows, receipts, pending = [], keyDate } = ctx;
+  if (pastDues(ctx.overdue, d, keyDate).length) return false;
   if (pending.some((p) => p.status === "01" && p.companyCode === d.companyCode && un(p.disbursementNo) === un(d.disbursementNo))) return false;
   if (prepayablePrincipal(flows, d, keyDate) <= 0) return false;
   return availableExcess(receipts, d, keyDate, pending) > 0;

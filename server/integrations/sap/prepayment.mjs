@@ -37,6 +37,8 @@ import {
   PRINCIPAL_FLOW_TYPES,
   PREPAYMENT_TYPES,
   eligible,
+  pastDues,
+  pastDuesMessage,
   labelOf,
   outstandingPrincipal,
   paise,
@@ -45,7 +47,7 @@ import {
   requestOf,
   workOut,
 } from "../../services/prepayment.mjs";
-import { ALLOCATION_SET, flowAllocated, flowId, flowKeyOf, flowRemaining, queueFlows, readFlowTypes } from "./allocation.mjs";
+import { ALLOCATION_SET, flowAllocated, flowId, flowKeyOf, flowRemaining, queueFlows, readFlowTypes, withInvoiced } from "./allocation.mjs";
 import { previewAllocation } from "../../services/allocation-queue.mjs";
 import { RECEIPT_STATUS } from "../../services/receipts.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
@@ -276,7 +278,7 @@ export function requestsFromRows(rows, disbursements = [], flows = []) {
 const holding = (r) => ({ ...r, total: r.allocated });
 
 /* Everything the screens and the decisions work on, read from SAP now. */
-export async function readPrepaymentBook(s, { companyCode, asOf, includeFuture = false }, { allocation, master, request }) {
+export async function readPrepaymentBook(s, { companyCode, asOf, includeFuture = false }, { allocation, master, request, flows: trmFlows }) {
   if (!text(companyCode)) throw new DomainError("Select the company code.");
   const where = `$filter=${encodeURIComponent(`Zbukrs eq '${quote(companyCode)}'`)}`;
   const [rows, types, prepays] = await Promise.all([
@@ -341,7 +343,20 @@ export async function readPrepaymentBook(s, { companyCode, asOf, includeFuture =
   const at = /^\d{4}-\d{2}-\d{2}$/.test(text(asOf)) ? text(asOf) : todayIndia();
   // The dues the queue pays, kept to work the receipts out again as of a request's own date.
   const queue = queueFlows(s, rows);
-  return { disbursements, flows, receipts: receiptsOf(s, companyCode, queue, at, { includeFuture }), requests, pending, asOf: at, queue };
+  // Every open due of every flow type (principal, interest, fees, penal), by deal: a prepayment is blocked for a
+  // drawdown while any of them is on or before the Prepayment Date (human, 2026-12-10). Amounts in paise.
+  // A due SAP has invoiced (its TRM flow posted) and that is still unpaid counts as past whatever its date
+  // (human, 2026-12-10: Dec and Jan invoiced, unpaid); `invoiced` is null when the flows could not be read.
+  const overdue = (await withInvoiced(queue.filter((f) => paise(f.remaining) > 0), trmFlows)).map((f) => ({
+    companyCode: f.companyCode,
+    disbursementNo: f.disbursementNo,
+    flowType: f.flowType,
+    flowName: f.flowName,
+    dueDate: f.dueDate,
+    balance: paise(f.remaining),
+    invoiced: f.invoiced, // true / false; null when SAP's flows could not be read (the check then blocks)
+  }));
+  return { disbursements, flows, receipts: receiptsOf(s, companyCode, queue, at, { includeFuture }), requests, pending, asOf: at, queue, overdue };
 }
 
 /* The book with its receipts worked out as of a request's own Prepayment Date. */
@@ -421,7 +436,7 @@ export function buildRequestRow(ctx, w, f, u, at = new Date()) {
 function contextFor(book, companyCode, disbursementNo, keyDate, pending = book.pending) {
   const d = book.disbursements.find((x) => x.disbursementNo === un(disbursementNo));
   if (!d) throw new DomainError(`Disbursement ${disbursementNo} is not an approved disbursement of company code ${companyCode}.`);
-  return { disbursement: d, flows: book.flows, receipts: book.receipts, pending, keyDate: text(keyDate) };
+  return { disbursement: d, flows: book.flows, receipts: book.receipts, pending, overdue: book.overdue, keyDate: text(keyDate) };
 }
 
 /*
@@ -434,6 +449,8 @@ function checkedPrepayment(book, b, pending = book.pending) {
   const d = ctx.disbursement;
   if (pending.some((p) => p.disbursementNo === d.disbursementNo))
     throw new DomainError(`Disbursement ${d.disbursementNo} already has a prepayment awaiting approval.`, 409);
+  const unpaid = pastDues(ctx.overdue, d, ctx.keyDate);
+  if (unpaid.length) throw new DomainError(pastDuesMessage(d, unpaid));
   if (!eligible(d, ctx)) throw new DomainError(`Disbursement ${d.disbursementNo} has no principal left to prepay after the Prepayment Date, or no excess to fund it.`);
   const f = formOf(b);
   const w = workOut(f, ctx);

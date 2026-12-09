@@ -57,6 +57,8 @@ import {
   PREPAYMENT_TYPES,
   customKey,
   eligible,
+  pastDues,
+  pastDuesMessage,
   labelOf,
   outstandingPrincipal,
   prepaymentTypeOf,
@@ -263,6 +265,7 @@ export function Prepayment({ only = "" } = {}) {
       setBook({
         disbursements: r.disbursements || [],
         flows: r.flows || [],
+        overdue: r.overdue || [],
         receipts: r.receipts || [],
         requests: r.requests || [],
         pending: r.pending || [],
@@ -282,6 +285,7 @@ export function Prepayment({ only = "" } = {}) {
     flows: book.flows,
     receipts: book.receipts,
     pending: book.pending,
+    overdue: book.overdue,
     keyDate: f.keyDate,
   };
 
@@ -302,10 +306,16 @@ export function Prepayment({ only = "" } = {}) {
             ...d,
             osPrincipal: outstandingPrincipal(book.flows, d),
           }));
+        // Drawdowns this receipt names that are blocked by an uncleared past due (fee, interest, principal, penal).
+        const blocked = book.disbursements
+          .filter((d) => d.customer === r.customer && recLevel(r, d.sanctionNo, d.disbursementNo) > 0)
+          .map((d) => ({ d, list: pastDues(book.overdue, d, f.keyDate) }))
+          .filter((x) => x.list.length);
         return {
           ...r,
           customerName: r.customerName || choices[0]?.customerName || "",
           choices,
+          blockedWhy: blocked.map((x) => pastDuesMessage(x.d, x.list)).join(" "),
         };
       }),
     [book, f.keyDate],
@@ -819,6 +829,8 @@ export function Prepayment({ only = "" } = {}) {
                       ? "Select the Prepayment Date first."
                       : !(r.remaining > 0)
                         ? "Nothing left to prepay: all of this receipt is kept for its dues on or before the Prepayment Date."
+                      : !r.choices.length && r.blockedWhy
+                        ? r.blockedWhy
                       : !r.choices.length
                         ? "No disbursement this receipt can pay has principal due after the Prepayment Date."
                         : "";
