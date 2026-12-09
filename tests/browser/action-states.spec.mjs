@@ -310,7 +310,7 @@ for (const width of [390, 1366]) {
   });
 }
 
-for (const role of ["maker", "checker", "auditor", "operations"]) {
+for (const role of ["maker", "checker", "checkerL2", "audit"]) {
   for (const width of [390, 1366]) {
     test(`${width}px: every navigation page available to ${role} renders without errors`, async ({ page }) => {
       await page.setViewportSize({ width, height: 1000 });

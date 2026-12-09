@@ -15,7 +15,6 @@ export function customerDetail(workspace) {
     maker,
     modal,
     newProposal,
-    operations,
     run,
   } = workspace;
   let title = "",
@@ -98,32 +97,26 @@ export function customerDetail(workspace) {
           </Button>
         </>
       )}
+      {/* The checker's decision finishes onboarding. In live mode approving creates the customer
+          in SAP, which cannot be undone (the operations approval after it was dropped, 2026-12-09). */}
       {checker && c.status === "In review" && (
-        <Button onClick={() => run("customerApprove", { id: c.id })}>
-          Approve customer
-        </Button>
-      )}
-      {/* The operations gate. In live mode approving here creates the customer in
-          SAP, which cannot be undone, so it is offered only on a verified customer
-          and only to operations (or admin), exactly as the server permits it. */}
-      {operations && c.status === "Verified" && (
         <>
           <Button
             secondary
             onClick={() =>
               form(
                 "Reject customer",
-                "customerOpsReject",
+                "customerReject",
                 [remarks("reason", "Rejection remarks")],
                 {},
                 { id: c.id },
               )
             }
           >
-            Reject for operations
+            Reject customer
           </Button>
-          <Button onClick={() => run("customerOpsApprove", { id: c.id })}>
-            Approve for operations
+          <Button onClick={() => run("customerApprove", { id: c.id })}>
+            Approve customer
           </Button>
         </>
       )}

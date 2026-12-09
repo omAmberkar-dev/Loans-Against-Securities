@@ -78,7 +78,7 @@ test("only a checker decides, never the maker of the request, and a pending requ
   const { s, id } = pending();
   for (const action of ["customerRequestReject", "customerRequestReturn"]) {
     assert.throws(() => command(s, maker, action, { id, reason: "not allowed here", remarks: "not allowed here" }), /role cannot/);
-    assert.throws(() => command(s, { username: "auditor", role: "auditor" }, action, { id, reason: "not allowed here", remarks: "not allowed here" }), /role cannot/);
+    assert.throws(() => command(s, { username: "audit", role: "audit" }, action, { id, reason: "not allowed here", remarks: "not allowed here" }), /role cannot/);
     // An admin who is also the maker of the request is the same person.
     assert.throws(() => command(s, { username: "maker", role: "admin" }, action, { id, reason: "not allowed here", remarks: "not allowed here" }), /different users/);
   }

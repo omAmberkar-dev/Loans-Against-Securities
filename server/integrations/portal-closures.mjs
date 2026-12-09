@@ -286,7 +286,7 @@ export async function createPortalClosure(body) {
     note,
     status: CLOSURE_REQUEST_STATUS.requested,
     requestedAt: now,
-    history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
+    history: [{ at: now, by: "customer portal", role: "customer", action: "Requested by customer", ...(note && { note }) }],
   };
   fresh.requests.unshift(r);
   await storeClosureRequests(fresh);

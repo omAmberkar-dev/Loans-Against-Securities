@@ -657,8 +657,7 @@ test.skip("operations approves and rejects a verified customer from the customer
     },
   );
   const state = seed();
-  // A customer walked to "Verified" by a different maker and checker, so the four-eyes
-  // rule on the operations gate is satisfied.
+  // A customer the maker submitted, decided by a different checker, so the four-eyes rule holds.
   const maker = { username: "maker", role: "maker" };
   const checker = { username: "checker", role: "checker" };
   const created = command(state, maker, "customerCreate", {
@@ -685,11 +684,11 @@ test.skip("operations approves and rejects a verified customer from the customer
       content: Buffer.from("%PDF-1.4 test").toString("base64"),
     });
   command(state, maker, "customerSubmit", { id: created.id });
-  command(state, checker, "customerApprove", { id: created.id });
   const customer = () => state.customers.find((c) => c.id === created.id);
-  assert.equal(customer().status, "Verified");
+  assert.equal(customer().status, "In review");
 
-  const user = { username: "operations", role: "operations" };
+  // The checker's approval finishes onboarding (the operations approval was dropped, 2026-12-09).
+  const user = checker;
   dom.window.fetch = async (url, init) => {
     let data;
     try {
@@ -699,8 +698,8 @@ test.skip("operations approves and rejects a verified customer from the customer
       else if (url === "/api/command") {
         const b = JSON.parse(init.body);
         const next = structuredClone(state);
-        // The business partner SAP creates on an operations approval, as prepareCommand passes it.
-        const pre = b.action === "customerOpsApprove" ? { sapCustomer: "0700000999" } : undefined;
+        // The business partner SAP creates on the checker's approval, as prepareCommand passes it.
+        const pre = b.action === "customerApprove" ? { sapCustomer: "0700000999" } : undefined;
         data = command(next, user, b.action, b.payload, pre);
         Object.assign(state, next);
       } else throw new Error("Unknown API path");
@@ -747,12 +746,12 @@ test.skip("operations approves and rejects a verified customer from the customer
 
   await until(() => doc.querySelector(".sidebar"));
   await openCustomer();
-  assert.ok(button("Approve for operations"), "no operations approval action");
-  assert.ok(button("Reject for operations"), "no operations rejection action");
+  assert.ok(button("Approve customer"), "no approval action");
+  assert.ok(button("Reject customer"), "no rejection action");
 
   // A rejection reason shorter than five characters is refused, and the server's own
   // sentence is what the operator is shown.
-  button("Reject for operations").click();
+  button("Reject customer").click();
   await until(() => doc.querySelector("[role=dialog] form"));
   // The remarks are a multi-line box.
   const reason = doc.querySelector("[role=dialog] form textarea");
@@ -776,7 +775,7 @@ test.skip("operations approves and rejects a verified customer from the customer
   );
   assert.equal(
     customer().status,
-    "Verified",
+    "In review",
     "a refused rejection must not move the customer",
   );
 
@@ -797,18 +796,17 @@ test.skip("operations approves and rejects a verified customer from the customer
   // The remarks are kept on the customer for the maker, with who and when.
   assert.deepEqual(
     [customer().opsRejectionReason, customer().opsRejectedBy],
-    ["documents do not match PAN", "operations"],
+    ["documents do not match PAN", "checker"],
   );
 
-  // Walk it back to Verified and approve it through the modal instead.
+  // Walk it back to review and approve it through the modal instead.
   command(state, maker, "customerDedupe", { id: created.id });
   command(state, maker, "customerSubmit", { id: created.id });
-  command(state, checker, "customerApprove", { id: created.id });
   await until(() => !doc.querySelector("[role=dialog]"));
   await openCustomer();
-  button("Approve for operations").click();
+  button("Approve customer").click();
   await until(() => customer().status === "Ops approved");
-  assert.equal(customer().opsApprovedBy, "operations");
+  assert.equal(customer().verifiedBy, "checker");
   // The business partner SAP created (prepareCommand's answer).
   assert.equal(customer().sapCustomer, "0700000999");
   assert.deepEqual(errors, []);

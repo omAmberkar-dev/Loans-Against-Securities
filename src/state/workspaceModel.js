@@ -8,8 +8,6 @@ export function workspaceModel(workspace) {
   const { data, user } = workspace;
   const maker = ["maker", "admin"].includes(user.role),
     checker = ["checker", "admin"].includes(user.role),
-    // Mirrors permissions.customerOpsApprove / customerOpsReject in server/services/permissions.mjs.
-    operations = ["operations", "admin"].includes(user.role),
     admin = user.role === "admin";
   const customer = (id) => data.customers.find((c) => c.id === id),
     proposal = (id) => data.proposals.find((p) => p.id === id),
@@ -36,5 +34,5 @@ export function workspaceModel(workspace) {
     Object.values(data.valuations).reduce((a, v) => a + v[key], 0);
   const pending = data.requests.filter((r) => r.status === "Pending"),
     openMargins = data.margins.filter((m) => m.status !== "Resolved");
-  return { maker, checker, operations, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, drawableSanctions, total, pending, openMargins };
+  return { maker, checker, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, drawableSanctions, total, pending, openMargins };
 }

@@ -404,8 +404,8 @@ test("customer dedupe, document prerequisites and independent approval", () => {
       content: Buffer.from("%PDF-1.4 test").toString("base64"),
     });
   tx(s, maker, "customerSubmit", { id: r.id });
-  tx(s, checker, "customerApprove", { id: r.id });
-  assert.equal(s.customers.at(-1).status, "Verified");
+  tx(s, checker, "customerApprove", { id: r.id }, { sapCustomer: "0700000999" });
+  assert.equal(s.customers.at(-1).status, "Ops approved");
   assert.equal(snapshot(s).customers.at(-1).documents[0].content, undefined);
 });
 test("close is blocked until all obligations and pledges are cleared", () => {
@@ -429,7 +429,7 @@ test("auditor cannot mutate settings, valuations or financial data", () => {
   const s = seed();
   assert.throws(
     () =>
-      tx(s, { username: "auditor", role: "auditor" }, "eod", { date: today() }),
+      tx(s, { username: "audit", role: "audit" }, "eod", { date: today() }),
     /role/,
   );
   assert.throws(() => tx(s, maker, "settingsSave", s.settings), /role/);

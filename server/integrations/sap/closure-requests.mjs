@@ -76,7 +76,7 @@ export function requestOf(row) {
     note,
     status,
     requestedAt,
-    history: [{ at: requestedAt, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
+    history: [{ at: requestedAt, by: "customer portal", role: "customer", action: "Requested by customer", ...(note && { note }) }],
   };
   if (declined) {
     r.declinedBy = text(row.declined_by_user);

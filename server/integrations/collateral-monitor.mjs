@@ -61,13 +61,14 @@ import { readCustomerDetails } from "./sap/bp-details.mjs";
 import { ALLOCATION_SET, gstTypesOf, readFlowTypes } from "./sap/allocation.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { readAll } from "./sap/security-class.mjs";
+import { SYSTEM_ACTOR } from "../services/actors.mjs";
 
 const configFile = () => process.env.COLLATERAL_MONITOR_CONFIG || new URL("../../config/collateral-monitoring.json", import.meta.url);
 const text = (v) => String(v ?? "").trim();
 const unpadded = (v) => text(v).replace(/^0+(?=\d)/, "");
 const IST_MS = 5.5 * 3600 * 1000;
 const istTime = (ms) => new Date(ms + IST_MS).toISOString().slice(11, 16);
-const SYSTEM = { username: "system" };
+const SYSTEM = SYSTEM_ACTOR;
 export { bookFromSap, bookOfParts, readBook };
 export const RUN_STATUS = { running: "Running", completed: "Completed", partial: "Completed with failures", failed: "Failed", interrupted: "Interrupted" };
 const DONE = new Set([RUN_STATUS.completed, RUN_STATUS.partial]);

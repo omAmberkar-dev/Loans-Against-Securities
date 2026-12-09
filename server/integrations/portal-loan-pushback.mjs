@@ -241,7 +241,7 @@ export async function resubmitPortalLoanApplication(key, body, d = deps) {
       ...previous,
       status: PUSHBACK_STATUS.resubmitted,
       resubmittedAt: at,
-      history: [...(previous.history || []), { at, by: "customer portal", action: "Corrected and resubmitted by customer", round: previous.round }],
+      history: [...(previous.history || []), { at, by: "customer portal", role: "customer", action: "Corrected and resubmitted by customer", round: previous.round }],
     },
   };
   await d.recordOrigin(key, next);
