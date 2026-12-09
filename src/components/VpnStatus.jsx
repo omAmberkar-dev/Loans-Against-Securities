@@ -55,7 +55,7 @@ export function VpnStatus() {
       <span>
         {down.cause === "relay"
           ? `${down.reason} Nothing can be read from or saved to SAP until it is.`
-          : "Could not reach data backend. The screen will refresh once a connnection is established."}
+          : "Could not reach data backend. The screen will refresh once a connection is established."}
       </span>
     </div>
   );
