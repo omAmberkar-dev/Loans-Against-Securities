@@ -60,8 +60,36 @@ export class RelayConnector extends SapConnector {
 
   /* Why a call through the relay never reached SAP, in words the user can act on. */
   unreachable(error) {
-    // TODO(human): map the failure to a sentence (see the Learn by Doing request).
-    return super.unreachable(error);
+    // Never include error.message: Node's text can name the SAP host.
+    // A timeout has no code (http-send.mjs destroys the request with a plain Error), so it is read from the message.
+    if (/timed out/.test(error?.message || "")) return `The SAP local relay (${this.relayUrl}) did not answer in time. Check that the relay and the VPN are up, then try again.`;
+    switch (error?.code) {
+      // The relay answered, but could not reach SAP (send() above: a non-JSON 502/504).
+      case RELAY_UPSTREAM:
+        return "The SAP local relay is running but could not reach SAP. Connect the VPN and try again (if it is connected, SAP itself may be down).";
+      // Nothing listens at SAP_RELAY_URL: the relay is not running, or the port is wrong.
+      case "ECONNREFUSED":
+        return "Connection Refused to Database";
+      // The relay dropped the call midway (closed, crashed or restarted).
+      case "ECONNRESET":
+        return "Connection was reset";
+      case "EPIPE":
+      case "ECONNABORTED":
+        return `The SAP local relay (${this.relayUrl}) dropped the request. Check that sap-relay.exe is still running, then try again.`;
+      // The host in SAP_RELAY_URL does not resolve: a typo in the setting.
+      case "ENOTFOUND":
+      case "EAI_AGAIN":
+        return `The SAP local relay's address (${this.relayUrl}) could not be resolved. Check SAP_RELAY_URL in .env.`;
+      // SAP_RELAY_URL points at another machine that cannot be reached.
+      case "EHOSTUNREACH":
+      case "ENETUNREACH":
+      case "ENETDOWN":
+      case "ETIMEDOUT":
+        return `The SAP local relay (${this.relayUrl}) could not be reached over the network. Check SAP_RELAY_URL in .env and that its machine is on.`;
+      // TLS codes (an https:// relay with a bad certificate) and anything else: the base wording.
+      default:
+        return super.unreachable(error);
+    }
   }
 
   /* One GET of the service's root through the relay, with the login (the relay refuses requests
