@@ -27,7 +27,7 @@ export function applyCors(req, res) {
   if (req.method !== "OPTIONS") return false;
   res.writeHead(204, {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] || "Content-Type, x-las-tab",
+    "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] || "Content-Type, Authorization, X-Bridge-User",
     "Access-Control-Max-Age": "600",
   });
   res.end();

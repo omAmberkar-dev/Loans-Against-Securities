@@ -7,13 +7,15 @@
  * assertConnectionMode). Code run outside the server (the tests, tools/) with it unset gets direct,
  * the only mode that needs nothing else running.
  */
+import { BridgeConnector } from "./bridge-connector.mjs";
 import { DirectConnector } from "./direct-connector.mjs";
 import { RelayConnector } from "./relay-connector.mjs";
 import { BasicEnvCredentials } from "./sap-credentials.mjs";
 
 export { SapConnector } from "./sap-connector.mjs";
 export { SapCredentials, BasicEnvCredentials, MissingCredentialError } from "./sap-credentials.mjs";
-export { DirectConnector, RelayConnector };
+export { BridgeConnector, DirectConnector, RelayConnector };
+export { BRIDGE_PATH, BRIDGE_STATUS_PATH, bridgeHub, BridgeHub } from "./bridge/bridge-hub.mjs";
 
 export const CONNECTION_MODES = Object.freeze(["direct", "bridge", "relay"]);
 /* Settings of the old relay design, ignored now: named at start-up with their replacement. */
@@ -46,7 +48,7 @@ export function connectionModeFrom(env = process.env, { required = false } = {})
 /** Start-up check: the mode (throws when unset or unknown) and warnings for retired settings. */
 export function assertConnectionMode(env = process.env) {
   const mode = connectionModeFrom(env, { required: true });
-  createConnector(mode, { env }); // a bad SAP_RELAY_URL, or a mode not built yet, fails here, not on the first call
+  createConnector(mode, { env }); // a bad SAP_RELAY_URL fails here, not on the first call
   const warnings = Object.entries(RETIRED_SETTINGS)
     .filter(([name]) => normalized(env[name]))
     .map(([name, instead]) => `${name} is no longer read; use ${instead}.`);
@@ -61,7 +63,7 @@ export function createConnector(mode, { env = process.env, credentials = new Bas
     case "relay":
       return new RelayConnector({ credentials, relayUrl: env.SAP_RELAY_URL });
     case "bridge":
-      throw new ConnectionModeError("SAP_CONNECTION_MODE=bridge is not available yet (phase 2 of docs/SAP-CONNECTION-MODES.md). Use direct or relay.");
+      return new BridgeConnector({ credentials });
     default:
       throw new ConnectionModeError(`Unknown SAP connection mode "${mode}".`);
   }

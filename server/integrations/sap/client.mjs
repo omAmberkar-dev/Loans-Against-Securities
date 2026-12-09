@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { createSapClient } from './sap-core.mjs';
-import { connector } from './connectors/index.mjs';
+import { bridgeHub, connector } from './connectors/index.mjs';
 import { DomainError } from '../../services/errors.mjs';
 import { checkedServices, closureSimulationMode } from './registry.mjs';
 import { simulatedRequest } from './closure-sim.mjs';
@@ -79,7 +79,8 @@ export const sapLoginRefused=()=>loginRefused;
    SAP_UNREACHABLE, PORTAL_READ_ONLY or PORTAL_WRITE_REFUSED ('' when none of these). */
 export const PORTAL_READ_ONLY="The customer portal's SAP access is read only: a write was refused and nothing was sent to SAP.";
 const portalReads=new AsyncLocalStorage();
-export const runPortalRead=(fn)=>portalReads.run({failure:''},fn);
+// The portal's calls have no LAS user: with SAP Bridge they ride on the longest-connected bridge (bridge-hub.mjs).
+export const runPortalRead=(fn)=>portalReads.run({failure:''},()=>bridgeHub.runWithoutUser(fn));
 /* The portal's loan application (human, 2026-11-16: "pass the application from the portal to the
    LAS maker as it is, with status 01-Pending"): the same scope, plus POST/PATCH (with the CSRF fetch
    they make) to the loan application's own rows only, ZFS_LAS_WEB_T001 (LasSanction) and its
@@ -87,7 +88,7 @@ export const runPortalRead=(fn)=>portalReads.run({failure:''},fn);
    service. Any other write (another entity set or service, a DELETE, a PUT) is refused, not sent.
    PORTAL_WRITE_REFUSED is the failure it notes. */
 export const PORTAL_WRITE_REFUSED="The customer portal may write only its customer's loan application rows to SAP: this write was refused and nothing was sent to SAP.";
-export const runPortalLoanWrite=(fn)=>portalReads.run({failure:'',loanWrite:true},fn);
+export const runPortalLoanWrite=(fn)=>portalReads.run({failure:'',loanWrite:true},()=>bridgeHub.runWithoutUser(fn));
 const LOAN_WRITE_PATHS=[/^LasSanction$/,/^LasSanction\([^()/]*\)$/,/^LasSanction\([^()/]*\)\/_Collateral$/,/^LasSanctionCollateral\([^()/]*\)$/];
 /* And the customer's drawdown request (human, 2026-11-16; integrations/portal-drawdowns.mjs): its own
    LasDrawdown row (ZFS_SD_LASDRAWDOWN, service lasDrawdown), POST to create it, PATCH to resubmit it. */
@@ -121,7 +122,7 @@ const loanWriteAllowed=(service,method,path)=>{
    LasSanction row (T001: its SancStage and dates, or Status 03 on a decline), POST of a
    LasSanctionDocument row (T015, lasSanctionDoc), the DMS Upload of the signed PDF (lasDms), and the
    DMS deletion flag that undoes an upload whose T015 row SAP refused. Nothing else is sent. */
-export const runPortalAgreementWrite=(fn)=>portalReads.run({failure:'',agreementWrite:true},fn);
+export const runPortalAgreementWrite=(fn)=>portalReads.run({failure:'',agreementWrite:true},()=>bridgeHub.runWithoutUser(fn));
 const agreementWriteAllowed=(service,method,path)=>{
   const p=String(path||'').replace(/^\/+/,'').split('?')[0];
   if(service?.key==='lasSanction')return method==='PATCH'&&/^LasSanction\([^()/]*\)$/.test(p);

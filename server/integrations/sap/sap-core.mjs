@@ -103,7 +103,8 @@ const header = (headers, name) => {
 export function createSapClient(transport, options = {}) {
   const {
     loginMessage = sapLoginMessage,
-    unreachable = (error) => unreachableReason(error) || UNREACHABLE_MESSAGE,
+    // The connector's own words when it has them (connectors/*: relay not running, nobody in SAP Bridge, ...).
+    unreachable = (error) => transport.unreachable?.(error) || unreachableReason(error) || UNREACHABLE_MESSAGE,
     blocked = () => "",
     onStatus = () => {},
     log = (...a) => console.error(...a),

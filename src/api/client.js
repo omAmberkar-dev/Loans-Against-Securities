@@ -7,6 +7,7 @@
  */
 import { httpFailureMessage } from "../utils/messages.js";
 import { apiCredentials, apiReady, apiUrl } from "./base.js";
+import { bridgeHeaders } from "../sap/bridge.js";
 
 /* One call to the API: always the hosted backend (base.js), never the page's own origin. */
 /* The session token, kept for this tab (sessionStorage) and sent as a Bearer header: the hosted API
@@ -32,9 +33,10 @@ export function keepSessionToken(token) {
 export async function apiFetch(path, init = {}) {
   await apiReady;
   const token = stored();
-  const headers = token ? { ...(init.headers || {}), Authorization: `Bearer ${token}` } : init.headers;
+  // SAP Bridge: this browser's bridge email, when one is set (sap/bridge.js); an explicit header is never overridden.
+  const headers = { ...bridgeHeaders(), ...(init.headers || {}), ...(token && { Authorization: `Bearer ${token}` }) };
   try {
-    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, ...(headers && { headers }) });
+    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, headers });
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
     throw new Error("The LAS backend could not be reached (no network, or it does not allow this page's address). Try again shortly.");

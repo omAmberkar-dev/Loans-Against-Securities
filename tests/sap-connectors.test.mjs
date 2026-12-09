@@ -155,7 +155,7 @@ test("mode: the start-up check names the retired settings, and fails on what can
   assert.equal(warnings.length, 2);
   assert.match(warnings.join(" "), /SAP_TRANSPORT is no longer read.*SAP_JOB_RELAY_URL is no longer read/);
   assert.throws(() => assertConnectionMode({ SAP_CONNECTION_MODE: "relay", SAP_RELAY_URL: "localhost:3001/path" }), /SAP_RELAY_URL must be an http\(s\) origin/);
-  assert.throws(() => assertConnectionMode({ SAP_CONNECTION_MODE: "bridge" }), /not available yet/);
+  assert.equal(assertConnectionMode({ SAP_CONNECTION_MODE: "bridge" }).mode, "bridge", "phase 2: bridge starts");
 });
 
 test("mode: connector() follows the environment, one instance per mode and relay address", () => {

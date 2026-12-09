@@ -161,3 +161,32 @@ frontend bundle (`grep` the built `dist/`); every existing SAP test passes.
 
 Step 6, the chip and `X-Bridge-User` (step 7), bridge settings (step 8), bridge tests, App Service move (step 10). Done
 when: Part D of the Bridge guide passes locally (`ws://localhost:<PORT>/bridge/connect`), then on App Service.
+
+#### What phase 2 built (2026-12-09)
+
+| Piece | Where |
+|---|---|
+| The vendored relay (protocol v1), types stripped, untouched | `server/integrations/sap/connectors/bridge/sapBridge.mjs` + `VENDORED.md`; `ws` pinned to `8.22.0` |
+| The hub: one registry, `/bridge/connect`, `/bridge/status`, who a call is for | `connectors/bridge/bridge-hub.mjs` (`BridgeHub`, `bridgeHub`) |
+| The adapter | `connectors/bridge-connector.mjs` (`BridgeConnector`); `createConnector("bridge")` |
+| Each request runs as its `X-Bridge-User` | `server/app.mjs` (`bridgeHub.runRequest`); the portal's calls run with no user (`client.mjs` `runPortal*`) |
+| The WebSocket on the real server | `server/index.mjs` (`bridgeHub.install(server)`, bridge mode only) |
+| The browser: email, header, chip | `src/sap/bridge.js`, `src/api/client.js`, `src/sap/SapBridgeChip.jsx` in `src/layout/Navbar.jsx` |
+| Tests | `tests/sap-bridge.test.mjs` (fake desktop apps), `tests/sap-bridge-browser.test.mjs` |
+
+Who a call goes to: a LAS user's request → the machine its `X-Bridge-User` names (none named: refused, "enter your SAP
+Bridge email"; named but not connected: "connect your machine"); no user (schedulers outside any request, the
+customer portal) → the machine connected longest, as LAS saw it; none connected: refused, and the job tries again at
+its next run.
+
+**Differs from Q3b:** a refused bridge call is status **502** from `sap-core.mjs`, with the bridge's words, not 503.
+128 checks in 52 server files read 502 as "the call never completed" (and answer 503 themselves); a second status from one
+connector would break that contract. The message tells the user what to do.
+
+**Also changed:** `sap-core.mjs` now asks the transport for its own "unreachable" words by default; the closure
+processor no longer crashes the server at start when SAP's password is missing (it logs and stays off); the server
+binds every interface on Azure (`WEBSITE_SITE_NAME`, or `HOST`); `tools/pack-backend.mjs` ships `ws`.
+
+**Not done here (Part D and step 10 need people and Azure):** registering LAS in the SAP Bridge desktop app (Manage apps:
+`ws://localhost:<PORT>/bridge/connect`, allowed host the SAP server) and trying Part D with it; the App Service move and
+retiring the Function App files (`host.json`, `api/function.json`).

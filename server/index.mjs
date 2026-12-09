@@ -21,7 +21,7 @@ import { startAgreementNotices } from "./integrations/portal-agreement-notice.mj
 import { startPortalEvents } from "./integrations/portal-sap-events.mjs";
 import { startClosureProcessor } from "./integrations/closure-processor.mjs";
 import { startSanctionPipeline } from "./integrations/sanction-pipeline.mjs";
-import { assertConnectionMode } from "./integrations/sap/connectors/index.mjs";
+import { BRIDGE_PATH, assertConnectionMode, bridgeHub } from "./integrations/sap/connectors/index.mjs";
 import { sentToCheckerFileStore } from "./integrations/sent-to-checker-store.mjs";
 import { setSentToCheckerStore } from "./services/sent-to-checker.mjs";
 
@@ -42,6 +42,8 @@ try {
 }
 
 const server = http.createServer(handleRequest);
+// SAP Bridge: the desktop app's WebSocket upgrade, on the server itself (it never passes through the API pipeline).
+if (sapMode === "bridge") bridgeHub.install(server);
 // Azure Functions custom handler: the host names the port to listen on (and forwards requests to it).
 const functionsPort = Number(process.env.FUNCTIONS_CUSTOMHANDLER_PORT);
 const listenPort = functionsPort || port;
@@ -50,10 +52,14 @@ if (!functionsPort && portProblem()) {
   console.error(portProblem());
   process.exit(1);
 }
-server.listen(listenPort, "127.0.0.1", () => {
+// This machine only, unless HOST says otherwise; on Azure (WEBSITE_SITE_NAME) every interface, as App Service
+// reaches the app from outside its container (and a Function App's host still finds it on localhost).
+const listenHost = process.env.HOST || (process.env.WEBSITE_SITE_NAME ? "0.0.0.0" : "127.0.0.1");
+server.listen(listenPort, listenHost, () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
   console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
   console.log(`SAP connection: ${sapMode} (SAP_CONNECTION_MODE)`);
+  if (sapMode === "bridge") console.log(`SAP Bridge: desktop apps connect to ws://<this host>:${listenPort}${BRIDGE_PATH} (wss:// when hosted)`);
   // The portal notifications the portal did not take yet, pushed again (portal-outbox.mjs). No SAP call.
   startPortalOutbox();
   startAgreementNotices();

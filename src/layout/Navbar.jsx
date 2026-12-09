@@ -6,6 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Building2, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
+import { SapBridgeChip } from "../sap/SapBridgeChip.jsx";
 import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { switchTheme } from "../utils/themeTransition.js";
@@ -113,6 +114,7 @@ export function Navbar() {
           <Building2 size={15} aria-hidden="true" />
           {data.settings.company}
         </span>
+        <SapBridgeChip />
         <i className="topbar-divider" />
         <button
           aria-label="Refresh workspace"
