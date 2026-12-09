@@ -38,7 +38,7 @@ async function sendEmail(template, to, subject, params, bcc = []) {
   const body = { to: primary, subject, template_name: template, params, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}) };
   let response;
   try {
-    response = await fetch(`${sharedServicesUrl}/api/email/send`, {
+    response = await fetch(`${sharedServicesUrl()}/api/email/send`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

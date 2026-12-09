@@ -1,6 +1,9 @@
 import { sendJson } from "../http/response.mjs";
 import { sapConnection } from "../integrations/sap/connection.mjs";
 import { connectionMode, loadServices, sapLoginRefused } from "../integrations/sap/client.mjs";
+import { urlConfigStatus } from "../integrations/url-config.mjs";
+import { reloadUrlConfig } from "../integrations/sap/url-master.mjs";
+import { DomainError, can } from "../services/index.mjs";
 
 const registryState = () => {
   try {
@@ -28,4 +31,14 @@ export function health({ res }) {
    "VPN is down" banner. The connector in use checks it (integrations/sap/connection.mjs). */
 export async function sapConnectionStatus({ res }) {
   return sendJson(res, 200, await sapConnection());
+}
+
+/* GET /api/sap/url-config: where the addresses come from and what was read (no secret is in the table). */
+export function urlConfigGet({ res }) {
+  return sendJson(res, 200, urlConfigStatus());
+}
+/* POST /api/sap/url-config/reload: Reload addresses. An admin only (settings:maintain, like Settings). */
+export async function urlConfigReload({ res, user }) {
+  if (!can(user, "settingsSave")) throw new DomainError("Only an admin can reload the addresses.", 403);
+  return sendJson(res, 200, await reloadUrlConfig());
 }

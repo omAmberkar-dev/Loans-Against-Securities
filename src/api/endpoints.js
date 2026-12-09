@@ -12,6 +12,9 @@ const MIN = 60 * 1000;
 export const getHealth = () => request("/health");
 /* Whether SAP (behind the VPN) can be reached: { reachable, reason } (server/integrations/sap/connection.mjs). */
 export const getSapConnection = () => request("/sap/connection");
+/* The SAP URL master (addresses the server calls): its status and rows; reloadUrlConfig re-reads SAP (admin only). */
+export const getUrlConfig = () => request("/sap/url-config");
+export const reloadUrlConfig = () => request("/sap/url-config/reload", {});
 export const getCurrentUser = () => request("/me");
 export const signIn = (username, password) =>
   request("/login", { username, password }).then((r) => {

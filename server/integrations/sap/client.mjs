@@ -7,6 +7,7 @@ import { DomainError } from '../../services/errors.mjs';
 import { checkedServices, closureSimulationMode } from './registry.mjs';
 import { simulatedRequest } from './closure-sim.mjs';
 import { invalidateWorkspace } from '../../workspace/workspace-cache.mjs';
+import { URL_MASTER_SERVICE, missingUrlMessage, urlConfigOn, urlRow } from '../url-config.mjs';
 
 /**
  * Reads config/sap-services.json. A malformed registry throws here, at startup: a typo must
@@ -27,11 +28,30 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
     const why=e?.code==='ENOENT'?`the file is missing (${process.env.SAP_SERVICES_CONFIG?'SAP_SERVICES_CONFIG points to a file that does not exist':'config/sap-services.json was not deployed with the server'})`:e?.code?`it cannot be read (${e.code})`:'it is not valid JSON';
     throw new DomainError(`The SAP service registry could not be loaded: ${why}. Deploy config/sap-services.json with the LAS server.`,503);
   }
-  try{return checkedServices(raw,configPath,{simulateClosure:closureSimulationMode(process.env.CLOSURE_SIMULATION),credentials:connector().credentials});}
+  let services;
+  try{services=checkedServices(raw,configPath,{simulateClosure:closureSimulationMode(process.env.CLOSURE_SIMULATION),credentials:connector().credentials});}
   catch(e){
     if(e instanceof DomainError)throw e;
     throw new DomainError(`The SAP service registry (config/sap-services.json) is not valid: ${e.message}`,503);
   }
+  return withSapAddresses(services);
+}
+/* SAP only (human, 2026-12-10; integrations/url-config.mjs): once the server reads its addresses from SAP, each
+   service's address, client, TLS check and timeout are its row of group SAP in ZFS_LAS_WEB_URLM; a service
+   without a row is unavailable, said with its key. The file's "base" is no longer used then, except for
+   lasUrlConfig itself (the bootstrap). Off (tests, scripts): the file as it is. */
+function withSapAddresses(services){
+  if(!urlConfigOn())return services;
+  for(const [key,s] of services){
+    if(key===URL_MASTER_SERVICE||s.simulated)continue;
+    const row=urlRow('SAP',key);
+    if(!row||!/^https?:\/\//i.test(row.url)){s.unavailable=missingUrlMessage('SAP',key);continue;}
+    s.base=row.url;
+    if(row.sapClient)s.client=row.sapClient;
+    s.rejectUnauthorized=row.tlsVerify;
+    if(row.timeoutMs)s.timeoutMs=row.timeoutMs;
+  }
+  return services;
 }
 /* The logic (sessions, CSRF, OData errors, the messages users see) is sap-core.mjs's; the road to SAP
    is the connector SAP_CONNECTION_MODE names (connectors/, docs/SAP-CONNECTION-MODES.md). This file

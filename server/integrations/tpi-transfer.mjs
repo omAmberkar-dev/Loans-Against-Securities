@@ -2,7 +2,7 @@
  * TPI's change of account holder (Sale of Securities, shares; docs/TPI-OWNERSHIP-TRANSFER.md, the contract
  * LAS asked TPI for on 2026-11-17): the HTTP mapping only, as tpi-pledging.mjs is for pledging.
  *
- *   URL    config/verification-services.json, key OWNERSHIP_TRANSFER (with PLEDGING), once TPI gives it.
+ *   URL    the OWNERSHIP_TRANSFER row of the TPI group in SAP's URL master (ZFS_LAS_WEB_URLM), with PLEDGING, once TPI gives it.
  *          Until then every call is a 503 saying so.
  *   POST   <url>  buildTransferRequest's body: one record per sale request (CompanyCode + SaleReqNo), its
  *          pledged lines by LineNo. 201 with the record. Errors { error, fields }, as pledging.
@@ -29,7 +29,7 @@ export function transferUrl() {
   try {
     return serviceUrl(TPI_TRANSFER);
   } catch (e) {
-    throw new DomainError(`TPI's change of account holder API is not set up (${TPI_TRANSFER} in config/verification-services.json). ${e.message}`, 503);
+    throw new DomainError(`TPI's change of account holder API is not set up (${TPI_TRANSFER} in the TPI group of SAP's URL master (ZFS_LAS_WEB_URLM)). ${e.message}`, 503);
   }
 }
 

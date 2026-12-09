@@ -87,7 +87,7 @@ export const routes = [
   { method: "POST", path: "/api/logout", handler: logout },
   // User and role administration (admin.controller.mjs): each request checks the caller's grants.
   { method: "*", prefix: ADMIN_PREFIX, handler: adminApi },
-  // TPI's collateral pledging list (pledging.controller.mjs; config/verification-services.json PLEDGING).
+  // TPI's collateral pledging list (pledging.controller.mjs; the TPI group's PLEDGING row of the URL master).
   { method: "GET", path: "/api/pledging", handler: getPledging },
   // How this server reaches SAP (SAP_CONNECTION_MODE), for Settings: no host, user, password or address.
   { method: "GET", path: "/api/sap-config", handler: getSapConfig },
@@ -127,7 +127,7 @@ export const routes = [
   { method: "POST", path: "/api/vendor-request/phone-verification/send", handler: sendPhoneVerification },
   { method: "POST", path: "/api/vendor-request/phone-verification/verify-otp", handler: verifyPhoneOtp },
   { method: "GET", path: "/api/vendor-request/phone-verification/status", handler: phoneVerificationStatus },
-  // PAN, GSTIN and Aadhaar checks (config/verification-services.json): read only.
+  // PAN, GSTIN and Aadhaar checks (the TPI group of the URL master): read only.
   { method: "POST", path: "/api/verification", handler: verifyIdentity },
   { method: "GET", path: "/api/vendor-request/pincode", handler: lookupPincode },
   // A customer request's checks with the verification services' keys (email, WhatsApp, PAN,

@@ -95,8 +95,8 @@ closures and refuses the actions in words, never failing the rest.
 **T003** (the collateral line) gets a released marker, quantities kept (so "collateral at creation" in Limit
 Monitoring still reads): `ReleasedOn` and `SaleTransaction`. Written by the real sale step (not yet).
 
-Add to `config/sap-services.json` once the binding is published (until then every closure action says "Loan closure is
-not available yet", or runs on the simulation below):
+Add the address as a SAP row (group SAP, key `lasClosure`) in the URL master (`ZFS_LAS_WEB_URLM`, see `docs/URL-CONFIG-IN-SAP.md`) once the binding is published (until then every closure action says "Loan closure is
+not available yet", or runs on the simulation below). The service's other settings stay in `config/sap-services.json`:
 
 ```json
 "lasClosure": {
@@ -114,7 +114,7 @@ not available yet", or runs on the simulation below):
 
 To see the whole process before SAP's service is published (human, 2026-11-17), set `CLOSURE_SIMULATION=on` (server)
 and `VITE_CLOSURE_SIMULATION=on` (the browser build) in `.env`, and restart. `on` yields once
-`config/sap-services.json` defines a real `lasClosure`; `force` simulates even then (the real service is defined but
+the SAP registry (the URL master's SAP group, with `config/sap-services.json`) defines a real `lasClosure`; `force` simulates even then (the real service is defined but
 SAP does not answer it yet, e.g. its service group is not assigned in /IWFND/V4_ADMIN). Off by default (LAS otherwise has no
 simulation mode).
 
@@ -165,7 +165,7 @@ A step that fails shows in its note (Failed) and is tried again at the next run;
 earlier step.
 
 1. **Pledge cancellation (TPI).** `POST .../api/v1/pledging/request-unpledge` `{ "SanctionNo": "<SAP SrNo>" }`
-   (config/verification-services.json, key `UNPLEDGE`), once (the step reads Running afterwards). TPI's users
+   (the TPI group of the URL master, key `UNPLEDGE`), once (the step reads Running afterwards). TPI's users
    complete it and TPI sends nothing back, so each run reads the existing pledging list
    (`readPledging({ fresh: true })`) until **every line of the record reads StatusDesc "Unpledged"**, a line
    that never pledged included. No record in TPI fails the step in words. TPI's `SanctionNo` is the SAP

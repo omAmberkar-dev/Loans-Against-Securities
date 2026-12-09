@@ -406,6 +406,15 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_laspref_o4/srvd_a2x/sap/zfs_sd_laspref/0001",
       "description": "ZFS_SD_LASPREF (OData V4; $metadata read 2026-12-02) - each user's saved table layouts and the standard layout (username '*'), instead of data/table-layouts.json; used when LAS_SAP_STORES=on (integrations/sap/table-layouts.mjs)"
     },
+    "lasUrlConfig": {
+      "table": "LasUrlMaster (ZFS_LAS_WEB_URLM): every address LAS calls, one row per group and key",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasurlmaster_o4/srvd_a2x/sap/zfs_sd_lasurlmaster/0001",
+      "description": "ZFS_SD_LASURLMASTER (OData V4, created 2026-12-10, transport DS4K906954) - the URL master (docs/URL-CONFIG-IN-SAP.md). The bootstrap: the one address that stays in this file; every other address is read from this table"
+    },
     "lasChangeReq": {
       "table": "LasChangeRequest (view ZFS_I_LASCHGREQ: T044 change request header left-joined to T045 values, read only)",
       "kind": "odata",

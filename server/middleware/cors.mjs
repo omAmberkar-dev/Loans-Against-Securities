@@ -1,14 +1,20 @@
-/* A frontend hosted on another origin (the Azure Storage static website) is named in ALLOWED_ORIGINS,
-   comma-separated, e.g. https://fslasweb.z29.web.core.windows.net. Only those origins may call the
-   API from a browser, with the session cookie. Unset: same-origin only, as before. */
+/* A frontend hosted on another origin (the Azure Storage static website) is named in the LINK/ALLOWED_ORIGINS
+   row of SAP's URL master, comma-separated, e.g. https://fslasweb.z29.web.core.windows.net (.env ALLOWED_ORIGINS
+   only when the URL master is off). Only those origins may call the API from a browser, with the session
+   cookie. Unset: same-origin only, as before. */
 /* Locally the frontend is its own static server on .env FE_PORT (human, 2026-11-13: "split FE and
    BE locally like deployment"; vite.config.mjs): that page is allowed too, by either local name. */
+import { urlConfigOn, urlRow } from "../integrations/url-config.mjs";
+
 const localFrontend = () => {
   const p = String(process.env.FE_PORT || "").trim();
   return /^\d+$/.test(p) ? [`http://127.0.0.1:${p}`, `http://localhost:${p}`] : [];
 };
+/* SAP only (integrations/url-config.mjs): once the server reads its addresses from SAP, the hosted origins are the
+   row LINK / ALLOWED_ORIGINS of the URL master (comma-separated) and .env ALLOWED_ORIGINS is not read. */
+const configuredOrigins = () => (urlConfigOn() ? urlRow("LINK", "ALLOWED_ORIGINS")?.url || "" : process.env.ALLOWED_ORIGINS || "");
 const allowed = () => [
-  ...(process.env.ALLOWED_ORIGINS || "")
+  ...configuredOrigins()
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean),

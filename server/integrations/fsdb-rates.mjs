@@ -2,9 +2,10 @@
  * FSDB (FS DataBridge) market prices, the per-unit collateral value of a sanction's lines
  * (human, 2026-11-03). Called from this server only: the key never reaches the browser.
  *
- *   config   config/market-data-services.json FSDB: { url, codeEnv, timeoutMs,
- *            todayCacheSeconds, pastCacheSeconds, lookbackDays }, read on every call, as the
- *            TPI URLs are (MARKET_DATA_SERVICES_CONFIG names another file). The key is the
+ *   config   the MARKET/FSDB row of SAP's URL master for the url, read at start and on "Reload
+ *            addresses" in Settings; config/market-data-services.json FSDB supplies { url, codeEnv,
+ *            timeoutMs, todayCacheSeconds, pastCacheSeconds, lookbackDays } and its url only when the
+ *            URL master is off (MARKET_DATA_SERVICES_CONFIG names another file). The key is the
  *            environment variable codeEnv names (.env FSDB_RATES_CODE). Unset, every
  *            valuation is refused as not set up (503), never fatal. The key goes into the
  *            request URL only: never into an answer, a message or the log
@@ -40,6 +41,7 @@
  */
 import { readFileSync } from "node:fs";
 import { DomainError } from "../services/errors.mjs";
+import { urlConfigOn, urlOf } from "./url-config.mjs";
 
 const configFile = () =>
   process.env.MARKET_DATA_SERVICES_CONFIG || new URL("../../config/market-data-services.json", import.meta.url);
@@ -68,7 +70,9 @@ export function fsdbConfig() {
     throw new DomainError(`FSDB market prices are not set up: config/market-data-services.json could not be read (${e.message}).`, 503);
   }
   const c = file?.FSDB || {};
-  const url = text(c.url);
+  // The address: its row MARKET / FSDB in SAP's URL master once the server reads addresses from SAP (SAP only,
+  // integrations/url-config.mjs); the file keeps the key's name and the timings. Off (tests, scripts): the file's url.
+  const url = urlConfigOn() ? urlOf("MARKET", "FSDB") : text(c.url);
   if (!/^https?:\/\//.test(url)) throw new DomainError("FSDB market prices are not set up: config/market-data-services.json has no FSDB url.", 503);
   const codeEnv = text(c.codeEnv) || "FSDB_RATES_CODE";
   const code = text(process.env[codeEnv]);

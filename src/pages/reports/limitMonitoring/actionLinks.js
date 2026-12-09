@@ -5,7 +5,7 @@
  * the Limit Monitoring Report, which opens the facility's action from them
  * (LimitMonitoringReport.jsx): one format, so a link always opens what it names.
  *
- *   link   <APP_URL>/#limits/<action>.<company code>.<facility>, e.g. #limits/pledge.9990.100105
+ *   link   <the LAS address, LINK/APP_URL>/#limits/<action>.<company code>.<facility>, e.g. #limits/pledge.9990.100105
  *          (App.jsx reads "#page/tab"; the tab names the action and the facility)
  *   action prepayment | pledge | sell, the report's own options (LimitActionModal.jsx
  *          LIMIT_ACTIONS): the link runs the same workflow as choosing it in the report

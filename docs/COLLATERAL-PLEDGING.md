@@ -56,7 +56,7 @@ Sanction No, once the checker approves, is LAS's (SAP's) and is shown beside TPI
 
 ## TPI's API
 
-`config/verification-services.json`, key `PLEDGING`, beside the other TPI services. No auth.
+The `PLEDGING` row of the TPI group in SAP's URL master (`ZFS_LAS_WEB_URLM`), beside the other TPI rows. No auth.
 
 - `GET <url>`: every record; there are no filters (a query parameter is 400, `/<id>` is 404).
   `{ found, record_count, collateral_count, truncated, checked_at, records: [{ CompanyCode,

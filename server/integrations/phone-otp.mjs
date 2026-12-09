@@ -5,7 +5,7 @@
  * so Send code no longer depends on the portal's backend running.
  *
  *   send     a 6-digit code, made here, sent with the approved template (WHATSAPP_OTP_TEMPLATE,
- *            default fsverifyphone) through {SHARED_SERVICES_URL}/api/whatsapp/messages, signed with
+ *            default fsverifyphone) through the SHARED/SHARED_SERVICES row's address of SAP's URL master, /api/whatsapp/messages, signed with
  *            SHARED_SERVICE_API_KEY. Only a keyed hash of the code is kept; a newer code for the same
  *            number supersedes the older one
  *   limits   valid 10 minutes, 5 attempts, a new code after 60 s, 5 codes an hour per number
@@ -87,7 +87,7 @@ async function deliver(phone, code, id, { env, fetch }) {
   };
   let r, body;
   try {
-    r = await fetch(`${sharedServicesUrl}/api/whatsapp/messages`, {
+    r = await fetch(`${sharedServicesUrl()}/api/whatsapp/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-API-Key": key },
       body: JSON.stringify(payload),

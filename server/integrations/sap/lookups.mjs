@@ -12,14 +12,23 @@
  */
 import { DomainError } from "../../services/errors.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
+import { urlConfigVersion } from "../url-config.mjs";
 import { sapErrorMessage } from "./customer.mjs";
 
 /* PartnerCategory (SAP BU_TYPE) → the customer type the application shows. */
 const CUSTOMER_TYPE = { 1: "Individual", 2: "Organization" };
 
-let registry;
+let registry, registryVersion;
+/* The registry, rebuilt when the URL master is read again (Reload addresses: integrations/url-config.mjs). */
+const currentRegistry = () => {
+  if (!registry || registryVersion !== urlConfigVersion()) {
+    registry = loadServices();
+    registryVersion = urlConfigVersion();
+  }
+  return registry;
+};
 export function lasSancService(configPath) {
-  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const services = configPath ? loadServices(configPath) : currentRegistry();
   const service = services.get("lasSanc");
   if (!service)
     throw new DomainError('SAP service "lasSanc" is not defined in config/sap-services.json.', 503);

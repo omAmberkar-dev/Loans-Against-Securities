@@ -6,6 +6,7 @@ import { ensureBankKey } from "./bank-key.mjs";
 import { ensureSiAuthorizations } from "./si-authorizations.mjs";
 import { DomainError, checkCustomerApprovalAllowed, command, can } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
+import { urlConfigVersion } from "../url-config.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, editDrawdownRow, resubmitDrawdownRow } from "./drawdown.mjs";
 import { createDrawdownInstrument } from "./irate.mjs";
@@ -314,9 +315,17 @@ export function sapErrorMessage(
 
 /* LAS always works against SAP: there is no simulation mode (human, 2026-10-13). A
    service SAP_SERVICES_CONFIG does not define, or cannot authenticate, refuses with why. */
-let registry;
+let registry, registryVersion;
+/* The registry, rebuilt when the URL master is read again (Reload addresses: integrations/url-config.mjs). */
+const currentRegistry = () => {
+  if (!registry || registryVersion !== urlConfigVersion()) {
+    registry = loadServices();
+    registryVersion = urlConfigVersion();
+  }
+  return registry;
+};
 export function sapCustomerService(configPath) {
-  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const services = configPath ? loadServices(configPath) : currentRegistry();
   const service = services.get("bp");
   if (!service)
     throw new DomainError('SAP service "bp" is not defined in config/sap-services.json', 503);
@@ -337,7 +346,7 @@ export function sapLasSanctionService(configPath) {
 
 /* A registry service by key, configured or refused with the reason. */
 export function sapService(key, configPath) {
-  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const services = configPath ? loadServices(configPath) : currentRegistry();
   const service = services.get(key);
   if (!service)
     throw new DomainError(`SAP service "${key}" is not defined in config/sap-services.json`, 503);
@@ -347,7 +356,7 @@ export function sapService(key, configPath) {
 }
 /* A service a read can do without: undefined when config/sap-services.json does not define it. */
 export function optionalSapService(key, configPath) {
-  const services = configPath ? loadServices(configPath) : (registry ??= loadServices());
+  const services = configPath ? loadServices(configPath) : currentRegistry();
   return services.has(key) ? sapService(key, configPath) : undefined;
 }
 export const COLLATERAL_MASTER_ACTIONS = [

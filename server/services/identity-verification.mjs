@@ -4,7 +4,7 @@
  * record for the number, and with it the record's details, which pre-fill the form.
  *
  *   request   POST <the service's URL> { "pan" | "gstin" | "aadhaar": "<number>" }; the URLs
- *             are config/verification-services.json, keyed PAN, GSTIN and AADHAAR
+ *             are the TPI group rows of SAP's URL master (ZFS_LAS_WEB_URLM), keyed PAN, GSTIN and AADHAAR
  *   answer    { verified: true, data: { name, mobile, email, address, city, state, pincode,
  *             pan_number, gstin_number, entity_type, constitution, ... } }, or
  *             { verified: false, message: "No active record found for this PAN" }
@@ -22,7 +22,7 @@ import { DomainError } from "./errors.mjs";
 
 const text = (v) => String(v ?? "").trim();
 
-/* The checks, by the service's name in config/verification-services.json. `field`: the
+/* The checks, by the service's name in the TPI group of SAP's URL master. `field`: the
    request body's one field; `normalize`: the number as it is sent; `pattern`: its format. */
 export const CHECKS = {
   PAN: {

@@ -1,4 +1,4 @@
-import { appUrl } from "../config.mjs";
+import { appUrl, appUrlSet } from "../config.mjs";
 import { isAllowedOrigin } from "../middleware/cors.mjs";
 import { DomainError } from "../services/index.mjs";
 
@@ -23,11 +23,11 @@ export async function readJsonBody(req, limit = BODY_LIMIT) {
 }
 
 /* Where links in e-mails sent for this request lead: the LAS address the user is on (human,
-   2026-11-12: like the API base, it must work both locally and deployed). APP_URL wins when set;
+   2026-11-12: like the API base, it must work both locally and deployed). the LINK/APP_URL row of the URL master wins when set;
    else the page's own origin (the static website, which calls the API cross-origin) when it is an
    allowed or same-host origin; else this server's own address, https behind Azure's front end. */
 export function appUrlFor(req) {
-  if (process.env.APP_URL) return appUrl();
+  if (appUrlSet()) return appUrl();
   const host = String(req?.headers?.host || "");
   const origin = String(req?.headers?.origin || "").replace(/\/+$/, "");
   if (origin && origin !== "null") {

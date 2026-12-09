@@ -30,7 +30,7 @@ export async function call(url, { method = "GET", json, headers = {}, timeout = 
 /* The email-verification service names this application in X-App-Id; kept in one place for when
    the service switches on authentication. */
 const verification = (path, options) =>
-  call(`${sharedServicesUrl}/api/email-verification${path}`, {
+  call(`${sharedServicesUrl()}/api/email-verification${path}`, {
     ...options,
     headers: { "X-App-Id": sharedServicesAppId },
   });

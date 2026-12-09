@@ -12,6 +12,7 @@
  */
 import http from "node:http";
 import { handleRequest } from "./app.mjs";
+import { reloadUrlConfig } from "./integrations/sap/url-master.mjs";
 import { port, portProblem } from "./config.mjs";
 import { startDrawdownSettler } from "./integrations/sap/drawdown-settler.mjs";
 import { startCollateralMonitor } from "./integrations/collateral-monitor.mjs";
@@ -55,10 +56,13 @@ if (!functionsPort && portProblem()) {
 // This machine only, unless HOST says otherwise; on Azure (WEBSITE_SITE_NAME) every interface, as App Service
 // reaches the app from outside its container (and a Function App's host still finds it on localhost).
 const listenHost = process.env.HOST || (process.env.WEBSITE_SITE_NAME ? "0.0.0.0" : "127.0.0.1");
-server.listen(listenPort, listenHost, () => {
+server.listen(listenPort, listenHost, async () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
   console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
   console.log(`SAP connection: ${sapMode} (SAP_CONNECTION_MODE)`);
+  // Every address is read from SAP's URL master (docs/URL-CONFIG-IN-SAP.md), before the jobs below start; again on Reload addresses.
+  const urls = await reloadUrlConfig();
+  console.log(urls.error ? `URL master: not read (${urls.error})` : `URL master: ${urls.count} addresses read from SAP (${urls.table})`);
   if (sapMode === "bridge") console.log(`SAP Bridge: desktop apps connect to ws://<this host>:${listenPort}${BRIDGE_PATH} (wss:// when hosted)`);
   // The portal notifications the portal did not take yet, pushed again (portal-outbox.mjs). No SAP call.
   startPortalOutbox();

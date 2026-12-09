@@ -3,7 +3,7 @@
  * (who may initiate, what the checker may decide) are in controllers/pledging.controller.mjs and
  * src/utils/pledging.js; the body is services/tpi-collateral.mjs's.
  *
- *   URL    config/verification-services.json, key PLEDGING, with the other TPI services
+ *   URL    the PLEDGING row of the TPI group in SAP's URL master (ZFS_LAS_WEB_URLM), with the other TPI services
  *          (identity-verification.mjs serviceUrl, read on every call). No auth.
  *   GET    <url>  every record; there are no filters (a query parameter answers 400
  *          "Unsupported query parameter", /<id> 404):

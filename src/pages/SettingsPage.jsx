@@ -12,7 +12,8 @@
  *   Integration readiness   2 wide    one chip per service with its status
  *   SAP product mapping     2 wide    the product table
  */
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { getUrlConfig, reloadUrlConfig } from "../api/endpoints.js";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -66,6 +67,67 @@ const Facts = ({ items, className = "" }) => (
     ))}
   </dl>
 );
+
+/* The SAP URL master: the addresses the server calls, with a status line and a table of rows.
+   Only an admin (the settingsSave check, `admin`) sees Reload; everyone may see the status. */
+function AddressesPanel() {
+  const { admin } = useWorkspace();
+  const [cfg, setCfg] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    getUrlConfig().then(setCfg, (e) => setError(e.message || String(e)));
+  }, []);
+  const reload = async () => {
+    setBusy(true);
+    try {
+      setCfg(await reloadUrlConfig());
+      setError("");
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const shown = error || cfg?.error || "";
+  return (
+    <Panel
+      className="bento-wide"
+      title="Addresses (SAP URL master)"
+      subtitle="The addresses the LAS server calls"
+      action={
+        admin && (
+          <Button secondary small loading={busy} onClick={reload}>
+            {busy ? "Reloading…" : "Reload addresses"}
+          </Button>
+        )
+      }
+    >
+      {cfg && (
+        <p className="muted">
+          Read from SAP at {cfg.loadedAt ? new Date(cfg.loadedAt).toLocaleString() : "—"} · {cfg.count ?? 0} addresses
+        </p>
+      )}
+      {shown && (
+        <p className="error" role="alert">
+          {shown}
+        </p>
+      )}
+      {cfg?.rows?.length > 0 && (
+        <Table
+          cols={[
+            { key: "group", label: "Group" },
+            { key: "key", label: "Key" },
+            { key: "url", label: "Address" },
+            { key: "description", label: "Description" },
+          ]}
+          rows={cfg.rows}
+          name="Addresses"
+        />
+      )}
+    </Panel>
+  );
+}
 
 export function SettingsPage() {
   const { admin, data, form } = useWorkspace();
@@ -259,6 +321,8 @@ export function SettingsPage() {
 
         {/* The SAP local relay and the user's own SAP sign-in (human, 2026-11-12). */}
         <SapConnectionPanel />
+
+        <AddressesPanel />
 
         <Panel
           className="bento-wide"
