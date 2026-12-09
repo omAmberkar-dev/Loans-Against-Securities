@@ -14,7 +14,7 @@ import {
   splitPayments,
 } from "../server/integrations/sap/payment-monitor.mjs";
 import { postInitiatePayment } from "../server/controllers/payment-monitor.controller.mjs";
-import { SAP_ROUTE_KEYS } from "../server/routes/sap-paths.mjs";
+import { findSapRoute } from "../server/routes/sap-routes.mjs";
 import { NAV } from "../src/layout/navigation.js";
 
 /*
@@ -89,8 +89,8 @@ test("config: the F110 service is registered, and the page sits below Prepayment
   const s = loadServices().get("f110Payment");
   assert.match(s.base, /\/sap\/opu\/odata4\/sap\/zfs_sb_f110payment_o4_api\/srvd_a2x\/sap\/zfs_sd_f110payment\/0001$/);
   assert.equal(s.client, "100");
-  assert.ok(SAP_ROUTE_KEYS.has("GET /api/sap/payment-monitor"));
-  assert.ok(SAP_ROUTE_KEYS.has("POST /api/sap/payment-monitor/initiate"));
+  assert.ok(findSapRoute("GET", "/api/sap/payment-monitor"));
+  assert.ok(findSapRoute("POST", "/api/sap/payment-monitor/initiate"));
   const ids = NAV.map((x) => x[0]);
   assert.equal(ids.indexOf("paymentmonitor"), ids.indexOf("prepaymentapproval") + 1);
   assert.ok(ids.indexOf("paymentmonitor") > ids.indexOf("prepayment"));

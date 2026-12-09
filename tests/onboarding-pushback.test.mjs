@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { forwardToChecker, returnToCustomer, returnToMaker, stageOf } from "../server/integrations/sap/onboarding-pushback.mjs";
 
+// The real service registry, read with a stand-in password: these tests never call SAP (the password is never in code).
+process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test-sap-password";
+
 /* A T009 row and LasReturn rounds in memory; createReturn and resubmit move PortalStatus as SAP's configuration does. */
 function fake(portal, rounds = []) {
   const row = { RequestID: "CR00000081", PortalStatus: portal, BusinessPartner: "", "@odata.etag": "e1" };

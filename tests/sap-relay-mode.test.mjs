@@ -7,12 +7,12 @@ import path from "node:path";
 import { startFakeSap } from "./helpers/fake-sap.mjs";
 
 /*
- * The customer portal's reads in relay mode (human, 2026-11-16, option A; integrations/sap/client.mjs
- * runPortalRead): with SAP_TRANSPORT=relay a portal request has no browser tab, so its SAP reads go
- * through the job runner's relay (SAP_JOB_RELAY_URL) as the technical user, never through a tab and
- * never to SAP straight; a write in that scope is refused before anything is sent; every other call
- * without a tab is still refused (NO_TAB); a 401 from the job relay stops further calls; and outside
- * relay mode nothing changes. "SAP" and both relays are stand-ins (a fake gateway behind recorders).
+ * SAP_CONNECTION_MODE=relay (docs/SAP-CONNECTION-MODES.md; connectors/relay-connector.mjs): every SAP
+ * call of the backend goes to the relay at SAP_RELAY_URL (same path, the technical user's login),
+ * never to SAP straight. The customer portal's scope stays read only in every mode
+ * (integrations/sap/client.mjs runPortalRead); a relay not answering is a plain 503 with the reason
+ * in the log; a 401 through the relay stops every further call. With SAP_CONNECTION_MODE=direct, SAP
+ * straight and never the relay. "SAP" and the relay are stand-ins (a fake gateway behind recorders).
  */
 const KEY = "test-journey-key";
 const PASSWORD = "job-relay-test-pw";
@@ -52,8 +52,7 @@ async function recorder() {
   return r;
 }
 const direct = await recorder(); // where the registry says SAP is
-const jobRelay = await recorder(); // SAP_JOB_RELAY_URL
-const tabRelay = await recorder(); // SAP_RELAY_URL (a tab's relay: the server itself never calls it)
+const relay = await recorder(); // SAP_RELAY_URL
 const closedPort = await new Promise((done) => {
   const s = createServer().listen(0, "127.0.0.1", () => {
     const p = s.address().port;
@@ -63,13 +62,13 @@ const closedPort = await new Promise((done) => {
 
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-job-relay-"));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
-process.env.SAP_JOB_RELAY_TEST_PASSWORD = PASSWORD;
+process.env.SAP_RELAY_TEST_PASSWORD = PASSWORD;
 process.env.PORTAL_JOURNEY_KEY = KEY;
 const service = (name, extra = {}) => ({ kind: "odata", auth: "tech", client: "100", tlsVerify: false, timeoutMs: 2000, base: `${direct.base}/${name}`, ...extra });
 writeFileSync(
   process.env.SAP_SERVICES_CONFIG,
   JSON.stringify({
-    auth: { tech: { kind: "basic", systemId: "TEST", user: "tech", passwordEnv: "SAP_JOB_RELAY_TEST_PASSWORD" } },
+    auth: { tech: { kind: "basic", systemId: "TEST", user: "tech", passwordEnv: "SAP_RELAY_TEST_PASSWORD" } },
     services: {
       bp: service("bp"),
       lasSanction: service("lasSanction"),
@@ -86,18 +85,16 @@ writeFileSync(
     },
   }),
 );
-const saved = { transport: process.env.SAP_TRANSPORT, job: process.env.SAP_JOB_RELAY_URL, relay: process.env.SAP_RELAY_URL };
-const relayMode = (jobRelayUrl = jobRelay.base) => {
-  process.env.SAP_TRANSPORT = "relay";
-  process.env.SAP_RELAY_URL = tabRelay.base;
-  if (jobRelayUrl === null) delete process.env.SAP_JOB_RELAY_URL;
-  else process.env.SAP_JOB_RELAY_URL = jobRelayUrl;
+const saved = { mode: process.env.SAP_CONNECTION_MODE, relay: process.env.SAP_RELAY_URL };
+const relayMode = (relayUrl = relay.base) => {
+  process.env.SAP_CONNECTION_MODE = "relay";
+  process.env.SAP_RELAY_URL = relayUrl;
 };
-const serverMode = () => {
-  delete process.env.SAP_TRANSPORT;
-  delete process.env.SAP_JOB_RELAY_URL;
+const directMode = () => {
+  process.env.SAP_CONNECTION_MODE = "direct";
+  delete process.env.SAP_RELAY_URL;
 };
-const reset = () => [direct, jobRelay, tabRelay].forEach((r) => (r.seen.length = 0));
+const reset = () => [direct, relay].forEach((r) => (r.seen.length = 0));
 
 const client = await import("../server/integrations/sap/client.mjs");
 const { handleRequest } = await import("../server/app.mjs");
@@ -106,16 +103,16 @@ await new Promise((r) => las.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${las.address().port}/api/customer-portal`;
 const call = (p) => fetch(`${base}${p}`, { headers: { "X-Portal-Key": KEY } });
 test.after(() => {
-  for (const [k, v] of [["SAP_TRANSPORT", saved.transport], ["SAP_JOB_RELAY_URL", saved.job], ["SAP_RELAY_URL", saved.relay]]) {
+  for (const [k, v] of [["SAP_CONNECTION_MODE", saved.mode], ["SAP_RELAY_URL", saved.relay]]) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
   las.close();
-  for (const r of [direct, jobRelay, tabRelay]) r.server.close();
+  for (const r of [direct, relay]) r.server.close();
   sap.close();
 });
 
-test("relay mode: the portal's reads with no tab go to the job relay as the technical user, not to a tab's relay nor SAP straight", async () => {
+test("relay mode: the portal's reads go to the relay as the technical user, never to SAP straight", async () => {
   relayMode();
   reset();
   const r = await call("/journey?portalId=84");
@@ -123,16 +120,15 @@ test("relay mode: the portal's reads with no tab go to the job relay as the tech
   assert.equal(r.status, 200, JSON.stringify(body));
   assert.equal(body.onboarded, true);
   assert.equal(body.customerNo, "100440");
-  assert.ok(jobRelay.seen.length >= 1, "the job relay carried the reads");
-  assert.ok(jobRelay.seen.some((s) => s.url.startsWith("/bp/")), "the business partner lookup, path only");
-  assert.ok(jobRelay.seen.every((s) => s.method === "GET" && s.authorization === TECH_USER), "GETs only, as the technical user");
+  assert.ok(relay.seen.length >= 1, "the relay carried the reads");
+  assert.ok(relay.seen.some((s) => s.url.startsWith("/bp/")), "the business partner lookup, path only");
+  assert.ok(relay.seen.every((s) => s.method === "GET" && s.authorization === TECH_USER), "GETs only, as the technical user");
   assert.equal(direct.seen.length, 0, "SAP is never called straight");
-  assert.equal(tabRelay.seen.length, 0, "a tab's relay is not used by the server");
   for (const p of ["/finance?portalId=99", "/kyc-documents?portalId=99", "/journey?portalId=99"]) {
     reset();
     const res = await call(p);
     assert.equal(res.status, 200, `${p}: ${await res.text()}`);
-    assert.ok(jobRelay.seen.length >= 1 && direct.seen.length === 0, `${p} read through the job relay`);
+    assert.ok(relay.seen.length >= 1 && direct.seen.length === 0, `${p} read through the relay`);
   }
 });
 
@@ -153,77 +149,68 @@ test("relay mode: a write in the portal's scope is refused and nothing is sent (
     reason = client.portalReadFailure();
   });
   assert.equal(reason, "PORTAL_READ_ONLY");
-  assert.equal(jobRelay.seen.length + direct.seen.length + tabRelay.seen.length, 0, "nothing reached any relay or SAP");
+  assert.equal(relay.seen.length + direct.seen.length, 0, "nothing reached the relay or SAP");
   assert.equal(sap.state.csrfFetches, 0);
   assert.equal(sap.state.writes, 0);
 });
 
-test("relay mode: a LAS call with no tab outside the portal's scope is still refused with NO_TAB, even with a job relay set", async () => {
+test("relay mode: a LAS call outside the portal's scope goes through the relay too (the screens' SAP calls are the backend's)", async () => {
   relayMode();
   reset();
   const bp = client.loadServices().get("bp");
   const r = await client.sapRequest(bp, "GET", "A_BusinessPartner", "$top=1");
-  assert.equal(r.status, 502);
-  assert.equal(r.body.error.message.value, client.NO_TAB);
-  const raw = await client.sapGetRaw(bp, "$metadata");
-  assert.equal(raw.status, 502);
-  assert.equal(jobRelay.seen.length + direct.seen.length + tabRelay.seen.length, 0);
+  assert.notEqual(r.status, 502, JSON.stringify(r.body));
+  assert.ok(relay.seen.length >= 1 && direct.seen.length === 0);
+  assert.equal(client.connectionMode(), "relay");
 });
 
-test("outside relay mode nothing changes: the portal reads SAP straight, never a relay", async () => {
-  serverMode();
+test("direct mode: the portal reads SAP straight, never the relay", async () => {
+  directMode();
   reset();
   const r = await call("/journey?portalId=84");
   assert.equal(r.status, 200, await r.text());
   assert.ok(direct.seen.length >= 1, "SAP straight");
-  assert.equal(jobRelay.seen.length + tabRelay.seen.length, 0);
+  assert.equal(relay.seen.length, 0);
 });
 
-test("relay mode: no job relay set, or the job relay not answering, is a plain 503 with the reason in the log", async (t) => {
+test("relay mode: the relay not answering is a plain 503 with the reason in the log", async (t) => {
   const errors = [];
   t.mock.method(console, "error", (...m) => errors.push(m.join(" ")));
-  for (const [url, reason] of [
-    [null, "NO_JOB_RELAY"],
-    [`http://127.0.0.1:${closedPort}`, "JOB_RELAY_UNREACHABLE"],
-  ]) {
-    relayMode(url);
-    reset();
-    errors.length = 0;
-    const r = await call("/journey?portalId=84");
-    assert.equal(r.status, 503);
-    const { error } = await r.json();
-    assert.ok(!/SAP|relay|SAP_JOB/i.test(error), error);
-    assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes(`reason=${reason}`)), `${reason}: ${errors.join(" | ")}`);
-    assert.equal(direct.seen.length + tabRelay.seen.length, 0);
-  }
+  relayMode(`http://127.0.0.1:${closedPort}`);
+  reset();
+  const r = await call("/journey?portalId=84");
+  assert.equal(r.status, 503);
+  const { error } = await r.json();
+  assert.ok(!/SAP|relay/i.test(error), error);
+  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes("reason=SAP_UNREACHABLE")), errors.join(" | "));
+  assert.equal(direct.seen.length, 0);
   // The documents endpoint says its reason too.
-  relayMode(null);
   errors.length = 0;
   assert.equal((await call("/kyc-documents?portalId=84")).status, 503);
-  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_DOCUMENTS_FAILED") && m.includes("reason=NO_JOB_RELAY")), errors.join(" | "));
+  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_DOCUMENTS_FAILED") && m.includes("reason=SAP_UNREACHABLE")), errors.join(" | "));
 });
 
 /* Last: the 401 guard holds until LAS restarts (module state). */
-test("relay mode: a 401 from the job relay stops every further portal read (the technical user is never locked) and the portal gets 503", async (t) => {
+test("relay mode: a 401 through the relay stops every further call (the technical user is never locked) and the portal gets 503", async (t) => {
   const errors = [];
   t.mock.method(console, "error", (...m) => errors.push(m.join(" ")));
   relayMode();
   reset();
-  jobRelay.refuse401 = true;
-  t.after(() => (jobRelay.refuse401 = false));
+  relay.refuse401 = true;
+  t.after(() => (relay.refuse401 = false));
   const first = await call("/journey?portalId=84");
   assert.equal(first.status, 503);
   const { error } = await first.json();
   assert.ok(!/SAP|401|password/i.test(error), error);
-  assert.equal(jobRelay.seen.length, 1, "one call reached the relay, then the guard stopped the rest");
-  assert.ok(errors.some((m) => m.includes("SAP_JOB_LOGIN_REFUSED")));
-  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes("reason=JOB_USER_REFUSED")), errors.join(" | "));
+  assert.equal(relay.seen.length, 1, "one call reached the relay, then the guard stopped the rest");
+  assert.ok(errors.some((m) => m.includes("SAP_LOGIN_REFUSED")));
+  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes("reason=SAP_LOGIN_REFUSED")), errors.join(" | "));
   assert.ok(!errors.join(" ").includes(PASSWORD), "the password is never logged");
-  jobRelay.refuse401 = false;
+  relay.refuse401 = false;
   for (const p of ["/journey?portalId=84", "/finance?portalId=84", "/kyc-documents?portalId=84"]) {
     const r = await call(p);
     assert.equal(r.status, 503, p);
   }
-  assert.equal(jobRelay.seen.length, 1, "nothing more was sent after the 401");
-  assert.equal(direct.seen.length + tabRelay.seen.length, 0);
+  assert.equal(relay.seen.length, 1, "nothing more was sent after the 401");
+  assert.equal(direct.seen.length, 0);
 });

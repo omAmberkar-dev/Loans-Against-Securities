@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { partnerOfCustomer } from "../server/integrations/sap/change-requests.mjs";
 
+// The real service registry, read with a stand-in password: these tests never call SAP (the password is never in code).
+process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test-sap-password";
+
 const deps = (row, others) => ({ getRequest: async () => row, readAll: async () => others });
 
 test("the customer's own partner comes first", async () => {

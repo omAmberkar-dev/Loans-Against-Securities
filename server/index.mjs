@@ -21,12 +21,25 @@ import { startAgreementNotices } from "./integrations/portal-agreement-notice.mj
 import { startPortalEvents } from "./integrations/portal-sap-events.mjs";
 import { startClosureProcessor } from "./integrations/closure-processor.mjs";
 import { startSanctionPipeline } from "./integrations/sanction-pipeline.mjs";
-import { jobRelayUrl, jobsCanReachSap, relayMode } from "./integrations/sap/client.mjs";
+import { assertConnectionMode } from "./integrations/sap/connectors/index.mjs";
 import { sentToCheckerFileStore } from "./integrations/sent-to-checker-store.mjs";
 import { setSentToCheckerStore } from "./services/sent-to-checker.mjs";
 
 // The applications the maker has sent to the checker are kept in the LAS server's file (2026-11-23).
 setSentToCheckerStore(sentToCheckerFileStore);
+
+/* SAP_CONNECTION_MODE (direct | bridge | relay) must be set and valid before anything starts
+   (docs/SAP-CONNECTION-MODES.md, Q6): a server that guessed its road to SAP would fail later, on a
+   checker's click. */
+let sapMode;
+try {
+  const checked = assertConnectionMode();
+  sapMode = checked.mode;
+  for (const warning of checked.warnings) console.warn(`SAP setting ignored: ${warning}`);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
 
 const server = http.createServer(handleRequest);
 // Azure Functions custom handler: the host names the port to listen on (and forwards requests to it).
@@ -40,18 +53,13 @@ if (!functionsPort && portProblem()) {
 server.listen(listenPort, "127.0.0.1", () => {
   // LAS always works against SAP: there is no simulation mode (human, 2026-10-13).
   console.log(`LAS Central running at http://127.0.0.1:${listenPort} · SAP: every approval creates real records in SAP`);
-  if (relayMode())
-    console.log(
-      "SAP through the browser and the SAP local relay (SAP_TRANSPORT=relay): the frontend makes every SAP call of its screens itself (src/local-api/), and this API refuses those routes; the scheduled jobs and the portal reach SAP only through the job runner's relay (SAP_JOB_RELAY_URL). The server never calls SAP itself",
-    );
-  // The portal notifications the portal did not take yet, pushed again (portal-outbox.mjs). No SAP
-  // call: in relay mode too, as the browser's pushes go through this server.
+  console.log(`SAP connection: ${sapMode} (SAP_CONNECTION_MODE)`);
+  // The portal notifications the portal did not take yet, pushed again (portal-outbox.mjs). No SAP call.
   startPortalOutbox();
   startAgreementNotices();
   // What the portal tells LAS through SAP (agreements signed, returns corrected), only with PORTAL_PATH_SAP=on (portal-sap-events.mjs).
   startPortalEvents();
-  // The schedulers call SAP without a user: in relay mode only through a job runner's relay.
-  if (!jobsCanReachSap()) return;
+  // The schedulers call SAP without a user, through the same connector as every other call.
   // Settles every LAS drawdown deal SAP still holds as a contract (drawdown-settler.mjs).
   startDrawdownSettler();
   // The daily collateral shortfall run, at config/collateral-monitoring.json's time (IST), with a

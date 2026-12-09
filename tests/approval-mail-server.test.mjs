@@ -18,7 +18,7 @@ const ROW = "LasDrawdown(CompanyCode='1000',SrNo='20000007')";
 
 async function startServer(env) {
   const port = String(37000 + Math.floor(Math.random() * 2000));
-  const proc = spawn(process.execPath, ["server/index.mjs"], { env: { ...process.env, PORT: port, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  const proc = spawn(process.execPath, ["server/index.mjs"], { env: { ...process.env, SAP_CONNECTION_MODE: "direct", PORT: port, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Server did not start")), 8000);
     proc.stdout.once("data", () => (clearTimeout(timer), resolve()));

@@ -112,6 +112,7 @@ async function setup(t, { lasWebOptions = {}, statusFields = false } = {}) {
     env: {
       ...process.env,
       PORT: String(port),
+      SAP_CONNECTION_MODE: "direct",
       LAS_DATA_DIR: dataDir,
       CUSTOMER_STORE: "sap",
       SAP_MODE: "live",

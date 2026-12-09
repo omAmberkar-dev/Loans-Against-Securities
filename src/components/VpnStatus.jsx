@@ -2,18 +2,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { getSapConnection } from "../api/endpoints.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
-import { lastSapAnswer } from "../sap/activity.js";
 /*
  * "VPN is down" (human, 2026-10-28): SAP sits behind the FortiVPN, and every screen reads SAP,
  * so a dropped VPN is said at once, on top of every page and dialog, instead of each screen
  * failing on its own. The server checks it can open a connection to SAP
  * (GET /api/sap/connection) every CHECK_MS while the tab is visible; the bar stays until SAP
- * answers again, and then says so briefly. In relay mode (human, 2026-11-12) the server never
- * reaches SAP: this tab checks through the SAP local relay itself (src/sap/relayHealth.js), and
- * the bar says whether the relay is not running or the VPN is down.
+ * answers again, and then says so briefly. The check is the server's connector's
+ * (SAP_CONNECTION_MODE, docs/SAP-CONNECTION-MODES.md): with the relay it also says when the relay
+ * itself is not running.
  */
-/* Every 30 s: in relay mode each check is a SAP logon of the technical user (the relay accepts
-   only requests with the login, human 2026-11-13), so not more often than that. */
+/* Every 30 s: through the relay each check is a SAP logon of the technical user, so not more often. */
 const CHECK_MS = 30000;
 
 export function VpnStatus() {
@@ -22,13 +20,9 @@ export function VpnStatus() {
   const wasDown = useRef(false);
   useEffect(() => {
     let alive = true;
-    // The server asks: straight, or in relay mode through this tab and its relay, with the login.
     const ask = () => getSapConnection();
     const check = () => {
       if (document.visibilityState === "hidden") return;
-      /* SAP answered one of this tab's own calls within the interval: it is reachable, and asking
-         again would only be one more SAP call (human, 2026-11-14). Once it is down, every check asks. */
-      if (!wasDown.current && Date.now() - lastSapAnswer() < CHECK_MS) return setDown(null);
       ask().then(
         (r) => {
           if (!alive || r.configured === false) return;

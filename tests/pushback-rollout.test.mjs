@@ -4,6 +4,9 @@ import { logPushback, closeOpenRound } from "../server/integrations/sap/pushback
 import { after, before } from "../server/integrations/pushback-commands.mjs";
 import { checkResubmit } from "../server/services/closure.mjs";
 
+// The real service registry, read with a stand-in password: these tests never call SAP (the password is never in code).
+process.env.SAP_DS4_100_NIIF_PASSWORD ||= "test-sap-password";
+
 const fakeSap = (open = null) => {
   const calls = [];
   return {

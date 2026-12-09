@@ -153,7 +153,6 @@ process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
 const mail = await import("../server/integrations/approval-mail.mjs");
 const { readCustomerDetails } = await import("../server/integrations/sap/bp-details.mjs");
 const { memoNotice, runCommand } = await import("../server/controllers/command.controller.mjs");
-const services = await import("../server/controllers/frontend-services.controller.mjs");
 const { findRoute } = await import("../server/routes/index.mjs");
 const outbox = await import("../server/integrations/portal-outbox.mjs");
 const { readOutbox } = await import("../server/workspace/portal-outbox-store.mjs");
@@ -451,29 +450,6 @@ test("no notice, no push: the email's result is as before; a failed email pushes
 });
 
 /* Relay mode: the email is composed and sent in the browser; the push goes through the backend. */
-test("POST /api/svc/portal-notify: a checker's, sent_by the signed-in user, only LAS's own types", async () => {
-  await reset();
-  assert.equal(findRoute("POST", "/api/svc/portal-notify")?.handler, services.postServicePortalNotify);
-  const call = async (user, b) => {
-    const r = recorder();
-    await services.postServicePortalNotify({ req: Readable.from([Buffer.from(JSON.stringify(b))]), res: r, user });
-    return r;
-  };
-  const notification = { portal_id: "84", source_key: "sanction-memo:1000-10000004", type: "memo", subject: "Sanction approved", sent_by: "someone-else" };
-  await assert.rejects(call({ username: "maker", role: "maker" }, { notification }), { status: 403 });
-  await assert.rejects(call({ username: "checker", role: "checker" }, { notification: { ...notification, type: "agreement" } }), { status: 400 });
-  await assert.rejects(call({ username: "checker", role: "checker" }, { notification: { ...notification, portal_id: "PORTAL-84" } }), { status: 400 });
-  const r = await call({ username: "checker", role: "checker" }, { notification });
-  assert.equal(r.status, 200);
-  assert.deepEqual(r.json(), { result: { pushed: true, id: "comm-1" } });
-  assert.equal(pushes().length, 1);
-  assert.equal(pushes()[0].body.sent_by, "checker");
-  reply = () => [400, { error: "doc_kind (sanction | drawdown) and doc_id go together." }];
-  const refused = await call({ username: "checker", role: "checker" }, { notification });
-  assert.equal(refused.status, 400);
-  assert.equal(refused.json().error, "doc_kind (sanction | drawdown) and doc_id go together.");
-});
-
 test("the portal down: the notice is kept in LAS's outbox, tried again when due, and delivered once when the portal is back", async () => {
   await reset();
   reply = () => [503, { error: "Down for maintenance." }];
@@ -524,38 +500,6 @@ test("what the outbox holds goes with the next push the portal takes; a refusal 
 
 /* Relay mode: approval-mail.mjs runs in the browser with portal-sync.mjs swapped for the browser's
    (vite.config.mjs), which asks the backend; the backend's outbox keeps what the portal did not take. */
-test("relay mode: the browser's push goes through POST /api/svc/portal-notify, and the backend's outbox keeps it when the portal is down", async () => {
-  await reset();
-  const real = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (url, init) => {
-    if (!String(url).startsWith("/api/")) return real(url, init);
-    asked.push(String(url));
-    const r = recorder();
-    try {
-      await services.postServicePortalNotify({ req: Readable.from([Buffer.from(init.body)]), res: r, user: { username: "checker", role: "checker" } });
-    } catch (e) {
-      return new Response(JSON.stringify({ error: e.message }), { status: e.status || 500 });
-    }
-    return new Response(Buffer.concat(r.chunks), { status: r.status, headers: { "Content-Type": "application/json" } });
-  };
-  try {
-    const { notifyPortal } = await import("../src/local-api/browser/portal-sync.js");
-    const notice = { portal_id: "84", source_key: "drawdown-approved:1000-20000007", type: "memo", subject: "Drawdown 70000001 approved", doc_kind: "drawdown", doc_id: "1000-20000007", sent_by: "tab" };
-    assert.deepEqual(await notifyPortal(notice), { pushed: true, id: "comm-1" });
-    assert.equal(pushes()[0].body.sent_by, "checker", "the signed-in user, never the tab's word");
-    reply = () => [500, { error: "Database is down." }];
-    const down = await quiet(() => notifyPortal({ ...notice, source_key: "drawdown-approved:1000-20000008" }));
-    assert.equal(down.queued, true);
-    assert.deepEqual(readOutbox().map((i) => [i.source_key, i.body.sent_by]), [["drawdown-approved:1000-20000008", "checker"]]);
-  } finally {
-    globalThis.fetch = real;
-  }
-  assert.deepEqual(asked, ["/api/svc/portal-notify", "/api/svc/portal-notify"]);
-});
-
-/* The PDFs emailed go to the portal with the notice (human, 2026-11-17: "the pdf and the mail
-   content must reflect in the customer onboarding portal"): the very bytes, never in the approval's answer. */
 test("a refund emailed to a portal customer: one notice with the email as sent and the Refund Details PDF", async () => {
   await reset();
   const refund = {
@@ -678,16 +622,6 @@ test("each invoice notice takes its own PDF; files over the portal's limits are 
   const big = { ...a, content: Buffer.alloc(mail.PORTAL_FILE_MAX + 1) };
   assert.deepEqual(quietSync(() => mail.portalFiles([big])), []);
   assert.deepEqual(quietSync(() => mail.portalFiles(Array.from({ length: mail.PORTAL_FILES_MAX + 1 }, () => a))), []);
-});
-
-test("relay mode: a notice with its PDFs goes through POST /api/svc/portal-notify, beyond the default body limit", async () => {
-  await reset();
-  const r = recorder();
-  const content_base64 = Buffer.alloc(4 * 1024 * 1024, 1).toString("base64"); // over 3 MB as JSON
-  const notification = { portal_id: "84", source_key: "test:big", type: "memo", subject: "Big memo", attachments: [{ file_name: "Big.pdf", content_type: "application/pdf", content_base64 }] };
-  await services.postServicePortalNotify({ req: Readable.from([Buffer.from(JSON.stringify({ notification }))]), res: r, user: { username: "checker", role: "checker" } });
-  assert.equal(r.status, 200);
-  assert.equal(pushes()[0].body.attachments[0].content_base64.length, content_base64.length);
 });
 
 test("a customer LAS created through its customer request: the one LasWebTP row's RequestID is its portal id; none or two rows are skipped", async () => {

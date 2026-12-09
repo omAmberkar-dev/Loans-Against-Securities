@@ -46,7 +46,8 @@ import {
   updateSaleLine,
   updateSaleRequest,
 } from "../integrations/sap/sale-request.mjs";
-import { insertSaleOrderDb, insertTransferDb, readSaleOrdersDb, readTransfersDb } from "../integrations/tpi-transfer-db.mjs";
+import { insertSaleOrderDb, readSaleOrdersDb, readTransfersDb } from "../integrations/tpi-transfer-db.mjs";
+import { insertCheckedTransfer } from "./tpi-transfer.controller.mjs";
 import { SALE_ORDER_STATUS, buildSaleOrder, orderLineOf, saleOrderOf } from "../integrations/tpi-sale.mjs";
 import { buildTransferRequest, transferOf } from "../integrations/tpi-transfer.mjs";
 import { readPledging } from "../integrations/tpi-pledging.mjs";
@@ -164,7 +165,7 @@ export async function postSaleApprove({ req, res, user }) {
   const body = buildTransferRequest(sale, { holder, dematOf });
   let record;
   try {
-    record = await insertTransferDb(body);
+    record = await insertCheckedTransfer(body);
   } catch (e) {
     if (e.status !== 409) throw new DomainError(`Approved in SAP, but TPI did not take the change of account holder: ${e.message} Approve again to retry.`, e.status || 502);
     record = transferOf(await readTransfersDb({ companyCode }), companyCode, saleReqNo);

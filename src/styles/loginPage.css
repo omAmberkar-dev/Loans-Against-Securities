@@ -424,7 +424,7 @@
   justify-content: space-between;
   flex-wrap: nowrap;
   /*grid-template-rows: auto;*/
-  gap: 0.8rem;
+  gap: 1rem;
   padding: clamp(1.4rem, 3vw, 2.2rem);
   border: 1px solid var(--lp-line);
   border-radius: 1.25rem;

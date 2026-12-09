@@ -2,10 +2,9 @@
  * GET /api/collateral-monitoring/live: Limit Monitoring's valuation now (human, 2026-11-04): read
  * only, no email, nothing stored; kept 60 s (fresh=1 reads again).
  *
- * Split by who may call what (human, 2026-11-13: "SAP call first via FE, then the other 2 calls via
- * BE"): a SAP route, run by the frontend (routes/sap-routes.mjs). The loan book is read from SAP here,
- * in the browser through the relay (collateral-book.mjs); TPI's pledging and FSDB's prices are the
- * backend's (collateral-valuation.mjs → POST /api/collateral-monitoring/live-value). SAP unreadable: 502.
+ * A SAP route (routes/sap-routes.mjs), run by the backend in every connection mode
+ * (docs/SAP-CONNECTION-MODES.md): the loan book read from SAP (collateral-book.mjs), then valued with
+ * TPI's pledging and FSDB's prices (collateral-valuation.mjs). SAP unreadable: 502.
  * date=YYYY-MM-DD (human, 2026-11-14): the report as of that day, not after today (collateral-monitor.mjs
  * liveValuation); each day's answer is kept apart.
  */

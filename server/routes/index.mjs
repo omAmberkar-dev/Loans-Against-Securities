@@ -4,25 +4,20 @@
  * that matches nothing (which is 404 only once signed in). `portalKey` routes need no session
  * either: the Customer Onboarding portal's backend calls them with its key (X-Portal-Key).
  *
- * The routes that call SAP are the frontend's (routes/sap-routes.mjs; human, 2026-11-13: "BE should
- * only be responsible for the non SAP calls"): mounted here only outside relay mode, for the tests'
- * fake SAP gateway and a server on the VPN. The routes kept here that reach SAP have no screen of
- * their own to run them (the scheduled jobs, the portal, the vendor request: human, 2026-11-13,
- * "keep these on backend"); in relay mode their SAP calls go through the job runner's relay (SAP_JOB_RELAY_URL, sap/client.mjs).
+ * The routes that call SAP (routes/sap-routes.mjs) are mounted here too, in every connection mode:
+ * the browser never calls SAP (docs/SAP-CONNECTION-MODES.md). SAP_CONNECTION_MODE only chooses how
+ * the backend reaches it (integrations/sap/connectors/).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
-import { getTpiSales, getTpiTransfers, postTpiSale, postTpiTransfer } from "../controllers/tpi-transfer.controller.mjs";
+import { getTpiTransfers } from "../controllers/tpi-transfer.controller.mjs";
 import { getRefundRequests, postRefundClaim, postRefundFinish, postRefundReject, postRefundRequest } from "../controllers/refund-requests.controller.mjs";
 import { getSapConfig } from "../controllers/sap-config.controller.mjs";
 import { getPledging } from "../controllers/pledging.controller.mjs";
 import { getFsdbRate, getFsdbRates, getFsdbTickers } from "../controllers/fsdb.controller.mjs";
-import { getCollateralMonitoring, postCollateralMonitoringRun, postLiveValue } from "../controllers/collateral-monitoring.controller.mjs";
+import { getCollateralMonitoring, postCollateralMonitoringRun } from "../controllers/collateral-monitoring.controller.mjs";
 import { getLimitMonitoringEod, postLimitMonitoringEodRun, postLimitReportRun } from "../controllers/limit-monitoring.controller.mjs";
 import { getStandardTableLayout, getTableLayouts, saveStandardTableLayout, saveTableLayouts } from "../controllers/table-layouts.controller.mjs";
-import { getSentToChecker, postSentToChecker } from "../controllers/sent-to-checker.controller.mjs";
-import { postServiceMail, postServiceNotify, getServicePledging, postServicePledging } from "../controllers/frontend-services.controller.mjs";
-import { postServiceAgreementSent, postServicePortalNotify, postServiceClosureSim, postServiceClosureKick } from "../controllers/frontend-services.controller.mjs";
 import {
   getPortalChangeRequest,
   getPortalChangeRequests,
@@ -80,7 +75,6 @@ import { LAS_MIRROR_PREFIX, getLasDrawdownContext, getLasMirror, postPortalSanct
 import { V1_PREFIX, getAgreementApi } from "../controllers/portal-agreements-v1.controller.mjs";
 import { getAgreementNotice, postAgreementNoticeResend } from "../controllers/agreement-notice.controller.mjs";
 import { getSanctionPipeline, postSanctionPipelineRun } from "../controllers/sanction-pipeline.controller.mjs";
-import { relayMode } from "../integrations/sap/client.mjs";
 import { findSapRoute } from "./sap-routes.mjs";
 
 export const routes = [
@@ -90,17 +84,9 @@ export const routes = [
   { method: "POST", path: "/api/login", handler: login, public: true },
   { method: "*", path: "/api/me", handler: me },
   { method: "POST", path: "/api/logout", handler: logout },
-  // The non-SAP parts of the frontend's SAP routes (frontend-services.controller.mjs): the e-mails
-  // (the SMTP login stays here), the shared notification service and TPI's pledging (their keys).
-  { method: "POST", path: "/api/svc/mail", handler: postServiceMail },
-  { method: "POST", path: "/api/svc/notify", handler: postServiceNotify },
-  { method: "GET", path: "/api/svc/tpi-pledging", handler: getServicePledging },
-  { method: "POST", path: "/api/svc/tpi-pledging", handler: postServicePledging },
-  { method: "POST", path: "/api/svc/closure-sim", handler: postServiceClosureSim },
-  { method: "POST", path: "/api/svc/closure-kick", handler: postServiceClosureKick },
   // TPI's collateral pledging list (pledging.controller.mjs; config/verification-services.json PLEDGING).
   { method: "GET", path: "/api/pledging", handler: getPledging },
-  // What the browser needs to reach SAP through the local relay (no host, user or password).
+  // How this server reaches SAP (SAP_CONNECTION_MODE), for Settings: no host, user, password or address.
   { method: "GET", path: "/api/sap-config", handler: getSapConfig },
   // FSDB market prices, a collateral line's per-unit value (fsdb.controller.mjs): read only.
   { method: "GET", path: "/api/fsdb/rate", handler: getFsdbRate },
@@ -109,9 +95,6 @@ export const routes = [
   // Collateral shortfall monitoring (collateral-monitoring.controller.mjs): the events and runs
   // the daily run keeps, and Run now (checker only, under the scheduler's lock).
   { method: "GET", path: "/api/collateral-monitoring", handler: getCollateralMonitoring },
-  // Limit Monitoring's valuation now, of the loan book the frontend read from SAP: TPI and FSDB here
-  // (GET /api/collateral-monitoring/live is the frontend's: routes/sap-routes.mjs).
-  { method: "POST", path: "/api/collateral-monitoring/live-value", handler: postLiveValue },
   { method: "POST", path: "/api/collateral-monitoring/run", handler: postCollateralMonitoringRun },
   // Limit monitoring's end-of-day alerts (limit-monitoring.controller.mjs): the EOD days and alerts
   // kept, and Run EOD check (checker only, after the run time, under the run's lock).
@@ -119,9 +102,6 @@ export const routes = [
   // Saved table layouts, per user (table-layouts.controller.mjs).
   { method: "GET", path: "/api/table-layouts", handler: getTableLayouts },
   { method: "POST", path: "/api/table-layouts", handler: saveTableLayouts },
-  // The applications the maker has sent to the checker, kept by LAS (sent-to-checker.controller.mjs).
-  { method: "GET", path: "/api/sent-to-checker", handler: getSentToChecker },
-  { method: "POST", path: "/api/sent-to-checker", handler: postSentToChecker },
   // The standard layout all tables open with; the POST is admin only (table-layouts.controller.mjs).
   { method: "GET", path: "/api/table-layouts/standard", handler: getStandardTableLayout },
   { method: "POST", path: "/api/table-layouts/standard", handler: saveStandardTableLayout },
@@ -131,9 +111,6 @@ export const routes = [
   // Refund requests: the maker asks, the checker claims and finishes (refund-requests.controller.mjs).
   // TPI's change of account holder, in TPI's database (tpi-transfer.controller.mjs; backend-only credentials).
   { method: "GET", path: "/api/svc/tpi-transfer", handler: getTpiTransfers },
-  { method: "POST", path: "/api/svc/tpi-transfer", handler: postTpiTransfer },
-  { method: "GET", path: "/api/svc/tpi-sale", handler: getTpiSales },
-  { method: "POST", path: "/api/svc/tpi-sale", handler: postTpiSale },
   { method: "GET", path: "/api/refund-requests", handler: getRefundRequests },
   { method: "POST", path: "/api/refund-requests", handler: postRefundRequest },
   { method: "POST", path: "/api/refund-requests/claim", handler: postRefundClaim },
@@ -172,8 +149,6 @@ export const routes = [
   { method: "POST", path: "/api/portal/change-action", handler: postPortalChangeAction },
   // The portal's key for the frontend's SAP routes (portal-sync.mjs): the Notification Center's
   // copy of each customer e-mail.
-  { method: "POST", path: "/api/svc/portal-notify", handler: postServicePortalNotify },
-  { method: "POST", path: "/api/svc/agreement-sent", handler: postServiceAgreementSent },
   // A portal customer's own loan journey and documents, for the portal's "My loans" page
   // (controllers/customer-portal.controller.mjs): read only, scoped to that customer.
   { method: "GET", path: "/api/customer-portal/journey", handler: getCustomerJourney, portalKey: true },
@@ -241,13 +216,6 @@ export const routes = [
   { method: "POST", path: "/api/portal/details-request-action", handler: postPortalDetailsRequestAction },
 ];
 
-/* A SAP route asked of the backend in relay mode: said in words, never run here. */
-export const FRONTEND_SAP_ROUTE =
-  "This call reaches SAP, and SAP is called only by the LAS frontend, from the browser through the SAP local relay (localhost:3001). Reload the LAS page to get the current version.";
-const sapRouteRefused = { method: "*", handler: () => {
-  throw Object.assign(new Error(FRONTEND_SAP_ROUTE), { status: 410 });
-} };
-
 export function findRoute(method, pathname) {
   const own = routes.find(
     (r) =>
@@ -255,7 +223,6 @@ export function findRoute(method, pathname) {
       (r.path ? r.path === pathname : pathname.startsWith(r.prefix)),
   );
   if (own) return own;
-  const sap = findSapRoute(method, pathname);
-  if (!sap) return undefined;
-  return relayMode() ? sapRouteRefused : sap;
+  // The routes that call SAP (routes/sap-routes.mjs): always the backend's, in every connection mode.
+  return findSapRoute(method, pathname);
 }

@@ -19,7 +19,7 @@ const empty = () => ({ status: 200, body: { value: [] } });
 
 async function startServer(env) {
   const port = String(35000 + Math.floor(Math.random() * 2000));
-  const proc = spawn(process.execPath, ["server/index.mjs"], { env: { ...process.env, PORT: port, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  const proc = spawn(process.execPath, ["server/index.mjs"], { env: { ...process.env, SAP_CONNECTION_MODE: "direct", PORT: port, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Server did not start")), 8000);
     proc.stdout.once("data", () => (clearTimeout(timer), resolve()));

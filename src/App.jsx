@@ -45,7 +45,6 @@ import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
 import { tableRows } from "./tables/rows.js";
 import { PageErrorBoundary } from "./components/PageErrorBoundary.jsx";
-import { useSapTunnel } from "./sap/useSapTunnel.js";
 import { NAV } from "./layout/navigation.js";
 import { successMessage } from "./utils/messages.js";
 
@@ -160,14 +159,11 @@ export function App() {
       if (n === reads.current) setError(e.message);
     }
   }
-  /* The SAP connection settings are read before the workspace (src/sap/useSapTunnel.js). */
-  const sap = useSapTunnel(user);
   useEffect(() => {
-    if (user && sap.ready) reload();
-  }, [user, sap.ready]);
+    if (user) reload();
+  }, [user]);
   /* The scheduled SAP jobs (drawdown auto-settle, the daily collateral run, the EOD limit check) are
-     the backend's own: no tab carries them (human, 2026-11-16: the SAP tunnel poll removed). They
-     run where the backend has a job relay (SAP_JOB_RELAY_URL, server/index.mjs). */
+     the backend's own (server/index.mjs), in every SAP connection mode. */
   /* Once the workspace is in, the pick lists are read in the background (endpoints.js), so the
      sanction and drawdown forms open without waiting on SAP (human, 2026-11-12). */
   const prefetched = useRef("");
@@ -182,7 +178,7 @@ export function App() {
   const busyNow = useRef(false);
   busyNow.current = busy;
   useEffect(() => {
-    if (!user || !sap.ready) return;
+    if (!user) return;
     let running = false;
     const refresh = () => {
       if (running || busyNow.current || document.visibilityState === "hidden" || Date.now() - lastRead.current < POLL_MS) return;
@@ -209,7 +205,7 @@ export function App() {
       document.removeEventListener("visibilitychange", refresh);
       clearInterval(timer);
     };
-  }, [user, sap.ready]);
+  }, [user]);
   useEffect(() => {
     if (notice) {
       // Long enough to read (and copy) an SAP number when the message carries one.
@@ -251,7 +247,6 @@ export function App() {
   const run = (a, p) => act(a, p, false).catch(() => {});
   if (checking) return <Splash step="Opening LAS Central…" />;
   if (!user) return <LoginPage onLogin={setUser} theme={theme} setTheme={setTheme} />;
-  if (!sap.ready && !data) return <Splash step="Connecting to SAP through the relay…" />;
   // The workspace being read: the app's own shape, shimmering (AppSkeleton); a failure, the splash with Retry.
   if (!data && !error) return <AppSkeleton />;
   if (!data)

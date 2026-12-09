@@ -1,16 +1,13 @@
 /*
  * TPI's change of account holder (Sale of Securities; docs/TPI-OWNERSHIP-TRANSFER.md), the backend's: TPI's
  * database is reached with credentials only the backend holds (integrations/tpi-transfer-db.mjs), so the
- * frontend calls these, as it calls /api/svc/tpi-pledging. No SAP call here.
+ * frontend reads the list here. No SAP call here. The sale request's own routes (sap-routes.mjs) send the
+ * transfer to TPI themselves, through integrations/tpi-transfer-db.mjs.
  *
  *   GET  /api/svc/tpi-transfer?companyCode=   every transfer, as TPI's list (tpi-transfer.mjs shape)
- *   POST /api/svc/tpi-transfer { transfer }   checker: one transfer (buildTransferRequest's body), after
- *                                             checking each line against TPI's pledging list: Pledged (02),
- *                                             with at least the quantity asked
  */
-import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { insertSaleOrderDb, insertTransferDb, pledgingLinesDb, readSaleOrdersDb, readTransfersDb } from "../integrations/tpi-transfer-db.mjs";
+import { insertTransferDb, pledgingLinesDb, readTransfersDb } from "../integrations/tpi-transfer-db.mjs";
 import { readPledging } from "../integrations/tpi-pledging.mjs";
 import { keyOfRecord, pledgingKey } from "../../src/utils/pledging.js";
 import { DomainError, permissions } from "../services/index.mjs";
@@ -61,33 +58,14 @@ export function withTpiLineNos(t, tpiLines) {
   return { transfer: { ...t, Collateral }, problems };
 }
 
-export async function postTpiTransfer({ req, res, user }) {
-  if (!permissions.saleApprove.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker sends a sale for the change of account holder.`, 403);
-  const b = await readJsonBody(req);
-  const sent = b?.transfer && typeof b.transfer === "object" ? b.transfer : null;
-  if (!sent) throw new DomainError("Send the transfer (transfer: { ... }).");
-  const { transfer: t, problems: unmatched } = withTpiLineNos(sent, await pledgingLinesDb(sent.CompanyCode, sent.SanctionNo));
-  const problems = unmatched.length ? unmatched : pledgedProblems(await readPledging({ fresh: true }), t);
+/* One change of account holder written to TPI, with the checks the deployed (browser-run) LAS made
+   through POST /api/svc/tpi-transfer before that route was retired (docs/SAP-CONNECTION-MODES.md):
+   each line takes TPI's own line number, and every line must be Pledged in TPI with at least the
+   quantity to transfer. A problem is a 409, so the sale's Approve treats it as it always did: a
+   transfer TPI already holds is reused, otherwise the problem is said. */
+export async function insertCheckedTransfer(sent) {
+  const { transfer, problems: unmatched } = withTpiLineNos(sent, await pledgingLinesDb(sent.CompanyCode, sent.SanctionNo));
+  const problems = unmatched.length ? unmatched : pledgedProblems(await readPledging({ fresh: true }), transfer);
   if (problems.length) throw new DomainError(`The change of account holder was not sent to TPI: ${problems.join("; ")}.`, 409);
-  const record = await insertTransferDb(t);
-  return sendJson(res, 200, { ok: true, record, message: `Sale Request ${text(t.SaleReqNo)} sent to TPI for the change of account holder (Transfer Initiated).` });
-}
-
-/*
- * The Collateral Sale's orders (tpi-sale.mjs), the backend's as the transfers are:
- *   GET  /api/svc/tpi-sale?companyCode=   every order, as TPI's list
- *   POST /api/svc/tpi-sale { order }      checker: one order (buildSaleOrder's body), status 03
- */
-export async function getTpiSales({ res, url, user }) {
-  if (!permissions.collateralMonitorView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, which cannot see collateral sales.`, 403);
-  return sendJson(res, 200, await readSaleOrdersDb({ companyCode: text(url.searchParams.get("companyCode")) }));
-}
-
-export async function postTpiSale({ req, res, user }) {
-  if (!permissions.saleApprove.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}, and only a checker sends a sale to TPI.`, 403);
-  const b = await readJsonBody(req);
-  const order = b?.order && typeof b.order === "object" ? b.order : null;
-  if (!order) throw new DomainError("Send the sale order (order: { ... }).");
-  const record = await insertSaleOrderDb(order);
-  return sendJson(res, 200, { ok: true, record, message: `Sale Request ${text(order.SaleReqNo)} sent to TPI for sale (Sale Initiated).` });
+  return insertTransferDb(transfer);
 }
