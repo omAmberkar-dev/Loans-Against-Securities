@@ -519,7 +519,7 @@ test("the screen: a maker sees the events with the address masked, a checker in 
   assert.match(maker.body.exposureNote, /needs business confirmation/);
   const checker = await call("checker");
   assert.deepEqual([checker.body.canRun, checker.body.events[0].recipient.email], [true, "finance@osprey.example.test"]);
-  await assert.rejects(call("operations"), (e) => e.status === 403);
+  await assert.rejects(call("audit"), (e) => e.status === 403);
   assert.equal(eventView({ recipient: null, notifications: [] }, { fullEmail: false }).recipient, null);
 });
 

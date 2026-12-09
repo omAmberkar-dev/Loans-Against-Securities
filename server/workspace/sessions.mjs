@@ -28,14 +28,19 @@ const b64 = (s) => Buffer.from(s).toString("base64url");
 const sign = (body) => createHmac("sha256", secret).update(body).digest("base64url");
 const signedOut = new Map(); // token → expiry, for tokens signed out on this instance
 
-/* A new session's token for `username`, valid until `expires` (ms). */
-export function issueSession(username, expires) {
-  const body = `v1.${b64(JSON.stringify({ u: username, e: expires }))}`;
+/* A new session's token for `username` acting as `role`, valid until `expires` (ms). The claims are
+   {"u":username,"r":role,"n":full name,"e":expiry}; a token from before roles were separate from usernames has no
+   "r", and its role is its username. */
+export function issueSession(username, expires, role = username, name = "") {
+  const body = `v1.${b64(JSON.stringify({ u: username, r: role, ...(name && { n: name }), e: expires }))}`;
   return `${body}.${sign(body)}`;
 }
 
 /* The username behind an unexpired, genuine token, or undefined. */
-export function findSessionUsername(token, now = Date.now()) {
+export const findSessionUsername = (token, now = Date.now()) => findSession(token, now)?.username;
+
+/* The user behind an unexpired, genuine token, { username, role }, or undefined. */
+export function findSession(token, now = Date.now()) {
   const parts = String(token || "").split(".");
   if (parts.length !== 3 || !signed.has(parts[0])) return undefined;
   const body = `${parts[0]}.${parts[1]}`;
@@ -50,7 +55,11 @@ export function findSessionUsername(token, now = Date.now()) {
     return undefined;
   }
   if (!claims || typeof claims.u !== "string" || !(Number(claims.e) > now)) return undefined;
-  return claims.u;
+  return {
+    username: claims.u,
+    role: typeof claims.r === "string" && claims.r ? claims.r : claims.u,
+    name: typeof claims.n === "string" ? claims.n : "",
+  };
 }
 
 /* Sign-out: this token no longer works here (kept until it would have expired anyway). */

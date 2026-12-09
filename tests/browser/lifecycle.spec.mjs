@@ -109,7 +109,7 @@ test("auditor lifecycle keeps phase filters and hides role-specific actions", as
   page,
 }) => {
   const ws = workflowWorkspace();
-  await ws.attach(page, "auditor");
+  await ws.attach(page, "audit");
   await page.goto("/#lifecycle");
   await expect(page.locator(".lifecycle-totals dt")).toHaveCount(3);
   await expect(page.locator(".lifecycle-register > .tabs")).toHaveCount(0);

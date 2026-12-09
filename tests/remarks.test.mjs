@@ -9,8 +9,7 @@ import { remarks } from "../src/forms/fields.js";
  * in a multi-line box, the server refuses a decision without them, and the record keeps
  * them, with who decided, for the maker to read.
  */
-const checker = { username: "checker", role: "checker" },
-  operations = { username: "operations", role: "operations" };
+const checker = { username: "checker", role: "checker" };
 function tx(s, u, a, b) {
   const next = structuredClone(s);
   const r = command(next, u, a, b);
@@ -50,14 +49,14 @@ test("each rejection or return is refused without remarks and keeps them when gi
   const c = s.collateral.find((x) => x.id === "COL005");
   assert.deepEqual([c.status, c.rejectionReason, c.rejectedBy, c.rejectedOn], ["DP rejected", "Pledge request expired at the DP", "checker", today()]);
 
-  // Customers: operations' rejection, whose remarks were checked but not kept before.
+  // Customers: the checker's rejection (the operations approval was dropped, 2026-12-09).
   const cust = s.customers.find((x) => x.id === "C0004");
-  cust.status = "Verified";
-  cust.verifiedBy = "checker";
-  assert.throws(() => tx(s, operations, "customerOpsReject", { id: "C0004", reason: "" }), /required/);
-  tx(s, operations, "customerOpsReject", { id: "C0004", reason: "Address proof is unreadable" });
+  cust.status = "In review";
+  cust.createdBy = "maker";
+  assert.throws(() => tx(s, checker, "customerReject", { id: "C0004", reason: "" }), /required/);
+  tx(s, checker, "customerReject", { id: "C0004", reason: "Address proof is unreadable" });
   const back = s.customers.find((x) => x.id === "C0004");
-  assert.deepEqual([back.status, back.opsRejectionReason, back.opsRejectedBy, back.opsRejectedOn], ["Draft", "Address proof is unreadable", "operations", today()]);
+  assert.deepEqual([back.status, back.opsRejectionReason, back.opsRejectedBy, back.opsRejectedOn], ["Draft", "Address proof is unreadable", "checker", today()]);
 
   // Drawdown and other requests: remarks required to Reject.
   s.requests.push({ id: "REQ-T1", type: "Drawdown", proposalId: "P2026-001", status: "Pending", amount: 1, createdBy: "maker" });

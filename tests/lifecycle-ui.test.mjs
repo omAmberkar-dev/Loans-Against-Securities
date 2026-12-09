@@ -64,7 +64,7 @@ test("lifecycle filters current phases, restores the full register and opens a w
       ok: true,
       json: async () =>
         url === "/api/me"
-          ? { user: { username: "auditor", role: "auditor" } }
+          ? { user: { username: "audit", role: "audit" } }
           : url === "/api/state"
             ? data
             : { records: [] },

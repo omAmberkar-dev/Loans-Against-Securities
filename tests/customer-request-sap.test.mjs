@@ -179,7 +179,7 @@ test("a request that already carries its SAP number adopts it without a call", a
 test("nobody but a different checker reaches SAP", async (t) =>
   live(t, {}, async (fake, config) => {
     const { s, id } = pendingRequest();
-    for (const user of [maker, { username: "auditor", role: "auditor" }, { username: "operations", role: "operations" }, { username: "maker", role: "admin" }])
+    for (const user of [maker, { username: "audit", role: "audit" }, { username: "l2", role: "checkerL2" }, { username: "maker", role: "admin" }])
       await assert.rejects(() => prepareCommand(s, user, "customerRequestApprove", { id }, config), /cannot perform|different users/);
     assert.equal(fake.state.writes, 0);
     assert.equal(fake.state.csrfFetches, 0);

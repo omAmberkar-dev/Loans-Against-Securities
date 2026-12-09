@@ -90,7 +90,7 @@ function Captcha({ code, onRefresh }) {
 const highlights = [
   ["Collateral", "Drawing power from daily LTV"],
   ["Depository", "NSDL & CDSL pledge lifecycle"],
-  ["Independent", "Maker, checker and operations"],
+  ["Independent", "Maker and checker, never the same person"],
 ];
 
 const lifecycle = [
@@ -336,7 +336,7 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
             <span>Local demonstration</span>
             <p>Choose a role to explore the workflow.</p>
             <div>
-              {["maker", "checker", "operations", "auditor", "admin"].map(
+              {["maker", "checker", "checkerL2", "admin", "audit"].map(
                 (role) => (
                   <button
                     type="button"

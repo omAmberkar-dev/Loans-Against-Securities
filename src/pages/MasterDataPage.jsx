@@ -152,11 +152,11 @@ const OWN = {
       ["In review", "Submitted by the maker after a clear dedupe check"],
       [
         "Verified",
-        "KYC evidence accepted by a checker · the customer code is issued here",
+        "Earlier stage, from before 2026-12-09: KYC accepted, waiting for the operations approval that was dropped",
       ],
       [
         "Ops approved",
-        "Accepted by operations · the SAP customer is created at this step",
+        "Approved by a checker · the customer code is issued and the SAP customer created at this step",
       ],
     ],
     note: "Dedupe runs alongside these and carries its own values — Pending, Clear or Duplicate — from the local PAN and demat uniqueness check.",

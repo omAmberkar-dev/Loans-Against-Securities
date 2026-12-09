@@ -280,39 +280,28 @@ export const customerCommands = {
     c.status = "In review";
     c.createdBy = u.username;
   },
-  customerApprove(s, u, b) {
+  /*
+   * The checker's approval finishes onboarding (human, 2026-12-09: the operations approval was
+   * dropped; a checkerL2 step may be assigned later, docs/ROLE-BASED-USERS.md). This is the stage
+   * that creates the customer in SAP; `pre` carries the result of that call, which prepareCommand in
+   * controllers/command.controller.mjs made before the transaction opened, because a 30-second
+   * network round trip must not be held inside BEGIN IMMEDIATE. No business partner, no approval.
+   * The status is "Ops approved", the name every later gate (kycDone, the workspace) reads.
+   */
+  customerApprove(s, u, b, { pre } = {}) {
     const c = find(s.customers, b.id);
     own(u, c);
     check(c.status === "In review", "Customer must be in review.");
-    c.status = "Verified";
-    c.verifiedBy = u.username;
-    /* The code is the customer's own commercial identifier and is allocated here,
-       not at creation: a draft that never passes KYC should not consume one. */
-    if (!c.customerCode) c.customerCode = allocateCustomerCode(s);
-  },
-  /*
-   * The operations team's own acceptance, independent of the credit checker's KYC
-   * review. This is the stage that creates the customer in SAP; `pre` carries the
-   * result of that call, which prepareCommand in controllers/command.controller.mjs made before the
-   * transaction opened, because a 30-second network round trip must not be held
-   * inside BEGIN IMMEDIATE. No business partner from SAP, no approval.
-   */
-  customerOpsApprove(s, u, b, { pre }) {
-    const c = find(s.customers, b.id);
-    check(
-      c.status === "Verified",
-      "Customer must be verified by a checker first.",
-    );
-    check(
-      u.username !== c.createdBy && u.username !== c.verifiedBy,
-      "Maker, checker and operations approver must be different users.",
-    );
     // A customer linked from a loan application keeps the business partner it came with.
     const partner = pre?.sapCustomer || c.sapCustomer;
     check(partner, "SAP did not return a business partner, so the customer was not approved.");
     c.status = "Ops approved";
-    c.opsApprovedBy = u.username;
+    c.verifiedBy = u.username;
+    c.verifiedRole = u.role;
     c.sapCustomer = partner;
+    /* The code is the customer's own commercial identifier and is allocated here,
+       not at creation: a draft that never passes KYC should not consume one. */
+    if (!c.customerCode) c.customerCode = allocateCustomerCode(s);
     if (pre?.sapCustomer)
       audit(
         s,
@@ -322,11 +311,14 @@ export const customerCommands = {
         `${pre.sapCustomer}${pre.adopted ? " (existing partner adopted)" : ""}`,
       );
   },
-  customerOpsReject(s, u, b) {
+  /* The checker's rejection of a customer in review: back to the maker as a draft, with remarks.
+     The rejection fields keep their old names (opsRejection…), as saved customers carry them. */
+  customerReject(s, u, b) {
     const c = find(s.customers, b.id);
+    own(u, c);
     check(
-      c.status === "Verified",
-      "Only a verified customer can be rejected here.",
+      c.status === "In review",
+      "Only a customer in review can be rejected.",
     );
     const reason = text(b.reason, "Rejection reason");
     check(reason.length >= 5, "Enter a rejection reason of at least five characters.");

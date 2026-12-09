@@ -227,7 +227,7 @@ export async function createPortalRefund(body) {
     note,
     requestedBy: "customer portal",
     requestedAt: now,
-    history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
+    history: [{ at: now, by: "customer portal", role: "customer", action: "Requested by customer", ...(note && { note }) }],
   };
   data.requests.unshift(r);
   await storeRequests(data);
@@ -269,7 +269,7 @@ export async function resubmitPortalRefund(id, body) {
     status: REFUND_STATUS.requested,
     ...(note && { note }),
   });
-  r.history.push({ at: now, by: "customer portal", action: "Resubmitted by customer", ...(note && { note }) });
+  r.history.push({ at: now, by: "customer portal", role: "customer", action: "Resubmitted by customer", ...(note && { note }) });
   await storeRequests(data);
   await closeCustomerRound(PUSHBACK_TYPES.refund, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED REFUND_REQ ${r.id}: ${e.message}`));
   console.log(`PORTAL_REFUND_RESUBMITTED ${r.id} portal=${portalId} lines=${lines.length}`);

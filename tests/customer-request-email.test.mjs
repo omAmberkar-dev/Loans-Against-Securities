@@ -94,6 +94,7 @@ async function setup(t, { emailAnswer, sapOptions = {} }) {
       ...process.env,
       PORT: String(port),
       SAP_CONNECTION_MODE: "direct",
+      LAS_USERS: "demo",
       LAS_DATA_DIR: path.join(dir, "data"),
       SAP_MODE: "live",
       SAP_DS4_100_NIIF_PASSWORD: "test-sap-password",

@@ -197,9 +197,10 @@ function verifiedCustomerFixture(s) {
       content: Buffer.from("%PDF-1.4 test").toString("base64"),
     });
   command(s, maker, "customerSubmit", { id: r.id });
-  command(s, checker, "customerApprove", { id: r.id });
+  // In review: the checker's approval is the step that creates the SAP customer (2026-12-09).
   return s.customers.find((c) => c.id === r.id);
 }
+const APPROVER = { username: "checker", role: "checker" };
 
 // Points a temporary sap-services.json registry at a fake SAP so prepareCommand can be
 // exercised in "live" mode without ever reaching the real DS4/100 host. A short timeoutMs
@@ -250,7 +251,7 @@ test("there is no simulation: without SAP configured, an approval is refused, no
     const s = seed();
     const c = verifiedCustomerFixture(s);
     await assert.rejects(
-      prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }, passwordlessConfig()),
+      prepareCommand(s, APPROVER, "customerApprove", { id: c.id }, passwordlessConfig()),
       /SAP is not configured/,
     );
   }
@@ -263,8 +264,8 @@ test("prepareCommand is a no-op for every other action, even in live mode", asyn
     const c = verifiedCustomerFixture(s);
     const pre = await prepareCommand(
       s,
-      { username: "ops", role: "operations" },
-      "customerOpsReject",
+      APPROVER,
+      "customerReject",
       { id: c.id, reason: "not relevant here" },
     );
     assert.equal(pre, undefined);
@@ -282,8 +283,8 @@ test("live mode without a password refuses rather than falling back", async () =
       () =>
         prepareCommand(
           s,
-          { username: "ops", role: "operations" },
-          "customerOpsApprove",
+          APPROVER,
+          "customerApprove",
           { id: c.id },
           configPath,
         ),
@@ -300,10 +301,10 @@ test("a second concurrent approval is refused while one is in flight", async () 
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
-    const u = { username: "ops", role: "operations" };
-    const first = prepareCommand(s, u, "customerOpsApprove", { id: c.id }, configPath);
+    const u = APPROVER;
+    const first = prepareCommand(s, u, "customerApprove", { id: c.id }, configPath);
     await assert.rejects(
-      () => prepareCommand(s, u, "customerOpsApprove", { id: c.id }, configPath),
+      () => prepareCommand(s, u, "customerApprove", { id: c.id }, configPath),
       /already in progress/i,
     );
     // The 409 alone does not prove the second call stopped before SAP: it would also be
@@ -329,7 +330,7 @@ test("a customer linked from a loan application adopts its business partner with
     const s = seed();
     const c = verifiedCustomerFixture(s);
     c.sapCustomer = "1000000042";
-    const r = await prepareCommand(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id }, configPath);
+    const r = await prepareCommand(s, APPROVER, "customerApprove", { id: c.id }, configPath);
     assert.deepEqual(r, { sapCustomer: "1000000042", adopted: true });
     assert.equal(fake.state.writes, 0, "a linked customer must never create a second partner");
   } finally {
@@ -351,13 +352,13 @@ test("an unauthorised role is refused before anything reaches SAP", async () => 
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
-    for (const role of ["auditor", "maker", "checker"])
+    for (const role of ["audit", "maker", "checkerL2"])
       await assert.rejects(
         () =>
           prepareCommand(
             s,
             { username: role, role },
-            "customerOpsApprove",
+            "customerApprove",
             { id: c.id },
             configPath,
           ),
@@ -371,26 +372,26 @@ test("an unauthorised role is refused before anything reaches SAP", async () => 
   }
 });
 
-test("the maker or checker of a customer cannot also approve it into SAP", async () => {
+test("the maker of a customer cannot also approve it into SAP", async () => {
   process.env.SAP_DS4_100_NIIF_PASSWORD = "test-sap-password";
   const fake = await startFakeSap();
   const configPath = fakeSapConfig(fake);
   try {
     const s = seed();
     const c = verifiedCustomerFixture(s);
-    // The fixture's maker and checker, now wearing the operations role.
-    for (const username of [c.createdBy, c.verifiedBy])
+    // The fixture's maker, now wearing the checker and admin roles.
+    for (const role of ["checker", "admin"])
       await assert.rejects(
         () =>
           prepareCommand(
             s,
-            { username, role: "operations" },
-            "customerOpsApprove",
+            { username: c.createdBy, role },
+            "customerApprove",
             { id: c.id },
             configPath,
           ),
         /must be different users/i,
-        `${username} must not be able to create an SAP customer for their own record`,
+        `the maker as ${role} must not be able to create an SAP customer for their own record`,
       );
     assert.equal(fake.state.writes, 0, "no SAP write when four eyes are not satisfied");
   } finally {
@@ -422,12 +423,12 @@ test("a pre-upgrade workspace is migrated before prepareCommand judges the statu
       () =>
         prepareCommand(
           migrate(s),
-          { username: "ops", role: "operations" },
-          "customerOpsApprove",
+          APPROVER,
+          "customerApprove",
           { id: c.id },
           configPath,
         ),
-      /verified by a checker first/i,
+      /must be in review/i,
     );
     assert.equal(c.status, "Ops approved", "migrate() promoted the pre-upgrade customer");
     assert.equal(
