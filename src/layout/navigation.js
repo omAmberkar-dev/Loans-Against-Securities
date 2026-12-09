@@ -48,7 +48,7 @@ export const NAV = [
   // Pledged shares sold when the collateral falls short (docs/SALE-OF-SECURITIES.md).
   ["sale", "Sale of Securities", Gavel],
   // The facilities past maturity with nothing outstanding, ready for the maker to close (human, 2026-11-17).
-  ["closure", "Loan closure", FileCheck2],
+  // ["closure", "Loan closure", FileCheck2],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
