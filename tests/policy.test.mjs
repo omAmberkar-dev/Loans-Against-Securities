@@ -374,11 +374,12 @@ test("a workspace saved before these policies existed still loads", () => {
   assert.ok(Array.isArray(legacy.presentations));
 });
 
-const operations = { username: "ops", role: "operations" };
+const reviewer = { username: "checker", role: "checker" };
+const partner = { sapCustomer: "0700000999" }; // the business partner prepareCommand passes from SAP
 
-function verifiedCustomer(s) {
+/* A customer the maker submitted, waiting for the checker. */
+function customerInReview(s) {
   const maker = { username: "maker", role: "maker" };
-  const checker = { username: "checker", role: "checker" };
   const r = command(s, maker, "customerCreate", {
     name: "Gate Test Ltd",
     pan: "AAACG1234Q",
@@ -403,69 +404,50 @@ function verifiedCustomer(s) {
       content: Buffer.from("%PDF-1.4 test").toString("base64"),
     });
   command(s, maker, "customerSubmit", { id: r.id });
-  command(s, checker, "customerApprove", { id: r.id });
   return s.customers.find((c) => c.id === r.id);
 }
 
-test("a checker verification allocates the customer code but no SAP customer", () => {
+/* The operations approval was dropped (human, 2026-12-09): the checker's approval finishes onboarding. */
+test("the checker's approval completes onboarding with SAP's business partner", () => {
   const s = seed();
-  const c = verifiedCustomer(s);
-  assert.equal(c.status, "Verified");
-  assert.equal(c.verifiedBy, "checker");
-  assert.match(c.customerCode, /^LASC-\d{6}$/);
-  assert.equal(
-    c.sapCustomer,
-    "",
-    "SAP creation belongs to the operations stage",
-  );
+  const c = customerInReview(s);
+  // Never approved without SAP's business partner.
+  assert.throws(() => command(s, reviewer, "customerApprove", { id: c.id }), /SAP did not return a business partner/);
+  assert.equal(s.customers.find((x) => x.id === c.id).status, "In review");
+  command(s, reviewer, "customerApprove", { id: c.id }, partner);
+  const after = s.customers.find((x) => x.id === c.id);
+  assert.equal(after.status, "Ops approved");
+  assert.equal(after.verifiedBy, "checker");
+  assert.equal(after.verifiedRole, "checker");
+  assert.equal(after.sapCustomer, "0700000999");
+  assert.match(after.customerCode, /^LASC-\d{6}$/);
 });
 
-test("only operations and admin may approve onboarding", () => {
-  for (const role of ["maker", "checker", "auditor"]) {
+test("only checker and admin may approve onboarding", () => {
+  for (const role of ["maker", "checkerL2", "audit"]) {
     const s = seed();
-    const c = verifiedCustomer(s);
+    const c = customerInReview(s);
     assert.throws(
-      () =>
-        command(s, { username: "x", role }, "customerOpsApprove", { id: c.id }),
+      () => command(s, { username: "x", role }, "customerApprove", { id: c.id }, partner),
       /role cannot perform/i,
       `${role} must not approve`,
     );
   }
 });
 
-test("operations approval completes onboarding", () => {
+test("the maker may not approve their own customer, even as admin", () => {
   const s = seed();
-  const c = verifiedCustomer(s);
-  // Never approved without SAP's business partner.
-  assert.throws(() => command(s, operations, "customerOpsApprove", { id: c.id }), /SAP did not return a business partner/);
-  assert.equal(s.customers.find((x) => x.id === c.id).status, "Verified");
-  // With the business partner SAP created (as prepareCommand passes it).
-  command(s, operations, "customerOpsApprove", { id: c.id }, { sapCustomer: "0700000999" });
-  const after = s.customers.find((x) => x.id === c.id);
-  assert.equal(after.status, "Ops approved");
-  assert.equal(after.opsApprovedBy, "ops");
-  assert.equal(after.sapCustomer, "0700000999");
+  const c = customerInReview(s);
+  assert.throws(
+    () => command(s, { username: "maker", role: "admin" }, "customerApprove", { id: c.id }, partner),
+    /different users|four eyes/i,
+  );
 });
 
-test("the maker and the verifying checker may not approve as operations", () => {
-  for (const username of ["maker", "checker"]) {
-    const s = seed();
-    const c = verifiedCustomer(s);
-    assert.throws(
-      () =>
-        command(s, { username, role: "operations" }, "customerOpsApprove", {
-          id: c.id,
-        }),
-      /different users|four eyes/i,
-      `${username} must not approve their own work`,
-    );
-  }
-});
-
-test("operations may reject with a reason, returning the customer to draft", () => {
+test("the checker may reject with a reason, returning the customer to draft", () => {
   const s = seed();
-  const c = verifiedCustomer(s);
-  command(s, operations, "customerOpsReject", {
+  const c = customerInReview(s);
+  command(s, reviewer, "customerReject", {
     id: c.id,
     reason: "Address proof is illegible",
   });
@@ -473,23 +455,22 @@ test("operations may reject with a reason, returning the customer to draft", () 
   assert.equal(after.status, "Draft");
   assert.ok(
     s.audit.some(
-      (a) => a.action === "customerOpsReject" && /illegible/.test(a.detail),
+      (a) => a.action === "customerReject" && /illegible/.test(a.detail),
     ),
     "the reason is recorded",
   );
 });
 
-test("an operations rejection requires a reason", () => {
+test("a checker's rejection requires a reason", () => {
   const s = seed();
-  const c = verifiedCustomer(s);
+  const c = customerInReview(s);
   assert.throws(
-    () =>
-      command(s, operations, "customerOpsReject", { id: c.id, reason: "no" }),
+    () => command(s, reviewer, "customerReject", { id: c.id, reason: "no" }),
     /reason/i,
   );
 });
 
-test("onboarding cannot skip the checker", () => {
+test("onboarding cannot skip the maker's submission", () => {
   const s = seed();
   const maker = { username: "maker", role: "maker" };
   const r = command(s, maker, "customerCreate", {
@@ -507,7 +488,7 @@ test("onboarding cannot skip the checker", () => {
     dematId: "10000011",
   });
   assert.throws(
-    () => command(s, operations, "customerOpsApprove", { id: r.id }),
-    /verified/i,
+    () => command(s, reviewer, "customerApprove", { id: r.id }, partner),
+    /in review/i,
   );
 });

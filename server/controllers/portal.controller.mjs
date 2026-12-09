@@ -28,16 +28,16 @@ import { createSapCustomerForApplication, findSapCustomerForApplication, recordI
 import { sapService } from "../integrations/sap/customer.mjs";
 import { portalLoanOrigins } from "../integrations/portal-loan-applications.mjs";
 import { pushbackToCustomer } from "../integrations/portal-loan-pushback.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { REQUIRED_LABELS, missingRequired } from "../services/portal-application-rules.mjs";
 
 /* The portal roles this user may act as: maker, checker, or both (admin). */
-const rolesOf = (user) => ["maker", "checker"].filter((role) => permissions[role === "maker" ? "portalMakerAct" : "portalCheckerAct"].includes(user.role));
+const rolesOf = (user) => ["maker", "checker"].filter((role) => can(user, role === "maker" ? "portalMakerAct" : "portalCheckerAct"));
 
 /* The user's portal roles; a user with none (operations) is refused. */
 function reviewer(user) {
   const roles = rolesOf(user);
-  if (!roles.length) throw new DomainError(`You are signed in as ${user.role}; only a maker or a checker reviews portal applications.`, 403);
+  if (!roles.length) throw new DomainError(`You are signed in as ${roleLabel(user)}; only a maker or a checker reviews portal applications.`, 403);
   return roles;
 }
 
@@ -47,7 +47,7 @@ function allowedQueue(user, queue) {
   const roles = reviewer(user);
   if (!QUEUES.includes(queue)) throw new DomainError("queue must be maker, checker or all.");
   if (queue !== "all" && !roles.includes(queue))
-    throw new DomainError(`You are signed in as ${user.role}, so the ${queue} queue is not yours to see.`, 403);
+    throw new DomainError(`You are signed in as ${roleLabel(user)}, so the ${queue} queue is not yours to see.`, 403);
 }
 
 /* GET /api/portal/applications?queue=maker|checker|all */
@@ -93,7 +93,7 @@ export async function getPortalReturnReasons({ res, user }) {
 export async function postPortalEdit({ req, res, user }) {
   const { id, values } = await readJsonBody(req);
   if (!rolesOf(user).includes("maker"))
-    throw new DomainError(`You are signed in as ${user.role}; only a maker edits a portal application.`, 403);
+    throw new DomainError(`You are signed in as ${roleLabel(user)}; only a maker edits a portal application.`, 403);
   if (!values || typeof values !== "object" || Array.isArray(values)) throw new DomainError("values: the form fields to save.");
   return sendJson(res, 200, await editApplication(id, { by: user.username, values }));
 }
@@ -103,7 +103,7 @@ export async function postPortalAction({ req, res, user }) {
   const { id, role, action, remark, items, to } = await readJsonBody(req);
   const as = String(role || "").toLowerCase();
   if (!rolesOf(user).includes(as))
-    throw new DomainError(`You are signed in as ${user.role}, so you cannot act on a portal application as its ${as || "reviewer"}.`, 403);
+    throw new DomainError(`You are signed in as ${roleLabel(user)}, so you cannot act on a portal application as its ${as || "reviewer"}.`, 403);
   const act = String(action || "").toLowerCase();
   const body = {
     role: as,
@@ -162,7 +162,7 @@ export async function getPortalSapCustomer({ res, url, user }) {
    the portal already approved without one. */
 export async function postPortalSapCustomer({ req, res, user }) {
   if (!rolesOf(user).includes("checker"))
-    throw new DomainError(`You are signed in as ${user.role}; only a checker creates a portal application's SAP customer.`, 403);
+    throw new DomainError(`You are signed in as ${roleLabel(user)}; only a checker creates a portal application's SAP customer.`, 403);
   const { id } = await readJsonBody(req);
   const app = await getApplication(id);
   if (String(app.status).toLowerCase() !== "active")
@@ -219,7 +219,7 @@ export async function postPortalChangeAction({ req, res, user }) {
   const { id, role, action, remark } = await readJsonBody(req);
   const as = String(role || "").toLowerCase();
   if (!rolesOf(user).includes(as))
-    throw new DomainError(`You are signed in as ${user.role}, so you cannot act on a change request as its ${as || "reviewer"}.`, 403);
+    throw new DomainError(`You are signed in as ${roleLabel(user)}, so you cannot act on a change request as its ${as || "reviewer"}.`, 403);
   const body = { role: as, action: String(action || "").toLowerCase(), by: user.username, ...(remark ? { remark: String(remark) } : {}) };
   return sendJson(res, 200, await actOnChangeRequest(id, body));
 }

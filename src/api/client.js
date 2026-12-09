@@ -2,24 +2,12 @@
  * The one place the frontend calls the API. A payload makes the call a JSON POST; a non-2xx
  * response throws an Error carrying the server's message.
  *
- * A route that calls SAP (server/routes/sap-paths.mjs) is run here, in this tab, as a function call
- * (src/local-api/router.js), its SAP calls going straight to the SAP local relay: human, 2026-11-13,
- * "FE is the only thing that should ever call SAP but only via the 3001. BE should only be
- * responsible for the non SAP calls". Every other route is the LAS backend's (base.js).
+ * Every route is the LAS backend's (base.js), SAP's included: the browser never calls SAP, a relay or
+ * a bridge itself, and holds no SAP login (docs/SAP-CONNECTION-MODES.md).
  */
 import { httpFailureMessage } from "../utils/messages.js";
-import { TAB_HEADER, TAB_ID } from "../sap/tab.js";
-import { isSapRoute } from "../../server/routes/sap-paths.mjs";
 import { apiCredentials, apiReady, apiUrl } from "./base.js";
-
-/* The SAP routes' runner (src/local-api/router.js), installed by the page (src/local-api/install.js,
-   loaded by index.html before the app). Not installed (the screen tests, which fake the API
-   themselves), every route is a call as it is. */
-let localRouter = null;
-export const installLocalRouter = (load) => {
-  localRouter = load;
-};
-const runsHere = (method, path) => !!localRouter && isSapRoute(method, "/api" + path.split("?")[0]);
+import { bridgeHeaders } from "../sap/bridge.js";
 
 /* One call to the API: always the hosted backend (base.js), never the page's own origin. */
 /* The session token, kept for this tab (sessionStorage) and sent as a Bearer header: the hosted API
@@ -34,8 +22,6 @@ const stored = () => {
   }
 };
 export function keepSessionToken(token) {
-  // A new sign-in (or none): the SAP routes ask who is signed in again.
-  localRouter?.().then((m) => m.forgetUser(), () => {});
   try {
     if (token) sessionStorage.setItem(TOKEN_KEY, token);
     else sessionStorage.removeItem(TOKEN_KEY);
@@ -47,9 +33,10 @@ export function keepSessionToken(token) {
 export async function apiFetch(path, init = {}) {
   await apiReady;
   const token = stored();
-  const headers = token ? { ...(init.headers || {}), Authorization: `Bearer ${token}` } : init.headers;
+  // SAP Bridge: this browser's bridge email, when one is set (sap/bridge.js); an explicit header is never overridden.
+  const headers = { ...bridgeHeaders(), ...(init.headers || {}), ...(token && { Authorization: `Bearer ${token}` }) };
   try {
-    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, ...(headers && { headers }) });
+    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, headers });
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
     throw new Error("The LAS backend could not be reached (no network, or it does not allow this page's address). Try again shortly.");
@@ -91,25 +78,8 @@ export function request(path, payload, { fresh = false } = {}) {
   return pending;
 }
 
-/* A SAP route, run here (a Response, as fetch gives); any other, the backend's. */
-async function call(path, init) {
-  const method = init.method || "GET";
-  if (!runsHere(method, path)) return apiFetch(path, init);
-  const { runLocal } = await localRouter();
-  return runLocal(method, path, init.body === undefined ? undefined : JSON.parse(init.body));
-}
-
 async function sendRequest(path, payload) {
-  // Every call to the backend names this tab (x-las-tab).
-  const r = await call(path, {
-    ...(payload
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", [TAB_HEADER]: TAB_ID },
-          body: JSON.stringify(payload),
-        }
-      : { headers: { [TAB_HEADER]: TAB_ID } }),
-  });
+  const r = await apiFetch(path, payload ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {});
   /* An empty or non-JSON body (the LAS server down behind the dev proxy, or a gateway
      error page) must surface as a readable message, not a JSON parse error. */
   let d;
@@ -141,7 +111,7 @@ async function sendRequest(path, payload) {
 /* A file the server passes through (a portal application's document), as a Blob; a failure
    throws an Error with the server's message, as request() does. */
 export async function requestFile(path) {
-  const r = await call(path, { headers: { [TAB_HEADER]: TAB_ID } });
+  const r = await apiFetch(path);
   if (!r.ok) {
     const d = await r.json().catch(() => null);
     const e = new Error(d?.error || httpFailureMessage(r.status));

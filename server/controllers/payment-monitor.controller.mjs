@@ -10,7 +10,7 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapService } from "../integrations/sap/customer.mjs";
 import { initiatePayment, readPaymentMonitor } from "../integrations/sap/payment-monitor.mjs";
-import { DomainError } from "../services/index.mjs";
+import { DomainError, can } from "../services/index.mjs";
 
 export async function getPaymentMonitor({ res, url }) {
   const monitor = await readPaymentMonitor(sapService("f110Payment"), { companyCode: url.searchParams.get("companyCode") });
@@ -19,7 +19,7 @@ export async function getPaymentMonitor({ res, url }) {
 
 export async function postInitiatePayment({ req, res, user }) {
   // A payment run is the checker's, as every posting to SAP: refused before the body is read.
-  if (!["checker", "admin"].includes(user?.role)) throw new DomainError("Only a checker can initiate a payment.", 403);
+  if (!can(user, "paymentInitiate")) throw new DomainError("Only a checker can initiate a payment.", 403);
   const result = await initiatePayment(sapService("f110Payment"), await readJsonBody(req));
   return sendJson(res, 200, { source: "sap", ...result });
 }

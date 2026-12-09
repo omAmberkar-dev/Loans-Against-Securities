@@ -136,7 +136,7 @@ test("a portal that is not connected, or a record that cannot be saved, is said 
 
 test("what may be pushed back: roles, a portal application, an open T001 row, a reason, known fields", async () => {
   world();
-  await refused(() => pushbackToCustomer({ username: "o", role: "operations" }, body()), 403);
+  await refused(() => pushbackToCustomer({ username: "o", role: "audit" }, body()), 403);
   await refused(() => pushbackToCustomer(MAKER, body({ id: "" })), 400, /Select a loan application/);
   await refused(() => pushbackToCustomer(MAKER, body({ remarks: "  " })), 400, /Enter the remarks/);
   await refused(() => pushbackToCustomer(MAKER, body({ remarks: "too short" })), 400, /at least 10/);

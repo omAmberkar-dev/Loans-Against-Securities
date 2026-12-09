@@ -7,10 +7,9 @@
  *   checkChangedEmail(body, values)   a correction whose email changed
  *   checkChangedPhone(body, values)   a correction whose phone changed
  *
- * The request is saved by the frontend, which alone calls SAP (human, 2026-11-13: "this also calls
- * SAP, should be relay if it calls SAP"; vendor-submit.controller.mjs). Its version of this module
- * (src/local-api/browser/vendor-checks.js) asks the backend to run these (POST
- * /api/vendor-request/checks); here, on the server, they are function calls.
+ * The request is saved in SAP by the backend (vendor-submit.controller.mjs;
+ * docs/SAP-CONNECTION-MODES.md), so these are function calls. POST /api/vendor-request/checks
+ * runs them on their own.
  */
 import * as outside from "./shared-services.mjs";
 import * as phoneCheck from "./phone-verification.mjs";

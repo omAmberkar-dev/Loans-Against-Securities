@@ -162,7 +162,7 @@ test("each role reads its own queue or every application, with the key on every 
   assert.ok(calls.every((c) => c.key === KEY));
   await assert.rejects(get("getPortalApplications", maker, "queue=checker"), { status: 403 });
   assert.deepEqual((await get("getPortalApplications", checker, "queue=all")).json()[0].queue, "all");
-  await assert.rejects(get("getPortalApplications", { username: "ops", role: "operations" }, "queue=maker"), { status: 403 });
+  await assert.rejects(get("getPortalApplications", { username: "ops", role: "audit" }, "queue=maker"), { status: 403 });
 });
 
 test("an action goes as the signed-in user's role, by their username", async () => {

@@ -6,13 +6,13 @@
  */
 import { sendJson } from "../http/response.mjs";
 import { pipelineStatus, runSanctionPipeline } from "../integrations/sanction-pipeline.mjs";
-import { DomainError } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 
 export async function getSanctionPipeline({ res }) {
   return sendJson(res, 200, pipelineStatus());
 }
 
 export async function postSanctionPipelineRun({ res, user }) {
-  if (user?.role !== "admin") throw new DomainError(`You are signed in as ${user?.role}, and only an admin runs the agreement job by hand.`, 403);
+  if (!can(user, "sanctionJobRun")) throw new DomainError(`You are signed in as ${roleLabel(user)}, and only an admin runs the agreement job by hand.`, 403);
   return sendJson(res, 200, await runSanctionPipeline());
 }

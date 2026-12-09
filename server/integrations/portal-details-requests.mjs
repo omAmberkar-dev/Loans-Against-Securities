@@ -13,7 +13,7 @@
  * send it back. A reason is the customer-visible customer_reason of T044; the checker's note to the maker is a return round (T024, entity type
  * CHANGE_REQ). The values include bank account numbers: they are never logged.
  */
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { READINESS } from "../services/customer-readiness-rules.mjs";
 import { completeDetails } from "./customer-readiness.mjs";
 import { sapService } from "./sap/customer.mjs";
@@ -64,11 +64,11 @@ export const makerRequestOf = (r) => ({
   history: r.history || [],
 });
 
-const canView = (role) => permissions.portalMakerAct.includes(role) || permissions.portalCheckerAct.includes(role);
+const canView = (user) => can(user, "portalMakerAct") || can(user, "portalCheckerAct");
 
 /* GET (session): status Requested | Forwarded | Returned | Applied | Declined | all (default all), newest first. */
 export async function listDetailsRequests(user, status = "all") {
-  if (!canView(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: you cannot see customers' details updates.`, 403);
+  if (!canView(user)) throw new DomainError(`You are signed in as ${roleLabel(user)}: you cannot see customers' details updates.`, 403);
   const want = text(status) || "all";
   if (want !== "all" && !Object.values(STATUS).includes(want)) throw new DomainError("status: Requested, Forwarded, Returned, Applied, Declined or all.");
   // The notes waiting for a maker are context for the list: a failure reading them does not hide the requests.
@@ -82,8 +82,8 @@ const sameUser = (a, b) => !!a && text(a).toLowerCase() === text(b).toLowerCase(
 export async function detailsRequestAction(user, b) {
   const action = text(b?.action);
   if (!["forward", "approve", "decline", "send_back"].includes(action)) throw new DomainError("Choose forward, approve, decline or send back.");
-  const isMaker = permissions.customerCreate.includes(user?.role);
-  const isChecker = permissions.portalCheckerAct.includes(user?.role);
+  const isMaker = can(user, "customerCreate");
+  const isChecker = can(user, "portalCheckerAct");
   const remark = text(b?.remark);
   const id = text(b?.id);
   const service = deps.service();
@@ -117,7 +117,7 @@ export async function detailsRequestAction(user, b) {
   const checkerFields = { checker_user: user?.username, checker_at: at };
 
   if (action === "forward") {
-    if (!isMaker) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards a customer's details update to the checker.`, 403);
+    if (!isMaker) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a maker forwards a customer's details update to the checker.`, 403);
     const r = await snapshot();
     if (r.status !== STATUS.requested) throw notWaiting(r, STATUS.requested);
     // Forwarding answers the checker's note: its open round is closed (resubmitted) first, so the next send back is a new round.
@@ -128,7 +128,7 @@ export async function detailsRequestAction(user, b) {
   }
 
   if (action === "decline") {
-    if (!isMaker && !isChecker) throw new DomainError(`You are signed in as ${user?.role}: you cannot decline a customer's details update.`, 403);
+    if (!isMaker && !isChecker) throw new DomainError(`You are signed in as ${roleLabel(user)}: you cannot decline a customer's details update.`, 403);
     if (!remark) throw new DomainError("Enter the reason for declining: the customer is told it.");
     const r = await snapshot();
     if (r.status === STATUS.requested && !isMaker) throw new DomainError("Only the maker declines a request not yet forwarded to the checker.", 403);
@@ -166,7 +166,7 @@ export async function detailsRequestAction(user, b) {
   }
 
   // approve: the checker's, on a forwarded request, by someone other than the maker who forwarded it.
-  if (!isChecker) throw new DomainError(`You are signed in as ${user?.role}: only a checker approves a customer's details update.`, 403);
+  if (!isChecker) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a checker approves a customer's details update.`, 403);
   const r = await snapshot();
   if (r.status !== STATUS.forwarded) throw notWaiting(r, STATUS.forwarded);
   if (sameUser(r.forwardedBy, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);

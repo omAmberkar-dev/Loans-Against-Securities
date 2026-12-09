@@ -4,6 +4,10 @@
  * BE locally like deployment"; vite.config.mjs). Any error becomes a JSON response; a DomainError keeps its message and
  * status, anything unexpected is logged and reported generically. A `portalKey` route is
  * the portal's backend calling server to server: its key instead of a session.
+ *
+ * SAP Bridge (SAP_CONNECTION_MODE=bridge): each request runs as the bridge its X-Bridge-User header names
+ * (connectors/bridge/bridge-hub.mjs), so every SAP call it makes, after any await, goes through that machine.
+ * GET /bridge/status answers before sign-in (the chip polls it); in another mode it is a 404, so the chip hides.
  */
 import { sendJson } from "./http/response.mjs";
 import { requireUser } from "./middleware/auth.mjs";
@@ -14,14 +18,22 @@ import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
 import { runPortalAgreementWrite, runPortalLoanWrite, runPortalRead } from "./integrations/sap/client.mjs";
 import { invalidateLookups } from "./services/lookup-cache.mjs";
+import { connectionMode } from "./integrations/sap/client.mjs";
+import { BRIDGE_STATUS_PATH, bridgeHub } from "./integrations/sap/connectors/index.mjs";
 
 const NO_DATA_CHANGE = new Set(["/api/login", "/api/logout"]);
 
-export async function handleRequest(req, res) {
+export const handleRequest = (req, res) => bridgeHub.runRequest(req, () => handle(req, res));
+
+async function handle(req, res) {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
     const route = url.pathname;
     if (applyCors(req, res)) return;
+    if (route === BRIDGE_STATUS_PATH && req.method === "GET") {
+      if (connectionMode() === "bridge") return bridgeHub.status(req, res);
+      throw new DomainError("Not found: SAP Bridge is not this server's connection to SAP.", 404);
+    }
     assertSameOrigin(req);
     const match = findRoute(req.method, route);
     if (match?.public) return await match.handler({ req, res, url });

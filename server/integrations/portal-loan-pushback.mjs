@@ -26,7 +26,7 @@
  * again is answered `duplicate` by the portal and finishes the rest.
  */
 import { portalApiUrl, portalLasKey, sapPortalPath } from "../config.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { LAS_STATUS } from "../../src/utils/lasStatus.js";
 import { PUSHBACK_FIELDS, PUSHBACK_ITEM_MAX, PUSHBACK_MAX, PUSHBACK_MIN, PUSHBACK_STATUS } from "../services/portal-loan-pushback-rules.mjs";
 import { readOrigins, recordOrigin } from "../workspace/portal-loan-origin-store.mjs";
@@ -117,8 +117,8 @@ const inFlight = new Set();
    portal has confirmed it; anything else is thrown and nothing is changed. */
 export async function pushbackToCustomer(user, body, d = deps) {
   // One step back (human, 2026-12-07): the checker pushes back to the maker (proposalReverse); only the maker sends it on to the customer.
-  if (!["maker", "admin"].includes(user?.role) || !permissions.proposalAdvance.includes(user?.role))
-    throw new DomainError(`You are signed in as ${user?.role}: only the maker returns a portal application to the customer. A checker pushes it back to the maker.`, 403);
+  if (!can(user, "proposalSubmit") || !can(user, "proposalAdvance"))
+    throw new DomainError(`You are signed in as ${roleLabel(user)}: only the maker returns a portal application to the customer. A checker pushes it back to the maker.`, 403);
   const key = originKeyOf(body?.id);
   const { remarks, items } = checkedPushback(body);
   const origin = (await d.readOrigins())[key];
@@ -241,7 +241,7 @@ export async function resubmitPortalLoanApplication(key, body, d = deps) {
       ...previous,
       status: PUSHBACK_STATUS.resubmitted,
       resubmittedAt: at,
-      history: [...(previous.history || []), { at, by: "customer portal", action: "Corrected and resubmitted by customer", round: previous.round }],
+      history: [...(previous.history || []), { at, by: "customer portal", role: "customer", action: "Corrected and resubmitted by customer", round: previous.round }],
     },
   };
   await d.recordOrigin(key, next);

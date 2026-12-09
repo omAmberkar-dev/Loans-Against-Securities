@@ -25,11 +25,11 @@ import { flowPayment, readCompanyDues } from "../integrations/sap/allocation.mjs
 import { lasDeals, postDealPenal, postInvoiceFlows, readDealPenal, readInvoiceReport } from "../integrations/sap/invoice-report.mjs";
 import { customerMail, invoiceNotice, mailInvoicePosted, mailNote } from "../integrations/approval-mail.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
-import { DomainError } from "../services/index.mjs";
+import { DomainError, can } from "../services/index.mjs";
 
 /* Posting is the checker's: refused before the request is read. */
 function checkerOnly(user, message = "Only a checker can post to SAP.") {
-  if (!["checker", "admin"].includes(user?.role)) throw new DomainError(message, 403);
+  if (!can(user, "postingPost")) throw new DomainError(message, 403);
 }
 
 export async function getTreasuryFlows({ res, url }) {

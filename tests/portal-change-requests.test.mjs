@@ -31,7 +31,7 @@ test.after(() => portal.close());
 const maker = { username: "maker", role: "maker" };
 const checker = { username: "checker", role: "checker" };
 const admin = { username: "admin", role: "admin" };
-const ops = { username: "ops", role: "operations" };
+const ops = { username: "ops", role: "audit" };
 
 const get = async (handler, user, query = "") => {
   const r = recorder();

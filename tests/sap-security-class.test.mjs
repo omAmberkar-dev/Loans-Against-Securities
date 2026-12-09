@@ -216,7 +216,7 @@ test("anything LAS or SAP's metadata would refuse never reaches SAP", async () =
     await refused({ isin: "IN12345" }, /12 characters/);
     await refused({ ltvPercent: 120 }, /between 0 and 100/);
     await assert.rejects(
-      prepareCommand(s, { username: "auditor", role: "auditor" }, "collateralMasterCreate", collateral(), cfg),
+      prepareCommand(s, { username: "audit", role: "audit" }, "collateralMasterCreate", collateral(), cfg),
       /Your role cannot perform this action/,
     );
     assert.equal(fake.state.requests?.length ?? 0, 0);

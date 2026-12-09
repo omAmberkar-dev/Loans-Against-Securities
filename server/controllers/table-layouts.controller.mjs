@@ -19,7 +19,7 @@ import { readStandard, readUserTables, saveStandard, saveUserTable } from "../in
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError } from "../services/errors.mjs";
-import { permissions } from "../services/permissions.mjs";
+import { can } from "../services/authorizations.mjs";
 
 const storeFile = () => process.env.TABLE_LAYOUTS_STORE || path.join(rootDir, "data", "table-layouts.json");
 const MAX_LAYOUTS = 100;
@@ -98,7 +98,7 @@ export async function getStandardTableLayout({ res }) {
 }
 
 export async function saveStandardTableLayout({ req, res, user }) {
-  if (!permissions.tableStandard.includes(user.role)) throw new DomainError("Only an admin sets the standard table layout.", 403);
+  if (!can(user, "tableStandard")) throw new DomainError("Only an admin sets the standard table layout.", 403);
   const b = (await readJsonBody(req)) || {};
   const onSap = sapStores();
   const data = onSap ? {} : readStore();

@@ -72,12 +72,12 @@ async function recorder() {
   return r;
 }
 const direct = await recorder();
-const jobRelay = await recorder();
-const tabRelay = await recorder();
+const relay = await recorder();
+const unusedRelay = await recorder();
 
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-dd-"));
 const store = path.join(dir, "portal-drawdowns.json");
-const ENV = ["SAP_TRANSPORT", "SAP_JOB_RELAY_URL", "SAP_RELAY_URL", "SAP_SERVICES_CONFIG", "PORTAL_JOURNEY_KEY", "PORTAL_DRAWDOWN_STORE"];
+const ENV = ["SAP_CONNECTION_MODE", "SAP_RELAY_URL", "SAP_SERVICES_CONFIG", "PORTAL_JOURNEY_KEY", "PORTAL_DRAWDOWN_STORE"];
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
 process.env.SAP_PORTAL_DD_TEST_PASSWORD = PASSWORD;
@@ -92,14 +92,13 @@ writeFileSync(
     services: { bp: service("bp"), lasSanction: service("lasSanction"), lasDrawdown: service("lasDrawdown", { defaults: DEFAULTS }) },
   }),
 );
-const relayMode = () => {
-  process.env.SAP_TRANSPORT = "relay";
-  process.env.SAP_RELAY_URL = tabRelay.base;
-  process.env.SAP_JOB_RELAY_URL = jobRelay.base;
+const relayMode = (relayUrl = relay.base) => {
+  process.env.SAP_CONNECTION_MODE = "relay";
+  process.env.SAP_RELAY_URL = relayUrl;
 };
 const serverMode = () => {
-  delete process.env.SAP_TRANSPORT;
-  delete process.env.SAP_JOB_RELAY_URL;
+  process.env.SAP_CONNECTION_MODE = "direct";
+  delete process.env.SAP_RELAY_URL;
 };
 
 /* The customers' T001 rows: 84 has an approved Regular credit line (1,000,000), an approved Term Loan
@@ -161,7 +160,7 @@ const REQUEST = {
 };
 
 const reset = () => {
-  [direct, jobRelay, tabRelay].forEach((r) => (r.seen.length = 0));
+  [direct, relay, unusedRelay].forEach((r) => (r.seen.length = 0));
   sap.writes.length = 0;
 };
 const begin = () => {
@@ -179,7 +178,7 @@ test.after(() => {
     else process.env[k] = v;
   }
   las.close();
-  for (const r of [direct, jobRelay, tabRelay, sap]) r.server.close();
+  for (const r of [direct, relay, unusedRelay, sap]) r.server.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -226,7 +225,7 @@ test("POST runs LAS's own drawdown checks: each refusal is LAS's message, a 400,
   assert.equal(none.status, 422);
 });
 
-test("relay mode: POST makes exactly one Status 01 LasDrawdown row through the job relay; the maker sees it as a portal request", async () => {
+test("relay mode: POST makes exactly one Status 01 LasDrawdown row through the relay; the maker sees it as a portal request", async () => {
   relayMode();
   begin();
   const r = await post(REQUEST);
@@ -242,8 +241,8 @@ test("relay mode: POST makes exactly one Status 01 LasDrawdown row through the j
       MonthEnd: "02", PrincipleRepaymentType: "02", PrincipleRepaymentFreq: "", Status: "01",
     },
   );
-  assert.ok(jobRelay.seen.length >= 1 && jobRelay.seen.every((s) => s.authorization === TECH_USER), "through the job relay as the technical user");
-  assert.equal(direct.seen.length + tabRelay.seen.length, 0);
+  assert.ok(relay.seen.length >= 1 && relay.seen.every((s) => s.authorization === TECH_USER), "through the relay as the technical user");
+  assert.equal(direct.seen.length + unusedRelay.seen.length, 0);
   const d = r.body.drawdown;
   assert.deepEqual(
     { id: d.id, status: d.status, statusText: d.statusText, stage: d.stage, round: d.round, source: d.source, transactionNo: d.transactionNo, amount: d.amount, sanctionNo: d.sanctionNo },
@@ -328,7 +327,7 @@ test("the full workflow: checker held at maker, forward → approve; return need
   assert.deepEqual(theirs.map((x) => x.id), ["9990-00000901"]);
 });
 
-test("relay mode: the customer's resubmit PATCHes through the job relay; the portal scope refuses any other write", async () => {
+test("relay mode: the customer's resubmit PATCHes through the relay; the portal scope refuses any other write", async () => {
   begin();
   serverMode();
   const d = (await post(REQUEST)).body.drawdown;
@@ -337,8 +336,8 @@ test("relay mode: the customer's resubmit PATCHes through the job relay; the por
   reset();
   const fixed = await put(d.id, { ...REQUEST, amount: 100000 });
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
-  assert.ok(jobRelay.seen.some((x) => x.method === "PATCH") && jobRelay.seen.every((x) => x.authorization === TECH_USER));
-  assert.equal(direct.seen.length + tabRelay.seen.length, 0);
+  assert.ok(relay.seen.some((x) => x.method === "PATCH") && relay.seen.every((x) => x.authorization === TECH_USER));
+  assert.equal(direct.seen.length + unusedRelay.seen.length, 0);
   const client = await import("../server/integrations/sap/client.mjs");
   await assert.rejects(
     client.runPortalLoanWrite(() => client.sapRequest(sapService("lasDrawdown"), "DELETE", "LasDrawdown(CompanyCode='9990',SrNo='00000001')")),
@@ -355,5 +354,4 @@ test("the routes: portal key required; the maker's action and the origins need a
   assert.equal(origins.status, 401);
   const src = readFileSync("server/controllers/command.controller.mjs", "utf8");
   assert.match(src, /portalDrawdownRefusal\(b\.action, payload\)/, "runCommand asks the guard");
-  assert.match(readFileSync("vite.config.mjs", "utf8"), /portal-drawdown-guard\.mjs": "src\/local-api\/browser\/portal-drawdown-guard\.js"/);
 });

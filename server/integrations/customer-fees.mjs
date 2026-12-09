@@ -66,7 +66,9 @@ export async function readCustomerFees(loans, deps = {}) {
   const read = deps.readFees || (process.env.NODE_TEST_CONTEXT ? null : () => readFeeRows(sapService("lasFee")));
   if (!read) return { available: false, of: () => [] };
   try {
-    const [rows, types] = await Promise.all([read(), (deps.readTypes || (() => readFlowTypes(sapService("trmMaster"))))().catch(() => new Map())]);
+    // async: a service that is unavailable (sapService throws) is a rejection caught here, not a throw that leaves read() unhandled.
+    const readTypes = deps.readTypes || (async () => readFlowTypes(sapService("trmMaster")));
+    const [rows, types] = await Promise.all([read(), Promise.resolve().then(readTypes).catch(() => new Map())]);
     const own = { [BELONGS_TO.sanction]: sanctions, [BELONGS_TO.drawdown]: drawdowns };
     const mine = (rows || []).filter((r) => own[text(r.BelongsTo).toUpperCase()]?.has(unpadded(r.SrNo)));
     const groups = loans?.invoices || [];

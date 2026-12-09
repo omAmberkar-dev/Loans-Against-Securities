@@ -5,8 +5,7 @@
  *
  * The record is a list of application ids (`companyCode/srNo`), with who sent it and when. Where it is kept depends on
  * where the code runs, so this module holds no storage of its own: the server registers a file store
- * (integrations/sent-to-checker-store.mjs) and the browser, where the SAP routes also run, registers one that calls the
- * backend (src/local-api/router.js). Nothing here is a database.
+ * (integrations/sent-to-checker-store.mjs). Nothing here is a database.
  *
  *   sentToCheckerIds()                    the ids sent and not yet decided: string[]
  *   markSentToChecker(id, by, sent)       sent true when the maker sends it; false when the checker decides it

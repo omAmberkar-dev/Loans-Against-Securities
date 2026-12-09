@@ -16,7 +16,7 @@ import { checkKeyIndividuals, completionRequirements, roleOf } from "../services
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { mandatoryDocTypes } from "../integrations/sap/document-types.mjs";
 import { createInSap, saveRequestInSap } from "./customer-request-sap.controller.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { assertValidRequest } from "../services/vendor-request.mjs";
 import { mandatoryCodesFor } from "../services/customer-document-rules.mjs";
 
@@ -35,9 +35,9 @@ const requiredDocuments = (values) => {
 };
 
 const allowed = (user) => {
-  if (!permissions.customerCreate.includes(user.role))
+  if (!can(user, "customerCreate"))
     throw new DomainError(
-      `You are signed in as ${user.role}, and only a maker can send a customer request. If this browser has another tab signed in as a different role, sign in again as maker.`,
+      `You are signed in as ${roleLabel(user)}, and only a maker can send a customer request. If this browser has another tab signed in as a different role, sign in again as maker.`,
       403,
     );
 };

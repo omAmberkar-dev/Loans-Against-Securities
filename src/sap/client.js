@@ -1,16 +1,13 @@
 /*
- * The SAP connection settings the browser needs (human, 2026-11-12; docs/SAP-RELAY-ARCHITECTURE.md):
- * GET /api/sap-config, { relayUrl, mode: "relay" | "server", transport, services }. Paths only, never
- * the SAP host or a password. In relay mode this tab carries the server's SAP calls to the relay
- * (tunnel.js); the SAP login travels with each call from the server (.env).
+ * How the LAS server reaches SAP (docs/SAP-CONNECTION-MODES.md): GET /api/sap-config,
+ * { mode: "direct" | "bridge" | "relay", label }. For Settings only: the browser never calls SAP.
  */
 import { request } from "../api/client.js";
 
 let config = null;
 /* An answer of another shape (an older server) is refused here, never half used. */
 const checked = (c) => {
-  if (!c || typeof c.relayUrl !== "string" || !c.transport || typeof c.transport !== "object" || !c.services || typeof c.services !== "object")
-    throw new Error("The LAS server did not describe the SAP connection (GET /api/sap-config).");
+  if (!c || typeof c.mode !== "string") throw new Error("The LAS server did not describe its SAP connection (GET /api/sap-config).");
   return c;
 };
 export const loadSapConfig = ({ fresh = false } = {}) => {

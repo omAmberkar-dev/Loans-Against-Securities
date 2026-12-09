@@ -44,7 +44,7 @@ const refused = (what, res) =>
 /* The history, from the columns. `at` of a step is the time SAP holds for it. */
 export function historyOf(h) {
   const status = text(h.status);
-  const out = [{ at: text(h.requested_at), by: "customer portal", action: "Requested by customer" }];
+  const out = [{ at: text(h.requested_at), by: "customer portal", role: "customer", action: "Requested by customer" }];
   const maker = { at: text(h.maker_at), by: text(h.maker_user) };
   const checker = { at: text(h.checker_at), by: text(h.checker_user) };
   const reason = text(h.customer_reason);
@@ -52,7 +52,7 @@ export function historyOf(h) {
   if (status === "APPLIED") out.push({ at: text(h.applied_at) || checker.at, by: checker.by, action: "Approved and applied" });
   if (status === "RETURNED") out.push({ ...maker, action: "Returned to customer", note: reason });
   if (status === "REJECTED") out.push({ ...(checker.by ? checker : maker), action: "Declined", note: reason });
-  if (status === "CANCELLED") out.push({ at: text(h.local_last_changed_at), by: "customer", action: "Cancelled" });
+  if (status === "CANCELLED") out.push({ at: text(h.local_last_changed_at), by: "customer", role: "customer", action: "Cancelled" });
   return out.filter((e) => e.at || e.by);
 }
 

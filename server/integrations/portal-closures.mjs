@@ -26,7 +26,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { CLOSURE_STATUS, closureOf, isOpenClosure } from "../../src/utils/closure.js";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { checkClear } from "../services/closure.mjs";
 import { closureOfRequest } from "../services/portal-closure-ref.mjs";
 import { CLOSURE_REQUEST_STATUS, loadClosureRequests, storeClosureRequests, waitingRequestOf } from "../workspace/portal-closure-store.mjs";
@@ -286,7 +286,7 @@ export async function createPortalClosure(body) {
     note,
     status: CLOSURE_REQUEST_STATUS.requested,
     requestedAt: now,
-    history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
+    history: [{ at: now, by: "customer portal", role: "customer", action: "Requested by customer", ...(note && { note }) }],
   };
   fresh.requests.unshift(r);
   await storeClosureRequests(fresh);
@@ -297,7 +297,7 @@ export async function createPortalClosure(body) {
 /* The maker's / checker's list: every request with the loan's details, and for one still with the maker whether LAS's own test would let
    the Initiate through now (`blocker`, in the maker's words, empty when it would). */
 export async function makerPortalClosures(user) {
-  if (!permissions.refundView.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: you cannot see customer closure requests.`, 403);
+  if (!can(user, "refundView")) throw new DomainError(`You are signed in as ${roleLabel(user)}: you cannot see customer closure requests.`, 403);
   const s = await deps.loadWorkspace();
   const { requests } = await loadClosureRequests();
   const rows = await Promise.all(
@@ -362,7 +362,7 @@ async function announceDecline(r, partner, by) {
    customer with a remark, logged in SAP's return tables as CLOSURE_REQ; the customer resubmits it). The Initiate is the Loan
    Closure page's own. */
 export async function makerPortalClosureAction(user, b) {
-  if (!permissions.closureInitiate.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker declines or returns a customer's closure request.`, 403);
+  if (!can(user, "closureInitiate")) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a maker declines or returns a customer's closure request.`, 403);
   const action = text(b?.action);
   if (!["decline", "return"].includes(action)) throw new DomainError("A customer's closure request is started with Initiate Closure, returned to the customer, or declined: choose return or decline.");
   const remark = text(b?.remark);

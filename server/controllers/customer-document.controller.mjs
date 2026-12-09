@@ -19,7 +19,7 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { optionalSapService, sapService } from "../integrations/sap/customer.mjs";
 import { customerDocuments, documentsOfPartner } from "../integrations/sap/customer-documents.mjs";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { UPLOAD_BODY_LIMIT, viewMode } from "../services/customer-document-rules.mjs";
 
 const services = () => ({
@@ -32,8 +32,8 @@ const services = () => ({
 });
 
 const mayChange = (user) => {
-  if (!permissions.customerCreate.includes(user.role))
-    throw new DomainError(`You are signed in as ${user.role}, and only a maker can change a customer request's documents.`, 403);
+  if (!can(user, "customerCreate"))
+    throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a maker can change a customer request's documents.`, 403);
 };
 const auditLog = (user, action, requestId, detail) =>
   console.log(`CUSTOMER_DOCUMENT_AUDIT ${action} request=${requestId} by=${user.username} ${detail}`);

@@ -10,7 +10,7 @@ import path from "node:path";
  * /api/customer-portal/loan-applications makes a ZFS_LAS_WEB_T001 row with Status 01 for the
  * customer's business partner (the maker's queue) and records its portal origin in LAS's store;
  * GET lists only the rows in that store for the portal id, with SAP's current status. In relay mode
- * the SAP calls go through the job relay as the technical user, and inside the portal's write scope
+ * the SAP calls go through the relay as the technical user, and inside the portal's write scope
  * only T001 / T003 rows may be written (integrations/sap/client.mjs runPortalLoanWrite). "SAP" is a
  * stand-in gateway and the relays recorders in front of it: never real SAP nor a real relay.
  */
@@ -82,8 +82,8 @@ async function recorder() {
   return r;
 }
 const direct = await recorder();
-const jobRelay = await recorder();
-const tabRelay = await recorder();
+const relay = await recorder();
+const unusedRelay = await recorder();
 const closedPort = await new Promise((done) => {
   const s = createServer().listen(0, "127.0.0.1", () => {
     const p = s.address().port;
@@ -93,7 +93,7 @@ const closedPort = await new Promise((done) => {
 
 const dir = mkdtempSync(path.join(tmpdir(), "las-portal-loan-"));
 const store = path.join(dir, "portal-loan-origin.json");
-const saved = Object.fromEntries(["SAP_TRANSPORT", "SAP_JOB_RELAY_URL", "SAP_RELAY_URL", "SAP_SERVICES_CONFIG", "PORTAL_JOURNEY_KEY", "PORTAL_LOAN_ORIGIN_STORE", "PORTAL_LOAN_COMPANY_CODE"].map((k) => [k, process.env[k]]));
+const saved = Object.fromEntries(["SAP_CONNECTION_MODE", "SAP_RELAY_URL", "SAP_SERVICES_CONFIG", "PORTAL_JOURNEY_KEY", "PORTAL_LOAN_ORIGIN_STORE", "PORTAL_LOAN_COMPANY_CODE"].map((k) => [k, process.env[k]]));
 process.env.SAP_SERVICES_CONFIG = path.join(dir, "sap-services.json");
 process.env.SAP_LOAN_INTAKE_TEST_PASSWORD = PASSWORD;
 process.env.PORTAL_JOURNEY_KEY = KEY;
@@ -107,17 +107,16 @@ writeFileSync(
     services: { bp: service("bp"), lasSanction: service("lasSanction"), lasDrawdown: service("lasDrawdown"), trmSecClass: service("trmSecClass"), lasSanc: service("lasSanc") },
   }),
 );
-const relayMode = (jobRelayUrl = jobRelay.base) => {
-  process.env.SAP_TRANSPORT = "relay";
-  process.env.SAP_RELAY_URL = tabRelay.base;
-  process.env.SAP_JOB_RELAY_URL = jobRelayUrl;
+const relayMode = (relayUrl = relay.base) => {
+  process.env.SAP_CONNECTION_MODE = "relay";
+  process.env.SAP_RELAY_URL = relayUrl;
 };
 const serverMode = () => {
-  delete process.env.SAP_TRANSPORT;
-  delete process.env.SAP_JOB_RELAY_URL;
+  process.env.SAP_CONNECTION_MODE = "direct";
+  delete process.env.SAP_RELAY_URL;
 };
 const reset = () => {
-  [direct, jobRelay, tabRelay].forEach((r) => (r.seen.length = 0));
+  [direct, relay, unusedRelay].forEach((r) => (r.seen.length = 0));
   sap.writes.length = 0;
   sap.csrfFetches = 0;
 };
@@ -144,11 +143,11 @@ test.after(() => {
     else process.env[k] = v;
   }
   las.close();
-  for (const r of [direct, jobRelay, tabRelay, sap]) r.server.close();
+  for (const r of [direct, relay, unusedRelay, sap]) r.server.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("relay mode: POST creates a Status 01 T001 row for the customer's partner through the job relay, records its origin and returns the App", async () => {
+test("relay mode: POST creates a Status 01 T001 row for the customer's partner through the relay, records its origin and returns the App", async () => {
   relayMode();
   clean();
   reset();
@@ -183,9 +182,9 @@ test("relay mode: POST creates a Status 01 T001 row for the customer's partner t
       SanctionNo: "",
     },
   );
-  assert.ok(jobRelay.seen.length >= 3 && jobRelay.seen.every((s) => s.authorization === TECH_USER), "every call through the job relay, as the technical user");
-  assert.ok(jobRelay.seen.some((s) => s.method === "POST"), "the write went through the job relay");
-  assert.equal(direct.seen.length + tabRelay.seen.length, 0, "never SAP straight nor a tab's relay");
+  assert.ok(relay.seen.length >= 3 && relay.seen.every((s) => s.authorization === TECH_USER), "every call through the relay, as the technical user");
+  assert.ok(relay.seen.some((s) => s.method === "POST"), "the write went through the relay");
+  assert.equal(direct.seen.length + unusedRelay.seen.length, 0, "never SAP straight nor a tab's relay");
   const app = body.application;
   assert.equal(app.id, "9990-00000001");
   assert.deepEqual(
@@ -264,10 +263,10 @@ test("400 on bad input, before anything reaches SAP", async () => {
     assert.equal(r.status, 400, JSON.stringify(bad));
     assert.ok((await r.json()).error);
   }
-  assert.equal(jobRelay.seen.length + direct.seen.length, 0);
+  assert.equal(relay.seen.length + direct.seen.length, 0);
 });
 
-test("503 with a customer-safe text when the job relay is down, the reason in the log", async (t) => {
+test("503 with a customer-safe text when the relay is down, the reason in the log", async (t) => {
   const errors = [];
   t.mock.method(console, "error", (...m) => errors.push(m.join(" ")));
   relayMode(`http://127.0.0.1:${closedPort}`);
@@ -276,10 +275,10 @@ test("503 with a customer-safe text when the job relay is down, the reason in th
   assert.equal(r.status, 503);
   const { error } = await r.json();
   assert.ok(!/SAP|relay|HTTP/i.test(error), error);
-  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes("reason=JOB_RELAY_UNREACHABLE")), errors.join(" | "));
+  assert.ok(errors.some((m) => m.includes("CUSTOMER_PORTAL_FAILED") && m.includes("reason=SAP_UNREACHABLE")), errors.join(" | "));
   const g = await list("84");
   assert.equal(g.status, 503);
-  assert.equal(direct.seen.length + tabRelay.seen.length, 0);
+  assert.equal(direct.seen.length + unusedRelay.seen.length, 0);
 });
 
 test("inside the portal write scope, a write to any other entity set, service or method is refused and not sent", async () => {
@@ -312,11 +311,11 @@ test("inside the portal write scope, a write to any other entity set, service or
     );
     assert.equal(reason, "PORTAL_WRITE_REFUSED");
   }
-  assert.equal(jobRelay.seen.length + direct.seen.length + tabRelay.seen.length, 0, "nothing reached any relay or SAP");
+  assert.equal(relay.seen.length + direct.seen.length + unusedRelay.seen.length, 0, "nothing reached any relay or SAP");
   assert.equal(sap.csrfFetches, 0, "not even a CSRF fetch");
   // The read scope stays read only: the loan row's own POST is refused there.
   await assert.rejects(client.runPortalRead(() => client.sapRequest(las, "POST", "LasSanction", "", {})), (e) => e.code === "PORTAL_READ_ONLY");
-  assert.equal(jobRelay.seen.length, 0);
+  assert.equal(relay.seen.length, 0);
 });
 
 test("GET lists only the portal customer's rows from the origin store, newest first, with SAP's current status in LAS's words", async () => {
@@ -357,7 +356,7 @@ test("GET lists only the portal customer's rows from the origin store, newest fi
       ["9990-00000010", "02", "Approved", "Approved", "100352", 500000],
     ],
   );
-  assert.ok(jobRelay.seen.every((s) => s.method === "GET") && direct.seen.length === 0, "read through the job relay, GETs only");
+  assert.ok(relay.seen.every((s) => s.method === "GET") && direct.seen.length === 0, "read through the relay, GETs only");
   const [, approved] = body.applications;
   assert.deepEqual(approved.loanType.code, "LAS");
   assert.ok(approved.loanType.label);
@@ -379,7 +378,7 @@ test("outside relay mode the POST goes to SAP straight, never through a relay", 
   const r = await post({ ...APPLY, portalId: "85" });
   assert.equal(r.status, 201, await r.text());
   assert.ok(direct.seen.some((s) => s.method === "POST"));
-  assert.equal(jobRelay.seen.length + tabRelay.seen.length, 0);
+  assert.equal(relay.seen.length + unusedRelay.seen.length, 0);
   assert.equal(Object.values(origins())[0].portalId, "85");
 });
 

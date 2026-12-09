@@ -4,7 +4,7 @@
  */
 import { DomainError } from "../errors.mjs";
 import { audit } from "../ledger.mjs";
-import { permissions } from "../permissions.mjs";
+import { can } from "../authorizations.mjs";
 import { migrate } from "../policy.mjs";
 import { applyPrincipal, repaymentSchedule } from "../schedule.mjs";
 import { check, find } from "../validation.mjs";
@@ -32,7 +32,7 @@ const handlers = {
 };
 export function command(s, u, action, b, pre) {
   check(
-    permissions[action]?.includes(u.role),
+    can(u, action),
     "Your role cannot perform this action.",
   );
   migrate(s);

@@ -1,14 +1,8 @@
 /*
- * The API routes that call SAP (human, 2026-11-13: "FE is the only thing that should ever call SAP
- * but only via the 3001. BE should only be responsible for the non SAP calls").
- *
- * The frontend runs these itself, in the browser, as plain function calls (src/local-api/router.js):
- * the same handlers, their SAP calls going from the tab straight to the SAP local relay. The LAS
- * backend refuses them in relay mode (routes/index.mjs); it mounts them only with SAP_TRANSPORT
- * unset ("server": straight to SAP, as the tests' fake SAP gateway and a server on the VPN use).
- *
- * Each handler's non-SAP parts go to the backend as calls of their own: the e-mails, TPI's pledging
- * and the shared notification service (routes/index.mjs /api/svc/*).
+ * The API routes that call SAP. The backend runs them in every connection mode
+ * (docs/SAP-CONNECTION-MODES.md): Frontend <-> Backend <-> (direct | bridge | relay) <-> SAP.
+ * SAP_CONNECTION_MODE picks the connector (integrations/sap/connectors/); the handlers never know
+ * which. The frontend only calls these routes, with its session.
  */
 import {
   getSaleRequests,

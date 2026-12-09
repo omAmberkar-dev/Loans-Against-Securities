@@ -21,7 +21,7 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { postPledging, readPledging } from "../integrations/tpi-pledging.mjs";
-import { DomainError, command, permissions } from "../services/index.mjs";
+import { DomainError, can, command, roleLabel } from "../services/index.mjs";
 import {
   CHECKER_DECISIONS,
   awaitingChecker,
@@ -178,8 +178,8 @@ export async function getPledgingPreview({ res, url }) {
 
 /* POST /api/pledging/initiate — Initiate Pledging on a saved application, built again from SAP. */
 export async function postPledgingInitiate({ req, res, user }) {
-  if (!permissions.pledgingInitiate.includes(user?.role))
-    throw new DomainError(`You are signed in as ${user?.role}, and only a maker initiates collateral pledging.`, 403);
+  if (!can(user, "pledgingInitiate"))
+    throw new DomainError(`You are signed in as ${roleLabel(user)}, and only a maker initiates collateral pledging.`, 403);
   const { companyCode, srNo } = await readJsonBody(req);
   const built = await tpiCollateralFor({ companyCode, srNo }, {}, pledgingBodyOptions);
   const p = built.application;

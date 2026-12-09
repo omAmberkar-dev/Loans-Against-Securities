@@ -12,7 +12,7 @@ const { deps, detailsRequestAction, listDetailsRequests, STATUS } = mod;
 
 const maker = { username: "maker1", role: "maker" };
 const checker = { username: "checker1", role: "checker" };
-const operations = { username: "ops", role: "operations" };
+const operations = { username: "ops", role: "audit" };
 const DEMAT = { demat_id: "1208160000934521", dp_id: "12081600", bo_id: "1208160000934521", depository: "CDSL" };
 const BANK = { bank_account_no: "86053262062", ifsc_code: "UTIB0106728", bank_name: "Axis Bank", branch_name: "Pune", account_holder_name: "Apex" };
 

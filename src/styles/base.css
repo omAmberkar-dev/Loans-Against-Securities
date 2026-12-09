@@ -364,6 +364,7 @@ input.amount {
   ) {
   text-transform: capitalize;
 }
-:where(.app, .login) :where(code, input, textarea, select, td a, .avatar) {
+/* A table's opening link (Table.jsx, the first column) is the row's data, usually an id or a name, so it is shown as given. */
+:where(.app, .login) :where(code, input, textarea, select, td a, td .table-link, .avatar) {
   text-transform: none;
 }

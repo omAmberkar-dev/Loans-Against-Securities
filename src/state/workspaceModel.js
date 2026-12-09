@@ -3,14 +3,16 @@
  * record lookups, facility lists and portfolio totals.
  */
 import { applicationId } from "../utils/display.js";
+import { can as canDo } from "../utils/authorizations.js";
 
 export function workspaceModel(workspace) {
   const { data, user } = workspace;
-  const maker = ["maker", "admin"].includes(user.role),
-    checker = ["checker", "admin"].includes(user.role),
-    // Mirrors permissions.customerOpsApprove / customerOpsReject in server/services/permissions.mjs.
-    operations = ["operations", "admin"].includes(user.role),
-    admin = user.role === "admin";
+  // Whitelisting (docs/ROLE-BASED-USERS.md): what shows follows the user's grants. `maker` and `checker` stay as
+  // the broad flags screens were written with; `can(key)` is the precise check (src/utils/authorizations.js).
+  const can = (key) => canDo(user, key);
+  const maker = can("proposalCreate") || can("customerRequestSubmit"),
+    checker = can("proposalApprove") || can("customerRequestApprove"),
+    admin = can("settingsSave");
   const customer = (id) => data.customers.find((c) => c.id === id),
     proposal = (id) => data.proposals.find((p) => p.id === id),
     security = (id) => data.securities.find((s) => s.id === id),
@@ -36,5 +38,5 @@ export function workspaceModel(workspace) {
     Object.values(data.valuations).reduce((a, v) => a + v[key], 0);
   const pending = data.requests.filter((r) => r.status === "Pending"),
     openMargins = data.margins.filter((m) => m.status !== "Resolved");
-  return { maker, checker, operations, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, drawableSanctions, total, pending, openMargins };
+  return { can, maker, checker, admin, customer, proposal, security, product, customerName, customerFor, customerCodeOf, kycDone, options, facilities, facilityOptions, drawableSanctions, total, pending, openMargins };
 }

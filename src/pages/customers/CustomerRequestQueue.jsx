@@ -51,6 +51,7 @@ import {
 } from "../../components/TableLayouts.jsx";
 import { sortRows } from "../../tables/layout.js";
 import { PortalApplicationDialog } from "./PortalApplicationDialog.jsx";
+import { can } from "../../utils/authorizations.js";
 
 
 /* The table's columns (the vendor screen's glance columns, with the customer's own fields). */
@@ -237,7 +238,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const { data, maker, checker, reload, setNotice, user } = useWorkspace();
   // The checker's own actions: approve, reject, return for correction.
   // Only a checker (or admin) acts on a request; everyone else reads the queue.
-  const canAct = ["checker", "admin"].includes(user.role);
+  const canAct = can(user, "customerRequestApprove");
   // What the customer request store supports: SAP's table has a status but no remarks fields (see the server).
   const canReject = store?.canReject !== false;
   const canReturn = store?.canReturn !== false;
@@ -298,7 +299,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const canEditRequest = (r) =>
     Boolean(r) &&
     canResubmit &&
-    ["maker", "admin"].includes(user.role) &&
+    can(user, "customerRequestSubmit") &&
     !r.sapCustomer &&
     // A customer's own request (Customer Central) is corrected by the customer, never edited here.
     !r.stage &&
@@ -916,7 +917,7 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
           request={requests.find((r) => r.id === open)}
           canAct={canAct}
           // A maker (or admin) changes a request's documents; the server checks the role and the lock.
-          canChangeDocuments={["maker", "admin"].includes(user.role)}
+          canChangeDocuments={can(user, "documentAdd")}
           canEdit={canEditRequest(requests.find((r) => r.id === open))}
           pending={busy}
           error={error}

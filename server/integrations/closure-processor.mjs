@@ -281,7 +281,15 @@ export function kickClosureProcessor({ env = process.env, log = console } = {}) 
  */
 export function startClosureProcessor({ env = process.env, log = console } = {}) {
   if (text(env.CLOSURE_PROCESSOR).toLowerCase() === "off" || env.NODE_TEST_CONTEXT) return null;
-  if (!optionalSapService("lasClosure")) return null;
+  // Defined but unusable (no SAP password yet): off, said once, never a crash at start-up.
+  let closureService;
+  try {
+    closureService = optionalSapService("lasClosure");
+  } catch (e) {
+    log.error(`CLOSURE_PROCESSOR off: ${e.message}`);
+    return null;
+  }
+  if (!closureService) return null;
   const every = Math.max(15, Number(env.CLOSURE_POLL_SECONDS) || 60) * 1000;
   const tick = () =>
     runClosureProcessor()

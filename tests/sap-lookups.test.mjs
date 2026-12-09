@@ -135,15 +135,15 @@ test("a partner the server did not confirm, or an unknown loan type, is refused"
   );
 });
 
-test("a customer linked from SAP keeps its business partner through operations approval", () => {
+test("a customer linked from SAP keeps its business partner through the checker's approval", () => {
   const s = seed();
   const r = command(s, maker, "proposalCreate", application(), { businessPartner: bp });
   const c = s.customers.find((x) => x.id === s.proposals.find((p) => p.id === r.id).customerId);
   // No PAN or demat id yet: blanks must not make every such customer a duplicate.
   command(s, maker, "customerDedupe", { id: c.id });
   assert.equal(c.dedupe, "Clear");
-  c.status = "Verified";
-  c.verifiedBy = "checker";
-  command(s, { username: "ops", role: "operations" }, "customerOpsApprove", { id: c.id });
+  c.status = "In review";
+  c.createdBy = "maker";
+  command(s, { username: "checker", role: "checker" }, "customerApprove", { id: c.id });
   assert.equal(c.sapCustomer, "1000000042");
 });

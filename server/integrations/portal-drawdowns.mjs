@@ -26,7 +26,7 @@
  */
 import { DRAWDOWN_PRODUCT_OPTIONS, drawdownBlock, productByKey, productOfLoanType, sanctionDrawdownProduct } from "../../src/utils/productTypes.js";
 import { PORTAL_STAGES, portalDrawdownEndDate } from "../../src/utils/portalDrawdowns.js";
-import { DomainError, command, round } from "../services/index.mjs";
+import { DomainError, can, command, round } from "../services/index.mjs";
 import {
   CALC_METHODS,
   DRAWDOWN_FREQUENCIES,
@@ -424,7 +424,7 @@ export async function portalDrawdownOrigins() {
  * only, so it is run under a checker's role for that one call.
  */
 export async function makerPortalDrawdownAction(user, b) {
-  if (!["maker", "admin"].includes(user?.role)) throw new DomainError("Only a maker can verify, return or reject a portal drawdown request.", 403);
+  if (!can(user, "portalDrawdownAct")) throw new DomainError("Only a maker can verify, return or reject a portal drawdown request.", 403);
   const action = text(b?.action);
   if (!["forward", "return", "reject"].includes(action)) throw new DomainError("Choose forward, return or reject.");
   const key = keyOfRequestId(b?.id);

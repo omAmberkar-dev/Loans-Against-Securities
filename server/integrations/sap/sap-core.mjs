@@ -1,17 +1,16 @@
 /*
- * The SAP OData client's logic, without its transport (human, 2026-11-12: SAP is reached from the
- * browser through the SAP local relay, docs/SAP-RELAY-ARCHITECTURE.md). It runs unchanged in Node
- * (client.mjs: https straight to SAP, the job runner and the tests) and in the browser
- * (src/sap/relayTransport.js: fetch to http://localhost:3001). Nothing here imports node:* or
- * reads process.env without checking it exists.
+ * The SAP OData client's logic, without its transport. The transport is the connector chosen by
+ * SAP_CONNECTION_MODE (connectors/, docs/SAP-CONNECTION-MODES.md): direct, bridge or relay; the tests
+ * pass bare fakes. Nothing here imports node:* or reads process.env without checking it exists.
  *
  *   createSapClient(transport, options) → { sapRequest, sapGetRaw, resetSession }
  *
  *   transport  { send(url, { method, headers, body, rejectUnauthorized, timeoutMs }) → Promise<
  *                { status, headers, raw }> } where headers are lower-case, `set-cookie` an array;
  *              it resolves for every HTTP answer and rejects only when the request never completed.
- *              `cookies: false`: the transport cannot send or read cookies (a browser: the relay
- *              keeps SAP's session per login), so none are kept here.
+ *              `cookies: false`: the transport cannot send or read cookies, so none are kept here.
+ *              `authorize(service, headers)`: puts the SAP login on a request (the connector's
+ *              credentials); without it the service's own authHeader is used.
  *              `missingTokenMessage()`: why a CSRF token could not be read, or "" (a relay that
  *              does not expose x-csrf-token): a save is then refused with it, never sent blind.
  *   options    loginMessage(service), unreachable(error) → text, blocked() → text | "" (a refused
@@ -104,12 +103,21 @@ const header = (headers, name) => {
 export function createSapClient(transport, options = {}) {
   const {
     loginMessage = sapLoginMessage,
-    unreachable = (error) => unreachableReason(error) || UNREACHABLE_MESSAGE,
+    // The connector's own words when it has them (connectors/*: relay not running, nobody in SAP Bridge, ...).
+    unreachable = (error) => transport.unreachable?.(error) || unreachableReason(error) || UNREACHABLE_MESSAGE,
     blocked = () => "",
     onStatus = () => {},
     log = (...a) => console.error(...a),
     simulate,
   } = options;
+  /* The connector's credentials put the login on each request (connectors/sap-credentials.mjs); a bare
+     transport (the tests' fakes) falls back to the service's own authHeader. */
+  const authorize = transport.authorize
+    ? (service, headers) => transport.authorize(service, headers)
+    : (service, headers) => {
+        if (service.authHeader) headers.authorization = service.authHeader;
+        return headers;
+      };
   const keepsCookies = transport.cookies !== false;
   const sessions = new Map();
   const sessionFor = (key) => {
@@ -137,7 +145,7 @@ export function createSapClient(transport, options = {}) {
   async function fetchCsrfToken(service) {
     const session = sessionFor(service.key);
     const headers = { "x-csrf-token": "Fetch", accept: "application/json" };
-    if (service.authHeader) headers.authorization = service.authHeader;
+    authorize(service, headers);
     try {
       const res = await transport.send(serviceUrl(service, "", ""), { method: "GET", headers: withSession(headers, session), rejectUnauthorized: service.rejectUnauthorized, timeoutMs: service.timeoutMs });
       onStatus(service, res.status);
@@ -168,7 +176,7 @@ export function createSapClient(transport, options = {}) {
     const payload = body === undefined ? undefined : JSON.stringify(body);
     const attempt = async () => {
       const headers = { accept: "application/json", ...extraHeaders };
-      if (service.authHeader) headers.authorization = service.authHeader;
+      authorize(service, headers);
       if (payload !== undefined) headers["content-type"] = "application/json";
       if (needsToken && session.token) headers["x-csrf-token"] = session.token;
       trace(`→ ${service.key} ${method} /${String(path || "").replace(/^\/+/, "")}${query ? "?" + decodeURIComponent(query) : ""}`, payload !== undefined ? "\n  body: " + payload : "");
@@ -219,7 +227,7 @@ export function createSapClient(transport, options = {}) {
     if (blocked()) return { status: 401, raw: "" };
     const session = sessionFor(service.key);
     const headers = { accept };
-    if (service.authHeader) headers.authorization = service.authHeader;
+    authorize(service, headers);
     try {
       const res = await transport.send(serviceUrl(service, path, ""), { method: "GET", headers: withSession(headers, session), rejectUnauthorized: service.rejectUnauthorized, timeoutMs: service.timeoutMs });
       trace(`← ${service.key} GET /${path} HTTP ${res.status} (raw, ${String(res.raw).length} chars)`);

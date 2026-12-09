@@ -5,9 +5,6 @@
  * pushed again: on the next push that goes through, and on a timer (startPortalOutbox, server
  * start). The portal dedupes on source_key, so a retry never makes a second notice.
  *
- * In relay mode the browser asks the backend (POST /api/svc/portal-notify), which delivers through
- * here, so the backend's outbox keeps what the portal did not take.
- *
  *   retried   no answer, a portal error (5xx; 503 while its table is missing), its key refused
  *             (fixed in .env), 408, 429, and a 404 with no word of the portal's own (a portal not
  *             yet updated: no such route). Given up after PORTAL_OUTBOX_MAX_DAYS (7) days, logged

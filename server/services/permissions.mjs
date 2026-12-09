@@ -1,10 +1,14 @@
-/* Which roles may run which command, and the pre-transaction ops-approval check. */
+/* Which roles may run which command, and the pre-transaction customer-approval check. */
 import { check } from "./validation.mjs";
+import { can } from "./authorizations.mjs";
 export const permissions = {
   customerCreate: ["maker", "admin"],
   customerDedupe: ["maker", "admin"],
   customerSubmit: ["maker", "admin"],
+  // The checker's approval finishes onboarding and creates the SAP business partner; the operations
+  // approval after it was dropped (human, 2026-12-09, docs/ROLE-BASED-USERS.md).
   customerApprove: ["checker", "admin"],
+  customerReject: ["checker", "admin"],
   // Request customer account: the maker sends it, a different checker approves it.
   customerRequestSubmit: ["maker", "admin"],
   customerRequestApprove: ["checker", "admin"],
@@ -21,12 +25,10 @@ export const permissions = {
   customerRequestResubmit: ["maker", "admin"],
   // The maker's edit of a request still waiting for the checker (2026-11-17, as proposalEdit).
   customerRequestEdit: ["maker", "admin"],
-  customerOpsApprove: ["operations", "admin"],
   // Applications from the Customer Onboarding portal (portal.controller.mjs): the maker
   // submits, returns or rejects; the checker approves, returns or rejects.
   portalMakerAct: ["maker", "admin"],
   portalCheckerAct: ["checker", "admin"],
-  customerOpsReject: ["operations", "admin"],
   documentAdd: ["maker", "admin"],
   proposalCreate: ["maker", "admin"],
   proposalAdvance: ["maker", "checker", "admin"],
@@ -111,22 +113,30 @@ export const permissions = {
   collateralMasterCreate: ["maker", "admin"],
   collateralMasterUpdate: ["maker", "admin"],
   collateralMasterDelete: ["maker", "admin"],
+  // Checks that used to be written as role lists in place (2026-12-09, role-based users step 3).
+  proposalSubmit: ["maker", "admin"],
+  proposalApprove: ["checker", "admin"],
+  agreementNotice: ["checker", "admin"],
+  sanctionJobRun: ["admin"],
+  portalDrawdownAct: ["maker", "admin"],
+  paymentInitiate: ["checker", "admin"],
+  postingPost: ["checker", "admin"],
+  // Administration and audit (docs/ROLE-BASED-USERS.md).
+  userDisplay: ["admin"],
+  userMaintain: ["admin"],
+  roleDisplay: ["admin"],
+  roleMaintain: ["admin"],
+  auditExport: ["audit"],
 };
 /*
- * The authorisation half of customerOpsApprove, callable BEFORE the transaction opens.
+ * The authorisation half of customerApprove, callable BEFORE the transaction opens.
  * An SAP business partner can be blocked or archived but never deleted, so the role and
  * four-eyes rules must be enforced before the SAP write, not only inside command() after
  * it. server/integrations/sap/customer.mjs calls this; command() repeats both checks unchanged, and
  * that repetition is deliberate defence in depth. The role list itself is not duplicated:
  * both paths read `permissions`.
  */
-export function checkOpsApprovalAllowed(u, c) {
-  check(
-    permissions.customerOpsApprove.includes(u.role),
-    "Your role cannot perform this action.",
-  );
-  check(
-    u.username !== c.createdBy && u.username !== c.verifiedBy,
-    "Maker, checker and operations approver must be different users.",
-  );
+export function checkCustomerApprovalAllowed(u, c) {
+  check(can(u, "customerApprove"), "Your role cannot perform this action.");
+  check(u.username !== c.createdBy, "Maker and checker must be different users.");
 }

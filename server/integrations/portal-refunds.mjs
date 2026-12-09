@@ -15,7 +15,7 @@
  * Refusals the customer may read are `customerSafe` (as portal-drawdowns.mjs).
  */
 import { randomUUID } from "node:crypto";
-import { DomainError, permissions } from "../services/index.mjs";
+import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { REFUND_STATUS, linesOf, loadRequests, storeRequests } from "../controllers/refund-requests.controller.mjs";
 import { loadWorkspace } from "../workspace/sap-workspace.mjs";
 import { portalSourceKey } from "./approval-mail.mjs";
@@ -227,7 +227,7 @@ export async function createPortalRefund(body) {
     note,
     requestedBy: "customer portal",
     requestedAt: now,
-    history: [{ at: now, by: "customer portal", action: "Requested by customer", ...(note && { note }) }],
+    history: [{ at: now, by: "customer portal", role: "customer", action: "Requested by customer", ...(note && { note }) }],
   };
   data.requests.unshift(r);
   await storeRequests(data);
@@ -269,7 +269,7 @@ export async function resubmitPortalRefund(id, body) {
     status: REFUND_STATUS.requested,
     ...(note && { note }),
   });
-  r.history.push({ at: now, by: "customer portal", action: "Resubmitted by customer", ...(note && { note }) });
+  r.history.push({ at: now, by: "customer portal", role: "customer", action: "Resubmitted by customer", ...(note && { note }) });
   await storeRequests(data);
   await closeCustomerRound(PUSHBACK_TYPES.refund, r.id).catch((e) => console.error(`PUSHBACK_CLOSE_FAILED REFUND_REQ ${r.id}: ${e.message}`));
   console.log(`PORTAL_REFUND_RESUBMITTED ${r.id} portal=${portalId} lines=${lines.length}`);
@@ -302,7 +302,7 @@ async function announceDecline(r, by) {
 /* The maker's action on a request still with them: forward (Requested -> Pending, the checker's), return (pushback to the
    customer with a remark, logged in SAP's return tables as REFUND_REQ) or decline (final, remark required). */
 export async function makerPortalRefundAction(user, b) {
-  if (!permissions.receiptRefund.includes(user?.role)) throw new DomainError(`You are signed in as ${user?.role}: only a maker forwards, returns or declines a customer's refund request.`, 403);
+  if (!can(user, "receiptRefund")) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a maker forwards, returns or declines a customer's refund request.`, 403);
   const action = text(b?.action);
   if (!["forward", "return", "decline"].includes(action)) throw new DomainError("Choose forward, return or decline.");
   const remark = text(b?.remark);

@@ -1,35 +1,33 @@
 /*
- * Settings & integrations → SAP connection (human, 2026-11-12; docs/SAP-RELAY-ARCHITECTURE.md): how
- * LAS reaches SAP. Relay mode: through this tab and the SAP local relay on this laptop, with the SAP
- * login the server holds (.env); server mode: straight from the LAS server.
- *
- *   Check relay   the relay's CORS preflight (OPTIONS): it reaches no SAP system and sends no login
+ * Settings & integrations → SAP connection (docs/SAP-CONNECTION-MODES.md): how the LAS server reaches
+ * SAP (SAP_CONNECTION_MODE: direct, bridge or relay), and a check that it can right now. Every SAP
+ * call is the server's, with the SAP login only the server holds; this tab never calls SAP.
  */
 import React, { useEffect, useState } from "react";
-import { KeyRound, Link2, PlugZap } from "lucide-react";
+import { KeyRound, PlugZap } from "lucide-react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
+import { getSapConnection } from "../api/endpoints.js";
 import { loadSapConfig } from "./client.js";
 
-/* The relay answering its preflight: "ok", or why not. Nothing reaches SAP. */
-export async function checkRelay(relayUrl, fetchFn = globalThis.fetch.bind(globalThis)) {
-  try {
-    const r = await fetchFn(`${relayUrl}/`, { method: "OPTIONS", mode: "cors", credentials: "omit", headers: { "Access-Control-Request-Method": "GET" } });
-    return r.status < 500 ? { ok: true, text: `The relay is answering at ${relayUrl}.` } : { ok: false, text: `The relay at ${relayUrl} answered HTTP ${r.status}.` };
-  } catch {
-    return { ok: false, text: `Nothing is answering at ${relayUrl}: start sap-relay.exe on this laptop and keep its window open.` };
-  }
-}
+const MODE_NAMES = { direct: "Direct", bridge: "SAP Bridge", relay: "SAP local relay" };
 
 export function SapConnectionPanel() {
   const [cfg, setCfg] = useState(null);
   const [cfgError, setCfgError] = useState("");
-  const [relay, setRelay] = useState(null);
+  const [check, setCheck] = useState(null);
   useEffect(() => {
     loadSapConfig().then(setCfg, (e) => setCfgError(e.message || String(e)));
   }, []);
-  const relayMode = cfg?.mode === "relay";
+  const runCheck = async () => {
+    try {
+      const r = await getSapConnection();
+      setCheck(r.reachable ? { ok: true, text: "SAP is reachable from the LAS server." } : { ok: false, text: r.reason || "SAP cannot be reached from the LAS server." });
+    } catch (e) {
+      setCheck({ ok: false, text: e.message || String(e) });
+    }
+  };
   return (
     <Panel className="bento-wide" title="SAP connection" subtitle="How LAS reaches SAP">
       {cfgError && (
@@ -41,33 +39,22 @@ export function SapConnectionPanel() {
         <div className="sap-conn">
           <div className="sap-conn-row">
             <span>
-              Mode <Badge>{relayMode ? "Through the SAP local relay" : "From the LAS server"}</Badge>
+              Mode <Badge>{MODE_NAMES[cfg.mode] || cfg.mode}</Badge> {cfg.label && <small className="muted">{cfg.label}</small>}
             </span>
             <span>
-              <KeyRound size={15} aria-hidden="true" /> SAP login: the technical user in the LAS server's .env
+              <KeyRound size={15} aria-hidden="true" /> SAP login: the technical user in the LAS server's settings
             </span>
           </div>
-          {relayMode && (
-            <>
-              <div className="sap-conn-row">
-                <span>
-                  <Link2 size={15} aria-hidden="true" /> Relay <code>{cfg.relayUrl}</code>
-                </span>
-                <Button secondary small onClick={async () => setRelay(await checkRelay(cfg.relayUrl))}>
-                  <PlugZap size={14} /> Check relay
-                </Button>
-                {relay && (
-                  <small className={relay.ok ? "sap-conn-ok" : "error"} role="status">
-                    {relay.text}
-                  </small>
-                )}
-              </div>
-              <small className="muted">
-                Keep sap-relay.exe running on this laptop with the VPN connected while you use LAS: every SAP call goes
-                through it.
+          <div className="sap-conn-row">
+            <Button secondary small onClick={runCheck}>
+              <PlugZap size={14} /> Check connection
+            </Button>
+            {check && (
+              <small className={check.ok ? "sap-conn-ok" : "error"} role="status">
+                {check.text}
               </small>
-            </>
-          )}
+            )}
+          </div>
         </div>
       )}
     </Panel>

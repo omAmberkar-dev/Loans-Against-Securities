@@ -1,0 +1,74 @@
+/* Users & roles (pages/AccessAdminPage.jsx). */
+.access-admin-page { display: grid; gap: 16px; }
+.access-admin-page .plain-table,
+.modal .plain-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+.modal .plain-table th,
+.modal .plain-table td { padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e7eb); text-align: left; font-size: 13px; }
+/* The role's authorization grid: roomy rows and cells, so a box is easy to aim at and a row easy to follow. */
+.modal .grant-grid { border-collapse: separate; border-spacing: 0; margin: 12px 0 20px; }
+.modal .grant-grid th[scope="row"] { white-space: nowrap; font-weight: 500; padding: 14px 20px 14px 16px; min-width: 190px; }
+.modal .grant-grid td { text-align: center; padding: 14px 8px; min-width: 76px; }
+.modal .grant-grid td input[type="checkbox"] { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+/* Horizontal headers: a long name ("Return to customer") wraps onto two lines inside its column. */
+.modal .grant-grid thead th { font-size: 11px; text-align: center; vertical-align: bottom; white-space: normal; line-height: 1.25; padding: 12px 6px; min-width: 76px; }
+.modal .grant-grid thead th:first-child { text-align: left; padding-left: 16px; }
+/* The area names and the headers stay in view while the grid scrolls either way. */
+/* The stickies sit above the checkboxes (which may carry their own stacking) and are fully opaque. */
+.modal .grant-grid thead th { position: sticky; top: 0; z-index: 20; background: var(--surface, #fff); }
+.modal .grant-grid tbody th[scope="row"] { position: sticky; left: 0; z-index: 10; background: var(--surface, #fff); text-align: left; box-shadow: 1px 0 0 var(--line, #e5e7eb); }
+.modal .grant-grid thead th:first-child { left: 0; z-index: 30; }
+.modal .grant-grid td { position: relative; z-index: 0; }
+/* The tint is laid over the solid surface colour, never alone: a see-through sticky cell shows the boxes under it. */
+.modal .grant-grid tbody tr:hover td { background: rgba(37, 99, 235, 0.05); }
+.modal .grant-grid tbody tr:hover th[scope="row"] { background: linear-gradient(rgba(37, 99, 235, 0.05), rgba(37, 99, 235, 0.05)), var(--surface, #fff); }
+.modal .table-scroll { max-height: 55vh; overflow: auto; padding: 0 0 4px; }
+/* The role dialog: everything starts at the same left edge as the dialog title (the header's own side padding),
+   so the title, the description, the "Authorizations" heading and the grid's Area column line up. These rules
+   are written to outrank the generic dialog form box (.modal form .form-grid: border, fill, 10px padding). */
+.modal .form-grid.role-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 32px;
+  padding: 24px var(--space-6) 8px; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
+}
+.modal .form-grid.role-head .field { flex: 1 1 320px; margin: 0; }
+/* The switch row is as tall as an input and centred in it, so the switch lines up with the description box beside it. */
+.modal .form-grid.role-head .field.checkbox { flex: 0 0 auto; flex-direction: row; align-items: center; min-height: var(--control-height); white-space: nowrap; }
+.modal .form-grid.role-head .field input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.modal h4.section-label.role-section { margin: 24px var(--space-6) 6px; }
+.modal p.panel-note.role-section { margin: 0 var(--space-6) 8px; }
+.modal .grant-grid thead th:first-child,
+.modal .grant-grid tbody th[scope="row"] { padding-left: var(--space-6); }
+.modal .modal-foot { margin-top: 8px; }
+/* The role dialog's header: the title and the close button share one centre line (the generic header top-aligns
+   them, and nudges the button up by 6px), with equal space above and below. */
+.modal.role-dialog > .modal-head { align-items: center; padding-top: 18px; padding-bottom: 18px; }
+.modal.role-dialog > .modal-head .modal-titles { display: flex; align-items: center; }
+.modal.role-dialog > .modal-head h2 { margin: 0; line-height: 1.2; }
+.modal.role-dialog > .modal-head .icon-button { margin: 0; align-self: center; }
+.modal .field.checkbox { display: flex; align-items: center; gap: 8px; }
+/* A switch: the checkbox drawn as a track and a knob. The page's checked/disabled state is untouched. */
+.modal input.switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; box-sizing: border-box; width: 38px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--border-strong, #b8c2cf); cursor: pointer; transition: background 0.15s ease; }
+.modal input.switch::before { content: ""; position: absolute; top: 50%; left: 3px; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s ease; }
+.modal input.switch:checked { background: var(--primary-blue, #1a5fd0); }
+.modal input.switch:checked::before { transform: translate(16px, -50%); }
+.modal input.switch:focus-visible { outline: 2px solid var(--primary-blue, #1a5fd0); outline-offset: 2px; }
+.modal input.switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.modal .switch-field > span { font-weight: 500; }
+/* The composite role's picker: a search box over a grid of selectable cards. The checkbox inside each card is
+   visually hidden but still the control (keyboard, screen readers); the card shows its state. */
+.modal .role-picker { padding: 4px var(--space-6) 8px; display: grid; gap: 14px; }
+.modal .role-picker-bar { display: flex; align-items: center; gap: 16px; }
+.modal .role-picker-search { flex: 1 1 auto; min-width: 0; }
+.modal .role-picker-count { flex: none; font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.modal .role-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; max-height: 45vh; overflow: auto; padding: 2px; }
+.modal .role-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 76px; padding: 14px 44px 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg, 10px); background: var(--surface, #fff); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease; }
+.modal .role-card:hover { border-color: var(--primary-blue, #1a5fd0); }
+.modal .role-card b { font-size: 13px; letter-spacing: 0.02em; color: var(--text-primary); }
+.modal .role-card small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
+.modal .role-card input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.modal .role-card::after { content: ""; position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; border: 1.5px solid var(--border-strong, #b8c2cf); border-radius: 50%; background: var(--surface, #fff); transition: background 0.15s ease, border-color 0.15s ease; }
+.modal .role-card.on { border-color: var(--primary-blue, #1a5fd0); background: rgba(37, 99, 235, 0.06); box-shadow: 0 0 0 1px var(--primary-blue, #1a5fd0); }
+.modal .role-card.on::after { border-color: var(--primary-blue, #1a5fd0); background: var(--primary-blue, #1a5fd0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.modal .role-card:has(input:focus-visible) { outline: 2px solid var(--primary-blue, #1a5fd0); outline-offset: 2px; }
+.modal .role-card.locked { cursor: default; opacity: 0.75; }
+.modal .role-card.locked input { cursor: default; }
+.modal .role-picker-empty { grid-column: 1 / -1; margin: 8px 0; color: var(--text-secondary); font-size: 13px; }

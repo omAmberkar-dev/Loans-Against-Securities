@@ -1,8 +1,8 @@
 /*
- * Who is calling. The session token travels in the HttpOnly las_session cookie; a demo
- * user's role is their username.
+ * Who is calling. The session token travels in the HttpOnly las_session cookie; it names the
+ * user and the role they act in (workspace/sessions.mjs).
  */
-import { findSessionUsername } from "../workspace/sessions.mjs";
+import { findSession } from "../workspace/sessions.mjs";
 import { DomainError } from "../services/index.mjs";
 
 export const SESSION_COOKIE = "las_session";
@@ -18,10 +18,10 @@ export function currentUser(req) {
     .find((c) => c.startsWith(SESSION_COOKIE + "="))
     ?.slice(SESSION_COOKIE.length + 1);
   const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ""))?.[1];
-  const token = (fromCookie && findSessionUsername(fromCookie) && fromCookie) || bearer || fromCookie;
+  const token = (fromCookie && findSession(fromCookie) && fromCookie) || bearer || fromCookie;
   if (!token) return null;
-  const username = findSessionUsername(token);
-  return username ? { username, role: username, token } : null;
+  const session = findSession(token);
+  return session ? { ...session, token } : null;
 }
 
 export function requireUser(req) {

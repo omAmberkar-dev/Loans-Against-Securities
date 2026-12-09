@@ -4,7 +4,7 @@ import { cinApplies, udyamApplies } from "../../services/vendor-request-rules.mj
 import { readFileSync } from "node:fs";
 import { ensureBankKey } from "./bank-key.mjs";
 import { ensureSiAuthorizations } from "./si-authorizations.mjs";
-import { DomainError, checkOpsApprovalAllowed, command, permissions } from "../../services/index.mjs";
+import { DomainError, checkCustomerApprovalAllowed, command, can } from "../../services/index.mjs";
 import { loadServices, sapRequest } from "./client.mjs";
 import { lasSancService, prepareApplication } from "./lookups.mjs";
 import { createDrawdownRow, decideDrawdownRow, deleteSchedule, drawdownRowPath, editDrawdownRow, resubmitDrawdownRow } from "./drawdown.mjs";
@@ -835,7 +835,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
   if (action === "agreementWithdraw") return await withdrawAgreement(s, u, b, agreementServices(configPath));
   if (action === "agreementSignedUpload") {
     const p = s.proposals.find((x) => x.id === b.id);
-    if (!["maker", "admin"].includes(u.role)) throw new DomainError("Only a maker uploads the customer's signed agreement.", 403);
+    if (!can(u, "agreementSignedUpload")) throw new DomainError("Only a maker uploads the customer's signed agreement.", 403);
     let bytes;
     try {
       bytes = base64ToBytes(b.content);
@@ -857,7 +857,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     );
   }
   /* The checker's Approve of a Request customer account request, in live mode: the customer
-     business partner (createCustomer, the same operation the operations approval uses) is
+     business partner (createCustomer, the same operation the customer approval uses) is
      created in SAP first, and the request is approved only if that succeeds. Simulation makes
      no SAP call; the command then writes a local reference. */
   if (action === "customerRequestApprove") {
@@ -865,9 +865,9 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     if (!service) return undefined;
     const request = (s.customerRequests || []).find((x) => x.id === b.id);
     if (!request) throw new DomainError("Record not found.", 404);
-    /* Authorisation BEFORE the irreversible write, as for customerOpsApprove: an SAP business
+    /* Authorisation BEFORE the irreversible write, as for customerApprove: an SAP business
        partner can be blocked or archived, never deleted. command() repeats these checks. */
-    if (!permissions.customerRequestApprove.includes(u.role))
+    if (!can(u, "customerRequestApprove"))
       throw new DomainError("Your role cannot perform this action.");
     if (u.username === request.createdBy)
       throw new DomainError("Maker and checker must be different users.");
@@ -876,7 +876,7 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
     if (request.sapCustomer) return { sapCustomer: request.sapCustomer, adopted: true };
     return await createCustomerForRequest(request, configPath);
   }
-  if (action !== "customerOpsApprove") return undefined;
+  if (action !== "customerApprove") return undefined;
   const service = sapCustomerService(configPath);
   if (!service) return undefined;
 
@@ -887,12 +887,12 @@ export async function prepareCommand(s, u, action, b, configPath, { beforeSave }
      business partner can be blocked or archived, never deleted. Without this, any signed-in
      user (an auditor, or the maker who created the customer) could force permanent SAP
      master data into existence and only then be told their role cannot do it. */
-  checkOpsApprovalAllowed(u, customer);
+  checkCustomerApprovalAllowed(u, customer);
   // Re-check the gate before spending a SAP call. command() checks it again inside the
   // transaction, because another request may have moved the customer meanwhile; this
   // check here only avoids a pointless round trip for the common case.
-  if (customer.status !== "Verified")
-    throw new DomainError("Customer must be verified by a checker first.");
+  if (customer.status !== "In review")
+    throw new DomainError("Customer must be in review.");
   /* A customer raised from a loan application is already an SAP business partner
      (proposalCreate links it by BP number). Creating another would duplicate it. */
   if (customer.sapCustomer) return { sapCustomer: customer.sapCustomer, adopted: true };
