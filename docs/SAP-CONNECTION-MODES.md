@@ -187,6 +187,12 @@ connector would break that contract. The message tells the user what to do.
 processor no longer crashes the server at start when SAP's password is missing (it logs and stays off); the server
 binds every interface on Azure (`WEBSITE_SITE_NAME`, or `HOST`); `tools/pack-backend.mjs` ships `ws`.
 
+**Verified locally (2026-12-09):** SAP Bridge v1.0.3 on a VPN laptop, entry `ws://127.0.0.1:3017/bridge/connect`,
+allowed host `vhnlqds4ap01.sap.niififl.in:44300` (the name LAS calls, not the IP), skip TLS verification on. With the
+chip's email set, Customer Requests loaded from SAP through the bridge; `/bridge/status` said `connected:true` for that
+email and `false` for none. Pitfalls met: a `wss://` URL to the local server ("SSL connection could not be established"),
+and an IP in the allowed hosts (refused as `host_not_allowed`).
+
 **Not done here (Part D and step 10 need people and Azure):** registering LAS in the SAP Bridge desktop app (Manage apps:
 `ws://localhost:<PORT>/bridge/connect`, allowed host the SAP server) and trying Part D with it; the App Service move and
 retiring the Function App files (`host.json`, `api/function.json`).
