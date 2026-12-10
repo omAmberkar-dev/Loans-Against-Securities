@@ -14,6 +14,8 @@ import { apiBase } from "../api/base.js";
 const EMAIL_KEY = "las-sap-bridge-email";
 export const BRIDGE_CHANGED_EVENT = "las-sap-bridge-changed";
 export const BRIDGE_HEADER = "X-Bridge-User";
+/* Fired by the sign-in page when no email is set: the chip opens its popover so the person can enter it. */
+export const BRIDGE_PROMPT_EVENT = "las-sap-bridge-prompt";
 
 export const isValidBridgeEmail = (value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value ?? "").trim());
 

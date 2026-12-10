@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Plug } from "lucide-react";
-import { fetchBridgeStatus, useBridgeEmail, writeBridgeEmail } from "./bridge.js";
+import { BRIDGE_PROMPT_EVENT, fetchBridgeStatus, useBridgeEmail, writeBridgeEmail } from "./bridge.js";
 
 const POLL_MS = 10_000;
 
@@ -32,6 +32,19 @@ export function SapBridgeChip() {
       window.clearInterval(timer);
     };
   }, [email]);
+
+  // The sign-in page asks for the email when none is set: open the popover and mark the chip.
+  const [prompted, setPrompted] = useState(false);
+  useEffect(() => {
+    const prompt = () => {
+      setDraft("");
+      setError("");
+      setPrompted(true);
+      setOpen(true);
+    };
+    window.addEventListener(BRIDGE_PROMPT_EVENT, prompt);
+    return () => window.removeEventListener(BRIDGE_PROMPT_EVENT, prompt);
+  }, []);
 
   // A click outside, or Escape, closes the popover.
   useEffect(() => {
@@ -70,7 +83,7 @@ export function SapBridgeChip() {
     <div className="sap-bridge" ref={box}>
       <button
         type="button"
-        className="sap-bridge-chip"
+        className={`sap-bridge-chip${prompted && !email ? " needs-email" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-tip={email ? `SAP calls go through ${email}'s machine while SAP Bridge is connected` : "Set up SAP Bridge"}

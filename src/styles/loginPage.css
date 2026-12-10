@@ -41,6 +41,8 @@
   top: 16px;
   right: 16px;
   z-index: 60;
+  display: flex;
+  align-items: center;
 }
 .lp-theme .icon-button {
   width: 34px;
@@ -50,6 +52,35 @@
   background: var(--lp-surface);
   color: var(--lp-ink);
   box-shadow: 0 4px 14px rgb(15 31 61 / 0.12);
+}
+
+/* The SAP Bridge chip is styled for the dark top bar (nav colours); the sign-in page is light, so re-colour it here. */
+.lp-theme .sap-bridge {
+  margin-right: 10px;
+}
+.lp-theme .sap-bridge-chip {
+  min-height: 34px;
+  border-color: var(--lp-line);
+  background: var(--lp-surface);
+  color: var(--lp-ink);
+  box-shadow: 0 4px 14px rgb(15 31 61 / 0.12);
+}
+.lp-theme .sap-bridge-chip:hover {
+  color: var(--lp-blue);
+}
+.lp-theme .sap-bridge-chip:focus-visible {
+  outline-color: var(--lp-blue);
+}
+.lp-theme .sap-bridge-chip.needs-email {
+  border-color: #c72027;
+}
+.lp-theme .sap-bridge-popover {
+  border-color: var(--lp-line);
+  background: var(--lp-surface);
+  color: var(--lp-ink);
+}
+.lp-theme .sap-bridge-popover p {
+  color: var(--lp-muted);
 }
 
 :root[data-theme="dark"] .lp {

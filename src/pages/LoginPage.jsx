@@ -15,6 +15,8 @@ import FourthSignalMark from "../components/FourthSignalMark.jsx";
 import { Illustration } from "../components/Illustration.jsx";
 import { LoginPreview } from "../components/LoginPreview.jsx";
 import { signIn } from "../api/endpoints.js";
+import { SapBridgeChip } from "../sap/SapBridgeChip.jsx";
+import { BRIDGE_PROMPT_EVENT, fetchBridgeStatus, readBridgeEmail } from "../sap/bridge.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
 import { flagFieldSoon } from "../utils/fieldFocus.js";
@@ -111,24 +113,22 @@ const previewRows = [
 function ThemeSwitch({ theme, setTheme }) {
   const dark = theme === "dark";
   return (
-    <div className="lp-theme">
-      <button
-        type="button"
-        className="icon-button theme-toggle"
-        aria-pressed={dark}
-        aria-label={dark ? "Day" : "Night"}
-        data-tip={dark ? "Switch to day mode" : "Switch to night mode"}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          switchTheme(dark ? "light" : "dark", setTheme, {
-            x: r.left + r.width / 2,
-            y: r.top + r.height / 2,
-          });
-        }}
-      >
-        {dark ? <Sun size={17} /> : <Moon size={17} />}
-      </button>
-    </div>
+    <button
+      type="button"
+      className="icon-button theme-toggle"
+      aria-pressed={dark}
+      aria-label={dark ? "Day" : "Night"}
+      data-tip={dark ? "Switch to day mode" : "Switch to night mode"}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        switchTheme(dark ? "light" : "dark", setTheme, {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+        });
+      }}
+    >
+      {dark ? <Sun size={17} /> : <Moon size={17} />}
+    </button>
   );
 }
 
@@ -158,6 +158,12 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
     };
     if (!username.trim()) return fail("username", "Enter your username.");
     if (!password) return fail("password", "Enter your password.");
+    // Sign-in itself calls SAP, which goes through the person's SAP Bridge only when the chip has an email.
+    // The chip shows only when this backend has a bridge, so ask the same status endpoint before blocking.
+    if (!readBridgeEmail() && (await fetchBridgeStatus(null)) !== "unavailable") {
+      window.dispatchEvent(new Event(BRIDGE_PROMPT_EVENT));
+      return fail("", "Enter your SAP Bridge email (top right) before signing in.");
+    }
     if (!captchaInput.trim())
       return fail("captcha", "Enter the captcha code shown in the picture.");
     // Exactly as shown: case-sensitive.
@@ -189,7 +195,12 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
 
   return (
     <main className="lp">
-      {setTheme && <ThemeSwitch theme={theme} setTheme={setTheme} />}
+      {/* The SAP Bridge chip must be reachable before sign-in: the sign-in check itself calls SAP,
+          and it only carries X-Bridge-User once an email is set here. */}
+      <div className="lp-theme">
+        <SapBridgeChip />
+        {setTheme && <ThemeSwitch theme={theme} setTheme={setTheme} />}
+      </div>
       <section className="lp-intro">
         <div className="lp-brand">
           <FourthSignalMark className="lp-brand-mark" />
