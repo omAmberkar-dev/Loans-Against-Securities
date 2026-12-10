@@ -30,7 +30,12 @@ export function health({ res }) {
 /* GET /api/sap/connection — whether SAP (behind the VPN) can be reached right now, for the screens'
    "VPN is down" banner. The connector in use checks it (integrations/sap/connection.mjs). */
 export async function sapConnectionStatus({ res }) {
-  return sendJson(res, 200, await sapConnection());
+  const answer = await sapConnection();
+  // The addresses (SAP's URL master) not loaded yet: the screens say the connection is not established and when the
+  // server tries again (url-config.mjs). No detail here: it goes to the log and to Settings (admins).
+  const u = urlConfigStatus();
+  const addresses = u.on && !u.loaded ? { loaded: false, retryInSeconds: u.retryInSeconds, attempts: u.attempts } : undefined;
+  return sendJson(res, 200, addresses ? { ...answer, addresses } : answer);
 }
 
 /* GET /api/sap/url-config: where the addresses come from and what was read (no secret is in the table). */

@@ -29,7 +29,10 @@ const at = (date, time = "19:00") => Date.parse(`${date}T${time}:00+05:30`);
    no price; the price day is the day's unless given). */
 function facilitiesOn(date, list, { priceDate: dayOfPrice = date } = {}) {
   const live = {
-    loans: list.map(([id, , maxLoan, own]) => ({
+    loans: list.map(([id, sanctioned, maxLoan, own]) => ({
+      // The rule compares the OUTSTANDING amount with the updated max loan (limit-monitoring.mjs eodSnapshot); the
+      // scenarios here keep their meaning with the outstanding equal to the sanctioned amount.
+      outstanding: sanctioned,
       loanKey: `9990/${id}`,
       companyCode: "9990",
       srNo: `1000${id}`,
@@ -294,8 +297,8 @@ test("before the run time the EOD values are not complete: refused, nothing capt
   assert.equal(m.reads, 0);
 });
 
-test("the rule: Sanctioned > Updated Max Loan in whole paise; equal and unknown are not TRUE", () => {
-  const snap = (sanctionAmount, updatedMaxLoan, complete = true) => ({ sanctionAmount, updatedMaxLoan, complete });
+test("the rule: Outstanding > Updated Max Loan in whole paise; equal and unknown are not TRUE", () => {
+  const snap = (outstanding, updatedMaxLoan, complete = true) => ({ outstanding, updatedMaxLoan, complete });
   assert.equal(breached(snap(1000000, 999999.99)), true);
   assert.equal(breached(snap(1000000, 1000000)), false);
   assert.equal(breached(snap(1000000.001, 1000000)), false, "a fraction of a paisa is not a fall");
@@ -313,10 +316,11 @@ test("the rule: Sanctioned > Updated Max Loan in whole paise; equal and unknown 
 });
 
 test("the e-mail refuses to go with a field it cannot fill", () => {
-  const d = { customerName: "Osprey", sanctionNo: "100091", facilityId: "100091", sanctionAmount: SANCTION, window: [{ date: MON, updatedMaxLoan: 1 }, { date: TUE, updatedMaxLoan: 2 }, { date: WED, updatedMaxLoan: 3 }], companyName: "FS", contactDetails: "x" };
+  const d = { customerName: "Osprey", sanctionNo: "100091", facilityId: "100091", sanctionAmount: SANCTION, outstanding: SANCTION, window: [{ date: MON, updatedMaxLoan: 1 }, { date: TUE, updatedMaxLoan: 2 }, { date: WED, updatedMaxLoan: 3 }], companyName: "FS", contactDetails: "x" };
   assert.equal(limitAlertEmail(d).subject, "Action Required: Collateral Value Monitoring Alert – Facility 100091");
   assert.throws(() => limitAlertEmail({ ...d, window: d.window.slice(0, 2) }), (e) => e.status === 422 && /three EOD/.test(e.message));
   assert.throws(() => limitAlertEmail({ ...d, customerName: "" }), (e) => e.status === 422 && /Customer Name/.test(e.message));
+  assert.throws(() => limitAlertEmail({ ...d, outstanding: null }), (e) => e.status === 422 && /Outstanding Amount/.test(e.message));
 });
 
 test("the report run (human, 2026-11-11): today's alert at once, before the EOD time, once per facility per day", async (t) => {
@@ -331,7 +335,7 @@ test("the report run (human, 2026-11-11): today's alert at once, before the EOD 
   const mail = m.sent[0];
   assert.equal(mail.to, "c70000100091@example.com");
   assert.equal(mail.subject, "Action Required: Collateral Value Monitoring Alert – Facility 100091");
-  assert.match(mail.text, /as of the Limit Monitoring Report run on 02-11-2026, the updated maximum loan amount associated with your facility is below the sanctioned amount/);
+  assert.match(mail.text, /as of the Limit Monitoring Report run on 02-11-2026, the outstanding balance on your facility is above the updated maximum loan amount/);
   assert.match(mail.text, /Monday 02-11-2026 Updated Max Loan Amount: ₹9,00,000\.00/);
   // Run again the same day (another user, a Refresh): nothing new.
   const again = await m.report(MON, "15:00");
@@ -373,7 +377,7 @@ test("consecutiveDays 1 (human, 2026-11-11, for testing): the EOD e-mail goes th
   m.on(MON, [["100094", SANCTION, BELOW]]).on(TUE, [["100094", SANCTION, BELOW]]);
   await m.run(MON);
   assert.equal(m.sent.length, 1, "on the first day");
-  assert.match(m.sent[0].text, /was below the sanctioned amount at the End-of-Day monitoring cycle of 02-11-2026/);
+  assert.match(m.sent[0].text, /the outstanding balance on your facility was above the updated maximum loan amount at the End-of-Day monitoring cycle of 02-11-2026/);
   assert.match(m.sent[0].text, /Monday 02-11-2026 EOD Updated Max Loan Amount: ₹9,00,000\.00/);
   await m.run(TUE);
   assert.equal(m.sent.length, 1, "the same shortfall is not alerted again");

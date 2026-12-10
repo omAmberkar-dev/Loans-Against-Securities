@@ -141,7 +141,7 @@ const flowRow = (date, amount, over = {}) => ({
 function config(fake) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "las-pp-test-")), "sap-services.json");
   const svc = { kind: "odata", auth: "a", client: "100", tlsVerify: false, timeoutMs: 500, base: fake.base };
-  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasAllocation: svc, trmMaster: svc, lasReceipt: svc, lasPrepay: svc, trmDealItem: { ...svc, defaults: { PrepaymentFlowType: "1108" } } } }));
+  writeFileSync(file, JSON.stringify({ auth: { a: { kind: "basic", user: "test", passwordEnv: "SAP_DS4_100_NIIF_PASSWORD" } }, services: { lasAllocation: svc, trmMaster: svc, lasReceipt: svc, lasPrepay: svc, trmFlowPost: svc, trmDealItem: { ...svc, defaults: { PrepaymentFlowType: "1108" } } } }));
   return file;
 }
 const RECEIPT_KEY = { CompanyCode: "1000", CustomerNo: "700000606", ProductType: "LAS", SanctionNo: "100438", CollateralID: "", DisbursementNo: "160496", ZrecDate: "2026-09-26", SrNo: "1000000125" };
@@ -189,6 +189,8 @@ async function gateway({ refusePost = () => null, refuseDecision = () => null, r
       status: 200,
       body: { value: [flowRow("2026-11-01", 1000), flowRow("2026-12-01", 1000), flowRow("2026-10-01", 5, { Zflow: "1200", ZaAmt: 5, ZaFull: true })] },
     }),
+    // SAP's TRM flows (readDealFlows): none is invoiced, so an open due is a past due only on or before the Prepayment Date.
+    TreasuryFlow: () => ({ status: 200, body: { value: [] } }),
     FlowType: () => ({ status: 200, body: { value: [{ FlowType: "1110", FlowTypeName: "Loan: Principal Repayment", FlowCategory: "20" }] } }),
     MainFlow: (url) => {
       db.mainFlowFilter = url.searchParams.get("$filter");
@@ -656,18 +658,25 @@ test("an approved receipt never allocated prepays its excess; Approve leaves the
   const { fake, db, cfg } = await gateway({ receipt: { ZbAmt: 0 } });
   try {
     const s = neverAllocated();
-    // 02-11-2026: the principal due of 01-11-2026 (1,000) is open, so 1,000 of the 1,500 is kept for it: 500 can prepay.
-    const dated = { ...order, prepaymentDate: "2026-11-02" };
-    await assert.rejects(prepareCommand(s, maker, "prepaymentSubmit", { ...dated, prepaymentAmount: 800, total: 800 }, cfg), /exceeds Available Excess Amount/);
+    // 02-11-2026: the principal due of 01-11-2026 is a past due and still open, so the drawdown is refused whatever the
+    // amount (human, 2026-12-10: blocked while any past due is not cleared), before anything is written.
+    const writesBefore = (fake.state.requests || []).length;
+    await assert.rejects(
+      prepareCommand(s, maker, "prepaymentSubmit", { ...order, prepaymentDate: "2026-11-02", prepaymentAmount: 500, total: 500 }, cfg),
+      /past dues that are not cleared/,
+    );
+    assert.equal((fake.state.requests || []).length, writesBefore, "the refusal writes nothing");
+    // 20-10-2026: that due is still ahead, so the receipt's whole never-allocated excess (1,500) can prepay.
+    const dated = { ...order, prepaymentDate: "2026-10-20" };
     await prepareCommand(s, maker, "prepaymentSubmit", { ...dated, prepaymentAmount: 500, total: 500 }, cfg);
     const before = fake.state.requests.length;
     await prepareCommand(s, checker, "prepaymentApprove", { id: "1000/1000000001" }, cfg);
     const writes = writesOf(fake).slice(before);
-    // ZbAmt: the 1,500 it held less the 500 taken, the 1,000 left for the due; not fully used.
+    // ZbAmt: the 1,500 it held less the 500 taken; not fully used.
     assert.deepEqual(writes[0], ["PATCH", "LasWebReceipt", { ZbAmt: 1000, ZaFull: false }]);
     assert.deepEqual(
       writes.filter(([m, set]) => m === "POST" && set === "MainFlow").map(([, , b]) => [b.PaymentDate, b.CalcDate, b.PaymentAmount]),
-      [["2026-11-02", "2026-11-02", 500]],
+      [["2026-10-20", "2026-10-20", 500]],
     );
     assert.equal(db.receipt.ZbAmt, 1000);
   } finally {

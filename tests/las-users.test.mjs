@@ -18,7 +18,7 @@ test("a password matches only its own salt and hash", () => {
 
 test("the session token carries the user id, roles, grants and name", () => {
   const s = findSession(issueSession("ananya.ops", Date.now() + 60000, "MAKER", "Ananya Banerjee", { roles: ["MAKER"], grants: ["session:login", "proposal:create"] }));
-  assert.deepEqual(s, { username: "ananya.ops", role: "MAKER", name: "Ananya Banerjee", roles: ["MAKER"], grants: ["session:login", "proposal:create"] });
+  assert.deepEqual(s, { username: "ananya.ops", role: "MAKER", name: "Ananya Banerjee", designation: "", roles: ["MAKER"], grants: ["session:login", "proposal:create"] });
   // A token from before roles were separate: its role is its username, its grants that role's.
   const old = findSession(issueSession("checker", Date.now() + 60000));
   assert.deepEqual([old.username, old.role, old.roles], ["checker", "checker", ["checker"]]);

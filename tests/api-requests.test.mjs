@@ -8,6 +8,8 @@ const reply = (data, ok = true) => ({
   status: ok ? 200 : 503,
   json: async () => data,
 });
+/* The client awaits apiReady before it calls fetch (src/api/base.js), so a call shows up one tick after request(). */
+const tick = () => new Promise((done) => setImmediate(done));
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => {
@@ -21,6 +23,7 @@ test("concurrent reads share one request; the next read still fetches fresh data
   const fetch = t.mock.method(globalThis, "fetch", () => gate.promise);
   const first = request("/performance-state"),
     second = request("/performance-state");
+  await tick();
   assert.equal(fetch.mock.callCount(), 1);
   gate.resolve(reply({ version: 1 }));
   assert.deepEqual(await first, await second);
@@ -63,6 +66,7 @@ test("post-save refresh cannot reuse a read started before or during the save", 
   save.resolve(reply({ ok: true }));
   await write;
   const fresh = request("/performance-write-state");
+  await tick();
   assert.equal(reads, 3);
   assert.deepEqual(await fresh, { version: 3 });
   before.resolve(reply({ version: 1 }));

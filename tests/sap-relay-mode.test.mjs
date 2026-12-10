@@ -21,13 +21,14 @@ const v4 = (value) => ({ status: 200, body: { value } });
 
 const sap = await startFakeSap({
   existing: [{ BusinessPartner: "100440", BusinessPartnerIDByExtSystem: "PORTAL-84" }],
-  sets: {
+  // Any LAS entity set not listed answers an empty list, so a set the portal journey starts to read does not break this test.
+  sets: new Proxy({
     LasSanction: () => v4([]),
     LasDrawdown: () => v4([]),
     TreasuryFlow: () => v4([]),
     FlowType: () => v4([]),
     ProductType: () => v4([]),
-  },
+  }, { get: (sets, name) => (name in sets ? sets[name] : typeof name === "string" && name.startsWith("Las") ? () => v4([]) : undefined) }),
 });
 
 /* A recorder in front of the fake gateway: what reached it, and (refuse401) a 401 for everything. */
@@ -82,6 +83,9 @@ writeFileSync(
       lasCustomerDoc: service("links"),
       lasDms: service("dms"),
       lasDocTypes: service("types", { defaults: { CustomerCategory: "C67" } }),
+      // Read by the portal journey since the customer requests and collateral monitoring moved to SAP.
+      lasReq: service("lasReq"),
+      lasMon: service("lasMon"),
     },
   }),
 );

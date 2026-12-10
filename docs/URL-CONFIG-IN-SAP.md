@@ -76,3 +76,13 @@ OData POSTs), so the first values equal today's.
 3. Read at start, and on a **Reload addresses** button. No timer.
 4. SAP only: no file/`.env` fallback (except the bootstrap).
 5. `PINCODE_URL` (India Post) and the portal address do **not** move for now (stay as they are).
+
+## Update 2026-12-10: two tables
+
+The external services (TPI, FSDB, shared services) moved to their own table, **ZFS_LAS_WEB_EAPI** (service
+ZFS_SD_LASEAPI, entity set LasExtApi, key grp + api_key; docs/abap/ZFS_LAS_WEB_EAPI-external-api-master.md).
+ZFS_LAS_WEB_URLM keeps the SAP OData addresses (group SAP) and the links (group LINK). Both are read through the
+connector of SAP_CONNECTION_MODE, so in bridge mode the bridge reads them too. The addresses of both tables are the
+only bootstraps left in config/sap-services.json (lasUrlConfig, lasExtApi), with the SAP host in .env for now. A
+failed read is retried with a growing wait (5 s doubling to 5 min) and the screens say the connection is not
+established.

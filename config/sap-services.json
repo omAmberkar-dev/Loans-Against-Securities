@@ -27,7 +27,6 @@
       "auth": "sap-ds4",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/API_BUSINESS_PARTNER",
       "description": "API_BUSINESS_PARTNER (OData V2) — business partner and FI customer creation"
     },
     "lasSanc": {
@@ -36,7 +35,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata/SAP/ZFS_LAS_SANC_2026_SRV",
       "description": "ZFS_LAS_SANC_2026_SRV — LAS sanction service; companyCodeSet and businessPartnerSet feed the loan application's Company code and Customer lists (read-only)"
     },
     "lasSanction": {
@@ -45,7 +43,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lassanction_o4_api/srvd_a2x/sap/zfs_sd_lassanction/0001",
       "description": "ZFS_SD_LASSANCTION (OData V4) — the loan application's SAP row in ZFS_LAS_WEB_T001: created when an application is saved in live mode, updated on every stage change (the checker's Reject sets Status 03, Return 04), deleted with the application; the Sanctions tab reads it. RemarksProperty: the T001 field that keeps the checker's Reject / Return remarks, blank while SAP has none ($metadata 2026-10-15); set it (e.g. \"Remarks\") once SAP adds the field and LAS writes and reads the remarks there. StageProperty: the T001 field of the sanction's agreement stage (SancStage, docs/abap/ZFS_LAS_WEB_T001-T015-sanction-agreement.md); blank keeps the old flow (the checker's Approve creates the facility). Set it to \"SancStage\" once SAP has the field: the checker's Approve then offers the agreement, and the facility is created after the customer signs and TPI pledges. CollateralSanctionNo: true once LasSanctionCollateral has SanctionNo; the checker's Approve then writes the Sanction No and Currency INR to every collateral line (T003). Collateral lines always carry Currency INR",
       "defaults": {
         "RemarksProperty": "Remark",
@@ -59,11 +56,15 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t015_o4/srvd_a2x/sap/zapi_fs_las_web_t015_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T015_O4 (OData V4) - entity set LasSanctionDocument, key CompanyCode + SrNo (the T001 application) + DocNumber (the DMS document): DocVersion, DocCategory C65 and file details (every file a PDF). T015 has no DocType: the type (D03 Dossier, D04 agreement as offered, D05 agreement as signed) is in Comments with the version, SHA-256 and the signing area (src/utils/sanctionAgreement.js agreementComments); its name is SAP's DmsDocType of C65 (lasDocTypes). Written by the checker's Approve and the agreement's signature (src/utils/sanctionAgreement.js)",
       "defaults": {
         "Category": "C65",
-        "DocTypes": { "dossier": "D03", "offered": "D04", "signed": "D05", "memo": "D01" },
+        "DocTypes": {
+          "dossier": "D03",
+          "offered": "D04",
+          "signed": "D05",
+          "memo": "D01"
+        },
         "AgreementDays": 15
       }
     },
@@ -73,11 +74,12 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t016_o4/srvd_a2x/sap/zapi_fs_las_web_t016_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T016_O4 (OData V4) - entity set LasDrawdownDocument, the same columns as T015 (read 2026-12-07: CompanyCode, SrNo, DocNumber, DocVersion, DocCategory, Description, FileName, MimeType, FileSize, DocDate, Comments, CreatedBy/Date/Time; no DocType, so the type is in Comments as T015's). Holds the Drawdown Memo the checker's Approve emailed (memo-documents.mjs), type D02 Drawdown Letter of category C65 (SAP's DmsDocType, lasDocTypes)",
       "defaults": {
         "Category": "C65",
-        "DocTypes": { "memo": "D02" }
+        "DocTypes": {
+          "memo": "D02"
+        }
       }
     },
     "trmFac": {
@@ -86,9 +88,11 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmfac_o4_api/srvd_a2x/sap/zfs_sd_trmfac/0001",
       "description": "ZFS_SD_TRMFAC (OData V4) — TRM/FTR facility; the checker's Approve POSTs the application's Facility (the sanction) here, then settles it (bound action Settle)",
-      "defaults": { "ProductType": "LAS", "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)." }
+      "defaults": {
+        "ProductType": "LAS",
+        "$comment": "Sent as the facility's ProductType on the checker's Approve: LAS (Facility - Loan Against Sec, category 560). ZFS_SD_TRMFAC accepts FAC and LAS since 2026-10-14 (ZCL_FS_TRM_FAC_QUERY=>is_supported_product)."
+      }
     },
     "trmSecDeal": {
       "table": "SAP standard: TRM security deal per collateral line (financial transaction, VTBFHA). No LAS table.",
@@ -96,14 +100,15 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecdeal_o4_api/srvd_a2x/sap/zfs_sd_trmsecdeal/0001",
       "description": "ZFS_SD_TRMSECDEAL (OData V4) — TRM security deals; the checker's Approve creates one SecurityDeal per collateral line, before the facility. TransactionType 100 is a purchase; 200 is a sale (SaleTransactionType: a loan closure sells each line at its purchase price); SecuritiesAccount 1000; Partner is the borrower BP",
       "defaults": {
         "TransactionType": "100",
         "SaleTransactionType": "200",
         "SecuritiesAccount": "1000",
         "ValuationClass": "3",
-        "ValuationClassBy": { "Stock": "7" }
+        "ValuationClassBy": {
+          "Stock": "7"
+        }
       }
     },
     "trmSecClass": {
@@ -112,7 +117,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmsecclass_o4_api/srvd_a2x/sap/zfs_sd_trmsecclass/0001",
       "timeoutMs": 120000,
       "description": "ZFS_SD_TRMSECCLASS (OData V4) — TRM security classes (Stock, InvestmentCertificate, Bond); the Collateral master maintenance screen reads and writes them. DS4 can take over 30 s to save a class, hence the 120 s timeout"
     },
@@ -122,7 +126,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdrawdown_o4_api/srvd_a2x/sap/zfs_sd_lasdrawdown/0001",
       "description": "ZFS_SD_LASDRAWDOWN (OData V4) — the drawdown's SAP row (LasDrawdown): created when the maker raises a drawdown request in live mode; SAP's SrNo is the Drawdown No. StatusProperty: the service's status field name, empty while it has none (removed 2026-10-08); set it (e.g. \"status\") when it is back. RepaymentTypeProperty: the Principal Repayment Type field (keys 01 Installment, 02 Bullet, 03 EMI, 04 User Defined); SAP's PrincipleRepaymentType (String 2, updatable; $metadata 2026-11-06); empty would stop LAS sending it",
       "defaults": {
         "StatusProperty": "Status",
@@ -137,7 +140,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasinvoice_o4_api/srvd_a2x/sap/zfs_sd_lasinvoice/0001",
       "description": "ZFS_SD_LASINVOICE (OData V4, published 2026-11-09) — the invoice register (integrations/sap/invoice-register.mjs; ABAP in docs/abap/ZFS_LAS_WEB_T010-invoice-register.md): the checker's Post to Finance creates each flow's row before TBB1 (PostStatus 01) and SAP numbers it from ZFS_LAS05 in R019's format FY:yy-yy/n (Dues: one number per customer and month; GST: its fee's; each fee its own); after TBB1 LAS sets PostStatus 02 on the flows SAP posted and SAP fills the FI document, year and calc fields from VTBFHAPO. The Invoice Report shows each row's number. Leave the service out to post without numbers, as before"
     },
     "lasRepaySch": {
@@ -146,7 +148,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasrepaysch_o4_api/srvd_a2x/sap/zfs_sd_lasrepaysch/0001",
       "description": "ZFS_SD_LASREPAYSCH (OData V4, published 2026-11-09) — the User Defined repayment schedule (LasRepaySchedule, keys CompanyCode, SrNo = the drawdown's SrNo, Seq): the maker's submit POSTs one row per instalment after SAP numbers the drawdown (and removes them again if the request is not saved); a resubmit replaces them; the checker's Approve has SAP read them itself (ZFS_SD_TRMIRATE ScheduleSrNo → 1110 main flows). Log fields are SAP's (SetLogStamps)"
     },
     "trmIrate": {
@@ -156,17 +157,24 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmirate_o4_api/srvd_a2x/sap/zfs_sd_trmirate/0001",
       "description": "ZFS_SD_TRMIRATE (OData V4) — the drawdown's TRM deal (InterestRateInstrument), created at the checker's Approve. TransactionType 100 as every instrument and facility; ValuationClass 006 (long term) as the facility. LinkFacility sends Facility + FacilityCompanyCode (the sanction's Sanction No and company code) in the create request so the facility is saved on the deal and shown in FTR_EDIT. SAP refuses a deal linked to a facility in status Contract; the sanction's Approve settles its facility through ZFS_SD_TRMFAC (action Settle, 2026-10-28). After creating it, Approve settles the deal (action Settle); a refused settlement does not stop the approval. Repayment (2026-11-06; docs/abap/ZFS_SD_LASDRAWDOWN-repayment-schedule.md): Enabled sends the drawdown's principal repayment with the create — Installment / EMI as the Repay* fields (structure and condition type per type, as AT11 allows on 23A; frequency category 3, unit 2 months), User Defined as ScheduleSrNo (SAP reads ZFS_LAS_WEB_T018 into 1110 main flows); false (until those fields are active in ZFS_CE_TrmIrateTP) creates every deal as before",
       "defaults": {
-        "AutoDisburseFrom": { "9990": "70000022" },
+        "AutoDisburseFrom": {
+          "9990": "70000022"
+        },
         "TransactionType": "100",
         "ValuationClass": "006",
         "LinkFacility": true,
         "Repayment": {
           "Enabled": true,
-          "Installment": { "Structure": "2", "ConditionType": "1130" },
-          "EMI": { "Structure": "3", "ConditionType": "1140" },
+          "Installment": {
+            "Structure": "2",
+            "ConditionType": "1130"
+          },
+          "EMI": {
+            "Structure": "3",
+            "ConditionType": "1140"
+          },
           "FrequencyCategory": "3",
           "FrequencyUnit": "2"
         }
@@ -178,7 +186,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmposval26e_o4_api/srvd_a2x/sap/zfs_sd_trmposval26e/0001",
       "description": "ZFS_SB_TRMPOSVAL26E_O4_API (OData V4, read only) — the service SAP Reporting's transaction pop-up reads: entity set Transaction with _Flow, the deal as FTR_DISPLAY shows it. LAS reads it for the Drawdown No pop-up (integrations/sap/trm-deal.mjs); a deal it does not hold is built from trmIrate, trmDealItem and trmFlowPost"
     },
     "trmDealItem": {
@@ -188,14 +195,20 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmdealitem_o4_api/srvd_a2x/sap/zfs_sd_trmdealitem/0001",
       "description": "ZFS_SD_TRMDEALITEM (OData V4) — a TRM deal's items (Condition, MainFlow, AdditionalFlow, PaymentDetail); the checker's Approve sets the drawdown's interest frequency on its interest condition and posts the Fee/Charges as AdditionalFlow (FlowSign -, PaymentCur INR); the maker's prepayment posts one MainFlow. FeeFlowTypes: the flow type codes (contract type 5) the Fee/Charges dropdown offers, to be given by the business. PrepaymentFlowType: the prepayment's MainFlow flow type, 1108 Loan: Repayment (without Int) (human, 2026-10-15)",
       "defaults": {
-        "FeeFlowTypes": ["1901"],
+        "FeeFlowTypes": [
+          "1901"
+        ],
         "PrepaymentFlowType": "1108",
         "$comment": "PaymentDetails: per company code, the payment details the checker's Approve gives each new drawdown deal before settle/TBB1 (payment-details.mjs; human, 2026-11-17: as deal 70000069, paid by F110 2000000227). Without them TBB1 posts the disbursement straight to the bank and the Payment Monitor has nothing to pay.",
         "PaymentDetails": {
-          "9990": { "HouseBank": "HDF00", "AccountId": "INR01", "PaymentMethod": "T", "Currency": "INR" }
+          "9990": {
+            "HouseBank": "HDF00",
+            "AccountId": "INR01",
+            "PaymentMethod": "T",
+            "Currency": "INR"
+          }
         }
       }
     },
@@ -206,7 +219,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t005_o4/srvd_a2x/sap/zapi_fs_las_web_t005_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T005_O4 (OData V4) — the Fee/Charges register, ZFS_LAS_WEB_T005 (ZC_FS_LAS_WEB_T005): the maker's fee saved with the sanction or drawdown (SrNo = its request number, BelongsTo SANCTION / DRAWDOWN), its SanctionNo and TransactionNo written when the checker's Approve posts it"
     },
     "lasReceipt": {
@@ -215,7 +227,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t007_o4/srvd_a2x/sap/zapi_fs_las_web_t007_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T007_O4 (OData V4) — customer receipts, ZFS_LAS_WEB_T007 (LasWebReceipt): the maker's Create Receipts POSTs one row per receipt (SAP numbers SrNo from ZFS_LAS03), the checker's Approve/Reject PATCHes Zstatus 02/03; every receipt list reads it. ProductType: the receipt's ProductType key",
       "defaults": {
         "ProductType": "LAS"
@@ -227,7 +238,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t019_o4/srvd_a2x/sap/zfs_sd_lassale/0001",
       "description": "ZAPI_FS_LAS_WEB_T019_O4 (OData V4, service ZFS_SD_LASSALE, published 2026-11-16) — Sale of Securities requests: LasSale (key CompanyCode, SaleReqNo; SAP numbers SaleReqNo from ZFS_LAS13, NUMC 8; ETag LastChangedAt) with its lines LasSaleLine via _Lines (key + LineNum NUMC 8; ETag LocalLastChangedAt), created in one deep POST. Statuses 01 Raised .. 08 Cancelled (docs/abap/ZFS_LAS_WEB_T019-sale-request.md)"
     },
     "fiAccDoc": {
@@ -237,7 +247,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_fiaccdoc_o4_api/srvd_a2x/sap/zfs_sd_fiaccdoc/0001",
       "description": "ZFS_SD_FIACCDOC (OData V4) — FI accounting documents (JournalEntry with _Item lines): the checker's receipt Approve POSTs one per receipt (DocumentReferenceID LASRCT + SrNo, looked up first so a retry never posts twice) before setting the receipt approved; POST /api/sap/journal-entry posts one as the checker gives it (a test run unless testRun is false; a real posting needs its reference, looked up first). Dr GL 100100 (the bank, every receipt), Cr the receipt's customer. DocumentType: FI, as the business's model receipt 1000/100001255/2027. CustomerReconAccounts: company code → the customer line's GL account, blank leaves it to SAP (it filled 106040 on the model)",
       "defaults": {
         "DocumentType": "FI",
@@ -251,7 +260,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmflowpost_o4_api/srvd_a2x/sap/zfs_sd_trmflowpost/0001",
       "description": "ZFS_SD_TRMFLOWPOST (OData V4) — TBB1 flow posting of TRM deals (integrations/sap/flow-posting.mjs): TreasuryFlow (read only) lists a deal's flows and their posting status; the static action TreasuryFlow/com.sap.gateway.srvd_a2x.zfs_sd_trmflowpost.v0001.PostFlows {CompanyCode, FinancialTransaction, DueDate, PostingDate, DocumentDate, TestRun} posts the deal's flows and answers the FI documents (AccountingDocument, FiscalYear, ReferenceKey). SAP chooses the flows. No idempotency key, so a lost answer is never retried"
     },
     "lasAllocation": {
@@ -260,12 +268,15 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t008_o4/srvd_a2x/sap/zapi_fs_las_web_t008_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T008_O4 (OData V4) — dues and their allocation, ZFS_LAS_WEB_T008 (AllocationItem): SAP writes each TRM deal's flows (disbursement, interest dues, repayment) when the deal is made, with each flow type's priority (Zpriority, from ZFS_LAS_WEB_T012). The checker's allocation is SAP's action `allocate` on the receipt (lasReceipt), which writes ZaAmt / ZbAmt / ZaFull and the receipt (ZrecNo, ZallNo); LAS reads T008 for the Confirm preview and the split SAP made",
       "defaults": {
         "Currency": "INR",
         "$comment": "GstFlowTypes: the CGST / SGST / IGST flow types a charge's GST is paid with (ZFS_SD_TRMMASTER FlowType, contract type 5), for the invoice report and the customer journey. The allocation order is SAP's (action `allocate`).",
-        "GstFlowTypes": { "cgst": "1916", "sgst": "1917", "igst": "1915" }
+        "GstFlowTypes": {
+          "cgst": "1916",
+          "sgst": "1917",
+          "igst": "1915"
+        }
       }
     },
     "lasAllocationHistory": {
@@ -274,7 +285,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t013_o4/srvd_a2x/sap/zapi_fs_las_web_t013_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T013_O4 (OData V4) — the allocation history, ZFS_LAS_WEB_T013 (LasAllocationHistory): one row per receipt per due it paid, written by SAP's action `allocate` (Allocation No., date, amount). LAS reads it to show what each receipt was allocated to; it writes nothing to it"
     },
     "lasPrepay": {
@@ -283,7 +293,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasprepay_o4_api/srvd_a2x/sap/zfs_sd_lasprepay/0001",
       "description": "ZFS_SD_LASPREPAY (OData V4) — prepayment requests, ZFS_LAS_WEB_T014 (LasPrePayTP): the maker's Confirm POSTs one row (SAP numbers ZprepaySnro, Zstatus 01 Pending); the checker's Approve / Reject PATCHes Zstatus 02 / 03 (+ ZapprRemarks)"
     },
     "lasClosure": {
@@ -292,7 +301,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasclosure_o4_api/srvd/sap/zfs_sd_lasclosure/0001",
       "description": "ZFS_SD_LASCLOSURE (OData V4) - binding ZFS_SB_LASCLOSURE_O4_API is of type OData V4 - UI, so its path is srvd, not srvd_a2x as the API bindings (2026-11-18). The loan closure (LasClosure) and its security lines (LasClosureLine, _Lines): the maker's Initiate POSTs the row with its lines (SAP numbers ZclosureNo); the checker's decision and the closure steps PATCH it"
     },
     "paymentMonitor": {
@@ -302,7 +310,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_paymentmonitor_o4_api/srvd_a2x/sap/zfs_sd_paymentmonitor/0001",
       "description": "ZFS_SB_PAYMENTMONITOR_O4_API (OData V4) — the F111 payment monitor of ZFS_DEMO_R010 (payment requests, BAPI_PAYMENTREQ_STARTPAYMENT). No longer read by LAS since 2026-11-17: LAS drawdowns are paid by F110 (service f110Payment)"
     },
     "f110Payment": {
@@ -312,7 +319,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 240000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_f110payment_o4_api/srvd_a2x/sap/zfs_sd_f110payment/0001",
       "description": "ZFS_SB_F110PAYMENT_O4_API (OData V4, published 2026-11-17) — the Payment Monitor page (integrations/sap/payment-monitor.mjs): entity set F110Payment, one row per TBB1-posted disbursement line of a drawdown deal (key company code, TBB1 document, fiscal year, line item); To be posted while the line is open, Posted once its ClearingDocument (the F110 payment document) is set. The checker's Initiate payment is the bound action InitiateF110Payment: SAP runs F110 for that line only (run ID LSnnn of the day, proposal, payment run, ZFS_RFC_F110_RUN) and waits up to 100 s per job, hence the 240 s timeout"
     },
     "trmMaster": {
@@ -321,7 +327,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_trmmaster_o4_api/srvd_a2x/sap/zfs_sd_trmmaster/0001",
       "description": "ZFS_SD_TRMMASTER (OData V4, read-only) — TRM customising; ProductType feeds the collateral master's Product type list"
     },
     "bankMaster": {
@@ -330,7 +335,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_bankmaster_o4_api/srvd_a2x/sap/zfs_sd_bankmaster/0001",
       "description": "ZFS_SD_BANKMASTER (OData V4) - SAP bank keys by IFSC; a customer's bank row can only refer to a key that exists here (the vendor app's bank master service, same host)"
     },
     "lasWeb": {
@@ -339,7 +343,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasweb_o4_api/srvd_a2x/sap/zfs_sd_lasweb/0001",
       "description": "ZFS_SD_LASWEB (OData V4) - entity set LasWebTP, the custom table of Request customer account requests (CUSTOMER_STORE=sap); keyed by RequestID"
     },
     "lasCustomerDoc": {
@@ -348,7 +351,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t017_o4/srvd_a2x/sap/zapi_fs_las_web_t017_o4/0001",
       "description": "ZAPI_FS_LAS_WEB_T017_O4 (OData V4) - entity set LasCustomerDocument, key RequestID (the T009 request) + DocNumber (the DMS document): its DocVersion, DocCategory C67, DocType D01..D06 and file details. Written after Send request, one row per uploaded file; PATCH and DELETE carry the row's @odata.etag as If-Match"
     },
     "lasKeyInd": {
@@ -357,7 +359,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zapi_fs_las_web_t023_o/srvd_a2x/sap/zfs_sd_laskeyind/0001",
       "description": "ZFS_SD_LASKEYIND through the binding ZAPI_FS_LAS_WEB_T023_O (no 4; OData V4) - entity set LasKeyIndividual, key RequestID (the T009 request) + RowNo (NUMC 2: SAP answers it without the leading zero, '1'); Pan, PersonName, Aadhaar (masked only), Mobile, AddressLine1-3, District, City, StateName, PinCode, PanVerified (X, written by LAS from its own signed proof), PanVerifiedDate/Time and the Created*/Changed* stamps LAS writes itself. A list is replaced by deleting its rows by key and creating the new ones (delete with If-Match works, tested 2026-11-24). docs/abap/ZFS_LAS_WEB-key-individuals-and-holder.md"
     },
     "lasDms": {
@@ -367,7 +368,6 @@
       "client": "100",
       "tlsVerify": false,
       "timeoutMs": 120000,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_almdmsdoc_o4_api/srvd_a2x/sap/zfs_sd_almdmsdoc/0001",
       "description": "ZFS_SB_ALMDMSDOC_O4_API (OData V4) - SAP DMS documents (type TRM): Upload, CreateNewVersion, GetOriginal, SetDeletionFlag (no physical delete). A customer request's supporting documents, up to 5 MB a file, hence the 120 s timeout"
     },
     "lasDoc": {
@@ -376,7 +376,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasdoc_o4/srvd_a2x/sap/zfs_sd_lasdoc/0001",
       "description": "ZFS_SD_LASDOC (OData V4, no-database plan, 2026-11-26) - ZFS_LAS_WEB_T017 with the no-database columns (State, RoundNo, OriginalName, Sha256, UploadedAt, UploadedByUser, Source, ReplacedBy, SupersedesDocNumber); property names are CamelCase"
     },
     "lasMon": {
@@ -385,7 +384,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasmon_o4/srvd_a2x/sap/zfs_sd_lasmon/0001",
       "description": "ZFS_SD_LASMON (OData V4) - limit monitoring (T067-T074), collateral monitoring (T060-T066) and the monitoring audit (T075, create-only); property names are the table columns (snake_case)"
     },
     "lasReturn": {
@@ -394,7 +392,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasreturn_o4/srvd_a2x/sap/zfs_sd_lasreturn/0001",
       "description": "ZFS_SD_LASRETURN (OData V4, no-database plan, 2026-11-26) - T024/T025/T086/T087/T040: field-wise returns of every review; property names are the table columns (snake_case)"
     },
     "lasPref": {
@@ -403,7 +400,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_laspref_o4/srvd_a2x/sap/zfs_sd_laspref/0001",
       "description": "ZFS_SD_LASPREF (OData V4; $metadata read 2026-12-02) - each user's saved table layouts and the standard layout (username '*'), instead of data/table-layouts.json; used when LAS_SAP_STORES=on (integrations/sap/table-layouts.mjs)"
     },
     "lasUrlConfig": {
@@ -415,13 +411,21 @@
       "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasurlmaster_o4/srvd_a2x/sap/zfs_sd_lasurlmaster/0001",
       "description": "ZFS_SD_LASURLMASTER (OData V4, created 2026-12-10, transport DS4K906954) - the URL master (docs/URL-CONFIG-IN-SAP.md). The bootstrap: the one address that stays in this file; every other address is read from this table"
     },
+    "lasExtApi": {
+      "table": "LasExtApi (ZFS_LAS_WEB_EAPI): the addresses of the services that are not SAP OData (TPI, FSDB, shared services), one row per group and key",
+      "kind": "odata",
+      "auth": "sap-ds4-las",
+      "client": "100",
+      "tlsVerify": false,
+      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_laseapi_o4/srvd_a2x/sap/zfs_sd_laseapi/0001",
+      "description": "ZFS_SD_LASEAPI (OData V4, created 2026-12-10, transport DS4K906954) - the external API master (docs/abap/ZFS_LAS_WEB_EAPI-external-api-master.md). A bootstrap like lasUrlConfig: its address stays in this file."
+    },
     "lasChangeReq": {
       "table": "LasChangeRequest (view ZFS_I_LASCHGREQ: T044 change request header left-joined to T045 values, read only)",
       "kind": "odata",
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sd_laschgreq_o4/srvd_a2x/sap/zfs_sd_laschgreq/0001",
       "description": "ZFS_SD_LASCHGREQ (OData V4, read only; docs/SAP-CHANGE-REQUEST-QUEUE.md) - the customers' change requests for the Change Requests queue. NOT BUILT YET: the base URL is the expected one; replace it with the URL the service binding shows once it is published (the binding is named in the doc, the other LAS bindings are ZFS_SB_*_O4)"
     },
     "lasCore": {
@@ -430,7 +434,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lascore_o4/srvd_a2x/sap/zfs_sd_lascore/0001",
       "description": "ZFS_SD_LASCORE (OData V4, no-database plan, 2026-11-26) - T030 events (seq_no, target_app) and the cursor, verification, cache and config tables"
     },
     "lasComm": {
@@ -439,7 +442,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lascomm_o4/srvd_a2x/sap/zfs_sd_lascomm/0001",
       "description": "ZFS_SD_LASCOMM (OData V4, no-database plan, 2026-11-26) - Customer communications, their attachments and the read flag"
     },
     "lasOnb": {
@@ -448,7 +450,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasonb_o4/srvd_a2x/sap/zfs_sd_lasonb/0001",
       "description": "ZFS_SD_LASONB (OData V4, no-database plan, 2026-11-26) - Onboarding submissions and change requests"
     },
     "lasAgr": {
@@ -457,7 +458,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasagr_o4/srvd_a2x/sap/zfs_sd_lasagr/0001",
       "description": "ZFS_SD_LASAGR (OData V4, no-database plan, 2026-11-26) - Agreement signing and renewal (T047/T048)"
     },
     "lasUser": {
@@ -466,7 +466,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasuser_o4/srvd_a2x/sap/zfs_sd_lasuser/0001",
       "description": "ZFS_SD_LASUSER (OData V4, 2026-12-09) - LAS users for role-based sign-in (docs/abap/ZFS_LAS_WEB_USR-users.md). Backend only: rows carry the password salt and hash"
     },
     "lasRole": {
@@ -475,7 +474,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasrole_o4/srvd_a2x/sap/zfs_sd_lasrole/0001",
       "description": "ZFS_SD_LASROLE (OData V4, 2026-12-09) - LAS roles, their area x activity grants, composite roles and user assignments (docs/ROLE-BASED-USERS.md). Backend only"
     },
     "lasReq": {
@@ -484,7 +482,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_lasreq_o4/srvd_a2x/sap/zfs_sd_lasreq/0001",
       "description": "ZFS_SD_LASREQ (OData V4, no-database plan, 2026-11-26) - Closure requests, loan origin (T050), pushback rounds and refunds (T054)"
     },
     "lasDocTypes": {
@@ -493,11 +490,13 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_dmscategory_o4_api/srvd_a2x/sap/zfs_sd_dmscategory/0001",
       "description": "ZFS_SD_DMSCATEGORY (OData V4) - the document types a customer request's supporting documents are uploaded as: DmsDocType of category CustomerCategory (C67 Customer Documents: D01 PAN card .. D06 Other supporting documents). MandatoryDocTypes must have a file before a request is sent (human, 2026-11-11: PAN card and Aadhaar card, for every customer); the rest are optional, whatever IsRequired says",
       "defaults": {
         "CustomerCategory": "C67",
-        "MandatoryDocTypes": ["D01", "D02"]
+        "MandatoryDocTypes": [
+          "D01",
+          "D02"
+        ]
       }
     },
     "bpSiAuth": {
@@ -506,7 +505,6 @@
       "auth": "sap-ds4-las",
       "client": "100",
       "tlsVerify": false,
-      "base": "https://vhnlqds4ap01.sap.niififl.in:44300/sap/opu/odata4/sap/zfs_sb_bpsiauth_o4_api/srvd_a2x/sap/zfs_sd_bpsiauth/0001",
       "description": "ZFS_SD_BPSIAUTH (OData V4) - a business partner's SI authorizations; static action BpSiAuth/SetAuthorization { BusinessPartner, CompanyCode, ContractType } authorizes one contract type (a pair already authorized is left as it is). Every customer the checker's Approve creates (or adopts) gets Securities (2) and Money Market (5) in company code 9990 (human, 2026-10-28; integrations/sap/si-authorizations.mjs)"
     }
   }

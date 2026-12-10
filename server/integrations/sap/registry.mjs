@@ -17,7 +17,8 @@ export function checkedServices(raw,configPath,{simulateClosure='',credentials=n
   if(!Object.keys(serviceDefs).length)throw new Error(`${configPath} defines no services.`);
   for(const [key,def] of Object.entries(serviceDefs)){
     if(def.kind!=='odata')throw new Error(`service "${key}": kind must be "odata" (got "${def.kind}").`);
-    if(!def.base||!/^https?:\/\//.test(def.base))throw new Error(`service "${key}": "base" must be an absolute http(s) URL.`);
+    // The address lives in SAP's URL master (url-config.mjs); a file entry may leave "base" out. One written must be an absolute http(s) URL.
+    if(def.base&&!/^https?:\/\//.test(def.base))throw new Error(`service "${key}": "base" must be an absolute http(s) URL.`);
     if(!def.client)throw new Error(`service "${key}": an SAP service needs "client" (the sap-client value).`);
     let authHeader,unavailable,user,passwordEnv;
     if(def.auth){
@@ -35,7 +36,7 @@ unavailable=error.message;
     // timeoutMs is configurable so tests can exercise the timeout path without waiting 30s.
     // logon: who LAS signs in as, for the message when SAP refuses it (never the password).
     const logon=def.auth?{user:authDefs[def.auth].user,passwordEnv:authDefs[def.auth].passwordEnv}:undefined;
-    services.set(key,{key,base:def.base.replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable,user,passwordEnv});
+    services.set(key,{key,base:(def.base||'').replace(/\/+$/,''),client:def.client,authHeader,logon,rejectUnauthorized:def.tlsVerify!==false,timeoutMs:def.timeoutMs??30000,description:def.description,defaults:def.defaults,unavailable,user,passwordEnv});
   }
   /* DEV ONLY (closure-sim.mjs): while CLOSURE_SIMULATION is on and no real "lasClosure" is defined, the loan closure service is simulated. */
   if(simulateClosure&&(simulateClosure==='force'||!services.has('lasClosure')))services.set('lasClosure',{key:'lasClosure',base:'simulated://lasClosure',client:'',simulated:true,timeoutMs:30000,description:'Simulated loan closure service (dev only): nothing is stored in SAP'});

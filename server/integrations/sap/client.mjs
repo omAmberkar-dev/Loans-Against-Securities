@@ -7,7 +7,7 @@ import { DomainError } from '../../services/errors.mjs';
 import { checkedServices, closureSimulationMode } from './registry.mjs';
 import { simulatedRequest } from './closure-sim.mjs';
 import { invalidateWorkspace } from '../../workspace/workspace-cache.mjs';
-import { URL_MASTER_SERVICE, missingUrlMessage, urlConfigOn, urlRow } from '../url-config.mjs';
+import { BOOTSTRAP_SERVICES, missingUrlMessage, urlConfigOn, urlRow } from '../url-config.mjs';
 
 /**
  * Reads config/sap-services.json. A malformed registry throws here, at startup: a typo must
@@ -39,11 +39,14 @@ export function loadServices(configPath=process.env.SAP_SERVICES_CONFIG||DEFAULT
 /* SAP only (human, 2026-12-10; integrations/url-config.mjs): once the server reads its addresses from SAP, each
    service's address, client, TLS check and timeout are its row of group SAP in ZFS_LAS_WEB_URLM; a service
    without a row is unavailable, said with its key. The file's "base" is no longer used then, except for
-   lasUrlConfig itself (the bootstrap). Off (tests, scripts): the file as it is. */
+   the bootstrap services (lasUrlConfig, lasExtApi). Off (tests, scripts): the file as it is. */
 function withSapAddresses(services){
-  if(!urlConfigOn())return services;
+  if(!urlConfigOn()){
+    for(const s of services.values())if(!s.base&&!s.simulated&&!s.unavailable)s.unavailable=`The address of service "${s.key}" is held in SAP's URL master, which is not on (URL_CONFIG_FROM_SAP).`;
+    return services;
+  }
   for(const [key,s] of services){
-    if(key===URL_MASTER_SERVICE||s.simulated)continue;
+    if(BOOTSTRAP_SERVICES.has(key)||s.simulated)continue;
     const row=urlRow('SAP',key);
     if(!row||!/^https?:\/\//i.test(row.url)){s.unavailable=missingUrlMessage('SAP',key);continue;}
     s.base=row.url;
