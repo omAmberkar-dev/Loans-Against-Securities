@@ -40,7 +40,7 @@ export const NAV = [
   ["loans", "Loans & drawdowns", WalletCards],
   // "Collections & invoicing" until 2026-10-13, when invoicing got its own page.
   ["collections", "Collections", Landmark],
-  ["allocations", "Allocations", ListChecks, "checker"],
+  ["allocations", "Allocations", ListChecks, "allocationView|allocationPost"],
   ["invoicing", "Invoicing", ReceiptText, "checker"],
   ["prepayment", "Prepayment", HandCoins],
   // A checker approves on Prepayment itself; an admin (maker and checker) reaches it here.

@@ -14,7 +14,7 @@
  * Writes go one at a time, WRITE_GAP_MS apart: at most 5-10 live requests in any 5 s (human, 2026-12-09).
  */
 import { DomainError } from "../../services/index.mjs";
-import { resolveAccess, validGrant, wouldCycle } from "../../services/authorizations.mjs";
+import { currentGrant, resolveAccess, validGrant, wouldCycle } from "../../services/authorizations.mjs";
 import { odataErrorMessage, sapRequest } from "./client.mjs";
 import { sapService } from "./customer.mjs";
 import { readAll } from "./security-class.mjs";
@@ -47,7 +47,8 @@ export async function readRoleTables(deps = {}) {
   const auths = new Map();
   for (const r of authRows) {
     const id = text(r.role_id);
-    auths.set(id, [...(auths.get(id) || []), `${text(r.area)}:${text(r.activity)}`]);
+    const g = currentGrant(`${text(r.area)}:${text(r.activity)}`);
+    if (g) auths.set(id, [...new Set([...(auths.get(id) || []), g])]);
   }
   const children = new Map();
   for (const r of compRows) {

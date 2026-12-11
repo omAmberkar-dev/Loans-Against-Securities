@@ -66,7 +66,44 @@ export function resolveAccess({ assignments, roles, children, auths, today }) {
     for (const g of auths.get(id) || []) grants.add(g);
     stack.push(...(children.get(id) || []));
   }
-  return { roles: [...new Set(held)].sort(), grants: [...grants].sort() };
+  return { roles: [...new Set(held)].sort(), grants: [...expandGrants(grants, held)].sort() };
+}
+
+/* The table shows four activities (Display, Create, Change, Delete). The rest are carried by them (human, 2026-12-11):
+   Change covers submit, advance, return to maker, return to customer and reverse; Delete covers reject; Approve is
+   given to the Checker and Admin roles only, for each area they can change or create. Applied at sign-in. */
+const COVERED_BY_EDIT = ["submit", "advance", "return", "sendBack", "reverse", "post"];
+const APPROVER_ROLES = new Set(["CHECKER", "ADMIN"]);
+/* A stored grant under an area that was folded or split (2026-12-11), as the new area. Unknown areas are dropped:
+   LAS does not know them, so they grant nothing. Stored rows are not changed; reads and sign-in use this. */
+export function currentGrant(g) {
+  if (g.startsWith("agreement:")) return "proposal:" + g.slice("agreement:".length);
+  if (g.startsWith("onboarding:")) return "customerRequest:" + g.slice("onboarding:".length);
+  if (g === "receipt:post") return "allocation:post";
+  const [area] = g.split(":");
+  return Object.hasOwn(AREAS, area) || area === "*" ? g : null;
+}
+/* Display is on for every role holder on the business areas (human, 2026-12-11); sign-in and the admin areas are not. */
+export const DISPLAY_EXCLUDED = ["userAdmin", "roleAdmin", "audit", "session", "allocation"];
+export function expandGrants(grants, held = []) {
+  // Agreements is folded into Applications & sanctions (2026-12-11): saved agreement grants count for it.
+  // Allocations is split out of Collections the same way: saved receipt:post grants count for allocation:post.
+  // Portal applications is folded into Customer Portal Requests (2026-12-11): saved onboarding grants count for it.
+  const out = new Set([...grants].map(currentGrant).filter(Boolean));
+  const areas = new Map();
+  for (const g of out) {
+    const [area, activity] = g.split(":");
+    if (!areas.has(area)) areas.set(area, new Set());
+    areas.get(area).add(activity);
+  }
+  if (held.length) for (const area of Object.keys(AREAS)) if (!DISPLAY_EXCLUDED.includes(area)) out.add(grantKey(area, "display"));
+  for (const [area, acts] of areas) {
+    if (acts.has("edit")) for (const a of COVERED_BY_EDIT) out.add(grantKey(area, a));
+    if (acts.has("delete")) out.add(grantKey(area, "reject"));
+    const approver = held.some((r) => APPROVER_ROLES.has(String(r).toUpperCase()));
+    if (approver && (acts.has("edit") || acts.has("create"))) out.add(grantKey(area, "approve"));
+  }
+  return out;
 }
 
 /* The composite roles `start` would reach if it contained `newChildren`: refused when the walk comes back to

@@ -12,7 +12,7 @@ import { PasswordField } from "../components/PasswordField.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
-import { ACTIVITIES, AREAS, COMMANDS } from "../utils/authorizations.js";
+import { ACTIVITIES, AREAS, COMMANDS, visibleActivity } from "../utils/authorizations.js";
 import { Table } from "../components/Table.jsx";
 import { Tabs } from "../components/Tabs.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
@@ -702,16 +702,17 @@ function UsersTab({ can, me }) {
 
 /* The role dialog groups the areas like the sidebar's sections; an area left out lands in "Other". */
 const AREA_GROUPS = [
-  ["Origination", ["customer", "customerRequest", "onboarding", "proposal", "agreement", "collateral", "limit", "mandate"]],
-  ["Servicing", ["drawdown", "receipt", "prepayment", "refund", "sale", "closure", "invoice", "margin"]],
+  ["Origination", ["customer", "customerRequest", "proposal", "collateral", "limit"]],
+  ["Servicing", ["drawdown", "receipt", "allocation", "prepayment", "refund", "sale", "closure", "invoice", "margin"]],
   ["Monitoring and operations", ["monitoring", "payment", "operations"]],
   ["Administration", ["masterData", "settings", "tableLayout", "reports", "userAdmin", "roleAdmin", "audit", "session"]],
 ];
 /* The area × activity pairs LAS checks somewhere; the others show a dash (unless the role already holds one). */
-const USED_GRANTS = new Set(Object.values(COMMANDS).map(([area, activity]) => `${area}:${activity}`));
+const USED_GRANTS = new Set(Object.values(COMMANDS).map(([area, activity]) => `${area}:${visibleActivity(activity)}`));
 
 /* Activities that are not shown in the role table. Grants for them are kept on the role and saved unchanged. */
-const HIDDEN_ACTIVITIES = new Set(["post", "run", "reveal", "maintain", "export", "login"]);
+// The table shows Display, Create, Change and Delete. The rest are carried by them on the server (services/authorizations.mjs).
+const HIDDEN_ACTIVITIES = new Set(["post", "run", "reveal", "maintain", "export", "login", "submit", "advance", "approve", "reject", "return", "sendBack", "reverse"]);
 
 function RoleDialog({
   role,
@@ -727,7 +728,8 @@ function RoleDialog({
     description: "",
     composite: false,
     active: true,
-    grants: [],
+    // Display is on for every role on the business areas (human, 2026-12-11).
+    grants: Object.keys(catalog.areas).filter((a) => !["userAdmin", "roleAdmin", "audit", "session", "allocation"].includes(a)).map((a) => `${a}:display`),
     children: [],
     ...role,
   });
@@ -767,9 +769,14 @@ function RoleDialog({
   const activities = allActivities.filter(([id]) => shownCols.has(id) && !HIDDEN_ACTIVITIES.has(id));
   // A cell is a box when LAS uses it, or the role already holds it (so it never disappears when unticked).
   const initial = useMemo(() => new Set(role?.grants || []), [role]);
-  const applicable = (area, activity) => USED_GRANTS.has(`${area}:${activity}`) || initial.has(`${area}:${activity}`);
+  // Display applies to every business area (human, 2026-12-11).
+  const applicable = (area, activity) =>
+    (activity === "display" && !["userAdmin", "roleAdmin", "audit", "session", "allocation"].includes(area)) ||
+    USED_GRANTS.has(`${area}:${activity}`) ||
+    initial.has(`${area}:${activity}`);
   const grouped = useMemo(() => {
-    const known = Object.keys(catalog.areas);
+    // Mandates is hidden until the NACH bank is connected (human, 2026-12-11).
+    const known = Object.keys(catalog.areas).filter((id) => id !== "mandate");
     const placed = new Set();
     // An area with a dash in every column has nothing to grant, so it is left out of the table.
     const hasCell = (id) => sendableIds.some((activity) => applicable(id, activity));
@@ -934,6 +941,7 @@ function RoleDialog({
               <tbody>
                 {grouped.map(([groupLabel, ids]) => (
                   <React.Fragment key={groupLabel}>
+                    {groupLabel !== "Origination" && (
                     <tr className="grant-group">
                       <th scope="row">{groupLabel}</th>
                       {activities.map(([activity, aLabel]) => {
@@ -952,6 +960,7 @@ function RoleDialog({
                         );
                       })}
                     </tr>
+                    )}
                     {ids.map((area) => (
                       <tr key={area}>
                         <th scope="row" title={area}>
